@@ -54,7 +54,13 @@ export const AKIS = {
 };
 const say = (toplam: number) => ({ toplam, sorunlu: 0 });
 export async function refakatBesle(page: Page): Promise<void> {
-  await page.route('**/api/akis/uretim-akisi/csv?*', (r) => r.fulfill({ json: { satirlar: SATIRLAR } }));
+  // Süzmeyi sunucu yapar; sahte uç aramayı ve aşamayı onun gibi satırın yazılarında uygular.
+  await page.route('**/api/akis/uretim-akisi/csv?*', (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    const ara = (q.get('ara') ?? '').toLocaleLowerCase('tr-TR');
+    const uyar = (s: (typeof SATIRLAR)[number]) => (q.get('asama') ?? s.asama) === s.asama && [s.islem, s.neden, s.adim?.ad, s.makine?.ad, s.ureten?.ad].join(' ').toLocaleLowerCase('tr-TR').includes(ara);
+    return r.fulfill({ json: { satirlar: SATIRLAR.filter(uyar) } });
+  });
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: { satirlar: SATIRLAR, sayfa: 1, sayfaBoyu: 50, toplam: SATIRLAR.length, asamalar: {
     emir: say(1), hazirlik: say(0), gonderim: say(0), malzeme: say(1), uretim: say(12), kalite: say(0), fason: say(2), stok: say(2), kapanis: say(0) } } }));
   await page.route('**/api/uretim-emirleri/7', (r) => r.fulfill({ json: AYRINTI }));

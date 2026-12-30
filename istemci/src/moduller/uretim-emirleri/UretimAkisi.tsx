@@ -4,19 +4,19 @@ import { Link, useSearchParams } from 'react-router-dom';
 import type { ElleDuzeltmeBilgisi } from '#paylasilan/sozlesme/elle-hareket.ts';
 import type { UretimAkisiCevabi, UretimAkisiCsvCevabi, UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import {
-  SORUNLU_SONUCLAR, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_ASAMALARI, URETIM_AKISI_KAYNAK_ADLARI, URETIM_AKISI_KAYNAKLARI, URETIM_AKISI_SAHIP_ADLARI, URETIM_AKISI_SUZULEN_SUTUNLAR,
-  type UretimAkisiAraligi, type UretimAkisiSuzulenSutun, type UretimAkisiAsamasi, type UretimAkisiKaynagi, type UretimAkisiSahibi,
+  SORUNLU_SONUCLAR, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_KAYNAK_ADLARI, URETIM_AKISI_KAYNAKLARI, URETIM_AKISI_SAHIP_ADLARI, URETIM_AKISI_SIRALANAN_SUTUNLAR, URETIM_AKISI_SUZULEN_SUTUNLAR,
+  type UretimAkisiSuzulenSutun, type UretimAkisiKaynagi, type UretimAkisiSahibi,
 } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
 import {
-  Bant, DurumKutusu, Dugme, Girdi, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, tabloCsvSatirlari, Yenile, useBildirim, useHucreDuzeni, useTelefon,
+  DurumKutusu, Dugme, Pencere, Rozet, Simge, Tablo, tabloCsvSatirlari, Yenile, useBildirim, useHucreDuzeni, useTelefon,
   type DuzenSutunu, type Sutun, type TabloGrubu,
 } from '../../ortak/arayuz/index.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
-import { bugun } from './adim-tablosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { akisZamanMetni, zamanMetni } from './gorunum.ts';
 import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
@@ -26,6 +26,8 @@ import { UretimAkisiKayitDuzelt } from './UretimAkisiKayitDuzelt.tsx';
 import { StokDuzeltMenusu } from './UretimAkisiStokDuzelt.tsx';
 import { UretimEkle, useElleSecenekleri } from './UretimEkle.tsx';
 import { useGenisKap } from './genis-kap.ts';
+import { KAYIT_FILTRESIZ, gunHatasi, kayitCipleri, kayitFiltresiOku, kayitFiltresiYaz, kayitSorgusu, type KayitFiltresi } from './kayit-filtresi.ts';
+import { KayitFiltreDugmesi, type AsamaSayilari } from './KayitFiltresi.tsx';
 import { KayitRefakati } from './KayitRefakati.tsx';
 import { RefakatEmirSecimi } from './RefakatEmirSecimi.tsx';
 import { duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleKomutGonder, hatadanSonraKimlik, type GirisTaslagi } from './uretim-akisi-giris.ts';
@@ -35,6 +37,7 @@ import './uretim-akisi.css';
 // sayfalanır; satıra basınca sağda ayrıntı açılır.
 // 4248 E2: aynı tablonun iki görünümü, "Saat sırası" ve "Emre göre" (emir > operasyon > kayıt, toplamlı); seçim tarayıcıda kalır.
 // 5425: "Üretim ekle" form olarak açılır (UretimEkle.tsx). Tabloda yalnız Düzelt'in taslağı yazılır; telefonda taslak varken yalnız taslak kartları görünür.
+// 5658: üç görünüm aynı araç satırını, aramayı ve süzgeci paylaşır; görünüm değişince süzgeç ve arama kalır.
 // 5425: üçüncü görünüm Refakat: tek emrin kayıtları operasyon operasyon (KayitRefakati.tsx). Emrin sayfasında aynı liste o emre süzülü gelir.
 // 4248 D6: Nereden/Nereye hücresinden yer seçilir, satırda onaylanır, sonra Geri al.
 
@@ -55,16 +58,14 @@ const KAYNAK: Readonly<Record<UretimAkisiKaynagi, { ad: string; simge: 'laptop' 
   URETIM_AKISI_KAYNAKLARI.map((k) => [k, { ad: URETIM_AKISI_KAYNAK_ADLARI[k], simge: KAYNAK_SIMGESI[k] }]),
 ) as Record<UretimAkisiKaynagi, { ad: string; simge: 'laptop' | 'edit' | 'cpu' }>;
 const SAHIP: Readonly<Record<UretimAkisiSahibi, string>> = URETIM_AKISI_SAHIP_ADLARI;
-const ARALIKLAR: readonly { deger: UretimAkisiAraligi; baslik: string }[] = [
-  { deger: '24s', baslik: 'Son 24 saat' }, { deger: '7g', baslik: 'Son 7 gün' }, { deger: '30g', baslik: 'Son 30 gün' },
-  { deger: 'tumu', baslik: 'Tümü' }, { deger: 'ozel', baslik: 'Tarih aralığı' },
-];
+
 
 // Düzeltme taslağında yazılan hücreler; Neden sütununda düzeltmenin nedeni yazılır.
 const NEDEN_SUTUNU: DuzenSutunu = { anahtar: 'aciklama', baslik: 'Düzeltme nedeni' };
 const DUZEN_SUTUNLARI: readonly DuzenSutunu[] = [{ anahtar: 'saglam', baslik: 'Sağlam', tur: 'sayi' }, { anahtar: 'hurda', baslik: 'Hurda', tur: 'sayi' }, NEDEN_SUTUNU];
 
 const SUZULEN: ReadonlySet<string> = new Set(URETIM_AKISI_SUZULEN_SUTUNLAR);
+const SIRALANAN: ReadonlySet<string> = new Set(URETIM_AKISI_SIRALANAN_SUTUNLAR);
 const ARAMA_BEKLEME_MS = 300;
 
 const sorunlu = (s: UretimAkisiSatiri): boolean => SORUNLU_SONUCLAR.includes(s.sonuc);
@@ -167,10 +168,6 @@ function Ayrinti({ s, emirde }: { s: UretimAkisiSatiri; emirde: boolean }) {
   );
 }
 
-// Zaman aralığı adrestedir (yoksa Tümü): emre girip geri dönen, bağlantıyı paylaşan aynı aralığı görür.
-const aralikOku = (d: string | null): UretimAkisiAraligi => ARALIKLAR.find((a) => a.deger === d)?.deger ?? 'tumu';
-const gunOku = (d: string | null): string => (d !== null && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '');
-
 const emirOku = (d: string | null): number | null => (d !== null && /^[1-9]\d{0,9}$/.test(d) ? Number(d) : null);
 
 // emir: emrin sayfasındaki sekme (yalnız o emrin kayıtları); verilmezse bütün emirler. Refakat görünümü ve emri adrestedir.
@@ -190,9 +187,13 @@ export function UretimAkisi({ ara, emir }: { ara: string; emir?: { id: number; n
     if (emir === undefined) setEmreGore(e);
     if (refakat) adresYaz((o) => { const y = new URLSearchParams(o); y.delete('gorunum'); y.delete('emir'); return y; }, { replace: true });
   };
+  const [arama, aramaYaz] = useState(ara);
+  useEffect(() => { aramaYaz(ara); }, [ara]);
+  const filtre = kayitFiltresiOku(adres);
+  const filtreYaz = (f: KayitFiltresi) => { adresYaz((o) => kayitFiltresiYaz(o, f), { replace: true }); };
   // Refakat tabloyu kapatır; yazılmamış düzeltme varken geçilmez.
   const gorunumler = (taslakVar: boolean) => (
-    <div className="tc-tablo-cipler tc-ua-gorunum" role="group" aria-label="Görünüm">
+    <div className="tc-ua-gorunum" role="group" aria-label="Görünüm">
       {emir !== undefined ? <Dugme aria-pressed={!refakat} simge="grid" onClick={() => { tabloAc(false); }}>Tablo</Dugme> : (
         <>
           <Dugme aria-pressed={!refakat && !emreGore} simge="clock" onClick={() => { tabloAc(false); }}>Saat sırası</Dugme>
@@ -202,50 +203,40 @@ export function UretimAkisi({ ara, emir }: { ara: string; emir?: { id: number; n
       <Dugme aria-pressed={refakat} simge="route" disabled={taslakVar} title={taslakVar ? 'Önce düzeltmeyi kaydedin ya da vazgeçin' : undefined} onClick={() => { refakatYaz(emirId ?? sonEmir.current); }}>Refakat</Dugme>
     </div>
   );
-  if (!refakat) return <KayitTablosu ara={ara} emir={emir} emreGore={emreGore} gorunumler={gorunumler} />;
+  const suzgec = (sayilar: AsamaSayilari | undefined) => <KayitFiltreDugmesi filtre={filtre} yaz={filtreYaz} sayilar={sayilar} />;
+  const temizle = () => { aramaYaz(''); filtreYaz(KAYIT_FILTRESIZ); };
+  const ortak = { arama, aramaYaz, filtre, suzgec, temizle };
+  if (!refakat) return <KayitTablosu {...ortak} emir={emir} emreGore={emreGore} gorunumler={gorunumler} />;
   return (
-    <>
-      <div className="tc-kr-ust">
-        {emir === undefined && <div className="tc-kr-emir"><RefakatEmirSecimi emirId={emirId} sec={refakatYaz} /></div>}
-        {gorunumler(false)}
-      </div>
-      {emirId === null ? <Bant ton="bilgi">Refakat görünümü tek emrindir; emri seçin.</Bant> : <KayitRefakati key={emirId} emirId={emirId} />}
-    </>
+    <KayitRefakati {...ortak} emirId={emirId}
+      gorunumler={gorunumler(false)} emirSecimi={emir === undefined && <div className="tc-kr-emir"><RefakatEmirSecimi emirId={emirId} sec={refakatYaz} /></div>} />
   );
 }
 
-function KayitTablosu({ ara, emir, emreGore, gorunumler }: {
-  ara: string; emir: { id: number; no: string } | undefined; emreGore: boolean; gorunumler: (taslakVar: boolean) => ReactNode;
+export interface KayitAraclari {
+  arama: string;
+  aramaYaz: (metin: string) => void;
+  filtre: KayitFiltresi;
+  suzgec: (sayilar: AsamaSayilari | undefined) => ReactNode;
+  temizle: () => void;
+}
+
+function KayitTablosu({ arama, aramaYaz: setArama, filtre, suzgec, temizle, emir, emreGore, gorunumler }: KayitAraclari & {
+  emir: { id: number; no: string } | undefined; emreGore: boolean; gorunumler: (taslakVar: boolean) => ReactNode;
 }) {
-  const [adres, adresYaz] = useSearchParams();
-  const aralik = aralikOku(adres.get('aralik'));
   // 4276-3: tablo içi arama ve sütun süzgeçleri sunucuda; yazarken her harfte istek gitmesin diye kısa beklemeyle gönderilir.
-  // Sayfanın üst aramasından gelen metin tablo aramasına yazılır.
-  const [arama, setArama] = useState(ara);
-  useEffect(() => { setArama(ara); }, [ara]);
   const [sutunSuzgeci, setSutunSuzgeci] = useState<Readonly<Record<string, string>>>({});
-  const [giden, setGiden] = useState<{ ara: string; sutun: Readonly<Record<string, string>> }>({ ara, sutun: {} });
+  const [giden, setGiden] = useState<{ ara: string; sutun: Readonly<Record<string, string>> }>({ ara: arama.trim(), sutun: sutunSuzgeci });
   useEffect(() => {
+    if (giden.ara === arama.trim() && giden.sutun === sutunSuzgeci) return undefined;
     const z = setTimeout(() => { setGiden({ ara: arama.trim(), sutun: sutunSuzgeci }); setSayfa(1); }, ARAMA_BEKLEME_MS);
     return () => { clearTimeout(z); };
   }, [arama, sutunSuzgeci]);
-  // 4276: tarih aralığı tesis günüyle, iki uç dahil; seçilince bugün..bugün başlar.
-  const gunler = { bas: gunOku(adres.get('bas')), bit: gunOku(adres.get('bit')) };
-  const aralikYaz = (a: UretimAkisiAraligi, g: { bas: string; bit: string } = { bas: bugun(), bit: bugun() }) => {
-    setSayfa(1);
-    adresYaz((o) => {
-      const y = new URLSearchParams(o);
-      for (const k of ['aralik', 'bas', 'bit']) y.delete(k);
-      if (a !== 'tumu') y.set('aralik', a);
-      if (a === 'ozel') { y.set('bas', g.bas); y.set('bit', g.bit); }
-      return y;
-    }, { replace: true });
-  };
-  const gunHatasi = aralik !== 'ozel' ? null : gunler.bas === '' || gunler.bit === '' ? 'İki tarihi de seçin' : gunler.bit < gunler.bas ? 'Bitiş başlangıçtan önce olamaz' : null;
-  const [asama, setAsama] = useState<UretimAkisiAsamasi | ''>('');
-  const [kaynak, setKaynak] = useState<UretimAkisiKaynagi | ''>('');
-  const [yalnizSorunlu, setYalnizSorunlu] = useState(false);
+  const [siralama, setSiralama] = useState<Siralama | null>(null);
   const [sayfa, setSayfa] = useState(1);
+  // Süzgeç adresten de değişir (çip, öteki görünüm, Geri): liste baştan okunur.
+  const filtreAnahtari = JSON.stringify(filtre);
+  useEffect(() => { setSayfa(1); }, [filtreAnahtari]);
   const [secili, setSecili] = useState<UretimAkisiSatiri | null>(null);
   // Açık "Üretim ekle" formunun ilk değerleri (Emre göre'deki "+" emri ve operasyonu seçili açar).
   const [ekle, setEkle] = useState<Partial<GirisTaslagi> | null>(null);
@@ -256,33 +247,26 @@ function KayitTablosu({ ara, emir, emreGore, gorunumler }: {
     istek: yetki.var('stok.istek'), fason: yetki.var('uretim-emirleri.fason'), geriAl: yetki.var('stok.geri-al'), istekIptal: yetki.var('stok.transfer'),
   };
   const telefon = useTelefon();
-  const [suzgecAcik, setSuzgecAcik] = useState(false);
   const [kap, genisKap] = useGenisKap();
   const bildirim = useBildirim();
   const istemci = useQueryClient();
   const [taslaklar, setTaslaklar] = useState<readonly Taslak[]>([]);
   const [acilacak, setAcilacak] = useState<{ anahtar: string; sutun: string } | null>(null);
   const [kaydediliyor, setKaydediliyor] = useState(false);
-  const q = new URLSearchParams({ sayfa: String(sayfa), aralik, sorunlu: yalnizSorunlu ? '1' : '0' });
-  if (emir !== undefined) q.set('emirId', String(emir.id));
-  if (asama !== '') q.set('asama', asama);
-  if (kaynak !== '') q.set('kaynak', kaynak);
-  if (giden.ara !== '') q.set('ara', giden.ara);
+  const q = kayitSorgusu(filtre, emir?.id, giden.ara);
+  q.set('sayfa', String(sayfa));
+  if (siralama !== null) { q.set('sirala', siralama.alan); q.set('yon', siralama.yon); }
   for (const k of URETIM_AKISI_SUZULEN_SUTUNLAR) {
     const d = (giden.sutun[k] ?? '').trim();
     if (d !== '') q.set(`s_${k satisfies UretimAkisiSuzulenSutun}`, d);
   }
-  if (aralik === 'ozel') { q.set('bas', gunler.bas); q.set('bit', gunler.bit); }
   const sorgu = useQuery({
     queryKey: anahtarlar.uretimAkisi(q.toString()),
     queryFn: () => api.get<UretimAkisiCevabi>(`/akis/uretim-akisi?${q.toString()}`),
     placeholderData: (onceki) => onceki,
-    enabled: gunHatasi === null,
+    enabled: gunHatasi(filtre) === null,
   });
-  const ilkSayfa = <T,>(yaz: (d: T) => void) => (d: T) => { yaz(d); setSayfa(1); };
   const veri = sorgu.data;
-  const toplam = veri === undefined ? 0 : URETIM_AKISI_ASAMALARI.reduce((t, a) => t + veri.asamalar[a].toplam, 0);
-  const sorunluToplam = veri === undefined ? 0 : URETIM_AKISI_ASAMALARI.reduce((t, a) => t + veri.asamalar[a].sorunlu, 0);
 
   // Emre göre'de başlıktaki "+" yalnız girilebilir emirde ve operasyonda çıkar (4394).
   const secenek = useElleSecenekleri(girebilir && (emreGore || emir !== undefined)).data;
@@ -355,22 +339,6 @@ function KayitTablosu({ ara, emir, emreGore, gorunumler }: {
   const taslakVar = taslaklar.length > 0;
   const girisKipi = telefon && taslakVar;
 
-  // Aşama çipleri: satırı olan aşamalar ve seçili aşama; sorunlu sayısı varsa çip onu gösterir.
-  const cipler = veri && (
-    <div className="tc-tablo-cipler tc-emir-durum-cipleri tc-ua-cipler" role="group" aria-label="Aşamaya göre süz">
-      <Dugme aria-pressed={asama === ''} onClick={() => { ilkSayfa(setAsama)(''); }}>Tüm aşamalar {toplam}</Dugme>
-      {URETIM_AKISI_ASAMALARI.filter((a) => veri.asamalar[a].toplam > 0 || a === asama).map((a) => {
-        const { toplam: n, sorunlu: h } = veri.asamalar[a];
-        return (
-          <Dugme key={a} aria-pressed={asama === a} simge={h > 0 ? 'alert' : undefined} data-sorunlu={h > 0 ? '' : undefined}
-            aria-label={h > 0 ? `${URETIM_AKISI_ASAMA_ADLARI[a]} ${n}, ${h} sorunlu` : undefined}
-            onClick={() => { ilkSayfa(setAsama)(a); }}>
-            {URETIM_AKISI_ASAMA_ADLARI[a]} {h > 0 ? `${h} / ${n}` : n}
-          </Dugme>
-        );
-      })}
-    </div>
-  );
   const satirlar = veri === undefined ? [] : emreGore ? emreGoreSirala(veri.satirlar) : veri.satirlar;
   // Düzeltme taslağı asıl satırın yerinde durur (satırda yerinde düzeltme, kart 4248 madde 1).
   const duzeltmeTaslagi = (id: string) => taslaklar.find((t) => t.asil.id === id);
@@ -438,9 +406,9 @@ function KayitTablosu({ ara, emir, emreGore, gorunumler }: {
   // sütun sırasından da önce gelir. Düzeltme sırasında hiçbiri sabit durmaz: yazılan hücrenin üstünü örterdi.
   const dar = !telefon && !genisKap;
   const islemSutunu: Sutun<UretimAkisiSatiri> = { anahtar: 'eylem', baslik: 'İşlem', ...(taslakVar ? {} : { sabit: dar ? 'sol' : 'sag' }), eylem: true, csv: false, suzgecsiz: true, hucre: duzeltDugmesi };
-  // 4276-3: başlık menüsündeki süzgeç yalnız sunucunun süzdüğü sütunlarda çıkar.
+  // 4276-3: başlık menüsündeki süzgeç yalnız sunucunun süzdüğü, sıralama yalnız sunucunun sıraladığı sütunlarda çıkar.
   const [zamanSutunu, ...otekiSutunlar] = SUTUNLAR.filter((x) => emir === undefined || (x.anahtar !== 'emir' && x.anahtar !== 'parca'))
-    .flatMap((x) => (x.anahtar === 'neden' ? [...yerSutunlari, x] : [x])).map((x) => (SUZULEN.has(x.anahtar) ? x : { ...x, suzgecsiz: true }));
+    .flatMap((x) => (x.anahtar === 'neden' ? [...yerSutunlari, x] : [x])).map((x) => ({ ...x, sirala: SIRALANAN.has(x.anahtar), ...(SUZULEN.has(x.anahtar) ? {} : { suzgecsiz: true }) }));
   const tabanSutunlari: readonly Sutun<UretimAkisiSatiri>[] = !girebilir ? [zamanSutunu!, ...otekiSutunlar]
     : dar ? [{ ...zamanSutunu!, ...(taslakVar ? {} : { sabit: 'sol' }) }, islemSutunu, ...otekiSutunlar]
       : [zamanSutunu!, ...otekiSutunlar, islemSutunu];
@@ -487,9 +455,11 @@ function KayitTablosu({ ara, emir, emreGore, gorunumler }: {
       </div>
     );
   // 4276-3: CSV ekrandaki süzgeçle bütün eşleşen satırları sunucudan alır (yalnız bu sayfa değil); çok kayıtta sunucu "daraltın" der.
-  const [csvAliniyor, setCsvAliniyor] = useState(false);
+  const csvAliniyor = useRef(false);
   const csvIndirTumu = async () => {
-    setCsvAliniyor(true);
+    if (csvAliniyor.current) return;
+    csvAliniyor.current = true;
+    bildirim.bildir('bilgi', 'CSV hazırlanıyor.');
     try {
       const c = await api.get<UretimAkisiCsvCevabi>(`/akis/uretim-akisi/csv?${q.toString()}`);
       const { basliklar, satirlar: veri } = tabloCsvSatirlari(tabanSutunlari, emreGore ? emreGoreSirala(c.satirlar) : c.satirlar);
@@ -497,72 +467,42 @@ function KayitTablosu({ ara, emir, emreGore, gorunumler }: {
     } catch (h) {
       bildirim.bildir('hata', hataIletisi(h, 'CSV alınamadı.'));
     } finally {
-      setCsvAliniyor(false);
+      csvAliniyor.current = false;
     }
   };
-  const csvDugmesi = girisKipi ? null : (
-    <Dugme simge="download" disabled={csvAliniyor || (veri?.toplam ?? 0) === 0} onClick={() => { void csvIndirTumu(); }}>
-      {csvAliniyor ? 'CSV hazırlanıyor' : 'CSV'}
-    </Dugme>
-  );
-  const suzgecAlanlari = (
-    <>
-      <Secim etiket="Zaman" value={aralik} secenekler={ARALIKLAR} onChange={(o) => { aralikYaz(o.target.value as UretimAkisiAraligi); }} />
-      {aralik === 'ozel' && (
-        <>
-          <Girdi etiket="Başlangıç" type="date" value={gunler.bas} max={gunler.bit || undefined}
-            onChange={(o) => { aralikYaz('ozel', { ...gunler, bas: o.target.value }); }} />
-          <Girdi etiket="Bitiş" type="date" value={gunler.bit} min={gunler.bas || undefined} hata={gunHatasi ?? undefined}
-            onChange={(o) => { aralikYaz('ozel', { ...gunler, bit: o.target.value }); }} />
-        </>
-      )}
-      <Secim etiket="Kaynak" value={kaynak} bosSecenek="Tümü" secenekler={(Object.keys(KAYNAK) as UretimAkisiKaynagi[]).map((k) => ({ deger: k, baslik: KAYNAK[k].ad }))}
-        onChange={(o) => { ilkSayfa(setKaynak)(o.target.value as UretimAkisiKaynagi | ''); }} />
-      <IsaretKutusu etiket={`Yalnız sorunlu${veri ? ` (${sorunluToplam})` : ''}`} checked={yalnizSorunlu} onChange={(o) => { ilkSayfa(setYalnizSorunlu)(o.target.checked); }} />
-    </>
-  );
-  // Telefonda süzgeçler listenin üstünde yer tutmaz: düğmeyle açılan penceredir, seçili olanların sayısı düğmede yazar.
-  const suzgecSayisi = [aralik !== 'tumu', kaynak !== '', yalnizSorunlu].filter(Boolean).length;
-  const suzgecler = (
-    <div ref={kap} className="tc-ua-suzgec">
-      {telefon ? <Dugme simge="suzgec" aria-haspopup="dialog" onClick={() => { setSuzgecAcik(true); }}>{suzgecSayisi > 0 ? `Zaman ve kaynak (${String(suzgecSayisi)})` : 'Zaman ve kaynak'}</Dugme> : suzgecAlanlari}
-      {gorunumler(taslakVar)}
-    </div>
-  );
 
   const izgara = emir === undefined ? IZGARA : EMIR_IZGARASI;
 
+  const suzulu = arama.trim() !== '' || kayitCipleri(filtre).length > 0 || Object.values(sutunSuzgeci).some((d) => d.trim() !== '');
+  const hataMetni = sorgu.isError && !veri ? hataIletisi(sorgu.error, 'Kayıtlar alınamadı.') : null;
+  // 4394: telefonda giriş kipinde yalnız taslak kartları; süzgeç ve arama listeyle birlikte gizlenir, ilk kart yukarı gelir.
+  const sol = girisKipi ? null : <>{gorunumler(taslakVar)}{suzgec(veri?.asamalar)}</>;
+
   return (
     <>
-      {/* Ters aralıkta sorgu gitmez: "Yükleniyor" yazısı görünmez ama yeri kalır (süzgeçler kaymaz). */}
-      {/* 4394: telefonda giriş kipinde yalnız taslak kartları; süzgeçler listeyle birlikte gizlenir, ilk kart yukarı gelir. */}
-      {!girisKipi && <div className={gunHatasi === null ? 'tc-ua-yenile' : 'tc-ua-yenile tc-ua-gizli'}><Yenile sorgu={sorgu} ad="Üretim kayıtları" /></div>}
-      {!girisKipi && suzgecler}
-      {sorgu.isPending && <DurumKutusu durum="yukleniyor" />}
-      {sorgu.isError && !veri && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Kayıtlar alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
-      {veri && (
-        <>
-          {veri.toplamSinirli === true && (
+      {hataMetni !== null && <><div className="tc-tablo-arac">{sol}</div><DurumKutusu durum="hata" mesaj={hataMetni} yenile={() => { void sorgu.refetch(); }} /></>}
+      {hataMetni === null && (
+        <div className="tc-ua-liste" ref={kap}>
+          {veri?.toplamSinirli === true && (
             <p className="tc-ua-not" role="status">
-              {`En az ${(veri.toplam ?? 0).toLocaleString('tr-TR')} kayıt var; sayım burada durdu, en yeniler listeleniyor. Aralığı ya da süzgeci daraltın.`}
+              {`En az ${(veri.toplam ?? 0).toLocaleString('tr-TR')} kayıt var; sayım burada durdu, ${siralama === null ? 'en yeniler listeleniyor' : 'yalnız en yeniler sıralanıyor'}. Aralığı ya da süzgeci daraltın.`}
             </p>
           )}
           {emreGore && <p className="tc-ua-not">Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.</p>}
-          <div className="tc-ua-liste">
-            <Tablo etiket="Üretim kayıtları" kip="kayit" sutunlar={sutunlar} satirlar={gosterilen} satirAnahtari={(s) => s.id} grup={grup}
-              serit={(s) => (taslakBul(s.id) ? (taslakBul(s.id)?.sunucu ? 'hata' : 'bilgi') : sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
-              izgara={{ anahtar: izgara, suzgec: girisKipi ? undefined : { degerler: sutunSuzgeci, degistir: (k, d) => { setSutunSuzgeci((o) => ({ ...o, [k]: d })); } } }} arac={{
-                sol: girisKipi ? null : cipler, sag: <>{csvDugmesi}{girisDugmeleri}</>, gorunum: { anahtar: izgara },
-                arama: girisKipi ? undefined : { deger: arama, degistir: setArama, etiket: 'Kayıtlarda ara', yerTutucu: emir === undefined ? 'Emir, parça, kişi, makine, istasyon' : 'Kişi, makine, istasyon' },
-              }}
-              satirSec={(s) => { if (taslakBul(s.id) === undefined) setSecili(s); }} bosMesaj={yalnizSorunlu ? 'Bu aralıkta sorunlu kayıt yok' : 'Bu aralıkta kayıt yok'} mesgul={sorgu.isPlaceholderData}
-              sayfalama={girisKipi ? undefined : { sayfa: veri.sayfa, sayfaBoyu: veri.sayfaBoyu, toplam: veri.toplam ?? 0, degistir: setSayfa, etiket: 'Kayıt sayfaları' }} />
-          </div>
-        </>
+          <Tablo etiket="Üretim kayıtları" kip="kayit" sikisik sutunlar={sutunlar} satirlar={gosterilen} satirAnahtari={(s) => s.id} grup={grup} yukleniyor={sorgu.isLoading}
+            serit={(s) => (taslakBul(s.id) ? (taslakBul(s.id)?.sunucu ? 'hata' : 'bilgi') : sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
+            siralama={siralama} siralamaDegistir={girisKipi ? undefined : (s) => { setSiralama(s); setSayfa(1); }}
+            izgara={{ anahtar: izgara, suzgec: girisKipi ? undefined : { degerler: sutunSuzgeci, degistir: (k, d) => { setSutunSuzgeci((o) => ({ ...o, [k]: d })); } } }} arac={{
+              sol, sag: <>{!girisKipi && gunHatasi(filtre) === null && <Yenile sorgu={sorgu} ad="Üretim kayıtları" />}{girisDugmeleri}</>, gorunum: { anahtar: izgara }, siraDugmesi: { ad: 'Sütunda süz', simge: 'grid' },
+              csv: girisKipi ? undefined : { ad: 'uretim-akisi', indir: () => { void csvIndirTumu(); } },
+              arama: girisKipi ? undefined : { deger: arama, degistir: setArama, etiket: 'Kayıtlarda ara', yerTutucu: emir === undefined ? 'Emir, parça, operasyon, kişi, makine, neden' : 'Operasyon, kişi, makine, neden' },
+            }}
+            satirSec={(s) => { if (taslakBul(s.id) === undefined) setSecili(s); }} mesgul={sorgu.isPlaceholderData}
+            bosMesaj={gunHatasi(filtre) ?? (filtre.sorunlu ? 'Bu aralıkta sorunlu kayıt yok' : suzulu ? 'Süzgece uyan kayıt yok' : 'Henüz kayıt yok')}
+            bosEylem={suzulu ? <Dugme simge="x" onClick={() => { setSutunSuzgeci({}); temizle(); }}>Süzgeci temizle</Dugme> : undefined}
+            sayfalama={girisKipi || veri === undefined ? undefined : { sayfa: veri.sayfa, sayfaBoyu: veri.sayfaBoyu, toplam: veri.toplam ?? 0, degistir: setSayfa, etiket: 'Kayıt sayfaları' }} />
+        </div>
       )}
-      <Pencere acik={telefon && suzgecAcik} kapat={() => { setSuzgecAcik(false); }} baslik="Zaman ve kaynak" tur="yan" alt={<Dugme tur="birincil" onClick={() => { setSuzgecAcik(false); }}>Sonuçları göster</Dugme>}>
-        <div className="tc-ua-suzgec tc-ua-suzgec-pencere">{suzgecAlanlari}</div>
-      </Pencere>
       <Pencere acik={secili !== null} kapat={() => { setSecili(null); }} baslik={secili === null ? 'Kayıt' : `${secili.islem}${secili.emir ? ` · ${secili.emir.no}` : ''}`} tur="yan">
         {secili !== null && <Ayrinti s={secili} emirde={emir !== undefined} />}
       </Pencere>

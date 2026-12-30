@@ -271,7 +271,7 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const [smartesToplu, setSmartesToplu] = useState(false);
   const bitenSayisi = (sira: number): number | undefined => bitenSayilari[sira]?.data?.toplam ?? undefined;
   const sayilar: FiltreSayilari = {
-    goster: { acik: liste.data?.emirler.length, bekleyen: bekleyen.sorgu.data?.isler.length, bitenler: bitenSayisi(0) },
+    goster: { acik: liste.data?.emirler.length, bekleyen: bekleyen.sorgu.data?.emirler?.length, bitenler: bitenSayisi(0) },
     durum: biten ? { '': bitenSayisi(0), bitti: bitenSayisi(1), iptal: bitenSayisi(2) }
       : { '': taban.length, ...Object.fromEntries(ACIK_DURUMLAR.map((d) => [d.deger, taban.filter(d.uyar).length])) },
     isaret: Object.fromEntries(ISARETLER.map((i) => [i.deger, taban.filter((e) => isaretUyar(i, e)).length])),

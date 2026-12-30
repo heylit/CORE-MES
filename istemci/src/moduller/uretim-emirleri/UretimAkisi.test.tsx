@@ -204,6 +204,7 @@ describe('Kayıtlar: zaman aralığı (5425 K6)', () => {
   it('adreste aralık yoksa Tümü ile açılır; seçim adrese yazılır, Tümü adresten kalkar', async () => {
     kur();
     await waitFor(() => { expect(aralik(son())).toBe('tumu'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Filtre' }));
     fireEvent.change(await screen.findByLabelText('Zaman'), { target: { value: '24s' } });
     await waitFor(() => { expect(aralik(son())).toBe('24s'); });
     expect(adres().get('aralik')).toBe('24s');
@@ -218,5 +219,54 @@ describe('Kayıtlar: zaman aralığı (5425 K6)', () => {
     cleanup();
     kur(undefined, {}, '/?aralik=yarin');
     await waitFor(() => { expect(aralik(son())).toBe('tumu'); });
+  });
+});
+
+describe('Kayıtlar: Filtre, sorunlu sayısı ve sunucu sıralaması (5658)', () => {
+  const satir = { id: 'a1', zaman: '2026-12-05T08:10:00Z', asama: 'uretim', islem: 'Çalışma', emir: { id: 7, no: 'ORN-UE-7' }, parca: null, adim: null, makine: null, istasyon: null, ureten: null,
+    baslangic: null, bitis: null, sureDk: null, saglam: 4, hurda: 0, kaynak: null, sonuc: 'yazildi', sahip: null, neden: null, giren: null, nereden: null, cikan: null, nereye: null };
+  const cevap = { satirlar: [satir], toplam: 120, sayfa: 1, sayfaBoyu: 50, asamalar: { ...ASAMALAR, uretim: { toplam: 100, sorunlu: 3 }, kapanis: { toplam: 20, sorunlu: 0 } } };
+  const son = () => new URLSearchParams(istekler.filter((i) => i.yol.startsWith('/akis/uretim-akisi?')).at(-1)?.yol.split('?')[1]);
+  const kayitliKur = (adres = '/') => { kur(undefined, { 'GET /akis/uretim-akisi': (_, q) => json(200, { ...cevap, sayfa: Number(q.get('sayfa')) }) }, adres); };
+
+  it('sorunlu sayısı panel açılmadan görünür ve basınca süzer; çip kaldırılınca sorgudan düşer', async () => {
+    kayitliKur();
+    fireEvent.click(await screen.findByRole('button', { name: 'Sorunlu 3' }));
+    await waitFor(() => { expect(son().get('sorunlu')).toBe('1'); });
+    expect(screen.queryByRole('button', { name: 'Sorunlu 3' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Yalnız sorunlu süzgecini kaldır' }));
+    await waitFor(() => { expect(son().get('sorunlu')).toBeNull(); });
+  });
+
+  it('başlıktan sıralama ve süzgeç sunucuya gider, liste ilk sayfadan okunur; sıralanamayan sütunda düğme yoktur', async () => {
+    kayitliKur();
+    const t = await screen.findByRole('table', { name: 'Üretim kayıtları' });
+    fireEvent.click(screen.getByRole('button', { name: /Sonraki/ }));
+    await waitFor(() => { expect(son().get('sayfa')).toBe('2'); });
+    fireEvent.click(within(t).getByRole('button', { name: /^Sağlam(?! sütunu)/ }));
+    await waitFor(() => { expect([son().get('sirala'), son().get('yon'), son().get('sayfa')]).toEqual(['saglam', 'artan', '1']); });
+    expect(within(t).getAllByRole('columnheader').filter((h) => h.querySelector('.tc-tablo-sirala')).map((h) => h.getAttribute('data-sutun') ?? h.textContent?.slice(0, 4))).not.toContain('nereye');
+    fireEvent.click(screen.getByRole('button', { name: /Sonraki/ }));
+    await waitFor(() => { expect(son().get('sayfa')).toBe('2'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Sorunlu 3' }));
+    await waitFor(() => { expect([son().get('sorunlu'), son().get('sayfa')]).toEqual(['1', '1']); });
+  });
+
+  it('adresteki süzgeç açılışta geçerlidir; tanınmayan aşama ve kaynak yok sayılır', async () => {
+    kayitliKur('/?asama=kalite&kaynak=elle&sorunlu=1');
+    await waitFor(() => { expect([son().get('asama'), son().get('kaynak'), son().get('sorunlu')]).toEqual(['kalite', 'elle', '1']); });
+    cleanup();
+    kayitliKur('/?asama=yok&kaynak=x&sorunlu=5');
+    await waitFor(() => { expect(istekler.some((i) => i.yol.startsWith('/akis/uretim-akisi?'))).toBe(true); });
+    expect([son().get('asama'), son().get('kaynak'), son().get('sorunlu')]).toEqual([null, null, null]);
+  });
+
+  it('eksik ya da ters tarih aralığında istek gitmez, neden yazar, Filtre açılabilir kalır', async () => {
+    kayitliKur('/?aralik=ozel&bas=2026-01-05&bit=2026-01-02');
+    expect(await screen.findByText('Bitiş başlangıçtan önce olamaz')).toBeTruthy();
+    expect(istekler.some((i) => i.yol.startsWith('/akis/uretim-akisi'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Filtre (1)' }));
+    fireEvent.change(within(screen.getByRole('group', { name: 'Filtre' })).getByLabelText('Bitiş', { selector: 'input' }), { target: { value: '2026-01-07' } });
+    await waitFor(() => { expect([son().get('bas'), son().get('bit')]).toEqual(['2026-01-05', '2026-01-07']); });
   });
 });

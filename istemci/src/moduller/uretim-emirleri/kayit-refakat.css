@@ -32,18 +32,18 @@
 .tc-kr-cipler { display: flex; flex-wrap: wrap; gap: var(--b-1); min-width: 0; }
 .tc-kr-cip { padding: var(--pay-ince) var(--b-2); border-radius: var(--nokta); background: var(--panel2); color: var(--muted); font-size: var(--yazi-xs); white-space: normal; overflow-wrap: anywhere; }
 .tc-kr-cip b { color: var(--ink); font-weight: 500; }
-/* Refakat düğmeleri ve ana sayfadaki emir seçimi tek satır; dar ekranda alt alta. */
-.tc-kr-ust { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-2) var(--b-4); margin-block-end: var(--b-3); }
+/* Emir seçimi araç satırındadır; adı seçilen emirde yazar, etiketi ekran okuyucu içindir. */
+.tc-kr-emir { flex: 0 1 calc(var(--b-6) * 11); min-width: 0; }
 .tc-kr-emir .tc-ksecici-metin { white-space: normal; overflow-wrap: anywhere; }
-.tc-kr-ust > .tc-kr-emir { flex: 0 1 calc(var(--b-6) * 14); min-width: 0; }
+.tc-kr-emir .tc-alan-etiket { position: absolute; inline-size: var(--cizgi-ince); block-size: var(--cizgi-ince); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 1100px) { .tc-kr-toplam { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 767px) {
   .tc-kr-toplam { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tc-kr-toplam dd { font-size: var(--yazi-m); }
   .tc-kr-an-satir { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .tc-kr-an-zaman { flex-direction: row; align-items: baseline; gap: var(--b-2); }
-  .tc-kr-ust > .tc-kr-emir { flex: 1 1 100%; }
+  .tc-kr-emir { flex: 1 1 100%; }
   /* Başlamamış operasyonun kartı boş başlıklarla uzamasın; Güncellendi ile Hepsini aç aynı satırda kalsın. */
   .tc-kr .tc-tablo td[data-baslik]:has(> .tc-tablo-yok) { display: none; }
-  .tc-kr .tc-tablo-arac-sag { flex: 1 1 100%; flex-wrap: nowrap; justify-content: space-between; }
+  .tc-kr .tc-tablo-arac-sag { flex: 1 1 100%; flex-wrap: wrap; justify-content: space-between; }
 }

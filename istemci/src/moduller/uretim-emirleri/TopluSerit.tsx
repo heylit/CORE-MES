@@ -20,7 +20,7 @@ export function TopluSerit({ t, kapat }: { t: TopluDurum; kapat: () => void }) {
   return (
     <div className="tc-am-seritlar">
       {!onayda && (
-        <div className="tc-am-serit tc-ts" data-bos={sayi === 0 && t.madde === null ? '' : undefined} role="region" aria-label="Toplu durum yazma">
+        <div className="tc-am-serit tc-ts" data-madde={t.madde === null ? undefined : ''} data-bos={sayi === 0 && t.madde === null ? '' : undefined} role="region" aria-label="Toplu durum yazma">
           <div className="tc-ts-satir">
             <span className="tc-am-sayi-etiket" role="status">{sayi} adım seçili</span>
             <Dugme simge="check" disabled={t.uyanlar.length === 0} onClick={() => { t.yalnizSec(t.uyanlar); }}>Tümünü seç ({t.uyanlar.length})</Dugme>
