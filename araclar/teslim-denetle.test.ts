@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  RESIM_LISTESI_ANI, TASMA_ANI, argumanOku, ayriTurNedeni, dayanakZinciri, denetle, dugumHatasi, devirOku, geriDonusVar, grupla, kilitIcinde, klasorOku, seritSatiri, suslu, yamaDosyalari, yamaSirasi,
+  RESIM_LISTESI_ANI, TASMA_ANI, argumanOku, ayriTurNedeni, bulutKimligi, dayanakZinciri, denetle, dugumHatasi, devirOku, geriDonusVar, grupla, kilitIcinde, klasorOku, seritSatiri, suslu, yamaDosyalari, yamaSirasi,
 } from './teslim-denetle.ts';
 import type { Devir, TeslimGirdisi } from './teslim-denetle.ts';
 import { sonucMetni } from './teslim-vt.ts';
@@ -167,6 +167,8 @@ test('argumanOku: tek klasör, grup ve taban dalı; yanlış kullanım reddedili
     assert.throws(() => argumanOku(hatali), /Kullanım/, hatali.join(' '));
   }
   assert.throws(() => argumanOku(['--tam', 'd']));
+  assert.deepEqual(argumanOku(['--vt', '--bulut', '123', 'd']), { grup: false, vt: true, tam: false, bulut: 123, klasorler: ['d'], dal: 'origin/main' });
+  for (const hatali of [['--bulut', '123', 'd'], ['--vt', '--tam', '--bulut', '123', 'd'], ['--vt', '--bulut', 'x', 'd'], ['--vt', 'd', '--bulut']]) assert.throws(() => argumanOku(hatali), /Kullanım/, hatali.join(' '));
   assert.throws(() => argumanOku(['--vt', 'a', 'b']));
   assert.throws(() => argumanOku(['--vt', '--grup', 'a']));
   assert.throws(() => argumanOku([]));
@@ -494,4 +496,9 @@ test('teslim-denetle --vt eski Node ile hemen durur, --vt\'siz kapı durmaz', ()
   } finally {
     rmSync(bos, { recursive: true, force: true });
   }
+});
+
+test('bulutKimligi: kart ve dal başlıktan, açıklaması atılarak okunur', () => {
+  assert.deepEqual(bulutKimligi('<!-- teslim\nkart: 5102 (D41)\ndal: claude/dilim-1\n-->'), { kart: '5102', dal: 'claude/dilim-1' });
+  assert.deepEqual(bulutKimligi(null), { kart: null, dal: null });
 });

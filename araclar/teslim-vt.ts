@@ -2,8 +2,10 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, chownSync, existsSync, globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { basename, join, posix } from 'node:path';
+import { basename, join, posix, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
+import { bol, type Sureler } from './ci-plan.ts';
 import { kabuksuzArgv } from './paket-bin.ts';
 import { ekranTarayicisiSec, secimSatiri } from './ekran-tarayicisi.ts';
 import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari, rotaHaritasi, yerelEkranSecimi } from './teslim-ci-adimlari.ts';
@@ -186,13 +188,14 @@ export function ekranDilimiMi(dosyalar: readonly string[]): boolean {
 const kaynakOku = (agac: string, ...desenler: string[]): Map<string, string> =>
   new Map(desenler.flatMap((x) => globSync(x, { cwd: agac })).map((d) => d.replaceAll('\\', '/')).sort().map((d) => [d, readFileSync(join(agac, d), 'utf8')]));
 
+const ITHAL_YOLU = /(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g;
 // Verilen dosyalar ve onları doğrudan ya da dolaylı ithal edenler.
 function ithalEdenlerle(baslangic: Iterable<string>, kaynaklar: ReadonlyMap<string, string>): Set<string> {
   const etkilenen = new Set(baslangic);
   for (let once = -1; once !== etkilenen.size;) {
     once = etkilenen.size;
     for (const [f, metin] of kaynaklar) {
-      if ([...metin.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)].some((m) => etkilenen.has(posix.join(posix.dirname(f), m[1] ?? '')))) etkilenen.add(f);
+      if ([...metin.matchAll(ITHAL_YOLU)].some((m) => etkilenen.has(posix.join(posix.dirname(f), m[1] ?? '')))) etkilenen.add(f);
     }
   }
   return etkilenen;
@@ -391,6 +394,12 @@ export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => b
   return adimlar;
 }
 
+// Denemenin ve GitHub koşusunun sunucu adımları aynı işlevden, aynı git farkından çıkar: iki liste ayrışamaz.
+export function sunucuTestPlani(agac: string, taban: string): TestAdimi[] {
+  const dosyalar = execFileSync('git', ['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', taban, 'HEAD'], { cwd: agac, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean);
+  return testPlani(dosyalar, (y) => existsSync(join(agac, y)), false, [], (y) => (existsSync(join(agac, y)) ? readFileSync(join(agac, y), 'utf8') : null)).filter(bulutAdimiMi);
+}
+
 const ISTEMCI_YAPILANDIRMASI = 'istemci/vite.config.ts';
 // Klona yazılır, depoya girmez: içindeki yollar denemenin kendi makinesinden gelir.
 export const VT_ISTEMCI_YAPILANDIRMASI = 'istemci/vite.vt-deneme.config.ts';
@@ -552,6 +561,8 @@ export interface VtGirdisi {
   sureDk?: number;
   // Yanda başlayan testin gördüğü kilit klasörü; verilmezse makinenin ortak klasörü (5102 D37).
   kilitKlasoru?: string;
+  // --bulut: sunucu testleri burada koşmaz, bu GitHub koşusunun sonucu kanıttır (5102 D41).
+  bulut?: { kosu: number; kart: string | null; dal: string | null; kaynak?: BulutKaynagi; bekle?: () => Promise<void> };
 }
 
 // Harf sırası birleştirme testindeki kümeyle (en_US.utf8) aynı olmalı: C.UTF-8'de 'orn-liste' < 'orn.10a', en_US'ta tersidir; sıraya
@@ -748,6 +759,24 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     if (artimli) yaz(`Artımlı deneme: önceki yeşil denemeden beri değişen ${String(artimli.length)} dosya${artimli.length ? `: ${artimli.slice(0, 8).join(', ')}${artimli.length > 8 ? ' …' : ''}` : ''}. Tam plan: --tam`);
     const dosyalar = artimli ?? tumDosyalar;
 
+    const bulutKaynagi = (): BulutKaynagi => g.bulut?.kaynak ?? githubBulutKaynagi(g.kok, agac, depoAdi(g.kok));
+    const bulutBeklenen = () => ({ kart: g.bulut?.kart ?? '', dal: g.bulut?.dal ?? '', taban: tabanSha, agac: execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: agac, encoding: 'utf8' }).trim() });
+    const bulutPlani = g.bulut ? sunucuTestPlani(agac, tabanSha) : [];
+    if (g.bulut) {
+      const ret = bulutRetNedeni({ dosyalar: tumDosyalar, plan: bulutPlani, kart: g.bulut.kart, dal: g.bulut.dal })
+        ?? (spawnSync('git', ['diff', '--quiet', 'origin/main', 'HEAD', '--', BULUT_AKISI], { cwd: g.kok }).status === 0 || g.bulut.kaynak ? null : `${BULUT_AKISI} ana daldakiyle aynı değil`);
+      if (ret !== null) {
+        yaz(`KIRMIZI --bulut kullanılamaz: ${ret}. Yerel deneme: --bulut olmadan.`);
+        return { sonuc: { pg: null, yamalar: shalar, gecti: false, dayanak: dayanakShalari }, satirlar };
+      }
+      // Yanlış koşu yerel testler bitince değil, baştan reddedilir.
+      const hatalar = bulutKosuHatalari(bulutKaynagi().kosu(g.bulut.kosu), bulutBeklenen());
+      if (hatalar.length > 0) {
+        hatalar.forEach((h) => yaz(`KIRMIZI GitHub koşusu: ${h}`));
+        return { sonuc: { pg: null, yamalar: shalar, gecti: false, dayanak: dayanakShalari }, satirlar };
+      }
+    }
+
     const koruma = korumaDenetimiKos(agac, tabanSha, gecici, devirMetni(g.klasor), denemeOrtami(0));
     korumaKostu = true;
     const korumaSonucu = korumaSatirlari(koruma, tabanSha);
@@ -868,6 +897,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     const komsular = komsuModuller(dosyalar, depoKaynaklari(agac)).map((k) => k.modul);
     if (komsular.length) yaz(`Komşu modüller (ithal eden): ${komsular.join(', ')}${g.tam ? '' : ' (CI\'da koşar; yerelde --tam)'}`);
     const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa || ekranDilimi, g.tam ? komsular : [], (y) => (existsSync(join(agac, y)) ? readFileSync(join(agac, y), 'utf8') : null)), ...(ekranDilimi && !karar.kisa ? okuyanTestAdimi([...ekraniOkuyanTestler(agac, dosyalar), ...(dosyalar.some((f) => f.startsWith(BENZETIM_KOKU)) ? globSync(`${BENZETIM_KOKU}**/*.test.ts`, { cwd: agac }).map((d) => d.replaceAll('\\', '/')).sort() : [])]) : [])];
+    if (g.bulut) plan.splice(0, plan.length, ...plan.filter((a) => !bulutAdimiMi(a)));
     if (plan.length === 0) yaz(kisa ? 'Değişen modülde koşulacak istemci testi yok (modül klasörü kalmamış).' : 'Değişen yerde koşulacak test yok; yalnız göç denemesi.');
     modulDosyalari = plan.filter((a) => araAdimiMi(a.argv)).flatMap((a) => dosyaBulucu(agac)(a.argv.at(-1) ?? '')).map((d) => d.replaceAll('\\', '/'));
     const sureYollari = plan.map((_, i) => join(gecici, `sure-${String(i)}.jsonl`));
@@ -884,6 +914,18 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       writeFileSync(dosyaSureYolu, dosyaSureMetni(sureler));
       yaz(`Test dosyalarının süreleri: ${DOSYA_SURE_DOSYASI}`);
       agirTestSatirlari(sureler, tumDosyalar, (d) => readFileSync(join(agac, d), 'utf8')).forEach(yaz);
+    }
+
+    if (g.bulut && gecti) {
+      const { kosu, bekle = async () => { await new Promise((t) => { setTimeout(t, 30_000); }); } } = g.bulut;
+      const kaynak = bulutKaynagi();
+      while (kaynak.kosu(kosu).durum !== 'completed') { console.log('GitHub koşusu sürüyor, bekleniyor.'); await bekle(); }
+      const kanit = bulutKaniti(kaynak, kosu, { ...bulutBeklenen(), liste: bulutListesi(bulutPlani, dosyaBulucu(agac)), testKaynaklari: kaynakOku(agac, 'sunucu/**/*.test.ts', 'paylasilan/**/*.test.ts') });
+      kanit.satirlar.forEach(yaz);
+      kanit.hatalar.forEach((h) => yaz(`KIRMIZI GitHub koşusu: ${h}`));
+      if (kanit.hatalar.length > 0) gecti = false;
+      else bulutPlani.forEach((a) => yaz(`GEÇTİ   ${a.ad} · GitHub'da`));
+      yaz('Komşu modüllerin testleri ve rastgele sıra tekrarı yalnız paketin CI\'ında koşar.');
     }
 
     // 4156: düz sırada geçen testler iki kez daha rastgele sırayla; her koşu temiz test veritabanıyla (artık veri sayılmasın).
@@ -925,6 +967,8 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     // Sonuna varan deneme kırmızı da olsa kaydı bırakmaz: yoksa kırmızı deneme yalnız düşen dosya yeşil olana dek yinelenirdi.
     if (ara) araBitir(ara);
   } catch (hata) {
+    // Okunamayan kanıt kırmızı da yeşil de değildir: sonuç yazılmaz, komut yeniden çağrılır.
+    if (hata instanceof Okunamadi) throw hata;
     if (hata instanceof SureDoldu) {
       await klondaKalanlariDurdur(agac);
       const karar = sureKarari(ara, gecti, modulDosyalari);
@@ -969,3 +1013,229 @@ export function sonucuYukle(klasor: string): VtSonuc | null {
   const yol = join(klasor, SONUC_DOSYASI);
   return existsSync(yol) ? sonucOku(readFileSync(yol, 'utf8')) : null;
 }
+
+// ---- 5102 (D41): stoğa dokunan dilimin sunucu testleri GitHub'da koşar (.github/workflows/yazar-testi.yml); deneme kanıtı oradan okur ----
+
+export const BULUT_AKISI = '.github/workflows/yazar-testi.yml';
+export const BULUT_PARCA = 12;
+export const BULUT_TEST_ADIMI = 'Sunucu testleri';
+const STOK_ADIMI = 'test:modul stok (sunucu)';
+// Koşuyu dalın kendi dosyaları yönetir: bunlardan birini değiştiren dilim kendi denetimini gevşetebilirdi.
+const BULUT_KORUNAN = /^(?:\.github\/|araclar\/|sunucu\/cekirdek\/test-vt\.ts$|package(?:-lock)?\.json$)/;
+export const bulutAdimiMi = (a: TestAdimi): boolean => a.argv.includes('--test');
+
+export function bulutRetNedeni(g: { dosyalar: readonly string[]; plan: readonly TestAdimi[]; kart: string | null; dal: string | null }): string | null {
+  if (g.kart === null) return "DEVIR.md başlığında kart numarası yok ya da başka biçimde (kart: 1234)";
+  if (g.dal === null) return "DEVIR.md başlığında dal yok; koşunun dalı onunla karşılaştırılır";
+  const korunan = g.dosyalar.find((f) => BULUT_KORUNAN.test(f));
+  if (korunan !== undefined) return `dilim koşuyu yöneten dosyayı değiştiriyor (${korunan})`;
+  if (!g.plan.some((a) => a.ad === STOK_ADIMI)) return 'dilim stok sunucu testlerini koşturmuyor';
+  return null;
+}
+
+// GitHub'da koşacak dosyalar: denemenin kendi planındaki sunucu adımları, desenleri açılmış.
+export function bulutListesi(plan: readonly TestAdimi[], bul: (desen: string) => string[]): string[] {
+  return [...new Set(plan.filter(bulutAdimiMi).flatMap((a) => a.argv.slice(a.argv.indexOf('--test') + 1)).filter((x) => !x.startsWith('--')).flatMap(bul).map((d) => d.replaceAll('\\', '/')))].sort();
+}
+
+const ansisiz = (metin: string): string => stripVTControlCharacters(metin).replaceAll('\r', '');
+export interface ParcaKaydi { planli: string[]; biten: string[]; atlanan: number }
+// Bir parçanın günlüğü: iş akışı koşacak dosyaları "PLAN: <dosya>" diye yazar, koşucu biteni "bitti: <dosya> (<sn> sn)" (test-sirali.ts).
+export function parcaGunlugu(metin: string): ParcaKaydi {
+  const duz = ansisiz(metin);
+  return {
+    planli: [...duz.matchAll(/(?:^|\s)PLAN: (\S+\.test\.ts)$/gm)].map((m) => m[1]!),
+    biten: [...duz.matchAll(/(?:^|\s)bitti: (\S+\.test\.ts) \(\d+ sn\)$/gm)].map((m) => m[1]!),
+    atlanan: [...duz.matchAll(/(?:^|\s)ℹ skipped (\d+)$/gm)].reduce((t, m) => t + Number(m[1]), 0),
+  };
+}
+
+// Listedeki her dosya bütün parçalarda tam bir kez bitmiş olmalı; atlanan test sınanmamıştır.
+export function parcaHatalari(liste: readonly string[], parcalar: readonly ParcaKaydi[]): string[] {
+  const sayi = new Map<string, number>();
+  for (const d of parcalar.flatMap((p) => p.biten)) sayi.set(d, (sayi.get(d) ?? 0) + 1);
+  const atlanan = parcalar.reduce((t, p) => t + p.atlanan, 0);
+  return [
+    ...(liste.length === 0 ? ['liste boş'] : []),
+    ...liste.filter((d) => !sayi.has(d)).map((d) => `bitmedi: ${d}`),
+    ...[...sayi].filter(([d, n]) => n > 1 && liste.includes(d)).map(([d, n]) => `${String(n)} kez koştu: ${d}`),
+    ...[...sayi.keys()].filter((d) => !liste.includes(d)).map((d) => `listede yok: ${d}`),
+    ...(atlanan > 0 ? [`${String(atlanan)} test atlandı`] : []),
+  ];
+}
+
+export interface BulutIsi { ad: string; basladi: boolean; yesil: boolean; kayit: ParcaKaydi | null }
+export interface BulutKosusu {
+  id: number; url: string; akis: string; olay: string; durum: string; sonuc: string | null; deneme: number; dal: string; commit: string; agac: string;
+  // Koşunun adı "Yazar testi <kart> <taban sha>": girdiler API'de başka yerde görünmez.
+  baslik: string; acilis: string; bitis: string;
+}
+export const kosuBasligi = (kart: string, taban: string): string => `Yazar testi ${kart} ${taban}`;
+
+// Kanıt sayılan koşunun kendisi. Yeniden koşulup yeşile dönen sayılmaz: deneme numarası 1 olmalı.
+export function bulutKosuHatalari(k: BulutKosusu, g: { kart: string; dal: string; taban: string; agac: string }): string[] {
+  return [
+    ...(k.akis === BULUT_AKISI ? [] : [`başka iş akışı (${k.akis})`]),
+    ...(k.olay === 'workflow_dispatch' ? [] : [`başka olay (${k.olay})`]),
+    ...(k.baslik === kosuBasligi(g.kart, g.taban) ? [] : [`kart ya da taban farklı ("${k.baslik}", beklenen "${kosuBasligi(g.kart, g.taban)}")`]),
+    ...(k.dal === g.dal ? [] : [`dal farklı (${k.dal}, DEVIR.md'de ${g.dal})`]),
+    ...(k.agac === g.agac ? [] : ['koşunun kodu yamayla aynı değil']),
+    ...(k.deneme === 1 ? [] : [`${String(k.deneme)}. deneme; yalnız ilk deneme sayılır`]),
+    ...(k.durum === 'completed' && k.sonuc !== 'success' ? [`yeşil bitmemiş (${k.sonuc ?? '?'})`] : []),
+  ];
+}
+
+// Kırmızı koşuda düşmüş sayılan dosyalar: test adımı başlamış ve yeşil bitmemiş parçaların bitmeyen dosyaları (düşen, iptal edilen, süresi
+// dolan). Hiçbir parçada test başlamadıysa makine hatasıdır, null döner.
+export function dusmusDosyalar(isler: readonly BulutIsi[]): string[] | null {
+  if (!isler.some((i) => i.basladi)) return null;
+  return [...new Set(isler.filter((i) => i.basladi && !i.yesil).flatMap((i) => {
+    if (i.kayit === null || i.kayit.planli.length === 0) throw new Okunamadi(`${i.ad} günlüğünde dosya listesi yok`);
+    const biten = new Set(i.kayit.biten);
+    return i.kayit.planli.filter((d) => !biten.has(d));
+  }))].sort();
+}
+
+// Yorum ve boşluk dışında içerik. Metindeki "//" de yorum sanılabilir: yanılma yönü "değişmemiş"tir, kanıt kabul edilmez.
+export const yalinIcerik = (yol: string, metin: string): string =>
+  (yol.endsWith('.sql') ? metin.replace(/--.*$/gm, '') : metin.replace(/\/\/.*$/gm, '')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, '');
+
+// Düşen testin yeşile dönmesini açıklayan değişiklik: ürün kodu, testin kendisi ya da ithal ettiği test dosyası.
+export function dususAciklanir(test: string, degisen: readonly string[], testKaynaklari: ReadonlyMap<string, string>): boolean {
+  if (degisen.some((f) => /^(?:sunucu|paylasilan|istemci\/src|ekran-testleri)\//.test(f) && !/\.(?:test|spec)\.tsx?$/.test(f) && !f.endsWith('.md'))) return true;
+  const zincir = new Set([test]);
+  for (const f of zincir) for (const m of (testKaynaklari.get(f) ?? '').matchAll(ITHAL_YOLU)) zincir.add(posix.join(posix.dirname(f), m[1] ?? ''));
+  return degisen.some((f) => zincir.has(f));
+}
+
+export class Okunamadi extends Error {}
+
+export interface BulutKaynagi {
+  kosu(id: number): BulutKosusu;
+  // Kart ya da dalı aynı olan koşular; sayfalar eksiksiz okunur.
+  gecmis(kart: string, dal: string): BulutKosusu[];
+  isler(id: number): BulutIsi[];
+  // Koşunun commit'iyle bugünkü ağaç arasında yorum ve boşluk dışında değişen dosyalar.
+  degisenler(commit: string): string[];
+}
+
+export interface BulutSonucu { hatalar: string[]; satirlar: string[] }
+export function bulutKaniti(kaynak: BulutKaynagi, kosuNo: number, g: { kart: string; dal: string; taban: string; agac: string; liste: readonly string[]; testKaynaklari: ReadonlyMap<string, string> }): BulutSonucu {
+  const kosu = kaynak.kosu(kosuNo);
+  const hatalar = bulutKosuHatalari(kosu, g);
+  if (kosu.durum !== 'completed') throw new Okunamadi('koşu bitmedi');
+  const isler = kaynak.isler(kosuNo);
+  if (hatalar.length === 0) {
+    for (const i of isler) if (i.kayit === null) throw new Okunamadi(`${i.ad} günlüğü okunamadı`);
+    hatalar.push(...parcaHatalari(g.liste, isler.map((i) => i.kayit!)));
+  }
+  const satirlar = [`GitHub koşusu: ${kosu.url} · ağaç ${kosu.agac} · ${String(g.liste.length)} dosya · istekten sonuca ${String(Math.round((Date.parse(kosu.bitis) - Date.parse(kosu.acilis)) / 60_000))} dk`];
+  for (const eski of kaynak.gecmis(g.kart, g.dal)) {
+    if (eski.id === kosuNo || (eski.sonuc === 'success' && eski.deneme === 1)) continue;
+    if (eski.durum !== 'completed') { satirlar.push(`Süren başka koşu: ${eski.url}`); continue; }
+    const dusen = dusmusDosyalar(kaynak.isler(eski.id));
+    if (dusen === null) { satirlar.push(`Testi başlamadan düşen koşu, sayılmadı: ${eski.url}`); continue; }
+    const degisen = dusen.length === 0 ? [] : kaynak.degisenler(eski.commit);
+    for (const d of dusen) {
+      const aciklanir = dususAciklanir(d, degisen, g.testKaynaklari);
+      satirlar.push(`Önce kırmızıydı: ${d} (${eski.url})`);
+      if (!aciklanir) hatalar.push(`${d} önce düştü (${eski.url}), ürün kodu da test de değişmeden yeşile döndü`);
+    }
+  }
+  return { hatalar, satirlar };
+}
+
+const GH_SURE_MS = 60_000;
+const SAYFA = 100;
+const EN_COK_SAYFA = 10;
+const GECMIS_GUN = 30;
+interface HamKosu { id: number; html_url: string; path: string; event: string; status: string; conclusion: string | null; run_attempt: number; head_branch: string; head_sha: string; display_title: string; created_at: string; updated_at: string; head_commit: { tree_id: string } | null; repository: { id: number }; head_repository: { id: number } | null }
+interface HamIs { id: number; name: string; conclusion: string | null; steps?: { name: string; status: string; conclusion: string | null }[] }
+
+export function depoAdi(kok: string): string {
+  const adres = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: kok, encoding: 'utf8' }).stdout.trim();
+  const ad = /github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/i.exec(adres)?.[1];
+  if (ad === undefined) throw new Okunamadi('origin adresi GitHub deposu değil');
+  return ad;
+}
+
+export function githubBulutKaynagi(kok: string, agac: string, depo: string): BulutKaynagi {
+  const gh = (yol: string): string => {
+    const r = spawnSync('gh', ['api', `repos/${depo}/${yol}`], { encoding: 'utf8', timeout: GH_SURE_MS, maxBuffer: 256 * 1024 * 1024 });
+    if (r.status !== 0) throw new Okunamadi(`GitHub okunamadı (${yol.split('?')[0] ?? ''}): ${sonSatirlar(`${r.stderr ?? ''}${r.error ? String(r.error) : ''}`, 1).join('')}`);
+    return r.stdout;
+  };
+  const json = <T>(yol: string): T => { try { return JSON.parse(gh(yol)) as T; } catch (h) { throw h instanceof Okunamadi ? h : new Okunamadi(`GitHub cevabı bozuk (${yol})`); } };
+  const cevir = (k: HamKosu): BulutKosusu => {
+    if (k.head_repository?.id !== k.repository.id || !k.head_commit) throw new Okunamadi(`koşu ${String(k.id)} başka depodan ya da commit'i görünmüyor`);
+    return { id: k.id, url: k.html_url, akis: k.path, olay: k.event, durum: k.status, sonuc: k.conclusion, deneme: k.run_attempt, dal: k.head_branch, commit: k.head_sha, agac: k.head_commit.tree_id, baslik: k.display_title, acilis: k.created_at, bitis: k.updated_at };
+  };
+  const sayfala = <T>(yol: string, oku: (c: never) => T[]): T[] => {
+    const hepsi: T[] = [];
+    for (let n = 1; n <= EN_COK_SAYFA; n += 1) {
+      const s = oku(json<never>(`${yol}${yol.includes('?') ? '&' : '?'}per_page=${String(SAYFA)}&page=${String(n)}`));
+      hepsi.push(...s);
+      if (s.length < SAYFA) return hepsi;
+    }
+    throw new Okunamadi(`${yol.split('?')[0] ?? ''}: ${String(EN_COK_SAYFA * SAYFA)} satırdan uzun, tamamı okunamadı`);
+  };
+  return {
+    kosu: (id) => cevir(json<HamKosu>(`actions/runs/${String(id)}`)),
+    gecmis: (kart, dal) => {
+      const gun = new Date(Date.now() - GECMIS_GUN * 86_400_000).toISOString().slice(0, 10);
+      return sayfala(`actions/workflows/${basename(BULUT_AKISI)}/runs?created=%3E%3D${gun}`, (c: { workflow_runs: HamKosu[] }) => c.workflow_runs)
+        .filter((k) => k.head_branch === dal || k.display_title.startsWith(`${kosuBasligi(kart, '')}`)).map(cevir);
+    },
+    // Yeniden koşulan koşuda önceki denemelerin işleri de gelir (filter=all): ilk denemenin kırmızısı gizlenmesin.
+    isler: (id) => sayfala(`actions/runs/${String(id)}/jobs?filter=all`, (c: { jobs: HamIs[] }) => c.jobs).filter((i) => i.name.startsWith('sunucu')).map((i) => {
+      const adim = i.steps?.find((a) => a.name === BULUT_TEST_ADIMI);
+      const basladi = adim !== undefined && adim.conclusion !== 'skipped' && adim.status !== 'queued' && adim.status !== 'pending';
+      return { ad: i.name, basladi, yesil: i.conclusion === 'success', kayit: basladi ? parcaGunlugu(gh(`actions/jobs/${String(i.id)}/logs`)) : { planli: [], biten: [], atlanan: 0 } };
+    }),
+    degisenler: (commit) => {
+      const git = (...a: string[]) => spawnSync('git', ['-c', 'core.quotePath=false', ...a], { cwd: agac, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+      if (git('cat-file', '-e', `${commit}^{commit}`).status !== 0) {
+        const adres = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: kok, encoding: 'utf8' }).stdout.trim();
+        if (git('fetch', '-q', '--no-tags', '--depth=1', adres, commit).status !== 0) throw new Okunamadi(`önceki koşunun kodu alınamadı (${commit.slice(0, 7)})`);
+      }
+      const liste = git('diff', '--name-only', '--no-renames', commit, 'HEAD');
+      if (liste.status !== 0) throw new Okunamadi('önceki koşuyla fark alınamadı');
+      const icerik = (uc: string, f: string): string => { const r = git('show', `${uc}:${f}`); return r.status === 0 ? yalinIcerik(f, r.stdout) : ''; };
+      return liste.stdout.split('\n').filter(Boolean).filter((f) => icerik(commit, f) !== icerik('HEAD', f));
+    },
+  };
+}
+
+// İş akışının iki komutu; koşu dalın kodunda, paketler kurulmadan da çalışır.
+//   bulut-plan <taban sha> <klasör> <süreler.json>   parçaları klasöre, matrisi standart çıktıya yazar
+//   bulut-denetle <klasör> <günlük klasörü>          her dosyanın tam bir kez bittiğini denetler
+function bulutKomutu(argv: readonly string[]): number {
+  const [komut, a = '', b = '', c = ''] = argv;
+  const kok = process.cwd();
+  if (komut === 'bulut-plan' && a !== '' && b !== '') {
+    const plan = sunucuTestPlani(kok, a);
+    const liste = bulutListesi(plan, dosyaBulucu(kok));
+    if (!plan.some((x) => x.ad === STOK_ADIMI)) { console.error('Dilim stok sunucu testlerini koşturmuyor; yerel --vt kullanılır.'); return 1; }
+    const sureler = existsSync(c) ? (JSON.parse(readFileSync(c, 'utf8')) as Sureler).sunucu ?? {} : {};
+    const parcalar = bol(liste, BULUT_PARCA, new Map(Object.entries(sureler)));
+    mkdirSync(b, { recursive: true });
+    parcalar.forEach((p, i) => writeFileSync(join(b, `sunucu-${String(i + 1)}.txt`), `${p.join('\n')}\n`));
+    writeFileSync(join(b, 'liste.txt'), `${liste.join('\n')}\n`);
+    console.error(`${String(liste.length)} dosya, ${String(parcalar.length)} parça`);
+    console.log(`matris=${JSON.stringify(parcalar.map((_, i) => i + 1))}`);
+    return 0;
+  }
+  if (komut === 'bulut-denetle' && a !== '' && b !== '') {
+    const liste = readFileSync(join(a, 'liste.txt'), 'utf8').split('\n').filter(Boolean);
+    const parcalar = globSync('**/*.txt', { cwd: b }).map((f) => parcaGunlugu(readFileSync(join(b, f), 'utf8')));
+    const hatalar = parcaHatalari(liste, parcalar);
+    if (process.env['GITHUB_RUN_ATTEMPT'] !== '1') hatalar.push('yeniden koşulan deneme sayılmaz; yeni koşu açın');
+    hatalar.forEach((h) => console.error(`::error::${h}`));
+    console.log(`${String(liste.length)} dosya, ${String(parcalar.length)} parça: ${hatalar.length === 0 ? 'hepsi bir kez bitti' : `${String(hatalar.length)} hata`}`);
+    return hatalar.length === 0 ? 0 : 1;
+  }
+  console.error('Kullanım: node araclar/teslim-vt.ts bulut-plan <taban> <klasör> <süreler.json> | bulut-denetle <klasör> <günlükler>');
+  return 2;
+}
+
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = bulutKomutu(process.argv.slice(2));

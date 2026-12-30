@@ -10,6 +10,8 @@ import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
   anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, doluKapilar, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, siralamaDerle, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
   ekranDilimiMi, ekranDilimiTestleri, ekraniOkuyanTestler, okuyanTestAdimi,
+  BULUT_AKISI, BULUT_TEST_ADIMI, bulutKaniti, bulutListesi, bulutRetNedeni, dususAciklanir, dusmusDosyalar, kosuBasligi, Okunamadi, parcaGunlugu, parcaHatalari, yalinIcerik,
+  type BulutIsi, type BulutKaynagi, type BulutKosusu,
   ESKI_SONUC_DOSYASI, klondaKalanlariDurdur, sonucuKaydet, SONUC_DOSYASI, sureKarari, yarimSonucu, vtDenemesi,
 } from './teslim-vt.ts';
 import { araAc, araAdimiMi, araMetni } from './teslim-ara.ts';
@@ -593,4 +595,121 @@ test('vtDenemesi (D37): yanında başlayan test sayılır, süren başka deneme 
 test('sonucOku (D37): "Yanında test koştu" satırı olan ve olmayan belge aynı okunur', () => {
   const s = { pg: 18, yamalar: ['abc'], gecti: true };
   assert.deepEqual(sonucOku(sonucMetni(s, ['GEÇTİ   x', 'Yanında test koştu: 2 kez'])), sonucOku(sonucMetni(s, ['GEÇTİ   x'])));
+});
+
+// ---- 5102 (D41): --bulut ----
+const [T1, T2] = ['sunucu/moduller/stok/a.test.ts', 'sunucu/moduller/stok/b.test.ts'];
+const stokPlani = [{ ad: 'test:modul stok (sunucu)', argv: ['node', '--test', 'sunucu/moduller/stok/**/*.test.ts'] }];
+const gunluk = (planli: readonly string[], biten: readonly string[], ek = ''): string =>
+  [...planli.map((d) => `2026-12-30T10:00:00.1234567Z PLAN: ${d}`), ...biten.map((d) => `2026-12-30T10:01:00.1234567Z \u001b[32mbitti: ${d} (12 sn)\u001b[39m`), ek].join('\r\n');
+const is = (planli: readonly string[], biten: readonly string[], yesil = true, ad = 'sunucu (1)'): BulutIsi => ({ ad, basladi: true, yesil, kayit: parcaGunlugu(gunluk(planli, biten)) });
+const beklenen = { kart: '5102', dal: 'claude/dilim', taban: 't'.repeat(40), agac: 'agac1', liste: [T1, T2], testKaynaklari: new Map([[T1, "import { x } from './ortak.test-yardimci.ts';"], [T2, '']]) };
+const kosu = (ek: Partial<BulutKosusu> = {}): BulutKosusu => ({ id: 1, url: 'u1', akis: BULUT_AKISI, olay: 'workflow_dispatch', durum: 'completed', sonuc: 'success', deneme: 1, dal: 'claude/dilim', commit: 'c1', agac: 'agac1', baslik: kosuBasligi('5102', 't'.repeat(40)), acilis: '2026-12-30T10:00:00Z', bitis: '2026-12-30T10:20:00Z', ...ek });
+const kaynak = (ek: { kosu?: BulutKosusu; isler?: BulutIsi[]; eski?: BulutKosusu[]; eskiIsler?: BulutIsi[]; degisen?: string[] } = {}): BulutKaynagi => ({
+  kosu: () => ek.kosu ?? kosu(),
+  gecmis: () => [ek.kosu ?? kosu(), ...(ek.eski ?? [])],
+  isler: (id) => (id === 1 ? ek.isler ?? [is([T1], [T1]), is([T2], [T2], true, 'sunucu (2)')] : ek.eskiIsler ?? []),
+  degisenler: () => ek.degisen ?? [],
+});
+
+test('--bulut: yalnız stok sunucu testi koşturan, koşuyu yöneten dosyaya dokunmayan dilim', () => {
+  const g = { dosyalar: ['sunucu/moduller/stok/kurallar.ts'], plan: stokPlani, kart: '5102', dal: 'claude/dilim' };
+  assert.equal(bulutRetNedeni(g), null);
+  for (const f of ['.github/workflows/yazar-testi.yml', 'araclar/goc-riski.ts', 'sunucu/cekirdek/test-vt.ts', 'package.json', 'package-lock.json']) {
+    assert.match(bulutRetNedeni({ ...g, dosyalar: [...g.dosyalar, f] }) ?? '', /koşuyu yöneten/, f);
+  }
+  assert.match(bulutRetNedeni({ ...g, plan: [] }) ?? '', /stok/);
+  assert.match(bulutRetNedeni({ ...g, kart: null }) ?? '', /kart/);
+  assert.match(bulutRetNedeni({ ...g, dal: null }) ?? '', /dal/);
+});
+
+test('bulutListesi: yalnız sunucu adımlarının dosyaları, bir kez; günlük renk, saat ve satır sonuyla okunur', () => {
+  const plan = [...stokPlani, { ad: 'eş', argv: ['node', '--import', './x.ts', '--test', '--test-reporter=tap', T1] }, { ad: 'css', argv: ['node', 'stylelint', 'x.css'] }];
+  assert.deepEqual(bulutListesi(plan, (d) => (d.includes('*') ? [T2, T1] : [d])), [T1, T2]);
+  assert.deepEqual(parcaGunlugu(gunluk([T1, T2], [T1], '2026-12-30T10:02:00Z ℹ skipped 3')), { planli: [T1, T2], biten: [T1], atlanan: 3 });
+  assert.deepEqual(parcaGunlugu(`DÜŞTÜ: ${T1} (4 sn)`).biten, []);
+});
+
+test('parcaHatalari: eksik, çift, liste dışı ve atlanan test; boş liste geçmez', () => {
+  const p = (biten: string[], atlanan = 0) => ({ planli: [], biten, atlanan });
+  assert.deepEqual(parcaHatalari([T1, T2], [p([T1]), p([T2])]), []);
+  assert.deepEqual(parcaHatalari([T1, T2], [p([T1]), p([T1, 'z.test.ts'], 1)]), [`bitmedi: ${T2}`, `2 kez koştu: ${T1}`, 'listede yok: z.test.ts', '1 test atlandı']);
+  assert.deepEqual(parcaHatalari([], []), ['liste boş']);
+});
+
+test('bulutKaniti: yalnız bu dilimin, bu tabanın, ilk denemesi yeşil koşusu geçer', () => {
+  const temiz = bulutKaniti(kaynak(), 1, beklenen);
+  assert.deepEqual(temiz.hatalar, []);
+  assert.match(temiz.satirlar.join('\n'), /u1 · ağaç agac1 · 2 dosya · istekten sonuca 20 dk/);
+  const bozuk: [Partial<BulutKosusu>, RegExp][] = [
+    [{ akis: '.github/workflows/kontrol.yml' }, /başka iş akışı/], [{ olay: 'push' }, /başka olay/], [{ baslik: kosuBasligi('5103', 't'.repeat(40)) }, /kart ya da taban/],
+    [{ baslik: kosuBasligi('5102', 'e'.repeat(40)) }, /kart ya da taban/], [{ dal: 'claude/baska' }, /dal farklı/], [{ agac: 'agac2' }, /yamayla aynı değil/],
+    [{ deneme: 2 }, /ilk deneme/], [{ sonuc: 'failure' }, /yeşil bitmemiş/], [{ sonuc: null }, /yeşil bitmemiş/],
+  ];
+  for (const [ek, beklenti] of bozuk) assert.match(bulutKaniti(kaynak({ kosu: kosu(ek) }), 1, beklenen).hatalar.join('\n'), beklenti);
+  assert.match(bulutKaniti(kaynak({ isler: [is([T1, T2], [T1])] }), 1, beklenen).hatalar.join('\n'), /bitmedi/);
+  assert.throws(() => bulutKaniti(kaynak({ kosu: kosu({ durum: 'in_progress', sonuc: null }) }), 1, beklenen), Okunamadi);
+});
+
+test('bulutKaniti: önceki kırmızı, düşen dosyayı açıklayan değişiklik yoksa kanıtı düşürür; her durumda adıyla yazılır', () => {
+  const eski = [kosu({ id: 2, url: 'u2', sonuc: 'failure', agac: 'agac0', commit: 'c0' })];
+  const eskiIsler = [is([T1, T2], [T2], false)];
+  const kos = (degisen: string[], ek: Partial<BulutKosusu> = {}, isler = eskiIsler) => bulutKaniti(kaynak({ eski: [{ ...eski[0]!, ...ek }], eskiIsler: isler, degisen }), 1, beklenen);
+  for (const degisen of [[], [T2], ['belgeler/x.md']]) assert.match(kos(degisen).hatalar.join(), /a\.test\.ts önce düştü \(u2\)/, degisen.join());
+  for (const degisen of [[T1], ['sunucu/moduller/stok/ortak.test-yardimci.ts'], ['sunucu/moduller/stok/kurallar.ts']]) {
+    assert.deepEqual(kos(degisen).hatalar, []);
+    assert.match(kos(degisen).satirlar.join('\n'), /Önce kırmızıydı: sunucu\/moduller\/stok\/a\.test\.ts \(u2\)/);
+  }
+  // İptal ve süre dolması da düşmedir; testi hiç başlamayan koşu sayılmaz ama yazılır; süren koşu yazılır.
+  assert.equal(kos([], { sonuc: 'cancelled' }).hatalar.length, 1);
+  const makine = kos([], {}, [{ ad: 'sunucu (1)', basladi: false, yesil: false, kayit: null }]);
+  assert.deepEqual([makine.hatalar, makine.satirlar.at(-1)], [[], 'Testi başlamadan düşen koşu, sayılmadı: u2']);
+  assert.match(kos([], { durum: 'queued', sonuc: null }).satirlar.join('\n'), /Süren başka koşu: u2/);
+  // Yeniden koşularak yeşile dönen eski koşunun kırmızısı da görünür.
+  assert.equal(kos([], { sonuc: 'success', deneme: 2 }).hatalar.length, 1);
+  assert.throws(() => kos([], {}, [{ ad: 'sunucu (1)', basladi: true, yesil: false, kayit: parcaGunlugu('') }]), Okunamadi);
+});
+
+test('dususAciklanir, dusmusDosyalar, yalinIcerik: yorum değişikliği değişiklik sayılmaz', () => {
+  assert.equal(yalinIcerik('a.ts', 'const a = 1; // eski\n/* x */\n'), yalinIcerik('a.ts', '// yeni\nconst  a = 1;'));
+  assert.equal(yalinIcerik('g.sql', 'SELECT 1; -- eski'), yalinIcerik('g.sql', 'SELECT 1;'));
+  assert.notEqual(yalinIcerik('a.ts', 'const a = 1;'), yalinIcerik('a.ts', 'const a = 2;'));
+  assert.equal(dususAciklanir(T1, ['sunucu/moduller/satis/x.test.ts'], beklenen.testKaynaklari), false);
+  assert.equal(dususAciklanir(T1, ['sunucu/gocler/0001.sql'], beklenen.testKaynaklari), true);
+  assert.deepEqual(dusmusDosyalar([is([T1], [T1]), is([T2], [], false)]), [T2]);
+  assert.equal(dusmusDosyalar([]), null);
+});
+
+test('yazar-testi.yml: aracın aradığı adlar ve sıra ayarı yerinde', () => {
+  const y = readFileSync(join(import.meta.dirname, '..', BULUT_AKISI), 'utf8').replaceAll('\r\n', '\n');
+  assert.ok(y.includes(`run-name: ${kosuBasligi('${{ inputs.kart }}', '${{ inputs.taban }}')}\n`));
+  assert.ok(y.includes(`- name: ${BULUT_TEST_ADIMI}\n`));
+  assert.match(y, /^ {2}sunucu:$/m);
+  assert.match(y, /^concurrency:\n {2}group: yazar-testi\n {2}queue: max\n {2}cancel-in-progress: false$/m);
+  assert.doesNotMatch(y, /continue-on-error|contents: write/);
+});
+
+test('bulut-plan ve bulut-denetle: listeyi parçalara böler, eksik günlüğü ve yeniden koşuyu reddeder', (t) => {
+  const kok = mkdtempSync(join(tmpdir(), 'tmiv2-bulut-'));
+  t.after(() => { rmSync(kok, { recursive: true, force: true }); });
+  const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=deneme', '-c', 'user.email=deneme@yerel', ...a], { cwd: kok, encoding: 'utf8', stdio: 'pipe' }).trim();
+  git('init', '-q', '-b', 'ana');
+  mkdirSync(join(kok, 'sunucu/moduller/stok'), { recursive: true });
+  for (const f of [T1, T2]) writeFileSync(join(kok, f), '');
+  git('add', '.'); git('commit', '-q', '-m', 'ilk');
+  const taban = git('rev-parse', 'HEAD');
+  const arac = join(import.meta.dirname, 'teslim-vt.ts');
+  const kos = (deneme: string, ...a: string[]) => spawnSync(process.execPath, [arac, ...a], { cwd: kok, encoding: 'utf8', env: { ...process.env, GITHUB_RUN_ATTEMPT: deneme } });
+  assert.notEqual(kos('1', 'bulut-plan', taban, 'plan').status, 0, 'stok değişmeyen dal');
+  writeFileSync(join(kok, 'sunucu/moduller/stok/kurallar.ts'), 'export const a = 1;\n');
+  git('add', '.'); git('commit', '-q', '-m', 'dilim');
+  const plan = kos('1', 'bulut-plan', taban, 'plan');
+  assert.equal(plan.status, 0, plan.stderr);
+  assert.equal(plan.stdout.trim(), 'matris=[1,2]');
+  mkdirSync(join(kok, 'gunluk'));
+  writeFileSync(join(kok, 'gunluk/1.txt'), gunluk([T1], [T1]));
+  assert.equal(kos('1', 'bulut-denetle', 'plan', 'gunluk').status, 1);
+  writeFileSync(join(kok, 'gunluk/2.txt'), gunluk([T2], [T2]));
+  assert.equal(kos('1', 'bulut-denetle', 'plan', 'gunluk').status, 0);
+  assert.equal(kos('2', 'bulut-denetle', 'plan', 'gunluk').status, 1);
 });
