@@ -575,6 +575,26 @@ describe('Satış siparişi ayrıntısı', () => {
     expect(yazmalar(istekler)[0]!.govde).toEqual({ surum: 2, altParcaSecimleri: [{ kalemId: 50, partiId: null, malzemeNo: 42, secim: 'stok' }] });
   });
 
+  it('5666: seçim yalnız dokunulan kalemin ve partinin satırında değişir, gövdeye onunla gider', async () => {
+    const altParcalar = { ileti: null, dugumler: [dugum('0.1', 42, 1)] };
+    const uclu = { ...ALTLI, satirlar: [
+      { ...ACILIS_SATIRI, partiId: 7, emirTuru: 'fai' as const, adet: 40, altParcalar }, { ...ACILIS_SATIRI, partiId: 8, adet: 60, altParcalar },
+      { ...ACILIS_SATIRI, kalemId: 51, kalemSira: 2, partiId: 8, adet: 50, altParcalar },
+    ] };
+    const istekler = sunucuKur(YONETICI, (yontem, yol) => (yontem === 'GET' && yol === '/uretim-emirleri/siparis-acilisi/5' ? json(200, uclu)
+      : yontem === 'POST' && yol === '/siparisler/5/onayla' ? json(200, AYRINTI_ONAYLI) : undefined));
+    ac('/siparisler/5');
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Siparişi onayla' });
+    const kutular = () => within(pencere).getAllByRole('combobox', { name: /DNM-042 karşılama$/ }) as HTMLSelectElement[];
+    await waitFor(() => expect(kutular().map((k) => k.value)).toEqual(['uret', 'uret', 'uret']));
+    fireEvent.change(kutular()[1]!, { target: { value: 'stok' } });
+    expect(kutular().map((k) => k.value)).toEqual(['uret', 'stok', 'uret']);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Onayla, proje ve 3 emri aç' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]!.govde).toMatchObject({ altParcaSecimleri: [{ kalemId: 50, partiId: 8, malzemeNo: 42, secim: 'stok' }] });
+  });
+
   it('5666: onayın uyarıları pencerede kalır, kişi kapatınca gider', async () => {
     const uyari = 'Kalem 1: DNM-041 alt parçası emre eklenemedi: rotası yürürlükte değil.';
     sunucuKur(YONETICI, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/5/onayla' ? json(200, { ...AYRINTI_ONAYLI, acilisUyarilari: [uyari] }) : undefined));
