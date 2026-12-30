@@ -117,11 +117,21 @@ export async function lotunKalkani(db: Db, konumId: number, malzemeIdler: readon
   return bolunmus || satirlar.some((x) => x.ret && !x.kendi) ? satirlar.filter((x) => !x.ret).map(({ malzemeId, statuId, miktar }) => ({ malzemeId, statuId, miktar })) : null;
 }
 // 5625: emrin konumdaki lot retleri ve reddi kaldıran hareketleri, yazılış sırasıyla. once: hareket verilen andan (işin bölünmesinden) önce mi.
-export const lotReddiHareketleri = (db: Db, konumId: number, malzemeIdler: readonly number[], emirId: number, an: string): Promise<(StatuMiktari & { ret: boolean; once: boolean; aciklama: string })[]> =>
+export const lotReddiHareketleri = (db: Db, konumId: number, malzemeIdler: readonly number[], emirId: number, an: string): Promise<(StatuMiktari & { ret: boolean; once: boolean; zaman: string; aciklama: string })[]> =>
   db.sorgu(
-    `SELECT h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", h.miktar::text AS miktar, h.hedef_kalite_durumu = 'red' AS ret, h.zaman < $4::timestamptz AS once, h.aciklama
+    `SELECT h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", h.miktar::text AS miktar, h.hedef_kalite_durumu = 'red' AS ret, h.zaman < $4::timestamptz AS once, (extract(epoch FROM h.zaman) * 1000000)::bigint::text AS zaman, h.aciklama
        FROM stok_hareketi h
       WHERE h.malzeme_id = ANY($1::int[]) AND h.hedef_konum_id = $2 AND h.kaynak_konum_id = $2 AND h.uretim_emri_id = $3 AND h.aciklama LIKE '${LOT_REDDI}%' ORDER BY h.id`, [malzemeIdler, konumId, emirId, an]);
+export const mikrosaniye = async (db: Db, an: string): Promise<bigint> =>
+  BigInt((await db.tek<{ m: string }>('SELECT (extract(epoch FROM $1::timestamptz) * 1000000)::bigint::text AS m', [an]))!.m);
+// 5708: üretim lotu akışında bölme anında kolun kendi lotuna geçen yeşil parça, malzeme başına. an: kolun açılışı, mikrosaniye.
+export const bolmedeGecen = (db: Db, malzemeIdler: readonly number[], kolEmirId: number, an: bigint): Promise<{ malzemeId: number; miktar: string }[]> =>
+  db.sorgu(
+    `SELECT h.malzeme_id AS "malzemeId", sum(h.miktar)::text AS miktar
+       FROM stok_hareketi h JOIN stok_parti p ON p.id = h.hedef_parti_id
+      WHERE h.malzeme_id = ANY($1::int[]) AND h.uretim_emri_id = $2 AND h.tur = 'transfer' AND p.uretim_emri_id = $2 AND h.parti_id <> h.hedef_parti_id
+        AND h.hedef_kalite_durumu IN ('serbest', 'sartli') AND (extract(epoch FROM h.zaman) * 1000000)::bigint = $3::bigint
+      GROUP BY h.malzeme_id`, [malzemeIdler, kolEmirId, String(an)]);
 // Emirlerin bir konumda lot reddiyle red olmuş ve hâlâ orada red duran parçası, malzeme, parti ve statü başına (en eski giriş önce). Reddin kalkan
 // kısmı düşülür. kararin (5597): kaydına geri verilip aynı kararla sayılan parça satırdan gitmiştir, başka neden sayılmaz.
 // akis (5597): emirlerin bıraktığından çok aldığı kırmızı kimsenin adına yazılmamıştır, sonraki reddinden düşülmez. baskaSiniri (5597): başka nedenle kırmızı parça, yerin kırmızısının sonradan indiği en düşük adedi aşamaz; geri alınan ve hatalıya giden çıkış sayılmadan. Satıra başka nedenle red giren miktar (NCR, ilk parça reddi, red olarak taşınan) ayırt edilemediğinden red kalır: satırdan önce

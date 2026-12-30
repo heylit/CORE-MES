@@ -48,11 +48,11 @@ export function alisSirasiOrtami(onek: string) {
     if (karsilastirma) assert.deepEqual((await t.o().vt.okumaTx((db) => aileleriKarsilastir(db, acilan))).filter((x) => x.neden !== null || x.farklar.length > 0), [], 'gece karşılaştırması');
   };
   // Ham maddesi henüz gelmemiş, OP 10'u malzemenin geleceği istasyonda olan iş; operasyonu deneme başlatır.
-  const hamsizAc = async (lotlu: boolean, ortak?: Emir): Promise<Emir> => {
+  const hamsizAc = async (lotlu: boolean, ortak?: Emir, adimlar?: 4): Promise<Emir> => {
     await t.ayarla('stok.uretim-lotu-akisi', lotlu ? true : null);
     if (ortak === undefined) await t.yeniFreze();
     const { id, konum } = t.yer.freze;
-    return t.emirAc(35, { ist: { id, konum, makine: await t.makineEkle(id) }, parti: 0 });
+    return t.emirAc(35, { ist: { id, konum, makine: await t.makineEkle(id) }, parti: 0, ...(adimlar === undefined ? {} : { adimlar }) });
   };
   // Lot istasyona doğrudan ya da depodan işe teslimle (verilen) gelir. Lot akışında teslim, işin üretim lotunu doğurur: parti artık onundur. hal, lot geldikten
   // sonraki kalite kararıdır.
