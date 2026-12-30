@@ -10,7 +10,7 @@ import {
   butceKullanimiCevabi, butceKullanimiSorgusu, kgFiyatiEkleGovdesi, kgFiyatiIptalGovdesi, kgFiyatiParametresi, kgFiyatiGecmisiCevabi, kgFiyatiGecmisiSorgusu, kgFiyatlariCevabi, malzemeKgFiyatlariCevabi, malzemeKgFiyatlariSorgusu,
   emirOnerileriCevabi, emirOnerileriSorgusu,
   faturaEslemesiCevabi, faturaEslemesiKaydetGovdesi, faturaEslemesiParametresi, onayliListeCevabi,
-  talepCizimiDosyaParametresi, talepCizimiGovdesi, talepCizimiSecGovdesi, talepCizimleriCevabi, cizimSeciciCevabi, cizimSeciciSorgusu, seciciDosyalariCevabi, seciciDosyalariSorgusu, seciciKlasorParametresi, seciciKlasorlerCevabi, teklifEkiDosyaParametresi, teklifEkiGovdesi, teklifEkiParametresi, teklifEkleriCevabi, sartnameEkiCevabi, sartnameEkiParametresi,
+  talepCizimiDosyaParametresi, talepCizimiGovdesi, talepCizimiSecGovdesi, talepCizimleriCevabi, cizimSeciciCevabi, cizimSeciciSorgusu, seciciDosyalariCevabi, seciciDosyalariSorgusu, seciciKlasorParametresi, seciciKlasorlerCevabi, tedarikciEkiDosyaParametresi, tedarikciEkiParametresi, teklifEkiDosyaParametresi, teklifEkiGovdesi, teklifEkiParametresi, teklifEkleriCevabi, sartnameEkiCevabi, sartnameEkiParametresi,
   kdvSecenekleriCevabi, kdvSecenekleriSorgusu,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import { satinAlmaAnaliziCevabi } from '#paylasilan/sozlesme/satin-alma-analiz.ts';
@@ -453,6 +453,22 @@ export const uclar = [
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/kaldir', yetki: 'satin-alma.yaz',
     parametre: teklifEkiDosyaParametresi, cevap: teklifEkleriCevabi,
     isle: ({ db, parametre }) => servis.teklifEkiKaldir(db, parametre.id, parametre.teklifId, parametre.ozet),
+  }),
+  // 5675: teklifi girilmemiş tedarikçinin proforması; kapılar teklif ekininkiyle aynıdır.
+  uc({
+    yontem: 'GET', yol: '/satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler', yetki: { biri: FIYAT_GOREN_ISLEMLER },
+    parametre: tedarikciEkiParametresi, cevap: teklifEkleriCevabi,
+    isle: ({ db, parametre }) => servis.tedarikciEkleri(db, parametre.id, parametre.firmaId),
+  }),
+  uc({
+    yontem: 'GET', yol: '/satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler/:ozet/dosya', yetki: { biri: FIYAT_GOREN_ISLEMLER },
+    parametre: tedarikciEkiDosyaParametresi, cevap: ikiliCevap,
+    isle: ({ db, parametre }) => servis.tedarikciEkiDosyasi(db, parametre.id, parametre.firmaId, parametre.ozet),
+  }),
+  uc({
+    yontem: 'POST', yol: '/satin-alma-talepleri/:id/tedarikciler/:firmaId/ek-bagla', yetki: 'satin-alma.yaz', tekrarKorumali: true,
+    parametre: tedarikciEkiParametresi, govde: teklifEkiGovdesi, cevap: teklifEkleriCevabi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => servis.tedarikciEkiBagla(db, kullanici, parametre.id, parametre.firmaId, govde, denetimEki),
   }),
   // 4441 (referans 2b): Sipariş Emri'nin arkasına eklenen şartname PDF'i. Formun ayarıdır: değiştirme ve dosyayı açma satın alma ayarınındır;
   // yüklü olup olmadığını (ad, sayfa) belgeyi basan yazar da okur: Yazdır / PDF penceresinde sipariş başına "Şartnameyi ekle" seçilir.

@@ -512,6 +512,10 @@ export async function teklifIstegiGonderildi(db: Db, talepId: string, firmaId: n
   await db.sorgu('UPDATE satin_alma_teklif_istegi_kalemi SET gonderim = $3 WHERE talep_id = $1 AND firma_id = $2 AND gonderim IS NULL', [talepId, firmaId, gun]);
 }
 
+export async function istekFirmalari(db: Db, talepId: string): Promise<number[]> {
+  return (await db.sorgu<{ firma_id: number }>('SELECT firma_id FROM satin_alma_teklif_istegi WHERE talep_id = $1', [talepId])).map((x) => x.firma_id);
+}
+
 // 4508 (Risk 1): satırı kalmayan seçimli istek "hepsi"ne dönmez; o firmanın teklifi yoksa istek kalkar, teklifi varsa kalır.
 export async function bosSecimliIstekleriSil(db: Db, talepId: string): Promise<void> {
   await db.sorgu(
@@ -3253,11 +3257,12 @@ export async function siparisDegisikligiEkle(
 }
 
 // 3590 (P1): kalan kalemlerin gideceği talep kaynağın başlığıyla açılır; açan, talep eden, emir ve proje kaynaktandır (S6). Numara olağan sayaçtan.
+// Teklif toplanırken ayrılan parça toplanmaya devam eder; eksik teklifle değerlendirmede görünmesin.
 export async function ayrilanTalepEkle(db: Db, kaynakId: string, yeniId: string, no: string): Promise<void> {
   await db.sorgu(
     `INSERT INTO satin_alma_talep (id, no, acan_kisi_id, baslik, birim, talep_eden_kisi_id, oncelik, ihtiyac_tarihi, notlar, durum, iptal_nedeni,
        agirlik_maliyet, agirlik_termin, agirlik_tedarikci, agirlik_garanti, uretim_emri_id, proje_id, kategori, idari_talep_id, teslim_yontemi, genel_proje, ayrildigi_talep_id)
-     SELECT $2, $3, acan_kisi_id, baslik, birim, talep_eden_kisi_id, oncelik, ihtiyac_tarihi, notlar, 'degerlendirme', '',
+     SELECT $2, $3, acan_kisi_id, baslik, birim, talep_eden_kisi_id, oncelik, ihtiyac_tarihi, notlar, CASE WHEN durum = 'teklif_isteniyor' THEN durum ELSE 'degerlendirme' END, '',
        agirlik_maliyet, agirlik_termin, agirlik_tedarikci, agirlik_garanti, uretim_emri_id, proje_id, kategori, idari_talep_id, teslim_yontemi, genel_proje, id
        FROM satin_alma_talep WHERE id = $1`,
     [kaynakId, yeniId, no],

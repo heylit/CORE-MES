@@ -126,3 +126,6 @@ VARSAYIM: yoksayma ve geri alma sürümsüzdür (kayıt yalnız eklenir ya da si
 ## Kısmi onay ve kalem koşulları (5448)
 - `POST /satin-alma-talepleri/:id/kismi-onay` yetkisi `satin-alma.onayla`dır; dört göz, onay sınırı ve sürüm denetimi bütün onayla aynı işlevden geçer. Sınır, ayırmadan önceki tutara bakar: kalem çıkararak sınır altına inilemez. Yeni talep açtığı için tekrar korumalıdır (`kismi-onay.test.ts` "basamak", "yetki, dört göz").
 - Gönderirken saklanan öneri fiyat bilgisi sayılır: fiyat görmeyene gitmez (`kismi-onay.test.ts` "fiyat görmeyen"). Kalemin vadesi ve teslimat türü teklifin öteki alanlarıyla aynı kapıdan geçer.
+
+## Teklifsiz proforma (5675)
+- `GET /satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler` ve `/ekler/:ozet/dosya` teklif ekinin yetkisiyle (fiyat gören), `POST .../ek-bagla` `satin-alma.yaz` ve tekrar korumalı. Firma o talebin tedarikçisi değilse reddedilir; dosya yalnız yükleyenin içeriğidir. Teklif yazılınca ek teklife geçer; tedarikçi çıkınca ya da talep silinince bağ düşer (`satin-alma.test.ts` 5675).

@@ -1154,6 +1154,9 @@ export type SiparisBelgeleriCevabi = z.output<typeof siparisBelgeleriCevabi>;
 export const TEKLIF_EKI_AZAMI_BAYT = 25 * 1024 * 1024;
 export const teklifEkiParametresi = z.object({ id: uuid, teklifId: uuid });
 export const teklifEkiDosyaParametresi = z.object({ id: uuid, teklifId: uuid, ozet: dosyaOzeti });
+// 5675: teklifi henüz girilmemiş tedarikçinin proforması (kayıt "teklif:<talep>:firma-<firma>"); teklif yazılınca teklifin eki olur.
+export const tedarikciEkiParametresi = z.object({ id: uuid, firmaId: z.coerce.number<number>().int().positive().max(2147483647) });
+export const tedarikciEkiDosyaParametresi = tedarikciEkiParametresi.extend({ ozet: dosyaOzeti });
 export const teklifEkiGovdesi = z.object({ ozet: dosyaOzeti, dosyaAdi: z.string().trim().min(1, 'Dosya adı zorunlu.').max(120) }).strict();
 export const teklifEkiSemasi = z.object({ ozet: dosyaOzeti, ad: z.string(), boyut: z.number().int().positive(), zaman: z.string() });
 export const teklifEkleriCevabi = z.object({ ekler: z.array(teklifEkiSemasi) });
@@ -1794,6 +1797,8 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-siparis-satirlari/:id/belgeler/:belgeId/kaldir': { cevap: SiparisBelgeleriCevabi };
   'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler': { cevap: TeklifEkleriCevabi };
   'POST /satin-alma-talepleri/:id/teklifler/:teklifId/ek-bagla': { govde: z.input<typeof teklifEkiGovdesi>; cevap: TeklifEkleriCevabi };
+  'GET /satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler': { cevap: TeklifEkleriCevabi };
+  'POST /satin-alma-talepleri/:id/tedarikciler/:firmaId/ek-bagla': { govde: z.input<typeof teklifEkiGovdesi>; cevap: TeklifEkleriCevabi };
   'GET /satin-alma-siparis-emri-sartnamesi': { cevap: SartnameEkiCevabi };
   'POST /satin-alma-siparis-emri-sartnamesi/bagla': { govde: z.input<typeof teklifEkiGovdesi>; cevap: SartnameEkiCevabi };
   'POST /satin-alma-siparis-emri-sartnamesi/:ozet/kaldir': { cevap: SartnameEkiCevabi };

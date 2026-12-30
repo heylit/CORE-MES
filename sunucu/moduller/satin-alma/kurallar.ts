@@ -196,7 +196,7 @@ export const ILETILER = {
   birlesikDegil: 'Bu talep birleşik talep değil.',
   kaynakDegil: 'Seçilen talep bu birleşik talebin kaynağı değil.',
   ayirmaTeklifli: 'Teklifi ya da kararı olan birleşik talep ayrılamaz.',
-  parcaliDurum: 'Kalemlerin bir kısmı yalnız değerlendirmedeki talepte onaya gönderilir.',
+  parcaliDurum: 'Kalemlerin bir kısmı yalnız teklif toplanan ya da değerlendirmedeki talepte onaya gönderilir.',
   parcaliKalemYok: 'Ayrılacak kalem bu talepte yok.',
   parcaliHepsi: 'En az bir kalem onaya gitmeli; bütün kalemler için olağan onaya gönderin.',
   parcaliKararKalemi: 'Karar, ayrılan kaleme tedarikçi atayamaz.',
@@ -821,6 +821,7 @@ export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] 
   kabul: [
     'GET /satin-alma-onay-butcesi', 'GET /satin-alma-onayli-liste', 'GET /satin-alma-acilis', 'GET /satin-alma-butce-kullanimi',
     'GET /satin-alma-talepleri/:id/degerlendirme', 'GET /satin-alma-talepleri/:id/kart-ayrintilari',
+    'GET /satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler', 'GET /satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler/:ozet/dosya',
     'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler', 'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/dosya',
     'GET /satin-alma-talepleri/:id/cizimler', 'GET /satin-alma-talepleri/:id/cizimler/:ozet/dosya',
     'POST /satin-alma-talepleri/:id/siparis-onerisi-karari', 'POST /satin-alma-talepleri/:id/talep-onayi',
@@ -3012,9 +3013,11 @@ export function haftaIciGunleri(baslangic: string, bitis: string, tatiller: Read
 
 // 2414 a, V2 a: birleştirilecek talep taslak ya da teklif isteniyor durumundadır; teklifi, teklif isteği, kararı yoktur, başka birleşmede
 // değildir, kendisi birleşik talep değildir ve kalemi vardır. Teklif satırı ve karar kalemi kalem anahtarına bağlı olduğu için taşınamaz.
-export function birlestirmeReddi(t: Pick<Talep, 'no' | 'durum' | 'teklifler' | 'teklifIstekleri' | 'karar' | 'kalemler' | 'birlesme' | 'kaynaklar'>): string | null {
+export function birlestirmeReddi(t: Pick<Talep, 'no' | 'durum' | 'teklifler' | 'teklifIstekleri' | 'karar' | 'kalemler' | 'birlesme' | 'kaynaklar' | 'ayrilma'>): string | null {
   if (t.birlesme != null) return ILETILER.birlesmis(t.birlesme.no);
   if ((t.kaynaklar ?? []).length > 0) return `${t.no} birleşik talep; birleşik talep yeniden birleştirilmez.`;
+  // Bölünen parçaların onay basamağı toplamlarına bakar; birleşen parça bu toplamdan çıkardı.
+  if (t.ayrilma !== undefined) return `${t.no} bölünmüş talebin parçası; birleştirilemez.`;
   if (t.durum === 'talep_onayda') return ILETILER.birlestirmeTalepOnayinda(t.no);
   if (t.durum !== 'taslak' && t.durum !== 'teklif_isteniyor') return `${t.no} taslak ya da teklif isteniyor durumunda değil; birleştirilemez.`;
   if (t.teklifler.length > 0 || t.teklifIstekleri.length > 0 || t.karar !== null) return `${t.no} talebinin teklifi ya da kararı var; birleştirilemez.`;
@@ -3057,7 +3060,7 @@ export function ayirmaReddi(t: Pick<Talep, 'kaynaklar' | 'teklifler' | 'karar'>,
 // 3590 (S7, S8): kalemlerin bir kısmı onaya gidip kalanı ayrılırken ön koşullar. Hepsi seçilirse olağan onaya gönderme kullanılır.
 export function parcaliGonderimReddi(t: Pick<Talep, 'id' | 'durum' | 'kalemler' | 'kaynaklar' | 'birlesme' | 'guncellemeGrubu' | 'karar'>,
   kalanKalemIdleri: readonly string[], karar: { mod: string; teklifId: string | null; bolunme: readonly { kalemId: string }[] }, logoyaGitti: boolean): string | null {
-  if (t.durum !== 'degerlendirme') return ILETILER.parcaliDurum;
+  if (t.durum !== 'degerlendirme' && t.durum !== 'teklif_isteniyor') return ILETILER.parcaliDurum;
   const red = ayrilmazlik(t, kalanKalemIdleri, logoyaGitti);
   if (red !== null) return ILETILER[`parcali${red}`];
   const kalan = new Set(kalanKalemIdleri);
