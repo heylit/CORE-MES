@@ -44,6 +44,19 @@
 .tc-alt-secenekler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 
 .tc-alt-form { display: grid; gap: var(--b-3); }
+.tc-alt-etki { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-alt-etki > p { flex: 1 1 10rem; margin: 0; }
+/* Telefonda ad kutunun solundadır: altı seçim eskisinden az yer tutar, seçilen kesilmez. */
+@container ozetli-form (max-width: 40rem) {
+  .tc-alt-uc > .tc-alan { display: grid; grid-template-columns: 5.25rem minmax(0, 1fr); align-items: center; }
+  .tc-alt-uc select { padding-inline: var(--b-2); }
+  .tc-ozf-kart.tc-alt-sinir { padding-block: var(--b-1) var(--b-2); }
+}
+.tc-alt-sinir .tc-kalt-satir .tc-alan { flex-direction: row; align-items: center; gap: var(--b-2); }
+.tc-alt-sinir .tc-kalt-bagla { flex-wrap: nowrap; align-items: start; }
+.tc-alt-sinir .tc-kalt-bagla > .tc-alan { flex: 0 1 18rem; }
+/* Düğme kutunun hizasındadır; altta hata yazınca aşağı kaymaz. */
+.tc-alt-sinir .tc-kalt-bagla > .tc-dugme { flex: none; margin-block-start: 1.5rem; }
 
 /* 3463: kart föyündeki Alternatifler bölümü; satır dar ekranda alt alta kayar. */
 .tc-kalt-liste { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
