@@ -56,7 +56,7 @@ async function ayrilanHatalilar(db: Db, malzemeNo: number, g: { uretimEmriId: nu
     // 5625: iş bölünmüşse netin bir kısmı öteki payındır; işin ya da kolun kaldırmadığını aşan pay bu parçanın değildir.
     const acik = adim === null || redler.length === 0 ? null : await kaldirmadigi(db, {
       emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum: g.konum, malzemeler: [...new Set(yerler.map((y) => y.malzemeId))], girdi: yerler[0]!, once: a.zaman,
-      ayrilan: ayrilanlar.filter((x) => x.id >= a.id).reduce((t, x) => t + BigInt(x.adet) * 1000n, 0n),
+      ayrilan: ayrilanlar.filter((x) => x.id >= a.id && x.hedefEmirId !== g.uretimEmriId).reduce((t, x) => t + BigInt(x.adet) * 1000n, 0n),
     });
     sonuc.push({ kayitId: a.id, hedefEmirId: a.hedefEmirId, yerler: yerler.map((y, n) => {
       const once = sayilan.get(yerAnahtari(y, n)) ?? 0n, net = toplam(redler, y);
@@ -156,7 +156,7 @@ export async function ayrilanKirmizidanMi(db: Db, g: { uretimEmriId: number; isE
   const yerler = kayit?.yerler ?? [], [girdi] = yerler, malzemeler = [...new Set(yerler.map((y) => y.malzemeId))];
   if (girdi === undefined) return null;
   // Kolun kırmızısı, bölmeden önceki üst ret ile kendi reddinin henüz kaldırmadığıdır; üst işin sonraki reddi kolunkini kızartmaz.
-  const red = ustler.length === 0 ? yerler.map((y) => y.red) : await kolunKirmizisi(db, g, ustler, malzemeler, girdi).then((n) => yerler.map((y) => (y.adet === 0n ? 0n : y.miktar * n / y.adet)));
+  const red = ustler.length === 0 ? yerler.map((y) => y.red) : await kolunKirmizisi(db, { ...g, kolda: kayit!.hedefEmirId !== g.uretimEmriId }, ustler, malzemeler, girdi).then((n) => yerler.map((y) => (y.adet === 0n ? 0n : y.miktar * n / y.adet)));
   if (red.every((n) => n === 0n)) {
     // İstasyonda lot reddi yoksa kırmızı başka nedendendir (açık uygunsuzluk); hangisinden ayrıldığı bilinmez.
     const retli = await sorgular.lotReddiNetleri(db, g.konumId, malzemeler, [...new Set([...emirler, ...await kollarVeAltlari(db, emirler)])], 'infinity');
@@ -164,12 +164,12 @@ export async function ayrilanKirmizidanMi(db: Db, g: { uretimEmriId: number; isE
   }
   return yerler.every((y, n) => red[n] === y.miktar) ? true : { red: red[0]!, adet: girdi.miktar };
 }
-async function kolunKirmizisi(db: Db, g: { uretimEmriId: number; isEmriId: number; konumId: number }, ustler: readonly { emirId: number; sinir: string }[], malzemeler: readonly number[], girdi: Yer): Promise<bigint> {
+async function kolunKirmizisi(db: Db, g: { uretimEmriId: number; isEmriId: number; konumId: number; kolda: boolean }, ustler: readonly { emirId: number; sinir: string }[], malzemeler: readonly number[], girdi: Yer): Promise<bigint> {
   let ustun = 0n;
   for (const u of ustler) for (const h of await sorgular.lotReddiHareketleri(db, g.konumId, malzemeler, u.emirId, u.sinir)) if (h.once && h.malzemeId === girdi.malzemeId) ustun += h.ret ? binde(h.miktar) : -binde(h.miktar);
   const adim = await adimBilgisi(db, g.isEmriId);
   if (adim === null || ustun <= 0n && !(await sorgular.lotReddiHareketleri(db, g.konumId, malzemeler, g.uretimEmriId, 'infinity')).some((h) => h.ret)) return 0n;
-  return enAz(girdi.adet, await kaldirmadigi(db, { emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum: g.konumId, malzemeler, girdi, ayrilan: girdi.adet }));
+  return enAz(girdi.adet, await kaldirmadigi(db, { emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum: g.konumId, malzemeler, girdi, ayrilan: g.kolda ? girdi.adet : 0n }));
 }
 // 5293: redde geçmeyen parça kişiye yalnız lotun parçası stokta izleniyorsa söylenir; izlenmiyorsa redde geçecek bir şey zaten yoktur.
 export async function lotStoktaIzleniyorMu(db: Db, g: Omit<IstasyonLotKarari, 'karar' | 'kisiId' | 'lotNo'>): Promise<boolean> {
@@ -199,7 +199,8 @@ interface HavuzPayi { ureten?: readonly number[]; lot?: () => Promise<LotSiniri>
 const enAz = (a: bigint, b: bigint): bigint => (a < b ? a : b), enCogu = (a: bigint, b: bigint): bigint => (a > b ? a : b);
 const kalkmaBasligi = (lotNo: string): string => `${sorgular.LOT_REDDI_KALKTI} · yeniden sunulan lot ${lotNo} · `;
 // 5625: işin adımdaki adedinden, son retten beri kendi kabulüyle kaldırmadığı. Hatalı parçanın kararı ayrı izlenir, burada sayılmaz.
-// once ve ayrilan: bir hatalı parça ayrılmadan hemen önceki hâl; o andan beri ayrılanlar adede geri eklenir.
+// once ve ayrilan: bir hatalı parça ayrılmadan hemen önceki hâl; o andan beri kola ayrılanlar adede geri eklenir. Adımda kalan parçanın hepsi
+// ayrılınca kol açılmaz, parça işin adedinde durur; o eklenmez (5686).
 async function kaldirmadigi(db: Db, g: { emirId: number; opNo: number; konum: number; malzemeler: readonly number[]; girdi: Yer; once?: string; ayrilan?: bigint }): Promise<bigint> {
   const hurda = [...(await adimSayilanlari(db, [g.emirId], g.opNo)).values()].reduce((t, x) => t + x.hurda, 0n);
   const hedef = (await adimHedefleri(db, [g.emirId], g.opNo)).reduce((t, h) => t + h.adet, 0n), kalir = enCogu(hedef + (g.ayrilan ?? 0n) - hurda, 0n);
