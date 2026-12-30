@@ -1620,6 +1620,8 @@ export interface BolmeDurumu {
   katilanGetirdi?: number;
   // Bölünen adımda sayılmış adet (sağlam, hurda, karar bekleyen, red), parça: çalışan adımda üretilen bölünemez (kart #125, Soru 121 a).
   bolunenIslenen?: number;
+  // 5701: bölünen fason adımında firmaya gitmiş adet (net), parça: dönmese de ana işin gidişidir, partiye dağıtılmaz.
+  firmayaGiden?: number;
   // 5069: adedi parça olan kollar; katilanYapti onların bu adımda yapmadığını mamulle içerir.
   parcaKollari?: readonly ParcaKolu[];
   // 5180: bu adımı kendisi yapmayan partilerin adedi: emrin adedinden düşmüştür, parçası bu adımda hâlâ emrin elindedir. bolunenKayip: bu adımda sayılmış hurda ve reddedilmiş ilk parça, ana işin payındandır. kolParcasi: emir de parça koludur.
@@ -1728,8 +1730,9 @@ export function bolmeIhlali(d: BolmeDurumu, adimSira: number, adet: number, birl
   if (birlesmeOpNo !== null && !d.isEmirleri.some((i) => i.opNo === birlesmeOpNo && i.sira > adimSira)) return BOLME_BIRLESME_ADIMI;
   const elde = eldekiAdet(d, adimSira);
   if (!Number.isInteger(adet) || adet < 1 || adet >= elde) return BOLME_ADET;
-  const islenen = bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, 0);
-  return adet * adimCarpani(d, adimSira) <= eldekiParca(d, adimSira) - islenen ? null : BOLME_URETILMIS;
+  if (adet * adimCarpani(d, adimSira) <= eldekiParca(d, adimSira) - bolunendeSayilan(d, adimSira)) return null;
+  const fasonda = fasondaKalan(d, adimSira);
+  return fasonda === 0 ? BOLME_URETILMIS : bolmeFasondaIletisi(fasonda, dagitilacakAdet(d, adimSira));
 }
 
 // 4282 (kullanıcı kararı 08.12): partilere bölmede emrin bölünen adımdaki üretilmemiş bütün adedi 2-20 partiye dağıtılır; ana emirde
@@ -1780,11 +1783,18 @@ export function ustKaydinOzeti(partiler: readonly { durum: string; birlesti: boo
   return { parti: sayilan.length, adet: sayilan.reduce((t, p) => t + p.adet, 0) };
 }
 
-// Bölünen (çalışan) adımda sayılmış adet. Sıfırsa o adımın işi bütünüyle partilerdedir: makine, kişi ve istasyonu partiler alır.
+// Bölünen (çalışan) adımda sayılmış ya da firmaya gitmiş adet; dönen, gidenin içindedir. Sıfırsa o adımın işi bütünüyle partilerdedir: makine, kişi ve istasyonu partiler alır.
 export function bolunendeSayilan(d: BolmeDurumu, adimSira: number): number {
   const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
-  return bolunen === undefined || bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, 0);
+  return bolunen === undefined || bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, d.firmayaGiden ?? 0, 0);
 }
+// Ana işte sayımından değil gidişinden kalan varsa giden adet (mamulle), yoksa 0: iletiyi seçer.
+const fasondaKalan = (d: BolmeDurumu, adimSira: number): number =>
+  ((d.firmayaGiden ?? 0) > Math.max(d.bolunenIslenen ?? 0, 0) ? Math.ceil((d.firmayaGiden ?? 0) / adimCarpani(d, adimSira) - 1e-9) : 0);
+export const bolmeFasondaIletisi = (giden: number, kalan: number): string =>
+  `${String(giden)} adet fasona gönderildi, ana işte kalır; ${kalan > 0 ? `en çok ${String(kalan)} adet bölünebilir.` : 'bölünecek adet kalmadı.'}`;
+export const dagitimFasondaIletisi = (giden: number, hedef: number): string =>
+  `${String(giden)} adet fasona gönderildi, ana işte kalır; ${hedef > 1 ? `partilerin toplamı ${String(hedef)} olmalı.` : hedef === 1 ? 'kalan 1 adet iki partiye dağıtılamaz.' : 'dağıtılacak adet kalmadı.'}`;
 
 // Bölünen adımda dağıtılacak adet: elde kalan, o adımda sayılmış olan (çalışan adım) düşülerek.
 export function dagitilacakAdet(d: BolmeDurumu, adimSira: number): number {
@@ -1802,7 +1812,9 @@ export function dagitimIhlali(d: BolmeDurumu, adimSira: number, adetler: readonl
   if (bolunen.durum === 'tamam' || d.isEmirleri.some((i) => i.sira > adimSira && i.durum !== 'bekliyor')) return BOLME_BASLAMIS;
   const hedef = dagitilacakAdet(d, adimSira);
   const toplam = adetler.reduce((t, a) => t + a, 0);
-  return toplam === hedef ? null : dagitimToplamIletisi(hedef, toplam);
+  if (toplam === hedef) return null;
+  const fasonda = fasondaKalan(d, adimSira);
+  return fasonda === 0 ? dagitimToplamIletisi(hedef, toplam) : dagitimFasondaIletisi(fasonda, hedef);
 }
 
 // Dağıtımdan sonra ana emrin adedi ve üst kayıt olup olmadığı: bölünen adımda sayılmış adet ve emre katılmış kolun getirdiği parça hiçbir

@@ -70,6 +70,21 @@ describe('adımlar, ilerleme ve plan', () => {
     expect(dagitimHedefi({ ...k, qty: 6 }, [2, 3], { '5|root|2': 'tamam' }, { '5|root|3': 2 }, { '5|root|2': 6 })).toEqual({ dagitilacak: 4, islenen: 2 });
     expect(adimDurumu(emir('6'), 2, { '6|root|1': 'tamam' })).toBe('bekliyor');
   });
+  it('5701: fasona gitmiş adet ana emirde kalır; dönen, gidenin içindedir', () => {
+    const o = { ...emir('7'), qty: 9 };
+    const hedef = (prog: number, giden: number) => dagitimHedefi(o, [1, 2, 3], { '7|root|1': 'tamam', '7|root|2': 'calisiyor' }, { '7|root|2': prog }, { '7|root|1': 9 }, giden === 0 ? {} : { '7|root|2': giden });
+    expect(hedef(0, 4)).toEqual({ dagitilacak: 5, islenen: 4, fasonda: true });
+    expect(hedef(2, 4)).toEqual({ dagitilacak: 5, islenen: 4, fasonda: true });
+    expect(hedef(4, 4)).toEqual({ dagitilacak: 5, islenen: 4 });
+    expect(hedef(2, 0)).toEqual({ dagitilacak: 7, islenen: 2 });
+    expect(hedef(0, 13)).toEqual({ dagitilacak: 0, islenen: 9, fasonda: true });
+    const girdi = (giden: number) => ({ anaAd: 'A', miktar: 9, adimSayisi: 3, aralik: { ilk: 1, son: 3 }, mevcutKollar: [], bitti: () => false, ...hedef(0, giden) });
+    const sec = (...partiler: string[]) => ({ tur: 'parti' as const, partiler });
+    expect(bolmeHesapla(girdi(4), sec('5', '4')).engel).toBe('Partiler 4 adet fazla; toplam 5 olmalı.');
+    expect(bolmeHesapla(girdi(4), sec('3', '2')).engel).toBeNull();
+    expect(bolmeHesapla(girdi(8), sec('1', '1'))).toMatchObject({ hazir: false, ileti: '8 adet fasona gitmiş, ana emirde kalır; kalan 1 adet iki partiye dağıtılamaz.' });
+    expect(bolmeHesapla(girdi(9), sec(''))).toMatchObject({ hazir: false, ileti: '9 adet fasona gitmiş, ana emirde kalır; dağıtılacak adet kalmadı.' });
+  });
 
   it('ilerleme emrin kendi aralığındaki biten adımlardır', () => {
     const d = durum([emir('1')], { emirler: { orders: [emir('1')], opStatus: { '1|root|1': 'tamam', '1|root|2': 'calisiyor' }, opProg: {} } });

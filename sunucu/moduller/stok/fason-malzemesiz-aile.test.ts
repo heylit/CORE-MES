@@ -87,11 +87,12 @@ describe('malzemesi yazılmamış işte ürün, bölünen ve yeniden işlenen pa
     });
   }
 
-  for (const once of ['ana iş', 'parti'] as const) test(`firmadaki 9'un 3'ü partiye ayrılır, partinin gidişi de yazılır; önce ${once} döner: ürün 9'u aşmaz`, async () => {
+  for (const once of ['ana iş', 'parti'] as const) test(`firmadaki 9'un 3'ü artık partiye ayrılmaz; önceden ayrılmışsa partinin gidişi de yazılır; önce ${once} döner: ürün 9'u aşmaz`, async () => {
     const x = await t.kur();
     await t.sayOp(x, 10);
     await t.gidis(x, 9);
-    const kol = await t.kolAyir(x.k.id, 2, 3);
+    await assert.rejects(t.kolAyir(x.k.id, 2, 3), /9 adet fasona gönderildi/);
+    const kol = await t.eskiKolAyir(x, 3);
     const y = kolu(x, kol, await t.adimi(kol, 20));
     await t.gidis(y, 3);
     const donusler: [FasonIsi, number][] = once === 'parti' ? [[y, 3], [x, 9]] : [[x, 9], [y, 3]];
