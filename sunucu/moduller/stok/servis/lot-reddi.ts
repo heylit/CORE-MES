@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
-import { adimdaAyrilanHatalilar, adimKokleri, emriStoktanOnceKilitle, kollarVeAltlari, planlamaKoluVar, planlamaUstleri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { adimdaAyrilanHatalilar, adimKokleri, emirdeKalanHataliAdetleri, emriStoktanOnceKilitle, kollarVeAltlari, planlamaKoluVar, planlamaUstleri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, birikimliMiktar, lotReddiAdedi, lotReddiDagit, lotReddindenDus, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { type LotPayi, RET_KALKINCA_VERILDI } from '../red-paylari-kurallar.ts';
@@ -229,7 +229,13 @@ async function ustRetleri(db: Db, g: { uretimEmriId: number; isEmriId: number | 
     basliklar: [...new Set(basliklar)], emirler: ustler.map((u) => u.emirId), ayrilanlar,
     ustun: async () => {
       let toplami = 0n;
-      for (const u of await planlamaUstleri(db, g.uretimEmriId)) toplami += await kaldirmadigi(db, { emirId: u.emirId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi });
+      const guncel = await planlamaUstleri(db, g.uretimEmriId);
+      // Elindekinin hepsini hatalı ayırmış üst iş lot kabulüyle kaldıracak parça tutmaz; o parçanın kararı ayrıdır ve adedi kola geçmez.
+      const emirde = new Map((await emirdeKalanHataliAdetleri(db, guncel.map((u) => u.emirId))).map((x) => [x.isEmriId, BigInt(x.adet) * 1000n]));
+      for (const u of guncel) {
+        const kalan = await kaldirmadigi(db, { emirId: u.emirId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi });
+        toplami += enCogu(kalan - (emirde.get(adimlar.get(u.emirId) ?? 0) ?? 0n), 0n);
+      }
       return toplami;
     },
   };
