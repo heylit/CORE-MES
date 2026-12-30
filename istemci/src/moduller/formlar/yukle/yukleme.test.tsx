@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { YonetimBelgesiAyrintisi, YonetimBelgesiSatiri } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
+import type * as sabitler from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { dosyalariBirak } from './dosya-al.ts';
 import { YuklemeSayfasi } from './YuklemeSayfasi.tsx';
@@ -16,6 +17,10 @@ vi.mock('../../../ortak/veri/yetki.ts', async (asil) => ({
   ...await asil<object>(),
   useYetki: () => ({ hazir: true, var: (i: string) => yetki.liste.includes(i), herhangi: (...l: string[]) => l.some((i) => yetki.liste.includes(i)) }),
 }));
+// Sınır burada küçüktür: 300 satırı çizmek denemeyi makinenin yüküne bağlardı. Asıl sayıyı aynı deneme ayrıca okur.
+const SINIR = 12;
+type Sabitler = typeof sabitler;
+vi.mock('#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts', async (asil) => ({ ...await asil<Sabitler>(), YONETIM_YUKLEME_SATIRI: 12 }));
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 const belge = (id: number, ek: Partial<YonetimBelgesiSatiri> = {}): YonetimBelgesiSatiri => ({
   id, numara: `ORN.KAL.FR.10${String(id)}`, ad: `ORN-Kayıt ${String(id)}`, tur: 'form', bolumId: 1, bolum: 'ORN-Kalite', durum: 'yayinda', kisitli: false, revNo: '02', revTarihi: '2026-03-05', yayimlandi: '2026-03-05T09:00:00+03:00',
@@ -141,10 +146,11 @@ describe('dosya yükleme', () => {
   });
 
   it('32: 300 satırdan fazlası söylenerek dışarıda kalır; kodsuz satırlara sıradaki kod verilir', async () => {
-    dosyalariBirak(Array.from({ length: 303 }, (_x, i) => formDosyasi(i + 1)));
+    dosyalariBirak(Array.from({ length: SINIR + 3 }, (_x, i) => formDosyasi(i + 1)));
     kur('/formlar/yukle', []);
-    expect(await screen.findByText(/en çok 300 satır alınır; 3 satır alınmadı/, {}, { timeout: 8000 })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Kaydet (300)' })).toBeTruthy();
+    expect(await screen.findByText(/en çok 12 satır alınır; 3 satır alınmadı/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: `Kaydet (${String(SINIR)})` })).toBeTruthy();
+    expect((await vi.importActual<Sabitler>('#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts')).YONETIM_YUKLEME_SATIRI).toBe(300);
     cleanup();
     dosyalariBirak([{ ...dosya('Sayım formu.docx'), klasorler: ['ORN-Kalite'] }]);
     kur('/formlar/yukle', [belge(7)]);
