@@ -42,7 +42,7 @@ export function UretimAkisiAdimIsi({ emirId, emirNo, a }: { emirId: number; emir
   if (a.tur === 'dis-kontrol') {
     return (
       <span className="tc-ua-ipucu tc-ua-ipucu-is">
-        <span>Dış kontrol: burada sayılmaz, karar Kalite Merkezi'nde girilir.</span>
+        <span>{a.muayene === true ? 'Kaynağında muayene' : 'Dış kontrol'}: burada sayılmaz, karar Kalite Merkezi'nde girilir.</span>
         <Link className="tc-dugme" to="/kalite-merkezi/giris"><Simge ad="next" />Kalite Merkezi</Link>
       </span>
     );

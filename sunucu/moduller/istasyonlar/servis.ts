@@ -10,6 +10,7 @@ import type {
   AparatKapasitesi, AparatKapasitesiGovdesi, AparatKapasitesiGuncellemeGovdesi, IstasyonCokluEkleGovdesi, IstasyonPlanAyari, IstasyonTopluTasiGovdesi, MakineCokluEkleGovdesi, MakineDurumu, MakineDurumuGovdesi, MakineTopluDurumGovdesi, MakineTopluTasiGovdesi, TopluAktiflikGovdesi, OperasyonTipiKaydi, PanoOzetiCevabi, PlanAyariGovdesi, SecimGrubu, SurumluIsMerkezi as IsMerkezi, SurumluOperasyonTipi, SurumluIstasyon, SurumluMakine as Makine,
   AyarYetkinligiAyrintisi, AyarYetkinligiBelirleGovdesi, IstasyonTopluKaydetGirdisi, IstasyonYetkinlikAyrintiGovdesi, TesisSablonuSonucu, TesisTopluSatiri, TopluKaydetCevabi, YetkinlikAyrintiGovdesi, YetkinlikAyrintisi, YetkinlikGecmisiCevabi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { KONTROL_TIPI_KODU } from '#paylasilan/fason-kontrol.ts';
 import { TESIS_SABLONU } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -483,7 +484,10 @@ async function varsayilanIstasyonAktifOlmali(db: Db, onceki: number | null, yeni
   if ((await sorgular.aktifIstasyonIdleri(db, [yeni])).length === 0) throw dogrulama(PASIF_ISTASYON, 'varsayilanIstasyonId');
 }
 
+const MUAYENE_GKK_OLMAZ = 'GKK operasyonu kaynağında muayene işareti alamaz: GKK dönen parçanın giriş kontrolüdür.';
+
 export async function operasyonTipiEkle(db: Db, kayit: OperasyonTipiKaydi): Promise<SurumluOperasyonTipi> {
+  if (kayit.kaynaktaMuayene === true && kayit.kod === KONTROL_TIPI_KODU.gkk) throw dogrulama(MUAYENE_GKK_OLMAZ, 'kaynaktaMuayene');
   await varsayilanIstasyonAktifOlmali(db, null, kayit.varsayilanIstasyonId);
   return varOlan(await kodKorumali(() => sorgular.operasyonTipiEkle(db, kayit)), 'Operasyon tipi bulunamadı.');
 }
@@ -492,8 +496,9 @@ export async function operasyonTipiEkle(db: Db, kayit: OperasyonTipiKaydi): Prom
 // (#544, kullanıcı kararı); kullanılmamış tipin kodu değişebilir.
 export async function operasyonTipiGuncelle(db: Db, id: number, kayit: OperasyonTipiGuncellemesi): Promise<SurumluOperasyonTipi> {
   await varsayilanIstasyonAktifOlmali(db, await sorgular.operasyonTipiVarsayilanIstasyonu(db, id), kayit.varsayilanIstasyonId);
+  const simdiki = await sorgular.operasyonTipiKodu(db, id);
+  if (kayit.kaynaktaMuayene === true && (kayit.kod ?? simdiki) === KONTROL_TIPI_KODU.gkk) throw dogrulama(MUAYENE_GKK_OLMAZ, 'kaynaktaMuayene');
   if (kayit.kod !== undefined) {
-    const simdiki = await sorgular.operasyonTipiKodu(db, id);
     if (simdiki !== null && simdiki !== kayit.kod && (await sorgular.operasyonTipiBagliMi(db, id))) {
       throw cakisma('Bu operasyon rotada ya da iş emrinde kullanıldığı için kodu değiştirilemez.');
     }

@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import type { SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { BilgiListesi, FazlaRozeti, Simge, type BilgiSatiri } from '../../ortak/arayuz/index.ts';
+import { EmirMuayeneleriYuvasi } from '../../ortak/arayuz/emir-muayeneleri-yuvasi.tsx';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { miktarMetni, sayiMetni, tarihMetni } from './bicim.ts';
 import { durakMetni } from './arac-paneli.ts';
@@ -58,6 +59,7 @@ export function IsAyrintisi({ r, bugun, bagli, bagliAc }: { r: SevkiyatIsi; bugu
         {gecKalacakMi(r) && <p className="tc-si-uyari"><Simge ad="alert" boyut="k" />Canlı plan bu kalemi istenen günden {sayiMetni(fark(r.hazirTarihi!, r.istenenTarih!))} gün sonra bitiriyor. Düzeltme Planlama'da yapılır.</p>}
         {noktasiz(r) && <p className="tc-si-uyari"><Simge ad="alert" boyut="k" />Firmanın sevk noktası yok; noktayı sevkiyatçı seçer.</p>}
       </section>
+      {r.uretimEmriId !== null && <EmirMuayeneleriYuvasi emirId={r.uretimEmriId} cerceve={(icerik) => <section><h3>Kaynağında muayene</h3>{icerik}</section>} />}
       <section>
         <h3>Yol</h3>
         <ol className="tc-si-yol" aria-label="İşin yolu">

@@ -15,7 +15,7 @@ describe('plan (gerçek PostgreSQL): dış kontrol adımından sonraki adımlar 
     const { makineA } = o.durum();
     const ic = (bilesenli: boolean) => o.yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 10, birimSureDk: 1, ...(bilesenli ? {} : { bilesenler: [] }) });
     const fason = o.yeniAdim({ kaynak: { tur: 'fason', id: null }, terminGun: null, ayarSuresiDk: null, birimSureDk: null, bilesenler: [] });
-    const dis = o.yeniAdim({ ad: 'Kaynağında muayene', operasyonTipiId: o.tip('KYM'), kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun: 2, kontrolDisi: true, bilesenler: [] });
+    const dis = o.yeniAdim({ ad: 'Kaynağında muayene', operasyonTipiId: o.tip('KYM'), kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun: 2, kontrolDisi: true, muayene: { yer: 'firmada', yapan: 'musteri', haberGun: null, belgeler: [] }, bilesenler: [] });
     return o.yururlugeAlinmisRota(await o.mamulAc(), [ic(true), fason, dis, ic(false)]);
   };
   const emirAdimlari = async (emirId: number) => (await o.vt().tx((db) => db.sorgu<{ id: number; opNo: number }>(

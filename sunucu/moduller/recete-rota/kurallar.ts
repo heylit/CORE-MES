@@ -208,6 +208,7 @@ export function operasyonCevir(t: OperasyonTipi): NonNullable<DurumCevabi['opdef
     setup: metindenSayi(t.varsayilanAyarDk),
     cycle: metindenSayi(t.varsayilanBirimDk),
     aktif: t.aktif,
+    ...(t.kaynaktaMuayene === true ? { kaynaktaMuayene: true, belgeler: t.zorunluBelgeler ?? [] } : {}),
   };
 }
 
@@ -1166,6 +1167,7 @@ function adimCevir(a: DurumRotaAdimi, sira: number, malzemeId: number, makineIst
     kontrolDisi: a.kontrolDisi,
     fasonTuru: a.fasonTuru,
     donusKontrolu: a.donusKontrolu,
+    muayene: a.muayene,
     kontrolBeklemeGun: a.kontrolBeklemeGun,
     beklemeDk: metindenSayi(a.beklemeDk),
     dal: a.dal,

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
-import { adimAdi, adimCarpani, adimDali, adimSuresi, fasonMu, islemSuresiBos, istasyonBos, operasyonKodu, sayiGirisi, sirali, sureSayisi, type Adim, type Dugum } from './kurallar.ts';
+import { adimAdi, adimCarpani, adimDali, adimSuresi, disKontrolAdi, fasonMu, islemSuresiBos, istasyonBos, kucuk, operasyonKodu, sayiGirisi, sirali, sureSayisi, type Adim, type Dugum } from './kurallar.ts';
 import type { RotaEkrani } from './ortak.tsx';
 import { ANA_HAT, disarida, gorunenKolonlar, kolondanOran, orandanKolon, seritAgirliklari, zamanCizelgesi, type HatYerlesimi, type SureGirdisi, type ZamanCizelgesi } from './yatayHat.ts';
 
@@ -171,7 +171,7 @@ export function SureSeridi({ r, d, z, y, adet, adetYaz, hat, ymler = [] }: {
             const bas = kolondanOran(agirlik, c);
             const ad = `${adimAdi(a)} ${op?.name ?? ''}`.trim();
             const metin = disarida(a) ? gunMetni(a, r.fasonGunu) : yersiz(a) ? 'istasyon yok' : g.dk === null || suresiz(a) ? 'süre yok' : sureMetni(g.dk);
-            const ayrinti = disarida(a) ? `${fasonMu(a) ? 'fason' : 'dış kontrol'}, ${gunBos(a) ? gunIpucu(r.fasonGunu) : gunMetni(a, r.fasonGunu)}` : g.dk === null ? 'süre hesaplanmadı: istasyon ya da süre yok' : islemSuresiBos(a) ? 'işlem süresi yok'
+            const ayrinti = disarida(a) ? `${fasonMu(a) ? 'fason' : kucuk(disKontrolAdi(a))}, ${gunBos(a) ? gunIpucu(r.fasonGunu) : gunMetni(a, r.fasonGunu)}` : g.dk === null ? 'süre hesaplanmadı: istasyon ya da süre yok' : islemSuresiBos(a) ? 'işlem süresi yok'
               : `hazırlık ${sayi(Math.round(g.hazirlikDk))} dk + işlem ${sayi(Math.round(g.dk - g.hazirlikDk))} dk`;
             const uzun = dalli && t?.kritik === true;
             const yazilmayan = Object.keys(bekleyen).some((x) => x.startsWith(`${a.id}|`));

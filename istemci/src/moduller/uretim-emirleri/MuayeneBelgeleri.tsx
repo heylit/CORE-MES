@@ -12,7 +12,7 @@ import './muayene-belgeleri.css';
 // 3708: kaynağında muayene adımının belgeleri (sertifika, test raporu). Zorunlu adlar adımın operasyon tipindedir; eksik belgeyle
 // adım bitirilemez (sunucu kapısı). Dosya önce dosya ucuna yüklenir (özet), bağ komutu belge türüyle kurulur.
 const TURLER = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const;
-const KABUL = TURLER.join(',');
+export const BELGE_KABUL = TURLER.join(',');
 const AZAMI_BAYT = 20 * 1024 * 1024;
 // Sunucu da reddeder; seçilen dosya yüklenmeden önce burada elenir (Test1 G1).
 export const dosyaReddi = (d: { type: string; size: number }): string | null => {
@@ -119,7 +119,7 @@ function Icerik({ emirId, isEmriId, v, bitti, yazar }: { emirId: number; isEmriI
         {v.zorunlu.length > 0
           ? <Secim etiket="Belge türü" secenekler={v.zorunlu.map((z) => ({ deger: z, baslik: v.eksik.includes(z) ? `${z} (eksik)` : z }))} value={tur} onChange={(e) => turYaz(e.target.value)} disabled={mesgul} />
           : <Girdi etiket="Belge türü" maxLength={60} value={tur} onChange={(e) => turYaz(e.target.value)} disabled={mesgul} ipucu="Ör. Test raporu" />}
-        <Girdi etiket="Dosya" type="file" accept={KABUL} disabled={mesgul}
+        <Girdi etiket="Dosya" type="file" accept={BELGE_KABUL} disabled={mesgul}
           onChange={(e) => { const d = e.target.files?.[0] ?? null; e.target.value = ''; void yukle(d); }}
           ipucu="PDF ya da resim, en çok 20 MB." />
       </div>)}

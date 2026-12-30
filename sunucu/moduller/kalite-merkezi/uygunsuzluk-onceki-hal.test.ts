@@ -421,7 +421,7 @@ describe('Uygunsuzluk kapanınca parça önceki hâline döner', { timeout: 300_
   });
 
   // Giriş kontrolü ve fason dönüşü kontrolü bekleyen satırlar.
-  const girisIsleri = () => tx(async (db) => [await servis.girisBekleyenListesi(db), await fasonGkkSatirlari(db)]);
+  const girisIsleri = () => tx(async (db) => [await servis.girisBekleyenListesi(db, kisiler().yonetici.id), await fasonGkkSatirlari(db)]);
   test('T11 karantina konumundaki bekleyen önce eski yerine çıkar, fason giriş kontrolü listesine düşmez; eski yeri bilinmiyorsa konum istenir', async () => {
     const e = await bekleyenEmir(3), eski = (await satirlar(e))[0]!.konum;
     await ac('orn-t11a', e);

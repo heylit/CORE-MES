@@ -1,4 +1,5 @@
 import { kanonik, sadeMetin } from '#paylasilan/icerik-farki.ts';
+import { muayeneTanimiMetni, type MuayeneTanimi } from '#paylasilan/kaynakta-muayene.ts';
 import { sartnameDegerleriMetni } from '#paylasilan/sartname-degeri.ts';
 import { DONUS_KONTROLU_ADLARI, FASON_TURU_ADLARI, donusKontroluOku, type FasonTuru } from '#paylasilan/fason-kontrol.ts';
 import { BAGIMLILIK_ADI } from './kurallar.ts';
@@ -24,7 +25,7 @@ const ALAN_ADLARI: Readonly<Record<string, string>> = {
   enKucukParca: 'En küçük parça', cevrimdeParca: 'Çevrimde parça', girisKonumId: 'Giriş yeri', cikisKonumId: 'Çıkış yeri', yenidenAyar: 'Yeniden ayar',
   ilkParca: 'İlk parça', kontrolTuru: 'Fason kontrolü', kontrolDisi: 'Dış kontrol adımı', fasonTuru: 'Fason türü', donusKontrolu: 'Dönüşte kontrol',
   kontrolBeklemeGun: 'Kontrol beklemesi', beklemeDk: 'Adımdan sonra bekleme', ayar: 'Ayar', dal: 'Dal', birlesen: 'Birleşen dallar',
-  adetCarpani: 'Adet çarpanı', ciktiMalzemeId: 'Çıkan ara parça',
+  muayene: 'Kaynağında muayene', adetCarpani: 'Adet çarpanı', ciktiMalzemeId: 'Çıkan ara parça',
   bilesen: 'Bileşen', yanUrun: 'Yan ürün', ekipman: 'Ekipman', sartname: 'Şartname', aday: 'Aday tezgâh', adaySirasi: 'Aday tezgâh sırası',
 };
 
@@ -56,6 +57,7 @@ function degerMetni(alan: string, d: Deger, adlar: FarkAdlari): string | null {
   if (alan === 'bagimlilik') return BAGIMLILIK_ADI[d as AdimSatiri['bagimlilik']];
   if (alan === 'fasonTuru') return FASON_TURU_ADLARI[d as FasonTuru];
   if (alan === 'donusKontrolu') return DONUS_KONTROLU_ADLARI[donusKontroluOku(d as string)];
+  if (alan === 'muayene') return muayeneTanimiMetni(d as MuayeneTanimi);
   if (alan === 'ilkParca') return d === 'her_kurulum' ? 'Her kurulumda' : 'Yok';
   if (alan === 'makineKullanimi') return d === 'paralel' ? 'Birden çok makine' : 'Tek makine';
   if (alan === 'kontrolTuru') return d === 'gkk' ? 'GKK' : d === 'kaynakta' ? 'Kaynağında muayene' : 'Kontrolsüz';

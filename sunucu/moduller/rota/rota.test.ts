@@ -8,6 +8,9 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { isiBirKezCalistir } from '#cekirdek/zamanlayici.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import {
+  BIZDE_MUAYENE_ISTASYONSUZ, FIRMADA_MUAYENE_YERI, MUAYENE_TIPI_DEGIL, MUAYENE_YAPAN_BOS, MUAYENE_YERI_BOS, MUAYENE_YERI_UYUMSUZ,
+} from '#paylasilan/kaynakta-muayene.ts';
 import { OPERASYON_GRUP_ADLARI } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { ELLE_SECILEN_TURLER } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
@@ -1609,7 +1612,7 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     const fason2 = yeniAdim({ ad: 'Boya', kaynak: { tur: 'fason', id: null }, ayarSuresiDk: null, birimSureDk: null, terminGun: 4, bilesenler: [] });
     assert.equal(await alan([yeniAdim(), icGkk, disKontrol()]), 'adimlar.2.kontrolDisi');
     assert.equal(await alan([yeniAdim(), fason, disKontrol({ bagimlilik: 'bagimsiz' })]), 'adimlar.2.kontrolDisi');
-    const k = await kaydet(id, 1, [yeniAdim(), fason, disKontrol({ terminGun: null, operasyonTipiId: tip('KYM') }), fason2, icGkk]);
+    const k = await kaydet(id, 1, [yeniAdim(), fason, disKontrol({ terminGun: null, operasyonTipiId: tip('KYM'), muayene: { yer: 'firmada', yapan: 'musteri', haberGun: null, belgeler: [] } }), fason2, icGkk]);
     assert.equal(k.statusCode, 200, k.body);
     const a = await ayrinti(id);
     assert.deepEqual(a.adimlar.map((x) => [x.kontrolDisi, x.kaynak?.tur ?? null, x.terminGun]),
@@ -1625,9 +1628,9 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.equal(g.statusCode, 200, g.body);
     const o = await komut(id, 'onayla', { surum: g.json<KomutCevabi>().surum, yururlugeAl: true }, c.mudur);
     assert.equal(o.statusCode, 200, o.body);
-    // 4298 D1b: patlatma önizlemesinde dış kontrol adımının yeri "Dış kontrol"dür (eksik yer gibi boş değil), ayrıntı bayrağı taşır.
+    // 4298 D1b: patlatma önizlemesinde firmada muayene adımının yeri "Firmada muayene"dir (eksik yer gibi boş değil), ayrıntı bayrağı taşır.
     const po = await tamam<PatlatmaOnizlemeCevabi>(c.planlama, 'GET', `/rota/revizyonlar/${id}/patlatma-onizleme`);
-    assert.deepEqual(po.dugumler[0]!.adimlar.map((x) => [x.ayrinti?.kontrolDisi, x.yer === 'Dış kontrol']),
+    assert.deepEqual(po.dugumler[0]!.adimlar.map((x) => [x.ayrinti?.kontrolDisi, x.yer === 'Firmada muayene']),
       [[false, false], [false, false], [true, true], [false, false], [false, false]]);
     const emirAdimlari = (emir: number) => vt().tx((db) => db.sorgu<{ d: boolean; g: number | null; k: number }>(
       `SELECT kontrol_disi AS d, termin_gun AS g, num_nonnulls(makine_id, kisi_id, istasyon_id, fason_firma_id) AS k
@@ -1717,6 +1720,84 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     // Emir ayrıntısı türü verir.
     const ayr = await tamam<{ emir: { isEmirleri: { fasonTuru?: string | null }[] } }>(c.planlama, 'GET', `/adimli-emirler/${String(emir)}`);
     assert.deepEqual(ayr.emir.isEmirleri.map((x) => x.fasonTuru ?? null), [null, 'muayene', null, 'muayene', null]);
+  });
+
+  // 5526: kaynağında muayenenin yeri ve yapanı rotada bir kez seçilir. Eksik tanım taslakta kalabilir, onaya gidemez; tam tanım emre kopyalanır.
+  test('5526: muayene tanımı saklanır ve korunur, eksiği onaya gitmez, yanlış yeri reddedilir; emre kopyalanır, randevulu muayene yeni revizyondan etkilenmez', async () => {
+    const urun = await mamulAc();
+    const { id } = (await taslakAc(urun)).json<KomutCevabi>();
+    const tam = { yer: 'bizde' as const, yapan: 'musteri' as const, haberGun: 3, belgeler: ['Ölçüm raporu'] };
+    const muayene = (p: Partial<AdimGirdisi> = {}) =>
+      yeniAdim({ ad: 'Kaynağında muayene', operasyonTipiId: tip('KYM'), kaynak: { tur: 'istasyon', id: istasyonA }, ayarSuresiDk: 0, birimSureDk: 10, bilesenler: [], ...p });
+    const fason = yeniAdim({ ad: 'Kaplama', kaynak: { tur: 'fason', id: null }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, bilesenler: [] });
+    const reddedilir = async (adimlar: AdimGirdisi[], alan: string, ileti: string) => {
+      const r = await kaydet(id, 1, adimlar);
+      const g = r.json<{ alan: string; mesaj: string }>();
+      assert.deepEqual([r.statusCode, g.alan, g.mesaj], [400, alan, ileti]);
+    };
+    await reddedilir([yeniAdim({ muayene: tam })], 'adimlar.0.muayene', MUAYENE_TIPI_DEGIL);
+    await reddedilir([yeniAdim(), fason, muayene({ muayene: { ...tam, yer: 'firmada' } })], 'adimlar.2.muayene', MUAYENE_YERI_UYUMSUZ);
+    await reddedilir([yeniAdim(), muayene({ kaynak: null, ayarSuresiDk: null, birimSureDk: null, kontrolDisi: true, muayene: { ...tam, yer: 'firmada' } })], 'adimlar.1.kontrolDisi', FIRMADA_MUAYENE_YERI);
+    // Eksik tanım kaydedilir, onaya gönderilemez; nedenler tek tek yazar.
+    const hatalar = async (surum: number) => {
+      const r = await komut(id, 'onaya-gonder', { surum }, c.planlama);
+      assert.equal(r.statusCode, 422, r.body);
+      return r.body;
+    };
+    const k1 = await kaydet(id, 1, [yeniAdim(), muayene(), yeniAdim({ ad: 'Son', bilesenler: [] })]);
+    assert.equal(k1.statusCode, 200, k1.body);
+    const eksik = await hatalar(k1.json<KomutCevabi>().surum);
+    assert.ok(eksik.includes(MUAYENE_YERI_BOS) && eksik.includes(MUAYENE_YAPAN_BOS), eksik);
+    const a1 = (await ayrinti(id)).adimlar;
+    const k2 = await kaydet(id, k1.json<KomutCevabi>().surum, a1.map((x, i) => ({ ...govdeye(x), ...(i === 1 ? { kaynak: null, muayene: tam } : {}) })));
+    assert.equal(k2.statusCode, 200, k2.body);
+    const istasyonsuz = await hatalar(k2.json<KomutCevabi>().surum);
+    assert.ok(istasyonsuz.includes(BIZDE_MUAYENE_ISTASYONSUZ) && !istasyonsuz.includes(MUAYENE_YERI_BOS), istasyonsuz);
+    // Alanı göndermeyen ekran kayıtlı tanımı silmez.
+    const a2 = (await ayrinti(id)).adimlar;
+    const k3 = await kaydet(id, k2.json<KomutCevabi>().surum, a2.map((x, i) => ({ ...govdeye(x), ...(i === 1 ? { kaynak: { tur: 'istasyon' as const, id: istasyonA } } : {}) })));
+    assert.equal(k3.statusCode, 200, k3.body);
+    assert.deepEqual((await ayrinti(id)).adimlar.map((x) => x.muayene ?? null), [null, tam, null]);
+    const onayla = async (rev: number, surum: number) => {
+      const g = await komut(rev, 'onaya-gonder', { surum }, c.planlama);
+      assert.equal(g.statusCode, 200, g.body);
+      const r = await komut(rev, 'onayla', { surum: g.json<KomutCevabi>().surum, yururlugeAl: true }, c.mudur);
+      assert.equal(r.statusCode, 200, r.body);
+    };
+    await onayla(id, k3.json<KomutCevabi>().surum);
+    const emreKopyala = async () => {
+      const e = await istek(c.planlama, 'POST', `/rota/revizyonlar/${id}/emre-kopyala`, { projeId: denemeProjeId, adet: 2, teslim: null, cokKatmanli: false });
+      assert.equal(e.statusCode, 200, e.body);
+      return e.json<{ uretimEmriId: number }>().uretimEmriId;
+    };
+    const emirde = (emir: number) => vt().tx((db) => db.tek<{ id: number; yer: string; yapan: string; ad: string; sure: string | null }>(
+      "SELECT id, muayene_yeri AS yer, muayene_yapan AS yapan, ad, birim_sure_dk AS sure FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND muayene_yeri IS NOT NULL", [emir]));
+    const bos = await emreKopyala();
+    const randevulu = await emreKopyala();
+    for (const e of [bos, randevulu]) assert.deepEqual([(await emirde(e))?.yer, (await emirde(e))?.yapan], ['bizde', 'musteri']);
+    await vt().tx(async (db) => db.sorgu(
+      `INSERT INTO uretim_emirleri_muayene_randevusu (is_emri_id, sira, hal, an, gelecek, kisi_id) SELECT $1, 1, 'acik', now() + interval '1 day', 'ORN kişi', min(id) FROM kisi`,
+      [(await emirde(randevulu))!.id]));
+    // Yeni revizyonda yapan ve ad değişir: randevusuz emir alır, randevulu emirde muayene olduğu gibi kalır ve nedeni söylenir.
+    const b = (await taslakAc(urun, { tur: 'revizyon', revizyonId: id })).json<KomutCevabi>().id;
+    const ba = (await ayrinti(b)).adimlar;
+    assert.deepEqual(ba.map((x) => x.muayene ?? null), [null, tam, null]);
+    const bk = await kaydet(b, 1, ba.map((x, i) => ({ ...govdeye(x), ...(i === 1 ? { ad: 'Muayene 2', muayene: { ...tam, yapan: 'kurulus' as const } } : {}) })));
+    assert.equal(bk.statusCode, 200, bk.body);
+    await onayla(b, bk.json<KomutCevabi>().surum);
+    const uygula = async (emir: number) => {
+      const r = await istek(c.planlama, 'POST', `/rota/emirler/${String(emir)}/yururlukteki-rotayi-uygula`);
+      assert.equal(r.statusCode, 200, r.body);
+      return r.body;
+    };
+    await uygula(bos);
+    assert.deepEqual([(await emirde(bos))?.yapan, (await emirde(bos))?.ad], ['kurulus', 'Muayene 2']);
+    const op = ba[1]!.opNo;
+    // Rotanın da değiştirdiği adı ve yalnız emirdeki süreyi planlamacı değiştirmiş: ikisi de kalır, adım için tek satır yazılır (5540'ın satırları eklenmez).
+    await vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET ad = 'ORN emirdeki ad', birim_sure_dk = 7 WHERE uretim_emri_id = $1 AND muayene_yeri IS NOT NULL", [randevulu]));
+    const { degisenler } = JSON.parse(await uygula(randevulu)) as { degisenler: string[] };
+    assert.deepEqual(degisenler.filter((x) => x.includes(`OP ${String(op)}`)), [`OP ${String(op)}: muayene randevusu ya da kararı var, değiştirilmedi`]);
+    assert.deepEqual([(await emirde(randevulu))?.yapan, (await emirde(randevulu))?.ad, Number((await emirde(randevulu))?.sure)], ['musteri', 'ORN emirdeki ad', 7]);
   });
 
   // 4477 D2a (Test T8, T10): fasonda dönüşte kontrol ve kontrol beklemesi (gün) saklanır, korunur, revizyona ve emre kopyalanır.

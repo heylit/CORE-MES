@@ -65,6 +65,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('ilk parça onayı -> kalite merkezi sınır dışı ölçüm ayırması', uretimEmirleri.kaliteKarariDinle, kaliteMerkezi.ilkParcaOnayiniAyir),
     bag('sayılan parça sınır dışı ölçüm aralığında mı -> kalite merkezi', uretimEmirleri.olcumAyirmasiCozucusuKaydet, kaliteMerkezi.sayimiTutanAyirma),
     bag('hatalı kaydını ayrılan parçanın kararı mı açtı -> kalite merkezi', uretimEmirleri.ayirmaKaydiCozucusuKaydet, kaliteMerkezi.kaydiActiMi),
+    // 5526: firmadaki muayenenin reti firmadaki stokta kırmızı olur ve uygunsuzluğu açılır.
+    bag('firmadaki muayenenin reti -> kalite merkezi', uretimEmirleri.firmadaRetCozucusuKaydet, kaliteMerkezi.firmadaMuayeneReti),
     // 4620 D5c: yeni akışta hatalı parça -K lotuyla ayrılır (hatalı kaydıyla aynı işlemde).
     bag('hatalı parça -> stok -K lotu', uretimEmirleri.karantinaCozucusuKaydet, stok.karantinaAyir),
     bag('kalite kararı -> stok -K lotu (-H, -W)', uretimEmirleri.karantinaKarariCozucusuKaydet, stok.karantinaKarari),
@@ -93,6 +95,11 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('eksi sayımın lot soyu -> stok', uretimEmirleri.lotSoyuCozucusuKaydet, stok.sayimLotuSoyu),
     bag('emir bitti -> stok', uretimEmirleri.emirBittiDinle, stok.emirBittiYansit),
     bag('biten emir yeniden açıldı -> stok ayırmayı geri verir', uretimEmirleri.ayirmayiGeriVerenKaydet, stok.ayirmayiGeriVer),
+    // 5526: kaynağında muayenenin açık randevusu işle birlikte taşınır ya da kapanır.
+    bag('emir iptal -> muayene randevusu', uretimEmirleri.emirIptalDinle, uretimEmirleri.iptalleRandevu),
+    bag('emir birleşti -> muayene randevusu', uretimEmirleri.emirBirlestiDinle, uretimEmirleri.birlesmeyleRandevu),
+    bag('emir bölündü -> muayene randevusu', uretimEmirleri.emirBolunduDinle, uretimEmirleri.bolunmeyleRandevu),
+    bag('emir partilere dağıtıldı -> muayene randevusu', uretimEmirleri.emirDagitildiDinle, uretimEmirleri.dagitimlaRandevu),
     bag('emir iptal -> stok', uretimEmirleri.emirIptalDinle, stok.emirIptalYansit),
     bag('emir birleşti -> stok', uretimEmirleri.emirBirlestiDinle, stok.emirBirlestiYansit),
     // 4641 D2 (Risk D2 koşul 2): kolun ilk adımının payı bölmeyle aynı işlemde üstün ayrılanından kola geçer.

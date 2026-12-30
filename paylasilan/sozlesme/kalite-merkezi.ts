@@ -4,6 +4,7 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { sifirOlabilirMiktar } from './stok.ts';
+import { muayeneSatiriSemasi } from './kaynakta-muayene.ts';
 import { KURUL_KIPLERI } from './hatali-kurul-sabitleri.ts';
 import { reworkIsi, reworkOnerisi } from './rework-onerisi.ts';
 import { HATALI_KARARLARI, KALITE_KARARLARI, hataliKaydiSemasi } from './uretim-emirleri.ts';
@@ -488,6 +489,8 @@ export const kmGirisBekleyenCevabi = z.object({
   kayitlar: z.array(kmGirisKaydi),
   fason: z.array(kmFasonGkkSatiri),
   kaynakta: z.array(kmKaynaktaMuayeneSatiri),
+  // 5526: rotada tanımlı kaynağında muayeneler; `kaynakta` tanımsız eski adımlardır. İsteğe bağlı: sunucu her zaman yazar.
+  muayeneler: z.array(muayeneSatiriSemasi).optional(),
 });
 export const kmFasonParametresi = z.object({ isEmriId: z.coerce.number<number>().int().positive().max(2147483647) });
 const tamAdet = z.number().int('Adet tam sayıdır.').min(0).max(1_000_000);

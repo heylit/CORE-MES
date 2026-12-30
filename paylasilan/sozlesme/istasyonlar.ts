@@ -221,6 +221,8 @@ export const operasyonTipiSemasi = z.object({
   varsayilanIstasyonId: z.number().int().nullable(),
   // 3708: bu tipteki adım (kaynağında muayene) bu adlı belgeler yüklenmeden onaylanmaz. İsteğe bağlı: sunucu her zaman yazar.
   zorunluBelgeler: z.array(z.string()).optional(),
+  // 5526: bu tipteki adımda nerede, kimin muayene edeceği ve istenen belgeler seçilir. İsteğe bağlı: sunucu her zaman yazar.
+  kaynaktaMuayene: z.boolean().optional(),
 });
 
 export const operasyonTipiKaydiSemasi = operasyonTipiSemasi.extend({ ...surumlu, ...listeIzi });
@@ -248,6 +250,8 @@ export const operasyonTipiGovdesi = z.object({
   varsayilanIstasyonId: kimlik.nullish().transform((k) => k ?? null),
   // Belge adları kırpılır, boşlar atılır, tekrarlar teke iner; gönderilmezse güncellemede değişmez, eklemede boştur.
   zorunluBelgeler: z.array(z.string().trim().max(60)).max(10).optional().transform((l) => (l === undefined ? undefined : [...new Set(l.filter((b) => b !== ''))])),
+  // Gönderilmezse güncellemede değişmez, eklemede kapalıdır.
+  kaynaktaMuayene: z.boolean().optional(),
 });
 // Varsayılanları bilmeyen çağıran girilmiş değeri silmesin diye gönderilmeyen alan değişmez; boşaltmak için açıkça null gönderilir.
 export const operasyonTipiGuncellemeGovdesi = operasyonTipiGovdesi.extend({

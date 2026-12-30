@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { emirMuayeneleriniKur } from '../../ortak/arayuz/emir-muayeneleri-yuvasi.tsx';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
@@ -195,6 +196,17 @@ describe('Sevkiyat işleri: liste', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bugün · Onaylı' }));
     await waitFor(() => expect(screen.queryByText('DENEME-UE-13')).toBeNull());
     expect(bilgi('İş')).toBe('Fasona gidiş · Gidecek');
+  });
+
+  it('5526: ayrıntıda emrin kaynağında muayene bölümü çizilir', async () => {
+    emirMuayeneleriniKur(({ emirId, cerceve }) => <>{cerceve(<p>ORN muayene {emirId}</p>)}</>);
+    try {
+      sunucuKur(SEVKIYATCI);
+      await ac();
+      ayrintiAc('DENEME-UE-11');
+      expect(await screen.findByText('ORN muayene 11')).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'Kaynağında muayene' })).toBeTruthy();
+    } finally { emirMuayeneleriniKur(null); }
   });
 
   it('4316 dil birliği: yön Gidecek/Gelecek, taşıma Firma getirir; eski adlar yok', async () => {

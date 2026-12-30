@@ -584,7 +584,7 @@ export async function okumaBellegiyle<T>(db: Db, is: () => Promise<T>, yazmaz = 
 }
 export function planlanacakIsler(db: Db, secenek: { taslakDahil?: boolean; fasonTahmini?: boolean; fasonGun?: number } = {}): Promise<PlanIsEmri[]> {
   const taslakDahil = secenek.taslakDahil ?? false;
-  const oku = () => planlanacakIsEmirleri(db, { taslakDahil, ...(secenek.fasonGun === undefined ? {} : { fasonGun: secenek.fasonGun }), ...(secenek.fasonTahmini ? { fasonTahmini: (q: Parameters<typeof fasonSuresiTahminleri>[1]) => fasonSuresiTahminleri(db, q), fasonSiparisTermini: async (idler: readonly number[]) => new Map([...await fasonSiparisTarihleri(db, idler)].map(([id, x]) => [id, x.tarih])) } : {}) });
+  const oku = () => planlanacakIsEmirleri(db, { taslakDahil, muayeneDahil: true, ...(secenek.fasonGun === undefined ? {} : { fasonGun: secenek.fasonGun }), ...(secenek.fasonTahmini ? { fasonTahmini: (q: Parameters<typeof fasonSuresiTahminleri>[1]) => fasonSuresiTahminleri(db, q), fasonSiparisTermini: async (idler: readonly number[]) => new Map([...await fasonSiparisTarihleri(db, idler)].map(([id, x]) => [id, x.tarih])) } : {}) });
   return istekBellegi(db, `isler|${String(taslakDahil)}|${String(secenek.fasonTahmini === true)}|${String(secenek.fasonGun ?? '')}`, oku);
 }
 // 5217: açık emirlerin sonundaki dış işler, planlanacak işlerle aynı tahmin ve sipariş günüyle.

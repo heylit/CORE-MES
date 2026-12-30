@@ -3,6 +3,7 @@ import { csvHucresi, GorunumSekmeleri, Rozet, Simge, siraHucresi, sutunaGoreSira
 import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
 import { duzenCoz, useGizliSutunlar, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
 import type { PatlatmaOnizlemeCevabi } from '#paylasilan/sozlesme/rota.ts';
+import { muayeneTanimiMetni } from '#paylasilan/kaynakta-muayene.ts';
 import { miktar as miktarMetni, sayi, YOK } from '../bicim.ts';
 import { turKisa, yerelTur, type OnizlemeDugumu } from './kurallar.ts';
 import { sureMetni } from './SureSeridi.tsx';
@@ -127,8 +128,11 @@ function sutunlar(dugumler: readonly OnizlemeDugumu[], k: Anahtar): Sutun<Patlam
     sayiSutunu('cikan', 'Çıkan', (s) => sayiMi(s.a.cikanAdet?.[k]), 'Adımın kendi firesinden sonra kalan sağlam parça'),
     sayiSutunu('fire', 'Fire payı %', (s) => sayiMi(s.a.ayrinti?.firePayiYuzde)),
     sayiSutunu('cevrim', 'Çevrimde parça', (s) => s.a.ayrinti?.cevrimdeParca ?? null),
-    // 4298: fason arkasındaki kontrol ayrı adımdır; sütun dış kontrol adımını ve bekleme gününü gösterir.
-    metin('kontrol', 'Dış kontrol', (s) => (s.a.ayrinti?.kontrolDisi === true ? `Bekleme ${s.a.ayrinti.terminGun === null ? 'varsayılan' : `${String(s.a.ayrinti.terminGun)} gün`}` : null)),
+    // 4298, 5526: muayenenin yeri, yapanı, haber günü ve belgeleri; atölye dışındaysa bekleme günü.
+    metin('kontrol', 'Kaynağında muayene', (s) => [
+      muayeneTanimiMetni(s.a.ayrinti?.muayene) ?? (s.a.ayrinti?.kontrolDisi === true ? 'Dış kontrol' : null),
+      s.a.ayrinti?.kontrolDisi === true ? `bekleme ${s.a.ayrinti.terminGun === null ? 'varsayılan' : `${String(s.a.ayrinti.terminGun)} gün`}` : null,
+    ].filter((x) => x !== null).join(', ') || null),
     metin('ilk', 'İlk parça', (s) => (s.a.ayrinti === null ? null : s.a.ayrinti.ilkParca === 'her_kurulum' ? 'Her kurulumda' : 'Yok')),
     metin('ekipman', 'Ekipman', (s) => ekipmanMetni(s.a) || null),
     metin('talimat', 'Talimat', (s) => talimatMetni(s.a)),

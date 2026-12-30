@@ -299,7 +299,7 @@ export async function durumVeEmirler(
   const emirDilimleri = emirOkur ? await beslemeEkle(db, await fasonSiparisEkle(db, await fasonTahminiEkle(db, await yerleriEkle(db, await emirDilimi(db, emirSecimi))), yetkiliMi(kullanici, SATIN_ALMA_OKUMA))) : null;
   const bitenIdler = (emirDilimleri ?? []).filter((e) => e.durum === 'bitti').map((e) => e.id);
   const kapanislar = await kapanisSonuclari(db, bitenIdler), bekleyenler = await bekleyenHatalilar(db, bitenIdler);
-  const adimAdetleri = emirOkur ? adimAdetleriCevir(await planlanacakIsEmirleri(db, { taslakDahil: true })) : null;
+  const adimAdetleri = emirOkur ? adimAdetleriCevir(await planlanacakIsEmirleri(db, { taslakDahil: true, muayeneDahil: true })) : null;
 
   const ayarHaritasi = new Map(ayarlar.map((a) => [a.istasyonId, a]));
   const makineDurumu = new Map(durumlar.map((d) => [d.makineId, d.durum]));
@@ -350,7 +350,7 @@ export async function statuluKarsilastirmaKaynagi(db: Db, kullanici: Kullanici):
   const statuler = (await sorgular.statuler(db)).map((x) => ({ id: x.id, ad: x.ad, adim: statuAdimi(revizyonlar, x.kaynakAdim) }));
   if (!yetkiliMi(kullanici, EMIR_OKUMA)) return { statuler, surec: null };
   const kayitlar = await yerleriEkle(db, await emirDilimi(db));
-  const adimAdetleri = adimAdetleriCevir(await planlanacakIsEmirleri(db));
+  const adimAdetleri = adimAdetleriCevir(await planlanacakIsEmirleri(db, { muayeneDahil: true }));
   const tasinanlar = await emirlerinTasinanGirdisi(db, kayitlar.filter((e) => e.durum === 'planli' || e.durum === 'basladi').map((e) => e.id));
   return { statuler, surec: surectekiMalzeme({ kayitlar, tasinanlar, orders: emirleriCevir(kayitlar).orders, revizyonlar, adimAdetleri }) };
 }

@@ -66,7 +66,7 @@ async function malKabulSatirlariniYaz(
   await fasonEmirleriniKilitle(db, fasonIsleri);
   // 4604 D4 (kart S3 a): yazılacak satırı olan her mal kabul (satın alma, fason dönüşü, iade, düzeltme) haritadaki alanı ister; satırda
   // konum seçilmiş olsa da. Satırsız düzeltme (belgeyi iptal) istemez.
-  const kabul = satirlar.some((s) => binde(s.miktar) !== 0n) ? await malKabulAlani(db) : null;
+  const kabul = satirlar.some((s) => binde(s.miktar) !== 0n || (s.fasonIsi?.hasarAdet ?? 0) > 0) ? await malKabulAlani(db) : null;
   const idler: number[] = [];
   const donusler: FasonDonusleri = new Map();
   const malzemeIsleri: SorulacakIs[] = [];
@@ -76,7 +76,8 @@ async function malKabulSatirlariniYaz(
   for (let i = 0; i < sirada.length; i += 1) {
     const { s, alan, satir, pay } = sirada[i]!;
     // Düzeltmede sıfır miktarlı satır o kalemin hiç gelmediğidir: yazılmaz (yalnız düzeltme gövdesi sıfıra izin verir).
-    if (binde(s.miktar) === 0n) continue;
+    // 5526: yalnız hasarlı dönen fason işinin satırı sıfır miktarla gelir.
+    if (binde(s.miktar) === 0n && !(s.fasonIsi !== undefined && (s.fasonIsi.hasarAdet ?? 0) > 0)) continue;
     const malzemeId = Number(s.malzemeId);
     const o = await malzemeOzeti(db, malzemeId);
     if (!o) throw dogrulama('Malzeme kartı bulunamadı.', `${alan}.malzemeId`);
@@ -141,13 +142,14 @@ async function malKabulSatirlariniYaz(
       const onceki = donusler.get(Number(s.fasonIsi.isEmriId));
       const soru = malzemeSorusu(s.fasonIsi.malzemeler);
       const giren = await korumali(() => fasonIsindenDonus(db, kisiId, {
-        isEmriId: Number(s.fasonIsi!.isEmriId), malzemeId, adet: binde(s.miktar), konumId, alan, ...(s.fasonIsi!.hasarAdet === undefined ? {} : { hasarAdet: s.fasonIsi!.hasarAdet }),
+        isEmriId: Number(s.fasonIsi!.isEmriId), malzemeId, adet: binde(s.miktar), konumId, alan, ...(s.fasonIsi!.hasarAdet === undefined ? {} : { hasarAdet: s.fasonIsi!.hasarAdet }), ...(s.fasonIsi!.retAdet === undefined ? {} : { retAdet: s.fasonIsi!.retAdet }),
         ...(dogrudan === null ? {} : { dogrudanSevk: true }), ...(onceki === undefined ? {} : { onceki }), ...(donus === undefined ? {} : { tam: donus }), soru,
       }));
       malzemeIsleri.push({ satir, isEmriId: Number(s.fasonIsi.isEmriId), adet: giren.pay.islenen + (s.fasonIsi.hasarAdet ?? 0), soru });
       const toplam = fasonDonusuEkle(donusler, satir, s.fasonIsi, { firmada: giren.firmada, girilen: Number(binde(s.miktar) / 1000n), pay: giren.pay });
       // Belgede aynı işin önceki satırı firmadakini bitirdi: bu satır stok yazmaz, adedi fazla olarak sorulur.
       if (giren.hareketId === null) {
+        uyarilar.push(...giren.uyarilar);
         if (s.sevkKalemiId !== undefined) throw dogrulama(FASON_DONUS_HEPSI_DONDU, `${alan}.fasonIsi`);
         continue;
       }
@@ -159,14 +161,17 @@ async function malKabulSatirlariniYaz(
       if (dogrudan !== null && giren.saglam > 0n) await korumali(() => dogrudanSevkCikisi(db, kisiId, { ...dogrudan, adet: giren.saglam, konumId }));
       // 4828: sipariş birimindeki karşılığı bilinmeyen dönüş yine yazılır (parça geldi) ama siparişe bağlanmaz; satır bağ bekleyenlere düşer.
       // Yazılan sipariş miktarı girilen adedindir; işlenmeyen kısmı teslime girmez.
-      const verilen = islenenPayi(s.siparisMiktari, giren.adet, binde(s.miktar));
-      const teslim = siparisSatirId === null ? null : await fasonTeslimi(db, ss?.birim ?? 'adet', malzemeId, giren, verilen, `${alan}.siparisMiktari`);
-      const bagliSatir = teslim === null || 'eksik' in teslim ? null : siparisSatirId;
+      // 5526: muayenede ret edilen parça teslime girmez; ayrılmadan önce hasarlı yazılıyordu ve yine girmiyordu.
+      const teslimAdedi = giren.retAyri ? giren.saglam : giren.adet;
+      const verilen = islenenPayi(s.siparisMiktari, teslimAdedi, binde(s.miktar));
+      const teslim = siparisSatirId === null || teslimAdedi === 0n ? null
+        : await fasonTeslimi(db, ss?.birim ?? 'adet', malzemeId, { adet: teslimAdedi, miktar: teslimAdedi === giren.adet ? giren.miktar : giren.miktar * teslimAdedi / giren.adet }, verilen, `${alan}.siparisMiktari`);
+      const bagliSatir = teslim !== null && 'eksik' in teslim ? null : siparisSatirId;
       if (teslim !== null && 'eksik' in teslim) uyarilar.push(donusBaglanmadi(o.ad ?? o.kod ?? '', teslim.eksik));
       const satirId = await korumali(() => sorgular.malKabulSatiriYaz(db, { malKabulId, sira: i + 1, malzemeId, miktar: bindenMetin(giren.miktar), partiId: null, konumId, hareketId, siparisSatirId: bagliSatir, fasonCikisHareketId: null, fasonIsEmriId: Number(s.fasonIsi!.isEmriId) }));
       toplam.malKabulSatirId = satirId;
       idler.push(hareketId);
-      if (bagliSatir !== null && teslim !== null && !('eksik' in teslim)) await teslimIle(teslim, satirId, bindenMetin(giren.miktar), verilen === undefined || verilen !== s.siparisMiktari);
+      if (bagliSatir !== null && teslim !== null && !('eksik' in teslim)) await teslimIle(teslim, satirId, teslim.stokMiktar, verilen === undefined || verilen !== s.siparisMiktari);
       await sevkKalemiKabulu(db, kisiId, s, alan, satirId, giren.adet);
       if (giren.saglam < giren.adet || karantinasiz) {
         const acikKaldi = await korumali(() => fasonDonusunuIsle(db, kisiId, Number(s.fasonIsi!.isEmriId)));

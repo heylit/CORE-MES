@@ -9,12 +9,17 @@ import { DurumKutusu, Dugme, Girdi, Rozet, SayfaBasligi, Simge, Tablo, useIzgara
 import { api } from '../../../../ortak/veri/api.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { YOK, zamanKisa } from '../bicim.ts';
+import { useYapilanMuayeneler } from '../../../uretim-emirleri/disari.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { FasonKarari } from './FasonKarari.tsx';
 import { GkkFormu, gkkPdfAdresi } from './GkkFormu.tsx';
 import { KaynaktaMuayene } from './KaynaktaMuayene.tsx';
 import { LotEtiketiDugmesi } from './LotEtiketiDugmesi.tsx';
+import { MuayenePenceresi } from './muayene/MuayenePenceresi.tsx';
+import {
+  MUAYENE_SUTUNLARI, YAPILAN_MUAYENE_SUTUNLARI, bugun, muayeneIslemi, muayeneSatirAnahtari, muayeneSatirlari, siradakiIs, type MuayeneIsi, type MuayeneListeSatiri,
+} from './muayene/satirlar.tsx';
 import {
   GIRIS_KAYITLARI_ANAHTARI, GKK_TURU_ADI, bekleyenAnahtari, gkkSonucu, miktarMetni, sonucMetni, type BekleyenSatir,
 } from './ortak.ts';
@@ -121,26 +126,6 @@ const BEKLEYEN_SUTUNLARI: Sutun<BekleyenSatir>[] = [
     csv: (s) => (s.tur === 'fason' ? 'Fason dönüşü' : girisKaynagi(s.k)),
   },
 ];
-const KAYNAKTA_SUTUNLARI: Sutun<KmKaynaktaMuayeneSatiri>[] = [
-  {
-    anahtar: 'emir', baslik: 'Emir', kirilmaz: true, sirala: true,
-    hucre: (m) => <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{m.emirNo} · OP {m.opNo}</b><small>{zamanKisa(m.ilkGidis)}</small></span>,
-    csv: (m) => `${m.emirNo} OP ${String(m.opNo)}`,
-  },
-  { anahtar: 'parca', baslik: 'Parça', kartta: true, sirala: true, kes: true, hucre: (m) => <span className="tc-km-gkk-hucre"><b>{m.parcaNo}</b><small>{m.parcaAd}</small></span>, csv: (m) => `${m.parcaNo} ${m.parcaAd}` },
-  { anahtar: 'firma', baslik: 'Firma', kartta: true, sirala: true, kes: true, hucre: (m) => m.firmaAdi ?? YOK },
-  { anahtar: 'gonderilen', baslik: 'Gönderilen', hizala: 'sag', kirilmaz: true, sirala: true, hucre: (m) => `${String(m.gonderilen)} adet`, csv: (m) => m.gonderilen },
-  { anahtar: 'bekleyen', baslik: 'Bekleyen', kartta: true, hizala: 'sag', kirilmaz: true, sirala: true, hucre: (m) => <b>{`${String(m.bekleyen)} adet`}</b>, csv: (m) => m.bekleyen },
-  { anahtar: 'sure', baslik: 'Süre', hizala: 'sag', kirilmaz: true, sirala: true, hucre: (m) => (m.sureSaat === null ? YOK : `${m.sureSaat} sa`) },
-  {
-    anahtar: 'durum', baslik: 'Belgeler', sirala: true,
-    hucre: (m) => (m.zorunlu.length === 0
-      ? <Rozet>Zorunlu yok</Rozet>
-      : m.eksik.length > 0 ? <Rozet ton="uyari">{`${String(m.zorunlu.length - m.eksik.length)} / ${String(m.zorunlu.length)} belge`}</Rozet>
-        : <Rozet ton="tamam">Belgeler tamam</Rozet>),
-    csv: (m) => (m.eksik.length > 0 ? `Eksik: ${m.eksik.join(', ')}` : 'Tamam'),
-  },
-];
 const FASON_SONUC: Record<KmFasonGkkKarari['sonuc'], { ad: string; ton: 'tamam' | 'uyari' | 'hata' }> = {
   serbest: { ad: 'Serbest', ton: 'tamam' }, sartli: { ad: 'Şartlı', ton: 'uyari' }, red: { ad: 'Red', ton: 'hata' },
 };
@@ -208,6 +193,8 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
   const [acik, acikYaz] = useState<number | null>(null);
   const [fasonAcik, fasonAcikYaz] = useState<KmFasonGkkSatiri | null>(null);
   const [muayeneAcik, muayeneAcikYaz] = useState<KmKaynaktaMuayeneSatiri | null>(null);
+  const [tanimliAcik, tanimliAcikYaz] = useState<{ isEmriId: number; is: MuayeneIsi } | null>(null);
+  const muayeneAc = (s: MuayeneListeSatiri) => { if (s.tur === 'e') muayeneAcikYaz(s.e); else tanimliAcikYaz({ isEmriId: s.m.isEmriId, is: siradakiIs(s.m, bugun()) }); };
 
   useEffect(() => {
     if (!gecis) return;
@@ -230,6 +217,8 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
   const tum = bekleyenler.data?.kayitlar ?? [];
   const fason = bekleyenler.data?.fason ?? [];
   const kaynakta = bekleyenler.data?.kaynakta ?? [];
+  const muayeneler = useMemo(() => muayeneSatirlari(bekleyenler.data), [bekleyenler.data]);
+  const yapilanMuayeneler = useYapilanMuayeneler(baslangic, bitis, yetki.onayla && sekme === 'yapilan' && aralikGecerli);
   const gkkBekleyen = tum.filter((k) => k.durum === 'gkk_bekliyor');
   const kararBekleyen = tum.filter((k) => k.durum === 'karar_bekliyor');
   const bekleyenSatirlari: BekleyenSatir[] = useMemo(() => [
@@ -246,18 +235,15 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
       ? <Dugme tur="birincil" onClick={(e) => { e.stopPropagation(); fasonAcikYaz(x.f); }}>Karar ver</Dugme>
       : <KayitIslemi k={x.k} ac={acikYaz} />),
   }], []);
-  const kaynaktaSutunlari = useMemo(() => [...KAYNAKTA_SUTUNLARI, {
-    anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const,
-    hucre: (m: KmKaynaktaMuayeneSatiri) => <Dugme tur="birincil" onClick={(e) => { e.stopPropagation(); muayeneAcikYaz(m); }}>Muayene</Dugme>,
-  }], []);
+  const kaynaktaSutunlari = useMemo(() => [...MUAYENE_SUTUNLARI, muayeneIslemi(muayeneAc)], []);
   const [ara, araYaz] = useAdresAramasi();
   const bekleyenIzgara = useIzgaraListesi<BekleyenSatir>({
     anahtar: 'km-gkk-bekleyen', sutunlar: bekleyenSutunlari, satirlar: bekleyenSatirlari, degerListesi: true, siraDegeri: BEKLEYEN_SIRA_DEGERI,
     arama: { deger: ara, degistir: araYaz, yerTutucu: 'Mal kabul, emir, malzeme, lot, tedarikçi, talep, sipariş' },
   });
   const [kaynakAra, kaynakAraYaz] = useAdresAramasi('kaynak-ara');
-  const kaynaktaIzgara = useIzgaraListesi<KmKaynaktaMuayeneSatiri>({
-    anahtar: 'km-gkk-kaynakta', sutunlar: kaynaktaSutunlari, satirlar: kaynakta, degerListesi: true, arama: { deger: kaynakAra, degistir: kaynakAraYaz, yerTutucu: 'Emir, OP, parça, firma' },
+  const kaynaktaIzgara = useIzgaraListesi<MuayeneListeSatiri>({
+    anahtar: 'km-gkk-kaynakta', sutunlar: kaynaktaSutunlari, satirlar: muayeneler, degerListesi: true, arama: { deger: kaynakAra, degistir: kaynakAraYaz, yerTutucu: 'Emir, OP, parça, firma' },
   });
   const [gkkAra, gkkAraYaz] = useAdresAramasi('gkk-ara');
   const kayitIzgara = useIzgaraListesi<KmGirisKaydi>({
@@ -286,6 +272,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
   }
 
   const fasonYapilan = sekme === 'yapilan' ? (yapilanlar.data?.fason ?? []) : [];
+  const asagidakiler = [fasonYapilan.length > 0 ? 'fason dönüşü' : null, (yapilanMuayeneler.data?.satirlar.length ?? 0) > 0 ? 'kaynağında muayene' : null].filter((x) => x !== null).join(' ve ');
   const sorgu = sekme === 'yapilan' ? yapilanlar : bekleyenler;
   const yukleniyor = sorgu.isPending && (sekme !== 'yapilan' || aralikGecerli);
   const durumCipleri = {
@@ -293,7 +280,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
     secenekler: [
       { deger: 'bekleyen', baslik: `Bekleyen ${String(gkkBekleyen.length + fason.length)}`, simge: 'clock' as const },
       { deger: 'karar', baslik: `Karar bekleyen ${String(kararBekleyen.length)}`, simge: 'alert' as const },
-      { deger: 'kaynakta', baslik: `Kaynağında muayene ${String(kaynakta.length)}`, simge: 'clipboard-check' as const },
+      { deger: 'kaynakta', baslik: `Kaynağında muayene ${String(muayeneler.length)}`, simge: 'clipboard-check' as const },
       { deger: 'yapilan', baslik: 'Yapılan', simge: 'check' as const },
     ],
   };
@@ -306,7 +293,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
     <div className="tc-km-gkk">
       <SayfaBasligi
         baslik="Giriş kontrolü (GKK)" simge="clipboard-check"
-        alt={`${String(gkkBekleyen.length + fason.length)} GKK bekliyor, ${String(kararBekleyen.length)} karar bekliyor, ${String(kaynakta.length)} kaynağında muayene`}
+        alt={`${String(gkkBekleyen.length + fason.length)} GKK bekliyor, ${String(kararBekleyen.length)} karar bekliyor, ${String(muayeneler.length)} kaynağında muayene`}
       />
       <p className="tc-km-gkk-soluk">Kartı GKK isteyen ya da reddedilip yeniden girilen satın alma ve siparişsiz giriş lotları, müşteri iadeleri ve fason dönüşleri. Fason kararı emrin GKK adımını, muayene onayı muayene adımını kapatır.</p>
       {sekme === 'yapilan' && (
@@ -333,9 +320,9 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
           : sekme === 'kaynakta'
             ? (
               <Tablo
-                etiket="Kaynağında muayene" kip="kayit" sutunlar={kaynaktaSutunlari} satirlar={kaynaktaIzgara.satirlar} satirAnahtari={(m) => m.muayeneIsEmriId}
+                etiket="Kaynağında muayene" kip="kayit" sutunlar={kaynaktaSutunlari} satirlar={kaynaktaIzgara.satirlar} satirAnahtari={muayeneSatirAnahtari}
                 izgara={kaynaktaIzgara.izgara} siralama={kaynaktaIzgara.siralama} siralamaDegistir={kaynaktaIzgara.siralamaDegistir}
-                satirSec={muayeneAcikYaz} yukleniyor={yukleniyor} bosMesaj={bosMesaj(kaynaktaIzgara.suzuluyor, 'Bekleyen kaynağında muayene yok')}
+                satirSec={muayeneAc} yukleniyor={yukleniyor} bosMesaj={bosMesaj(kaynaktaIzgara.suzuluyor, 'Bekleyen kaynağında muayene yok')}
                 arac={arac(kaynaktaIzgara)}
               />
             )
@@ -347,7 +334,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
                 satirSec={(k) => { acikYaz(k.malKabulSatirId); }}
                 yukleniyor={yukleniyor}
                 bosMesaj={bosMesaj(kayitIzgara.suzuluyor, sekme === 'karar' ? 'Kararı bekleyen hatalı lot yok'
-                  : fasonYapilan.length > 0 ? 'Bu aralıkta mal kabul GKK\'sı yok; fason dönüşü kararları aşağıda.' : 'Bu aralıkta yapılan GKK yok')}
+                  : asagidakiler !== '' ? `Bu aralıkta mal kabul GKK'sı yok; ${asagidakiler} kararları aşağıda.` : 'Bu aralıkta yapılan GKK yok')}
                 arac={arac(kayitIzgara)}
               />
             )}
@@ -356,6 +343,15 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
         <Tablo etiket="Fason dönüşü kararları" sutunlar={FASON_YAPILAN_SUTUNLARI} satirlar={fasonYapilan}
           satirAnahtari={(k) => `${String(k.uretimEmriId)}-${String(k.opNo)}-${k.zaman}-${k.sonuc}-${k.miktar}`} bosMesaj="" />
       )}
+      {sekme === 'yapilan' && (yapilanMuayeneler.data?.satirlar.length ?? 0) > 0 && (
+        <>
+          <h3 className="tc-km-gkk-bolum">Kaynağında muayene kararları</h3>
+          <Tablo etiket="Kaynağında muayene kararları" sutunlar={YAPILAN_MUAYENE_SUTUNLARI} satirlar={yapilanMuayeneler.data?.satirlar ?? []}
+            satirAnahtari={(k) => `${String(k.isEmriId)}-${String(k.kararNo)}`} satirSec={(k) => { tanimliAcikYaz({ isEmriId: k.isEmriId, is: 'karar' }); }} bosMesaj="" />
+        </>
+      )}
+      {sekme === 'yapilan' && yapilanMuayeneler.isError && <DurumKutusu durum="hata" hata={yapilanMuayeneler.error} yenile={() => { void yapilanMuayeneler.refetch(); }} />}
+      {tanimliAcik !== null && <MuayenePenceresi isEmriId={tanimliAcik.isEmriId} ilk={tanimliAcik.is} kapat={() => { tanimliAcikYaz(null); }} />}
       {fasonAcik !== null && <FasonKarari satir={fasonAcik} kapat={() => { fasonAcikYaz(null); }} />}
       {muayeneAcik !== null && <KaynaktaMuayene satir={kaynakta.find((m) => m.muayeneIsEmriId === muayeneAcik.muayeneIsEmriId) ?? muayeneAcik} kapat={() => { muayeneAcikYaz(null); }} />}
       {sekme === 'yapilan' && yapilanlar.data?.sinirda && (

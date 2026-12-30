@@ -39,6 +39,7 @@ describe('4549 D4 düzenleme kuralları (saf)', () => {
     assert.equal(isEmriDuzenlemeIhlali({ ...i, kontrolDisi: true }, 2, [9]), TUR_DEGISMEZ, 'dış kontrol adımı');
     assert.equal(isEmriDuzenlemeIhlali({ ...i, fasonFirmaId: 4 }, 2, [9]), TUR_DEGISMEZ, 'fason');
     assert.equal(isEmriDuzenlemeIhlali({ ...i, fasonFirmasiz: true }, 2, [9]), TUR_DEGISMEZ, 'firmasız fason');
+    assert.equal(isEmriDuzenlemeIhlali({ ...i, muayene: { yer: 'bizde', yapan: 'musteri', haberGun: 3, belgeler: [] } }, 2, [9]), TUR_DEGISMEZ, 'bizdeki kaynağında muayene');
     for (const tur of ['rework', 'tamir'] as const) assert.equal(isEmriDuzenlemeIhlali({ ...i, tur }, 2, [9]), TUR_DEGISMEZ, tur);
     // Aynı türü yeniden yazmak tür değişimi değildir; fason adımın adı ve süresi düzenlenir.
     assert.equal(isEmriDuzenlemeIhlali({ ...i, fasonFirmaId: 4 }, 1, [9]), null);
