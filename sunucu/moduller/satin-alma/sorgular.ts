@@ -2475,15 +2475,17 @@ export async function planYoksayYaz(db: Db, g: { malzemeNo: number; miktar: numb
 // Takvim (891): beklenen teslimi aralıkta olan, siparişi verilmiş talebin siparişleri; satırlar teslim durumunu türetmek için gelir.
 export interface TakvimSiparisSatiri {
   id: number; no: string | null; beklenenTeslim: string; firmaId: number | null; tedarikciAdi: string; talepBasligi: string; kapali: boolean;
-  satirlar: { miktar: string; teslimAlinan: string | null }[];
+  satirlar: { miktar: string; birim: string; teslimAlinan: string | null; iadeEdilen: string | null }[];
 }
 export function takvimSiparisleri(db: Db, baslangic: string, bitis: string): Promise<TakvimSiparisSatiri[]> {
   // Günü açık satırların en erken geçerli termini belirler (satır tarihi siparişin başlığından önce gelir); açık satır kalmadıysa en son satır tarihi.
   return db.sorgu<TakvimSiparisSatiri>(
     `SELECT p.id, coalesce(p.no, nullif(p.siparis_no, '')) AS no, g.gun::text AS "beklenenTeslim", q.firma_id AS "firmaId",
         q.tedarikci_adi AS "tedarikciAdi", t.baslik AS "talepBasligi", p.logo_kapatma_durumu IS NOT NULL AS kapali,
-        coalesce((SELECT json_agg(json_build_object('miktar', s.miktar::text, 'teslimAlinan', (SELECT sum(x.miktar)::text FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id)) ORDER BY s.id)
-           FROM satin_alma_siparis_satiri s WHERE s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id), '[]'::json) AS satirlar
+        coalesce((SELECT json_agg(json_build_object('miktar', s.miktar::text, 'birim', s.birim, 'teslimAlinan', m.net, 'iadeEdilen', m.iade) ORDER BY s.id)
+           FROM satin_alma_siparis_satiri s
+           CROSS JOIN LATERAL (SELECT sum(x.miktar)::text AS net, (-sum(x.miktar) FILTER (WHERE x.iade))::text AS iade FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id) m
+          WHERE s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id), '[]'::json) AS satirlar
        FROM satin_alma_siparis p
        JOIN satin_alma_talep t ON t.id = p.talep_id
        JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id

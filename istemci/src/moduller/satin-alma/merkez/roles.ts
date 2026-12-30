@@ -11,7 +11,8 @@ import { COMMITTED, FLOW, OPEN, PRIO, stLabel } from "./constants.ts";
 import { S, settings } from "./store.ts";
 import { kararVeren, onaylayabilecekler } from "./onaylayan.ts";
 import { planlamaBekliyorMu, talepOnayiGovdesi, talepOnayiHali } from "./talep-onayi.ts";
-import { approvalState, awardOrders, awardTotals, budgetUse, evaluate, lateBy, orderDue, panoSayilari, requiredApprover, supName, teslimBasarimi } from "./calc.ts";
+import { KAPANIS_ADLARI, statuKapanisi } from "#paylasilan/siparis-kapanisi.ts";
+import { approvalState, awardOrders, awardTotals, budgetUse, durumAdi, evaluate, kapanisBilgisi, lateBy, orderDue, type OrderInfo, panoSayilari, siparisAcikMi, requiredApprover, supName, teslimBasarimi } from "./calc.ts";
 import { addDays, dayDiff, esc, fmtDate, fmtTs, money, nf0, pct, todayStr } from "./util.ts";
 import { empty, headerFacts, prioDot, reqChip, tabItems, tabLog } from "./views.ts";
 import { onayUyarilari, simge } from "./onay-karsilastirma.ts";
@@ -64,7 +65,7 @@ export function jobs(): Record<string, Job[]> {
       if (aps.state === "approved") g.order!.push({ r, info: [tt ? money(tt.totalTRY, "TRY", 0) : "", aps.last?.name || "onaylandı"].filter(Boolean).join(", "), flag: needFlag, act: "Sipariş ver", tab: "decision" });
       else { const req = tt ? requiredApprover(tt.totalTRY) : null; g.approval!.push({ r, info: `${req ? req.role + " onayı bekleniyor" : "onay bekleniyor"}${tt ? ", " + money(tt.totalTRY, "TRY", 0) : ""}`, flag: aps.resubmitted ? '<span class="flag warn">yeniden gönderildi</span>' : "", act: "Aç", tab: "decision" }); }
     } else if (r.status === "ordered") {
-      const os = awardOrders(r).filter(o => !o.deliveredDate);
+      const os = awardOrders(r).filter(siparisAcikMi);
       const dues = os.map(o => orderDue(o)).filter(Boolean).sort();
       const late = dues[0] ? dayDiff(t, dues[0]) : null;
       g.delivery!.push({ r, info: `${os.map(o => supName(o.q)).join(", ")}${dues[0] ? `, beklenen ${fmtDate(dues[0])}` : ""}`, flag: late !== null && late < 0 ? `<span class="flag bad">${-late} gün gecikti</span>` : late !== null && late <= 2 ? '<span class="flag warn">yakında</span>' : "", act: "Siparişi aç", tab: "decision", ...(dues[0] ? { due: dues[0] } : {}) });
@@ -156,6 +157,7 @@ export function viewRequesterHome(): string {
     ${done.length ? `<section class="panel jobs"><div class="panel-h"><h2>Tamamlananlar</h2></div><ul class="joblist">${done.map(row).join("")}</ul></section>` : ""}
   </div>`;
 }
+const kapanisYazisi = (r: PurchaseRequest, o: OrderInfo): string | null => { const k = kapanisBilgisi(r, o); return k === null ? null : esc(`, ${KAPANIS_ADLARI[k.tur].toLocaleLowerCase("tr-TR")}${k.gelen === null ? "" : ` (${k.gelen})`}`); };
 /** Talep eden için sade durum cümlesi */
 function requesterStatus(r: PurchaseRequest): string {
   const nq = (r.quotes || []).length;
@@ -163,8 +165,8 @@ function requesterStatus(r: PurchaseRequest): string {
   if (r.status === "rfq") return nq ? `${nq} teklif geldi, diğerleri bekleniyor` : "Tedarikçilerden teklif bekleniyor";
   if (r.status === "eval") return `${nq} teklif değerlendiriliyor`;
   if (r.status === "approval") return approvalState(r).state === "approved" ? "Onaylandı, sipariş verilecek" : "Onay bekliyor";
-  if (r.status === "ordered") { const d = awardOrders(r).map(o => orderDue(o)).filter(Boolean).sort().slice(-1)[0]; return `Sipariş verildi${d ? `, beklenen teslim ${fmtDate(d)}` : ""}`; }
-  if (r.status === "received") return `Teslim alındı ${fmtDate(r.award?.deliveredDate)}`;
+  if (r.status === "ordered") { const d = awardOrders(r).filter(siparisAcikMi).map(o => orderDue(o)).filter(Boolean).sort().slice(-1)[0]; return `Sipariş verildi${d ? `, beklenen teslim ${fmtDate(d)}` : ""}`; }
+  if (r.status === "received") return statuKapanisi(r.statu) !== null ? durumAdi(r) : `Teslim alındı ${fmtDate(r.award?.deliveredDate)}`;
   return `İptal edildi${r.cancelReason ? ": " + r.cancelReason : ""}`;
 }
 export function viewRequestRequester(r: PurchaseRequest): string {
@@ -175,8 +177,8 @@ export function viewRequestRequester(r: PurchaseRequest): string {
   <div class="rhead"><div class="ttl"><div class="row" data-sa-y="19"><h1>${esc(r.title)}</h1>${reqChip(r)}</div>
     <p class="rmeta"><span>${esc(r.department || "")}</span><span>İstenen termin ${fmtDate(r.needDate)}</span><span>${prioDot(r.priority)}${PRIO[r.priority || "normal"]}</span></p></div>
     <div class="ract">${OPEN.includes(r.status) ? '<button class="btn ghost danger" data-act="req-cancel">İptal et</button>' : ""}</div></div>
-  <div class="panel tl"><ol class="timeline">${FLOW.map((k, i) => `<li class="${r.status === "cancelled" ? "" : i < idx ? "done" : i === idx ? "cur" : ""}"><b>${stLabel(k)}</b>${i === idx ? `<span>${esc(requesterStatus(r))}</span>` : ""}</li>`).join("")}</ol></div>
-  ${tt ? `<section class="panel"><div class="panel-h"><h2>Sonuç</h2></div><div class="panel-b"><p>${orders.map(o => `<b>${esc(supName(o.q))}</b>: ${o.items.map(it => esc(it.name)).join(", ")}${orderDue(o) ? `, beklenen teslim ${fmtDate(orderDue(o))}` : ""}${o.deliveredDate ? `, teslim alındı ${fmtDate(o.deliveredDate)}` : ""}`).join("<br>")}</p><p class="small muted" data-sa-y="20">Toplam ${money(tt.totalTRY, "TRY", 0)} (KDV hariç)</p></div></section>` : ""}
+  <div class="panel tl"><ol class="timeline">${FLOW.map((k, i) => `<li class="${r.status === "cancelled" ? "" : i < idx ? "done" : i === idx ? "cur" : ""}"><b>${i === idx ? durumAdi(r) : stLabel(k)}</b>${i === idx ? `<span>${esc(requesterStatus(r))}</span>` : ""}</li>`).join("")}</ol></div>
+  ${tt ? `<section class="panel"><div class="panel-h"><h2>Sonuç</h2></div><div class="panel-b"><p>${orders.map(o => `<b>${esc(supName(o.q))}</b>: ${o.items.map(it => esc(it.name)).join(", ")}${kapanisYazisi(r, o) ?? `${orderDue(o) ? `, beklenen teslim ${fmtDate(orderDue(o))}` : ""}${o.deliveredDate ? `, teslim alındı ${fmtDate(o.deliveredDate)}` : ""}`}`).join("<br>")}</p><p class="small muted" data-sa-y="20">Toplam ${money(tt.totalTRY, "TRY", 0)} (KDV hariç)</p></div></section>` : ""}
   ${tabItems(r)}
   <details class="adv"><summary>Hareket geçmişi (${(r.log || []).length})</summary>${tabLog(r)}</details>`;
 }
@@ -287,7 +289,7 @@ export function viewApproval(r: PurchaseRequest, kisa = false, basliksiz = kisa)
   const orders = awardOrders(r);
   const status = aps.state === "approved" ? '<div class="nextline done"><span class="nd"></span><span class="nt"><b>Onaylandı</b> <span>' + esc(aps.last ? kararVeren(aps.last) : "") + ", " + fmtTs(aps.last?.at ?? 0) + (aps.last?.note ? `: “${esc(aps.last.note)}”` : "") + "</span></span></div>"
     : aps.state === "rejected" ? '<div class="nextline bad"><span class="nd"></span><span class="nt"><b>Reddedildi</b> <span>' + esc(aps.last?.note || "") + "</span></span></div>"
-    : r.status !== "approval" ? `<div class="nextline"><span class="nd"></span><span class="nt"><b>${esc(stLabel(r.status))}</b></span></div>` : "";
+    : r.status !== "approval" ? `<div class="nextline"><span class="nd"></span><span class="nt"><b>${esc(durumAdi(r))}</b></span></div>` : "";
   // Yeniden gönderilen kararda önceki ret notu ve retten sonra talepte yapılanlar (hareket geçmişinden) en üstte durur.
   const ret = aps.resubmitted ? aps.last : null;
   const sonra = ret ? (r.log || []).filter(l => l.at > ret.at) : [];

@@ -1,4 +1,4 @@
-import { teklifTermini, awardOrders, evaluate, orderDue } from './calc.ts';
+import { teklifTermini, awardOrders, evaluate, orderDue, siparisAcikMi } from './calc.ts';
 import { jobs, adimdaGun, type Job } from './roles.ts';
 import type { PurchaseRequest, RequestItem } from './tipler.ts';
 /** Sıradaki işin düğmesi: işlem adı, başlık, ana düğme mi, gittiği adım. */
@@ -16,7 +16,7 @@ const SIRA: IsTuru[] = ['order', 'decide', 'draft', 'quotes', 'delivery', 'appro
 // karar yoksa en iyi teklifin termin günü. Teklif yoksa bilinmez (null); gün uydurulmaz. Tahmini tarih bugünden sayılır.
 export interface Teslimat { tarih: string | null; gun: number | null; kaynak: 'siparis' | 'karar' | 'teklif' | null }
 export function teslimatOf(r: PurchaseRequest, bugun = todayStr()): Teslimat {
-  const siparisler = awardOrders(r).filter((o) => !o.deliveredDate);
+  const siparisler = awardOrders(r).filter(siparisAcikMi);
   if (r.status === 'ordered' && siparisler.length) {
     const tarihler = siparisler.map((o) => orderDue(o)).filter(Boolean).sort();
     const son = tarihler.at(-1) ?? null;

@@ -66,7 +66,7 @@ const ornekTam = (): Talebim => ({
   id: '00000000-0000-4000-8000-000000000001', no: 'ORN-ST-1', baslik: 'ORN talep', durum: 'teklif_isteniyor', ihtiyacTarihi: '2026-12-20', olusturma: '2026-12-01T08:00:00Z',
   uretimEmriNo: null, kaynak: 'fason', sebep: 'fason', birlesme: null, surum: 3, aciklama: 'ORN gizli açıklama', duzenlenebilir: true, guncellenebilir: false,
   talepEdenAdi: 'ORN Kişi', benim: true, oncelik: 'acil', teklifOzeti: { soruldu: 2, fiyatVeren: 1 }, rfqNo: 'RFQ-2026-001',
-  siparisler: [{ no: 'SP-ORN-1', teslimDurumu: 'kismi' }],
+  siparisler: [{ no: 'SP-ORN-1', teslimDurumu: 'kismi', kapanis: 'kalani' }],
   kalemler: [{
     id: '00000000-0000-4000-8000-000000000002', aciklama: 'ORN gizli kalem notu', ad: 'ORN kalem', miktar: '4', birim: 'adet', kartBekliyor: false,
     uygulanan: 'ORN-P · Parça', fasonAdim: 'IE-ORN · Op 20', uygulananKod: 'ORN-P', uygulananAd: 'Parça', ihtiyacTarihi: '2026-12-20', uretimEmriNo: null,
@@ -81,7 +81,7 @@ test('4414 izin listesi (6a, T1): başkasının talebinde açıklama, sürüm, �
   const metin = JSON.stringify(g);
   for (const gizli of ['ORN gizli', 'ORN-P', 'IE-ORN', '"surum"', '"duzenlenebilir"', '"malzemeNo"', '"sartliAlternatifler"', '"kabul"']) assert.doesNotMatch(metin, new RegExp(gizli));
   assert.equal(g.benim, false);
-  assert.deepEqual([g.rfqNo, g.teklifOzeti, g.siparisler, g.talepEdenAdi, g.oncelik, g.sebep], ['RFQ-2026-001', { soruldu: 2, fiyatVeren: 1 }, [{ no: 'SP-ORN-1', teslimDurumu: 'kismi' }], 'ORN Kişi', 'acil', 'fason']);
+  assert.deepEqual([g.rfqNo, g.teklifOzeti, g.siparisler, g.talepEdenAdi, g.oncelik, g.sebep], ['RFQ-2026-001', { soruldu: 2, fiyatVeren: 1 }, [{ no: 'SP-ORN-1', teslimDurumu: 'kismi', kapanis: 'kalani' }], 'ORN Kişi', 'acil', 'fason']);
   assert.deepEqual(g.kalemler.map((k) => [k.ad, k.miktar, k.gelenMiktar, k.siparisTermini]), [['ORN kalem', '4', '1', '2026-12-22']]);
 });
 

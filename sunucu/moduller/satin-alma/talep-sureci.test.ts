@@ -246,9 +246,9 @@ describe('4414 (C1) T14: GET /satin-alma-taleplerim/:id/surec iskeleti (gerçek 
     await teslim(k2, '4', 3);
     const kendi = tamam<TaleplerimCevabi>(await liste(c.talep, 'hepsi')).talepler.find((x) => x.id === t)!;
     assert.deepEqual(kendi.kalemler.map((k) => k.gelenMiktar), ['7', null, null]);
-    assert.deepEqual([kendi.rfqNo, kendi.siparisler], ['RFQ-ORN-900', [{ no: 'SP-ORN-900', teslimDurumu: 'kismi' }]]);
+    assert.deepEqual([kendi.rfqNo, kendi.siparisler], ['RFQ-ORN-900', [{ no: 'SP-ORN-900', teslimDurumu: 'kismi', kapanis: null }]]);
     const baskasi = tamam<TaleplerimCevabi>(await liste(c.talep2, 'hepsi')).talepler.find((x) => x.id === t)!;
-    assert.deepEqual([baskasi.benim, baskasi.kalemler.map((k) => k.gelenMiktar), baskasi.siparisler], [false, ['7', null, null], [{ no: 'SP-ORN-900', teslimDurumu: 'kismi' }]]);
+    assert.deepEqual([baskasi.benim, baskasi.kalemler.map((k) => k.gelenMiktar), baskasi.siparisler], [false, ['7', null, null], [{ no: 'SP-ORN-900', teslimDurumu: 'kismi', kapanis: null }]]);
     const sahibi = tamam<TalepSureci>(await al(c.talep, t));
     assert.deepEqual(sahibi.siparisler.map((x) => [x.no, x.teslimDurumu, x.tedarikci, x.tutar, x.termin]), [['SP-ORN-900', 'kismi', 'Deneme Tedarik A', null, '2099-02-01']]);
     assert.deepEqual(sahibi.siparisler[0]!.satirlar.map((r) => [r.kalem, r.miktar, r.gelen, r.birim]),
@@ -287,6 +287,17 @@ describe('4414 (C1) T14: GET /satin-alma-taleplerim/:id/surec iskeleti (gerçek 
       'INSERT INTO satin_alma_teslim (siparis_satiri_id, mal_kabul_satiri_id, miktar, kisi_id, stok_miktar) VALUES ($1, $2, $3, $4, $3)', [await satir(kalemId), 951000 + ek, miktar, kisi]);
     await teslim(k1, '399', 1);
     assert.deepEqual(await statuler(), Array(4).fill('kismi_geldi'));
+    // 5692: ikinci kalem gelmeden kapatılır; başkasının talebinde de aynı metin, fiyatsız.
+    await o.sorgu("UPDATE satin_alma_siparis SET logo_kayit_no = '569203', logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(), logo_kapatma_durumu = 'bekliyor' WHERE talep_id = $1", [t]);
+    assert.deepEqual(await statuler(), Array(4).fill('kalani_kapatildi'));
+    for (const cerez of [c.talep, c.talep2]) {
+      const satiri = tamam<TaleplerimCevabi>(await liste(cerez, 'hepsi')).talepler.find((x) => x.id === t)!;
+      assert.deepEqual([satiri.siparisler, satiri.kalemler.map((x) => x.kapanis ?? null)], [[{ no: 'SP-ORN-901', teslimDurumu: 'kismi', kapanis: 'kalani' }], [null, 'gelmeden']]);
+      const surec = tamam<TalepSureci>(await al(cerez, t));
+      assert.deepEqual([surec.siparisler[0]!.kapanis, surec.siparisler[0]!.teslimDurumu, surec.siparisler[0]!.tutar], ['kalani', 'kismi', null]);
+      assert.deepEqual(surec.siparisler[0]!.satirlar.map((r) => [r.kalem, r.gelen, r.kapanis]), [['Deneme kalem 1', '399', null], ['Deneme kalem 2', null, 'gelmeden']]);
+    }
+    await o.sorgu('UPDATE satin_alma_siparis SET logo_kapatma_durumu = NULL WHERE talep_id = $1', [t]);
     await teslim(k2, '5', 2);
     assert.deepEqual(await statuler(), Array(4).fill('karsilandi'));
   });

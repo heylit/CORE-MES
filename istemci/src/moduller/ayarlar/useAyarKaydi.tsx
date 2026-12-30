@@ -34,6 +34,8 @@ const bagliSorgular = (anahtar: string): readonly (readonly unknown[])[] => [
   ...(anahtar === 'kabuk.kurum-adi' ? [ortakAnahtarlar.kurum] : []),
   ...(/^kabuk\.(hareket|acilis|acilis-suresi|gecis-hizi|etki-.+)$/.test(anahtar) ? [ortakAnahtarlar.gorunum] : []),
   ...(anahtar.startsWith('bildirim.eposta') ? [EPOSTA_ANAHTARI.durum] : []),
+  // Stok modülünün bütün sorguları: Depo işleri, iş kutusu ve özet sayıları.
+  ...(anahtar === 'stok.sayim-hatirlatma-gun' ? [['stok']] : []),
   ...(anahtar === 'bildirim.belge-epostasi' ? [BELGE_ANAHTARI.hesaplar] : []),
 ];
 

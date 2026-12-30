@@ -1,5 +1,6 @@
 import type { KalemSartnamesi, OnaysizTedarikci, IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepDegisimi, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { KayitOnayi } from '#paylasilan/kayit-izi.ts';
+import type { SiparisKapanisi } from '#paylasilan/siparis-kapanisi.ts';
 import type { TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
@@ -248,6 +249,8 @@ export interface AwardOrder {
   /** 2417: vade teslimattan (varsayılan) ya da siparişten sayılır */
   vadeBaslangici?: VadeBaslangici;
   deliveredDate?: DateStr;
+  /** 5692: kalanı kapatılan sipariş nasıl kapandı; açık ya da tam gelmiş siparişte yok. Sunucu yazar. */
+  kapanis?: SiparisKapanisi | null;
   quality?: Quality | "";
   /** 4046: GKK ya da hatalı miktar kararı bekleyen mal kabul satırı sayısı (sunucudan). */
   gkkBekleyen?: number;
@@ -291,6 +294,8 @@ export interface Award {
   expectedDate?: DateStr;
   vadeBaslangici?: VadeBaslangici;
   deliveredDate?: DateStr;
+  /** 5692: kalanı kapatılan sipariş nasıl kapandı; açık ya da tam gelmiş siparişte yok. Sunucu yazar. */
+  kapanis?: SiparisKapanisi | null;
   quality?: Quality;
   gkkBekleyen?: number;
   excess?: ExcessLine[];
@@ -374,7 +379,7 @@ export interface PurchaseRequest {
   /** 5050: talep Logo'dan alınarak açıldı. */
   logodanAlindi?: boolean;
   /** 2876: güncelleme grubu (kök önce; tek üyeli grup yok); sunucu yazar, merkez yalnız gösterir. */
-  guncellemeGrubu?: { id: string; no: string; status: RequestStatus; kok: boolean }[];
+  guncellemeGrubu?: { id: string; no: string; status: RequestStatus; kok: boolean; kapanis?: SiparisKapanisi }[];
   /** 3590: talebin ayrıldığı talep ve ondan ayrılanlar (kararın bir kısmı onaya gidince kalan kalemler); sunucu yazar. */
   ayrilma?: { ayrildigi: { id: string; no: string } | null; ayrilanlar: { id: string; no: string; kalemSayisi: number }[] };
   /** 4658 D2: "Düzenlemeye aç" ile iptal edilen siparişlerin izi ve Logo iptali bekliyorsa ya da hatadaysa uyarı; sunucu yazar, yalnız okunur. */
@@ -382,6 +387,8 @@ export interface PurchaseRequest {
   siparisIptalUyarisi?: string | null;
   /** 4898: üretim emri iptal edilen kalemler; sunucu yazar, yalnız okunur. */
   iptalEmirler?: { kalemId: string; emirNo: string }[];
+  /** 5692: siparişteki talepte kalemin üretim emri ve hâli; emirsiz kalem listede yoktur. */
+  kalemEmirleri?: { kalemId: string; emirNo: string; hal: "acik" | "bitti" | "iptal" }[];
   /** İptal emirli talepte emre bağlı bütün kalemler; sunucu yazar, yalnız okunur. */
   emirliKalemler?: string[];
   /** 2414 a: bu talep başka bir talepte birleştirildiyse o birleşik talep; sunucu yazar, yalnız okunur. */

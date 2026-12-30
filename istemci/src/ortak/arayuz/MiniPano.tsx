@@ -13,6 +13,8 @@ interface KutucukOzellikleri {
   // undefined: yükleniyor; null: veri yok (sıfır uydurulmaz).
   sayi: number | null | undefined;
   altMetin: string;
+  // Değer null iken yazılan neden.
+  bosMetin?: string;
   // Ton yalnız sayı sıfırdan büyükken görünür.
   ton?: MiniPanoTonu;
   // Ana pencerede açılacak liste; satır sayısı sayi ile aynıdır. Böyle bir listesi olmayan sayı basılmaz.
@@ -20,7 +22,7 @@ interface KutucukOzellikleri {
 }
 
 // Tıklanınca ana pencere o sayfaya gider; pencere yerinde kalır.
-export function MiniPanoKutucugu({ baslik, simge, sayi, altMetin, ton = 'notr', yol }: KutucukOzellikleri) {
+export function MiniPanoKutucugu({ baslik, simge, sayi, altMetin, bosMetin = 'veri yok', ton = 'notr', yol }: KutucukOzellikleri) {
   const git = useNavigate();
   const oneGetir = useContext(OneGetirBaglami);
   const ortak = { className: 'tc-mp-kutu', 'data-ton': typeof sayi === 'number' && sayi > 0 ? ton : undefined, 'data-bos': sayi === null ? '' : undefined };
@@ -28,7 +30,7 @@ export function MiniPanoKutucugu({ baslik, simge, sayi, altMetin, ton = 'notr', 
     <>
       <span className="tc-mp-kutu-baslik"><Simge ad={simge} boyut="k" />{baslik}{yol !== undefined && <span className="tc-mp-kutu-ok"><Simge ad="chev-right" boyut="k" /></span>}</span>
       <strong className="tc-mp-kutu-sayi">{sayi === undefined ? '…' : sayi === null ? '—' : sayi.toLocaleString('tr-TR')}</strong>
-      <span className="tc-mp-kutu-alt">{sayi === null ? 'veri yok' : altMetin}</span>
+      <span className="tc-mp-kutu-alt">{sayi === null ? bosMetin : altMetin}</span>
     </>
   );
   return yol === undefined ? <div {...ortak}>{ic}</div>

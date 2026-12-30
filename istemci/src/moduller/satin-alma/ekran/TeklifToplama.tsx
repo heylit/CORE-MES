@@ -9,7 +9,8 @@ import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { AcilirBolum, Bant, Dugme, KilitliSutunNotu, Girdi, OnayPenceresi, Pencere, Rozet, SayfaBasligi, YETKI_ADI, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
 import { ayrintidanDon } from '../merkez/bagla.ts';
-import { approvalState, awardOrders, durumEtiketi } from '../merkez/calc.ts';
+import { kapanisYazisi, statuKapanisi } from '#paylasilan/siparis-kapanisi.ts';
+import { approvalState, awardOrders, durumEtiketi, kapanisBilgisi } from '../merkez/calc.ts';
 import { backend, S, saveRequest, V } from '../merkez/store.ts';
 import { merkezAbone, merkezSurumu } from '../merkez/views.ts';
 import { firmaKartAdi } from '../merkez/teklif-kaydi.ts';
@@ -169,7 +170,7 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
   const adim = TOPLAMA_ASAMALARI[asama];
   const kaldirilan = kaldirFirma ? firmalar.find((f) => f.firmaId === kaldirFirma) : undefined;
   const donus = { etiket: 'Tekliflere dön', yap: ayrintidanDon };
-  const rozetler = <>{satir && <Rozet ton={iptal ? 'pasif' : durdu ? 'uyari' : onaylandi ? 'tamam' : 'bilgi'}>{onaylandi && r.status === 'approval' ? TALEP_STATU_ADLARI.teklif_onaylandi : satir.durumAdi}</Rozet>}
+  const rozetler = <>{satir && <Rozet ton={iptal || statuKapanisi(r.statu) !== null ? 'pasif' : durdu ? 'uyari' : onaylandi ? 'tamam' : 'bilgi'}>{onaylandi && r.status === 'approval' ? TALEP_STATU_ADLARI.teklif_onaylandi : satir.durumAdi}</Rozet>}
     {!iptal && adim && <Rozet ton="pasif" gorunum="cizgi">{`${String(asama + 1)}/${String(TOPLAMA_ASAMALARI.length)} ${adim}`}</Rozet>}</>;
   const tabloVar = firmalar.length > 0 && (r.items ?? []).length > 0;
   // Kalem ve miktar karşılaştırma tablosunda yazar; tablo çizilmeden önce neyin istendiği buradan okunur.
@@ -177,7 +178,7 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
     <TalepBilgisi r={r} ilkAcik={firmalar.length === 0} />
     {siparisler.length > 0 && (
       <AcilirBolum baslik="Siparişler" sayi={siparisler.length} simge="cart" ilkAcik>
-        <ul className="sa-tt-liste">{siparisler.map((o) => <li key={o.qid}><b>{o.orderNo}</b> · {S.suppliers[o.supplierId]?.name ?? ''} · {o.deliveredDate ? 'Geldi' : `beklenen ${fmtDate(o.expectedDate)}`}</li>)}</ul>
+        <ul className="sa-tt-liste">{siparisler.map((o) => { const kapanis = kapanisBilgisi(r, o); return <li key={o.qid}><b>{o.orderNo}</b> · {S.suppliers[o.supplierId]?.name ?? ''} · {kapanis ? kapanisYazisi(kapanis.tur, kapanis.gelen) : o.deliveredDate ? 'Geldi' : `beklenen ${fmtDate(o.expectedDate)}`}</li>; })}</ul>
       </AcilirBolum>
     )}
     {(r.iptalEdilenSiparisler ?? []).length > 0 && (

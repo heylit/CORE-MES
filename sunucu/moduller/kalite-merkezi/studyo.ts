@@ -20,6 +20,7 @@ import {
   STUDYO_ILETILER, balonPlaniReddi, grupPlaniReddi, karakteristikPlaniReddi, tepkiPlaniReddi, kapanmisEmirReddi, eskiRevizyonlar, balonYeriReddi, numuneDurumu, numuneIstegiReddi, numuneKarariReddi, numunePlaniReddi, olcumIstegiReddi, plandanIlkParca, olcumSonucu, prosesKarakteristigiReddi, studyoResimTuru, kontrolPlaniIcerigi, icerikMetni,
 } from './kurallar.ts';
 import type { MuayeneAqlAyari, StudyoIletisi } from './kurallar.ts';
+import { lotuKararliMi, olcumYeriVar } from './emir-kalitesi/servis.ts';
 import { enYeni } from './ilk-parca-olcusu/kurallar.ts';
 import { OLCUMLER_DEGISTI, goruntuEskiMi } from './olcum-isleri/kurallar.ts';
 import { bugunkuOpNo, type RotaOperasyonu } from './numune-plani/kurallar.ts';
@@ -456,7 +457,7 @@ async function emirParcasi(db: Db, uretimEmriId: number): Promise<number | null>
 function olcumCevabi(o: sorgular.OlcumSatiri, adlar: Map<number, string>): KmOlcum {
   return {
     id: o.id, balonId: o.balonId, numuneId: o.numuneId, deger: o.deger, nitel: o.nitel, uygun: o.uygun, kaynak: o.kaynak,
-    parcaSayisi: o.parcaSayisi, kisi: adlar.get(o.kisiId) ?? null, zaman: o.zaman,
+    parcaSayisi: o.parcaSayisi, parcaSirasi: o.parcaSirasi, parti: o.parti, kisi: adlar.get(o.kisiId) ?? null, zaman: o.zaman,
   };
 }
 
@@ -557,13 +558,20 @@ export async function olcumYaz(db: Db, kisiId: number, kaynak: KmOlcumKaynagi, g
   if (red !== null) throw ret(red, red === 'numuneEmirDisi' || red === 'numuneKararli' ? 'numuneId' : 'olcumler');
   if (!aletDenetimsiz) for (const id of new Set(g.olcumler.flatMap((o) => o.aletId ?? []))) if (!(await olcumAletiGecerliMi(db, id))) throw ret('aletGecersiz', 'olcumler');
   const isEmriId = await olcumunAdimi(db, g.uretimEmriId, g.isEmriId, numune?.opNo ?? null);
+  // Başlamamış adımın iş emri yazılmaz, partisi de yazılamaz. Parça sırasını söyleyen ölçüm ise adıma sayılacaktır: adım başlamadan alınmaz.
+  if (g.parcaSirasi !== undefined && g.isEmriId !== undefined && isEmriId === null) throw ret('olcumAdimBaslamadi', 'parcaSirasi');
+  if (g.parcaSirasi !== undefined && isEmriId !== null) {
+    const yer = { uretimEmriId: (await isEmriOzeti(db, isEmriId))?.uretimEmriId ?? g.uretimEmriId, isEmriId, parti: g.parti ?? null };
+    if (!(await olcumYeriVar(db, { ...yer, sira: g.parcaSirasi }))) throw cakisma(STUDYO_ILETILER.olcumYeriYok);
+    if (await lotuKararliMi(db, { ...yer, uretimEmriId: g.uretimEmriId })) throw cakisma(STUDYO_ILETILER.olcumLotKararli);
+  }
   const balonHaritasi = new Map(balonlar.map((b) => [b.id, b]));
   const satirlar = g.olcumler.map((o) => {
     const sonuc = olcumSonucu(balonHaritasi.get(o.balonId)!, o);
     if ('ret' in sonuc) throw ret(sonuc.ret, 'olcumler');
     return {
       balonId: o.balonId, uretimEmriId: g.uretimEmriId, numuneId: g.numuneId ?? null, deger: o.deger ?? null, nitel: o.nitel ?? null,
-      uygun: sonuc.uygun, kaynak, parcaSayisi: g.parcaSayisi ?? null, kisiId, isEmriId, makineId, aletId: o.aletId ?? null,
+      uygun: sonuc.uygun, kaynak, parcaSayisi: g.parcaSayisi ?? null, parcaSirasi: g.parcaSirasi ?? null, parti: isEmriId === null ? null : g.parti ?? null, kisiId, isEmriId, makineId, aletId: o.aletId ?? null,
     };
   });
   const idler = new Set(await sorgular.olcumleriEkle(db, satirlar));

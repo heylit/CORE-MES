@@ -1,3 +1,4 @@
+import { statuKapanisi, TALEP_KAPANIS_ADLARI, type SiparisKapanisi } from '#paylasilan/siparis-kapanisi.ts';
 import { approvalState, awardTotals, evaluate, itemLineCost } from './calc.ts';
 import { kararTeklifleri } from './teklif-kilidi.ts';
 import { digerParcalar } from './aile.ts';
@@ -5,13 +6,13 @@ import type { PurchaseRequest } from './tipler.ts';
 import { isNum } from './util.ts';
 
 // Kalemleri ayrı ayrı onaya giden talebin parçaları (kök ve ondan ayrılanlar, zincir dahil) ekranda tek tabloda okunur.
-export type ParcaDurumu = 'teklif' | 'degerlendirme' | 'onayda' | 'onayli' | 'reddedildi' | 'siparis' | 'teslim' | 'iptal';
+export type ParcaDurumu = 'teklif' | 'degerlendirme' | 'onayda' | 'onayli' | 'reddedildi' | 'siparis' | 'teslim' | SiparisKapanisi | 'iptal';
 export const PARCA_DURUMU_ADI: Readonly<Record<ParcaDurumu, string>> = {
-  teklif: 'Teklif bekliyor', degerlendirme: 'Değerlendirmede', onayda: 'Onayda', onayli: 'Onaylı', reddedildi: 'Reddedildi', siparis: 'Sipariş verildi', teslim: 'Teslim alındı', iptal: 'İptal',
+  teklif: 'Teklif bekliyor', degerlendirme: 'Değerlendirmede', onayda: 'Onayda', onayli: 'Onaylı', reddedildi: 'Reddedildi', siparis: 'Sipariş verildi', teslim: 'Teslim alındı', ...TALEP_KAPANIS_ADLARI, iptal: 'İptal',
 };
 export function parcaDurumu(r: PurchaseRequest): ParcaDurumu {
   if (r.status === 'cancelled') return 'iptal';
-  if (r.status === 'received') return 'teslim';
+  if (r.status === 'received') return statuKapanisi(r.statu) ?? 'teslim';
   if (r.status === 'ordered') return 'siparis';
   if (r.status === 'approval') return approvalState(r).state === 'approved' ? 'onayli' : 'onayda';
   if (r.status === 'eval') return approvalState(r).state === 'rejected' ? 'reddedildi' : 'degerlendirme';

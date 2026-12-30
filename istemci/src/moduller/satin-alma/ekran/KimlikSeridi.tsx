@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { statuKapanisi } from '#paylasilan/siparis-kapanisi.ts';
 import { Rozet, Simge } from '../../../ortak/arayuz/index.ts';
 import { durumEtiketi } from '../merkez/calc.ts';
 import { kalemOzeti } from '../merkez/kimlik.ts';
@@ -9,7 +10,7 @@ import { gecikmisMi } from '../merkez/views.ts';
 import { kalemKisaOzeti } from './MalzemeSeridi.tsx';
 
 export function durumTonu(r: PurchaseRequest, bugun: string) {
-  return r.status === 'cancelled' ? 'pasif' : gecikmisMi(r, bugun) ? 'hata' : r.status === 'received' ? 'tamam' : 'uyari';
+  return r.status === 'cancelled' ? 'pasif' : gecikmisMi(r, bugun) ? 'hata' : statuKapanisi(r.statu) !== null ? 'pasif' : r.status === 'received' ? 'tamam' : 'uyari';
 }
 export function ihtiyacMetni(r: PurchaseRequest, bugun: string): string {
   const d = dayDiff(bugun, r.needDate);

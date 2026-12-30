@@ -1,12 +1,13 @@
 // Talep eden "istediğim şey nerede, ne zaman gelir" diye kalem kalem okur. Nokta talebin durumundan, beklenen geliş kalemin
 // sipariş termininden gelir; veri yoksa boş kalır, uydurulmaz.
+import { KAPANIS_ADLARI } from '#paylasilan/siparis-kapanisi.ts';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 
 export type Kalem = Talebim['kalemler'][number];
 export const NEREDE_ADIMLARI = ['Talep', 'Teklif', 'Onay', 'Sipariş', 'Geldi'] as const;
-export type NeredeGrubu = 'sizde' | 'satin' | 'yolda' | 'geldi' | 'iptal';
+export type NeredeGrubu = 'sizde' | 'satin' | 'yolda' | 'geldi' | 'kapandi' | 'iptal';
 export interface Nerede {
-  // Yanık nokta sayısı; iptalde nokta yok (null).
+  // Yanık nokta sayısı; iptalde ve kalanı kapatılan kalemde nokta yok (null).
   sira: number | null;
   metin: string;
   grup: NeredeGrubu;
@@ -30,6 +31,8 @@ export function kalemNerede(t: Talebim, k: Kalem): Nerede {
   const izinBekliyor = (k.sartliAlternatifler ?? []).some((a) => a.izin === null);
   const temel = { beklenen, gecGun, pay };
   if (t.durum === 'iptal') return { ...temel, sira: null, metin: 'İptal', grup: 'iptal' };
+  // 5692: kalanı kapatılan kalem gelmez; termini ve gecikmesi de kalmaz.
+  if (k.kapanis) return { beklenen: null, gecGun: null, pay: 0, sira: null, metin: KAPANIS_ADLARI[k.kapanis], grup: 'kapandi' };
   // Talep bütün siparişleri tamamlanınca "teslim alındı" olur; bütünü gelen kalem o güne kadar beklemez, gelmiştir.
   if (t.durum === 'teslim_alindi' || (Number(k.miktar) > 0 && Number(k.gelenMiktar ?? 0) >= Number(k.miktar))) return { ...temel, sira: 5, metin: 'Geldi', grup: 'geldi' };
   // Kalemin siparişi varsa talep henüz "onayda" kalsa da kalem siparişte sayılır.
@@ -59,10 +62,10 @@ export function gecikmeMetni(t: Talebim, n: TalepTermini): string | null {
   if (t.ihtiyacTarihi !== null && gun(n.gun) - gun(t.ihtiyacTarihi) === n.gecGun) return `+${String(n.gecGun)} gün`;
   return n.gecKalem === 1 ? `1 kalem ${String(n.gecGun)} gün geç` : `En çok ${String(n.gecGun)} gün geç`;
 }
-// Talebin tek terminde özeti: beklenen kalemlerin en geç teslim günü; beklenen yoksa gelenlerinki. Siparişsiz ya da iptal talebin termini yoktur.
+// Talebin tek terminde özeti: beklenen kalemlerin en geç teslim günü; beklenen yoksa gelenlerinki. Siparişsiz ya da iptal talebin termini yoktur; kalanı kapatılan kalem sayılmaz.
 export function talepTermini(t: Talebim): TalepTermini | null {
   if (t.durum === 'iptal') return null;
-  const nerede = t.kalemler.map((k) => kalemNerede(t, k));
+  const nerede = t.kalemler.map((k) => kalemNerede(t, k)).filter((n) => n.grup !== 'kapandi');
   const siparisli = nerede.filter((n) => n.grup === 'geldi' || n.metin === 'Siparişte');
   const bekleyen = siparisli.filter((n) => n.grup !== 'geldi');
   const gunluler = bekleyen.some((n) => n.beklenen !== null) ? bekleyen : siparisli;
@@ -72,6 +75,6 @@ export function talepTermini(t: Talebim): TalepTermini | null {
   const gecler = (geldi ? siparisli : bekleyen).flatMap((n) => n.gecGun ?? []);
   return {
     gun: son, geldi, gecGun: gecler.length > 0 ? Math.max(...gecler) : null, gecKalem: gecler.length,
-    siparisli: siparisli.length, terminsiz: bekleyen.filter((n) => n.beklenen === null).length, kalem: t.kalemler.length,
+    siparisli: siparisli.length, terminsiz: bekleyen.filter((n) => n.beklenen === null).length, kalem: nerede.length,
   };
 }

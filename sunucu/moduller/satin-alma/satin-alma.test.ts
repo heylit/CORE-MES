@@ -3684,7 +3684,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/siparis-kapat`, { teklifId, gerekce, surum: t.surum });
   const kapatmaKuyrugu = async (idler: number[]) => (await vt().tx((db) => logoyaKapatmaGidecekSiparisler(db, 10000))).filter((x) => idler.includes(x.id));
 
-  test('#205 Kalanı kapat: Logo\'daki siparişin kalanı gerekçeyle kapatılır, kuyruğa girer; kapatılan siparişe teslim yazılmaz, düzenlenmez, tamam sayılır', async () => {
+  test('#205 Kalanı kapat: Logo\'daki siparişin kalanı gerekçeyle kapatılır, kuyruğa girer; kapatılan siparişe teslim yazılmaz, düzenlenmez, teslim durumu gerçek kalır', async () => {
     const { s, k2, a, b } = await bolunmusSiparis();
     const [ia, ib] = [await siparisNo(s.id, a), await siparisNo(s.id, b)];
     const [satirA, satirB] = [siparisi(s, a).satirlar[0]!.id, siparisi(s, b).satirlar[0]!.id];
@@ -3701,7 +3701,8 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.match(tamB.body, /kapatılacak kalan yok/);
     assert.equal((await kapat(t, a, '  ')).statusCode, 400);
     const kapali = tamam<Talep>(await kapat(t, a));
-    assert.deepEqual([siparisi(kapali, a).logo?.kapatmaDurumu, siparisi(kapali, a).teslimDurumu, kapali.durum], ['bekliyor', 'tamam', 'teslim_alindi']);
+    assert.deepEqual([siparisi(kapali, a).logo?.kapatmaDurumu, siparisi(kapali, a).teslimDurumu, siparisi(kapali, a).kapanis, kapali.durum, kapali.statu], ['bekliyor', 'kismi', 'kalani', 'teslim_alindi', 'kalani_kapatildi']);
+    assert.deepEqual([siparisi(kapali, b).teslimDurumu, siparisi(kapali, b).kapanis], ['tamam', null], 'tam gelen sipariş değişmez');
     assert.ok(kapali.hareketler.some((h) => h.metin.includes('kalanı kapatıldı: Kalan gelmeyecek')));
     const [kq] = await kapatmaKuyrugu([ia, ib]);
     assert.ok(kq?.logoZamani instanceof Date, '4431 D1: bağ zamanı gelir');
@@ -3714,11 +3715,37 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.equal(fiyat.statusCode, 422);
     assert.match(fiyat.body, /kalanı kapatılmış/);
     await vt().tx((db) => siparisLogoKapatmaSonucu(db, ia, { hata: 'Logo kilitli' }));
-    assert.deepEqual([siparisi(await acilistaki(s.id), a).logo?.kapatmaDurumu, siparisi(await acilistaki(s.id), a).logo?.kapatmaHata], ['hata', 'Logo kilitli']);
+    const hatali = await acilistaki(s.id);
+    assert.deepEqual([siparisi(hatali, a).logo?.kapatmaDurumu, siparisi(hatali, a).logo?.kapatmaHata], ['hata', 'Logo kilitli']);
+    assert.deepEqual([siparisi(hatali, a).kapanis, hatali.statu], ['kalani', 'kalani_kapatildi'], 'Logo hatası kapanışı değiştirmez');
     assert.equal((await kapatmaKuyrugu([ia])).length, 1);
     await vt().tx((db) => siparisLogoKapatmaSonucu(db, ia, { tamam: true }));
     assert.equal(siparisi(await acilistaki(s.id), a).logo?.kapatmaDurumu, 'gonderildi');
     assert.deepEqual(await kapatmaKuyrugu([ia]), []);
+  });
+
+  test('5692: hiç gelmeden kapatılan sipariş "gelmeden"; öteki sipariş açıkken talep açık kalır, takvimde kapanış yazar ve biter; süren talepte kalemin emri okunur', async () => {
+    const { s: ilk, k1, k2, a, b } = await bolunmusSiparis();
+    const s = tamam<Talep>(await kaydet(c.sa, { ...govde(ilk), karar: { ...ilk.karar!, siparisler: ilk.karar!.siparisler.map((y) => ({ ...y, beklenenTeslim: '2031-04-10' })) } }));
+    const [satirA, satirB] = [siparisi(s, a).satirlar[0]!.id, siparisi(s, b).satirlar[0]!.id];
+    for (const [no, teklifId, kayit, satirId] of [[1, a, '569201', satirA], [2, b, '569202', satirB]] as const) {
+      await logoSonucu(await siparisNo(s.id, teklifId), { kayitNo: kayit, satirlar: [{ satirId, logoSatirRef: `56921${String(no)}` }] });
+    }
+    const [acikEmir, iptalEmir] = [await emirAc(), await emirAc('iptal')];
+    for (const [kalemId, emir] of [[k1, acikEmir], [k2, iptalEmir]] as const) await ortam!.sahip.sorgu('UPDATE satin_alma_talep_kalemi SET uretim_emri_id = $2 WHERE id = $1', [kalemId, emir]);
+    const acik = await acilistaki(s.id);
+    assert.deepEqual([...acik.kalemEmirleri ?? []].sort((x, y) => x.hal.localeCompare(y.hal)).map((x) => [x.kalemId, x.hal]), [[k1, 'acik'], [k2, 'iptal']]);
+
+    const biri = tamam<Talep>(await kapat(acik, a));
+    assert.deepEqual([siparisi(biri, a).teslimDurumu, siparisi(biri, a).kapanis, siparisi(biri, b).kapanis, biri.durum, biri.statu], ['bekleniyor', 'gelmeden', null, 'siparis_verildi', 'sipariste']);
+    const takvim = async () => new Map((await vt().tx((db) => takvimKayitlari(db, '2031-04-01', '2031-04-30'))).map((x) => [x.no, [x.durum, x.bitti]]));
+    const [noA, noB] = [siparisi(s, a).no!, siparisi(s, b).no!];
+    const once = await takvim();
+    assert.deepEqual([once.get(noA), once.get(noB)], [['Gelmeden kapatıldı', true], ['Bekleniyor', false]]);
+    await teslimEt(satirB, '5', 940001);
+    const ikisi = tamam<Talep>(await kapat(await acilistaki(s.id), b));
+    assert.deepEqual([siparisi(ikisi, b).kapanis, ikisi.durum, ikisi.statu, 'kalemEmirleri' in ikisi], ['kalani', 'teslim_alindi', 'kalani_kapatildi', false]);
+    assert.deepEqual((await takvim()).get(noB), ['Kalanı kapatıldı, 5 / 10 geldi', true]);
   });
 
   // 4839: yanlış birimle yazılmış eski teslim düzeltilince para ve gün asıl teslime bağlı kalır; kapalı siparişin otomatik planı da yaşar.

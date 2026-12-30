@@ -4,6 +4,7 @@ import { EmirIptaliBandi } from './EmirIptali.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { KAPANIS_ADLARI, statuKapanisi, TALEP_KAPANIS_ADLARI } from '#paylasilan/siparis-kapanisi.ts';
 import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type { Talebim, TalepSureci as Surec } from '#paylasilan/sozlesme/satin-alma.ts';
 import { AsamaSeridi, BilgiListesi, Dugme, DurumKutusu, GitBaglantisi, LogodanIsareti, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, type Sekme, type Sutun } from '../../../ortak/arayuz/index.ts';
@@ -47,10 +48,16 @@ const sayi = (m: string | null | undefined) => (m === null || m === undefined ? 
 const zamanYaz = (z: string) => (z.length <= 10 ? gunYaz(z) : new Date(z).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
 const tutarYaz = (t: string | null, pb: string | null) => (t === null ? null : `${Number(t).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${pb ?? ''}`.trim());
 const miktar = (m: string | null, birim: string) => (m === null ? null : `${miktarMetni(m)} ${birim}`);
-const kalanMetni = (m: string | null, g: string | null | undefined, birim: string) => (m === null ? null : `${miktarMetni(String(Math.max(0, sayi(m) - sayi(g))))} ${birim}`);
+const kalanMetni = (m: string | null, g: string | null | undefined, birim: string, kapandi = false) => (m === null ? null : `${miktarMetni(String(Math.max(0, sayi(m) - sayi(g))))} ${birim}${kapandi && sayi(m) > sayi(g) ? ', kapatıldı' : ''}`);
 // Teslim durumu satır satırdır: siparişin bir kalemi gelmiş, öteki beklenebilir.
 const satirTeslimi = (r: { miktar: string; gelen: string | null }): Surec['siparisler'][number]['teslimDurumu'] =>
   (sayi(r.gelen) <= 0 ? 'bekleniyor' : sayi(r.gelen) >= sayi(r.miktar) ? 'tamam' : 'kismi');
+// 5692: kapatılan siparişin gelmeyen satırı beklenmez; tamamı gelen satır gelmiştir.
+function SatirTeslimi({ r }: { r: SiparisSatiri }) {
+  const teslim = satirTeslimi(r);
+  const kapanis = r.kapanis ?? null;
+  return kapanis === null ? <Rozet ton={TESLIM[teslim].ton}>{TESLIM[teslim].metin}</Rozet> : <Rozet ton="pasif">{KAPANIS_ADLARI[kapanis]}</Rozet>;
+}
 const adres = (t: Talebim, bolum: 'quotes' | 'order') => `/satin-alma/talepler?talep=${encodeURIComponent(t.id)}&bolum=${bolum}`;
 
 // Adımların altındaki sayılar: kalem, teklif, onay, sipariş ve teslim (gelen kalem) sayısı.
@@ -60,6 +67,7 @@ function adimBilgisi(t: Talebim, s: Surec | undefined): (string | null)[] {
   const n = t.kalemler.length;
   const tam = t.kalemler.filter((k) => k.miktar !== null && sayi(k.gelenMiktar) >= sayi(k.miktar)).length;
   const kismi = t.kalemler.filter((k) => sayi(k.gelenMiktar) > 0 && sayi(k.gelenMiktar) < sayi(k.miktar)).length;
+  const kapanis = statuKapanisi(t.statu);
   const onay = s?.gecmis.find((g) => g.olay === 'onaylandi' || g.olay === 'reddedildi');
   // Onayı kaldırılan talepte yapılmış adımlar silinmez, durur.
   const durdu = (m: string | null) => (m !== null && t.onayiKaldirildi ? `${m} · durdu` : m);
@@ -68,10 +76,12 @@ function adimBilgisi(t: Talebim, s: Surec | undefined): (string | null)[] {
     durdu(t.teklifOzeti ? `${String(t.teklifOzeti.soruldu)} firma · ${String(t.teklifOzeti.fiyatVeren)} fiyat` : null),
     onay && !t.onayiKaldirildi ? OLAY[onay.olay] : null,
     (t.siparisler ?? []).length > 0 ? `${String((t.siparisler ?? []).length)} sipariş` : null,
-    tam + kismi > 0 ? `${String(tam)}/${String(n)} kalem geldi${kismi > 0 ? ` · ${String(kismi)} kısmi` : ''}` : null,
+    kapanis !== null ? KAPANIS_ADLARI[kapanis] : tam + kismi > 0 ? `${String(tam)}/${String(n)} kalem geldi${kismi > 0 ? ` · ${String(kismi)} kısmi` : ''}` : null,
   ];
 }
 
+// Hiç mal gelmeden kapatılan talebin süreci Teslim'de durur; bir kısmı geldiyse adım biter, altında kalanın kapatıldığı yazar.
+const teslimsizBitti = (t: Talebim): boolean => statuKapanisi(t.statu) === 'gelmeden';
 // Onay adımları bilinen talebin şeridi: 1. ve 2. onay ayrı adımdır; beklenmeyen ya da gerekmeyen 1. onay yapılmış sayılmaz.
 function onayliSerit(t: Talebim, s: Surec | undefined, { planlama, onay }: NonNullable<Talebim['onayAdimlari']>) {
   const onayda = t.durum === 'talep_onayda';
@@ -79,7 +89,7 @@ function onayliSerit(t: Talebim, s: Surec | undefined, { planlama, onay }: NonNu
   return {
     asamalar: ONAYLI_ADIMLAR, sira: onayda ? (planlamada ? 0 : 1) : t.durum === 'taslak' ? 2 : (SERIT_SIRASI[t.durum] ?? 0) + 1,
     bilgi: [seritBilgisi(planlama), seritBilgisi(onay), ...adimBilgisi(t, s).slice(1)],
-    atlanan: planlama.hal === 'gerekmedi' || planlama.hal === 'beklenmedi' ? [0] : [], durdu: planlama.hal === 'ret' ? 0 : onay.hal === 'ret' ? 1 : null,
+    atlanan: planlama.hal === 'gerekmedi' || planlama.hal === 'beklenmedi' ? [0] : [], durdu: planlama.hal === 'ret' ? 0 : onay.hal === 'ret' ? 1 : teslimsizBitti(t) ? ONAYLI_ADIMLAR.length - 1 : null,
   };
 }
 
@@ -94,7 +104,7 @@ function Kalemler({ t, r, satinAlma, cizimEkler, cizimNotu }: { t: Talebim; r: P
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => miktar(k.miktar, k.birim) },
     KARSILIK_SUTUNU,
     { anahtar: 'gelen', baslik: 'Gelen', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => miktar(k.gelenMiktar ?? null, k.birim) },
-    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => (k.gelenMiktar == null ? null : kalanMetni(k.miktar, k.gelenMiktar, k.birim)) },
+    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => (k.gelenMiktar == null ? null : kalanMetni(k.miktar, k.gelenMiktar, k.birim, !!k.kapanis)) },
     { anahtar: 'istenen', baslik: 'İhtiyaç tarihi', kirilmaz: true, kartta: true, hucre: (k) => gunYaz(k.ihtiyacTarihi ?? t.ihtiyacTarihi) },
     { anahtar: 'musteri', baslik: 'Sipariş termini', kartta: true, bossaGizle: true, csv: (k) => (k.musteriTermini === undefined ? null : gunYaz(k.musteriTermini)),
       hucre: (k) => (k.musteriTermini === undefined ? null : <MusteriTermini termin={k.musteriTermini} ihtiyac={k.ihtiyacTarihi ?? t.ihtiyacTarihi} />) },
@@ -148,9 +158,9 @@ function Siparisler({ t, s, satinAlma }: { t: Talebim; s: Surec; satinAlma: bool
     { anahtar: 'kalem', baslik: 'Kalem', kes: true, kartta: true, hucre: (r) => r.kalem },
     { anahtar: 'miktar', baslik: 'Sipariş', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (r) => miktar(r.miktar, r.birim) },
     { anahtar: 'gelen', baslik: 'Gelen', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (r) => miktar(r.gelen, r.birim) },
-    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (r) => kalanMetni(r.miktar, r.gelen, r.birim) },
+    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (r) => kalanMetni(r.miktar, r.gelen, r.birim, !!r.kapanis) },
     { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, kartta: true, hucre: (r) => gunYaz(r.termin ?? r.siparis.termin) },
-    { anahtar: 'durum', baslik: 'Teslim', kirilmaz: true, kartRozet: true, hucre: (r) => <Rozet ton={TESLIM[satirTeslimi(r)].ton}>{TESLIM[satirTeslimi(r)].metin}</Rozet> },
+    { anahtar: 'durum', baslik: 'Teslim', kirilmaz: true, kartRozet: true, hucre: (r) => <SatirTeslimi r={r} /> },
     { anahtar: 'tedarikci', baslik: 'Tedarikçi', kes: true, kartta: true, bossaGizle: true, hucre: (r) => r.siparis.tedarikci },
     { anahtar: 'tutar', baslik: 'Sipariş tutarı', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, bossaGizle: true, hucre: (r) => tutarYaz(r.siparis.tutar, r.siparis.paraBirimi) },
   ];
@@ -263,13 +273,13 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
       {t.guncellemeGrubu && (
         <p className="sa-talep-not sa-ts-kilit">
           <Simge ad="layers" boyut="k" /> {t.guncellemeGrubu.find((x) => x.kok)?.id === t.id ? 'Güncellemeleri' : 'Güncelleme grubu'}:{' '}
-          {t.guncellemeGrubu.filter((x) => x.id !== t.id).map((x) => `${x.no}${x.kok ? ' (ilk talep)' : ''} ${DURUM[x.durum].metin.toLocaleLowerCase('tr-TR')}`).join(', ')}
+          {t.guncellemeGrubu.filter((x) => x.id !== t.id).map((x) => `${x.no}${x.kok ? ' (ilk talep)' : ''} ${(x.kapanis ? TALEP_KAPANIS_ADLARI[x.kapanis] : DURUM[x.durum].metin).toLocaleLowerCase('tr-TR')}`).join(', ')}
         </p>
       )}
       {r !== null && <SatinAlmaBantlari r={r} yazar={yazar} />}
       {sira === null
         ? r === null && <p className="sa-talep-not"><Rozet ton="pasif">İptal</Rozet> Talep iptal edildi.</p>
-        : <AsamaSeridi etiket={`${t.no} adımları`} {...(t.onayAdimlari ? onayliSerit(t, s, t.onayAdimlari) : { asamalar: t.durum === 'talep_onayda' ? ONAY_BEKLEYEN_ADIMLAR : ADIMLAR, sira, bilgi: adimBilgisi(t, s) })} />}
+        : <AsamaSeridi etiket={`${t.no} adımları`} {...(t.onayAdimlari ? onayliSerit(t, s, t.onayAdimlari) : { asamalar: t.durum === 'talep_onayda' ? ONAY_BEKLEYEN_ADIMLAR : ADIMLAR, sira, bilgi: adimBilgisi(t, s), durdu: teslimsizBitti(t) ? ADIMLAR.length - 1 : null })} />}
       <Sekmeler etiket={`${t.no} bölümleri`} sekmeler={sekmeler} secili={bolum} sec={bolumYaz} />
       {bolum === 'kalemler' && <Kalemler t={t} r={r} satinAlma={satinAlma} cizimEkler={kendiDuzenler || (yazar && t.durum !== 'iptal' && !cizimKapali)} cizimNotu={cizimKapali} />}
       {/* 4763: Logo talebinin eksiği yüzünden bu talebe girmemiş satırları ve Logo'da sonradan değişenler. */}

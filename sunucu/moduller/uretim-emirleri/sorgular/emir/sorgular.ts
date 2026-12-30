@@ -447,6 +447,29 @@ export async function ilkParcaOnaysiz(db: Db, emirId: number, isEmriId: number |
 export interface KararGrubu { isEmriId: number | null; istasyonId: number; kisiId: number; refakatPartisiId: number | null; makineId: number | null }
 export interface KararBekleyenSatir extends KararGrubu { zaman: string; adet: number }
 
+// 5682: karar bekleyeni olan adımın sayımı, makine ve kişi başına. sonra: adımın karar bekleyen ilk satırından başlayarak yeni sayılan adet
+// (bekleyen dahil; karar, nakil ve ayırma satırı yeni parça değildir). Hatalı kaydının geç yazılanı fazla sayılabilir: sonra eksik değil fazla çıkar.
+export interface BekleyenOncesiSatiri { isEmriId: number; makineId: number | null; kisiId: number; bekleyen: number; toplam: number; sonra: number }
+export function bekleyenOncesiGetir(db: Db, isEmriIdleri: readonly number[]): Promise<BekleyenOncesiSatiri[]> {
+  return db.sorgu(
+    `WITH s AS (
+       SELECT id, is_emri_id, zaman, istasyon_id, kisi_id, refakat_partisi_id, makine_id,
+              sum(adet) OVER (PARTITION BY is_emri_id, istasyon_id, kisi_id, refakat_partisi_id, makine_id ORDER BY id) AS kumulatif
+         FROM uretim_sayimi WHERE is_emri_id = ANY($1::int[]) AND tur = 'karar_bekliyor' AND ayirma_id IS NULL),
+     k AS (
+       SELECT id, is_emri_id, zaman, kumulatif, COALESCE(max(id) FILTER (WHERE kumulatif = 0) OVER (PARTITION BY is_emri_id, istasyon_id, kisi_id, refakat_partisi_id, makine_id), 0) AS sifir FROM s),
+     ilk AS (SELECT is_emri_id, min(id) AS id, min(zaman) AS zaman FROM k WHERE id > sifir GROUP BY is_emri_id),
+     satir AS (
+       SELECT u.is_emri_id, u.makine_id, u.kisi_id, u.adet, CASE WHEN u.tur = 'karar_bekliyor' AND u.ayirma_id IS NULL THEN u.adet ELSE 0 END AS bekleyen,
+              CASE WHEN (u.id >= ilk.id OR u.zaman >= ilk.zaman) AND u.adet > 0 AND u.karar_veren_kisi_id IS NULL AND (u.ayirma_id IS NULL OR NOT u.duzeltme) THEN u.adet ELSE 0 END AS sonra
+         FROM uretim_sayimi u JOIN ilk ON ilk.is_emri_id = u.is_emri_id
+       UNION ALL
+       SELECT h.is_emri_id, h.makine_id, h.kisi_id, h.adet, 0, CASE WHEN h.zaman >= ilk.zaman THEN h.adet ELSE 0 END
+         FROM uretim_emirleri_hatali_kaydi h JOIN ilk ON ilk.is_emri_id = h.is_emri_id WHERE h.iptal_zamani IS NULL)
+     SELECT is_emri_id AS "isEmriId", makine_id AS "makineId", kisi_id AS "kisiId", sum(bekleyen)::int AS bekleyen, sum(adet)::int AS toplam, sum(sonra)::int AS sonra
+       FROM satir GROUP BY is_emri_id, makine_id, kisi_id ORDER BY is_emri_id, makine_id, kisi_id`, [[...new Set(isEmriIdleri)]]);
+}
+
 // Sınır dışı ölçümle ayrılmış parça gelmez: ilk parça ve periyodik karar yalnız kendi bekleyenini kapatır.
 // Grubun henüz karara bağlanmamış satırları, yazılış sırasıyla: her karar grubu sıfırlar, bu yüzden bekleyen, grubun kümülatif
 // toplamının son sıfır olduğu satırdan sonrakilerdir (düzeltmeler dahil). Toplamı sıfır olan grup gelmez. İş emri verilince yalnız o

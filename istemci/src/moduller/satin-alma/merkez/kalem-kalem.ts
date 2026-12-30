@@ -155,7 +155,7 @@ export function siparisKalemleriHTML(r: PurchaseRequest, { tedarikciSutunu = tru
       <td class="r num" data-l="Birim fiyat">${fiyat === null ? "–" : tl(fiyat)}</td>
       <td class="r num" data-l="Tutar">${tutar === null ? "–" : tl(tutar)}</td>
       <td class="r num" data-l="Teslim alınan">${ordered ? `${numIn(alinan ?? 0)} ${esc(birim)}` : "–"}${ilerleme && ordered && isNum(miktar) && miktar > 0 ? `<span class="tc-ilerleme sa-sp-cubuk" data-boy="ince" data-ton="${(alinan ?? 0) >= miktar ? "tamam" : "calisiyor"}"><progress max="${miktar}" value="${Math.min(miktar, alinan ?? 0)}" aria-label="${esc(it.name)} teslim"></progress></span>` : ""}${fazla ? ` <span class="flag ${fazla.durum === "acik" ? "warn" : "mute"}" data-sa-fazla>${esc(fazlaMetni(fazla))}</span>` : ""}</td>
-      <td class="r num" data-l="Kalan">${ordered && isNum(miktar) ? `${numIn(Math.max(0, miktar - (alinan ?? 0)))} ${esc(birim)}` : "–"}</td>
+      <td class="r num" data-l="Kalan">${ordered && isNum(miktar) ? `${numIn(Math.max(0, miktar - (alinan ?? 0)))} ${esc(birim)}${o.kapanis && miktar > (alinan ?? 0) ? '<span class="sub">kapatıldı</span>' : ""}` : "–"}</td>
       <td class="acts">${degistir && !o.logo?.logodanAlindi ? `<button class="btn sm" data-act="order-item-change" data-item="${it.id}">Değiştir</button>` : ""}</td></tr>`;
   }));
   if (!satirlar.length) return "";

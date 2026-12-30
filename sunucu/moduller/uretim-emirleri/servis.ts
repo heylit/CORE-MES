@@ -2026,6 +2026,11 @@ export async function adimKararSayaclari(db: Db, idler: readonly number[]): Prom
   return sonuc;
 }
 
+export type { BekleyenOncesiSatiri } from './sorgular.ts';
+// Karar bekleyeni olmayan adım satır vermez.
+export const bekleyenOncesi = (db: Db, isEmriIdleri: readonly number[]): Promise<sorgular.BekleyenOncesiSatiri[]> =>
+  isEmriIdleri.length === 0 ? Promise.resolve([]) : sorgular.bekleyenOncesiGetir(db, isEmriIdleri);
+
 export type { BekleyenKararSatiri } from './sorgular.ts';
 export const bekleyenKararlar = (db: Db, idler: readonly number[]): Promise<sorgular.BekleyenKararSatiri[]> =>
   idler.length === 0 ? Promise.resolve([]) : sorgular.bekleyenKararlariGetir(db, idler);

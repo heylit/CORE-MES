@@ -90,6 +90,21 @@ describe('Stok mini panosu (3016 a)', () => {
     await waitFor(() => expect(kutucuk('Düzeltilecek').querySelector('.tc-mp-kutu-sayi')?.textContent).toBe('—'));
   });
 
+  it('5698: sayım hatırlatması kapalıysa kutucuk "Hatırlatma kapalı" der; öteki boş kutucuk, hata ve yükleme eski yazısında kalır', async () => {
+    const KAPALI = 'Hatırlatma kapalı';
+    sunucuKur(OKUYUCU, { 'GET /stok/is-kutusu': () => json(200, { ...KUTU, sayimBekleyen: null, teslimBekleyenIstek: null }) });
+    ac();
+    expect(kutucuk('Sayım bekleyen').textContent).toContain('…');
+    expect(kutucuk('Sayım bekleyen').textContent).not.toContain(KAPALI);
+    await waitFor(() => expect(kutucuk('Sayım bekleyen').querySelector('.tc-mp-kutu-alt')?.textContent).toBe(KAPALI));
+    expect(kutucuk('Sayım bekleyen').querySelector('.tc-mp-kutu-sayi')?.textContent).toBe('—');
+    expect(kutucuk('Malzeme isteği').querySelector('.tc-mp-kutu-alt')?.textContent).toBe('veri yok');
+    cleanup();
+    sunucuKur(DEPOCU, { 'GET /stok/is-kutusu': () => json(500, { kod: 'HATA', mesaj: 'x' }), 'GET /stok/depo-sevk': () => json(200, SEVK) });
+    ac();
+    await waitFor(() => expect(kutucuk('Sayım bekleyen').querySelector('.tc-mp-kutu-alt')?.textContent).toBe('veri yok'));
+  });
+
   it('pano stok okuyan ya da stok işi olan kişiye görünür, ötekine görünmez', () => {
     expect(gorunenMiniPanolar(miniPanolar, ['stok.cikis']).map((p) => p.anahtar)).toContain('stok');
     expect(gorunenMiniPanolar(miniPanolar, ['sayfa.stok']).map((p) => p.anahtar)).toContain('stok');
