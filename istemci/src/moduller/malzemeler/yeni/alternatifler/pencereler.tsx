@@ -110,7 +110,7 @@ export function KuralPenceresi({ kayit: acilan, kapsamTuru = 'aile', kapsam = ''
       <FormPenceresi acik kapat={kapat} baslik={kayit ? 'Kuralı düzenle' : 'Kural ekle'} form={form}
         yenile={yeni === null ? undefined : () => { al(yeni); form.sifirla(kuralFormu(yeni, kapsamTuru, kapsam)); }}
         ozetli={{ simge: kayit ? 'edit' : 'plus', yanda: true, ...kuralOzeti(d, kuralHatalari(d, kapsamHatasi(d)), yer) }}>
-        <FormKarti simge="flag" baslik="Kabul kuralı" eylem={kayit && <Dugme tur="tehlike" simge="trash" onClick={() => silAcikYaz(true)}>Kuralı kaldır</Dugme>}>
+        <FormKarti simge="flag" baslik="Kabul kuralı" eylem={kayit && <Dugme simge="trash" onClick={() => silAcikYaz(true)}>Kuralı kaldır</Dugme>}>
           <div className="tc-ozf-alanlar">
             <div>
               <Secim etiket="Kapsam" secenekler={KAPSAMLAR} value={d.kapsamTuru} disabled={kapsamSabit}

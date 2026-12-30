@@ -130,7 +130,7 @@ describe('Kural penceresi (5502)', () => {
     yaz(p, /^Pay \(%\)/, '1.250');
     yaz(p, 'En az (mm)', 'abc');
     kaydet(p);
-    expect(p.getByText(/^Nokta binlik mi ondalık mı belli değil/)).toBeTruthy();
+    expect(p.getByText('Nokta belirsiz: 1250 ya da 1,25 gibi yazın.')).toBeTruthy();
     expect(p.getByLabelText(/^Pay \(%\)/).getAttribute('aria-invalid')).toBe('true');
     expect(p.getByLabelText('En az (mm)').getAttribute('aria-invalid')).toBe('true');
     yaz(p, 'En az (mm)', '3');

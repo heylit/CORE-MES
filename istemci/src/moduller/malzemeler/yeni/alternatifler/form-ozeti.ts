@@ -11,7 +11,7 @@ export const sayiMetni = (v: number | null | undefined): string => (v === null |
 
 export function sayiHatasi(metin: string, enCok: number): string | null {
   if (metin.trim() === '') return null;
-  if (belirsizSayi(metin)) return 'Nokta binlik mi ondalık mı belli değil. Bin iki yüz elli için 1250, bir virgül yirmi beş için 1,25 yazın.';
+  if (belirsizSayi(metin)) return 'Nokta belirsiz: 1250 ya da 1,25 gibi yazın.';
   const n = sayiCoz(metin);
   return n !== null && n >= 0 && n <= enCok ? null : `0 ile ${enCok.toLocaleString('tr-TR')} arasında bir sayı yazın.`;
 }

@@ -42,7 +42,7 @@ test('kural: eksikler alanında yazar, belirsiz sayı durur, iki basış bir kez
   await p.getByLabel(/^Uygulandığı yer/).fill(kapsam);
   await p.getByLabel(/^Pay \(%\)/).fill('1.250');
   await kaydet.click();
-  await expect(p.getByText(/^Nokta binlik mi ondalık mı belli değil/)).toBeInViewport({ ratio: 1 });
+  await expect(p.getByText('Nokta belirsiz: 1250 ya da 1,25 gibi yazın.')).toBeInViewport({ ratio: 1 });
   expect(giden).toEqual([]);
   await p.getByLabel(/^Pay \(%\)/).fill('12,5');
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
@@ -78,6 +78,13 @@ test('grup sınırı: eklenmemiş değer durur, Enter ekler; boş ölçü yazıl
   await expect(p.getByText(/^Bu değer listeye eklenmedi/)).toBeInViewport({ ratio: 1 });
   await p.getByLabel('İzinli değer ekle').press('Enter');
   await expect(p.getByText('1 izinli değer')).toBeVisible();
+  await p.getByLabel('İzinli değer ekle').fill('ORN-UZUN-KALITE-KODU');
+  await p.getByLabel('İzinli değer ekle').press('Enter');
+  await expect(p.getByText('2 izinli değer')).toBeVisible();
+  // Kodun uzunluğu tür kutusunu ve çarpıyı kaydırmaz, kod kutunun altına girmez.
+  const satirlar = await p.locator('.tc-kalt-satir').evaluateAll((l) => l.map((s) => { const [kod, tur, sil] = [...s.children].map((x) => x.getBoundingClientRect()); return { tur: Math.round(tur!.left), sil: Math.round(sil!.left), ust: sil!.top < tur!.bottom, ayri: kod!.right <= tur!.left }; }));
+  expect(satirlar[1]).toEqual(satirlar[0]);
+  expect(satirlar[0]).toMatchObject({ ust: true, ayri: true });
   await p.getByLabel('Nitelik').selectOption('d');
   await kaydet.click();
   await expect(p.getByLabel('En az (mm)')).toBeFocused();
