@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { PlanMotoruIstegi } from './disari.ts';
+import { saatiSabitle } from './gecis-zinciri-ortak.test.ts';
 import { coz } from './plan-cozucusu.ts';
 import type { MotorYerlesimiCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
@@ -100,6 +101,8 @@ describe('plan motoru: kişi işi (1888 b)', () => {
 // Uçtan uca: motor yerleşimi (Reçete ve Rota > Plan) kişi işini kişiye, insanlı istasyonun işini istasyonun kişilerine yerleştirir (1888 b, 1891).
 describe('plan (gerçek PostgreSQL): kişi işi motor yerleşiminde (1888 b)', () => {
   const o = planTestOrtami();
+  // Yer şimdiden dizilir: gerçek saatte koşan test, vardiya sonuna 20 dakikadan az kala işin süresini aradaki boşlukla ölçer.
+  saatiSabitle();
 
   test('kişi kaynaklı adım ve makinesiz istasyondaki adım kişiye yerleşir; adayı olmayan adım nedenini söyler', async () => {
     const { operatorId, merkezId } = o.durum();
