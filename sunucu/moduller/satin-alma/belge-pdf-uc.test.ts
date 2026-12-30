@@ -422,9 +422,10 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     const { t, k1, k2, a } = await onayli();
     await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
     const ham = (await vt().tx((db) => talepOku(db, t.id)))!;
-    const kayit = { ...ham, kalemler: ham.kalemler.map((x) => ({ ...x, ozellik: 'ORN tanım' })), kalemOzellikleri: [{ kalemId: k1, kalite: null, durum: null, islem: null, olcu: null, aciklama: null, ayrinti: [], aciklamalar: [], kod: 'ORN-KOD-1' }] };
+    const kayit = { ...ham, kalemler: ham.kalemler.map((x) => ({ ...x, ozellik: 'ORN tanım' })), siparisOzellikleri: [{ kalemId: k1, teklifId: ham.karar!.siparisler[0]!.teklifId, kalite: 'ORN-K', durum: null, islem: null, olcu: null, aciklama: null, ayrinti: [], kod: 'ORN-KOD-1', ad: 'ORN kart adı', kayitsiz: false }] };
     const g = siparisEmriGirdisi(kayit, firmaA, ayar, { unvan: 'ORN Kurum', eposta: '' }, { ad: 'ORN', eposta: '' });
-    assert.deepEqual(g.kalemler.map((x) => x.kod), ['ORN-KOD-1 · ORN tanım', 'ORN tanım']);
+    assert.deepEqual(g.kalemler.map((x) => [x.ad, x.kod]), [['ORN-MIL-20', 'ORN-KOD-1 · ORN tanım'], ['ORN-PUL-8', 'ORN tanım']]);
+    assert.equal(g.kalemler[0]!.ek[0], 'ORN-K');
     assert.match(JSON.stringify(siparisEmriKagidi(g, ayar, null)), /ORN-KOD-1 · ORN tanım/);
   });
 

@@ -1821,7 +1821,8 @@ export interface KalemOzelligi {
 // Kart ayrıntısı (bugünkü hâl ya da siparişteki kopya, 1105 a) aynı biçimdedir. Ayrıntı listesi malzeme kartının föyündeki sırayla;
 // boş alan yazılmaz. Fiyat, en az sipariş, tercih edilen tedarikçi ve kart notu satın almanın iç alanıdır, listede yoktur.
 // 3121'den önce alınan kopyada işlem ve ölçü anahtarı yoktur (geriye doldurulmaz), satır `kayitsiz` döner.
-export function kopyaOzelligi(a: Record<string, unknown>): KalemOzelligi & { kayitsiz: boolean } {
+// 5637'den önce alınan kopyada kod ve ad anahtarı yoktur; alanlar gelmez.
+export function kopyaOzelligi(a: Record<string, unknown>): KalemOzelligi & { kayitsiz: boolean; ad?: string | null } {
   const metin = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
   const dizi = (v: unknown): string | null => (Array.isArray(v) ? metin(v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').join(', ')) : null);
   const o = { kalite: metin(a['kaliteAdi']), durum: metin(a['durum']), islem: metin(a['islem']), olcu: metin(a['olcu']), aciklama: dizi(a['aciklamalar']) };
@@ -1836,6 +1837,7 @@ export function kopyaOzelligi(a: Record<string, unknown>): KalemOzelligi & { kay
   const tk = a['turKarti'];
   return {
     ...o, ayrinti: satirlar.flatMap(([ad, deger]) => (deger === null ? [] : [{ ad, deger }])), kayitsiz: !('islem' in a) || !('olcu' in a),
+    ...('kod' in a ? { kod: metin(a['kod']), ad: metin(a['ad']) } : {}),
     ...(dolu.length > 0 ? { ic: dolu } : {}),
     ...(typeof tk === 'object' && tk !== null ? { kart: { tur: String(a['tur'] ?? ''), ...(tk as Omit<NonNullable<KalemOzelligi['kart']>, 'tur'>) } } : {}),
   };

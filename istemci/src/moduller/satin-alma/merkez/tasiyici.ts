@@ -115,7 +115,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       id: r.id, itemId: r.kalemId, quoteId: x.teklifId, qty: Number(r.miktar), unit: r.birim, received: r.teslimAlinan === null ? null : Number(r.teslimAlinan),
       iade: r.iadeEdilen == null ? null : Number(r.iadeEdilen), iadeBekleme: r.iadeBekleme ?? null,
       parcaRevizyonu: r.parcaRevizyonu ?? null, expectedDate: r.beklenenTeslim ?? null, note: r.notlar ?? '', ...(r.ikame ? { ikame: r.ikame } : {}),
-      ...((o) => (o ? { malzeme: { kalite: o.kalite, durum: o.durum, islem: o.islem, olcu: o.olcu, aciklama: o.aciklama, ayrinti: o.ayrinti, kayitsiz: o.kayitsiz } } : {}))(
+      ...((o) => (o ? { malzeme: { kalite: o.kalite, durum: o.durum, islem: o.islem, olcu: o.olcu, aciklama: o.aciklama, ayrinti: o.ayrinti, kayitsiz: o.kayitsiz, ...(o.kod === undefined ? {} : { kod: o.kod, ad: o.ad ?? null }) } } : {}))(
         t.siparisOzellikleri?.find((y) => y.kalemId === r.kalemId && y.teklifId === x.teklifId)),
     }))),
     ...(k.mod === 'bolunmus' ? {
@@ -149,7 +149,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
         id: i.id, materialId: i.katalogId, name: i.ad, spec: i.ozellik, qty: sayi(i.miktar), unit: i.birim, category: i.kategori,
         ...(bag?.uygulanan ? { parca: bag.uygulanan } : {}),
         ...((k) => (k ? { karsilik: karsilikYaz(k) } : {}))(t.kalemKarsiliklari?.find((x) => x.kalemId === i.id)),
-        ...((o) => (o ? { malzeme: { kalite: o.kalite, durum: o.durum, islem: o.islem, olcu: o.olcu, aciklama: o.aciklama, ayrinti: ayrintiyiBirlestir(o.ayrinti, o.kart), ...(o.kart ? { kart: o.kart } : {}), ...(o.ic?.length ? { ic: o.ic } : {}) } } : {}))(t.kalemOzellikleri?.find((x) => x.kalemId === i.id)),
+        ...((o) => (o ? { malzeme: { kalite: o.kalite, durum: o.durum, islem: o.islem, olcu: o.olcu, aciklama: o.aciklama, ayrinti: ayrintiyiBirlestir(o.ayrinti, o.kart), ...(o.kart ? { kart: o.kart } : {}), ...(o.ic?.length ? { ic: o.ic } : {}), ...(o.kod ? { kod: o.kod } : {}) } } : {}))(t.kalemOzellikleri?.find((x) => x.kalemId === i.id)),
         ...((a) => (a && a.kartlar.length > 0 ? { alternatifler: a.kartlar } : {}))(t.kalemAlternatifleri?.find((x) => x.kalemId === i.id)),
         ...((k) => (k ? { istenenTermin: k.ihtiyacTarihi.slice(0, 10) } : {}))(t.kalemTerminleri?.find((x) => x.kalemId === i.id)),
         ...((f) => (f ? { ...(f.istenenTeslim ? { formTeslim: f.istenenTeslim } : {}), ...(f.aciklama ? { formAciklama: f.aciklama } : {}) } : {}))(t.kalemFormBilgileri?.find((x) => x.kalemId === i.id)),

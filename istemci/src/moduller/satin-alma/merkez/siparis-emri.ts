@@ -11,7 +11,7 @@ import type { KalemSartnamesi, TeklifIstekFormuIcerigi } from "#paylasilan/sozle
 import { kalemVadeleri, siparisKalemFiyati, type OrderInfo } from "./calc.ts";
 import type { PurchaseRequest } from "./tipler.ts";
 import { altBilgi, bilgi, kunye, kutu, paraAdi, sartnameAyrintilari, satirlar, tutarMetni, ustBant, yuvarla2, type BelgeBandi } from "./belge-parcalari.ts";
-import { teklifMetniSatirlari } from "./kalem-bagi.ts";
+import { siparisKalemTanimi, teklifMetniSatirlari } from "./kalem-bagi.ts";
 import { esc, parseNum } from "./util.ts";
 
 export type SiparisEmriAyari = BelgeBandi & { teslimYeri: string; kdvOrani: string; sartname: string; genelSartlar: string[] };
@@ -110,6 +110,7 @@ export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: s
   const baslik = a?.mode === "split" ? a.orders?.[o.qid] : a;
   const isk = (parseNum(o.q.discountPct) ?? 0) / 100;
   const satirlar = (a?.lines ?? []).filter((l) => l.quoteId === o.qid);
+  const verilmemis = r.status === "approval";
   // Sipariş metniyle aynı (poText): nakliye fiyata dahil değilse yazılır.
   const masraf = o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) ?? 0;
   const digerMasraf = belgeMasrafi(parseNum(o.q.otherCost), o.q.thirdPartyCost);
@@ -120,10 +121,9 @@ export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: s
   const kalemler = o.items.map((it): SiparisEmriKalemi => {
     const satir = satirlar.find((l) => l.itemId === it.id);
     const { miktar, fiyat } = siparisKalemFiyati(r, o, it);
-    // Alternatifle verilen siparişte tedarikçiden istenen, alternatif karttır.
-    const kod = [satir?.ikame?.kod || it.malzeme?.kod || it.malzeme?.kart?.com.kod || "", it.malzeme?.olcu ?? "", it.spec].filter(Boolean).join(" · ");
+    const { ad, kod } = siparisKalemTanimi(it, satir, verilmemis ? { alternatif: o.q.alternatives?.[it.id] ?? null } : null);
     return {
-      ad: it.name, kod, ek: [...teklifMetniSatirlari(it, satir?.parcaRevizyonu ?? null), ...kalemKosulSatirlari({ vadeGun }, kosul(it.id), vadeFarkli)], miktar, birim: it.unit,
+      ad, kod, ek: [...teklifMetniSatirlari(it, satir?.parcaRevizyonu ?? null), ...kalemKosulSatirlari({ vadeGun }, kosul(it.id), vadeFarkli)], miktar, birim: it.unit,
       ...(it.sartnameler ? { sartnameler: it.sartnameler } : {}),
       net: fiyat === null ? null : fiyat * (1 - isk),
       teslim: satir?.expectedDate || beklenen || it.istenenTermin || r.needDate || "",

@@ -203,7 +203,7 @@ export function teklifTalebiGirdisi(t: Talep, firmaId: number | null, icerik: Te
       // Teklif isteme metni: fason kalemde yalnız yapılacak işlem (emir no ve fason firması gitmez).
       const fs = fason.get(it.id);
       const islem = fs ? [fs.opNo === null ? '' : `Op ${String(fs.opNo)}`, fs.adim ?? ''].filter(Boolean).join(' ') : '';
-      const ek = [...kalemEkleri(t, it.id, null, false), ...(islem ? [`İşlem: ${islem}`] : []),
+      const ek = [...kalemEkleri(t, it.id, null, null), ...(islem ? [`İşlem: ${islem}`] : []),
         ...kalemMalzemeSatirlari(ozellik.get(it.id), it.ad), ...(f?.aciklama ? [f.aciklama] : [])];
       // 4550: kod yerinde kartın stok kodu; kartsız kalemde kalemin kendi tanımı.
       const kartKodu = ozellik.get(it.id)?.kod ?? null;
@@ -214,9 +214,10 @@ export function teklifTalebiGirdisi(t: Talep, firmaId: number | null, icerik: Te
 }
 
 const sartnameli = (f: KalemBagiCikisi['fason'] | undefined) => (f?.sartnameler?.length ? { sartnameler: f.sartnameler } : {});
-// ozellikli: Sipariş Emri kalem altında kısa özellik satırı basar; teklif formu özellikleri ayrıntısıyla ayrı satırda verir.
-function kalemEkleri(t: Talep, kalemId: string, parcaRevizyonu: string | null, ozellikli = true): string[] {
-  const oz = ozellikli ? t.kalemOzellikleri?.find((x) => x.kalemId === kalemId) : undefined;
+// oz: Sipariş Emri kalem altında kısa özellik satırı basar (gelmezse kartın bugünkü hâli); teklif formu null verir, özellikleri ayrıntısıyla
+// ayrı satırda yazar.
+function kalemEkleri(t: Talep, kalemId: string, parcaRevizyonu: string | null,
+  oz: Pick<NonNullable<Talep['kalemOzellikleri']>[number], 'kalite' | 'durum' | 'islem' | 'olcu'> | null | undefined = t.kalemOzellikleri?.find((x) => x.kalemId === kalemId)): string[] {
   const ozellik = oz ? [oz.kalite, oz.durum, oz.islem ? `işlem ${oz.islem}` : null, oz.olcu].filter((x): x is string => !!x).join(' · ') : '';
   const uygulanan = t.kalemBaglari?.find((x) => x.kalemId === kalemId)?.uygulanan ?? null;
   const parca = uygulanan ? [uygulanan.kod, uygulanan.ad].filter(Boolean).join(' ') : '';
@@ -244,11 +245,15 @@ export function siparisEmriGirdisi(t: Talep, firmaId: number, ayar: SiparisEmriA
     const it = t.kalemler.find((x) => x.id === s.kalemId);
     const teklifSatiri = fiyat.get(s.kalemId);
     const f = teklifSatiri === undefined ? null : etkinBirimFiyat(teklifSatiri, Number(s.miktar));
-    // Alternatifle verilen siparişte tedarikçiden istenen, alternatif karttır.
-    const kartKodu = s.ikame?.kod ?? t.kalemOzellikleri?.find((x) => x.kalemId === s.kalemId)?.kod ?? '';
+    // 5637: kod, ad ve özellik sipariş anındaki kart kopyasındandır; alternatifle verilen satırda kopya alternatif karttır, kalemin istenen
+    // malzemeyi anlatan tanımı basılmaz. Kodu olmayan eski kopyada belge verildiği günkü gibi kalır.
+    const kopya = t.siparisOzellikleri?.find((x) => x.kalemId === s.kalemId && x.teklifId === siparis.teklifId && x.kod !== undefined);
+    const alternatif = kopya !== undefined && s.ikame !== undefined;
+    const ad = alternatif ? kopya.ad ?? kopya.kod ?? '' : it?.ad ?? '';
+    const kod = [kopya?.kod ?? '', alternatif ? '' : it?.ozellik ?? ''].filter(Boolean).join(' · ');
     return {
       ...sartnameli(t.kalemBaglari?.find((x) => x.kalemId === s.kalemId)?.fason),
-      ad: it?.ad ?? '', kod: [kartKodu, it?.ozellik ?? ''].filter(Boolean).join(' · '), ek: [...kalemEkleri(t, s.kalemId, s.parcaRevizyonu ?? null), ...kalemKosulSatirlari(q, teklifSatiri, vadeFarkli), s.notlar ?? ''].filter((x) => x.trim() !== ''),
+      ad, kod, ek: [...kalemEkleri(t, s.kalemId, s.parcaRevizyonu ?? null, kopya), ...kalemKosulSatirlari(q, teklifSatiri, vadeFarkli), s.notlar ?? ''].filter((x) => x.trim() !== ''),
       miktar: sayi(s.miktar), birim: s.birim, net: f === null ? null : f * (1 - (sayi(teklifSatiri?.iskontoYuzdesi ?? null) ?? 0) / 100) * (1 - iskonto),
       teslim: s.beklenenTeslim || siparis.beklenenTeslim || termin.get(s.kalemId) || t.ihtiyacTarihi || '',
     };
