@@ -32,10 +32,11 @@ export function soyOrtami(onek: string) {
   const isinLotu = async (e: Emir, yoksa: number): Promise<SoyLotu> => lot((await vt().tek<{ id: number }>(
     'SELECT p.id::int FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE r.uretim_emri_id = $1 AND r.lot_no IS NOT NULL AND p.malzeme_id = $2 ORDER BY p.id DESC LIMIT 1', [e.id, t.yer.hm]))?.id ?? yoksa);
   const ver = async (e: Emir, parti: number, miktar: number): Promise<SoyLotu> => { await teslimAl(await yolla(e, parti, miktar), miktar); return isinLotu(e, parti); };
-  const kur = async (lotlu: boolean, g: { sayilan?: number; a?: number; b?: number; adet?: number } = {}): Promise<SoyIsi> => {
+  const kur = async (lotlu: boolean, g: { sayilan?: number; a?: number; b?: number; adet?: number; alinca?: (isler: readonly Emir[], parti: number) => Promise<void> } = {}): Promise<SoyIsi> => {
     const a = await t.hamsizAc(lotlu), b = await t.hamsizAc(lotlu, a), hm = t.yer.hm;
     await t.olur(t.istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: hm, miktar: String(g.adet ?? 40), konumId: t.yer.depo.konum }] }));
     const lt = await lot(await t.ekle('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [hm]));
+    await g.alinca?.([a, b], lt.parti);
     const ul = (g.a ?? 20) > 0 ? await ver(a, lt.parti, g.a ?? 20) : lt, sayilan = g.sayilan ?? 8;
     a.parti = ul.parti;
     if (sayilan > 0) { await t.adimaBasla(a, 10); await t.adimaSay(a, 10, sayilan); }
