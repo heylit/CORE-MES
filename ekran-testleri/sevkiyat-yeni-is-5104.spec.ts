@@ -79,8 +79,11 @@ test.describe('nokta tanımlayamayan kişi', () => {
     await page.route('**/api/sevkiyat/isler-tablosu?*', (r) => r.fulfill({ json: { satirlar: [kalem(false)] } satisfies SevkiyatIsleriCevabi }));
     await ac('/sevkiyat/tum-isler');
     const tablo = page.getByRole('table', { name: 'Sevkiyat işleri' }), yazi = tablo.getByText('Yeri işaretlenecek', { exact: true }).last();
-    await yazi.scrollIntoViewIfNeeded();
-    await expect(yazi).toBeInViewport({ ratio: 1 });
+    // Tablonun üstündeki bölümler kendi cevabıyla dolar ve satırı aşağı iter: kaydırma da ölçümle birlikte yinelenir.
+    await expect(async () => {
+      await yazi.scrollIntoViewIfNeeded();
+      await expect(yazi).toBeInViewport({ ratio: 1, timeout: 500 });
+    }).toPass({ timeout: 10_000 });
     await expect(tablo.getByRole('button', { name: /İşe çevir|Yerini işaretle|Araca ver/ })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   });

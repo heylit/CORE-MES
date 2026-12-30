@@ -75,8 +75,11 @@ test('Satış kullanıcısı onaylı siparişte Onayı geri al düğmesini pasif
   await expect(dugme).toBeVisible();
   await expect(dugme).toHaveAttribute('aria-disabled', 'true');
   // aria-disabled düğme odaklanır ve tıklanır (nedeni söyler); Playwright onu etkin saymadığı için tıklama zorlanır.
-  await dugme.click({ force: true });
-  await expect(page.getByText('Onayı geri almak için sipariş onay yetkisi gerekir (müdür, genel müdür).')).toBeVisible();
+  // Zorlanan tıklama düğmenin durulmasını beklemez: sayfa dolarken düğme kayarsa boşa gider, kişi gibi yeniden basılır.
+  await expect(async () => {
+    await dugme.click({ force: true });
+    await expect(page.getByText('Onayı geri almak için sipariş onay yetkisi gerekir (müdür, genel müdür).').first()).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 10_000 });
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   // Siparişe dönmüş teklifte bağlı sipariş açıkken kabul geri alınmaz: düğme kapalı, neden ve siparişe bağlantı pencerede.
