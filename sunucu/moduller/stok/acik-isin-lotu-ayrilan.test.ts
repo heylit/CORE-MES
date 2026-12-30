@@ -23,7 +23,7 @@ describe('stok: depodaki lotu kendisine ayrılmış görünen iş (gerçek Postg
   };
   const kayitlar = (m: number) => s().sorgu<{ is: number; tur: string; m: number; neden: string | null }>(
     "SELECT uretim_emri_id AS is, tur, miktar::float8 AS m, neden FROM stok_rezerve_kaydi WHERE malzeme_id = $1 AND tur = 'kaldir' ORDER BY id", [m]);
-  type Yanit = { durum: number; govde: { mesaj?: string; ayrinti?: { baskaIs?: BaskaIsPayi[] } } };
+  type Yanit = { durum: number; govde: { mesaj?: string; hareketIdler?: number[]; ayrinti?: { baskaIs?: BaskaIsPayi[] } } };
   test('hesap: işin eksileni ve ayrılanından düşecek', () => {
     const h = (g: { lotta?: bigint; gereken?: bigint | null; ayrilan?: bigint; firmada?: bigint; baska?: bigint; giden?: bigint; alan?: [bigint, bigint] }): [number, number] => {
       const k = lotuVerileninKalani({
@@ -110,6 +110,12 @@ describe('stok: depodaki lotu kendisine ayrılmış görünen iş (gerçek Postg
       const d = await sarf({ baskaIsOnayi: onayi({ soru }) });
       assert.equal(d.durum, 200, d.govde.mesaj);
       assert.deepEqual([await isinkiler(a.ham, a.id), await ayrilan(a.ham, a.id), await eksi(a.ham)], [[25], [26], 0]);
+      if (sepetten) continue;
+      const g = await t.istek<{ mesaj?: string }>('yonetici', 'POST', `/stok/hareketler/${String(d.govde.hareketIdler![0])}/geri-al`, {});
+      assert.equal(g.durum, 200, g.govde.mesaj);
+      await dagit(a.ham);
+      // Dönen 20 A'nın lotundadır: ona korunur; B'ye yalnız kabulde gelen 1 kg ayrılır.
+      assert.deepEqual([await isinkiler(a.ham, a.id), await ayrilan(a.ham, a.id, b.id), await eksi(a.ham)], [[45], [45, 1], 0]);
     }
   });
   test('üçüncü işe ayrılmış malzeme onayla da verilmez', async () => {
@@ -127,6 +133,20 @@ describe('stok: depodaki lotu kendisine ayrılmış görünen iş (gerçek Postg
       assert.equal(l.filter((x) => x.durum === 200).length, 1, JSON.stringify(l.map((x) => x.mesaj)));
       const toplamAyrilan = (await ayrilan(a.ham, a.id, b.id, c.id)).reduce((x, y) => x + y, 0);
       assert.deepEqual([await isinkiler(a.ham, a.id), await eksi(a.ham), await t.toplam(a.ham), toplamAyrilan <= 46], [[15], 0, 46, true]);
+    }
+  });
+  test('lot iki yerde dururken iki işe aynı anda sarf; 20 tur: ayrılan bir kez düşer, ikisi de geçer', async () => {
+    const goz2 = await t.istek<{ konum: { id: number } }>('yonetici', 'POST', '/stok/konumlar', { tur: 'depo_zemini', kod: 'ORN-Z-9', ad: null });
+    assert.equal(goz2.durum, 200, JSON.stringify(goz2.govde));
+    for (let n = 0; n < 20; n += 1) {
+      const a = await ayrilmis('10'), [b, c] = [await bekleyenIs(a.ham), await bekleyenIs(a.ham)];
+      const yerler = [await goz(), goz2.govde.konum.id] as const, partiId = await partisi(a.ham, yerler[0], a.id);
+      const x = await t.istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/tasima', { malzemeId: a.ham, kaynakKonumId: yerler[0], partiId, hedefKonumId: yerler[1], miktar: '20', aciklama: null });
+      assert.equal(x.durum, 200, x.govde.mesaj);
+      const al = (konumId: number, is: number, miktar: string) => t.istek<Yanit['govde']>('yonetici', 'POST', '/stok/cikis',
+        { malzemeId: a.ham, konumId, partiId, miktar, cikisNedeni: 'uretime_sarf', uretimEmriId: is, baskaIsOnayi: [{ uretimEmriId: a.id, miktar: '45' }] });
+      const l = await Promise.all([al(yerler[0], b.id, '25'), al(yerler[1], c.id, '20')]);
+      assert.deepEqual([l.map((y) => y.durum), await ayrilan(a.ham, a.id), (await kayitlar(a.ham)).reduce((y, k) => y + k.m, 0), await eksi(a.ham)], [[200, 200], [10], 35, 0], JSON.stringify(l.map((y) => y.govde.mesaj)));
     }
   });
 });
