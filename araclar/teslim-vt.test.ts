@@ -10,7 +10,7 @@ import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
   anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, doluKapilar, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, siralamaDerle, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
   ekranDilimiMi, ekranDilimiTestleri, ekraniOkuyanTestler, okuyanTestAdimi,
-  BULUT_AKISI, BULUT_TEST_ADIMI, bulutBekle, bulutKaniti, bulutListesi, bulutRetNedeni, dususAciklanir, dusmusDosyalar, type GhCagrisi, githubBulutKaynagi, kosuBasligi, Okunamadi, parcaGunlugu, parcaHatalari, yalinIcerik,
+  BULUT_AKISI, BULUT_PARCA, BULUT_TEST_ADIMI, bulutBekle, bulutKaniti, bulutListesi, bulutRetNedeni, dususAciklanir, dusmusDosyalar, type GhCagrisi, githubBulutKaynagi, kosuBasligi, Okunamadi, parcaGunlugu, parcaHatalari, yalinIcerik,
   type BulutIsi, type BulutKaynagi, type BulutKosusu,
   ESKI_SONUC_DOSYASI, klondaKalanlariDurdur, sonucuKaydet, SONUC_DOSYASI, sureKarari, yarimSonucu, vtDenemesi,
 } from './teslim-vt.ts';
@@ -703,7 +703,12 @@ test('yazar-testi.yml: aracın aradığı adlar ve sıra ayarı yerinde', () => 
   assert.ok(y.includes(`run-name: ${kosuBasligi('${{ inputs.kart }}', '${{ inputs.taban }}')}\n`));
   assert.ok(y.includes(`- name: ${BULUT_TEST_ADIMI}\n`));
   assert.match(y, /^ {2}sunucu:$/m);
-  assert.match(y, /^concurrency:\n {2}group: yazar-testi\n {2}queue: max\n {2}cancel-in-progress: false$/m);
+  // İki sıra: koşu numarası art arda gelen istekleri dönüşümlü dağıtır; ikisi birlikte 16 makineyi geçmez.
+  const sira = /^concurrency:\n {2}group: yazar-testi\$\{\{ \((.+)\) && '-2' \|\| '' \}\}\n {2}queue: max\n {2}cancel-in-progress: false$/m.exec(y)?.[1] ?? '';
+  const ikinci = sira.split(' || ').map((x) => /^endsWith\(github\.run_number, '(\d)'\)$/.exec(x)?.[1] ?? x);
+  assert.deepEqual(ikinci, ['1', '3', '5', '7', '9']);
+  assert.ok(y.includes(`max-parallel: ${String(BULUT_PARCA)}\n`));
+  assert.ok(BULUT_PARCA * 2 <= 16);
   assert.doesNotMatch(y, /continue-on-error|contents: write/);
   // Ortam kontrol.yml'dekiyle aynı: eksik bir değişken bütün testleri düşürür.
   const ortam = (m: string): string[] => (/^env:\n((?: {2}.*\n|\n)+)/m.exec(m)?.[1] ?? '').split('\n').filter((x) => /^ {2}\w/.test(x));

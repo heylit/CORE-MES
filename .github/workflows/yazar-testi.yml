@@ -13,10 +13,11 @@ on:
         description: Kart numarası (yalnız rakam)
         required: true
 
-# Bütün yazarlar tek sıradadır: paketin testiyle aynı koşucuları (en çok 40 iş) paylaşır. `queue: max` olmadan bekleyen koşuyu yeni
-# gelen iptal eder.
+# Yazarlar iki sıradadır, koşu numarası sırayla dağıtır; paketin testiyle aynı koşucuları (en çok 40 iş) paylaştıkları için ikisi
+# birlikte 16 makineyi geçmez. İlk sıra eski adını taşır: eski tabandan açılan dal da ona girer. `queue: max` olmadan bekleyen
+# koşuyu yeni gelen iptal eder.
 concurrency:
-  group: yazar-testi
+  group: yazar-testi${{ (endsWith(github.run_number, '1') || endsWith(github.run_number, '3') || endsWith(github.run_number, '5') || endsWith(github.run_number, '7') || endsWith(github.run_number, '9')) && '-2' || '' }}
   queue: max
   cancel-in-progress: false
 
@@ -82,7 +83,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 12
+      max-parallel: 8
       matrix:
         parca: ${{ fromJSON(needs.plan.outputs.matris) }}
     services:
