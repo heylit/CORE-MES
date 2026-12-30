@@ -16,6 +16,7 @@ describe('partiPaylari', () => {
     assert.deepEqual(pay(35000, [p(20000, 4), p(15000, 3), p(10000, 2)], true), [15555, 11667, 7778]);
     assert.deepEqual(pay(34999, [p(15000, 3), p(10000, 2), p(10000, 2)], true), [14999, 10000, 10000]);
     assert.deepEqual(pay(3, [p(5000, 1), p(0, 1), p(5000, 1)], false), [1, 0, 2]);
+    assert.deepEqual(pay(3, [p(5000, 1), p(5000, 1), p(0, 1)], false), [1, 2, 0]);
   });
   test('payını almış partiye bütün dağıtılmış işte artan adediyle bölünür, kısmi bölmede verilmez', () => {
     assert.deepEqual(pay(9000, [p(0, 5), p(0, 4)], true), [5000, 4000]);

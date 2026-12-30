@@ -69,6 +69,17 @@ describe('5627: elle verilen malzemeli işte lotun küsuratı', { timeout: 230_0
     await hepsiSayilir(k, [[kol, 3]]);
   });
 
+  // 45 kg'ın 30'u elle verilmiş, lotta 25 var: 10'u fazla. Kolun 30 kg ihtiyacının 15'i elle payından gelir.
+  test('kısmi bölmede lottaki fazla ana işte kalır', async () => {
+    const k = await t.kur();
+    await t.verildi(k, '30');
+    await t.lotluVer(k.id, k.ham, '10');
+    const kol = await t.kolAyir(k.id, 1, 6);
+    assert.deepEqual([await t.pay(kol, k.ham), await lotunda(kol), await lotunda(k.id)], [15, 15000, 10000]);
+    await t.say(kol, 6);
+    assert.deepEqual(t.uyarilar.splice(0), []);
+  });
+
   test('iki malzemeli iş: biri elle ve lottan, öteki yalnız lottan', async () => {
     const k = await t.kur({ ikinciOp: 10 });
     await t.verildi(k, '10');
