@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test as temel, expect, request } from '@playwright/test';
-import type { APIRequestContext, Frame, Locator, Page } from '@playwright/test';
+import type { APIRequestContext, BrowserContext, Frame, Locator, Page } from '@playwright/test';
 import { depoYolu, gecerliKarantina, karantinaBul } from '../araclar/karantina.ts';
 import type { Hesap, OturumHesabi } from './hesaplar.ts';
 import { ADRES, YALITIM, tesisAc } from './yalitim.ts';
@@ -25,8 +25,8 @@ export async function yazi130(page: Page): Promise<void> {
 // Widget kişinin ayarıdır, varsayılan kapalıdır. Ayar yalnız bu sayfada açık görünür, hesabın kaydına yazılmaz: aynı hesapla koşan
 // öteki testin ilk basışında pencere açılmasın. page.route değil: ağ araya girince Playwright masaüstü penceresinin stil dosyalarını
 // yüklemiyor, pencere biçimsiz ölçülür. tercih verilirse sunucunun cevabı yerine geçer.
-export async function widgetAcik(page: Page, tercih: Record<string, unknown> = {}): Promise<void> {
-  await page.addInitScript((ek) => {
+export async function widgetAcik(hedef: Page | BrowserContext, tercih: Record<string, unknown> = {}): Promise<void> {
+  await hedef.addInitScript((ek) => {
     const asil = window.fetch.bind(window);
     window.fetch = async (adres, secenek) => {
       if (typeof adres !== 'string' || !/\/profil\/widget(?:lar|-sec)$/.test(adres)) return asil(adres, secenek);

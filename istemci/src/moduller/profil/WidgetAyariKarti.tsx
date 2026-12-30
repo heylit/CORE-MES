@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import { AcKapa, DurumKutusu, IsaretKutusu, Kart } from '../../ortak/arayuz/index.ts';
+import { AcKapa, Dugme, DurumKutusu, IsaretKutusu, Kart, useBildirim } from '../../ortak/arayuz/index.ts';
 import type { Dizilim } from '../../ortak/arayuz/widget/dizilim.ts';
 import { usePanelAyari } from '../../ortak/arayuz/widget/panel-ayari.ts';
 import { useDuzenleme } from '../../ortak/arayuz/widget/duzenleme.tsx';
+import { baslangiciAc } from '../../ortak/rota/program-penceresi.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { useWidgetAyari, widgetVerilirMi } from './widget-ayari.ts';
 
@@ -29,6 +30,7 @@ function Secim({ ayar, dizilim }: { ayar: Ayar; dizilim: Dizilim }) {
 function Icerik({ kullanici }: { kullanici: Kullanici }) {
   const ayar = useWidgetAyari(kullanici);
   const [, panelAyarla] = usePanelAyari(kullanici.id);
+  const { bildir } = useBildirim();
   const kutu = useRef<HTMLDivElement>(null);
   const { hash, key } = useLocation();
   // Hesap menüsündeki madde buraya getirir: sayfanın altındaki kart görünür, anahtar odaktadır.
@@ -56,6 +58,12 @@ function Icerik({ kullanici }: { kullanici: Kullanici }) {
               <strong>{masaustunde ? 'Masaüstü widget’ı' : 'Widget paneli'}</strong>
               <AcKapa etiket={masaustunde ? 'Masaüstü widget’ı' : 'Widget paneli'} acik={acik} degistir={degistir} />
             </div>
+            {acik && masaustunde && (
+              <div className="tc-profil-widget-satir">
+                <span className="tc-profil-soluk">CORE MES kapanınca da kalsın isterseniz başlangıç penceresinden açın.</span>
+                <Dugme onClick={() => { if (!baslangiciAc()) bildir('hata', 'Tarayıcı pencereyi engelledi; bu adrese izin verip yeniden basın.'); }}>Başlangıç penceresi</Dugme>
+              </div>
+            )}
             {acik && dizilim !== undefined && <Secim ayar={ayar} dizilim={dizilim} />}
           </>
         )}

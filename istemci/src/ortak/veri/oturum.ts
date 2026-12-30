@@ -9,6 +9,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { gosteriBitir, gosteriKur } from './gorunum.ts';
 import { GIRIS_LOGOSU_ADRESI } from './kurum-logosu.ts';
 import { karsilamaSifirla } from './karsilama.ts';
+import { cikisDuyur } from './pencereler.ts';
 
 export type { Kullanici };
 
@@ -144,6 +145,7 @@ export function useCikis() {
       karsilamaSifirla();
       istemci.clear();
       istemci.setQueryData(anahtarlar.oturum, null);
+      cikisDuyur();
     },
   });
 }

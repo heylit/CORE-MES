@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cikistaCalistir } from '../../veri/oturum.ts';
+import { dokunmaPaylas } from '../../veri/bosta-cikis.ts';
 import { yeniIstekKimligi } from '../../veri/istek-kimligi.ts';
 import type { PencereBoyu } from './masaustu-boyu.ts';
 import { acildiYaz, kapatildiMi, kapatildiYaz, kapatmaSil } from './masaustu-kapatma.ts';
@@ -24,7 +25,7 @@ const EN_COK_DENEME = 3;
 const CEVAP_BEKLEME_MS = 80;
 
 const KANAL = 'tmi-widget-masaustu';
-type Ileti = 'sor' | 'var' | 'cikis' | 'ayar' | 'gecti';
+type Ileti = 'sor' | 'var' | 'baslangicta' | 'cikis' | 'ayar' | 'gecti';
 const kanalAc = (): BroadcastChannel | null => (typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(KANAL));
 
 function duyur(ileti: Ileti): void {
@@ -40,13 +41,15 @@ export function ayarDegisince(yap: () => void): () => void {
   return () => { kanal?.close(); };
 }
 
-function baskaSekmedeAcikMi(): Promise<boolean> {
+// baslangicta: pencereyi, CORE MES kapanınca da yaşayan başlangıç penceresi taşıyor.
+type Yer = 'var' | 'baslangicta' | null;
+export function baskaSekmedeNerede(): Promise<Yer> {
   const kanal = kanalAc();
-  if (kanal === null) return Promise.resolve(false);
+  if (kanal === null) return Promise.resolve(null);
   return new Promise((coz) => {
-    const bitir = (acik: boolean) => { window.clearTimeout(sure); kanal.close(); coz(acik); };
-    const sure = window.setTimeout(() => { bitir(false); }, CEVAP_BEKLEME_MS);
-    kanal.onmessage = (o: MessageEvent<Ileti>) => { if (o.data === 'var') bitir(true); };
+    const bitir = (yer: Yer) => { window.clearTimeout(sure); kanal.close(); coz(yer); };
+    const sure = window.setTimeout(() => { bitir(null); }, CEVAP_BEKLEME_MS);
+    kanal.onmessage = (o: MessageEvent<Ileti>) => { if (o.data === 'var' || o.data === 'baslangicta') bitir(o.data); };
     kanal.postMessage('sor' satisfies Ileti);
   });
 }
@@ -87,11 +90,13 @@ interface Secenekler {
   kendiliginden: boolean | null;
   // Basış anında sorulur: tek işe ayrılmış ekranda pencere kendiliğinden gelmez.
   gelebilirMi: () => boolean;
+  // Bu sayfa başlangıç penceresidir.
+  baslangic?: boolean;
   // Açılış anında sorulur; null: dizilim henüz okunmadı, pencere istenmez.
   boy: () => AcilisBoyu | null;
 }
 
-export function useMasaustuPenceresi(kisiId: number, { kendiliginden, gelebilirMi, boy }: Secenekler): MasaustuPenceresi {
+export function useMasaustuPenceresi(kisiId: number, { kendiliginden, gelebilirMi, boy, baslangic = false }: Secenekler): MasaustuPenceresi {
   const [pencere, pencereYaz] = useState<Window | null>(null);
   const istek = useRef<Promise<boolean> | null>(null);
   const yasiyor = useRef(true);
@@ -157,11 +162,12 @@ export function useMasaustuPenceresi(kisiId: number, { kendiliginden, gelebilirM
     const kanal = kanalAc();
     if (kanal === null) return undefined;
     kanal.onmessage = (o: MessageEvent<Ileti>) => {
-      if (o.data === 'sor') kanal.postMessage('var' satisfies Ileti);
+      if (o.data === 'sor') kanal.postMessage((baslangic ? 'baslangicta' : 'var') satisfies Ileti);
       else if (o.data === 'cikis' || o.data === 'gecti') kapat();
     };
     return () => { kanal.close(); };
-  }, [pencere, kapat]);
+  }, [pencere, kapat, baslangic]);
+  useEffect(() => (pencere === null ? undefined : dokunmaPaylas(pencere)), [pencere]);
   useEffect(() => cikistaCalistir(() => { kapatmaSil(); duyur('cikis'); }), []);
 
   // İlk olağan basış. Basışın kendi işi önce biter (setTimeout): tarayıcının verdiği tek izni, dosya seçtiren ya da sekme açan
@@ -190,7 +196,7 @@ export function useMasaustuPenceresi(kisiId: number, { kendiliginden, gelebilirM
       if (bitti || suruyor || !gelebilirRef.current() || kapatildiMi(kisiId, Date.now())) return;
       suruyor = true;
       // Tarayıcıda pencere bir tanedir: başka sekmede açıksa buradaki basış onu elinden almaz.
-      const oldu = !(await baskaSekmedeAcikMi()) && !bitti ? await ac() : null;
+      const oldu = (await baskaSekmedeNerede()) === null && !bitti ? await ac() : null;
       suruyor = false;
       if (oldu !== false) return;
       deneme += 1;

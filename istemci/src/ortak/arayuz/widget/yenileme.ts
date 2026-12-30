@@ -1,6 +1,6 @@
 import { QueryClient, type DefaultError, type DefaultedQueryObserverOptions, type Query, type QueryKey, type QueryObserverOptions } from '@tanstack/react-query';
 import { ApiHatasi, OTURUM_BITTI } from '../../veri/api.ts';
-import { ETKINLIK_OLAYLARI, ISTASYON_BOSTA_MS } from '../../veri/bosta-cikis.ts';
+import { ETKINLIK_OLAYLARI, ISTASYON_BOSTA_MS, sonDokunma } from '../../veri/bosta-cikis.ts';
 
 // Widget'lar her sayfada açık durur; her kaynağın kendi zamanlayıcısı olursa bütün kullanıcılar sunucuya aynı anda çok istek atar.
 // Bu yüzden widget içindeki sorgu kendi başına hiç çekmez (WidgetIstemcisi), tek zamanlayıcı sırası geleni birer birer getirir.
@@ -86,7 +86,7 @@ export class WidgetYenileyici {
     const hareket = () => { this.#sonHareket = Date.now(); };
     const gorunurluk = () => { if (!document.hidden) { hareket(); tur(); } };
     const oturumBitti = () => { this.#bekle = Date.now() + ARALIK_MS; };
-    const nabiz = () => { if (Date.now() - this.#sonHareket >= TERK_MS) this.#terkEdildi?.(); else tur(); };
+    const nabiz = () => { if (this.#hareketsiz() >= TERK_MS) this.#terkEdildi?.(); else tur(); };
     const saat = this.#masaustu ?? window;
     const pencereler = this.#masaustu === null ? [window] : [window, this.#masaustu];
     const zaman = saat.setInterval(nabiz, NABIZ_MS);
@@ -106,9 +106,12 @@ export class WidgetYenileyici {
     };
   }
 
+  // Kişi başka penceredeyse de başındadır.
+  #hareketsiz(): number { return Date.now() - Math.max(this.#sonHareket, sonDokunma()); }
+
   #duruyor(): boolean {
     const simdi = Date.now();
-    return this.#bitti || (document.hidden && this.#masaustu === null) || simdi - this.#sonHareket >= HAREKETSIZ_MS || simdi < this.#bekle;
+    return this.#bitti || (document.hidden && this.#masaustu === null) || this.#hareketsiz() >= HAREKETSIZ_MS || simdi < this.#bekle;
   }
 
   // En çok geciken önce: yavaş bir uç ötekileri sürekli geride bırakmasın.
