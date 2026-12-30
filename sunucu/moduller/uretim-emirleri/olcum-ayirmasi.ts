@@ -13,10 +13,9 @@ import type { IsEmriSatiri } from './sorgular.ts';
 // 4877 D3c: sınır dışı ölçüm yüzünden parçanın sağlamdan karar bekleyene ayrılması ve ayrılanın kararı. Hangi parçanın ayrılacağını Kalite
 // Merkezi hesaplar (ölçüm onundur); stok yarısını aynı işlemde o çağırır.
 
-// Hatalı kaydıyla aynı kilit: sağlamı azaltan işlem, emri bütün üstleriyle birlikte yazmak için kilitler.
+// Hatalı kaydıyla aynı kilit: sağlamı azaltan işlem, emri bütün üstleriyle birlikte yazmak için kilitler. Kararı da burada kilitlenir (hesabiKilitle).
 export async function olcumAyirmasiIcinKilitle(db: Db, uretimEmriId: number): Promise<void> {
-  await s.emirleriUstleriyleKilitle(db, [uretimEmriId]);
-  if ((await s.ustEmirBul(db, uretimEmriId, true)) === null) throw bulunamadi(EMIR_YOK);
+  if (!(await s.hesabiKilitle(db, uretimEmriId, { ustleriyle: true }))) throw bulunamadi(EMIR_YOK);
 }
 
 export interface OlcumAyirmasiOkumasi {
@@ -34,7 +33,7 @@ export async function olcumAyirmasiOkumasi(db: Db, isEmriId: number, makineId: n
   const { kalan, basladi } = await sonrakindenKalan(db, adim);
   return {
     uretimEmriId: adim.uretimEmriId, opNo: adim.opNo, calisiyor: adim.durum === 'calisiyor',
-    kapanisTamam: (await s.kapanisBul(db, adim.uretimEmriId))?.durum === 'tamam', smartesYonetiyor: (await s.ustEmirBul(db, adim.uretimEmriId))?.smartesYonetiyor === true,
+    kapanisTamam: await s.kapanmisMi(db, adim.uretimEmriId), smartesYonetiyor: (await s.ustEmirBul(db, adim.uretimEmriId))?.smartesYonetiyor === true,
     sayimlar: await s.adiminSaglamSatirlari(db, isEmriId), kararliSaglam: await s.ayirmadanSaglamDenenler(db, isEmriId, makineId, ayirmaIdleri),
     ilerlememis: kalan === null ? adimSaglami : Math.min(adimSaglami, Math.max(0, kalan)), ardiliBasladi: basladi,
   };
@@ -72,7 +71,7 @@ async function sonrakindenKalan(db: Db, adim: IsEmriSatiri): Promise<{ kalan: nu
 async function yazariyla<T>(db: Db, uretimEmriId: number, yaz: () => Promise<T>): Promise<T> {
   const e = await s.ustEmirBul(db, uretimEmriId);
   if (e === null) throw bulunamadi(EMIR_YOK);
-  if ((await s.kapanisBul(db, uretimEmriId))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
+  if (await s.kapanmisMi(db, uretimEmriId)) throw cakisma(KAPANIS_KILITLI);
   return e.smartesYonetiyor ? smartesYazariyla(db, yaz) : yaz();
 }
 

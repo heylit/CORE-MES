@@ -24,6 +24,7 @@ import { cikisDenetle, payiTamamla } from './hatali-farki.ts';
 import { adimdakiParcaPayi, duranPay, kaynakSatirlari, payAyir, payBol, payGeriKoy, payReddet, payiLotaTasi, payiYereTasi, type DonenPay } from './hatali-pay.ts';
 import { hatalisizLotOlsun } from './hatali-koruma.ts';
 import { acikHataliTeslimleriKapat, hataliyiYenidenYolla } from './kaliteye-teslim.ts';
+import { donenPayiAyir, donenPayinLotunuKilitle } from './geri-donen.ts';
 import { katildigiEmir, lotuEmriyle, lotunEmriniKilitle } from './kol-emri.ts';
 import { ayrilanAdet } from './lot-adedi.ts';
 import { adlar, bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, partiRevizyonu, siraliKilitle, uretimPartisi } from './ortak.ts';
@@ -519,17 +520,19 @@ export const KARANTINA_IPTAL_EDILEMEZ = (lotNo: string): string => `${lotNo} lot
 export const KARANTINA_BOLUNEMEZ = (lotNo: string): string => `${lotNo} lotunda karar ya da hareket var; bütün adede tek karar verilir.`;
 const KARAR_VERILDI = 'Kalite kararı verildi';
 const KARAR_BOLDU = 'Kalite kararı parçayı böldü';
-export async function karantinaIptal(db: Db, g: { hataliKaydiId: number; kisiId: number }): Promise<{ lot: { id: number; lotNo: string } | null }> {
+export async function karantinaIptal(db: Db, g: { hataliKaydiId: number; kisiId: number }): Promise<{ lot: { id: number; lotNo: string } | null; uyari: string | null }> {
   const kId = await sorgular.karantinaLotuBul(db, g.hataliKaydiId);
-  if (kId === null) return { lot: null };
+  if (kId === null) return { lot: null, uyari: null };
   const k = await lotKilitle(db, kId);
-  if (k === null || k.uretimLotNo === null || !karantinaLotuMu(k.uretimLotNo)) return { lot: null };
+  if (k === null || k.uretimLotNo === null || !karantinaLotuMu(k.uretimLotNo)) return { lot: null, uyari: null };
   if (k.kaliteKarari === null && k.durum === 'acik') await cikisDenetle(db, hataliLot(k, k.uretimLotNo));
   if (k.kaliteKarari !== null || k.durum !== 'acik' || (await sorgular.karantinaIzVar(db, k.id))) throw cakisma(KARANTINA_IPTAL_EDILEMEZ(k.uretimLotNo));
-  await payiTamamla(db, g.kisiId, hataliLot(k, k.uretimLotNo), await ustLotuKilitle(db, k.id), null);
-  await kaynagaDon(db, g.kisiId, k.id);
+  const ust = await ustLotuKilitle(db, k.id);
+  await donenPayinLotunuKilitle(db, [k.id, ...(ust === null ? [] : [ust.id])]);
+  await payiTamamla(db, g.kisiId, hataliLot(k, k.uretimLotNo), ust, null);
+  const { uyari } = await kaynagaDon(db, g.kisiId, k, { kararli: false });
   if ((await sorgular.refakatPartisiIptal(db, k.id, k.surum, g.kisiId)) === null) throw cakisma(KARANTINA_IPTAL_EDILEMEZ(k.uretimLotNo));
-  return { lot: { id: k.id, lotNo: k.uretimLotNo } };
+  return { lot: { id: k.id, lotNo: k.uretimLotNo }, uyari };
 }
 
 // ---- 4877: hatalı partinin bir kısmına karar: -K bölünür --------------------------------------------------------------------------------
@@ -644,12 +647,18 @@ async function karantinaLotuKarari(db: Db, g: KarantinaKarariIstegi, redKalkar: 
   // D7c2 (Risk D7c2 kod): rework payı üst lottan taşınır; üst lot kök sayacından ve emir işlem kilidinden önce kilitlenir (D5 ve D6 ile
   // aynı sıra; aynı lotta eşzamanlı bölme ile karşılıklı beklemez).
   if (g.karar === 'rework' && kaynak !== null) await sorgular.refakatPartisiBul(db, kaynak.id, true);
-  const duzeltmeler = await payiTamamla(db, g.kisiId, hataliLot(k, k.uretimLotNo), await ustLotuKilitle(db, k.id), g.karar);
+  const ust = await ustLotuKilitle(db, k.id);
+  if (g.karar !== 'red') await donenPayinLotunuKilitle(db, [k.id, ...(ust === null ? [] : [ust.id])]);
+  const duzeltmeler = await payiTamamla(db, g.kisiId, hataliLot(k, k.uretimLotNo), ust, g.karar);
   const uyariyla = (uyari: string | null): string | null => (duzeltmeler.length === 0 ? uyari : [...duzeltmeler, ...(uyari === null ? [] : [uyari])].join(' '));
   const duran = await duranPay(db, k.id);
-  let donen: DonenPay[] = [];
+  let donen: DonenPay[] = [], katildi = false;
   if (g.karar === 'red') await payReddet(db, g.kisiId, { id: k.id, lotNo: k.uretimLotNo, uretimEmriId: k.uretimEmriId });
-  else donen = await kaynagaDon(db, g.kisiId, k.id, g.parcaninAdimi?.istasyonId ?? null);
+  else {
+    const don = await kaynagaDon(db, g.kisiId, k, { kararli: true, sartliKabul: g.karar === 'sartli_kabul', istasyonId: g.parcaninAdimi?.istasyonId ?? null });
+    ({ donen, katildi } = don);
+    if (don.uyari !== null) duzeltmeler.push(don.uyari);
+  }
   if (k.adet !== g.adet) {
     await denetimYaz(db, {
       kisiId: g.kisiId, yontem: 'POST', yol: '/stok/uretim-lotlari/kalite-karari', parametre: {}, modul: 'stok',
@@ -663,7 +672,8 @@ async function karantinaLotuKarari(db: Db, g: KarantinaKarariIstegi, redKalkar: 
   const istasyonKonumId = donen[0]?.konumId;
   const parca = istasyonKonumId === undefined || kaynak === null ? null : { kaynakId: kaynak.id, istasyonKonumId, yerler: yerAdetleri(duran, g.adet, istasyonKonumId), donen, once: new Map<string, bigint>() };
   // 4694 b: hurdada -H kendisi hurda lotudur, ikinci lot doğmaz.
-  if (g.karar !== 'hurda' && g.karar !== 'rework') return { ...yok, karantina, kaynak, parca, uyari: uyariyla(null) };
+  // Uygunsuzluğa katılan parça sonraki istasyona gitmez; nedeni uyarıdadır.
+  if (g.karar !== 'hurda' && g.karar !== 'rework') return { ...yok, karantina, kaynak, parca: katildi ? null : parca, uyari: uyariyla(null) };
   if (g.karar === 'hurda' && hataliLotuMu(k.uretimLotNo)) return { ...yok, karantina, kaynak, parca, uyari: uyariyla(null) };
   const kokId = (await sorgular.lotunKoku(db, k.id)) ?? k.id;
   const kok = await sorgular.kokSayaclariKilitle(db, kokId);
@@ -737,10 +747,12 @@ export async function sayilanPayiGetir(db: Db, kisiId: number, k: { id: number; 
   return duzeltmeler.join(' ') || null;
 }
 // Ayrılan pay kaynak lotun bugünkü numarasına döner; payı ayrılmamış lotta hareket yazılmaz. istasyonId: kararın düşümünü yazacağı istasyon.
-async function kaynagaDon(db: Db, kisiId: number, kId: number, istasyonId: number | null = null): Promise<DonenPay[]> {
-  const kaynak = await ustLotuKilitle(db, kId);
-  if (kaynak === null) return [];
-  return payGeriKoy(db, kisiId, kId, kaynak, istasyonId === null ? null : await sorgular.istasyonKonumu(db, istasyonId));
+// Dönen parça lotun açık uygunsuzluğuna katılabilir; uyari onu söyler.
+async function kaynagaDon(db: Db, kisiId: number, k: RefakatPartisiHam, { kararli, sartliKabul = false, istasyonId = null }: { kararli: boolean; sartliKabul?: boolean; istasyonId?: number | null }): Promise<{ donen: DonenPay[]; uyari: string | null; katildi: boolean }> {
+  const kaynak = await ustLotuKilitle(db, k.id);
+  if (kaynak === null) return { donen: [], uyari: null, katildi: false };
+  const donen = await payGeriKoy(db, kisiId, k.id, kaynak, istasyonId === null ? null : await sorgular.istasyonKonumu(db, istasyonId));
+  return { donen, ...await donenPayiAyir(db, kisiId, { lotNo: kaynak.lotNo, uretimEmriId: kaynak.uretimEmriId, ayrildi: k.kayitZamani, kararli, sartliKabul }, donen) };
 }
 
 // ---- D5c2: sayım üretim lotunda mı (KURGU T8; Risk D5c2 koşul 2) -------------------------------------------------------------------

@@ -17,6 +17,38 @@ export const parcaninPartileri = async (db: Db, partiIdler: readonly number[], y
         WHERE h.tur = 'transfer' AND h.hedef_parti_id IS NOT NULL AND ${GECERLI('h')})
      SELECT id::int FROM z ORDER BY id`, [[...partiIdler]])).map((r) => r.id);
 };
+// 5504: üretim lotunun soyu. Lot numarasını taşıyan parti lotun kendi malzemesidir; ürün partisinin numarası kendisinindir. Doğum soy tablosunda, alış
+// lotundan elle verilen malzemenin bağı yalnız harekettedir. Öteki hareket izlenmez: sayım azaltması ve hatalı ayrılanın dönüşü parçayı üst lota taşır.
+const LOTUN_PARTISI = 'r.id = p.refakat_partisi_id AND r.lot_no = p.lot_no';
+const VERILEN = `h.tur = 'transfer' AND h.hedef_parti_id <> h.parti_id AND ${GECERLI('h')}`;
+export interface SoyPartisi { sorulan: number; partiId: number; lotNo: string; uretimEmriId: number | null }
+export const lottanDoganPartiler = (db: Db, partiIdler: readonly number[]): Promise<SoyPartisi[]> => db.sorgu(
+  `WITH RECURSIVE tohum AS (
+     SELECT p.id, p.malzeme_id AS malzeme, r.id AS lot FROM stok_parti p LEFT JOIN stok_refakat_partisi r ON ${LOTUN_PARTISI} WHERE p.id = ANY($1::bigint[])),
+   ilk(sorulan, malzeme, lot) AS (
+     SELECT id, malzeme, lot FROM tohum WHERE lot IS NOT NULL
+     UNION SELECT t.id, t.malzeme, r.id FROM tohum t JOIN stok_refakat_partisi r ON r.parti_id = t.id WHERE r.lot_no IS NOT NULL
+     UNION SELECT t.id, t.malzeme, r.id FROM tohum t JOIN stok_hareketi h ON h.parti_id = t.id AND ${VERILEN} JOIN stok_parti p ON p.id = h.hedef_parti_id
+             JOIN stok_refakat_partisi r ON ${LOTUN_PARTISI} WHERE t.lot IS NULL),
+   z(sorulan, malzeme, lot) AS (
+     SELECT * FROM ilk
+     UNION SELECT z.sorulan, z.malzeme, s.alt_refakat_partisi_id FROM z JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = z.lot AND s.tur <> 'tuketim')
+   SELECT z.sorulan::int AS sorulan, p.id::int AS "partiId", p.lot_no AS "lotNo", p.uretim_emri_id AS "uretimEmriId"
+     FROM z JOIN stok_parti p ON p.refakat_partisi_id = z.lot AND p.malzeme_id = z.malzeme JOIN stok_refakat_partisi r ON ${LOTUN_PARTISI}
+    WHERE p.id <> z.sorulan ORDER BY 2, 1`, [[...partiIdler]]);
+// Aynı bağın tersi: partinin geldiği lotlar.
+export const lotunGeldigiPartiler = (db: Db, partiIdler: readonly number[]): Promise<SoyPartisi[]> => db.sorgu(
+  `WITH RECURSIVE z(sorulan, malzeme, lot) AS (
+     SELECT p.id, p.malzeme_id, r.id FROM stok_parti p JOIN stok_refakat_partisi r ON ${LOTUN_PARTISI} WHERE p.id = ANY($1::bigint[])
+     UNION SELECT z.sorulan, z.malzeme, s.ust_refakat_partisi_id FROM z JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = z.lot AND s.tur <> 'tuketim'),
+   lotun AS (SELECT z.sorulan, z.malzeme, z.lot, p.id AS parti FROM z JOIN stok_parti p ON p.refakat_partisi_id = z.lot AND p.malzeme_id = z.malzeme JOIN stok_refakat_partisi r ON ${LOTUN_PARTISI}),
+   gelen(sorulan, malzeme, parti) AS (
+     SELECT sorulan, malzeme, parti FROM lotun
+     UNION SELECT z.sorulan, z.malzeme, k.parti_id FROM z JOIN stok_refakat_partisi k ON k.id = z.lot WHERE k.parti_id IS NOT NULL
+     UNION SELECT l.sorulan, l.malzeme, p.id FROM lotun l JOIN stok_hareketi h ON h.hedef_parti_id = l.parti AND ${VERILEN} JOIN stok_parti p ON p.id = h.parti_id
+            WHERE NOT EXISTS (SELECT 1 FROM stok_refakat_partisi r WHERE ${LOTUN_PARTISI}))
+   SELECT g.sorulan::int AS sorulan, p.id::int AS "partiId", p.lot_no AS "lotNo", p.uretim_emri_id AS "uretimEmriId"
+     FROM gelen g JOIN stok_parti p ON p.id = g.parti AND p.malzeme_id = g.malzeme WHERE p.id <> g.sorulan AND p.lot_no IS NOT NULL ORDER BY 2, 1`, [[...partiIdler]]);
 export const partilerinEmirleri = async (db: Db, partiIdler: readonly number[]): Promise<number[]> =>
   (await db.sorgu<{ id: number }>('SELECT DISTINCT uretim_emri_id AS id FROM stok_parti WHERE id = ANY($1::bigint[]) AND uretim_emri_id IS NOT NULL ORDER BY 1', [[...partiIdler]])).map((r) => r.id);
 // Partinin hareketlerindeki bütün emirler (hareket listesinin satır sınırından bağımsız).

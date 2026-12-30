@@ -27,7 +27,7 @@ const YER_ADLARI: Readonly<Record<string, string>> = {
   rota_adimi: 'Rota adımları', rota_aday_kaynagi: 'Rota aday kaynakları', rota_sablon_adimi: 'Rota şablonları', rota_gerceklesen_sure: 'Gerçekleşen rota süreleri',
   proses_on_rota_operasyonu: 'Ön rota operasyonları', proses_on_rota_makinesi: 'Ön rota makineleri', proses_nc_programi: 'NC programları',
   plan_yerlesimi: 'Plan yerleşimi', plan_yerlesim_parcasi: 'Plan yerleşimi', plan_senaryo_yerlesimi: 'Plan senaryoları',
-  plan_senaryo_yerlesim_parcasi: 'Plan senaryoları', plan_senaryo_ek_mesai: 'Plan senaryosu ek mesaileri',
+  plan_senaryo_yerlesim_parcasi: 'Plan senaryoları', plan_senaryo_ek_mesai: 'Plan senaryosu ek mesaileri', plan_urun_aylik_adet: 'Elle yazılan aylık plan adedi',
   stok_konum: 'Stok konumları', stok_malzeme_istegi: 'Malzeme istekleri',
   vardiya_planli_durus: 'Planlı duruşlar', vardiya_fazla_mesai: 'Fazla mesailer', vardiya_matrisi: 'Vardiya matrisi',
   atolye_istasyon_yeri: 'Fabrika haritası', atolye_makine_yeri: 'Fabrika haritası', atolye_is_merkezi_yeri: 'Fabrika haritası',

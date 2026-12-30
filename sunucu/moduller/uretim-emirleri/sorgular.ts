@@ -6,6 +6,7 @@ export * from './sorgular/adim/sorgular.ts';
 export * from './sorgular/akis/sorgular.ts';
 export * from './sorgular/bekletme/sorgular.ts';
 export * from './sorgular/emir/sorgular.ts';
+export * from './sorgular/gecis/sorgular.ts';
 export * from './sorgular/hazirlik-durusu/sorgular.ts';
 export * from './sorgular/hazirlik-maddesi/sorgular.ts';
 export * from './sorgular/hazirlik-sablonu/sorgular.ts';

@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
-import type { KapasiteOperasyonu, KapasiteUrunu } from '#paylasilan/sozlesme/urun-kapasitesi.ts';
+import { URUN_PLANI_AY, type KapasiteOperasyonu, type KapasiteUrunu } from '#paylasilan/sozlesme/urun-kapasitesi.ts';
+import { aydanSonra, aySirasi, buAyaKatla, planiYerlestir } from '#paylasilan/urun-kapasitesi.ts';
 import { operasyonTipleri } from '../istasyonlar/disari.ts';
 import { numuneAdetleri } from '../kalite-merkezi/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
@@ -13,6 +14,7 @@ import {
 } from '../uretim-emirleri/disari.ts';
 import { planNumunesi, type PlanNumunesi } from './kurallar.ts';
 import { aqlNumuneleri, planlanacakIsler } from './servis.ts';
+import type { UrunPlaniSatiri } from './sorgular.ts';
 import {
   acilmamisTeslimler, ayYeri, emrinKarsiladigi, fireliAdet, hazirlikKaldi, islenecekAdet, teslimleriDus, urunKarsiligi, yukDakikasi, type AcilmamisTeslim, type hizOrani,
 } from './urun-kapasitesi-kurallar.ts';
@@ -30,13 +32,15 @@ export interface IstasyonYerleri {
 export type HizOranlari = (istasyonId: number | null) => ReturnType<typeof hizOrani>;
 const sayi = (x: string | null | undefined): number | null => (x == null ? null : Number(x));
 
-interface Op extends Omit<KapasiteOperasyonu, 'birimDk'> { islemeAdedi: number; islemeDk: number; sira: number }
-interface Urun extends Omit<KapasiteUrunu, 'kod' | 'ad' | 'serbestStok' | 'oplar'> { oplar: Map<string, Op>; rotali: Map<number, Op> }
+// Hesap ay ay URUN_PLANI_AY uzunluğunda tutulur, cevap pencereye kesilir: uzak bir siparişten öne çekilen adet kendi ayının yükünü taşır.
+interface Op extends Omit<KapasiteOperasyonu, 'birimDk' | 'suresizAdet'> { suresiz: number[]; islemeAdedi: number[]; islemeDk: number[]; sira: number }
+interface Urun extends Omit<KapasiteUrunu, 'kod' | 'ad' | 'serbestStok' | 'oplar' | 'aylik'> { oplar: Map<string, Op>; rotali: Map<number, Op>; yerlesen: Map<number, number> | null }
+interface AcilmamisKalem { satirId: number | null; teslimler: AcilmamisTeslim[]; taslak: number }
 interface YeniYuk { op: Op; adet: number; dk: number | null; isleme: number }
 
-export interface TalepGirdisi { yetki: Yetkiler; yerler: IstasyonYerleri; oranlar: HizOranlari; aySayisi: number; buAy: string }
+export interface TalepGirdisi { yetki: Yetkiler; yerler: IstasyonYerleri; oranlar: HizOranlari; aySayisi: number; buAy: string; elle: readonly (UrunPlaniSatiri & { yazanAd: string | null })[] }
 // Açık emirlerin ve emri açılmamış sipariş kalemlerinin ürün, operasyon ve ay başına adedi ile istasyon dakikası.
-export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buAy }: TalepGirdisi): Promise<{ istasyonlar: ReadonlySet<number>; urunler: KapasiteUrunu[] }> {
+export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buAy, elle }: TalepGirdisi): Promise<{ istasyonlar: ReadonlySet<number>; urunler: KapasiteUrunu[] }> {
   const istasyonIdleri = new Set<number>();
   const urunHaritasi = new Map<number, Urun>();
 
@@ -47,12 +51,14 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
     const projeEmirleri = acik.filter((i) => i.siparisSatiriId == null);
     const kalanIs = await kalanIsiOku(acik);
     if (yetki.siparis) await kalemleriOku(await emirlerinProjeleri(db, projeEmirleri.map((i) => i.uretimEmriId)), projeEmirleri, kalanIs);
-    await rotalariOku([...new Set([...acilmamis.keys(), ...(yetki.emir ? acik.map((i) => i.malzemeNo) : [])])]);
+    const planli = elle.filter((e) => e.aylar.length > 0);
+    await rotalariOku([...new Set([...acilmamis.keys(), ...(yetki.emir ? acik.map((i) => i.malzemeNo) : []), ...planli.map((e) => e.malzemeNo)])]);
     if (yetki.emir) await emirleriOku(acik, kalanIs, isler.filter((i) => i.durum === 'taslak' && i.siparisSatiriId == null));
-    if (yetki.siparis) await acilmamisiYaz();
+    if (yetki.siparis) await acilmamisiYaz(acilmamis);
+    await planlariUygula();
   }
 
-  const acilmamis = new Map<number, { satirId: number; teslimler: AcilmamisTeslim[]; taslak: number }[]>();
+  const acilmamis = new Map<number, AcilmamisKalem[]>();
 
   // Açık emirlerin adım adım ve bütün olarak kalan işi (ürün adedi).
   async function kalanIsiOku(acik: readonly PlanIsEmri[]) {
@@ -134,14 +140,14 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
     }
   }
 
-  const sifir = (): number[] => Array.from({ length: aySayisi }, () => 0);
+  const sifir = (): number[] => Array.from({ length: URUN_PLANI_AY }, () => 0);
 
   function urunAc(id: number): Urun {
     const var_ = urunHaritasi.get(id);
     if (var_ !== undefined) return var_;
     const u: Urun = {
       id, emirli: sifir(), acilmamis: sifir(), gecikmis: 0, terminsiz: 0, sonraki: 0, taslak: 0, elleTaslak: 0, rotasizEmir: 0, rotaYok: false, altParcali: 0,
-      oplar: new Map(), rotali: new Map(),
+      plan: null, oplar: new Map(), rotali: new Map(), yerlesen: null,
     };
     urunHaritasi.set(id, u);
     return u;
@@ -170,10 +176,10 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
     }
   }
 
-  function opAc(u: Urun, o: Omit<Op, 'adet' | 'yukDk' | 'suresizAdet' | 'islemeAdedi' | 'islemeDk'>): Op {
+  function opAc(u: Urun, o: Omit<Op, 'adet' | 'yukDk' | 'suresiz' | 'islemeAdedi' | 'islemeDk'>): Op {
     const var_ = u.oplar.get(o.anahtar);
     if (var_ !== undefined) return var_;
-    const op: Op = { ...o, adet: sifir(), yukDk: sifir(), suresizAdet: 0, islemeAdedi: 0, islemeDk: 0 };
+    const op: Op = { ...o, adet: sifir(), yukDk: sifir(), suresiz: sifir(), islemeAdedi: sifir(), islemeDk: sifir() };
     u.oplar.set(o.anahtar, op);
     if (op.istasyonId !== null) istasyonIdleri.add(op.istasyonId);
     return op;
@@ -188,18 +194,21 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
 
   // Talebi ayına yazar; ayı olmayan adet ayrı sayılır, yükü hiçbir aya girmez.
   function yaz(u: Urun, tur: 'emirli' | 'acilmamis', termin: string | null, adet: number, yukler: readonly YeniYuk[]): void {
-    const yer = ayYeri(termin, buAy, aySayisi);
+    const yer = ayYeri(termin, buAy, URUN_PLANI_AY);
     if (yer.tur !== 'ay') { u[yer.tur] += adet; return; }
     u[tur][yer.sira]! += adet;
     if (yer.gecikmis) u.gecikmis += adet;
+    yukleriYaz(yer.sira, yukler);
+  }
+  function yukleriYaz(ay: number, yukler: readonly YeniYuk[]): void {
     for (const y of yukler) {
       if (y.adet <= 0 && (y.dk ?? 0) <= 0) continue;
-      if (y.op.fason) { y.op.adet[yer.sira]! += y.adet; continue; }
-      if (y.dk === null) { y.op.suresizAdet += y.adet; continue; }
-      y.op.adet[yer.sira]! += y.adet;
-      y.op.yukDk[yer.sira]! += y.dk;
-      y.op.islemeAdedi += y.adet;
-      y.op.islemeDk += y.isleme;
+      if (y.op.fason) { y.op.adet[ay]! += y.adet; continue; }
+      if (y.dk === null) { y.op.suresiz[ay]! += y.adet; continue; }
+      y.op.adet[ay]! += y.adet;
+      y.op.yukDk[ay]! += y.dk;
+      y.op.islemeAdedi[ay]! += y.adet;
+      y.op.islemeDk[ay]! += y.isleme;
     }
   }
 
@@ -236,39 +245,86 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
     });
   }
 
-  async function acilmamisiYaz(): Promise<void> {
-    const numuneler = await acilmamisNumuneleri();
-    for (const [malzemeNo, kalemler] of acilmamis) {
+  async function acilmamisiYaz(liste: ReadonlyMap<number, readonly AcilmamisKalem[]>): Promise<void> {
+    const numuneler = await acilmamisNumuneleri(liste);
+    for (const [malzemeNo, kalemler] of liste) {
       const u = urunAc(malzemeNo);
-      const adimlar = rotalar.get(malzemeNo);
-      const toplam = kalemler.reduce((t, k) => t + k.teslimler.reduce((x, y) => x + y.adet, 0), 0);
-      u.rotaYok = yetki.rota && (adimlar === undefined || adimlar.length === 0);
-      if (altParcalilar.has(malzemeNo)) u.altParcali = toplam;
+      rotasiniDenetle(u, kalemler.reduce((t, k) => t + k.teslimler.reduce((x, y) => x + y.adet, 0), 0));
       for (const k of kalemler) {
         u.taslak += k.taslak;
-        k.teslimler.forEach((t, x) => {
-          yaz(u, 'acilmamis', t.termin, t.adet, (adimlar ?? []).map((a, sira): YeniYuk => {
-            const op = u.rotali.get(sira)!;
-            const sure = { ayarDk: op.ayarDk, dkAdet: op.dkAdet, cevrimdeParca: op.cevrimdeParca, hizOrani: oranlar(op.istasyonId).oran };
-            const parca = t.adet * Number(a.adetCarpani ?? 1);
-            // Gerçekleşende hurda kalite oranının içindedir, fire payı ikinci kez eklenmez.
-            const fireli = oranlar(op.istasyonId).olcum === 'olculdu' ? parca : fireliAdet(parca, Number(a.firePayiYuzde));
-            const numune = numuneler.get(`${String(k.satirId)}|${String(x)}|${String(a.opNo)}`);
-            const islenecek = numune === undefined ? fireli : islenecekAdet(parca, parca, numune);
-            return { op, adet: t.adet, dk: yukDakikasi(sure, islenecek, true), isleme: yukDakikasi(sure, islenecek, false) ?? 0 };
-          }));
-        });
+        k.teslimler.forEach((t, x) => { yaz(u, 'acilmamis', t.termin, t.adet, emirsizYukler(u, k, x, numuneler)); });
       }
+    }
+  }
+  function rotasiniDenetle(u: Urun, emirsiz: number): void {
+    u.rotaYok = yetki.rota && (rotalar.get(u.id) ?? []).length === 0;
+    if (altParcalilar.has(u.id)) u.altParcali += emirsiz;
+  }
+
+  // Emri açılmamış teslimin yürürlükteki rotada istediği yük.
+  function emirsizYukler(u: Urun, k: AcilmamisKalem, x: number, numuneler: ReadonlyMap<string, PlanNumunesi>): YeniYuk[] {
+    const { adet } = k.teslimler[x]!;
+    return (rotalar.get(u.id) ?? []).map((a, sira): YeniYuk => {
+      const op = u.rotali.get(sira)!;
+      const sure = { ayarDk: op.ayarDk, dkAdet: op.dkAdet, cevrimdeParca: op.cevrimdeParca, hizOrani: oranlar(op.istasyonId).oran };
+      const parca = adet * Number(a.adetCarpani ?? 1);
+      // Gerçekleşende hurda kalite oranının içindedir, fire payı ikinci kez eklenmez.
+      const fireli = oranlar(op.istasyonId).olcum === 'olculdu' ? parca : fireliAdet(parca, Number(a.firePayiYuzde));
+      const numune = numuneler.get(numuneAnahtari(u.id, k, x, a.opNo));
+      const islenecek = numune === undefined ? fireli : islenecekAdet(parca, parca, numune);
+      return { op, adet, dk: yukDakikasi(sure, islenecek, true), isleme: yukDakikasi(sure, islenecek, false) ?? 0 };
+    });
+  }
+
+  // Elle yazılan plan (D2): her adet, bağlı olduğu teslim ayının kalan yükünü planlandığı aya taşır; biten operasyon yeniden yüklenmez,
+  // kaydırma hazırlık eklemez. Siparişi aşan adet (tahmin) emri açılmamış adet gibi yürürlükteki rotadan sayılır.
+  async function planlariUygula(): Promise<void> {
+    const tahminler = new Map<number, AcilmamisKalem[]>();
+    const sirasi = (ay: string): number => aySirasi(ay) - aySirasi(buAy);
+    for (const e of elle) {
+      const u = e.aylar.length > 0 ? urunAc(e.malzemeNo) : urunHaritasi.get(e.malzemeNo);
+      if (u === undefined) continue;
+      const kendi = { surum: e.surum, yazan: e.yazanAd, yazildi: e.yazildi };
+      if (e.aylar.length === 0) { u.plan = { ...kendi, aylar: [], gec: [], gecToplam: 0, tahmin: 0, plansiz: 0, eklenen: [] }; continue; }
+      const adetler = new Map(e.aylar.map((a) => [sirasi(a.ay), a.adet])), gelenler = new Map(e.aylar.map((a) => [sirasi(a.ay), a.gelen]));
+      const talep = u.emirli.map((x, t) => x + u.acilmamis[t]!);
+      const y = planiYerlestir(adetler, gelenler, new Map(talep.map((x, t) => [t, x])));
+      for (const op of u.oplar.values()) {
+        for (const l of [op.adet, op.yukDk, op.suresiz, op.islemeAdedi, op.islemeDk]) {
+          // Siparişi olmayan ayda yük de yoktur; sıfıra bölünmez.
+          const eski = l.splice(0, l.length, ...sifir());
+          for (const b of y.baglar) l[b.plan]! += (eski[b.teslim]! * b.adet) / talep[b.teslim]!;
+        }
+      }
+      const gec = sifir();
+      for (const b of y.baglar) if (b.plan > b.teslim) gec[b.plan]! += b.adet;
+      const topla = (l: Iterable<number>): number => [...l].reduce((a, b) => a + b, 0);
+      const plan = buAyaKatla(adetler), gelen = buAyaKatla(gelenler);
+      const tahmin = topla(y.tahmin.values());
+      u.plan = {
+        ...kendi, gec: gec.slice(0, aySayisi), gecToplam: topla(gec), tahmin, plansiz: Math.max(0, topla(talep) + tahmin - topla(y.ay.values())),
+        aylar: [...new Set([...plan.keys(), ...gelen.keys()])].sort((a, b) => a - b).map((t) => ({ ay: aydanSonra(buAy, t), adet: plan.get(t) ?? 0, gelen: gelen.get(t) ?? 0 })),
+        eklenen: [...y.eklenen].map(([t, adet]) => ({ ay: aydanSonra(buAy, t), adet })),
+      };
+      u.yerlesen = y.ay;
+      if (y.tahmin.size > 0) tahminler.set(u.id, [{ satirId: null, taslak: 0, teslimler: [...y.tahmin].map(([t, adet]) => ({ termin: `${aydanSonra(buAy, t)}-01`, adet })) }]);
+    }
+    const numuneler = await acilmamisNumuneleri(tahminler);
+    for (const [id, kalemler] of tahminler) {
+      const u = urunAc(id);
+      rotasiniDenetle(u, u.plan!.tahmin);
+      for (const k of kalemler) k.teslimler.forEach((t, x) => { yukleriYaz(sirasi(t.termin!.slice(0, 7)), emirsizYukler(u, k, x, numuneler)); });
     }
   }
 
   // Emri açılmamış kalite adımında numune kuralı (4367) emirdeki gibi uygulanır; lot teslimin adedidir.
-  async function acilmamisNumuneleri(): Promise<Map<string, PlanNumunesi>> {
-    if (acilmamis.size === 0) return new Map();
+  const numuneAnahtari = (malzemeNo: number, k: AcilmamisKalem, x: number, opNo: number): string => `${String(malzemeNo)}|${String(k.satirId)}|${String(x)}|${String(opNo)}`;
+  async function acilmamisNumuneleri(liste: ReadonlyMap<number, readonly AcilmamisKalem[]>): Promise<Map<string, PlanNumunesi>> {
+    if (liste.size === 0) return new Map();
     const kaliteTipleri = new Set((await operasyonTipleri(db, { pasiflerDahil: true })).filter((x) => x.grup === 'KAL').map((x) => x.id));
-    const adaylar = [...acilmamis].flatMap(([malzemeNo, kalemler]) => kalemler.flatMap((k) => k.teslimler.flatMap((t, x) => (rotalar.get(malzemeNo) ?? [])
+    const adaylar = [...liste].flatMap(([malzemeNo, kalemler]) => kalemler.flatMap((k) => k.teslimler.flatMap((t, x) => (rotalar.get(malzemeNo) ?? [])
       .filter((a) => kaliteTipleri.has(a.operasyonTipiId)).map((a) => ({
-        anahtar: `${String(k.satirId)}|${String(x)}|${String(a.opNo)}`, malzemeNo, opNo: a.opNo, N: t.adet * Number(a.adetCarpani ?? 1), siparisSatiriId: k.satirId,
+        anahtar: numuneAnahtari(malzemeNo, k, x, a.opNo), malzemeNo, opNo: a.opNo, N: t.adet * Number(a.adetCarpani ?? 1), siparisSatiriId: k.satirId,
       })))));
     if (adaylar.length === 0) return new Map();
     const ozetler = await malzemeOzetleri(db, adaylar.map((a) => a.malzemeNo));
@@ -277,17 +333,26 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
   }
 
   async function urunListesi(): Promise<KapasiteUrunu[]> {
-    const dolu = [...urunHaritasi.values()].filter((u) => u.terminsiz + u.sonraki + u.elleTaslak + u.rotasizEmir > 0 || [...u.emirli, ...u.acilmamis].some((x) => x > 0));
+    const dolu = [...urunHaritasi.values()].filter((u) => u.terminsiz + u.sonraki + u.elleTaslak + u.rotasizEmir > 0 || [...u.emirli, ...u.acilmamis, ...(u.yerlesen?.values() ?? [])].some((x) => x > 0));
     const idler = dolu.map((u) => u.id);
     const adlar = yetki.malzeme ? await malzemeOzetleri(db, idler) : new Map<number, { kod: string; ad: string }>();
     const stok = yetki.stok ? await malzemeStokDurumlari(db, idler) : null;
-    return dolu.map(({ oplar, rotali: _, ...u }) => ({
-      ...u, kod: adlar.get(u.id)?.kod ?? null, ad: adlar.get(u.id)?.ad ?? null, serbestStok: stok === null ? null : Number(stok.get(u.id)?.serbest ?? 0),
-      oplar: [...oplar.values()].sort((a, b) => a.sira - b.sira || a.opNo - b.opNo || a.anahtar.localeCompare(b.anahtar)).map(({ islemeAdedi, islemeDk, sira: _s, ...o }) => {
-        const birimDk = islemeAdedi > 0 ? islemeDk / islemeAdedi : o.dkAdet === null ? null : o.dkAdet / oranlar(o.istasyonId).oran;
-        return { ...o, birimDk, dkAdet: o.tur === 'rota' || birimDk === null ? o.dkAdet : birimDk * oranlar(o.istasyonId).oran };
-      }),
-    }));
+    const pencere = (l: readonly number[]): number[] => l.slice(0, aySayisi);
+    const topla = (l: readonly number[]): number => l.reduce((a, b) => a + b, 0);
+    return dolu.map(({ oplar, rotali: _, yerlesen, ...u }) => {
+      const gelen = u.emirli.map((x, t) => x + u.acilmamis[t]!);
+      const adet = yerlesen === null ? gelen : gelen.map((_x, t) => yerlesen.get(t) ?? 0);
+      return {
+        ...u, emirli: pencere(u.emirli), acilmamis: pencere(u.acilmamis), sonraki: u.sonraki + topla(adet.slice(aySayisi)),
+        aylik: adet.flatMap((x, t) => (x > 0 || gelen[t]! > 0 ? [{ ay: aydanSonra(buAy, t), adet: x, gelen: gelen[t]! }] : [])),
+        kod: adlar.get(u.id)?.kod ?? null, ad: adlar.get(u.id)?.ad ?? null, serbestStok: stok === null ? null : Number(stok.get(u.id)?.serbest ?? 0),
+        oplar: [...oplar.values()].sort((a, b) => a.sira - b.sira || a.opNo - b.opNo || a.anahtar.localeCompare(b.anahtar)).map(({ islemeAdedi, islemeDk, suresiz, sira: _s, ...o }) => {
+          const islenen = topla(pencere(islemeAdedi));
+          const birimDk = islenen > 0 ? topla(pencere(islemeDk)) / islenen : o.dkAdet === null ? null : o.dkAdet / oranlar(o.istasyonId).oran;
+          return { ...o, adet: pencere(o.adet), yukDk: pencere(o.yukDk), suresizAdet: topla(pencere(suresiz)), birimDk, dkAdet: o.tur === 'rota' || birimDk === null ? o.dkAdet : birimDk * oranlar(o.istasyonId).oran };
+        }),
+      };
+    });
   }
 
   await oku();

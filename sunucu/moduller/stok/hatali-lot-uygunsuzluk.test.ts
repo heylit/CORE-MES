@@ -25,11 +25,13 @@ describe('hatalı lot ile uygunsuzluk birlikte', () => {
   };
   type Adim = 'lotla aç' | 'emirle aç' | 'hatalı' | 'karar' | 'kapat';
   // Hatalı lotu ayrılmadan açılan uygunsuzluk kapanınca, karardan önceyse hatalı parçayı sormaz: dönen parça kırmızıdır, yeni uygunsuzlukla çıkar.
+  // Lotun ilk numarasıyla ya da işle açılan kayıt ayrılmış lotu da kapsar; kararla dönen parça ona katılır (5504).
+  const donenle = (k: Karar): number => (k === 'hurda' || k === 'red' ? 9 : 10);
   const SIRALAR: { adimlar: Adim[]; sorulan: (k: Karar) => number; sonradan?: boolean }[] = [
-    { adimlar: ['lotla aç', 'hatalı', 'karar', 'kapat'], sorulan: (k) => (k === 'hurda' || k === 'red' ? 9 : 10) },
+    { adimlar: ['lotla aç', 'hatalı', 'karar', 'kapat'], sorulan: donenle },
     { adimlar: ['lotla aç', 'hatalı', 'kapat', 'karar'], sorulan: () => 9, sonradan: true },
-    { adimlar: ['hatalı', 'lotla aç', 'karar', 'kapat'], sorulan: () => 0 },
-    { adimlar: ['hatalı', 'emirle aç', 'karar', 'kapat'], sorulan: () => 9 },
+    { adimlar: ['hatalı', 'lotla aç', 'karar', 'kapat'], sorulan: donenle },
+    { adimlar: ['hatalı', 'emirle aç', 'karar', 'kapat'], sorulan: donenle },
     { adimlar: ['hatalı', 'emirle aç', 'kapat', 'karar'], sorulan: () => 9 },
   ];
   for (const { adimlar, sorulan, sonradan } of SIRALAR) {

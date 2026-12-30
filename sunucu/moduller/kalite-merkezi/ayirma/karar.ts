@@ -14,7 +14,7 @@ const KAPANACAK_YOK = 'Kapatılacak ayrılmamış parça yok.';
 const LOT_SECILMELI = 'Ayrılan parça birden çok lotta; kararın lotu seçilmeli.';
 const NEDEN_YOK = 'Hatalı nedeni bulunamadı.';
 const ilerlemis = (yerinde: number): string =>
-  `Yerinde ${String(yerinde)} parça var; kalanı ilerlemiş. İlerlemiş parçanın hatası bulunduğu adımda yazılır.`;
+  `Yerinde ${String(yerinde)} parça var; kalanı ilerlemiş. İlerlemiş parçanın hatası bulunduğu adımda yazılır; sonra burada "sağlam" denip karar kapatılır.`;
 
 // Bekleyen parça yerinde yoksa ilerlemiştir ya da uygunsuzluktadır; uygunsuzluktaki, kaydı kapanınca yeniden kararını bekler.
 async function yerindeYok(db: Db, uretimEmriId: number, isEmriId: number, yerinde: number): Promise<string> {

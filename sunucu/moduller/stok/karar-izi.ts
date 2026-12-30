@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KararIzi } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { emirNolari, kararSayaclari } from '../uretim-emirleri/disari.ts';
+import { emirNolari, karariBeklenenler } from '../uretim-emirleri/disari.ts';
 import { kararIzleri } from './karar-izi-kurallar.ts';
 import { bindenMetin } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -14,8 +14,7 @@ export async function ilkParcaKararIzleri(db: Db): Promise<KararIzi[]> {
   if (kararlar.length === 0) return [];
   const malzemeler = [...new Set(kararlar.map((k) => k.malzemeId))];
   const [netler, yerler, duzeltmeler] = [await sorgular.kararNetleri(db, malzemeler), await sorgular.kararYerleri(db, malzemeler), await sorgular.kararDuzeltmeleri(db, malzemeler, KARAR_IZI_GUN)];
-  const sayaclar = await kararSayaclari(db, [...new Set(netler.map((n) => n.uretimEmriId))]);
-  const izler = kararIzleri(kararlar, netler, yerler, new Set([...sayaclar].filter(([, s]) => s.kararBekliyor > 0).map(([id]) => id)), duzeltmeler);
+  const izler = kararIzleri(kararlar, netler, yerler, await karariBeklenenler(db, [...new Set(netler.map((n) => n.uretimEmriId))]), duzeltmeler);
   if (izler.length === 0) return [];
   const nolar = await emirNolari(db, [...new Set(izler.flatMap((i) => [i.uretimEmriId, ...i.sahipler]))]);
   const kartlar = await malzemeOzetleri(db, [...new Set(izler.map((i) => i.malzemeId))]);

@@ -91,13 +91,11 @@ describe('3829 Satış RFQ', () => {
   it('yeni RFQ: eksikte kayıt yok; müşteri, konu, kalem girilince ekle gövdesi doğru gider ve kayda geçilir', async () => {
     const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/rfq/ekle' ? json(200, RFQ) : undefined));
     ac('/siparisler/rfq/yeni');
-    fireEvent.click(await screen.findByRole('button', { name: "RFQ'yu aç" }));
+    fireEvent.click(await screen.findByRole('button', { name: "RFQ'yu aç (4 eksik)" }));
     expect(await screen.findAllByText('Müşteri seçin.')).not.toHaveLength(0);
     expect(screen.getAllByText('Konu zorunlu.')).not.toHaveLength(0);
     expect(screen.getAllByText('Müşteri RFQ numarası zorunlu.')).not.toHaveLength(0);
     expect(screen.getAllByText('Miktar zorunlu.')).not.toHaveLength(0);
-    expect(document.querySelector('.tc-sp-kademe-cubuk [role="alert"]')).toBeNull();
-    expect(document.querySelector('.tc-sp-rfq-cubuk-hata')?.textContent).toMatch(/^\d+ alanda eksik$/);
     expect(yazmalar(istekler)).toHaveLength(0);
     await musteriSec();
     fireEvent.change(screen.getByLabelText(/^Konu/), { target: { value: 'Deneme braket ailesi' } });
@@ -120,7 +118,7 @@ describe('3829 Satış RFQ', () => {
     const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol.startsWith('/siparisler/rfq?ara=') ? json(200, { satirlar, sayfa: 1, sayfaBoyu: 50, toplam: 4 })
       : yontem === 'POST' && yol === '/siparisler/rfq/ekle' ? json(200, RFQ) : undefined));
     ac('/siparisler/rfq?yeni=1');
-    await screen.findByRole('form', { name: 'RFQ' });
+    await screen.findByRole('region', { name: 'Yeni satış RFQ' });
     fireEvent.change(screen.getByLabelText(/^Müşteri RFQ no/), { target: { value: 'orn-mrfq-77 ' } });
     await musteriSec();
     const uyari = (await screen.findByText("Bu müşterinin aynı numaralı RFQ'su var.")).closest<HTMLElement>('[role="status"]')!;
@@ -132,10 +130,23 @@ describe('3829 Satış RFQ', () => {
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
   });
 
+  it.each([['kalemler'], [undefined]])('yeni RFQ: kutusu olmayan ret formun başında görünür, girilenler durur (alan: %s)', async (alan) => {
+    sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/rfq/ekle' ? json(400, { kod: 'DOGRULAMA', mesaj: 'ORN en çok 200 kalem.', ...(alan === undefined ? {} : { alan }) }) : undefined));
+    ac('/siparisler/rfq?yeni=1');
+    fireEvent.change(await screen.findByLabelText(/^Konu/), { target: { value: 'Deneme braket ailesi' } });
+    fireEvent.change(screen.getByLabelText(/^Müşteri RFQ no/), { target: { value: 'ORN-MRFQ-9' } });
+    await musteriSec();
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 tanım/), { target: { value: 'Deneme Mil 20mm' } });
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: "RFQ'yu aç" }));
+    expect((await screen.findByText('ORN en çok 200 kalem.')).closest('form')).not.toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>(/^Konu/).value).toBe('Deneme braket ailesi');
+  });
+
   it('yeni RFQ: geçmiş tarih yazılınca alanın altında söylenir, ileri tarihte söylenmez', async () => {
     sunucuKur(YAZAR);
     ac('/siparisler/rfq?yeni=1');
-    await screen.findByRole('form', { name: 'RFQ' });
+    await screen.findByRole('region', { name: 'Yeni satış RFQ' });
     fireEvent.change(screen.getByLabelText(/^Teklif son tarihi/), { target: { value: '2099-01-10' } });
     expect(screen.queryByText(/^Tarih geçmiş/)).toBeNull();
     fireEvent.change(screen.getByLabelText(/^Teklif son tarihi/), { target: { value: '2020-01-10' } });
