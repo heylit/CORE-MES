@@ -355,8 +355,8 @@ export function useNoktaKomutu() {
 export function useAracKomutu() {
   const istemci = useQueryClient();
   return useMutation({
-    mutationFn: (komut: { tur: 'ekle'; govde: AracGovdesi } | { tur: 'guncelle'; id: number; govde: AracGuncelleGovdesi } | { tur: 'pasiflestir'; id: number }) =>
-      komut.tur === 'ekle' ? korumaliPost<AracCevabi>('/sevkiyat/araclar/ekle', komut.govde)
+    mutationFn: (komut: { tur: 'ekle'; govde: AracGovdesi; formKimligi?: string } | { tur: 'guncelle'; id: number; govde: AracGuncelleGovdesi } | { tur: 'pasiflestir'; id: number }) =>
+      komut.tur === 'ekle' ? korumaliPost<AracCevabi>('/sevkiyat/araclar/ekle', komut.govde, komut.formKimligi)
         : komut.tur === 'guncelle' ? api.post<AracCevabi>(`/sevkiyat/araclar/${komut.id}/guncelle`, komut.govde)
           : api.post<AracCevabi>(`/sevkiyat/araclar/${komut.id}/pasiflestir`),
     onSuccess: () => { tanimDegisti(istemci); },
