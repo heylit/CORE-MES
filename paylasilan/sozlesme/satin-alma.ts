@@ -19,6 +19,7 @@ import { TD_DURUMLARI } from './kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { KOSUL_SONUCLARI, MUADIL_TURLERI, SET_KIPLERI, SET_NITELIKLERI, ZARF_SONUCLARI, alternatifKartiSecenegi, alternatifZarfi } from './malzeme-alternatifleri.ts';
 import { DIS_ISLEM_EMRI_DURUMLARI, disIslemEmriSemasi } from './uretim-emirleri.ts';
 import { TALEP_STATULERI } from './talep-statu-sabitleri.ts';
+import { SIPARIS_KAPANISLARI } from '../siparis-kapanisi.ts';
 
 // Satın alma (sürüm 6): Satın Alma Merkezi'nin veri modelinin Türkçe karşılığı. Talep bütün olarak, sürümle kaydedilir;
 // alt kayıt kimlikleri istemcide üretilen uuid'dir. Tutarlar ondalık metindir (float yok).
@@ -305,6 +306,8 @@ export const siparisCikisSemasi = siparisSemasi.extend({
   no: z.string().nullable(),
   satirlar: z.array(siparisSatiriSemasi),
   teslimDurumu: z.enum(TESLIM_DURUMLARI),
+  // 5692: kalanı kapatılan sipariş nasıl kapandı; açık ya da tam gelmiş siparişte boş. teslimDurumu her zaman gerçek teslimdir.
+  kapanis: z.enum(SIPARIS_KAPANISLARI).nullable().optional(),
   // GKK sonucunun satın almadaki karşılığı; GKK kalite modülüyle gelecek (SH2 b), o zamana kadar boş.
   kalite: z.enum(KALITELER).nullable(),
   // 4046: GKK'sı ya da hatalı miktar kararı bekleyen mal kabul satırı sayısı; varken kalite boştur (karar eksikken sonuç gösterilmez).
@@ -760,7 +763,8 @@ export const ayrilmaSemasi = z.object({
   ayrildigi: z.object({ id: uuid, no: z.string() }).nullable(),
   ayrilanlar: z.array(z.object({ id: uuid, no: z.string(), kalemSayisi: z.number().int() })),
 });
-export const guncellemeGrubuSemasi = z.array(z.object({ id: uuid, no: z.string(), durum: z.enum(TALEP_DURUMLARI), kok: z.boolean() }));
+// kapanis: üyenin gelmeyen malı kapatıldıysa (5692); durum yine teslim_alindi görünür, metin kapanışı yazar.
+export const guncellemeGrubuSemasi = z.array(z.object({ id: uuid, no: z.string(), durum: z.enum(TALEP_DURUMLARI), kok: z.boolean(), kapanis: z.enum(SIPARIS_KAPANISLARI).optional() }));
 export const talepKaynagiSemasi = z.object({
   talepId: uuid, no: z.string(), talepEdenAdi: z.string().nullable(), kalemIdleri: z.array(uuid), ihtiyacTarihi: z.string().nullable(),
   // V4 a: kalemin harcaması bu birime yazılır; boşsa birleşik talebin birimine.
@@ -788,6 +792,8 @@ export const talepSemasi = z.object({
   iptalEmirler: z.array(z.object({ kalemId: uuid, emirNo: z.string() })).optional(),
   // İptal emirli talepte emre bağlı bütün kalemler ("1/3 kalem" sayısının paydası). Yalnız çıkışta.
   emirliKalemler: z.array(uuid).optional(),
+  // 5692: siparişteki talepte kalemin üretim emri; "Kalanı kapat" penceresi hangi işin malsız kalacağını buradan yazar. Yalnız çıkışta.
+  kalemEmirleri: z.array(z.object({ kalemId: uuid, emirNo: z.string(), hal: z.enum(['acik', 'bitti', 'iptal']) })).optional(),
   teklifler: z.array(teklifCikisSemasi).max(30),
   talepOnaylari: z.array(talepOnayiSemasi).max(500).optional(),
   // 4420 E2: hesaplanan statü (TALEP_STATULERI). Yalnız çıkışta.
@@ -1436,7 +1442,7 @@ export const talebimSemasi = z.object({
   rfqNo: z.string().nullable().optional(),
   // 4417: durum "onayda" iken karar onaylı mı (sipariş kuralıyla aynı ölçü); "Teklifi onayla" ile "Siparişe çevir" tuşunu ayırır. Kişi, fiyat taşımaz.
   kararOnayli: z.boolean().optional(),
-  siparisler: z.array(z.object({ no: z.string().nullable(), teslimDurumu: z.enum(TESLIM_DURUMLARI) })).optional(),
+  siparisler: z.array(z.object({ no: z.string().nullable(), teslimDurumu: z.enum(TESLIM_DURUMLARI), kapanis: z.enum(SIPARIS_KAPANISLARI).nullable().optional() })).optional(),
   kalemler: z.array(z.object({
     id: uuid.optional(), aciklama: z.string().optional(),
     ad: z.string(), miktar: z.string().nullable(), birim: z.string(), kartBekliyor: z.boolean(), uygulanan: z.string().nullable(), fasonAdim: z.string().nullable(),
@@ -1463,6 +1469,8 @@ export const talebimSemasi = z.object({
     siparisTermini: z.string().nullable().optional(),
     // 4414: kalemin mal kabulde gelen net miktarı (bütün sipariş satırlarının toplamı); siparişsizde null.
     gelenMiktar: z.string().nullable().optional(),
+    // 5692: kalemin gelmeyen miktarı kapatılan siparişte kaldıysa (yeni mal beklenmez); öteki kalemde alan gelmez.
+    kapanis: z.enum(SIPARIS_KAPANISLARI).optional(),
     // Kalem birden çok firmaya bölünmüşse pay sayısı (siparisTermini en geç paydır); bölünmemişte 1, siparişsizde gelmez.
     siparisPayAdedi: z.number().int().optional(),
     // 2871: kg ile kartın stok birimi arasındaki karşılık (kartın birim ağırlığıyla); hesaplanamıyorsa null, uydurulmaz.
@@ -1529,7 +1537,7 @@ export const talepSureciSemasi = z.object({
       secildi: z.boolean().nullable(), toplam: z.string().nullable(), paraBirimi: z.string().nullable() })),
   }).nullable(),
   siparisler: z.array(z.object({
-    no: z.string().nullable(), teslimDurumu: z.enum(TESLIM_DURUMLARI), siparisTarihi: z.string().nullable(), termin: z.string().nullable(),
+    no: z.string().nullable(), teslimDurumu: z.enum(TESLIM_DURUMLARI), kapanis: z.enum(SIPARIS_KAPANISLARI).nullable().optional(), siparisTarihi: z.string().nullable(), termin: z.string().nullable(),
     tedarikci: z.string().nullable(), tutar: z.string().nullable(), paraBirimi: z.string().nullable(),
     satirlar: z.array(z.object({ kalem: z.string(), miktar: z.string(), gelen: z.string().nullable(), birim: z.string(), termin: z.string().nullable() })),
   })),

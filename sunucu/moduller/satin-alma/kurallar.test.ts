@@ -61,10 +61,14 @@ test('SAT-38: teslim durumu stoktaki kabul miktarından; kalite GKK sonucundan; 
   // 3876: hatalısız GKK kararsız kabuldür; hatalısı karar bekleyen sonuç vermez; karar varsa karardan.
   assert.deepEqual([gkkSonucu({ karar: null, hataliMiktar: '0.000' }), gkkSonucu({ karar: null, hataliMiktar: null }), gkkSonucu({ karar: null, hataliMiktar: '0.5' })], ['uygun', 'uygun', null]);
   assert.deepEqual([gkkSonucu({ karar: 'kabul', hataliMiktar: '2' }), gkkSonucu({ karar: 'sartli_kabul', hataliMiktar: '2' }), gkkSonucu({ karar: 'red', hataliMiktar: '2' })], ['uygun', 'sartli_kabul', 'ret']);
-  assert.equal(gorunenDurum('siparis_verildi', ['tamam', 'tamam']), 'teslim_alindi');
-  assert.equal(gorunenDurum('siparis_verildi', ['tamam', 'kismi']), 'siparis_verildi');
+  const sip = (teslimDurumu: 'bekleniyor' | 'kismi' | 'tamam', kapanis: 'gelmeden' | 'kalani' | null = null) => ({ teslimDurumu, kapanis });
+  assert.equal(gorunenDurum('siparis_verildi', [sip('tamam'), sip('tamam')]), 'teslim_alindi');
+  assert.equal(gorunenDurum('siparis_verildi', [sip('tamam'), sip('kismi')]), 'siparis_verildi');
   assert.equal(gorunenDurum('siparis_verildi', []), 'siparis_verildi');
-  assert.equal(gorunenDurum('iptal', ['tamam']), 'iptal');
+  assert.equal(gorunenDurum('iptal', [sip('tamam')]), 'iptal');
+  // 5692: kapatılan siparişten mal beklenmez, talep biter; açık sipariş kaldıkça bitmez.
+  assert.equal(gorunenDurum('siparis_verildi', [sip('kismi', 'kalani'), sip('bekleniyor', 'gelmeden')]), 'teslim_alindi');
+  assert.equal(gorunenDurum('siparis_verildi', [sip('kismi', 'kalani'), sip('bekleniyor')]), 'siparis_verildi');
   // Ondalık karşılaştırma ve toplam kayan noktasız.
   assert.equal(ondalikTopla(['0.1', '0.2']), '0.3');
   assert.equal(ondalikKiyas(ondalikTopla(['0.1', '0.2']), '0.3'), 0);

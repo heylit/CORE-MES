@@ -31,8 +31,9 @@ test('SA-HESAP H5: dört göz sonucu [kendi kararı, başkası, ayar kapalı, ka
 });
 
 test('SA-HESAP H5: görünen durum, bütün siparişler tamamsa teslim_alindi türetilir', () => {
-  assert.equal(gorunenDurum('siparis_verildi', ['tamam', 'tamam']), 'teslim_alindi');
-  assert.equal(gorunenDurum('siparis_verildi', ['tamam', 'kismi']), 'siparis_verildi');
+  const tamam = { teslimDurumu: 'tamam', kapanis: null } as const;
+  assert.equal(gorunenDurum('siparis_verildi', [tamam, tamam]), 'teslim_alindi');
+  assert.equal(gorunenDurum('siparis_verildi', [tamam, { teslimDurumu: 'kismi', kapanis: null }]), 'siparis_verildi');
   assert.equal(gorunenDurum('siparis_verildi', []), 'siparis_verildi');
 });
 
