@@ -227,12 +227,16 @@ describe('4816: reddedilen lotun yeniden kararı', () => {
     cleanup();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      let paket = kalan({ kalkacak: 0, engel: 'Açık uygunsuzluk var.' }).pkg;
-      kur({ sonuc: kabulEdilen(), o: kalan({ kalkacak: 0, engel: 'Açık uygunsuzluk var.' }), paket: () => paket });
-      expect((await screen.findByRole('button', { name: YENIDEN }) as HTMLButtonElement).disabled).toBe(true);
-      paket = kalan({ kalkacak: 38, engel: null }).pkg;
-      await vi.advanceTimersByTimeAsync(60_000);
-      await waitFor(() => expect((screen.getByRole('button', { name: YENIDEN }) as HTMLButtonElement).disabled).toBe(false));
+      // 5625: bölünen işin kolu ilk kararında kabul edilmiş olabilir; önceki kararı yoktur.
+      for (const sonuc of [kabulEdilen(), { ...kabulEdilen(), oncekiLotKararlari: undefined }]) {
+        let paket = kalan({ kalkacak: 0, engel: 'Açık uygunsuzluk var.' }).pkg;
+        kur({ sonuc, o: kalan({ kalkacak: 0, engel: 'Açık uygunsuzluk var.' }), paket: () => paket });
+        expect((await screen.findByRole('button', { name: YENIDEN }) as HTMLButtonElement).disabled).toBe(true);
+        paket = kalan({ kalkacak: 38, engel: null }).pkg;
+        await vi.advanceTimersByTimeAsync(60_000);
+        await waitFor(() => expect((screen.getByRole('button', { name: YENIDEN }) as HTMLButtonElement).disabled).toBe(false));
+        cleanup();
+      }
     } finally { vi.useRealTimers(); }
     for (const o of [kalan(undefined), kalan({ kalkacak: 5, engel: null }, 'LOT-1'), is({})]) {
       cleanup();

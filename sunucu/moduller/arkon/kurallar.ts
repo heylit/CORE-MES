@@ -2905,7 +2905,7 @@ export const lotKarariDamgala = (govde: unknown, by: string, kayit: LotKaydi, on
   return { ...oncekiKararlarla(govde as object, [...oncekiLotKararlari(onceki), ...(kayitMi(eski) ? [eski] : [])]), lotKarari: { ...(alanOku(govde, 'lotKarari') as object), by, kayit } };
 };
 // yeniden (4816): reddedilen lot ayıklanıp yeniden sunuluyor. onceki, kişinin gördüğü son karar kaydıdır; N, baktığı lot adedi. kabulden (5572):
-// o karar retten sonraki kabuldür; lot yalnız stokta kabulle kalkacak kırmızı parçası varsa açılır, onu çağıran denetler.
+// o karar kabuldür; lot yalnız stokta kabulle kalkacak kırmızı parçası varsa açılır, onu çağıran denetler.
 export interface LotKarariGirdisi {
   istenen: 'Kabul' | 'Ret'; bulunan: Record<LotSinifi, number | null>; not: string | null; anahtar: string; yeniden?: { onceki: string; oncekiAdet: number | null; N: number; kabulden?: true };
 }
@@ -2916,7 +2916,7 @@ export function lotKarariGirdisi(govde: unknown, onceki: unknown): LotKarariGird
     if (lk === undefined || kanonik(disindaKalanlar(lk, KAYIT_ALANLARI)) === kanonik(disindaKalanlar(eski, KAYIT_ALANLARI))) return null;
     // Yalnız kişinin gördüğü karar yeniden açılır: araya başka karar girdiyse numara tutmaz.
     const ret = alanOku(eski, 'kayit');
-    const kabulden = alanOku(ret, 'karar') === 'Kabul' && oncekiLotKararlari(onceki).length > 0;
+    const kabulden = alanOku(ret, 'karar') === 'Kabul';
     if ((alanOku(ret, 'karar') !== 'Ret' && !kabulden) || !kayitMi(lk) || lk['yeniden'] !== alanOku(ret, 'no')) return 'lotKarariVar';
     const adet = alanOku(ret, 'adet'), N = lk['N'];
     if (!Number.isSafeInteger(N) || (N as number) < 2) return 'lotKarariGecersiz';
