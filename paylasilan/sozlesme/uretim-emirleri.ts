@@ -1846,6 +1846,27 @@ export const elleStatuGovdesi = z.object({
   sistemStatusu: adimStatusu,
 }).strict();
 export const elleStatuKaldirGovdesi = z.object({}).strict();
+// 5656: emrin kendisine elle yazılan durum. Adımların statüsünü, sayımı ve stoğu değiştirmez; emrin durumu değişince düşer.
+export const emirElleSemasi = z.object({
+  id: KIMLIK, statu: adimStatusu, not: z.string().nullable(), kisiAdi: z.string().nullable(), zaman: zamanSemasi,
+});
+export const emirStatuGovdesi = z.object({
+  statu: z.enum(ELLE_YAZILAN_STATULER),
+  not: kisaNot,
+  // İstemcinin gördüğü emir durumu ve açık elle durum (yoksa null); sunucudakiyle aynı değilse yazılmaz (409).
+  emirDurumu,
+  oncekiId: KIMLIK.nullable(),
+}).strict();
+export const emirStatuKaldirGovdesi = z.object({ oncekiId: KIMLIK }).strict();
+export const EMIR_STATU_OLAYLARI = ['yaz', 'kaldir', 'dustu'] as const;
+export const emirStatuCevabi = z.object({
+  emirDurumu,
+  elle: emirElleSemasi.nullable(),
+  // En yeni başta; dustu: emrin durumu değiştiği için kendiliğinden kalktı (kişisi yoktur).
+  gecmis: z.array(z.object({
+    id: KIMLIK, olay: z.enum(EMIR_STATU_OLAYLARI), statu: adimStatusu.nullable(), not: z.string().nullable(), kisiAdi: z.string().nullable(), zaman: zamanSemasi,
+  })),
+});
 export const hazirlikOnayiGovdesi = z.object({
   madde: hazirlikMaddesi,
   gerekce: kisaNot,
@@ -1982,7 +2003,12 @@ export const adimDurumuCevabi = z.object({
     muayene: z.boolean().optional(),
     // 5363: matristeki `terminal` ile aynı.
     terminal: terminalHaliSemasi.nullable().optional(),
+    // 5656: adımın elle yazılan son durum notu (matristekiyle aynı). İsteğe bağlı: sunucu her zaman yazar.
+    sonDurum: z.lazy(() => sonDurumSemasi).nullable().optional(),
   })),
+  // 5656: emrin kendi notu ve elle yazılan durumu.
+  sonDurum: z.lazy(() => sonDurumSemasi).nullable().optional(),
+  emirElle: emirElleSemasi.nullable().optional(),
   // 3249-2 a: okuyanın ek yetkileri; yazma uçları aynısını sunucuda arar. sablon: talimat yazma. 3494-3 a: ek madde listededir.
   yetki: z.object({ sablon: z.boolean() }),
 });
@@ -2029,6 +2055,8 @@ export const adimMatrisiCevabi = z.object({
     revizyon: z.string().nullable().optional(),
     sonGuncelleme: zamanSemasi.nullable().optional(),
     sonDurum: z.lazy(() => sonDurumSemasi).nullable().optional(),
+    // 5656: emre elle yazılan durum; yoksa null.
+    emirElle: emirElleSemasi.nullable().optional(),
     // 4711: emir beklemede (3050). İsteğe bağlı: eski istemci verisi geçerli kalır.
     beklemede: z.boolean().optional(),
     // 4711: emrin üretim lotlarının malzeme kartı (4706). basilacak null: basıldı; doluysa Etiket Merkezi'nde basılacak kayıt.
@@ -2048,6 +2076,8 @@ export const adimMatrisiCevabi = z.object({
       sonradan: sonradanSemasi,
       sistemStatusu: adimStatusu,
       elle: z.object({ statu: adimStatusu, not: z.string().nullable(), kisiAdi: z.string().nullable(), zaman: zamanSemasi }).nullable(),
+      // 5656: adımın son durum notu; yoksa null, temizlenmişse metni null.
+      sonDurum: z.lazy(() => sonDurumSemasi).nullable().optional(),
       // 3741: hücrede "şablondan N fark": bu operasyona özel şablon farkları ile elle eklenen (şablon dışı) hazırlık maddelerinin toplamı.
       sablondanFark: z.number().int().nonnegative(),
       // 4711: Hazırlık listesi adımın yerini, canlı plandaki başlangıcını, beklediği önceki adımları (iş emri) ve açık tedariğini gösterir.
@@ -2085,8 +2115,15 @@ export const sonDurumGovdesi = z.object({
   // İstemcinin gördüğü son kaydın kimliği; sunucudakiyle aynı değilse yazılmaz (409, araya başka yazım girdi).
   oncekiId: KIMLIK.nullable(),
 }).strict();
+// 5656: adımın notu. Neden seçilmez: adımın kendi durumu vardır.
+export const adimSonDurumGovdesi = sonDurumGovdesi.omit({ etiket: true });
 export const sonDurumGecmisiCevabi = z.object({ kayitlar: z.array(sonDurumSemasi) });
 export type SonDurum = z.output<typeof sonDurumSemasi>;
+export type AdimSonDurumGovdesi = z.input<typeof adimSonDurumGovdesi>;
+export type EmirElle = z.output<typeof emirElleSemasi>;
+export type EmirStatuGovdesi = z.input<typeof emirStatuGovdesi>;
+export type EmirStatuKaldirGovdesi = z.input<typeof emirStatuKaldirGovdesi>;
+export type EmirStatuCevabi = z.output<typeof emirStatuCevabi>;
 export type SonDurumGovdesi = z.input<typeof sonDurumGovdesi>;
 export type SonDurumGecmisiCevabi = z.output<typeof sonDurumGecmisiCevabi>;
 // Toplu elle statü: kalem başına bağımsız işlem (bayat kalem ötekileri bozmaz). statu null = otomatiğe dön.

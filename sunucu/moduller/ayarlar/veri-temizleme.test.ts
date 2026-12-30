@@ -56,6 +56,9 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
   async function sonDurumZinciri(emirId: number): Promise<void> {
     const ilk = (await o().sahip.tek<{ id: number }>("INSERT INTO uretim_emri_son_durum (emir_id, metin, kisi_id) VALUES ($1, 'ORN not', $2) RETURNING id", [emirId, yoneticiId]))!.id;
     await o().sahip.sorgu('INSERT INTO uretim_emri_son_durum (emir_id, onceki_id, metin, kisi_id) VALUES ($1, $2, NULL, $3)', [emirId, ilk, yoneticiId]);
+    // 5656: emre elle yazılan durum aynı biçimde zincirdir.
+    const statu = (await o().sahip.tek<{ id: number }>("INSERT INTO uretim_emirleri_emir_statusu (emir_id, olay, statu, kisi_id) VALUES ($1, 'yaz', 'malzeme', $2) RETURNING id", [emirId, yoneticiId]))!.id;
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_emir_statusu (emir_id, onceki_id, olay, kisi_id) VALUES ($1, $2, 'kaldir', $3)", [emirId, statu, yoneticiId]);
   }
   async function malzeme(): Promise<number> {
     kartSira += 1;
@@ -216,6 +219,8 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     assert.equal(await varMi('uretim_emirleri_oncelik_degisimi', 'uretim_emri_id', gercek), true);
     assert.equal(await varMi('uretim_emri_son_durum', 'emir_id', deneme), false, '4293: notlu deneme emri silinir, notları da gider');
     assert.equal(await varMi('uretim_emri_son_durum', 'emir_id', gercek), true);
+    assert.equal(await varMi('uretim_emirleri_emir_statusu', 'emir_id', deneme), false, '5656: elle durum defteri de emirle gider');
+    assert.equal(await varMi('uretim_emirleri_emir_statusu', 'emir_id', gercek), true);
     assert.equal(await varMi('ayarlar_deneme_isareti', 'kimlik', deneme), false);
 
     // Defter kilidi işlevden sonra yine yerinde: gerçek emrin değişim satırı silinemez.
