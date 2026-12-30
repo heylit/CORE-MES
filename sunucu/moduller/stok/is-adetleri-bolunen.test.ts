@@ -3,7 +3,7 @@ import { before, describe, test } from 'node:test';
 import type { IslerCevabi, IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { fasonOrtami } from './elle-payi-fason-ortak.test.ts';
 import type { DalAdimi } from './elle-payi-ortak.test.ts';
-import { HAZIR_KALMADI, OTEKI_SATIRDAN_GIDER } from './kurallar.ts';
+import { HAZIR_KALMADI, ONCE_GONDERILIR, OTEKI_SATIRDAN_GIDER } from './kurallar.ts';
 
 // 5695: bölünen, birleşen, onayla fazla giden ve sayımı sonradan azalan işte Depo işlerinin adetleri ve düğmeleri. İş 9 adettir, siparişi üst
 // işin adımındadır. Veriler uydurmadır.
@@ -27,14 +27,14 @@ describe('5695: bölünen ve fazla giden işte depo işlerinin adetleri (gerçek
   const ozet = (s: IsSatiri) => [s.anahtar.split(':')[0], [s.adetler?.hazir, s.adetler?.giden, s.adetler?.donen, s.adetler?.firmada], s.eylemler.map((e) => e.anahtar).filter((e) => e !== 'alana-al'), (s.pasifEylemler ?? []).map((p) => p.neden)];
   const sirali = async (...emirler: number[]) => (await satirlar(...emirler)).map(ozet).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 
-  test('parça üst işten gittikten sonra bölünen işte giden, sipariş satırında bir kez sayılır; ikinci gidiş üstüne eklenir', async () => {
+  test('parça gittikten sonra bölünen işte giden ana işte kalır, kalanı partilerdedir: sipariş satırında hazır ile gidenin toplamı işin adedidir', async () => {
     const x = await siparisli();
     await gidis(x, 4);
-    const [a, b] = await dagit(x.k.id, [5, 4]) as [number, number];
-    const siparis = async () => { const [, [, ...adetler], eylemler, nedenler] = (await sirali(x.k.id, a, b)).find((s) => s[0] === 'siparis') as [string, number[], string[], string[]]; return [adetler, eylemler, nedenler]; };
-    assert.deepEqual(await siparis(), [[4, 0, 4], ['kabul-et'], [OTEKI_SATIRDAN_GIDER]]);
+    const [a, b] = await dagit(x.k.id, [3, 2]) as [number, number];
+    const partide = (adet: number) => ['fasona', [adet, 0, 0, 0], ['fasona-gonder'], [ONCE_GONDERILIR]];
+    assert.deepEqual(await sirali(x.k.id, a, b), [partide(2), partide(3), ['siparis', [5, 4, 0, 4], ['kabul-et'], [OTEKI_SATIRDAN_GIDER]]]);
     await gidis({ ...x, isEmriId: await adimi(a, 20) }, 3);
-    assert.deepEqual(await siparis(), [[7, 0, 7], ['kabul-et'], [OTEKI_SATIRDAN_GIDER]]);
+    assert.deepEqual(await sirali(x.k.id, a, b), [partide(2), ['fasonda', [0, 3, 0, 3], ['kabul-et'], [HAZIR_KALMADI]], ['siparis', [2, 7, 0, 7], ['kabul-et'], [OTEKI_SATIRDAN_GIDER]]]);
   });
 
   test('önceki operasyonun sayımı gidene kadar düzeltilince Hazır 0 olur; gidenin altına zaten düşürülemez', async () => {
