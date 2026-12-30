@@ -116,18 +116,15 @@ export async function koliKunyeleri(db: Db, okuyan: Kullanici | null, satirlar: 
 }
 
 export interface RefakatEtiketiSatiri { kart: RefakatKartiCevabi; r: RefakatPartisiOzeti; degerler: AlanDegerleri }
-// Kartın lotu kendi ham madde lotudur, işin öteki lotları karışmaz. Lotu yazılmamış kartta ürünün ham maddesi işinden aranır.
+// Kartın lotu kendi ham madde lotudur, işin öteki lotları karışmaz. Lotu yazılmamış kart lotsuz malzemeyle doğmuştur: işin lotları
+// öteki kartlarındır, aranmaz.
+const LOTSUZ_KART: KaynakGirdisi = { lotlar: [], lotsuz: true, altParcali: false, isiBilinmiyor: false };
 export async function refakatKunyeleri(db: Db, okuyan: Kullanici | null, satirlar: readonly RefakatEtiketiSatiri[]): Promise<AlanDegerleri[]> {
   if (satirlar.length === 0) return [];
   const emirler = tekil(satirlar.map((s) => s.r.uretimEmriId));
   const isler = await etiketIsleri(db, okuyan, emirler);
-  const urunler = await emirMalzemeleri(db, emirler);
-  const kaynak = await kaynaklar(db, satirlar.map(({ r }) => {
-    if (r.partiId !== null) return { malzemeId: r.malzemeId, statuId: null, partiId: r.partiId, uretimEmriId: null };
-    const urunNo = urunler.get(r.uretimEmriId)?.malzemeNo ?? null;
-    return urunNo === null ? null : { malzemeId: urunNo, statuId: null, partiId: null, uretimEmriId: r.uretimEmriId };
-  }));
+  const kaynak = await kaynaklar(db, satirlar.map(({ r }) => (r.partiId === null ? null : { malzemeId: r.malzemeId, statuId: null, partiId: r.partiId, uretimEmriId: null })));
   return satirlar.map((s, i) => refakatKunyesi(s.degerler, {
-    is: isler.get(s.r.uretimEmriId) ?? null, urunKod: s.kart.urun.kod, kod: s.r.qr, emirAdedi: s.kart.adet, rotaRevizyonu: s.r.uretimLot?.rotaRevizyonu ?? null, kaynak: kaynak[i]!.kaynak,
+    is: isler.get(s.r.uretimEmriId) ?? null, urunKod: s.kart.urun.kod, kod: s.r.qr, emirAdedi: s.kart.adet, rotaRevizyonu: s.r.uretimLot?.rotaRevizyonu ?? null, kaynak: s.r.partiId === null ? LOTSUZ_KART : kaynak[i]!.kaynak,
   }));
 }

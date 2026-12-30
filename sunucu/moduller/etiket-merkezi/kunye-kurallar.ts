@@ -202,24 +202,34 @@ export function hataliKunyesi(d: AlanDegerleri, h: HataliKaydiOzeti, ek: HataliK
 // ---- Yer, teslim yeri, raf, malzeme kodu ----------------------------------------------------------------------------------------------
 // d: rafDegerleri, istasyonDegerleri ya da malzemeDegerleri'nin alanları.
 export const rafKunyesi = (d: AlanDegerleri): AlanDegerleri => ({
-  ySalon: d['salon'] ?? 'Gözü tanımlı değil', yDepo: d['depo'] ?? 'Kayıtta yok', yAd: d['ad'] ?? 'Koduyla aynı', yBolmeKat: d['bolmeKatKisa'] ?? 'Gözü tanımlı değil',
+  ySalon: d['salon'] ?? 'Kayıtta yok', yDepo: d['depo'] ?? 'Kayıtta yok', yAd: d['ad'] ?? 'Koduyla aynı', yBolmeKat: d['bolmeKatKisa'] ?? 'Gözü tanımlı değil',
 });
 export const adliKunye = (d: AlanDegerleri): AlanDegerleri => ({ yAd: d['ad'] ?? 'Adı yazılmamış' });
 
 // ---- Sevk kolisi ----------------------------------------------------------------------------------------------------------------------
 // Koli ürünün etiketidir: ham maddenin GKK'sı ve malzeme ayırması yazılmaz.
+// Bundan uzun belge numarası başlığa yalnız sığar; boşluksuz numara kesilmez, küçülür.
+const BELGE_NO_SATIRI = 14;
 export interface KoliKunyesiEki { is: EtiketIsi | null; belgeNo: string | null; tarih: string | null }
 // d: sevkKoliDegerleri'nin alanları. İşi olmayan kalemin kodu yoktur; kodun yerinde nedeni yazar.
 export function koliKunyesi(d: AlanDegerleri, ek: KoliKunyesiEki): AlanDegerleri {
   return {
     ...kimlikAlanlari({ parca: [d['parca'] ?? 'Kayıtta yok', d['revizyon'] == null ? null : `Rev ${d['revizyon']}`], ...isYazilari(ek.is === null ? [] : [ek.is]) }),
-    kBelge: ek.belgeNo, kMusteri: d['musteri'] ?? 'Kayıtta yok', kKoliAdetAdi: d['adetBaslik'] ?? null, kKoliAdet: d['adetSayi'] == null ? 'Yazılmamış' : `${d['adetSayi']} adet`,
+    kBelge: ek.belgeNo === null ? 'Belge yok' : ek.belgeNo.length > BELGE_NO_SATIRI ? ek.belgeNo : `Belge ${ek.belgeNo}`, kMusteri: d['musteri'] ?? 'Kayıtta yok', kKoliAdetAdi: d['adetBaslik'] ?? null, kKoliAdet: d['adetSayi'] == null ? 'Yazılmamış' : `${d['adetSayi']} adet`,
     kMusteriSiparisNo: d['musteriSiparisNo'] ?? 'Kayıtta yok', kSevkTarihi: ek.tarih === null ? 'Belli değil' : gunAyYil(ek.tarih), kLot: d['lot'] ?? 'Lot bilinmiyor',
     kKodYok: d['qr'] == null ? 'Karekod yok: kalemin işi yok' : null, kSimge: 'beyaz:koli',
   };
 }
 
 // ---- Refakat kartı --------------------------------------------------------------------------------------------------------------------
+// İşlem satırına sığmayan yer adı ortasından kısalır: tezgâhı ayırt eden numara sondadır. Fason sözü önce düşer, satırın kamyonu onu söyler.
+const YER_SATIRI = 22;
+export function yerKisalt(yer: string): string {
+  const v = yer.length > YER_SATIRI ? yer.replace(/ · fason$/, '') : yer;
+  const son = v.slice(v.lastIndexOf(' ') + 1);
+  if (v.length <= YER_SATIRI || son.length === v.length) return v;
+  return `${kisalt(v.slice(0, v.length - son.length - 1), Math.max(YER_SATIRI - son.length - 4, 1))}... ${son}`;
+}
 export interface RefakatKunyesiEki { is: EtiketIsi | null; urunKod: string; kod: string; emirAdedi: number; rotaRevizyonu: string | null; kaynak: KaynakGirdisi }
 // d: refakatPartisiDegerleri'nin alanları. Kartın lotu bellidir: altında malzemesi, dökümü ve sertifikası yazar; değilse nedeni.
 export function refakatKunyesi(d: AlanDegerleri, ek: RefakatKunyesiEki): AlanDegerleri {
@@ -229,6 +239,7 @@ export function refakatKunyesi(d: AlanDegerleri, ek: RefakatKunyesiEki): AlanDeg
     ...kimlikAlanlari({ parca: [birlestir([ek.urunKod, d['urunAd'] ?? null]), d['revizyon'] ?? null], ...isYazilari(ek.is === null ? [] : [ek.is]) }),
     kAdet: d['adet'] == null ? 'Yazılmamış' : `${d['adet']} adet`, kAdetAlt: `Emir adedi ${ek.emirAdedi}`,
     kKaynak: d['lotNo'] ?? lot, kKaynakAlt: d['lotNo'] == null ? lotAlti : altAlta([d['lotMalzeme'] ?? null, belge]),
+    ...Object.fromEntries(Object.entries(d).flatMap(([ad, v]) => (/^adim\d+Yer$/.test(ad) && v != null ? [[ad, yerKisalt(v)]] : []))),
     kTermin: d['termin'] ?? 'Yok', kRota: ek.rotaRevizyonu === null ? 'Kayıtta yok' : `Rev ${ek.rotaRevizyonu}`, kGkk: gkk[0], kKartKodu: okunurKod(ek.kod),
   };
 }

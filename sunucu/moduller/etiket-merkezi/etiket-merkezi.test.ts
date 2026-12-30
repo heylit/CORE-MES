@@ -832,8 +832,8 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.deepEqual(t.eksikler, [2147483004]);
     assert.equal(kimlikOf((t.onizleme.find((o) => o.tur === 'kod') as { veri: string } | undefined)?.veri), `UE:${e.id}`);
     // EM-28: adet ve koli sırası büyük sayı; tek kolide başlık koli içidir.
-    assert.deepEqual(metinler(t).filter((m) => ['Deneme Koli Müşteri', 'KOLİ İÇİ', 'KALEM TOPLAMI', '200 adet', '1/1', '02.05.2031', 'DNM-K1', e.emirNo].includes(m)),
-      ['DNM-K1', e.emirNo, 'Deneme Koli Müşteri', '1/1', 'KOLİ İÇİ', '200 adet', '02.05.2031']);
+    assert.deepEqual(metinler(t).filter((m) => ['Deneme Koli Müşteri', 'KOLİ İÇİ', 'KALEM TOPLAMI', '200 adet', '1/1', '02.05.2031', 'Belge DNM-K1', e.emirNo].includes(m)),
+      ['Belge DNM-K1', e.emirNo, 'Deneme Koli Müşteri', '1/1', 'KOLİ İÇİ', '200 adet', '02.05.2031']);
 
     const koli = await al(yonetici, adres('&koliSayisi=4&koliIci=50'));
     assert.equal(koli.statusCode, 200, koli.body);
