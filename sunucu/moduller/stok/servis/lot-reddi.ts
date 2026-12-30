@@ -140,7 +140,7 @@ async function zatenKirmizisi(db: Db, g: IstasyonLotKarari): Promise<bigint> {
   if (g.isEmriId === null || !await bolunmusMu(db, g.uretimEmriId)) return 0n;
   const lot = { ...g, redler: g.redler ?? [], kabulden: true }, y = await lotunYerleri(db, lot);
   if (y === null) return 0n;
-  const { oku, dokunulmaz, ...pay } = await kabulPayi(db, lot, y);
+  const { oku, dokunulmaz, ...pay } = await kabulPayi(db, lot, y, true);
   return lotReddiAdedi((await redPlani(db, { konum: y.konum, ...pay }, y.yerler, await oku(), dokunulmaz)).acilinca, y.cikti);
 }
 const bolunmusMu = async (db: Db, uretimEmriId: number): Promise<boolean> => await planlamaKoluVar(db, uretimEmriId) || (await planlamaUstleri(db, uretimEmriId)).length > 0;
@@ -291,7 +291,7 @@ async function ustRetleri(db: Db, g: { uretimEmriId: number; isEmriId: number | 
     },
   };
 }
-async function kabulPayi(db: Db, g: Omit<YenidenKabul, 'kisiId' | 'lotNo'>, { konum, malzemeNo, malzemeler, emirler, yerler, cikti }: LotYerleri) {
+async function kabulPayi(db: Db, g: Omit<YenidenKabul, 'kisiId' | 'lotNo'>, { konum, malzemeNo, malzemeler, emirler, yerler, cikti }: LotYerleri, ilkRet = false) {
   const ust = await ustRetleri(db, g, { konum, malzemeNo, malzemeler, emirler, yerler, cikti, emirNo: '' });
   const ayrilanlar = [...(ust?.ayrilanlar ?? []), ...(g.isEmriId === null ? [] : await ayrilanHatalilar(db, malzemeNo, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, konum, emirler }, g.kabulden || ust !== null))];
   // Partilere dağıtılan işte kırmızı parça, partinin değil dağıtılan işin adındadır.
@@ -305,7 +305,7 @@ async function kabulPayi(db: Db, g: Omit<YenidenKabul, 'kisiId' | 'lotNo'>, { ko
     const kalkmis = kalkan === null ? 0n : lotReddiAdedi(yerler.map((yer) => ({ yer, alinan: [{ alinan: toplam(kalkan, yer) }] })), cikti);
     // 5704: sunulan adet, hatalı ayrılıp kararla kabul edilen parçayı da içerir; bölünmüş işte o fazla öteki payın kırmızısına uzanmaz.
     const adim = bolunmus && g.isEmriId !== null ? await adimBilgisi(db, g.isEmriId) : null;
-    const kendi = adim === null ? sunulan : await kaldirmadigi(db, { emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi: yerler[cikti] ?? yerler[0]! });
+    const kendi = adim === null ? sunulan : await kaldirmadigi(db, { emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi: yerler[cikti] ?? yerler[0]!, ilkRet });
     return { enCok: enCogu(enAz(sunulan - kalkmis, kendi), 0n), cikti, ustun: await ust?.ustun() ?? 0n };
   };
   return {

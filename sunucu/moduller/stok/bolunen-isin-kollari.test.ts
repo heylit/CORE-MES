@@ -75,6 +75,9 @@ describe('bölünen işin kollarında yeşil ve kırmızı pay (gerçek PostgreS
       ['J8 M4 mR2 mH3 dR mK1', '5/0/3 0'],
       ['J8 R5 M4 mH4 dR', '0/0/8'],
       ['J8 R2 K1 M4 mH4 dR', '3/0/5 1'],
+      // Ayrılan parça yeşilden gittiyse lotun sonraki reddi onu yeniden saymaz.
+      ['J8 M5 mK1 mR1 mH3 dR R3 @1 mR2', '0/0/8 0'],
+      ['J8 K4 M5 mR1 mK1 R2 K3 R3 mR5', '0/0/8 0,1,2'],
     ]);
   });
   // Hatalı parçanın lotu planlamanın böldüğü bütün üstlerde aranır; yeniden işleme lotu, bölmeden sonra doğmuşsa hiçbir kuşakta aranmaz.
