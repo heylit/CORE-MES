@@ -197,4 +197,34 @@ describe('tabloda düzenleme', () => {
       ['/yonetim-belgeleri/3/taslak-kaydet', { surumId: 60, revNo: '01', revTarihi: '2026-06-01', neDegisti: null, dosya: null, surum: 1 }], ['/yonetim-belgeleri/3/yururluge-al', { surumId: 60, kagittan: false, surum: 2 }],
     ]);
   });
+
+  // Kesilen adım: hangi komutun cevabı kaybolursa kaybolsun yeniden Kaydet kalan adımı gönderir.
+  for (const [kesilen, adDa, tur, son] of [['taslak-kaydet', false, 'form', 'yururluge-al'], ['taslak-kaydet', true, 'form', 'yururluge-al'], ['bilgi', true, 'form', 'yururluge-al'], ['yururluge-al', true, 'form', 'yururluge-al'], ['taslak-kaydet', true, 'liste', 'onaya-gonder']] as const) {
+    it(`20, 33: ${kesilen} yazılıp cevabı kaybolunca (ad ${adDa ? 'da' : 'değil'}, ${tur}) yeniden Kaydet ${son} adımına varır, hiçbir komut yinelenmez`, async () => {
+      const acik = { surumId: 60, durum: 'taslak' as 'taslak' | 'onay-bekliyor', revNo: null as string | null, revTarihi: '2026-06-01', neDegisti: null, dosyaVar: true, ilk: true, eksik: null, geriCevrildi: false };
+      const kayitlar = [belge(3, { tur, durum: 'taslak', revNo: null, revTarihi: null, yayimlandi: null, acik })];
+      let kopuk = true;
+      kur('/formlar/yukle?kayit=3', kayitlar, (yol, g) => {
+        const b = kayitlar[0] as YonetimBelgesiSatiri;
+        if (yol === '/yonetim-belgeleri/3') return json(200, ayrinti(b));
+        const komut = yol.startsWith('/yonetim-belgeleri/3/') ? yol.split('/').at(-1) : undefined;
+        if (komut === undefined || b.acik === null) return undefined;
+        if (g['surum'] !== b.surum) return json(409, { kod: 'CAKISMA', mesaj: 'arada değişti' });
+        const yeni = komut === 'bilgi' ? { ad: (g['bilgi'] as { ad: string }).ad } : komut === 'taslak-kaydet' ? { acik: { ...b.acik, revNo: g['revNo'] as string } }
+          : komut === 'onaya-gonder' ? { acik: { ...b.acik, durum: 'onay-bekliyor' as const } } : { durum: 'yayinda' as const, acik: null, revNo: b.acik.revNo, revTarihi: b.acik.revTarihi };
+        kayitlar[0] = { ...b, ...yeni, surum: b.surum + 1 };
+        if (komut === kesilen && kopuk) { kopuk = false; throw new TypeError('ağ'); }
+        return json(200, ayrinti(kayitlar[0]));
+      });
+      await izgara();
+      if (adDa) yapistir(1, 'Ad', 'ORN-Yeni');
+      yapistir(1, 'Rev', '1');
+      await kaydet(1);
+      await screen.findByText(/satır tabloda duruyor/);
+      const adimlar = () => istekler.map((i) => i.adres.split('/').at(-1));
+      if (adimlar().at(-1) !== son) await kaydet(1);
+      await waitFor(() => { expect(adimlar()).toEqual([...(adDa ? ['bilgi'] : []), 'taslak-kaydet', son]); });
+      expect(kayitlar[0]).toMatchObject(son === 'onaya-gonder' ? { acik: { durum: 'onay-bekliyor', revNo: '01' } } : { durum: 'yayinda', revNo: '01' });
+    });
+  }
 });

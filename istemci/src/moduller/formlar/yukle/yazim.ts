@@ -48,31 +48,33 @@ export async function satirDuzelt(s: Satir, x: Sonuc, o: YazimOrtami, surumler: 
   const bilgiVar = degisenler(s).some((k) => !SURUM_ALANLARI.includes(k));
   const surumVar = degisenler(s).some((k) => SURUM_ALANLARI.includes(k));
   const g = govdeBilgisi(s);
-  const yazildiMi = (): boolean => {
-    const t = a.belge.acik ?? { revNo: a.belge.revNo, revTarihi: a.belge.revTarihi };
-    return (!bilgiVar || (a.belge.numara === deger(s, 'kod') && a.belge.ad === deger(s, 'ad') && a.belge.tur === turAdi(deger(s, 'tur')) && a.belge.bolum === deger(s, 'bolum') && a.belge.kisitli === (deger(s, 'kitle') === KITLELER[1])
-      && a.belge.sistemFormu === (sistemFormu(deger(s, 'sistem'))?.anahtar ?? null))) && (!surumVar || (t.revNo === g.revNo && t.revTarihi === g.revTarihi));
+  const kitleDegisti = degisenler(s).includes('kitle');
+  const yeniKitle = kitleDegisti ? kitle(s, o) : { kisitli: a.belge.kisitli, gorenRoller: a.gorenRoller };
+  const bilgiYazili = (): boolean => !bilgiVar || (a.belge.numara === deger(s, 'kod') && a.belge.ad === deger(s, 'ad') && a.belge.tur === turAdi(deger(s, 'tur')) && a.belge.bolum === deger(s, 'bolum')
+    && a.belge.sistemFormu === (sistemFormu(deger(s, 'sistem'))?.anahtar ?? null) && a.belge.kisitli === yeniKitle.kisitli && a.gorenRoller.length === yeniKitle.gorenRoller.length && yeniKitle.gorenRoller.every((r) => a.gorenRoller.includes(r)));
+  const surumYazili = (): boolean => {
+    const t = a.belge.acik ?? { revNo: a.belge.revNo, revTarihi: a.belge.revTarihi, neDegisti: g.neDegisti };
+    return !surumVar || (t.revNo === g.revNo && t.revTarihi === g.revTarihi && t.neDegisti === g.neDegisti);
   };
-  if (a.belge.surum !== (surumler.get(b.id) ?? b.surum)) {
-    // Cevabı kaybolan yazma: istenen zaten kayıttaysa iş bitmiştir.
-    return yazildiMi() ? { tur: 'tamam', not: null, yazilan: 'degisti' } : { tur: 'olmadi', not: ARADA_DEGISTI, yazilan: 'yazilmadi' };
-  }
+  const sonAdimVar = (): boolean => surumVar && x.varis !== null && x.varis !== 'taslak' && a.belge.acik?.durum === 'taslak';
+  // Cevabı kaybolan yazma sürümü tam bir ilerletir: istenen kayıttaysa kalan adımdan sürülür, değilse başkası değiştirmiştir.
+  const fark = a.belge.surum - (surumler.get(b.id) ?? b.surum);
+  if (fark !== 0 && !(bilgiYazili() && surumYazili() && (fark === 1 || !sonAdimVar()))) return { tur: 'olmadi', not: ARADA_DEGISTI, yazilan: 'yazilmadi' };
   const yaz = async (komut: string, govde: object) => {
     a = await api.post<YonetimBelgesiAyrintisi>(`${yol}/${komut}`, { ...govde, surum: a.belge.surum });
     surumler.set(b.id, a.belge.surum);
   };
-  if (bilgiVar) {
-    const kitleDegisti = degisenler(s).includes('kitle');
+  if (!bilgiYazili()) {
     await yaz('bilgi', { bilgi: {
       numara: deger(s, 'kod'), ad: deger(s, 'ad'), tur: turAdi(deger(s, 'tur')), bolumId: o.bolumler.find((y) => y.ad === deger(s, 'bolum'))?.id, gizlilik: a.gizlilik, gozdenGecirme: a.belge.gozdenGecirme,
-      ...(kitleDegisti ? kitle(s, o) : { kisitli: a.belge.kisitli, gorenRoller: a.gorenRoller }), sistemFormu: sistemFormu(deger(s, 'sistem'))?.anahtar ?? null,
+      ...yeniKitle, sistemFormu: sistemFormu(deger(s, 'sistem'))?.anahtar ?? null,
     } });
   }
   const surumId = a.belge.acik?.surumId;
-  if (surumVar && surumId !== undefined) {
-    await yaz('taslak-kaydet', { surumId, ...g, dosya: null });
+  if (surumId !== undefined && !surumYazili()) await yaz('taslak-kaydet', { surumId, ...g, dosya: null });
+  if (surumId !== undefined && sonAdimVar()) {
     if (x.varis === 'onay') await yaz('onaya-gonder', { surumId });
-    else if (x.varis === 'yururluk' || x.varis === 'kagittan') await yaz('yururluge-al', { surumId, kagittan: x.varis === 'kagittan' });
+    else await yaz('yururluge-al', { surumId, kagittan: x.varis === 'kagittan' });
   }
   return { tur: 'tamam', not: null, yazilan: x.varis === 'onay' ? 'onayda' : x.varis === 'yururluk' || x.varis === 'kagittan' ? 'yururlukte' : 'degisti' };
 }

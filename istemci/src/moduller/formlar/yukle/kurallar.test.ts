@@ -90,6 +90,8 @@ describe('kayıtlı belgenin satırı', () => {
     expect(kilit(p, 'tur')).toBeNull();
     expect(hucreCoz('tur', 'Form', BOLUMLER, p)).toHaveProperty('neden');
     expect(hucreCoz('tur', 'talimat', BOLUMLER, p)).toEqual({ deger: 'Talimat' });
+    expect(hucreCoz('tur', 'Liste', BOLUMLER, { ...p, kagittan: true })).toHaveProperty('neden');
+    expect(hucreCoz('tur', 'Form', BOLUMLER, belge({ tur: 'talimat', durum: 'taslak', revNo: null, acik: acik({ geriCevrildi: true }) }))).toHaveProperty('neden');
     expect(kontrol([kayitSatiri(b)], ortam([b]))[0]?.tur).toBe('duruyor');
     expect(kisa([yaz(kayitSatiri(b), { ad: 'ORN-Yeni ad' })], ortam([b]))).toEqual(['1 bilgi değişti']);
   });

@@ -1,6 +1,6 @@
 // 4886 D4a: yönetim belgelerinin saf kuralları; veritabanı ve saat yok.
 import { YUKLEME_ILETILERI, type BelgeDurumu } from '#paylasilan/sozlesme/yonetim-belgesi-yukleme.ts';
-import { dogrudanYururluk, type YonetimBelgesiTuru, type YonetimDosyaTuru } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
+import type { YonetimDosyaTuru } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
 
 export type SurumDurumu = 'taslak' | 'onay-bekliyor' | 'yayinda' | 'eski';
 
@@ -18,7 +18,6 @@ export const ILETILER = {
   uzanti: 'Dosyanın adındaki uzantı içeriğine uymuyor.',
   ikiAyni: 'Bir sürümde en çok bir PDF ve bir düzenlenebilir dosya durur.',
   sistemDolu: 'Bu sistem formuna başka bir belge bağlı.',
-  turDegismez: 'Yürürlüğe girmiş form başka türe, başka türden belge forma çevrilmez; onay yolları ayrıdır.',
   formOnaysiz: 'Form onaya gönderilmez; hazırlayan yürürlüğe alır.',
   formDegil: 'Yalnız formu hazırlayan yürürlükten kaldırır; öteki belgeleri Genel Müdür Yardımcısı kaldırır.',
   geriCevrilmis: 'Genel Müdür Yardımcısı bu taslağı geri çevirdi; yürürlüğe onaydan geçerek girer.',
@@ -60,10 +59,6 @@ export function hazirlamaReddi(durum: BelgeDurumu, acik: SurumDurumu | null): st
 export const gozdenGecirmeGecti = (tarih: string | null, durum: BelgeDurumu, bugun: string): boolean => tarih !== null && durum === 'yayinda' && tarih < bugun;
 
 /* ---------------- 5680: Formlar Merkezi ---------------- */
-
-// Yayımlanmış belgede onaysız (form) ve onaylı türler arasında geçiş onayı delerdi; hiç yayımlanmamış taslakta tür serbesttir.
-export const turGecisiReddi = (durum: BelgeDurumu, eski: YonetimBelgesiTuru, yeni: YonetimBelgesiTuru): string | null =>
-  (durum !== 'taslak' && dogrudanYururluk(eski) !== dogrudanYururluk(yeni) ? ILETILER.turDegismez : null);
 
 // Sürümün dosyaları tek düzende durur: PDF varsa o görünür, Word, Excel ya da PowerPoint onun düzenlenebilir hâlidir; PDF yoksa kendisi görünür.
 export interface SurumDosyasi { ozet: string; tur: YonetimDosyaTuru }

@@ -13,7 +13,7 @@ export interface BelgeSatiri {
   gozdenGecirme: string | null; durum: BelgeDurumu; kaldirildi: string | null; kaldiranId: number | null; kaldirmaNedeni: string | null; surum: number;
   sistemFormu: SistemFormuAnahtari | null;
   yayinId: number | null; yayinOzet: string | null; yayinTur: YonetimDosyaTuru | null; yayinAsilTur: YonetimDosyaTuru | null; kagittan: boolean | null; yayinNumara: string | null; yayinAd: string | null; revNo: string | null; revTarihi: string | null; yayimlandi: string | null;
-  acikId: number | null; acikDurum: 'taslak' | 'onay-bekliyor' | null; acikRevNo: string | null; acikRevTarihi: string | null; acikNeDegisti: string | null; acikGeriNeden: string | null;
+  acikId: number | null; acikDurum: 'taslak' | 'onay-bekliyor' | null; acikRevNo: string | null; acikRevTarihi: string | null; acikNeDegisti: string | null; acikGeriCevrildi: boolean | null;
   acikOzet: string | null; acikTur: YonetimDosyaTuru | null; acikAsilTur: YonetimDosyaTuru | null;
 }
 
@@ -25,7 +25,7 @@ const BELGE = `
          y.ozet AS "yayinOzet", y.dosya_turu AS "yayinTur", y.asil_turu AS "yayinAsilTur", y.kagittan,
          t.ozet AS "acikOzet", t.dosya_turu AS "acikTur", t.asil_turu AS "acikAsilTur",
          y.id AS "yayinId", y.numara AS "yayinNumara", y.ad AS "yayinAd", y.rev_no AS "revNo", y.rev_tarihi::text AS "revTarihi", ${zamanMetni('y.yayimlandi')} AS yayimlandi,
-         t.id AS "acikId", t.durum AS "acikDurum", t.rev_no AS "acikRevNo", t.rev_tarihi::text AS "acikRevTarihi", t.ne_degisti AS "acikNeDegisti", t.geri_neden AS "acikGeriNeden"
+         t.id AS "acikId", t.durum AS "acikDurum", t.rev_no AS "acikRevNo", t.rev_tarihi::text AS "acikRevTarihi", t.ne_degisti AS "acikNeDegisti", t.geri_cevrilmisti OR t.geri_neden IS NOT NULL AS "acikGeriCevrildi"
     FROM belge_merkezi_yonetim_belgesi b
     LEFT JOIN belge_merkezi_yonetim_surumu y ON y.belge_id = b.id AND y.durum = 'yayinda'
     LEFT JOIN belge_merkezi_yonetim_surumu t ON t.belge_id = b.id AND t.durum IN ('taslak', 'onay-bekliyor')`;
@@ -138,7 +138,8 @@ export async function surumSil(db: Db, surumId: number): Promise<void> {
 }
 export async function onayaGonder(db: Db, surumId: number, kisiId: number): Promise<void> {
   await db.sorgu(
-    `UPDATE belge_merkezi_yonetim_surumu SET durum = 'onay-bekliyor', gonderen_id = $2, gonderildi = now(), geri_ceviren_id = NULL, geri_neden = NULL WHERE id = $1`, [surumId, kisiId],
+    `UPDATE belge_merkezi_yonetim_surumu SET durum = 'onay-bekliyor', gonderen_id = $2, gonderildi = now(),
+            geri_cevrilmisti = geri_cevrilmisti OR geri_neden IS NOT NULL, geri_ceviren_id = NULL, geri_neden = NULL WHERE id = $1`, [surumId, kisiId],
   );
 }
 export async function taslagaDondur(db: Db, surumId: number, geri: { kisiId: number; neden: string } | null): Promise<void> {

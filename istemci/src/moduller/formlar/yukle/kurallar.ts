@@ -4,7 +4,7 @@ import {
   YONETIM_BELGESI_TURLERI, YONETIM_BELGESI_TUR_ADLARI, YONETIM_TUR_KODU, dogrudanYururluk, dosyaAdiniOku, koddanTur, numaraAnahtari, type YonetimBelgesiTuru, type YonetimDosyaTuru,
 } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
 import {
-  YUKLEME_ILETILERI, ilkSurumSonucu, revSirasiReddi, yeniRevizyonSonucu, yuklemeKarari, type KayitliBelge, type YuklemeAlani, type YuklemeSonucu,
+  YUKLEME_ILETILERI, ilkSurumSonucu, revSirasiReddi, turGecisiReddi, yeniRevizyonSonucu, yuklemeKarari, type KayitliBelge, type YuklemeAlani, type YuklemeSonucu,
 } from '#paylasilan/sozlesme/yonetim-belgesi-yukleme.ts';
 import type { YazmaOlayi } from '../../../ortak/arayuz/index.ts';
 import { sadelestir } from '../../../ortak/veri/arama-metni.ts';
@@ -148,8 +148,9 @@ export function hucreCoz(alan: Alan, metin: string, bolumler: readonly Bolum[], 
   if (c === undefined || m === '') return { deger: m };
   const d = c.coz(m, bolumler);
   if (d === null) return { neden: c.neden };
-  if (alan === 'tur' && hedef !== null && hedef.durum !== 'taslak' && turAdi(d) === 'form' && hedef.tur !== 'form') return { neden: 'Yürürlüğe girmiş belge forma çevrilmez; onay yolu ayrıdır.' };
-  return { deger: d };
+  const tur = alan === 'tur' && hedef !== null ? turAdi(d) : null;
+  const ret = hedef === null || tur === null ? null : turGecisiReddi({ ...hedef, geriCevrildi: hedef.acik?.geriCevrildi ?? false }, tur);
+  return ret === null ? { deger: d } : { neden: ret };
 }
 
 export function olayUygula(l: readonly Satir[], olay: YazmaOlayi): Satir[] {
@@ -245,6 +246,7 @@ const VARIS: Readonly<Partial<Record<YuklemeSonucu, string>>> = {
 function yeniSatir(s: Satir, hedef: YonetimBelgesiSatiri | null, bugun: string): Sonuc {
   const g = govdeBilgisi(s);
   const k = yuklemeKarari({ ...g, tur: hedef?.tur ?? turAdi(deger(s, 'tur')) ?? 'diger', ozetler: s.dosyalar.map((d) => d.ozet), pdfVar: pdfVar(s), ofisVar: s.dosyalar.some((d) => d.tur !== 'pdf') }, hedef === null ? null : kayitliBelge(hedef), bugun);
+  if (k.yap === 'vardi' && hedef?.acik?.durum === 'taslak') return sonuc('ayni', 'Zaten var', 'Bu dosya kayıtlı taslakta duruyor. Eksiğini tamamlamak için listeden seçip "Tabloda düzenle"ye basın; burada yazılan kaydedilmez.', { hedef });
   if (k.yap === 'vardi') return sonuc('ayni', 'Zaten var', `Dosyası da aynı${hedef?.revNo == null ? '' : `, Rev ${hedef.revNo}`}. Kaydedilmez.`, { hedef });
   if (k.yap === 'yazma') {
     const hucre = ALAN[k.alan];
@@ -282,7 +284,7 @@ function kayitliSatir(s: Satir, b: YonetimBelgesiSatiri, kodRet: string | null, 
   const k = b.revNo === null ? ilkSurumSonucu(tur, g, b.acik.dosyaVar) : yeniRevizyonSonucu(b.tur, g, { revNo: b.revNo, revTarihi: b.revTarihi }, bugun);
   if (!('sonuc' in k)) return { ...bilgi, neden: `Taslak kalır. ${k.neden}` };
   // Geri çevrilen taslak kâğıttan beyanıyla onayı atlayamaz.
-  const varis = k.sonuc === 'kagittan' && b.acik.geriCevrildi ? 'onay' : k.sonuc;
+  const varis = b.acik.geriCevrildi && (k.sonuc === 'kagittan' || k.sonuc === 'yururluk') ? 'onay' : k.sonuc;
   if (varis === 'taslak') return { ...bilgi, neden: `Taslak kalır. ${k.not ?? ''}`.trim() };
   return sonuc('degisti', varis === 'onay' ? 'Taslak onaya gider' : 'Taslak yürürlüğe', VARIS[varis] ?? 'Eksiği tamamlandı, yürürlüğe girer.', { ...ek, varis });
 }

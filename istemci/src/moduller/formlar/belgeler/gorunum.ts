@@ -16,7 +16,7 @@ export function belgeDurumu(b: YonetimBelgesiSatiri): Gorunum {
 // Yayındaki belgenin yanında bekleyen iş: yeni sürümün nerede olduğu. Hiç yayımlanmamış belgede bunu durum söyler.
 export function acikNotu(b: YonetimBelgesiSatiri): string | null {
   if (b.acik === null) return null;
-  const geri = b.acik.geriCevrildi ? 'Geri çevrildi' : null;
+  const geri = b.acik.geriCevrildi && b.acik.durum === 'taslak' ? 'Geri çevrildi' : null;
   if (b.durum === 'taslak') return geri;
   const ad = b.acik.revNo === null ? 'Yeni sürüm' : `Rev ${b.acik.revNo}`;
   return geri === null ? `${ad} ${b.acik.durum === 'taslak' ? 'taslak' : 'onay bekliyor'}` : `${ad} geri çevrildi`;

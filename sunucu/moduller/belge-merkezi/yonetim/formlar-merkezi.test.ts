@@ -98,6 +98,7 @@ describe('Formlar Merkezi (5680)', () => {
   const bilgi = (a: A, ek: object = {}) => ({
     bilgi: { numara: a.belge.numara, ad: a.belge.ad, tur: a.belge.tur, bolumId, gizlilik: null, kisitli: a.belge.kisitli, gorenRoller: a.gorenRoller, gozdenGecirme: null, ...ek }, surum: a.belge.surum,
   });
+  const turYaz = (kisi: Kisi, a: A, tur: string) => istek(kisi, 'POST', `/yonetim-belgeleri/${String(a.belge.id)}/bilgi`, bilgi(a, { tur }));
 
   before(async () => {
     ortam = await testVeritabaniKur('formmerkez');
@@ -281,6 +282,24 @@ describe('Formlar Merkezi (5680)', () => {
     const c = await tamam<A>(komut('gmy', await tamam<A>(komut('kalite', b, 'onaya-gonder')), 'geri-cevir', { neden: 'ORN-Eksik' }));
     assert.equal((await oku('kalite', a.belge.id)).yururlugeAlir, null);
     await ret(403, komut('kalite', c, 'yururluge-al', { kagittan: true }), ILETILER.geriCevrilmis);
+    // Yeniden gönderip geri çekmek geri çevrilmeyi silmez; forma çevirmek de onaydan kaçırmaz.
+    await ret(400, turYaz('kalite', c, 'form'), ILETILER.turGeriCevrildi);
+    const d = await tamam<A>(komut('kalite', await tamam<A>(komut('kalite', c, 'onaya-gonder')), 'geri-cek'));
+    assert.deepEqual([d.yururlugeAlir, d.belge.acik?.geriCevrildi], [null, true]);
+    await ret(403, komut('kalite', d, 'yururluge-al', { kagittan: true }), ILETILER.geriCevrilmis);
+    await ret(400, turYaz('kalite', d, 'form'), ILETILER.turGeriCevrildi);
+    const e = await tamam<A>(komut('gmy', await tamam<A>(komut('kalite', d, 'onaya-gonder')), 'yayimla', { gozdenGecirme: null }));
+    assert.deepEqual([e.belge.durum, e.belge.kagittan], ['yayinda', false]);
+  });
+
+  test('madde 16: kâğıttan alınan belge, sonraki revizyonu onaydan geçene kadar yalnız prosedür ya da talimat olur', async () => {
+    const t = await tamam<A>(turYaz('kalite', await belge('kalite', { tur: 'el-kitabi', revNo: null }), 'talimat'));
+    const a = await tamam<A>(komut('kalite', await tamam<A>(komut('kalite', t, 'taslak-kaydet', { revNo: '00', revTarihi: '2026-01-05', neDegisti: null, dosya: null })), 'yururluge-al', { kagittan: true }));
+    for (const tur of YONETIM_BELGESI_TURLERI.filter((x) => x !== 'prosedur' && x !== 'talimat')) await ret(400, turYaz('kalite', a, tur), tur === 'form' ? ILETILER.turDegismez : ILETILER.turKagittan);
+    const b = await tamam<A>(turYaz('kalite', a, 'prosedur'));
+    assert.equal((await yaz('kalite', { numara: b.belge.numara, revNo: '01', revTarihi: '2026-02-05', neDegisti: 'x' })).durum, 'onayda');
+    const c = await tamam<A>(komut('gmy', await oku('gmy', b.belge.id), 'yayimla', { gozdenGecirme: null }));
+    assert.equal((await tamam<A>(turYaz('kalite', c, 'el-kitabi'))).belge.tur, 'el-kitabi');
   });
 
   test('madde 11, 18: müdür formu nedeniyle kaldırır, prosedürü kaldıramaz; kaldırılan kod kâğıttan alınamaz', async () => {
@@ -300,7 +319,6 @@ describe('Formlar Merkezi (5680)', () => {
 
   test('madde 15: yayımlanmış belge form ile öteki türler arasında geçmez; hiç yayımlanmamış taslakta tür serbesttir', async () => {
     const [f, p] = [await belge('mudur'), await belge('mudur', { tur: 'prosedur' })];
-    const turYaz = (kisi: Kisi, a: A, tur: string) => istek(kisi, 'POST', `/yonetim-belgeleri/${String(a.belge.id)}/bilgi`, bilgi(a, { tur }));
     for (const k of ['mudur', 'yon'] as const) {
       await ret(400, turYaz(k, f, 'prosedur'), ILETILER.turDegismez);
       await ret(400, turYaz(k, p, 'form'), ILETILER.turDegismez);

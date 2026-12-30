@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sistemKoduMu } from '#paylasilan/sistem-formlari.ts';
-import { dosyaAdiniOku } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
-import { gonderimReddi, onaysizYol, revSirasiReddi, yuklemeKarari, type KayitliBelge, type YuklenenSatir } from '#paylasilan/sozlesme/yonetim-belgesi-yukleme.ts';
+import { dosyaAdiniOku, type YonetimBelgesiTuru } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
+import { gonderimReddi, onaysizYol, revSirasiReddi, turGecisiReddi, yuklemeKarari, type BelgeDurumu, type KayitliBelge, type YuklenenSatir } from '#paylasilan/sozlesme/yonetim-belgesi-yukleme.ts';
 import {
-  ILETILER, ayniKitle, belgeGorur, dosyalariYerlestir, gozdenGecirmeGecti, hazirlamaReddi, kitleSadesi, okuyanGenisler, surumGorur, turGecisiReddi, uzantiUyar,
+  ILETILER, ayniKitle, belgeGorur, dosyalariYerlestir, gozdenGecirmeGecti, hazirlamaReddi, kitleSadesi, okuyanGenisler, surumGorur, uzantiUyar,
 } from './kurallar.ts';
 
 const okur = { roller: [7], hazirlar: false, yayimlar: false };
@@ -90,8 +90,11 @@ test('5680 madde 5, 23: PDF görünen, Word ya da Excel onun düzenlenebilir hâ
 test('5680 madde 15, 16: onaysız yol yalnız formda ve ilk prosedür ile talimattadır; yayımlanmış belge onaylı ve onaysız tür arasında geçmez', () => {
   assert.deepEqual([onaysizYol('form', true), onaysizYol('prosedur', false), onaysizYol('talimat', false), onaysizYol('prosedur', true)], ['form', 'kagittan', 'kagittan', null]);
   for (const t of ['diger', 'liste', 'plan', 'el-kitabi'] as const) assert.equal(onaysizYol(t, false), null, t);
-  assert.deepEqual([turGecisiReddi('yayinda', 'form', 'diger'), turGecisiReddi('kaldirildi', 'plan', 'form')], [ILETILER.turDegismez, ILETILER.turDegismez]);
-  assert.deepEqual([turGecisiReddi('taslak', 'plan', 'form'), turGecisiReddi('yayinda', 'plan', 'liste')], [null, null]);
+  const gec = (durum: BelgeDurumu, tur: YonetimBelgesiTuru, yeni: YonetimBelgesiTuru, ek: { kagittan?: boolean; geriCevrildi?: boolean } = {}) => turGecisiReddi({ durum, tur, kagittan: false, geriCevrildi: false, ...ek }, yeni);
+  assert.deepEqual([gec('yayinda', 'form', 'diger'), gec('kaldirildi', 'plan', 'form')], [ILETILER.turDegismez, ILETILER.turDegismez]);
+  assert.deepEqual([gec('taslak', 'plan', 'form'), gec('yayinda', 'plan', 'liste')], [null, null]);
+  assert.deepEqual([gec('taslak', 'talimat', 'form', { geriCevrildi: true }), gec('taslak', 'talimat', 'plan', { geriCevrildi: true })], [ILETILER.turGeriCevrildi, null]);
+  assert.deepEqual((['el-kitabi', 'liste', 'talimat', 'prosedur'] as const).map((t) => gec('yayinda', 'prosedur', t, { kagittan: true })), [ILETILER.turKagittan, ILETILER.turKagittan, null, null]);
 });
 
 test('5680 madde 22: sistem formunun kodu harf ve boşluk farkıyla da tanınır', () => {

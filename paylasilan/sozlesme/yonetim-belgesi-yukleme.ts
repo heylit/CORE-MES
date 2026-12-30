@@ -14,6 +14,9 @@ export const YUKLEME_ILETILERI = {
   revNoEksik: 'Revizyon numarası girin.',
   revTarihiEksik: 'Revizyon tarihi girin.',
   revTarihiGelecek: 'Revizyon tarihi bugünden sonra olamaz.',
+  turDegismez: 'Yürürlüğe girmiş form başka türe, başka türden belge forma çevrilmez; onay yolları ayrıdır.',
+  turGeriCevrildi: 'Genel Müdür Yardımcısı\'nın geri çevirdiği taslak forma çevrilmez; yürürlüğe onaydan geçerek girer.',
+  turKagittan: 'Kâğıttan alınan belge, sonraki revizyonu onaydan geçene kadar yalnız prosedür ya da talimat olur.',
   neDegistiEksik: 'Ne değiştiğini yazın.',
 } as const;
 
@@ -43,6 +46,16 @@ export function gonderimReddi(t: GonderilecekTaslak, yayindakiRevNo: string | nu
 export function onaysizYol(tur: YonetimBelgesiTuru, yayindaVar: boolean): 'form' | 'kagittan' | null {
   if (dogrudanYururluk(tur)) return 'form';
   return !yayindaVar && kagittanAlinir(tur) ? 'kagittan' : null;
+}
+
+// Onaysız yürürlüğe giren (form, kâğıttan alınan prosedür ve talimat) sonradan onaylı türe çevrilirse onay delinirdi. Geri çevrilen taslak da
+// forma çevrilerek onaydan kaçamaz. Kâğıttan izi, sonraki sürüm onaydan geçip yürürlüğe girince kalkar.
+export function turGecisiReddi(b: { durum: BelgeDurumu; tur: YonetimBelgesiTuru; kagittan: boolean; geriCevrildi: boolean }, yeni: YonetimBelgesiTuru): string | null {
+  if (yeni === b.tur) return null;
+  const onayYoluDegisir = dogrudanYururluk(b.tur) !== dogrudanYururluk(yeni);
+  if (b.durum !== 'taslak' && onayYoluDegisir) return YUKLEME_ILETILERI.turDegismez;
+  if (b.geriCevrildi && onayYoluDegisir) return YUKLEME_ILETILERI.turGeriCevrildi;
+  return b.kagittan && !kagittanAlinir(yeni) ? YUKLEME_ILETILERI.turKagittan : null;
 }
 
 // Kendiliğinden yürürlük yalnız sırası bilinen revizyondadır: harfli numarada ya da daha eski tarihte hazırlayan bakıp kendisi yürürlüğe alır.

@@ -12,7 +12,7 @@ import type {
 } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import { sistemKoduMu } from '#paylasilan/sistem-formlari.ts';
 import { YONETIM_BELGESI_AZAMI_BAYT, YONETIM_BELGESI_TUR_ADLARI, YONETIM_DOSYA_TURLERI, dogrudanYururluk } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
-import { gonderimReddi, onaysizYol, revSirasiReddi, yuklemeKarari, type YuklemeSonucu } from '#paylasilan/sozlesme/yonetim-belgesi-yukleme.ts';
+import { gonderimReddi, onaysizYol, revSirasiReddi, turGecisiReddi, yuklemeKarari, type YuklemeSonucu } from '#paylasilan/sozlesme/yonetim-belgesi-yukleme.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denetimSatiri, dosyaTutamagi } from '../../dosya/disari.ts';
 import { formBolumleri, formNumarasiVarMi, numaraKilidiAl } from '../../formlar/disari.ts';
@@ -20,7 +20,7 @@ import { islemleriTasiyanRoller, kisiAdlari, kisininRolleri, rolIslemiVar, rolle
 import { gorulenKaynaklar, kaynakTakibi } from '../dis-kaynak/servis.ts';
 import { YAYIMLA, adinaYayimlanan, gorevKapat, kagittanBildir, onayBekliyorBildir, sonucBildir, yayimlayanlar } from './bildirim.ts';
 import {
-  ILETILER, ayniKitle, belgeGorur, dosyalariYerlestir, gozdenGecirmeGecti, hazirlamaReddi, hazirlikGorur, kitleSadesi, okuyanGenisler, surumGorur, turGecisiReddi, uzantiUyar,
+  ILETILER, ayniKitle, belgeGorur, dosyalariYerlestir, gozdenGecirmeGecti, hazirlamaReddi, hazirlikGorur, kitleSadesi, okuyanGenisler, surumGorur, uzantiUyar,
 } from './kurallar.ts';
 import type { BelgeOkuru, Gorunurluk, SurumDosyalari, SurumDosyasi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -62,7 +62,7 @@ async function yayimlamaKapisi(db: Db, k: Kullanici): Promise<{ adinaId: number 
 }
 
 const acikSurumu = (b: BelgeSatiri) => (b.acikId === null || b.acikDurum === null ? null : {
-  surumId: b.acikId, durum: b.acikDurum, revNo: b.acikRevNo, revTarihi: b.acikRevTarihi, neDegisti: b.acikNeDegisti, dosyaVar: b.acikOzet !== null, ilk: b.yayinId === null, geriCevrildi: b.acikGeriNeden !== null,
+  surumId: b.acikId, durum: b.acikDurum, revNo: b.acikRevNo, revTarihi: b.acikRevTarihi, neDegisti: b.acikNeDegisti, dosyaVar: b.acikOzet !== null, ilk: b.yayinId === null, geriCevrildi: b.acikGeriCevrildi ?? false,
   eksik: gonderimReddi({ revNo: b.acikRevNo, revTarihi: b.acikRevTarihi, neDegisti: b.acikNeDegisti, ozet: b.acikOzet }, b.revNo, tesisGunu(new Date()))?.ileti ?? null,
 });
 
@@ -145,11 +145,8 @@ export async function belgeAyrintisi(db: Db, k: Kullanici, id: number): Promise<
   };
 }
 
-// Geri çevrilen taslak kâğıttan beyanıyla onayı atlayamaz.
-const onaysizYolu = (b: BelgeSatiri): 'form' | 'kagittan' | null => {
-  const yol = onaysizYol(b.tur, b.yayinId !== null);
-  return yol === 'kagittan' && b.acikGeriNeden !== null ? null : yol;
-};
+// Bir kez geri çevrilen taslak, yeniden gönderilip geri çekilse de yalnız onayla yürürlüğe girer.
+const onaysizYolu = (b: BelgeSatiri): 'form' | 'kagittan' | null => (b.acikGeriCevrildi === true ? null : onaysizYol(b.tur, b.yayinId !== null));
 
 // `es`: aynı sürümün düzenlenebilir dosyası. İndirilen dosyanın adı yürürlükte olmayanı söyler; kâğıda basılan kopya belgenin sayfasından ayrı dolaşır.
 export async function surumDosyasi(db: Db, k: Kullanici, id: number, surumId: number, es: boolean): Promise<IkiliCevap> {
@@ -282,7 +279,7 @@ export async function bilgiKaydet(db: Db, k: Kullanici, id: number, g: { bilgi: 
     if (b.durum !== 'taslak') throw dogrulama(ILETILER.numaraDegismez, 'bilgi.numara');
     await numaraBosOlmali(db, g.bilgi.numara);
   }
-  const turRet = turGecisiReddi(b.durum, b.tur, g.bilgi.tur);
+  const turRet = turGecisiReddi({ durum: b.durum, tur: b.tur, kagittan: b.kagittan ?? false, geriCevrildi: b.acikGeriCevrildi ?? false }, g.bilgi.tur);
   if (turRet !== null) throw dogrulama(turRet, 'bilgi.tur');
   await rolleriDenetle(db, g.bilgi.gorenRoller, 'bilgi.gorenRoller', b.gorenRoller);
   genisletmeKapisi(k, b, g.bilgi);

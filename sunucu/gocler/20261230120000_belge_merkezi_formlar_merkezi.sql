@@ -17,6 +17,8 @@ ALTER TABLE belge_merkezi_yonetim_surumu
   ADD COLUMN asil_ozet text,
   ADD COLUMN asil_turu text CONSTRAINT belge_merkezi_yonetim_surumu_asil_turu CHECK (asil_turu IN ('docx', 'xlsx', 'pptx')),
   ADD COLUMN kagittan boolean NOT NULL DEFAULT false,
+  -- Taslak yeniden gönderilince geri çevirenin nedeni silinir; bu iz onaydan geçene kadar durur ve onaysız yolu kapatır.
+  ADD COLUMN geri_cevrilmisti boolean NOT NULL DEFAULT false,
   ADD CONSTRAINT belge_merkezi_yonetim_surumu_dosya_var CHECK (durum = 'taslak' OR ozet IS NOT NULL),
   -- İkinci dosya yalnız PDF'in düzenlenebilir hâlidir.
   ADD CONSTRAINT belge_merkezi_yonetim_surumu_asil_butun CHECK (

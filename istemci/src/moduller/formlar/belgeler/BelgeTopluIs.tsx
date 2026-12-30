@@ -38,7 +38,7 @@ export function topluEngeli(kip: TopluKip, b: YonetimBelgesiSatiri, kitle: Yonet
   if (kip === 'yururluk') {
     const yol = onaysizYol(b.tur, b.revNo !== null);
     if (b.acik.durum === 'onay-bekliyor') return 'Onay bekliyor.';
-    if (yol === null || (yol === 'kagittan' && b.acik.geriCevrildi)) return 'Genel Müdür Yardımcısı\'nın onayıyla yürürlüğe girer; onaya gönderin.';
+    if (yol === null || b.acik.geriCevrildi) return 'Genel Müdür Yardımcısı\'nın onayıyla yürürlüğe girer; onaya gönderin.';
     return b.acik.eksik ?? (yol === 'kagittan' && !kagittan ? 'Kâğıtta yürürlükte olduğu işaretlenmedi.' : null);
   }
   if (kip === 'gonder' && dogrudanYururluk(b.tur)) return 'Form onaya gönderilmez; "Yürürlüğe al" ile yürürlüğe girer.';

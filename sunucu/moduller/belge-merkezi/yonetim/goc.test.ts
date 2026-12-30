@@ -50,7 +50,7 @@ describe('Formlar Merkezi göçü (5680, gerçek PostgreSQL)', () => {
     await surum(a, '01', 'yayinda');
     await surum(a, '02', 'taslak');
     await surum(await belge('ORN-2', 'is-akisi', false), '00', 'onay-bekliyor');
-    const [YENI_BELGE, YENI_SURUM] = [['sistem_formu'], ['dosya_turu', 'asil_ozet', 'asil_turu', 'kagittan']];
+    const [YENI_BELGE, YENI_SURUM] = [['sistem_formu'], ['dosya_turu', 'asil_ozet', 'asil_turu', 'kagittan', 'geri_cevrilmisti']];
     const belgeler = () => sahip.sorgu<{ s: object }>('SELECT to_jsonb(b) - $1::text[] AS s FROM belge_merkezi_yonetim_belgesi b ORDER BY id', [YENI_BELGE]);
     const surumler = () => sahip.sorgu<{ s: object }>('SELECT to_jsonb(s) - $1::text[] AS s FROM belge_merkezi_yonetim_surumu s ORDER BY id', [YENI_SURUM]);
     const once = [await belgeler(), await surumler()];
@@ -59,7 +59,7 @@ describe('Formlar Merkezi göçü (5680, gerçek PostgreSQL)', () => {
     await copyFile(join(GOC_KLASORU, goc), join(klasor, goc));
     assert.deepEqual(await gocleriUygula(ayar, klasor, { sema }), [goc]);
     assert.deepEqual([await belgeler(), await surumler()], once);
-    assert.deepEqual(await sahip.sorgu('SELECT DISTINCT dosya_turu, asil_ozet, asil_turu, kagittan FROM belge_merkezi_yonetim_surumu'), [{ dosya_turu: 'pdf', asil_ozet: null, asil_turu: null, kagittan: false }]);
+    assert.deepEqual(await sahip.sorgu('SELECT DISTINCT dosya_turu, asil_ozet, asil_turu, kagittan, geri_cevrilmisti FROM belge_merkezi_yonetim_surumu'), [{ dosya_turu: 'pdf', asil_ozet: null, asil_turu: null, kagittan: false, geri_cevrilmisti: false }]);
     await belge('ORN-3', 'form', false);
     await assert.rejects(belge('ORN-4', 'baska', false), /belge_merkezi_yonetim_belgesi_tur/);
   });
