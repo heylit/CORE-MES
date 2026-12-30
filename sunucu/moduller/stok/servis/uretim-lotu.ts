@@ -32,6 +32,7 @@ import { donenPayiAyir, donenPayinLotunuKilitle } from './geri-donen.ts';
 import { verilenIsLotu } from './kendi-lotu.ts';
 import { katildigiEmir, lotuEmriyle, lotunEmriniKilitle, emirAilesi } from './kol-emri.ts';
 import { ayrilanAdet } from './lot-adedi.ts';
+import { lotlarinSoyu } from './lot-soyu.ts';
 import { adlar, bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, partiRevizyonu, siraliKilitle, uretimPartisi } from './ortak.ts';
 import { kartAdedi, receteDenetimi, receteDisiIzi, refakatPartisiKarti } from './refakat.ts';
 import { serbestDenetle } from './teslim.ts';
@@ -921,20 +922,6 @@ export async function lotluSayimMi(db: Db, g: { uretimEmriId: number; ustEmirId:
 // Lotun son biten adımı (D7e Operasyon sütunu, D7d MRP): lotun kendi sağlam sayımı artıda kalan en ileri adım; kendi sayımı yoksa üst
 // lotundan (bölme, -K/-H/-W, devir) gelir. Birleşmiş lotun üstleri farklı adımdaysa adım belirsizdir (Risk D7a koşul 4): null ve işaret.
 export interface LotSonAdimi { sonAdim: { opNo: number; ad: string } | null; belirsiz: boolean }
-async function lotlarinSoyu(db: Db, lotIdler: readonly number[]): Promise<{ ustler: Map<number, number[]>; idler: number[]; emirler: number[] }> {
-  const ustler = new Map<number, number[]>();
-  const hepsi = new Set(lotIdler);
-  for (let yeni = [...hepsi]; yeni.length > 0;) {
-    const satirlar = await sorgular.lotUstleri(db, yeni);
-    yeni = [];
-    for (const { alt, ust } of satirlar) {
-      ustler.set(alt, [...(ustler.get(alt) ?? []), ust]);
-      if (!hepsi.has(ust)) { hepsi.add(ust); yeni.push(ust); }
-    }
-  }
-  const idler = [...hepsi];
-  return { ustler, idler, emirler: [...new Set((await sorgular.lotEmirleri(db, idler)).map((l) => l.uretimEmriId))] };
-}
 export async function lotSonAdimlari(db: Db, lotIdler: readonly number[]): Promise<Map<number, LotSonAdimi>> {
   const { ustler, idler, emirler } = await lotlarinSoyu(db, lotIdler);
   const kendi = new Map((idler.length === 0 ? [] : await lotlarinSonAdimi(db, emirler, idler)).map((a) => [a.refakatPartisiId, a]));

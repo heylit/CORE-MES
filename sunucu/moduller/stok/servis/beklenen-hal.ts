@@ -54,7 +54,7 @@ export const siraliAdimlar = (adimlar: readonly EmirAdimi[]) => adimlar.map((a, 
 export interface ArtanParca { id: number; uretimEmriId: number; haller: readonly number[]; numarali: boolean; rotaRevizyonuId: number | null; sonOpNo: number | null }
 // opNo: parçayı çıkaran operasyonun o işteki numarası, kolun önündeyse null; gecilen: o işte bir daha yapılmayacak operasyonlar.
 export interface UyanIs { opNo: number | null; gecilen: readonly number[] }
-const gecilenler = (adimlar: readonly EmirAdimi[], opNo: number | null): number[] => {
+export const gecilenler = (adimlar: readonly EmirAdimi[], opNo: number | null): number[] => {
   const sirali = siraliAdimlar(adimlar), son = sirali.find((a) => a.opNo === opNo);
   if (son === undefined) return [];
   const onculler = butunOnculler(sirali, son);
