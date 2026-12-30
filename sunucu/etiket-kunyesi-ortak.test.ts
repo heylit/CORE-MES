@@ -44,7 +44,7 @@ export function kunyeOrtami(ad: string, lotlu = false) {
     return Object.fromEntries(adlar.map((a) => [a.satirlar[0]!, l.filter((o) => o !== a && o.kalin && o.x === a.x && o.y > a.y && o.y < a.y + 13).filter((o) => !adlar.some((b) => b !== a && b.x === a.x && b.y > a.y && b.y < o.y)).map((o) => o.satirlar.join(' ')).join(' | ')]));
   };
   // Elle gönderilen ve karşı tarafın aldığı teslim; baskaIs: malzemesi alınan, onaylanan iş.
-  const tasi = async (malzemeId: number, partiId: number, miktar: string, kaynakKonum: number, hedef: { istasyonId: number } | { konumId: number }, uretimEmriId: number | null, statuId: number | null = null, baskaIs?: number): Promise<number> => {
+  const tasi = async (malzemeId: number, partiId: number | null, miktar: string, kaynakKonum: number, hedef: { istasyonId: number } | { konumId: number }, uretimEmriId: number | null, statuId: number | null = null, baskaIs?: number): Promise<number> => {
     const depoya = 'konumId' in hedef;
     const { teslim: g } = await tamam(t.istek<{ teslim: { id: number; surum: number } }>(depoya ? 'operator' : 'yonetici', 'POST', '/stok/teslimler/gonder', {
       malzemeId, miktar, partiId, statuId, kaynak: { konumId: kaynakKonum }, hedef, uretimEmriId, kartOnayi: true, not: null, kaynakKimligi: randomUUID(), ...(baskaIs === undefined ? {} : { baskaIsOnayi: [{ uretimEmriId: baskaIs, miktar }] }) }));

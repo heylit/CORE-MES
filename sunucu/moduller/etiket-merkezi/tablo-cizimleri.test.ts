@@ -4,6 +4,7 @@ import type { Sablon } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { KUNYE_CIZIMLERI } from './kunye-cizimi.ts';
 import { SATIR_BASI, sablonHatalari, yerlesim, type AlanDegerleri } from './kurallar.ts';
 import { HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
+import { yerKisalt } from './kunye-kurallar.ts';
 import { ORTAK_CIZIMLER } from './tablo-cizimleri.ts';
 import { boyu, COK_UZUN_IS, IS, KAYNAKLAR, koliOrnegi, metinler, REFAKAT, refakatOrnegi, TABLO_ORNEKLERI, yaziKusurlari } from './test-ortak.ts';
 import { KOMUT_URETICILERI } from './yazici-dili.ts';
@@ -88,14 +89,24 @@ describe('5702 yer, raf, malzeme kodu, koli ve refakat: basılan etiket', () => 
 describe('5702 yer, raf, malzeme kodu, koli ve refakat: değerler', () => {
   const bul = (ad: string) => cizilenler.find((c) => c.ad === ad)!;
   test('bilinmeyen yer bilgisinin nedeni yazar', () => {
-    assert.deepEqual(goz(bul('raf, gözü ve deposu yok 100x100').d, 'ySalon', 'yDepo', 'yAd', 'yBolmeKat'), ['Gözü tanımlı değil', 'Kayıtta yok', 'Koduyla aynı', 'Gözü tanımlı değil']);
+    assert.deepEqual(goz(bul('raf, gözü ve deposu yok 100x100').d, 'ySalon', 'yDepo', 'yAd', 'yBolmeKat'), ['Kayıtta yok', 'Kayıtta yok', 'Koduyla aynı', 'Gözü tanımlı değil']);
     assert.ok(yazilar(bul('teslim yeri, adı yok 100x50')).includes('Adı yazılmamış'));
   });
 
   test('koli: emir, proje, revizyon, müşteri, sıra, adet, sevk; koli içi girilmediyse adet kalemin toplamıdır', () => {
     assert.deepEqual(goz(koliOrnegi(), 'kEmir', 'kProje', 'kParcaAlt', 'kMusteri', 'koliSira', 'kKoliAdetAdi', 'kKoliAdet', 'kSevkTarihi', 'kBelge', 'kLot'),
-      ['UE-004512', 'ORN-PRJ-07 · Örnek pompa', 'Rev B', 'Örnek Müşteri', '1/4', 'KOLİ İÇİ', '50 adet', '30.12.2026', 'ORN-1', 'UL-2600001']);
+      ['UE-004512', 'ORN-PRJ-07 · Örnek pompa', 'Rev B', 'Örnek Müşteri', '1/4', 'KOLİ İÇİ', '50 adet', '30.12.2026', 'Belge ORN-1', 'UL-2600001']);
     assert.deepEqual(goz(koliOrnegi({}, IS, undefined, null), 'kKoliAdetAdi', 'kKoliAdet'), ['KALEM TOPLAMI', '200 adet']);
+  });
+
+  test('küçülen ya da bölünen büyük kod ve başlık numarası satırının düşey ortasında kalır', () => {
+    for (const [ad, alan] of [['yer, en uzun kod 100x100', 'kod'], ['yer, en uzun kod 50x25', 'kod'], ['refakat, uzun 100x150', 'emirNo'], ['koli, uzun 100x100', 'kBelge']] as const) {
+      const c = bul(ad), o = c.s.ogeler.find((x) => x.tur === 'metin' && x.alan === alan)!;
+      const m = metinler(c.ogeler).find((x) => x.satirlar.join('') === c.d[alan])!;
+      assert.ok(o.tur === 'metin' && m.yaziMm < o.yaziMm, ad);
+      assert.ok(Math.abs((m.y + m.satirlar.length * m.yaziMm * 0.6) - (o.y + o.yaziMm * 0.6)) < 0.02, ad);
+    }
+    assert.equal(koliOrnegi({ belgeNo: null })['kBelge'], 'Belge yok');
   });
 
   test('koli: birden çok lotta biri seçilmez; işi olmayan kalemde kodun yerinde nedeni yazar', () => {
@@ -116,6 +127,9 @@ describe('5702 yer, raf, malzeme kodu, koli ve refakat: değerler', () => {
     const lotsuz = refakatOrnegi(REFAKAT, { lotNo: null, tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null }, { kaynak: KAYNAKLAR['lotu yazılmamış']!, ul: null, adet: null });
     assert.deepEqual(goz(lotsuz, 'emirNo', 'kKaynak', 'kKaynakAlt', 'kGkk', 'kAdet', 'kRota'), ['UE-004512-P2', 'Lot bilinmiyor', 'Malzemenin lotu yazılmamış', 'Bulunamadı', 'Yazılmamış', 'Kayıtta yok']);
     const uzun = yazilar(bul('refakat, uzun 100x150'));
+    // Aynı adlı iki tezgâhı ayıran numara kısalan adda kalır.
+    assert.equal(uzun.filter((m) => m === 'Örnek 5 eksen... 12').length, 14);
+    assert.deepEqual(['Örnek tezgâh', 'Örnek fason · fason', 'Örnek 5 eksen işleme merkezi 12 · fason', 'Örnek 5 eksen işleme merkezi', 'TekSozcukluUzunTezgahAdi0123456789'].map(yerKisalt), ['Örnek tezgâh', 'Örnek fason · fason', 'Örnek 5 eksen... 12', 'Örnek 5... merkezi', 'TekSozcukluUzunTezgahAdi0123456789']);
     assert.ok(uzun.includes('RP 1 234 567') && uzun.includes('+3 işlem daha') && uzun.some((m) => m.replaceAll(' ', '') === COK_UZUN_IS.emirNo));
   });
 });

@@ -103,6 +103,22 @@ for (const lotlu of [false, true]) describe(`5702 malzeme etiketinin işi, üret
     t.uyarilar.splice(0);
   });
 
+  if (lotlu) test('lotsuz malzemeyle doğan refakat kartı işin öteki kartının lotunu yazmaz, sayımdan sonra da', async () => {
+    const k = await isi(), a = await kabul(k.ham, '25'), depo = await t.depoGozu();
+    await teslim(k, a, '25');
+    await s().sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'serbest', 20, now())", [k.ham, depo]);
+    await tasi(k.ham, null, '20', depo, { istasyonId: await istasyon(k) }, k.id);
+    const oku = async () => {
+      const l = await s().sorgu<{ id: number }>("SELECT id::int AS id FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND durum = 'acik' ORDER BY id", [k.id]);
+      return Promise.all(l.map(async ({ id }) => { const e = await etiket('refakat-100x150', 'refakat-partisi', id); return [id === l[0]!.id ? e['HAM MADDE LOTU']!.split(' | ')[0] : e['HAM MADDE LOTU'], e['HAM MADDE GKK NO']]; }));
+    };
+    const beklenen = [[await lotNo(a), 'Gerekmez'], ['Lot bilinmiyor | Malzemenin lotu yazılmamış', 'Bulunamadı']];
+    assert.deepEqual(await oku(), beklenen);
+    await t.say(k.id, 9);
+    assert.deepEqual(await oku(), beklenen);
+    t.uyarilar.splice(0);
+  });
+
   test('emirsiz teslim edilen yarı mamul lotunun işini yazar', async () => {
     const k = await isi(), a = await kabul(k.ham, '45');
     await teslim(k, a, '45');

@@ -238,13 +238,20 @@ export function kodHazirla(tur: SablonTuru, tasarim: { genislik: number; yuksekl
   };
 }
 
+// Etiketin çizimi ortak ızgarayla mı; seçmeli yerleşimler aynı tabandan türer ama eski çizimdir.
+const ortakMi = (s: Sablon): boolean => s.yerlesim === 'serit' && ORTAK_CIZIMLER.has(s.taban ?? s.anahtar);
+// Başlıktaki numara ve adı olmayan büyük kod küçülünce ya da bölününce satırının düşey ortasında kalır.
+function satirinaOrtala(o: Extract<SablonOgesi, { tur: 'metin' }>, oge: Extract<OnizlemeOgesi, { tur: 'metin' }>): OnizlemeOgesi {
+  if (!(o.ters === true && o.saga === true) && o.alan !== 'kod' && o.alan !== 'kKodYok') return oge;
+  return { ...oge, y: yuvarla2(o.y + (o.yaziMm - oge.satirlar.length * oge.yaziMm) * SATIR_ARALIGI / 2) };
+}
 export function yerlesim(s: Sablon, veri0: AlanDegerleri, sade: boolean, tasarim: { genislik: number; yukseklik: number } = s): OnizlemeOgesi[] {
   const ogeler: OnizlemeOgesi[] = [];
   const veri = kodHazirla(s.tur, tasarim, veri0);
   for (const o of s.ogeler) {
     const oge = ogeYerlesimi(o, veri, sade);
     if (oge === null) continue;
-    if (oge.tur === 'kod') ogeler.push(...qrVeKodu(s, o, oge)); else ogeler.push(oge);
+    if (oge.tur === 'kod') ogeler.push(...qrVeKodu(s, o, oge)); else ogeler.push(oge.tur === 'metin' && o.tur === 'metin' && ortakMi(s) ? satirinaOrtala(o, oge) : oge);
   }
   return ogeler;
 }
@@ -298,7 +305,7 @@ function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   const serit = (s.yerlesim === 'kod-seridi' || (s.yerlesim === 'serit' && !BUYUK_KODLU_TABANLAR.has(s.taban ?? s.anahtar))) && o.alan === 'qr';
   // Çerçeveli etikette kimlik kodun sol kenarından başlar ve şerit içinde biter; ortalanan uzun kimliğin ilk harfini çerçeve örter.
   const cerceveli = s.ogeler.some((c) => c.tur === 'kutu' && c.x === 0 && c.y === 0 && c.genislik === s.genislik && c.yukseklik === s.yukseklik);
-  const ortak = ORTAK_CIZIMLER.has(s.taban ?? s.anahtar);
+  const ortak = ortakMi(s);
   const seritGenisligi = !serit ? o.boyut + (ortak && s.genislik <= 50 ? DAR_GOZ_PAYI : 0) : 2 * (o.x + o.boyut / 2) - (cerceveli ? o.x + 1 : SERIT_YAN_PAY);
   if (serit) return seritKodu(s, o, qr, yer, seritGenisligi, cerceveli ? o.x : 0);
   const istenen = serit ? (o.boyut >= 20 ? 2 : 1.8) : Math.min(KOD_ALTI_EN_BUYUK_YAZI, Math.max(KOD_ALTI_EN_KUCUK_YAZI, Math.round(o.boyut * KOD_ALTI_YAZI_ORANI * 10) / 10));
