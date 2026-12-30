@@ -516,15 +516,17 @@ export async function emirMalzemeleri(db: Db, idler: readonly number[]): Promise
 
 // 4389: sevkiyat üst kaydı (partilere dağıtılmış, kendisi üretmeyen ana emir) aday yapmaz, serbest bırakmayı partilerine yönlendirir.
 // Verilenlerden üst kayıt olanlar ve her birinin açık doğrudan partileri (üstüne katılacak kol sayılmaz); üst kayıt olmayan haritada yoktur.
-export async function ustKayitPartileri(db: Db, idler: readonly number[]): Promise<Map<number, number[]>> {
+export const ustKayitPartileri = async (db: Db, idler: readonly number[]): Promise<Map<number, number[]>> =>
+  new Map([...await ustKaydinPartileri(db, idler)].map(([id, l]) => [id, l.filter((p) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(p.durum)).map((p) => p.id)]));
+// Aynı partiler her durumuyla (taslak ve kapanan dahil).
+export async function ustKaydinPartileri(db: Db, idler: readonly number[]): Promise<Map<number, { id: number; durum: string }[]>> {
   const tekil = [...new Set(idler)];
   if (tekil.length === 0) return new Map();
   const ustler = (await ustEmirlerBul(db, tekil)).filter((e) => e.ustKayit).map((e) => e.id);
   if (ustler.length === 0) return new Map();
-  const sonuc = new Map<number, number[]>(ustler.map((id) => [id, []]));
+  const sonuc = new Map<number, { id: number; durum: string }[]>(ustler.map((id) => [id, []]));
   for (const p of await ustPartileriGetir(db, ustler)) {
-    if (p.birlesmeOpNo !== null || !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(p.durum)) continue;
-    sonuc.get(p.ustEmirId)?.push(p.id);
+    if (p.birlesmeOpNo === null) sonuc.get(p.ustEmirId)?.push({ id: p.id, durum: p.durum });
   }
   return sonuc;
 }
@@ -1698,6 +1700,8 @@ export async function calismayaGecisAnlari(db: Db, emirIdleri: readonly number[]
 export const planAyrimiCozucusu = (cozucu: servis.PlanAyrimiCozucusu | null): void => servis.planAyrimiCozucusuKaydet(cozucu);
 // 4081: plan, iş emirlerinin güncel canlı yerleşimini verir (kablolama.ts); izleme listesinin planlanan başlangıç ve bitişi.
 export const planZamaniCozucusu = (cozucu: servis.PlanZamaniCozucusu | null): void => servis.planZamaniCozucusuKaydet(cozucu);
+// 5657: emrin planlanan bitişi (plan modülünün hesabı); bağı kablolama.ts kurar.
+export { planBitisiCozucusuKaydet as planBitisiCozucusu } from './plan-bitisi.ts';
 // 1979 (2003 c): plan, adımın canlı paylarını verir (kablolama.ts); payı olan kişi katılır, payı olan makine çalışan adıma eklenir.
 export const planPaylariCozucusu = (cozucu: servis.PlanPaylariCozucusu | null): void => servis.planPaylariCozucusuKaydet(cozucu);
 // 4623 B: SmartES, CORE'a yazılmamış açık işinin makinelerini verir (kablolama.ts); terminal başlatması Uyarır ('smartes-calisiyor').

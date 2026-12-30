@@ -4477,6 +4477,18 @@ export async function vazgec(db: Db, k: Kullanici, id: number, surum: number) {
   return senaryolar(db, k);
 }
 
+// Verilen açık işlerin canlı plandaki bitişi (ms), Kokpit'in emir satırıyla aynı: süren iş kalanından hesaplanır (gerceklesenAralik). Bağlam
+// (vardiya, kaynak, rota) yalnız planda süren iş varsa kurulur.
+export async function canliIsBitisleri(db: Db, acik: readonly PlanIsEmri[]): Promise<Map<number, number>> {
+  const yerler = await s.canliYerlesimleri(db, acik.map((i) => i.id));
+  const surenler = new Set(acik.filter((i) => calisanKalani(i) !== null).map((i) => i.id));
+  const b = yerler.some((y) => surenler.has(y.isEmriId) && !bolunmus(y)) ? await baglamKur(db, null, null) : null;
+  return new Map(yerler.map((y) => {
+    const a = b === null || !surenler.has(y.isEmriId) ? null : gerceklesenAralik(b, y);
+    return [y.isEmriId, a === null ? y.bitis.getTime() : tarih(b!, a.bitis).getTime()];
+  }));
+}
+
 // Canlı planda geciken emir sayısı, planın geciken göstergesiyle aynı: gösterge geciken için yalnız planlanacak işlere, emrin teslimine ve
 // yerleşimin zamanına bakar. Kaynak, vardiya ve rota okunmaz (menü sayacı plan sayfasında sık yenilenir).
 export async function canliGecikenSayisi(db: Db): Promise<number> {

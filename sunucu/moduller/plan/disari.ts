@@ -72,6 +72,9 @@ export const canliPlan = async (db: Db, isEmriIdleri: readonly number[]): Promis
   (isEmriIdleri.length === 0 ? [] : (await canliYerlesimleri(db, isEmriIdleri))
     .map((y) => ({ isEmriId: y.isEmriId, baslangic: y.baslangic.toISOString(), bitis: y.bitis.toISOString() })));
 
+// 5657: üretim emirlerinin planlanan bitişi, Kokpit'in hesabıyla; bilinmiyorsa nedeni. Yetki denetlemez.
+export { emirPlanBitisleri, planOkumaBellegiyle, type EmirPlanBitisi } from './emir-bitisi.ts';
+
 // 5338: makinenin canlı plandaki işleri, başlama sırasıyla; bölünmüş işte makinenin kendi payının saatleri.
 export async function makineninPlani(db: Db, makineId: number): Promise<{ isEmriId: number; baslangic: string; bitis: string }[]> {
   const isler = [...new Set((await makinelerinCanliIsleri(db, [makineId])).map((i) => i.isEmriId))];

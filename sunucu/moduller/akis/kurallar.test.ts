@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   adimAraliklari, aralikBirlesimi, listeOzeti, aramaMetni, calisilanSure, emirAkisi, fasonAraligi, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, sevkAni, statuKalislari, type AkisAdimi, type AkisGirdisi, type AkisHareketi,
-  enGecBitis, islemeKullanimdan, FATURA_EKSIGI, faturaDurumu, kalemSevki, kalemTerminRiski, kapanisEksikleri, siparisAsamasi, siparisTerminRiski, type AkisKalemi,
+  enGecBitis, islemeKullanimdan, FATURA_EKSIGI, faturaDurumu, kalemPlanBitisi, kalemSevki, kalemTerminRiski, kapanisEksikleri, siparisAsamasi, siparisTerminRiski, type AkisKalemi,
   kartsizSayimlar,
 } from './kurallar.ts';
 import type { SiparisAkisEmri } from '#paylasilan/sozlesme/akis.ts';
@@ -520,6 +520,7 @@ describe('satış siparişi akışı (3429-1)', () => {
     assert.equal(siparisAsamasi('onayli', [kalem({ emirler: [emir(1, 'iptal')] })], 'yok'), 'emir-bekliyor');
     assert.equal(siparisAsamasi('onayli', [kalem({ emirler: [emir(1, 'taslak')] }), kalem()], 'yok'), 'emir-acildi');
     assert.equal(siparisAsamasi('onayli', [kalem({ emirler: [emir(1, 'planli')] }), kalem({ emirler: [emir(2, 'taslak', { planBitis: '2031-01-01T10:00:00.000Z' })] })], 'yok'), 'planlandi');
+    assert.equal(siparisAsamasi('onayli', [kalem({ emirler: [emir(1, 'planli')] }), kalem({ emirler: [emir(2, 'taslak', { planBitis: null, planEksikAdim: 1 })] })], 'yok'), 'emir-acildi', '5657: adımı plansız taslak emir planlanmış sayılmaz');
     assert.equal(siparisAsamasi('onayli', [kalem({ emirler: [emir(1, 'basladi')] }), kalem()], 'yok'), 'uretimde');
     assert.equal(siparisAsamasi('onayli', [kalem({ emirler: [emir(1, 'bitti'), emir(2, 'iptal')] })], 'yok'), 'uretildi');
   });
@@ -533,6 +534,18 @@ describe('satış siparişi akışı (3429-1)', () => {
       kalem({ sira: 1, uretilir: false, karsilama: 'stok', sevkEdilen: 4 }), kalem({ sira: 2, uretilir: false, karsilama: 'satin-al', sevkEdilen: 10 }),
       kalem({ sira: 3, uretilir: false, karsilama: 'uret' }),
     ], 'tam'), ['Kalem 1: teslim edilen 4 / 10.'], '3429-3 F4: emirsiz kalemin sevki ölçülür; üretilmeyen "Üret" kalemi ölçülmez');
+  });
+
+  test('5657: kalemin plan bitişi açık emirlerin en geçi; biri bilinmiyorsa boş; ana kayıt, iptal ve (açık varken) biten sayılmaz', () => {
+    const an = (g: number) => `2026-10-${String(g)}T10:00:00.000Z`;
+    const e = (durum: string, g: number | null, ek: { ustKayit?: boolean; eksik?: number; enAz?: number } = {}) => ({
+      durum, ustKayit: ek.ustKayit ?? false, plan: { bitis: g === null ? null : an(g), enAz: ek.enAz === undefined ? (g === null ? null : an(g)) : an(ek.enAz), eksikAdim: ek.eksik ?? 0, donusBilinmiyor: false },
+    });
+    assert.equal(kalemPlanBitisi([e('planli', 12), e('basladi', 15), e('bitti', 28), e('iptal', 29), e('basladi', null, { ustKayit: true })]).bitis, an(15));
+    assert.deepEqual(kalemPlanBitisi([e('planli', 12), e('planli', null, { eksik: 2, enAz: 14 })]), { bitis: null, enAz: an(14), eksikAdim: 2, donusBilinmiyor: false });
+    assert.equal(kalemPlanBitisi([e('bitti', 12), e('bitti', null)]).bitis, an(12));
+    assert.equal(kalemPlanBitisi([{ durum: 'planli', ustKayit: false, plan: undefined }]).bitis, null);
+    assert.equal(kalemPlanBitisi([]).bitis, null);
   });
 
   test('SPA-5: plan bitişi en geç bitiştir; sıra ve saat dilimi değiştirmez, boş değer atlanır, hiç yoksa null', () => {

@@ -3,7 +3,7 @@ import * as cncKurulum from '../moduller/cnc-kurulum/disari.ts';
 import { musteriOnayiBekleyenRevizyonlar, uretimEmirlerininKararlari } from '../moduller/degisiklik-yonetimi/disari.ts';
 import * as etiketMerkezi from '../moduller/etiket-merkezi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
-import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliKaynaklar, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
+import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliKaynaklar, emirPlanBitisleri, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
 import { hataliMarkaHurdalari } from '../moduller/markalama/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
 import { ekAdimSartnameleriSabitle as rotaEkAdimSartnameleri, emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, emirRotaKunyeleri as rotaEmirRotaKunyeleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
@@ -164,6 +164,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('SmartES satır durumu -> SmartES emrinin iptal ve arşivi', uretimEmirleri.smartesKapanisCozucusu, smartesKapanisDurumu),
     // 4081: izleme listesinin planlanan başlangıç ve bitişi canlı plandan.
     bag('canlı plan -> üretim emirleri listesinin planlanan zamanı', uretimEmirleri.planZamaniCozucusu, canliPlan),
+    // 5657: emrin planlanan bitişi Kokpit'in hesabıyla.
+    bag('plan -> üretim emrinin planlanan bitişi', uretimEmirleri.planBitisiCozucusu, emirPlanBitisleri),
     // 3784 dilim 2: Hazırlık'ın parça ataması planın payını ezer (sayım ve makine ekleme atanana bakar).
     bag('plan payları -> üretim emirleri terminali', uretimEmirleri.planPaylariCozucusu, async (db: Db, isEmriIdleri: readonly number[]) => arkon.sahaliPaylar(db, await canliPaylar(db, isEmriIdleri))),
     bag('arkon saha ataması -> üretim emirleri başlatma', uretimEmirleri.sahaAtamasiCozucusu, arkon.sahaAtamasiHedefi),

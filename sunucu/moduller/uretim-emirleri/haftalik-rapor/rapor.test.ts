@@ -15,7 +15,7 @@ import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { aralikAdetleri } from '../disari.ts';
-import { planZamaniCozucusuKaydet } from '../servis.ts';
+import { planBitisiCozucusuKaydet } from '../plan-bitisi.ts';
 import { haftalikHedefCozucusuKaydet } from './hedef.ts';
 import { haftalikRapor } from './rapor.ts';
 
@@ -188,20 +188,18 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
     assert.deepEqual(r.istasyonlar, [{ ad: 'ORN-Torna 1', adim: 4 }, { ad: 'İstasyonsuz adım', adim: 1 }]);
     assert.deepEqual(r.gelecek.map((e) => [e.emirNo, e.termin, e.kalanAdim, e.planBitis, e.risk]), [['HR-9', '2030-01-15', 3, null, false], ['HR-11/1', '2030-01-16', 1, null, false]]);
 
-    // 4924: plan bitişi listedeki canlı plandan; kök, partisiyle birlikte en geç biten adımla ölçülür, bitmiş adım sorulmaz.
-    const partiAdimi = (await sahip.tek<{ id: number }>("SELECT i.id FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE e.emir_no = 'HR-9/1/1'"))!.id;
-    const biten = (await sahip.tek<{ id: number }>("SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'tamam'", [g1]))!.id;
-    const sorulan: number[] = [];
-    planZamaniCozucusuKaydet(async (_db, idler) => {
-      sorulan.push(...idler);
-      return idler.map((isEmriId) => ({ isEmriId, baslangic: t('2030-01-14', 8).toISOString(), bitis: t(isEmriId === partiAdimi ? '2030-01-16' : '2030-01-15', 1).toISOString() }));
-    });
+    // 5657: plan bitişi emrin listedeki sayısıdır; uyarı ağaçtaki partilere de bakar, bitişi bilinmeyende yerleşmiş adıma.
+    const kimlik = async (no: string) => (await sahip.tek<{ id: number }>('SELECT id FROM uretim_emri WHERE emir_no = $1', [no]))!.id;
+    const kol = await kimlik('HR-9/1/1'), plansiz = await kimlik('HR-11/1');
+    planBitisiCozucusuKaydet(async (_db, idler) => new Map(idler.map((id) => {
+      const an = t(id === kol || id === plansiz ? '2030-01-17' : '2030-01-15', 1).toISOString();
+      return [id, { bitis: id === plansiz ? null : an, enAz: an, eksikAdim: id === plansiz ? 2 : 0, donusBilinmiyor: false }];
+    })));
     try {
       const p = await vt().vt.tx((db) => haftalikRapor(db, { hafta: '2030-W02' }, t('2030-01-20', 9)));
-      assert.deepEqual(p.gelecek.map((e) => [e.emirNo, e.planBitis, e.risk]), [['HR-9', '2030-01-16', true], ['HR-11/1', '2030-01-15', false]]);
-      assert.equal(sorulan.includes(biten), false);
+      assert.deepEqual(p.gelecek.map((e) => [e.emirNo, e.planBitis, e.planEksikAdim, e.risk]), [['HR-9', '2030-01-15', 0, true], ['HR-11/1', null, 2, true]]);
     } finally {
-      planZamaniCozucusuKaydet(null);
+      planBitisiCozucusuKaydet(null);
     }
   });
   // 2030-W10: Pazartesi 2030-03-04 ... Pazar 2030-03-10. Karar 24.12: oran o hafta sayılan bütün hurdadan.

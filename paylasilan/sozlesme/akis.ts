@@ -325,8 +325,10 @@ export const siparisAkisEmriSemasi = z.object({
   no: z.string(),
   durum: emirDurumu,
   adet: z.number().int().nonnegative(),
-  // Canlı plandaki son iş emrinin bitişi; planda olmayan emirde null.
+  // Emrin planlanan bitişi (Kokpit'in hesabı); bilinmiyorsa null, nedeni yanındadır.
   planBitis: zamanSemasi.nullable(),
+  planEksikAdim: z.number().int().nonnegative().optional(),
+  planDonusuBilinmiyor: z.boolean().optional(),
   // Yalnız bitmiş emirde dolu (son iş emrinin sağlamı).
   saglam: z.number().int().nonnegative().nullable(),
   // 4391 madde 8: partilere dağıtılmış ana emir (üst kayıt, 4282) iş satırı değil başlıktır: "N parti, X adet" partiOzeti'nden; partileri
@@ -349,8 +351,10 @@ export const siparisAkisKalemiSemasi = z.object({
   // 3429-3 F: kalemin karşılama yolu (siparişler).
   karsilama: z.enum(KARSILAMA_YOLLARI),
   emirler: z.array(siparisAkisEmriSemasi),
-  // Emirlerin en geç plan bitişi; emri ya da planı olmayan kalemde null.
+  // Açık emirlerin en geç plan bitişi (açık emir kalmadıysa bitenlerin); biri bilinmiyorsa ya da emri yoksa null.
   planBitis: zamanSemasi.nullable(),
+  planEksikAdim: z.number().int().nonnegative().optional(),
+  planDonusuBilinmiyor: z.boolean().optional(),
   // Bitmiş emirlerin sağlamı; emri olmayan kalemde null.
   uretilen: miktar.nullable(),
   // Teslim edilen (tamamlanan) ve yoldaki teslimat işlerinin adedi; iptal edilen sayılmaz. Emirsiz sevk siparişe bağlı değildir.

@@ -384,9 +384,12 @@ export const izlemeEmirSemasi = emirSemasi.extend({
     id: KIMLIK, emirNo: z.string(), hurda: z.number().int().optional(), ayrilan: z.enum(['hurda', 'red']).nullable().optional(),
   }).nullable().optional(),
   // 4081: listenin planlanan ve kapanış alanları. Hepsi isteğe bağlı: izleme okumaları yazar, bu alanlardan önce yazılmış istemci verisi geçerli kalır.
-  // Planlanan: emrin adımlarının güncel canlı plandaki ilk başlangıcı ve son bitişi; canlı planda adımı yoksa null.
+  // Planlanan: emrin adımlarının güncel canlı plandaki ilk başlangıcı ve Kokpit'in hesabıyla emrin bitişi; bilinmiyorsa null.
   planBaslangic: zaman.nullable().optional(),
   planBitis: zaman.nullable().optional(),
+  // 5657: bitiş null ise nedeni: planda yeri olmayan adım sayısı, sondaki dış işin dönüşünün bilinmemesi.
+  planEksikAdim: z.number().int().nonnegative().optional(),
+  planDonusuBilinmiyor: z.boolean().optional(),
   // Emrin teslim (termin) günü; girilmemişse null.
   termin: tarihSemasi.nullable().optional(),
   // 4702: bağlı sipariş kaleminin güncel termini, siparişten okunur (emre yazılmaz); siparişsiz emirde ve iptal siparişte null.
@@ -1049,6 +1052,7 @@ export const isEmriSemasi = z.object({
     kaynak: isEmriKaynagi, adet: z.number().int().positive(), baslangic: zamanSemasi.optional(), bitis: zamanSemasi.optional(),
   })).min(2).optional(),
   // 5657: canlı plandaki başlangıç ve bitiş (salt okunur; bölünmüş işte payların ilki ve sonu); null plana yerleşmemiş, alan yoksa plan okunamadı.
+  // Plana yazılmayan dış işte (fason, dış kontrol) başlangıç planlanan gidiş, bitiş yalnız emrin sonundaki dış işin dönüşüdür; bilinmiyorsa null.
   planBaslangic: zamanSemasi.nullable().optional(),
   planBitis: zamanSemasi.nullable().optional(),
   // Yalnız fason iş emrinde; gidiş ve dönüşler sırayla.
