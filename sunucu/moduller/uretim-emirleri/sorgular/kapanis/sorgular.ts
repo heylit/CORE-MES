@@ -208,16 +208,6 @@ export function hataliKolKararlari(db: Db, kolIdleri: readonly number[]): Promis
   );
 }
 
-// Emrin adedinden düşüp hatalı parça koluyla ayrılmış, geri katılmamış adet; hatalı kolun kendi kolları da içindedir. Parça sayan kol adetten
-// düşmemiştir, iptal edilen kolun adedinden vazgeçilmiştir.
-export const hataliyaAyrilanlar = async (db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> =>
-  new Map(emirIdleri.length === 0 ? [] : (await db.sorgu<{ emirId: number; adet: number }>(
-    `WITH RECURSIVE a(emir, id, durum, adet) AS (
-         SELECT k.ust_emir_id, k.id, k.durum, k.adet FROM uretim_emri k WHERE k.ust_emir_id = ANY($1::int[]) AND k.parca_emir_id IS NULL AND ${HATALI_KOLU('k')}
-         UNION ALL
-         SELECT a.emir, k.id, k.durum, k.adet FROM a JOIN uretim_emri k ON k.ust_emir_id = a.id WHERE k.parca_emir_id IS NULL)
-     SELECT emir AS "emirId", sum(adet)::int AS adet FROM a WHERE durum <> 'iptal' GROUP BY emir`, [[...emirIdleri]])).map((x) => [x.emirId, x.adet]));
-
 // 4694, 4735: emirde (kendi kaydı ya da kolda) kabul edilmiş hatalı kaydın kalite adımı. Karardan sonra kalır ama parça oradan geçmez, stokta
 // hatalı adımın yerinde durur; kolda hatalı adım kolun ayrıldığı emirdedir.
 export const kabulEdilenKaliteAdimlari = (db: Db, emirIdleri: readonly number[]): Promise<{ kaliteIsEmriId: number; hataliIsEmriId: number; hataliEmirId: number }[]> =>
