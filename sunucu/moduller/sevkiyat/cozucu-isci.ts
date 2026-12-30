@@ -2,6 +2,7 @@
 // bütün sunucu (terminal sayımı dahil) bekliyordu. Hesap aynıdır (filoPlani); yalnız yeri değişir.
 // Her çağrı yeni iş parçacığı açar ve yol ağını kopyayla alır: kopya ve açılış, ölçülen harita paketinde 100 ms altındadır (DEVIR 4115).
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import { appendFileSync } from 'node:fs';
 import { mesgul } from '#cekirdek/hata.ts';
 import { filoPlani } from './cozucu.ts';
 import type { CozucuAraci, CozucuIsi, CozucuNoktasi, FiloPlani, FiloSecenegi, Matris } from './cozucu.ts';
@@ -24,9 +25,18 @@ export function sirayiCoz(g: CozumGirdisi): CozumSonucu {
   return { planlar, matris };
 }
 
+const an = () => performance.timeOrigin + performance.now();
+const yaz = (no: string, asama: string, zaman = an()) => { try { appendFileSync('olcum.txt', `${no} ${asama} ${zaman.toFixed(1)}\n`); } catch { /* ölçüm */ } };
+let no = 0;
 const ISCI_ISARETI = 'sevkiyat-cozucu';
 if (!isMainThread && parentPort && (workerData as { isaret?: unknown } | null)?.isaret === ISCI_ISARETI) {
-  parentPort.postMessage(sirayiCoz((workerData as { girdi: CozumGirdisi }).girdi));
+  const { olcumNo } = workerData as { olcumNo: string };
+  yaz(olcumNo, 'isci-dogdu', performance.timeOrigin);
+  yaz(olcumNo, 'isci-hazir', performance.timeOrigin + performance.nodeTiming.bootstrapComplete);
+  yaz(olcumNo, 'modul-yuklendi');
+  const s = sirayiCoz((workerData as { girdi: CozumGirdisi }).girdi);
+  yaz(olcumNo, 'hesap-bitti');
+  parentPort.postMessage(s);
 }
 
 // Dış sınır, sırada bekleme dahil: yazma uçları bu sürede plan kilidini ve işlemi tutar; boş işlem sınırının
@@ -51,6 +61,8 @@ const bellekHatasi = (e: unknown) => typeof e === 'object' && e !== null && (e a
 
 export function ayriCoz(girdi: CozumGirdisi, sureMs: number = ISCI_SURE_SINIRI_MS): Promise<CozumSonucu> {
   return new Promise<CozumSonucu>((coz, reddet) => {
+    const olcumNo = `${String(process.pid)}-${String(++no)}`;
+    yaz(olcumNo, 'istendi');
     let isci: Worker | null = null, yerde = false, bitti = false;
     const basla = () => { calisan++; yerde = true; calistir(); };
     const sonlan = (f: () => void) => {
@@ -63,19 +75,21 @@ export function ayriCoz(girdi: CozumGirdisi, sureMs: number = ISCI_SURE_SINIRI_M
       // Yer en son bırakılır: sıradakini uyandırmak bu çözümün sonucunu geciktirmez.
       if (yerde) yerBirak();
     };
-    const sayac = setTimeout(() => sonlan(() => reddet(yetismedi(sureMs))), sureMs);
+    const sayac = setTimeout(() => { yaz(olcumNo, 'SURE-DOLDU'); sonlan(() => reddet(yetismedi(sureMs))); }, sureMs);
     function calistir(): void {
       let w: Worker;
       // Sürecin --import dosyaları devralınmaz: çözücü yalnız girdisiyle çalışır, devralınca her hesap uygulamayı baştan yükler.
       // İş parçacığı kurulamazsa (girdi kopyalanamaz, kaynak yok) hata hemen döner ve yer bırakılır; yoksa yer sızardı.
       try {
-        w = new Worker(new URL(import.meta.url), { workerData: { isaret: ISCI_ISARETI, girdi }, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: ISCI_BELLEK_MB } });
+        yaz(olcumNo, 'kurulacak');
+        w = new Worker(new URL(import.meta.url), { workerData: { isaret: ISCI_ISARETI, girdi, olcumNo }, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: ISCI_BELLEK_MB } });
       } catch (e) {
         sonlan(() => reddet(e instanceof Error ? e : new Error(String(e))));
         return;
       }
       isci = w;
-      w.once('message', (s: CozumSonucu) => sonlan(() => coz(s)));
+      yaz(olcumNo, 'kuruldu');
+      w.once('message', (s: CozumSonucu) => { yaz(olcumNo, 'cevap'); sonlan(() => coz(s)); });
       w.once('error', (e) => sonlan(() => reddet(bellekHatasi(e) ? mesgul('Rota hesabı bellek sınırını aştı; plan değişmedi. Daha az işle yeniden deneyin.') : e)));
       w.once('exit', (kodu) => sonlan(() => reddet(new Error(`Rota çözücüsü iş parçacığı ${String(kodu)} koduyla kapandı.`))));
     }

@@ -1,0 +1,106 @@
+name: olcum-5638
+# Yalnız bu dalda koşan geçici ölçüm (5638); main'e girmez.
+on:
+  push:
+    branches: [claude/5638-olcum]
+permissions:
+  contents: read
+
+env:
+  TMIV2_ORTAM: test
+  TMIV2_PORT: 4100
+  TMIV2_PG_HOST: 127.0.0.1
+  TMIV2_PG_PORT: 5432
+  TMIV2_PG_USER: tmiv2_uygulama
+  TMIV2_PG_PASSWORD: tmiv2-uygulama
+  TMIV2_PG_GOC_USER: tmiv2_goc
+  TMIV2_PG_GOC_PASSWORD: tmiv2-goc
+  # Testler yalnız test veritabanına bağlanır; asıl veritabanı adı ondan farklı olmak zorundadır.
+  TMIV2_PG_DATABASE: tmiv2
+  TMIV2_PG_TEST_DATABASE: tmiv2_test
+  TMIV2_PG_BAGLANTI_SURE_MS: 5000
+  TMIV2_PG_SORGU_SURE_MS: 10000
+  TMIV2_PG_OKUMA_SURE_MS: 5000
+  TMIV2_PG_HAVUZ: 10
+  TMIV2_PG_KILIT_SURE_MS: 5000
+  TMIV2_PG_BOS_TX_SURE_MS: 30000
+  # Ölçüm (#25): 3 dosyada 201 sn, 8 dosyada 154 sn. Yerel koşu varsayılanda kalır.
+  TMIV2_TEST_ESZAMANLI: 8
+
+# Tek iş 21 dakika sürüyordu; işler ayrı makinelerde aynı anda koşar (#1219). Dal korumasının beklediği `kontrol` en sondaki
+# toplayıcı iştir: bir iş bile yeşil değilse kırmızı biter. `kapsam` işinin atladığı test işi "atlandı" sayılır. Saatlik ve elle
+# koşuda her iş koşar; ana dal gönderiminde Linux'taki ağır test işleri atlanır (4339).
+jobs:
+  olcum:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        tekrar: [1, 2, 3, 4]
+    env:
+      TMIV2_PG_BAGLANTI_SURE_MS: 30000
+      TMIV2_PG_SORGU_SURE_MS: 30000
+      TMIV2_PG_OKUMA_SURE_MS: 15000
+      # Sekiz dosyada veritabanı 30 sn'de de cevap veremiyordu (5093): yalnız bu işte dört dosya aynı anda koşar.
+      TMIV2_TEST_ESZAMANLI: 4
+      # Test dosyaları göçlü şablon veritabanından kopyalanır (5018), Linux sunucu test işindeki gibi (4671).
+      TMIV2_TEST_SABLON_KULLANICI: tmiv2_test_kurucu
+      TMIV2_TEST_SABLON_PAROLA: tmiv2-kurucu
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      # Paketler package-lock ve Node sürümüyle anahtarlı önbellekten gelir; anahtar tutmazsa npm ci koşar. Araçların kendi
+      # önbelleği (tip denetiminin artımlı dosyaları, vite) alınmaz: her koşu onları kendisi üretir.
+      - id: paketler
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.cache
+            !node_modules/.vite
+          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.paketler.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: PostgreSQL hizmetini aç
+        shell: pwsh
+        run: |
+          $hizmet = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          if (-not $hizmet) { throw 'Çalıştırıcıda PostgreSQL hizmeti yok' }
+          Set-Service -Name $hizmet.Name -StartupType Manual
+          Start-Service -Name $hizmet.Name
+      - name: Test veritabanını ve kullanıcılarını aç
+        env:
+          PGPASSWORD: root
+        run: |
+          # Linux sunucu test işindeki gibi: atılacak test sunucusu diske yazmayı beklemez, testlerin gördüğü davranış değişmez.
+          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET max_wal_size = '4GB'" \
+            -c "SELECT pg_reload_conf()"
+          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "CREATE DATABASE $TMIV2_PG_TEST_DATABASE"
+          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
+            -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
+      # Yalnız atılacak test sunucusunda: veritabanı açar ve atar, açık bağlantıyı kesebilir; tablo ve veri hakkı yoktur.
+      - name: Şablon kurucusu rolü
+        env:
+          PGPASSWORD: root
+        run: |
+          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "CREATE ROLE $TMIV2_TEST_SABLON_KULLANICI LOGIN CREATEDB PASSWORD '$TMIV2_TEST_SABLON_PAROLA'" \
+            -c "GRANT pg_signal_backend TO $TMIV2_TEST_SABLON_KULLANICI"
+      - name: Testler
+        run: |
+          printf 'sunucu/moduller/stok/%s.test.ts\n' dalli-rework-fason katilan-parti-kanal malzeme-karti kabul-getiren depo-gonderim dalli-bolme fason-kesirli kol-adimlari-donus > liste.txt
+          TMIV2_TEST_DOSYALARI=liste.txt node --import ./araclar/ortam-yukle-goc.ts --import ./araclar/kablolama-yukle.ts araclar/test-sirali.ts tap sure-rapor.txt 2>&1 | grep -E "^(not )?ok|not ok|hesaplanamad|^# " || true
+      - name: Ölçüm
+        if: always()
+        run: node araclar/olcum-ozet.mjs
