@@ -50,10 +50,10 @@ describe('Logo alış faturasından form değerleri', () => {
   });
   it('dövizde kur yalnız fatura gününün kaydından gelir; başka günün kuru konmaz ve boş kurla kaydedilmez', () => {
     const kurlu = finansiKur({ ...ornekHamVeri(), kurlar: [{ ...HAM.kurlar[0]!, paraBirimi: 'EUR', tarih: '2026-10-12', kur: '41.500000' }] }, '2026-10-20').V;
-    expect(kayitDegerleri(fatura({ paraBirimi: 'EUR' }), kurlu).pbKur).toBe('41.5');
+    expect(kayitDegerleri(fatura({ paraBirimi: 'EUR' }), kurlu).pbKur).toBe('41,5');
     const d = { ...bosDegerler('alis', '2026-10-20'), ...kayitDegerleri(fatura({ paraBirimi: 'EUR', tarih: '2026-10-13' }), kurlu), due: '2026-11-30' };
     expect(d.pbKur).toBe('');
-    expect(akisKomutu('alis', d, kurlu, motor)).toEqual({ hata: 'Kur girin.' });
+    expect(akisKomutu('alis', d, kurlu, motor)).toEqual({ hata: 'Kuru yazın.', alan: 'pbKur' });
   });
   it('16 karakterden uzun numara ve tanınmayan para birimi formu açmaz, nedenini söyler', () => {
     expect(kayitEngeli(fatura(), V)).toBeNull();
@@ -111,7 +111,11 @@ describe('Kayıt bekleyen alış faturaları', () => {
     expect(within(form).getByText(/Form Logo'dan ₺120,00 eksik/)).toBeTruthy();
     fireEvent.change(deger(/^Tutar/), { target: { value: '1000' } });
     expect(within(form).queryByText('Logo toplamından farklı')).toBeNull();
-    fireEvent.click(within(form).getByRole('button', { name: 'Alışı kaydet' }));
+    // Logo toplamı KDV dahildir: tevkifat düşülmüş tutarla karşılaştırılmaz.
+    fireEvent.change(deger(/^Tevkifat/), { target: { value: '5/10' } });
+    expect(within(form).getByText(/Tevkifat −₺100,00/)).toBeTruthy();
+    expect(within(form).queryByText('Logo toplamından farklı')).toBeNull();
+    fireEvent.click(within(form).getByRole('button', { name: 'Alışı kaydet (1 eksik)' }));
     expect(await within(form).findByText('Vade tarihini yazın.')).toBeTruthy();
     // İleti alanın hatasıdır: form oraya kayar ve odak oraya gider.
     expect(deger(/^Vade tarihi/).getAttribute('aria-invalid')).toBe('true');

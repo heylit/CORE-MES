@@ -166,6 +166,12 @@ describe('iade ve sipariş seçimi (260 a)', () => {
         cleanup();
       }
     });
+    it('tevkifat siparişin kalanından düşülmez: karşılaştırılan KDV dahil tutardır', async () => {
+      const { p } = await doldur(KALAN, '110');
+      fireEvent.change(within(p).getByLabelText(/^Tevkifat/), { target: { value: '9/10' } });
+      // KDV dahil 132,00; tevkifat düşülünce 112,20 kalırdı.
+      expect((await within(p).findByText('Siparişi aşıyor')).closest('p')!.textContent).toMatch(/132,00.*122,40/);
+    });
     it('4832: tamamı faturalanmış ya da aşılmış siparişe ikinci fatura, para birimi ne olursa olsun uyarır; kayıt durmaz', async () => {
       for (const kalan of [{ paraBirimi: 'TRY', kalan: '0.00' }, { paraBirimi: 'TRY', kalan: '-24.48' }, { paraBirimi: 'EUR', kalan: '0.00' }]) {
         const { istekler, p } = await doldur(kalan, '50');

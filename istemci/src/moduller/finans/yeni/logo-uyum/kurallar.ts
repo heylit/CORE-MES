@@ -2,6 +2,7 @@ import type { BekleyenAlisFaturasi, FaturaEslesmeSatiri } from '#paylasilan/sozl
 import { kdvTutari } from '#paylasilan/finans-motor/kdv.ts';
 import { gecerliKdvOranlari, paraBirimleri, type AkisDegerleri } from '../akislar.ts';
 import type { Belge, HazirVeri } from '../donustur.ts';
+import { kutuMetni } from '../sayi-alani.ts';
 import { NO_EN_COK } from '../kayitlar/kurallar-duzelt.ts';
 import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 
@@ -133,8 +134,8 @@ export function kdvOraniBul(net: string, kdv: string, oranlar: readonly number[]
 export function kayitDegerleri(f: BekleyenAlisFaturasi, V: HazirVeri): Partial<AkisDegerleri> {
   const kur = V.kurlar_listesi.find((k) => k.paraBirimi === f.paraBirimi && k.tarih === f.tarih)?.kur;
   return {
-    party: f.firmaId === null ? '' : V.etiket.get(f.firmaId) ?? '', fno: f.faturaNo.trim(), date: f.tarih, amount: String(Number(f.net)),
-    kdv: kdvOraniBul(f.net, f.kdv, gecerliKdvOranlari(V, f.tarih)), pb: f.paraBirimi, pbKur: f.paraBirimi === 'TRY' || kur === undefined ? '' : String(Number(kur)),
+    party: f.firmaId === null ? '' : V.etiket.get(f.firmaId) ?? '', fno: f.faturaNo.trim(), date: f.tarih, amount: kutuMetni(Number(f.net)),
+    kdv: kdvOraniBul(f.net, f.kdv, gecerliKdvOranlari(V, f.tarih)), pb: f.paraBirimi, pbKur: f.paraBirimi === 'TRY' || kur === undefined ? '' : kutuMetni(Number(kur)),
     method: 'vadeli', due: '', logo: { toplam: f.toplam },
   };
 }

@@ -1,7 +1,7 @@
 import { butceGovdesi, firmaCoz } from '../akislar.ts';
 import type { Komut } from '../akislar.ts';
 import { KAT, KAT_KOD, firmaEtiketi, sayi, yuvarla, type Belge, type HazirVeri, type KategoriKodu, type Odeme } from '../donustur.ts';
-import { belirsizSayi, sayiCoz } from '../../../../ortak/arayuz/index.ts';
+import { kutuMetni, tutarHatasi, tutarSayisi } from '../sayi-alani.ts';
 import { addDays, CATS, fmt, nf, sum, type FinansMotoru, type Islem } from '../motor.ts';
 
 // Belge düzeltme ve iptal (prototipte tam kipin txForm ve İptal et yakalayıcıları). Saf: komutu kurar, göndermez.
@@ -28,7 +28,7 @@ export const butceVar = (b: Belge): boolean => b.yon === 'gider' && b.tur !== 'i
 export function duzeltIlkDegerleri(V: HazirVeri, b: Belge): DuzeltDegerleri {
   return {
     no: b.belgeNo ?? '', date: b.belgeTarihi, cat: KAT[b.kategori as KategoriKodu] ?? '', party: firmaEtiketi(V, b.firmaId) ?? '', desc: b.aciklama ?? '',
-    amount: String(sayi(b.tutar)).replace('.', ','), kdv: String(sayi(b.kdvOrani)), due: b.vade, birim: b.butceBirimNo === null ? '' : String(b.butceBirimNo), kalem: b.butceKalemi ?? '',
+    amount: kutuMetni(sayi(b.tutar)), kdv: String(sayi(b.kdvOrani)), due: b.vade, birim: b.butceBirimNo === null ? '' : String(b.butceBirimNo), kalem: b.butceKalemi ?? '',
   };
 }
 
@@ -46,15 +46,6 @@ export const kdvSecenekleri = (b: Belge): number[] => {
 // Cari önerileri prototipteki gibi geçmiş kayıtlardaki adlardan gelir (844/3); uç yalnız etkin ve eşleşen firmayı kabul eder.
 export const cariOnerileri = (tx: readonly Islem[], yon: 'gelir' | 'gider'): string[] =>
   [...new Set(tx.filter((x) => x.type === yon).map((x) => x.party))].sort();
-
-export const tutarSayisi = (metin: string): number => sayiCoz(metin) ?? 0;
-export function tutarHatasi(metin: string): string | null {
-  if (metin.trim() === '') return 'Tutarı yazın.';
-  if (belirsizSayi(metin)) return 'Nokta belirsiz: 1250 ya da 1,25 gibi yazın.';
-  const n = tutarSayisi(metin);
-  if (Number.isNaN(n)) return 'Örnek: 12.500,50';
-  return yuvarla(n) > 0 ? null : 'Tutar sıfırdan büyük olmalı.';
-}
 
 // Satış iadesi giderdir ama firması müşteridir; alış iadesinde tersi.
 const belgeFirmasi = (V: HazirVeri, b: Belge, d: DuzeltDegerleri): ReturnType<typeof firmaCoz> | null => (
