@@ -223,7 +223,9 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, ()
   for (const lotlu of [true, false]) test(`reddedildikten sonra bölünen lotun yeniden kabulü kolun parçasını bırakmaz (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
     for (const d of [
       ['R8 M3 K5 Y5', '5/0/3 5,yok'], ['R8 M3 mR3 K5 Y5', '5/0/3 5,yok'], ['R8 M3 K5 T5 Y5', '5/0/3 5,yok'], ['R8 M3 K5 R5 K5 Y5', '5/0/3 5,5,yok'], ['R8 M3 mH1 dR1 K5 Y5', '5/0/3 5,yok'],
-      ['R8 H2 M3 K3 Y3 dK2', '5/0/3 3,yok'], ['R8 M3 AR8 K5 Y5 aK Y5 Y5', '5/0/3 0,tutuyor,5,yok', ACIK], ['R8 M3 K5 MI Y8', '8/0/0 5,3'],
+      ['R8 H2 M3 K3 Y3 dK2', '5/0/3 3,yok'], ['R8 M3 AR8 K5 Y5 aK Y5 Y5', '5/0/3 0,tutuyor,5,yok', ACIK], ['R8 M3 K5 MI Y8', '8/0/0 5,3'], ['R8 M3 K5 MI Y5', '8/0/0 5,3'],
+      // Hatalı parçanın kolu işi bölmüş sayılmaz: ana lotun kalan kırmızısı kendi reddidir.
+      ['R8 K5 H2 dW2 Y6', lotlu ? '8/0/0 5,3' : '8/0/0 5,1'],
     ] as const) await olcul(lotlu, d);
   });
   // 5574: uygunsuzluk karardan önce açıldıysa kapalı ayarda parça kırmızıdan kırmızıya sayılır; şartlı kararı kapanışta korunur.
