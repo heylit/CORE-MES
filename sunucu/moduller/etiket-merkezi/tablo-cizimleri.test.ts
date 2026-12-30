@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Sablon } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { KUNYE_CIZIMLERI } from './kunye-cizimi.ts';
-import { SATIR_BASI, sablonHatalari, yerlesim, type AlanDegerleri } from './kurallar.ts';
+import { metinGenisligi, SATIR_BASI, sablonHatalari, yerlesim, type AlanDegerleri } from './kurallar.ts';
 import { HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { yerKisalt } from './kunye-kurallar.ts';
 import { ORTAK_CIZIMLER } from './tablo-cizimleri.ts';
@@ -38,6 +38,14 @@ describe('5702 yer, raf, malzeme kodu, koli ve refakat: basılan etiket', () => 
   const AD = /^Örnek (uzun adlı|5 eksen)|^ORN-HM-42CRMO4-050-3000 · /;
   test('K13: hiçbir örnekte kod ve numara kesilmez, yazı 1,4 mm altına inmez, gözünden taşmaz, başka yazıya binmez', () => {
     for (const { ad, s, ogeler } of cizilenler) assert.deepEqual(yaziKusurlari(s, ogeler, (m) => AD.test(m)), [], ad);
+  });
+
+  test('K13: tek satıra okunur sığmayan uzun kod kesilmez, ayıracından bölünür', () => {
+    for (const anahtar of ['malzeme-50x25', 'malzeme-100x100', 'raf-50x25', 'raf-100x50', 'konum-50x25']) for (const kod of ['ORNW-012345-MWWM-6789-ABCDEFGH', 'ORNW-012345-MWWM-6789-ABCDEFGH-ORNEK-0123456789']) {
+      const m = metinler(yerlesim(sablon(anahtar), { ...ORNEK_DEGERLER[sablon(anahtar).tur], kod }, false)).find((o) => o.satirlar.join('') === kod);
+      assert.ok(m !== undefined && Math.max(...m.satirlar.map((x) => metinGenisligi(x, m.yaziMm, m.kalin))) <= m.genislik + 0.01, anahtar);
+      assert.ok(m.yaziMm >= 1.4 && m.satirlar.slice(0, -1).every((x) => /[-]$/.test(x)), `${anahtar} ${kod}: ${m.satirlar.join(' / ')}`);
+    }
   });
 
   test('T7: hiçbir göz boş kalmaz; gözün adı varsa değeri de vardır', () => {
