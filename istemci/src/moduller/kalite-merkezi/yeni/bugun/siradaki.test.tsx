@@ -379,6 +379,7 @@ describe('5678: karardan sonra etiket kendiliğinden basılır; yazıcıya giden
     const cevaplar: (() => Response)[] = [() => { throw new TypeError('ag yok'); }, gitti, gitti];
     const s = await fasonKarari({ yazici: () => cevaplar.shift()!() });
     expect(await screen.findByText(/çıktı mı bilinmiyor, yazıcıya bakın/)).toBeTruthy();
+    expect([screen.queryByText('Yazıcıya bakın') !== null, screen.queryByText('Basılmadı')]).toEqual([true, null]);
     expect(baskilar(s)).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Yeniden bas' }));
     bas(await panel('Etiket yazıcıdan çıktı mı?'), 'Çıktı');
