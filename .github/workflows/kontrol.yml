@@ -328,6 +328,8 @@ jobs:
           bash "$RUNNER_TEMP/satir.sh" > "$RUNNER_TEMP/satir-sonra.txt"
           echo "OLCUM satiri degisen tablo: $(diff "$RUNNER_TEMP/satir-once.txt" "$RUNNER_TEMP/satir-sonra.txt" | grep -c '^>' || true)"
           diff "$RUNNER_TEMP/satir-once.txt" "$RUNNER_TEMP/satir-sonra.txt" | sed 's/^/OLCUM /' || true
+          # Ölçüm dalı: düşen denemenin sayfa dökümü günlüğe yazılır (yinelemede geçse de okunabilsin).
+          find /tmp/tmiv2-ekran/sonuc -name error-context.md 2>/dev/null | while read -r d; do echo "DOKUM $d"; sed 's/^/DOKUM /' "$d" | head -n 400; done || true
       - name: Dosya süreleri
         if: github.ref == 'refs/heads/main' && success()
         run: node araclar/ci-plan.ts ekran-sure "$RUNNER_TEMP/ekran-rapor.json" "sure-ekran-${{ matrix.parca }}.json"
