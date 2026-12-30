@@ -1,0 +1,262 @@
+import assert from 'node:assert/strict';
+import { afterEach, describe, test } from 'node:test';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
+import { defterFarklariCevabi, type TutanKaydiKarti } from '#paylasilan/sozlesme/stok.ts';
+import { gecenKararOrtami } from './gecen-karar-ortak.test.ts';
+import type { Emir } from './karar-eksisi-ortak.test.ts';
+import { ilkParcaKaydi, tutmaHareketiniYaz } from './servis/tutan.ts';
+import { type GeceSecenegi, tutanGeceIsi, tutanKaydiKarti } from './tutan-gece.ts';
+
+// 5563 3b-1c: gece işi. Her gece aynı günde koşar; sıradaki geceden önce yazılmış geceler bir gün eskitilir. Veriler uydurmadır (ORN-).
+describe('5563 tutulan parça kaydının gece karşılaştırması (gerçek PostgreSQL)', { timeout: 300_000 }, () => {
+  const t = gecenKararOrtami('stok_tutan_gece');
+  const { ac, adimaSay, ayarla, ekle, gecir, istek, kapat, kararVer, o, olur, sorulan, tamir, uygunsuzlukAc, yer } = t;
+  const sahip = () => o().sahip;
+  const AYAR = 'stok.gece-is-karsilastirmasi';
+  type Sonuc = NonNullable<TutanKaydiKarti['sonuc']>;
+  const eskit = async (): Promise<void> => { for (const tablo of ['stok_tutan_gece', 'stok_tutan_gece_malzeme']) for (const n of [1001, -1000]) await sahip().sorgu(`UPDATE ${tablo} SET gun = gun - $1::int`, [n]); };
+  const kos = async (g: GeceSecenegi = {}): Promise<Sonuc> => {
+    await ayarla(AYAR, true);
+    await eskit();
+    await tutanGeceIsi(o().vt, undefined, { surecBasi: 0, ...g });
+    return (await o().vt.okumaTx((db) => tutanKaydiKarti(db)))!.sonuc!;
+  };
+  const farki = (s: Sonuc): unknown => [s.durum, Object.fromEntries(s.turler.map((x) => [x.tur, Number(x.miktar)]))];
+  // Son gecede sonucu yazılan kapanışlar.
+  const kapanislar = async (): Promise<string[]> => (await sahip().tek<{ k: { sinif: string; fazla: string; az: string; bekleyen: string }[] }>('SELECT kapanislar AS k FROM stok_tutan_gece ORDER BY gun DESC LIMIT 1'))!.k
+    .map((k) => [k.sinif, ...(['fazla', 'az', 'bekleyen'] as const).flatMap((ad) => (Number(k[ad]) === 0 ? [] : [`${ad} ${String(Number(k[ad]))}`]))].join(' '));
+  let sira = 0;
+  const kimlik = (): string => `ORN-TG-${String(sira += 1)}`;
+  // Önceki denemenin kaydı silinir, parçası bakiyede kalır: başlangıç gecesi onu "kayıttan önce" sayar.
+  const bastan = async (): Promise<Emir> => {
+    await sahip().tx(async (db) => {
+      for (const tablo of ['gece', 'gece_malzeme', 'dilim', 'islenen', 'tasinan', 'donusum', 'olayi']) {
+        await db.sorgu(`ALTER TABLE stok_tutan_${tablo} DISABLE TRIGGER USER`);
+        await db.sorgu(`DELETE FROM stok_tutan_${tablo}`);
+        await db.sorgu(`ALTER TABLE stok_tutan_${tablo} ENABLE TRIGGER USER`);
+      }
+    });
+    const e = await ac({ adimlar: 2 });
+    await kos();
+    return e;
+  };
+  const dilimle = (sql: string, e: Emir): Promise<unknown> => sahip().sorgu(sql, [e.parti]);
+  afterEach(async () => { await ayarla(AYAR, null); });
+
+  test('ayar kapalıyken koşmaz, hiçbir şey yazmaz, kart yoktur (1)', async () => {
+    const e = await ac({ adimlar: 2 });
+    await adimaSay(e, 10, 3, true);
+    await ayarla(AYAR, false);
+    assert.equal((await tutanGeceIsi(o().vt))?.durum, 'bekliyor');
+    assert.equal(await ekle('SELECT ((SELECT count(*) FROM stok_tutan_gece) + (SELECT count(*) FROM stok_tutan_gece_malzeme) + (SELECT count(*) FROM stok_tutan_dilim))::int AS id', []), 0);
+    assert.equal(await o().vt.okumaTx((db) => tutanKaydiKarti(db)), null);
+    await ayarla(AYAR, true);
+    assert.deepEqual(await o().vt.okumaTx((db) => tutanKaydiKarti(db)), { zaman: null, guncel: false, sonuc: null });
+  });
+  test('temiz stokta fark yok; aynı gün ikinci koşu bir şey yazmaz; stok hareketi, bakiye ve kalite değişmez (2, 10, 11)', async () => {
+    const e = await bastan(), k = kimlik();
+    await adimaSay(e, 10, 6);
+    await adimaSay(e, 10, 4, true);
+    await gecir(e, 2, 'karar_bekliyor');
+    await uygunsuzlukAc(k, e.parti, 3, e);
+    const stok = () => sahip().sorgu('SELECT * FROM stok_bakiye ORDER BY id'), hareket = () => ekle('SELECT count(*)::int AS id FROM stok_hareketi', []);
+    const once = [await stok(), await hareket()];
+    const s = await kos();
+    assert.deepEqual([farki(s), s.artArda, Number(s.kayitli) > 0], [['temiz', {}], 1, true]);
+    assert.deepEqual([await stok(), await hareket()], once);
+    await tutanGeceIsi(o().vt, undefined, { surecBasi: 0 });
+    assert.equal(await ekle('SELECT count(*)::int AS id FROM stok_tutan_gece', []), 2);
+    // Hareketsiz gece bir şey kanıtlamaz: ne ekler ne koparır (22).
+    const bos = await kos();
+    assert.deepEqual([bos.durum, bos.artArda], ['bos', 1]);
+  });
+  for (const [ad, sql, beklenen] of [
+    ['silinen', 'DELETE FROM stok_tutan_dilim WHERE parti_id = $1', { kayitsiz: 4 }],
+    ['büyütülen', 'UPDATE stok_tutan_dilim SET miktar = miktar + 1 WHERE parti_id = $1', { 'stokta-yok': 1 }],
+    ['serbeste kopyalanan', "INSERT INTO stok_tutan_dilim (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, tutanlar, yas) SELECT malzeme_id, konum_id, parti_id, statu_id, 'serbest', 1, tutanlar, yas FROM stok_tutan_dilim WHERE parti_id = $1", { serbestte: 1 }],
+    ['bilinmeyen yapılan', 'UPDATE stok_tutan_dilim SET bilinmiyor = true WHERE parti_id = $1', { bilinmeyen: 4 }],
+  ] as const) {
+    test(`kaydın ${ad} parçası açıklanamayan farktır ve sayıyı koparır (3)`, async () => {
+      const e = await bastan();
+      await adimaSay(e, 10, 4, true);
+      assert.deepEqual(farki(await kos()), ['temiz', {}]);
+      // İşleme fazlayı kendisi de "bilinmiyor"a çevirir; karşılaştırmanın gördüğü, işlemeden sonraki bozmadır.
+      const s = await kos({ karsilastirmadanOnce: async () => { await dilimle(sql, e); } });
+      assert.deepEqual([farki(s), s.artArda, s.farklar.length], [['farkli', beklenen], 0, 1]);
+      if (s.farklar[0]!.tur !== 'bilinmeyen') assert.deepEqual([s.farklar[0]!.konumKod === null, s.farklar[0]!.hareketler.length > 0], [false, true]);
+    });
+  }
+  test('kayıttan önce tutulmuş parça bilinendir, ertesi gece artamaz; sayım fazlası olaysız yoldur (4, 14)', async () => {
+    const e = await bastan();
+    await adimaSay(e, 10, 4, true);
+    // Tutması yazılmamış gibi: olayları ve kaydı yok.
+    await sahip().tx(async (db) => {
+      await db.sorgu('ALTER TABLE stok_tutan_olayi DISABLE TRIGGER USER');
+      await db.sorgu('DELETE FROM stok_tutan_olayi o USING stok_hareketi h WHERE h.id = o.hareket_id AND h.parti_id = $1', [e.parti]);
+      await db.sorgu('ALTER TABLE stok_tutan_olayi ENABLE TRIGGER USER');
+      await db.sorgu('DELETE FROM stok_tutan_gece');
+    });
+    const ilk = await kos();
+    assert.deepEqual([farki(ilk), Number(ilk.onceden) >= 4], [['ilk', {}], true]);
+    assert.deepEqual((await kos()).turler, []);
+    await sahip().sorgu("UPDATE stok_bakiye SET miktar = miktar + 1 WHERE parti_id = $1 AND kalite_durumu = 'karar_bekliyor'", [e.parti]);
+    assert.deepEqual(farki(await kos()), ['farkli', { kayitsiz: 1 }]);
+  });
+  test('kilidi başkasında olan malzeme işlenemez, ötekiler işlenir; gece temiz sayılmaz ve sayı kopar (5)', async () => {
+    const e = await bastan();
+    await adimaSay(e, 10, 4, true);
+    assert.equal((await kos()).artArda, 1);
+    await adimaSay(e, 10, 1, true);
+    let s!: Sonuc;
+    await sahip().tx(async (db) => { await islemKilidiAl(db, 'stok_tutan', yer.hm); s = await kos(); });
+    assert.deepEqual([farki(s), s.artArda, s.islenemeyen], [['yarim', {}], 0, 1]);
+    assert.deepEqual(farki(await kos()), ['temiz', {}]);
+  });
+  test('işleme ile karşılaştırma arasında sayılan parça fark değildir, malzemesi işlenemedi sayılır (6, 16)', async () => {
+    const e = await bastan();
+    await adimaSay(e, 10, 4, true);
+    const s = await kos({ karsilastirmadanOnce: async () => { await adimaSay(e, 10, 2, true); } });
+    assert.deepEqual([farki(s), s.islenemeyen], [['yarim', {}], 1]);
+    assert.deepEqual(farki(await kos()), ['temiz', {}]);
+  });
+  test('süre dolunca kalan malzeme ertesi geceye kalır ve sıra ondan başlar (7)', async () => {
+    const e = await bastan();
+    await adimaSay(e, 10, 4, true);
+    const s = await kos({ sureMs: 0 });
+    assert.deepEqual([s.durum, s.islenemeyen > 0, s.turler], ['yarim', true, []]);
+    assert.deepEqual(farki(await kos()), ['temiz', {}]);
+  });
+  test('yutulan yazma hatası gece satırına bir kez girer; yeniden başlayan gün temiz değildir ama sayıyı koparmaz (18)', async () => {
+    const e = await bastan();
+    await adimaSay(e, 10, 4, true);
+    assert.equal((await kos()).artArda, 1);
+    await adimaSay(e, 10, 1, true);
+    const y = await kos({ surecBasi: Date.now() });
+    assert.deepEqual([y.durum, y.artArda], ['yeniden', 1]);
+    assert.equal(await o().vt.tx((db) => tutmaHareketiniYaz(db, { ...ilkParcaKaydi(e.id, null), olay: 'tut', hareketId: 2_000_000_000, kisiId: null })), false);
+    const s = await kos();
+    assert.deepEqual([s.durum, s.yutulan, s.artArda], ['yarim', 1, 0]);
+    assert.equal((await kos()).yutulan, 0);
+  });
+  for (const [mrb, adet, sinif] of [['Tamir (müşteri onaylı)', 8, 'esit'], ['Tamir (müşteri onaylı)', 3, 'kismi'], ['Olduğu gibi kullan', 8, 'esit'], ['Yeniden işle', 8, 'esit'], ['Hurda', 0, 'birakmayan'], ['İade', 0, 'birakmayan']] as const) {
+    test(`kapanış: 8 parçanın ${String(adet)} tanesi "${mrb}" ile bırakılır, iki hesap aynıdır (8, 15)`, async () => {
+      const e = await bastan(), k = kimlik();
+      await adimaSay(e, 10, 8);
+      await uygunsuzlukAc(k, e.parti, 8, e);
+      const p = (await sorulan(k))[0]!;
+      await kapat(k, mrb, adet === 0 ? [] : [{ partiId: p.partiId, miktar: String(adet) }]);
+      const s = await kos();
+      assert.deepEqual([s.turler, await kapanislar(), s.kapanis[sinif]], [[], [sinif], 1]);
+      await kos();
+      assert.deepEqual(await kapanislar(), [], 'kapanış bir kez karşılaştırılır');
+    });
+  }
+  test('kapanıştan önce bozulan kayıt doğru yöne yazılır: çok ve az (8)', async () => {
+    for (const [ek, beklenen] of [['miktar + 2', 'fark fazla 2'], ['miktar - 2', 'fark az 2']] as const) {
+      const e = await bastan(), k = kimlik();
+      await adimaSay(e, 10, 10);
+      await uygunsuzlukAc(k, e.parti, 8, e);
+      await kos();
+      await dilimle(`UPDATE stok_tutan_dilim SET miktar = ${ek} WHERE parti_id = $1`, e);
+      await tamir(k);
+      await kos();
+      assert.deepEqual(await kapanislar(), [beklenen]);
+    }
+  });
+  test('kararını bekleyen parça kapanışta yeniden bekler: iki hesapta da ayrı sütundur (15)', async () => {
+    const e = await bastan(), k = kimlik();
+    await adimaSay(e, 10, 3);
+    await adimaSay(e, 10, 4, true);
+    await uygunsuzlukAc(k, e.parti, 7, e);
+    await tamir(k);
+    const s = await kos();
+    assert.deepEqual([farki(s), await kapanislar()], [['temiz', {}], ['esit']]);
+  });
+  // Lotta başka açık uygunsuzluk varken stok hiçbir parçayı bırakmaz; kayıt birincinin parçasını bırakırdı.
+  test('iki uygunsuzluk aynı gün kapanır: her kapanış kendi anıyla karşılaştırılır (15)', async () => {
+    const e = await bastan(), [a, b] = [kimlik(), kimlik()];
+    await adimaSay(e, 10, 9);
+    await uygunsuzlukAc(a, e.parti, 4, e);
+    await uygunsuzlukAc(b, e.parti, 3, e);
+    await tamir(a);
+    await tamir(b);
+    const s = await kos();
+    assert.deepEqual([s.turler, await kapanislar()], [[], ['aciklanan', 'esit']]);
+  });
+  // Kırmızı malzemeden sayılan ürün de aynı uygunsuzluktadır: kapanışın iki malzemesi vardır.
+  const ikiMalzemeli = async (): Promise<string> => {
+    const e = await ac({ adimlar: 2 }), k = kimlik();
+    await adimaSay(e, 10, 5);
+    await uygunsuzlukAc(k, e.parti, 37);
+    await gecir(e, 3);
+    await gecir(e, 2, 'red');
+    await adimaSay(e, 20, 5);
+    await tamir(k);
+    return k;
+  };
+  test('kapanışın iki malzemesinden biri işlenemezse ertesi geceye kalır; sonuç tek koşudakiyle aynıdır (15, 17)', async () => {
+    await bastan();
+    await ikiMalzemeli();
+    const tek = await kos(), beklenen = await kapanislar();
+    assert.deepEqual([tek.turler, beklenen.length, beklenen[0]!.startsWith('fark')], [[], 1, false]);
+    await bastan();
+    await ikiMalzemeli();
+    let s!: Sonuc;
+    await sahip().tx(async (db) => { await islemKilidiAl(db, 'stok_tutan', yer.hm); s = await kos(); });
+    assert.deepEqual([s.durum, s.bekleyenKapanis, await kapanislar()], ['yarim', 1, []]);
+    const sonraki = await kos();
+    assert.deepEqual([sonraki.turler, sonraki.bekleyenKapanis, await kapanislar()], [[], 0, beklenen]);
+  });
+  test('işlenirken düşen malzeme sayılır, yarım yazılmaz, ötekiler işlenir; ertesi gece tamamlanır (17)', async () => {
+    const e = await bastan(), m = await ekle('SELECT malzeme_id AS id FROM stok_parti WHERE id = $1', [e.parti]), urunsuz = await ac({ girdisiz: true, adimlar: 2 });
+    await adimaSay(e, 10, 4, true);
+    await adimaSay(urunsuz, 10, 3, true);
+    await adimaSay(urunsuz, 20, 3);
+    const dilimi = () => ekle('SELECT count(*)::int AS id FROM stok_tutan_dilim WHERE malzeme_id = $1', [m]), once = await dilimi();
+    await sahip().sorgu(`CREATE FUNCTION orn_dusur() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.malzeme_id = ${String(m)} THEN RAISE EXCEPTION 'ORN'; END IF; RETURN NEW; END $$`);
+    await sahip().sorgu('CREATE TRIGGER orn_dusur BEFORE INSERT ON stok_tutan_dilim FOR EACH ROW EXECUTE FUNCTION orn_dusur()');
+    let s!: Sonuc;
+    try { s = await kos(); } finally { await sahip().sorgu('DROP FUNCTION orn_dusur CASCADE'); }
+    assert.deepEqual([farki(s), s.islenemeyen, await dilimi() - once], [['yarim', {}], 1, 0]);
+    assert.deepEqual([farki(await kos()), await dilimi() > once], [['temiz', {}], true]);
+  });
+  test('karşılaştırılmış kapanıştan sonra hurdaya giden parça yeni kapanış açmaz, fark üretmez (15)', async () => {
+    const e = await bastan(), k = kimlik();
+    await adimaSay(e, 10, 6);
+    await uygunsuzlukAc(k, e.parti, 6, e);
+    await tamir(k);
+    assert.deepEqual([(await kos()).kapanis.esit, await kapanislar()], [1, ['esit']]);
+    await t.elleDus(e, 2, 'serbest');
+    const s = await kos();
+    assert.deepEqual([s.turler, s.kapanis.esit, await kapanislar()], [[], 1, []]);
+  });
+  test('kayıt silinince ("Sıfırdan başla") eski geceler yeni sayıya karışmaz (21)', async () => {
+    const e = await bastan();
+    await adimaSay(e, 10, 4, true);
+    assert.equal((await kos()).artArda, 1);
+    await bastan();
+    const s = (await o().vt.okumaTx((db) => tutanKaydiKarti(db)))!.sonuc!;
+    assert.deepEqual([s.durum, s.artArda, s.gece], ['ilk', 0, 1]);
+  });
+  test('kapanışın bırakması gecenin sırasından bağımsızdır: her adımda işlemek ile bir kez işlemek aynı sonucu verir (20)', async () => {
+    const sonuclar: unknown[] = [];
+    for (const herAdimda of [true, false]) {
+      const e = await bastan(), k = kimlik(), ara = async (): Promise<void> => { if (herAdimda) await kos(); };
+      await adimaSay(e, 10, 5); await ara();
+      await adimaSay(e, 10, 3, true); await ara();
+      await uygunsuzlukAc(k, e.parti, 6, e); await ara();
+      await kararVer(e, 10, 'onay'); await ara();
+      await tamir(k, 2);
+      sonuclar.push([farki(await kos()), await kapanislar()]);
+    }
+    assert.deepEqual(sonuclar[0], sonuclar[1]);
+  });
+  test('kart Defter farkları cevabındadır; yetkisiz kişiye gelmez (13)', async () => {
+    const e = await bastan();
+    await adimaSay(e, 10, 2, true);
+    await kos();
+    const c = defterFarklariCevabi.parse(await olur(istek('yonetici', 'GET', '/stok/defter-farklari')));
+    assert.deepEqual([c.tutanKaydi?.guncel, c.tutanKaydi?.sonuc?.durum], [true, 'temiz']);
+    assert.equal((await istek('operator', 'GET', '/stok/defter-farklari')).durum, 403);
+  });
+});

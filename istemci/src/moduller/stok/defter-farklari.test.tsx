@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import type { DefterFarklariCevabi, ElleVerisSayilari, IsKutusuCevabi, IsStokFarki, IsStokKarsilastirmasi, LotSayaci, LotSayaclari, LotSayilari, ParcaSahibiKarsilastirmasi } from '#paylasilan/sozlesme/stok.ts';
+import type { DefterFarklariCevabi, ElleVerisSayilari, IsKutusuCevabi, IsStokFarki, IsStokKarsilastirmasi, LotSayaci, LotSayaclari, LotSayilari, ParcaSahibiKarsilastirmasi, TutanKaydiKarti } from '#paylasilan/sozlesme/stok.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { ac, json, sunucuKur } from './test-ortak.tsx';
 import { isler } from './IsKutusu.tsx';
@@ -218,6 +218,66 @@ describe('Lot takibinin koptuğu yerler (5522)', () => {
   it.each([
     ['ayar kapalıyken', null, 'Gece karşılaştırması kapalı, sayılmadı.'],
     ['hesap yapılmadıysa', { zaman: null, guncel: false, sayaclar: null }, "Henüz hesaplanmadı. Her gece 02:00'den sonra hesaplanır."],
+  ])('%s sıfır yazmaz', async (_ad, kayit, metin) => {
+    goster(kayit);
+    const k = await kart();
+    expect(within(k).getByText(metin)).toBeTruthy();
+    expect(k.textContent).not.toMatch(/: 0/);
+  });
+});
+
+// Tutulan parçanın kaydı ile stokun gece karşılaştırması (5563). Sayılar uydurmadır.
+describe('Tutulan parçaların kaydı (5563)', () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+  type Sonuc = NonNullable<TutanKaydiKarti['sonuc']>;
+  const SONUC: Sonuc = {
+    durum: 'temiz', artArda: 3, gece: 5, kapanis: { esit: 4, kismi: 1, aciklanan: 0, bekleyen: 0, fark: 0, karsilastirilamadi: 0, birakmayan: 2 }, bekleyenKapanis: 0,
+    bakilanParca: '1240.000', kayitli: '1200.000', partisiz: '0.000', onceden: '38.000', olaysiz: '2.000', islenemeyen: 0, yutulan: 0, turler: [], farkSayisi: 0, farklar: [],
+  };
+  const goster = (tutanKaydi: TutanKaydiKarti | null) => { sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, { ...LISTE, tutanKaydi }) }); ac('/stok/defter-farklari'); };
+  const kart = async () => (await screen.findByText(/^Tutulan parçaların kaydı/)).closest('section')!;
+  const gece = (ek: Partial<Sonuc>, guncel = true): TutanKaydiKarti => ({ zaman: '2026-12-30T02:15:00+03:00', guncel, sonuc: { ...SONUC, ...ek } });
+  const satir = (k: HTMLElement, ad: string) => [...within(k).getByText(ad).closest('.tc-bilgi-satir')!.querySelectorAll('dd > span > span')].map((x) => x.textContent);
+
+  it('temiz gecenin sayılarını adıyla gösterir; sıfır olan ek sınıflar yazılmaz, düğme yoktur', async () => {
+    goster(gece({}));
+    const k = await kart();
+    expect(within(k).getByText('Açıklanamayan fark yok')).toBeTruthy();
+    expect(satir(k, 'Art arda farksız gece')).toEqual(['Gece: 3', 'Bakılan gece: 5']);
+    expect(satir(k, 'Uygunsuzluk kapanınca bırakılan parça')).toEqual(['Kapanış: 7', 'İkisi aynı: 4', 'Farklı: 0', 'Bir bölümü bırakılmış: 1', 'Parça bırakmayan: 2']);
+    expect(satir(k, 'Tutulan parça')).toEqual(['Stokta: 1.240', 'Kaydı olan: 1.200', 'Lotsuz: 0']);
+    expect(satir(k, 'Kaydı olmayan, nedeni bilinen')).toEqual(['Kayıttan önce tutulmuş: 38', 'Sayımla ya da önceki kararla gelmiş: 2']);
+    expect(satir(k, 'Açıklanamayan fark')).toEqual(['Fark: 0']);
+    expect(within(k).queryByRole('button')).toBeNull();
+    expect(k.textContent).not.toMatch(/dilim|gölge|tutan-|undefined|null/i);
+  });
+  it('farkın yerini ve iki miktarını yazar; malzemesi olmayan fark da okunur', async () => {
+    goster(gece({
+      durum: 'farkli', artArda: 0, farkSayisi: 25, turler: [{ tur: 'serbestte', satir: 1, miktar: '2.000' }, { tur: 'hatali-adedi', satir: 1, miktar: '1.000' }],
+      farklar: [
+        { tur: 'serbestte', malzemeId: 921, malzemeKod: 'ORN-HAM-1', malzemeAd: 'Örnek çubuk', birim: 'adet', konumKod: 'A-01-1', lotNo: 'ORN-L1', kaliteDurumu: 'serbest', stokta: '0.000', kayitta: '2.000', miktar: '2.000', hareketler: [148, 146] },
+        { tur: 'hatali-adedi', malzemeId: null, malzemeKod: null, malzemeAd: null, birim: null, konumKod: null, lotNo: null, kaliteDurumu: null, stokta: '3.000', kayitta: '2.000', miktar: '1.000', hareketler: [] },
+      ],
+    }));
+    const k = await kart();
+    expect(within(k).getByText('Açıklanamayan fark var')).toBeTruthy();
+    expect(satir(k, 'Açıklanamayan fark')).toEqual(['Kayıtta tutuluyor, stokta serbest: 2', 'Hatalı kaydının adedi tutmuyor: 1']);
+    expect(within(k).getByText('Farklar (25 farkın ilk 2 tanesi)')).toBeTruthy();
+    expect([...k.querySelectorAll('li')].map((x) => x.textContent)).toEqual([
+      'Kayıtta tutuluyor, stokta serbest: Örnek çubuk · A-01-1 · lot ORN-L1 · stokta 0 adet, kayıtta 2 adetSon hareketler: 148, 146', 'Hatalı kaydının adedi tutmuyor: stokta 3, kayıtta 2',
+    ]);
+  });
+  it.each([
+    ['ilk', 'İlk gece: karşılaştırma ertesi gece başlar'], ['bos', 'Bakılacak parça yok'], ['yeniden', 'Sunucu gün içinde yeniden başladı, bu gece sayılmadı'], ['yarim', 'Bazı malzemelere bakılamadı'],
+  ] as const)('%s gece temiz denmeden söylenir; eski sonuç eski olduğunu yazar', async (durum, metin) => {
+    goster(gece({ durum }, false));
+    const k = await kart();
+    expect(within(k).getByText(metin)).toBeTruthy();
+    expect(within(k).getByText('Son gece bakılamadı, sayılar eski')).toBeTruthy();
+    expect(within(k).queryByText('Açıklanamayan fark yok')).toBeNull();
+  });
+  it.each([
+    ['ayar kapalıyken', null, 'Gece karşılaştırması kapalı, bakılmadı.'], ['iş hiç koşmadıysa', { zaman: null, guncel: false, sonuc: null }, "Henüz bakılmadı. Her gece 02:00'den sonra bakılır."],
   ])('%s sıfır yazmaz', async (_ad, kayit, metin) => {
     goster(kayit);
     const k = await kart();

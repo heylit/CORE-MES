@@ -1,5 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
+import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { HareketOlayi, Hukum, Tutan, TutanTuru } from '../../tutan-kurallar.ts';
+import type { GeceDurumu, KapanisEnCok } from '../../tutan-gece-kurallar.ts';
 
 // 5563: tutulan parçanın kaydı (gölge). Bu tabloları yalnız bu dosya okur ve yazar; hiçbir liste, ekran ve sınır onları okumaz.
 export interface TutanOlayi { olay: HareketOlayi | 'kapanis'; tur: TutanTuru; kayit: string; hareketId: number | null; hukum: Hukum | null }
@@ -50,8 +52,12 @@ export const islerinKararTutmalariniBirak = (db: Db, o: { hareketId: number; kis
      FROM stok_hareketi b JOIN stok_hareketi t ON t.malzeme_id = b.malzeme_id AND COALESCE(t.hedef_parti_id, t.parti_id) = COALESCE(b.hedef_parti_id, b.parti_id)
      JOIN stok_tutan_olayi o ON o.hareket_id = t.id AND o.tur IN ('ilk_parca', 'olcum') AND o.olay = 'tut'
     WHERE b.id = $1 AND t.uretim_emri_id = ANY($3::int[]) ON CONFLICT DO NOTHING`, [o.hareketId, o.kisiId, o.isler]);
-export const kapanisOlayiYaz = (db: Db, o: { tur: TutanTuru; kayit: string; hukum: Hukum; kisiId: number | null }): Promise<unknown> =>
-  db.sorgu("INSERT INTO stok_tutan_olayi (olay, tur, kayit, hukum, kisi_id, hareket_id) VALUES ('kapanis', $1, $2, $3, $4, (SELECT max(id) FROM stok_hareketi))", [o.tur, o.kayit, o.hukum, o.kisiId]);
+// Lotların malzemeleri de yazılır: kapanış, kaydın kendi tutmadığı ama kapanışta sorulan malzemede de işlenir.
+export const kapanisOlayiYaz = (db: Db, o: { tur: TutanTuru; kayit: string; hukum: Hukum; kisiId: number | null; enCok?: KapanisEnCok | null }): Promise<unknown> => db.sorgu(
+  `INSERT INTO stok_tutan_olayi (olay, tur, kayit, hukum, kisi_id, hareket_id, en_cok)
+   VALUES ('kapanis', $1, $2, $3, $4, (SELECT max(id) FROM stok_hareketi), $5::jsonb || jsonb_build_object('malzemeler', (
+     SELECT COALESCE(jsonb_agg(DISTINCT p.malzeme_id), '[]'::jsonb) FROM jsonb_array_elements($5::jsonb->'lotlar') l JOIN stok_parti p ON p.id = (l->>'parti')::bigint)))`,
+  [o.tur, o.kayit, o.hukum, o.kisiId, o.enCok == null ? null : JSON.stringify(o.enCok)]);
 export const donusumYaz = (db: Db, d: { cikisHareketId: number; girisHareketId: number; miktar: string; urunMiktari: string }): Promise<unknown> => db.sorgu(
   'INSERT INTO stok_tutan_donusum (cikis_hareket_id, giris_hareket_id, miktar, urun_miktari) VALUES ($1, $2, $3, $4) ON CONFLICT ON CONSTRAINT stok_tutan_donusum_tek DO NOTHING',
   [d.cikisHareketId, d.girisHareketId, d.miktar, d.urunMiktari]);
@@ -94,12 +100,18 @@ export const gelmisKayitlar = async (db: Db, girisler: readonly number[]): Promi
   `SELECT DISTINCT t->>'tur' AS tur, t->>'kayit' AS kayit FROM stok_tutan_tasinan x, jsonb_array_elements(x.tutanlar) t WHERE x.giris_hareket_id = ANY($1::bigint[])`, [[...girisler]]);
 export const hareketOlaylari = (db: Db, hareketIdler: readonly number[]): Promise<(TutanOlayi & { hareketId: number })[]> => db.sorgu(
   `SELECT olay, tur, kayit, hareket_id::int AS "hareketId", hukum FROM stok_tutan_olayi WHERE hareket_id = ANY($1::bigint[]) ORDER BY id`, [[...hareketIdler]]);
-// Verilen kayıtların bu malzemede daha işlenmemiş kapanışları, çapalarıyla.
-export const islenmemisKapanislar = (db: Db, malzemeId: number, kayitlar: readonly string[]): Promise<{ id: number; tur: TutanTuru; kayit: string; hukum: Hukum; capa: number }[]> => db.sorgu(
-  `SELECT o.id::int AS id, o.tur, o.kayit, o.hukum, COALESCE(o.hareket_id, 0)::int AS capa FROM stok_tutan_olayi o
-    WHERE o.olay = 'kapanis' AND o.tur || '/' || o.kayit = ANY($2::text[])
+// Verilen kayıtların ve lotu bu malzemede sorulmuş kapanışların daha işlenmemişleri, çapalarıyla. Bırakması bu turda okunmamış kapanış (arada yazılmıştır)
+// hareketleriyle birlikte sonraki tura kalır.
+export const islenmemisKapanislar = (
+  db: Db, malzemeId: number, kayitlar: readonly string[], hareketIdler: readonly number[],
+): Promise<{ id: number; tur: TutanTuru; kayit: string; hukum: Hukum; capa: number; lotlar: number[] | null; hareketler: number[] | null }[]> => db.sorgu(
+  `SELECT o.id::int AS id, o.tur, o.kayit, o.hukum, COALESCE(o.hareket_id, 0)::int AS capa, o.en_cok->'hareketler' AS hareketler, jsonb_path_query_array(o.en_cok, '$.lotlar[*].parti') AS lotlar
+     FROM stok_tutan_olayi o
+    WHERE o.olay = 'kapanis' AND (o.tur || '/' || o.kayit = ANY($2::text[]) OR o.en_cok->'malzemeler' @> to_jsonb($1::int))
       AND NOT EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.malzeme_id = $1 AND i.olay_id = o.id)
-    ORDER BY o.id`, [malzemeId, [...kayitlar]]);
+      AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(o.en_cok->'hareketler') x JOIN stok_hareketi h ON h.id = x::bigint
+                       WHERE h.malzeme_id = $1 AND h.id <> ALL($3::bigint[]) AND NOT EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.hareket_id = h.id))
+    ORDER BY o.id`, [malzemeId, [...kayitlar], [...hareketIdler]]);
 // Malzemede bir kez tutmuş kayıtlar: kapanışı aranacak olanlar.
 export const tutmusKayitlar = async (db: Db, malzemeId: number): Promise<string[]> => (await db.sorgu<{ k: string }>(
   `SELECT DISTINCT o.tur || '/' || o.kayit AS k FROM stok_tutan_olayi o JOIN stok_hareketi h ON h.id = o.hareket_id WHERE h.malzeme_id = $1 AND o.olay = 'tut'`, [malzemeId])).map((x) => x.k);
@@ -157,3 +169,96 @@ export const islenmemisKaynaklar = async (db: Db, malzemeId: number): Promise<nu
 export const yerBakiyeleri = (db: Db, malzemeId: number): Promise<{ konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string; miktar: string }[]> => db.sorgu(
   `SELECT konum_id AS "konumId", parti_id::int AS "partiId", statu_id AS "statuId", kalite_durumu AS "kaliteDurumu", sum(miktar)::text AS miktar
      FROM stok_bakiye WHERE malzeme_id = $1 GROUP BY 1, 2, 3, 4`, [malzemeId]);
+
+// ---- Gece karşılaştırması (3b-1c) --------------------------------------------------------------------------------------
+const TUTULAN = "('red', 'karar_bekliyor')";
+// Tutması olmuş, tutulan parçası olan ya da kapanışta sorulmuş her malzeme; en uzun süredir işlenmeyen önce.
+export const geceMalzemeleri = async (db: Db): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `SELECT m.id FROM (
+     SELECT malzeme_id AS id FROM stok_bakiye WHERE kalite_durumu IN ${TUTULAN} AND miktar > 0
+     UNION SELECT h.malzeme_id FROM stok_tutan_olayi o JOIN stok_hareketi h ON h.id = o.hareket_id WHERE o.olay <> 'kapanis'
+     UNION SELECT h.malzeme_id FROM stok_tutan_donusum d JOIN stok_hareketi h ON h.id = d.giris_hareket_id
+     UNION SELECT x::int FROM stok_tutan_olayi o, jsonb_array_elements_text(o.en_cok->'malzemeler') x
+   ) m LEFT JOIN (SELECT malzeme_id, max(zaman) AS son FROM stok_tutan_gece_malzeme WHERE sonuc = 'islendi' GROUP BY 1) g ON g.malzeme_id = m.id
+   ORDER BY g.son NULLS FIRST, m.id`)).map((x) => x.id);
+// Her malzemenin yer yer bakiyesi ve kaydı. Serbest ve şartlı yerde yalnız tutması süren dilim sayılır.
+export const geceSatirlari = (db: Db): Promise<{ malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kalite: string; bakiye: string; dilim: string; bilinmiyor: string }[]> => db.sorgu(
+  `SELECT malzeme_id AS "malzemeId", konum_id AS "konumId", parti_id::int AS "partiId", statu_id AS "statuId", kalite, sum(b)::text AS bakiye, sum(d)::text AS dilim, sum(x)::text AS bilinmiyor FROM (
+     SELECT malzeme_id, konum_id, parti_id, statu_id, kalite_durumu AS kalite, miktar AS b, 0 AS d, 0 AS x FROM stok_bakiye
+      WHERE kalite_durumu IN ${TUTULAN}
+     UNION ALL
+     SELECT malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, 0, CASE WHEN NOT bilinmiyor AND (kalite_durumu IN ${TUTULAN} OR EXISTS (
+              SELECT 1 FROM jsonb_array_elements(d.tutanlar) t WHERE t->>'hukum' IS NULL OR t->>'hukum' = 'birakmayan' OR (t->>'hukum' = 'yeniden_isle' AND NOT (t->>'kaldirildi')::boolean))) THEN miktar ELSE 0 END,
+            CASE WHEN bilinmiyor THEN miktar ELSE 0 END
+       FROM stok_tutan_dilim d) z
+    GROUP BY malzeme_id, konum_id, parti_id, statu_id, kalite HAVING sum(b) <> 0 OR sum(d) > 0 OR sum(x) > 0 ORDER BY 1, 2, 3, 4, 5`);
+// Kaydı başlamış ve daha işlenmemiş hareketi olan malzemeler: bu gece karşılaştırılmaz.
+export const islenmemisMalzemeler = async (db: Db): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `SELECT ilk.malzeme_id AS id FROM (SELECT malzeme_id, min(hareket_id) AS ilk FROM stok_tutan_islenen WHERE hareket_id IS NOT NULL GROUP BY 1) ilk
+    WHERE EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.malzeme_id = ilk.malzeme_id AND h.id >= ilk.ilk AND NOT EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.hareket_id = h.id))
+   UNION SELECT h.malzeme_id FROM stok_tutan_olayi o JOIN stok_hareketi h ON h.id = o.hareket_id WHERE o.olay = 'tut' AND NOT EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.hareket_id = h.id)
+   UNION SELECT h.malzeme_id FROM stok_tutan_tasinan t JOIN stok_hareketi h ON h.id = t.giris_hareket_id WHERE NOT t.islendi`)).map((x) => x.id);
+// son hareketinden sonra tutulan kaliteye olay yazılmadan girenler. Olaysız yol türünden ya da açıklamasından bilinir; ötekilerin nedeni bilinmez, dönmez.
+// ilkSon: ilk gecenin son hareketi; ondan önceki hareketin geri alınması kayıttan önceki parçayı döndürür.
+export const olaysizGirisler = (db: Db, g: { son: number; ilkSon: number; notlar: readonly string[] }): Promise<{
+  id: number; malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kalite: string; miktar: string; yol: 'olaysiz' | 'tasima' | 'donusum' | 'donen';
+}[]> => db.sorgu(
+  `SELECT * FROM (
+     SELECT h.id::float8 AS id, h.malzeme_id AS "malzemeId", h.hedef_konum_id AS "konumId", COALESCE(h.hedef_parti_id, h.parti_id)::int AS "partiId", h.hedef_statu_id AS "statuId", h.hedef_kalite_durumu AS kalite,
+            CASE WHEN x.urun IS NULL THEN h.miktar ELSE LEAST(x.urun, h.miktar) END::text AS miktar,
+            CASE WHEN h.kaynak_kalite_durumu IN ${TUTULAN} THEN 'tasima'
+                 WHEN h.tur = 'sayim_fazla' OR EXISTS (SELECT 1 FROM unnest($3::text[]) n WHERE strpos(h.aciklama, n) > 0) THEN 'olaysiz'
+                 WHEN x.urun IS NOT NULL THEN 'donusum'
+                 WHEN h.geri_alinan_id <= $2 THEN 'donen' END AS yol
+       FROM stok_hareketi h
+       LEFT JOIN LATERAL (SELECT sum(d.urun_miktari) AS urun FROM stok_tutan_donusum d JOIN stok_hareketi c ON c.id = d.cikis_hareket_id
+                           WHERE d.giris_hareket_id = h.id AND c.kaynak_kalite_durumu IN ${TUTULAN}
+                             AND NOT EXISTS (SELECT 1 FROM stok_tutan_tasinan t WHERE t.cikis_hareket_id = c.id AND t.giris_hareket_id = h.id)) x ON true
+      WHERE h.id > $1 AND h.hedef_kalite_durumu IN ${TUTULAN} AND NOT EXISTS (SELECT 1 FROM stok_tutan_olayi o WHERE o.hareket_id = h.id AND o.olay = 'tut')) z
+    WHERE yol IS NOT NULL ORDER BY id`, [g.son, g.ilkSon, [...g.notlar]]);
+// Parçası ayrı lotta duran hatalı kayıtlarının tuttuğu miktar; adedini ve kararını kaydın sahibi söyler.
+export const hataliTutmalari = (db: Db): Promise<{ kayit: string; dilim: string; malzemeler: number[] }[]> => db.sorgu(
+  `SELECT o.kayit, array_agg(DISTINCT h.malzeme_id) AS malzemeler,
+          COALESCE((SELECT sum(d.miktar) FROM stok_tutan_dilim d WHERE NOT d.bilinmiyor AND d.tutanlar @> jsonb_build_array(jsonb_build_object('tur', 'hatali', 'kayit', o.kayit, 'hukum', NULL))), 0)::text AS dilim
+     FROM stok_tutan_olayi o JOIN stok_hareketi h ON h.id = o.hareket_id
+    WHERE o.tur = 'hatali' AND o.olay = 'tut' AND EXISTS (SELECT 1 FROM stok_refakat_partisi r WHERE r.hatali_kaydi_id::text = o.kayit) GROUP BY o.kayit ORDER BY o.kayit`);
+export const sonHareketler = async (db: Db, y: { malzemeId: number; konumId: number | null }): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `SELECT id::float8 AS id FROM stok_hareketi WHERE malzeme_id = $1 AND ($2::int IS NULL OR $2 IN (kaynak_konum_id, hedef_konum_id)) ORDER BY stok_hareketi.id DESC LIMIT 3`, [y.malzemeId, y.konumId])).map((x) => x.id);
+export const sonHareketNo = async (db: Db): Promise<number> => (await db.tek<{ id: number }>('SELECT COALESCE(max(id), 0)::float8 AS id FROM stok_hareketi'))!.id;
+
+export interface GeceKapanisi { olayId: number; satirlar: { konum: number; parti: number | null; statu: number | null; acilan: string; bekleyen: string; bilinmiyor: string }[] }
+export const geceMalzemeYaz = (db: Db, m: { gun: string; malzemeId: number; sonuc: 'islendi' | 'atlandi' | 'dustu'; sureMs: number; sayilar: object; kapanislar: readonly GeceKapanisi[] }): Promise<unknown> => db.sorgu(
+  'INSERT INTO stok_tutan_gece_malzeme (gun, malzeme_id, sonuc, sure_ms, sayilar, kapanislar) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)',
+  [m.gun, m.malzemeId, m.sonuc, Math.max(0, Math.round(m.sureMs)), JSON.stringify(m.sayilar), JSON.stringify(m.kapanislar)]);
+export interface MalzemeToplami { malzemeId: number; tutmayaniBirakti: string; oncedenBilinmeyen: string; tutanHareket: number }
+// Verilen geceden sonra işlenenler; satırı yazılamadan yarıda kalmış gecenin işledikleri de içindedir.
+export const islenenToplamlari = (db: Db, oncekiGun: string | null): Promise<MalzemeToplami[]> => db.sorgu(
+  `SELECT malzeme_id AS "malzemeId", sum((sayilar->>'tutmayaniBirakti')::numeric)::text AS "tutmayaniBirakti", sum((sayilar->>'oncedenBilinmeyen')::numeric)::text AS "oncedenBilinmeyen", sum((sayilar->>'tutanHareket')::int)::int AS "tutanHareket"
+     FROM stok_tutan_gece_malzeme WHERE sonuc = 'islendi' AND ($1::date IS NULL OR gun > $1::date) GROUP BY 1`, [oncekiGun]);
+export interface GeceHam { gun: string; bitis: string; durum: GeceDurumu; sonHareket: number; sayilar: unknown; bilinen: unknown; farklar: unknown; kapanislar: unknown }
+const GECE = `to_char(gun, 'YYYY-MM-DD') AS gun, ${zamanMetni('bitis')} AS bitis, durum, son_hareket::float8 AS "sonHareket", sayilar, bilinen, farklar, kapanislar`;
+export const sonGece = (db: Db): Promise<GeceHam | null> => db.tek(`SELECT ${GECE} FROM stok_tutan_gece ORDER BY stok_tutan_gece.gun DESC LIMIT 1`);
+export const geceDurumlari = (db: Db): Promise<{ gun: string; durum: GeceDurumu; sonHareket: number; kapanislar: { sinif: string }[] }[]> => db.sorgu(
+  'SELECT to_char(gun, \'YYYY-MM-DD\') AS gun, durum, son_hareket::float8 AS "sonHareket", kapanislar FROM stok_tutan_gece ORDER BY stok_tutan_gece.gun');
+export const geceYaz = async (db: Db, g: { gun: string; baslangic: Date; durum: GeceDurumu; sonHareket: number; sayilar: object; bilinen: object; farklar: readonly object[]; kapanislar: readonly object[] }): Promise<boolean> => (await db.sorgu(
+  `INSERT INTO stok_tutan_gece (gun, baslangic, durum, son_hareket, sayilar, bilinen, farklar, kapanislar) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8::jsonb) ON CONFLICT (gun) DO NOTHING RETURNING gun`,
+  [g.gun, g.baslangic, g.durum, g.sonHareket, JSON.stringify(g.sayilar), JSON.stringify(g.bilinen), JSON.stringify(g.farklar), JSON.stringify(g.kapanislar)])).length === 1;
+// Daha sonucu yazılmamış uygunsuzluk kapanışları. bekliyor: malzemelerinden biri bu kapanışa kadar işlenmedi.
+export const sonucsuzKapanislar = (db: Db): Promise<{ olayId: number; birakan: boolean; enCok: KapanisEnCok | null; bekliyor: boolean }[]> => db.sorgu(
+  `SELECT o.id::float8 AS "olayId", o.hukum <> 'birakmayan' AS birakan, o.en_cok AS "enCok", EXISTS (
+            SELECT 1 FROM (SELECT x::int AS m FROM jsonb_array_elements_text(o.en_cok->'malzemeler') x
+                           UNION SELECT h.malzeme_id FROM stok_tutan_olayi t JOIN stok_hareketi h ON h.id = t.hareket_id WHERE t.tur = o.tur AND t.kayit = o.kayit AND t.olay = 'tut' AND t.hareket_id <= o.hareket_id) m
+             WHERE NOT EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.malzeme_id = m.m AND i.olay_id = o.id)) AS bekliyor
+     FROM stok_tutan_olayi o WHERE o.olay = 'kapanis' AND o.tur = 'uygunsuzluk'
+      AND NOT EXISTS (SELECT 1 FROM stok_tutan_gece g WHERE g.kapanislar @> jsonb_build_array(jsonb_build_object('olay', o.id))) ORDER BY o.id`);
+export const kapanisPaylari = (db: Db, olaylar: readonly number[]): Promise<GeceKapanisi[]> => db.sorgu(
+  `SELECT (k->>'olayId')::float8 AS "olayId", k->'satirlar' AS satirlar FROM stok_tutan_gece_malzeme g, jsonb_array_elements(g.kapanislar) k WHERE (k->>'olayId')::bigint = ANY($1::bigint[])`, [[...olaylar]]);
+// Kapanışın bırakmaları: her yerden çıkan kırmızı, kırmızı kalarak giren düşülmüş (karantinadan çıkan parça önce taşınır, sonra çevrilir).
+export const kapanisBirakmalari = (db: Db, olaylar: readonly number[]): Promise<{ olayId: number; konumId: number; partiId: number | null; statuId: number | null; miktar: string }[]> => db.sorgu(
+  `SELECT "olayId", "konumId", "partiId", "statuId", sum(m)::text AS miktar FROM (
+     SELECT o.id::float8 AS "olayId", y.konum AS "konumId", y.parti::int AS "partiId", y.statu AS "statuId", y.m
+       FROM stok_tutan_olayi o, jsonb_array_elements_text(o.en_cok->'hareketler') x JOIN stok_hareketi h ON h.id = x::bigint
+       CROSS JOIN LATERAL (VALUES (h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, CASE WHEN h.kaynak_kalite_durumu = 'red' THEN h.miktar ELSE 0 END),
+                                  (h.hedef_konum_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, CASE WHEN h.hedef_kalite_durumu = 'red' THEN -h.miktar ELSE 0 END)) AS y (konum, parti, statu, m)
+      WHERE o.id = ANY($1::bigint[])) z
+    GROUP BY 1, 2, 3, 4 HAVING sum(m) <> 0`, [[...olaylar]]);

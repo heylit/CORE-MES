@@ -3,17 +3,24 @@ import { islemKilidiDene } from '#cekirdek/kilit.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import { KARAR_ICIN_ALINDI } from '../red-paylari-kurallar.ts';
 import {
-  dilimNo, donusumEslestir, type DonusenCikis, type DonusumGirisi, type GeriAlinan, hareketiIsle, type HareketOlayi, kapanisiIsle, yerToplamlari, type Dilim, type DilimYeri, type Hukum, type TutanHareketi, type TutanTuru, type TutmaOlayi,
+  dilimNo, donusumEslestir, type DonusenCikis, type DonusumGirisi, type GeriAlinan, hareketiIsle, type HareketOlayi, type AcilacakSatir, kapanisiIsle, kapanistaAcilacak, yerToplamlari, type Dilim, type DilimYeri, type Hukum, type TutanHareketi, type TutanTuru, type TutmaOlayi,
 } from '../tutan-kurallar.ts';
 // Bakiye sorguları bu dosyayı çağırmaz; modülün sorgu girişinden alınsaydı döngü olurdu (pay.ts ile aynı neden).
 import * as sorgular from '../sorgular/tutan/sorgular.ts';
+import type { KapanisEnCok } from '../tutan-gece-kurallar.ts';
 
 // 5563 (gölge): tutulan parçayı hangi kaydın tuttuğu. Hiçbir sonuç ve sınır bu kaydı okumaz. Sıcak yol yalnız olay satırı ekler; dilimler, onları okuyacak
 // olan istediğinde hareket defterinden işlenir. Buradaki hiçbir hata stok işlemini düşürmez.
 // Kayıt noktası kısıt ve kural hatasını yutar; kilitlenme, süre aşımı ve iptal olduğu gibi çıkar (istek yeniden denenir).
 async function golgede(db: Db, is: () => Promise<unknown>): Promise<boolean> {
-  return (await kayitNoktasi(db, is)).tamam;
+  const { tamam } = await kayitNoktasi(db, is);
+  if (!tamam) yutulan += 1;
+  return tamam;
 }
+// Yutulan yazma hatasının süreç içi sayısı; gece sonucu yazılınca yalnız okunmuş kadarı düşülür, arada artan ertesi geceye kalır.
+let yutulan = 0;
+export const yutulanHata = (): number => yutulan;
+export const yutulaniDus = (n: number): void => { yutulan -= n; };
 
 export type TutanKaydi = { tur: TutanTuru; kayit: string };
 export const ilkParcaKaydi = (uretimEmriId: number, isEmriId: number | null): TutanKaydi => ({ tur: 'ilk_parca', kayit: isEmriId === null ? `emir-${String(uretimEmriId)}` : String(isEmriId) });
@@ -48,7 +55,7 @@ export const tutmayiDevret = (db: Db, o: { hareketId: number; kisiId: number | n
   for (const [olay, k] of [['birak', o.eski], ['tut', o.yeni]] as const) await sorgular.hareketOlayiYaz(db, { ...k, olay, hareketId: o.hareketId, kisiId: o.kisiId });
 });
 // Hükümle kapanış kaydın bütün parçasını kapatır; yalnız uygunsuzluğun kimliği tek parça grubunundur. Ötekilerde bırakma harekete bağlıdır.
-export const tutmaKapanisiniYaz = (db: Db, o: { tur: 'uygunsuzluk'; kayit: string; hukum: Hukum; kisiId: number | null }): Promise<boolean> =>
+export const tutmaKapanisiniYaz = (db: Db, o: { tur: 'uygunsuzluk'; kayit: string; hukum: Hukum; kisiId: number | null; enCok?: KapanisEnCok | null }): Promise<boolean> =>
   golgede(db, () => sorgular.kapanisOlayiYaz(db, o));
 export const tutmaDonusumunuYaz = (db: Db, d: { cikisHareketId: number; girisHareketId: number; miktar: string; urunMiktari: string }): Promise<boolean> =>
   golgede(db, () => sorgular.donusumYaz(db, d));
@@ -63,23 +70,29 @@ export const sayimDonusumleriniYaz = (db: Db, cikislar: readonly DonusenCikis[],
   return golgede(db, async () => { for (const d of satirlar) await sorgular.donusumYaz(db, { cikisHareketId: d.cikisHareketId, girisHareketId: d.girisHareketId, miktar: bindenMetin(d.miktar), urunMiktari: bindenMetin(d.urunMiktari) }); });
 };
 
-export interface IslemeOzeti { atlandi: boolean; hareket: number; belirsiz: bigint; tutmayaniBirakti: bigint; gecKalanTasima: number; bakiyeyiAsan: number; dustu?: true }
-const BOS: IslemeOzeti = { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, gecKalanTasima: 0, bakiyeyiAsan: 0 };
+export interface IslemeOzeti { atlandi: boolean; hareket: number; belirsiz: bigint; tutmayaniBirakti: bigint; gecKalanTasima: number; bakiyeyiAsan: number; tutanHareket: number; oncedenBilinmeyen: bigint; dustu?: true }
+const BOS: IslemeOzeti = { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, gecKalanTasima: 0, bakiyeyiAsan: 0, tutanHareket: 0, oncedenBilinmeyen: 0n };
 
 // Malzemenin işlenmemiş hareketlerini ve kapanışlarını dilimlere uygular. Bakiye kilitlemez; aynı malzemeyi başka işlem işliyorsa bu tur atlanır.
 // Kapanış, yazıldığı andaki son hareketten sonra işlenir: sonuç, işlemenin ne sıklıkta koştuğuna bağlı kalmaz.
 // Hatası çağıranın işini düşürmez: hiçbir şey yazılmamış olur, `dustu` döner.
 export async function dilimleriIsle(db: Db, malzemeId: number): Promise<IslemeOzeti> {
-  const s = await kayitNoktasi(db, () => malzemeyiIsle(db, malzemeId, new Set()));
-  return s.tamam ? s.deger : { ...BOS, dustu: true };
+  return (await dilimleriAyrintiliIsle(db, malzemeId)).ozet;
 }
-async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<number>): Promise<IslemeOzeti> {
+// malzemeler: bu çağrıda işlenenler; dönüşen malzemenin kaynağı da ondan önce işlenir. Kapanışların payı yalnız o an hesaplanabilir.
+export interface IslenenMalzeme { malzemeId: number; ozet: IslemeOzeti; kapanislar: { olayId: number; satirlar: AcilacakSatir[] }[] }
+export async function dilimleriAyrintiliIsle(db: Db, malzemeId: number): Promise<{ ozet: IslemeOzeti; malzemeler: IslenenMalzeme[] }> {
+  const malzemeler: IslenenMalzeme[] = [];
+  const s = await kayitNoktasi(db, () => malzemeyiIsle(db, malzemeId, new Set(), (m) => malzemeler.push(m)));
+  return s.tamam ? { ozet: s.deger, malzemeler } : { ozet: { ...BOS, dustu: true }, malzemeler: [] };
+}
+async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<number>, islendi: (m: IslenenMalzeme) => void): Promise<IslemeOzeti> {
   if (!(await islemKilidiDene(db, 'stok_tutan', malzemeId))) return { ...BOS, atlandi: true };
   // Tutma, dönüşen malzemeden ürüne taşınır: önce kaynak malzemeler işlenir. Kaynak işlenemediyse bu malzeme de bu tur beklenir; yoksa sonuç
   // hangi malzemenin önce işlendiğine bağlı kalırdı.
   for (const kaynak of await sorgular.islenmemisKaynaklar(db, malzemeId)) {
     if (yolda.has(kaynak)) continue;
-    if ((await malzemeyiIsle(db, kaynak, new Set([...yolda, malzemeId]))).atlandi) return { ...BOS, atlandi: true };
+    if ((await malzemeyiIsle(db, kaynak, new Set([...yolda, malzemeId]), islendi)).atlandi) return { ...BOS, atlandi: true };
   }
   const yerNo = (y: { konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string }): string => `${String(y.konumId)}/${String(y.partiId)}/${String(y.statuId)}/${y.kaliteDurumu}`;
   const bakiyeOku = async (): Promise<Map<string, bigint>> => new Map((await sorgular.yerBakiyeleri(db, malzemeId)).map((b) => [yerNo(b), binde(b.miktar)]));
@@ -133,7 +146,12 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
   });
   // Kapanışı aranacak kayıtlar: malzemede tutmuş olanlar, dilimlerde duranlar ve dönüşümle gelenler.
   const kayitlar = new Set([...await sorgular.tutmusKayitlar(db, malzemeId), ...[...dilimler.flatMap((d) => d.tutanlar), ...gelenler.flatMap((g) => g.tutanlar)].map((t) => `${t.tur}/${t.kayit}`)]);
-  const kapanislar = await sorgular.islenmemisKapanislar(db, malzemeId, [...kayitlar]);
+  const kapanislar = await sorgular.islenmemisKapanislar(db, malzemeId, [...kayitlar], idler);
+  // Kapanışın açacağı miktar ilk bırakmasından hemen önceki dilimlerden okunur; bırakması yoksa kapanışın sırasında.
+  const paylar: IslenenMalzeme['kapanislar'] = [], acilacak = (k: (typeof kapanislar)[number]): void => {
+    if (k.tur === 'uygunsuzluk' && k.hukum !== 'birakmayan' && k.lotlar !== null) paylar.push({ olayId: k.id, satirlar: kapanistaAcilacak(dilimler, k.kayit, new Set(k.lotlar)) });
+  };
+  const ilkBirakma = new Map(kapanislar.map((k) => [k.id, hareketler.find((h) => k.hareketler?.includes(h.id) === true)?.id ?? null]));
   // Girişi önceden işlenmiş taşınan da girişinin sırasında işlenir (girişten eski kapanış ona uygulanmaz); parçanın o günden sonraki yeri izlenmediği
   // için dilim girişin yerinde "bilinmiyor" açılır.
   const gecGirisler = [...new Set(gelenler.filter((g) => g.gec).map((g) => g.girisHareketId))];
@@ -142,7 +160,11 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
     ...gecGirisler.map((id) => ({ sira: [id, 0, 0] as const, h: null, k: null, gec: id })),
   ].sort((a, b) => a.sira[0] - b.sira[0] || a.sira[1] - b.sira[1] || a.sira[2] - b.sira[2]);
   for (const adim of adimlar) {
-    if (adim.k !== null) { dilimler = kapanisiIsle(dilimler, adim.k, adim.k.hukum); continue; }
+    if (adim.k !== null) {
+      if (ilkBirakma.get(adim.k.id) === null) acilacak(adim.k);
+      dilimler = kapanisiIsle(dilimler, adim.k, adim.k.hukum);
+      continue;
+    }
     if (adim.gec !== null) {
       const gec = gelenler.filter((g) => g.gec && g.girisHareketId === adim.gec), giris = await sorgular.hedefYeri(db, adim.gec);
       if (giris !== null) {
@@ -153,6 +175,7 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
       continue;
     }
     const h = adim.h;
+    for (const k of kapanislar) if (ilkBirakma.get(k.id) === h.id) acilacak(k);
     const baglari = cikisDonusumleri.filter((d) => d.cikisHareketId === h.id), donusen = baglari.filter((d) => !d.artan), artan = baglari.find((d) => d.artan);
     const gelen = gelenler.filter((g) => !g.gec && g.girisHareketId === h.id), geriAlinan = await geriAlinani(h);
     const artanYeri = artan === undefined ? null : await sorgular.hareketBul(db, artan.girisHareketId);
@@ -165,7 +188,8 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
     };
     const s = hareketiIsle(dilimler, hareket, dilimNo(h.id, 0));
     dilimler = s.dilimler;
-    ozet.hareket += 1; ozet.belirsiz += s.belirsiz; ozet.tutmayaniBirakti += s.tutmayaniBirakti;
+    ozet.hareket += 1; ozet.belirsiz += s.belirsiz; ozet.tutmayaniBirakti += s.tutmayaniBirakti; ozet.oncedenBilinmeyen += s.oncedenBilinmeyen;
+    if (hareket.olaylar.length > 0) ozet.tutanHareket += 1;
     for (const d of s.saklanan) await sorgular.saklananYaz(db, h.id, { miktar: bindenMetin(d.miktar), bilinmiyor: d.bilinmiyor, tutanlar: d.tutanlar, yas: d.no, isEmriId: d.isEmriId, uretimEmriId: d.uretimEmriId ?? null });
     if (gelen.length > 0) await sorgular.tasinanlariIsaretle(db, gelen.map((g) => g.id));
     // Dönüşen çıkışın götürdüğü, giriş hareketinin malzemesi işlenene dek bekler.
@@ -195,5 +219,6 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
     konumId: d.yer.konumId, partiId: d.yer.partiId, statuId: d.yer.statuId, kaliteDurumu: d.yer.kaliteDurumu, miktar: bindenMetin(d.miktar), isEmriId: d.isEmriId, uretimEmriId: d.uretimEmriId ?? null, bilinmiyor: d.bilinmiyor, tutanlar: d.tutanlar,
     olusma: olusma.get(d.no) ?? null, yas: d.no,
   })));
+  islendi({ malzemeId, ozet, kapanislar: paylar });
   return ozet;
 }

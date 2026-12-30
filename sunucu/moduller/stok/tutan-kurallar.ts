@@ -50,6 +50,8 @@ export interface IslemeSonucu {
   belirsiz: bigint;
   // Bırakma hareketi, bıraktığı kaydın tutmadığı parçayı götürdü (kaydı yazılmadan önce tutulmuş parça da böyledir).
   tutmayaniBirakti: bigint;
+  // Kayıttan önceki bir hareketin geri alınmasıyla tutulan kaliteye dönen, kimin olduğu bilinmeyen miktar.
+  oncedenBilinmeyen: bigint;
 }
 
 const ayniYer = (a: DilimYeri, b: DilimYeri): boolean =>
@@ -214,7 +216,7 @@ function oncekiHaline(h: TutanHareketi, g: GeriAlinan, hedef: DilimYeri, alinan:
 // Bir hareketin dilimlere etkisi. yeniNo: yeni doğan ilk dilime verilecek sıra (yaş).
 export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniNo: number): IslemeSonucu {
   const { hedef, geriAlinan: g } = h;
-  let simdiki: Dilim[] = [...dilimler], alinan: Dilim[] = [], belirsiz = 0n, tutmayaniBirakti = 0n;
+  let simdiki: Dilim[] = [...dilimler], alinan: Dilim[] = [], belirsiz = 0n, tutmayaniBirakti = 0n, oncedenBilinmeyen = 0n;
   if (h.kaynak !== null) {
     const a = kaynaktanAl(simdiki, h, h.kaynak);
     simdiki = a.kalan; alinan = a.alinan; belirsiz = a.belirsiz; tutmayaniBirakti = a.tutmayaniBirakti;
@@ -230,16 +232,17 @@ export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniN
       artan -= m;
       return h.artan !== undefined && m > 0n ? [{ ...d, yer: h.artan.yer, miktar: m }] : [];
     });
-    return { dilimler: birlestir([...simdiki, ...kalanlar.filter(durur)]), tasinan, saklanan: g === undefined ? sakla(alinan) : [], belirsiz, tutmayaniBirakti };
+    return { dilimler: birlestir([...simdiki, ...kalanlar.filter(durur)]), tasinan, saklanan: g === undefined ? sakla(alinan) : [], belirsiz, tutmayaniBirakti, oncedenBilinmeyen };
   }
   if (g !== undefined && g.saklanan.length > 0) {
     const o = oncekiHaline(h, g, hedef, alinan);
-    return { dilimler: birlestir([...simdiki, ...o.dilimler.filter(durur)]), tasinan: [], saklanan: [], belirsiz: belirsiz + o.belirsiz, tutmayaniBirakti };
+    return { dilimler: birlestir([...simdiki, ...o.dilimler.filter(durur)]), tasinan: [], saklanan: [], belirsiz: belirsiz + o.belirsiz, tutmayaniBirakti, oncedenBilinmeyen };
   }
   const tasinanMiktar = alinan.reduce((t, d) => t + d.miktar, 0n), tutuyor = h.olaylar.some((o) => o.olay === 'tut');
   // Geri alınan hareket kayıttan önceyse tutulan kaliteye dönen parçanın kimin olduğu bilinmez.
   if (g?.kayittanOnce === true && hedef.kaliteDurumu !== 'serbest' && h.miktar > tasinanMiktar && (g.kaynak?.kaliteDurumu ?? null) !== (g.hedef?.kaliteDurumu ?? null)) {
-    simdiki.push({ no: yeniNo, yer: hedef, miktar: h.miktar - tasinanMiktar, isEmriId: h.isEmriId, uretimEmriId: h.uretimEmriId ?? null, bilinmiyor: true, tutanlar: [] });
+    oncedenBilinmeyen = h.miktar - tasinanMiktar;
+    simdiki.push({ no: yeniNo, yer: hedef, miktar: oncedenBilinmeyen, isEmriId: h.isEmriId, uretimEmriId: h.uretimEmriId ?? null, bilinmiyor: true, tutanlar: [] });
   }
   // Parçanın kendi dilimleri ve dönüşen her malzemenin payları aynı miktarın üstünde yan yana dizilir; kesişen aralıkta tutanlar birleşir.
   type Aralik = { bas: bigint; son: bigint; tutanlar: readonly Tutan[]; bilinmiyor: boolean; dilim?: Dilim };
@@ -277,13 +280,31 @@ export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniN
     return !ayniTutanlar(sonraki, d.tutanlar) || !durur({ yer: hedef, bilinmiyor: d.bilinmiyor, tutanlar: sonraki });
   }));
   const tutulmayan = degisti && h.miktar > tasinanMiktar ? [{ no: yeniNo, miktar: h.miktar - tasinanMiktar, isEmriId: h.isEmriId, uretimEmriId: h.uretimEmriId ?? null, bilinmiyor: false, tutanlar: [] }] : [];
-  return { dilimler: birlestir([...simdiki, ...gelenler.filter(durur)]), tasinan: [], saklanan: degisti ? [...sakla(alinan), ...tutulmayan] : [], belirsiz, tutmayaniBirakti };
+  return { dilimler: birlestir([...simdiki, ...gelenler.filter(durur)]), tasinan: [], saklanan: degisti ? [...sakla(alinan), ...tutulmayan] : [], belirsiz, tutmayaniBirakti, oncedenBilinmeyen };
 }
 
 // Hareketsiz kapanış (hurda kararı: parça yerinde kalır): kaydın tuttuğu bütün dilimlerde tutan hükmüyle kapanır.
 export function kapanisiIsle(dilimler: readonly Dilim[], o: { tur: TutanTuru; kayit: string }, hukum: Hukum): Dilim[] {
   const kapanan = dilimler.map((d) => (tutar(d, o) ? { ...d, tutanlar: kapat(d.tutanlar, o, hukum) } : d));
   return birlestir(kapanan.filter(durur));
+}
+
+// Uygunsuzluk şimdi bırakan kararla kapansa açılacak kırmızı parça, satır satır. Lotta kapanmış başka uygunsuzluğun bırakılmamış parçası da bu kapanışla sorulur,
+// lotun "yeniden işle" hükmü de kalkar. bekleyen: başka kararı süren parça (kayıtta o kararın reddi ile beklemesi aynı görünür).
+export interface AcilacakSatir { konumId: number; partiId: number | null; statuId: number | null; acilan: bigint; bekleyen: bigint; bilinmiyor: bigint }
+const BEKLETENLER: readonly TutanTuru[] = ['ilk_parca', 'olcum', 'mal_kabul', 'sartli_fason'];
+export function kapanistaAcilacak(dilimler: readonly Dilim[], kayit: string, lotlar: ReadonlySet<number>): AcilacakSatir[] {
+  const sonuc = new Map<string, AcilacakSatir>(), kapanan = { tur: 'uygunsuzluk' as const, kayit };
+  for (const d of dilimler) {
+    const { konumId, partiId, statuId, kaliteDurumu } = d.yer, lotta = partiId !== null && lotlar.has(partiId);
+    if (kaliteDurumu !== 'red' || !(tutar(d, kapanan) || (lotta && (d.bilinmiyor || d.tutanlar.some((t) => t.tur === 'uygunsuzluk'))))) continue;
+    const suren = kapat(d.tutanlar, kapanan, 'birakan').filter((t) => tutuyorMu(t) && t.hukum !== 'yeniden_isle');
+    const ad = d.bilinmiyor ? 'bilinmiyor' : suren.length === 0 ? 'acilan' : suren.every((t) => t.hukum === null && BEKLETENLER.includes(t.tur)) ? 'bekleyen' : null;
+    if (ad === null) continue;
+    const k = `${String(konumId)}/${String(partiId)}/${String(statuId)}`, x = sonuc.get(k) ?? { konumId, partiId, statuId, acilan: 0n, bekleyen: 0n, bilinmiyor: 0n };
+    sonuc.set(k, { ...x, [ad]: x[ad] + d.miktar });
+  }
+  return [...sonuc.values()];
 }
 
 // Değişmez (Test T2): bir yerdeki dilimlerin toplamı o yerin bakiyesini aşamaz; aşıyorsa dilim deftere uymuyordur.

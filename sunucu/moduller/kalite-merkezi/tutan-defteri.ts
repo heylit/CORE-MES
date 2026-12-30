@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { type TutmaHareketOlayi, tutmaHareketiniYaz, tutmaKapanisiniYaz, type TutanHukmu } from '../stok/disari.ts';
+import { type KapanisEnCok, type TutmaHareketOlayi, tutmaHareketiniYaz, tutmaKapanisiniYaz, type TutanHukmu } from '../stok/disari.ts';
 import { serbestBirakanMrb } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import { yenidenIsleMi } from './yapilmis-parca-kurallar.ts';
@@ -16,5 +16,6 @@ export const birakmayiBildir = (db: Db, ncrKimlik: string, hareketId: number, ki
 // Kapanan kaydın parçası hakkındaki hükmü: Hurda ve İade bırakmaz; "Yeniden işle" lotun sonraki kaydı bırakana dek tutar.
 export const kapanisHukmu = (govde: Record<string, unknown>): TutanHukmu =>
   (yenidenIsleMi(govde) ? 'yeniden_isle' : serbestBirakanMrb(govde) !== null ? 'birakan' : 'birakmayan');
-export const kapanisiYaz = (db: Db, ncrKimlik: string, govde: Record<string, unknown>, kisiId: number): Promise<boolean> =>
-  tutmaKapanisiniYaz(db, { tur: 'uygunsuzluk', kayit: ncrKimlik, hukum: kapanisHukmu(govde), kisiId });
+// enCok: bırakmadan önceki plan; kapanış satırı bırakmalardan sonra yazılır, orada yeniden hesaplanamaz. null: bırakma sorulmadı.
+export const kapanisiYaz = (db: Db, ncrKimlik: string, govde: Record<string, unknown>, kisiId: number, enCok: KapanisEnCok | null): Promise<boolean> =>
+  tutmaKapanisiniYaz(db, { tur: 'uygunsuzluk', kayit: ncrKimlik, hukum: kapanisHukmu(govde), kisiId, enCok });

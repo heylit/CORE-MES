@@ -73,7 +73,7 @@ describe('tutulan parçanın dilimleri: defterden işleme (gerçek PostgreSQL)',
 
   test('tutulan parça hiç olmamış malzemede iş yapılmaz; ilk tutmadan önceki hareket işlenmez', async () => {
     await hareket(10, null, S(konum));
-    assert.deepEqual(await isle(), { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, gecKalanTasima: 0, bakiyeyiAsan: 0 });
+    assert.deepEqual(await isle(), { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, gecKalanTasima: 0, bakiyeyiAsan: 0, tutanHareket: 0, oncedenBilinmeyen: 0n });
     await tut('a', 4, S(konum), R(konum));
     assert.equal((await isle()).hareket, 1);
     assert.deepEqual(await dilimler(), ['red@bir 4 [a:acik]']);

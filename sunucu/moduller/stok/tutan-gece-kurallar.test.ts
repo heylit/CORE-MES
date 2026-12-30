@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { artArdaTemiz, geceDurumu, type GeceDurumu, geceFarklari, type GeceGirdisi, type GeceSatiri, type KapanisEnCok, kapanisiKiyasla, type KapanisSatiri, type OlaysizGiris } from './tutan-gece-kurallar.ts';
+import type { AcilacakSatir } from './tutan-kurallar.ts';
+
+// 5563 3b-1c: gece farklarının nedene ayrılması, kapanışın iki hesabı, art arda sayısı. Miktarlar binde tam sayıdır.
+const satir = (bakiye: bigint, dilim: bigint, ek: Partial<GeceSatiri> = {}): GeceSatiri => ({ malzemeId: 1, konumId: 10, partiId: 5, statuId: null, kalite: 'red', bakiye, dilim, bilinmiyor: 0n, ...ek });
+const BOS: GeceGirdisi = { onceki: { satirlar: [], bilinmeyen: new Map() }, satirlar: [], girisler: [], islenen: new Map(), hatalilar: [] };
+const fark = (g: Partial<GeceGirdisi>): [string, bigint][] => geceFarklari({ ...BOS, ...g }).farklar.map((f) => [f.tur, f.miktar]);
+const giris = (yol: OlaysizGiris['yol'], miktar: bigint, ek: Partial<OlaysizGiris> = {}): OlaysizGiris => ({ malzemeId: 1, konumId: 10, partiId: 5, statuId: null, kalite: 'red', yol, miktar, ...ek });
+const bilinen = (onceden: bigint, olaysiz = 0n, ek = {}) => ({ malzemeId: 1, konumId: 10, partiId: 5, statuId: null, kalite: 'red', onceden, olaysiz, ...ek });
+
+describe('5563 gece farkları', () => {
+  test('kaydı tutan satır fark değildir; şartlı parçada süren tutma da değildir, serbest parçada farktır (19)', () => {
+    assert.deepEqual(fark({ satirlar: [satir(5n, 5n), satir(0n, 3n, { kalite: 'sartli' })] }), []);
+    assert.deepEqual(fark({ satirlar: [satir(0n, 3n, { kalite: 'serbest' })] }), [['serbestte', 3n]]);
+  });
+  test('her bozma kendi türünde (3)', () => {
+    assert.deepEqual(fark({ satirlar: [satir(5n, 2n)] }), [['kayitsiz', 3n]]);
+    assert.deepEqual(fark({ satirlar: [satir(2n, 5n)] }), [['stokta-yok', 3n]]);
+    assert.deepEqual(fark({ satirlar: [satir(5n, 1n, { bilinmiyor: 4n })] }), [['bilinmeyen', 4n]]);
+    assert.deepEqual(fark({ satirlar: [], islenen: new Map([[1, { tutmayaniBirakti: 2n, oncedenBilinmeyen: 0n }]]) }), [['tutmayani-birakan', 2n]]);
+    assert.deepEqual(fark({ hatalilar: [{ kayit: '7', adet: 5n, dilim: 2n }, { kayit: '8', adet: 1n, dilim: 1n }] }), [['hatali-adedi', 3n]]);
+  });
+  test('ilk gece eksik "kayıttan önce"dir; ertesi gece yalnız azalabilir, artan kadarı farktır (4, 14)', () => {
+    const ilk = geceFarklari({ ...BOS, onceki: null, satirlar: [satir(5n, 0n)] });
+    assert.deepEqual([ilk.farklar, ilk.bilinen.map((b) => b.onceden)], [[], [5n]]);
+    const onceki = { satirlar: ilk.bilinen, bilinmeyen: ilk.bilinmeyen };
+    for (const [m, beklenen] of [[5n, []], [3n, []], [6n, [['kayitsiz', 1n]]]] as const) assert.deepEqual(fark({ onceki, satirlar: [satir(m, 0n)] }), beklenen);
+    // Aynı satırda kaydı olan parçadan bir adet silinirse görünür.
+    assert.deepEqual(fark({ onceki, satirlar: [satir(8n, 2n)] }), [['kayitsiz', 1n]]);
+  });
+  test('olaysız yol yalnız kendi satırında, girdiği kadar açıklar (4, 14)', () => {
+    assert.deepEqual(fark({ satirlar: [satir(4n, 0n)], girisler: [giris('olaysiz', 4n)] }), []);
+    assert.deepEqual(fark({ satirlar: [satir(5n, 0n)], girisler: [giris('olaysiz', 4n)] }), [['kayitsiz', 1n]]);
+    assert.deepEqual(fark({ satirlar: [satir(4n, 0n, { konumId: 11 })], girisler: [giris('olaysiz', 4n)] }), [['kayitsiz', 4n]]);
+  });
+  test('bilinen parça taşınınca açıklaması ardından gider; taşınandan ve ayrılandan çoğu açıklanmaz', () => {
+    const onceki = { satirlar: [bilinen(5n)], bilinmeyen: new Map<number, bigint>() }, tasindi = giris('tasima', 3n, { konumId: 11 });
+    const s = geceFarklari({ ...BOS, onceki, satirlar: [satir(2n, 0n), satir(3n, 0n, { konumId: 11 })], girisler: [tasindi] });
+    assert.deepEqual([s.farklar, s.bilinen.map((b) => [b.konumId, b.onceden])], [[], [[10, 2n], [11, 3n]]]);
+    // Kaynağında 5 durmaya devam ediyorsa taşınan parça bilinen parça değildir.
+    assert.deepEqual(fark({ onceki, satirlar: [satir(5n, 0n), satir(3n, 0n, { konumId: 11 })], girisler: [tasindi] }), [['kayitsiz', 3n]]);
+    assert.deepEqual(fark({ onceki, satirlar: [satir(1n, 0n), satir(4n, 0n, { konumId: 11 })], girisler: [tasindi] }), [['kayitsiz', 1n]]);
+    // Kayıttan önceki malzemeden yapılan ürün ve geri dönen çıkış.
+    assert.deepEqual(fark({ satirlar: [satir(2n, 0n)], girisler: [giris('donusum', 2n)] }), []);
+    assert.deepEqual(fark({ satirlar: [satir(2n, 0n)], girisler: [giris('donen', 1n)] }), [['kayitsiz', 1n]]);
+  });
+  test('kayıttan önce tutulmuş parçanın bırakılması ve geri dönmesi açıklanır, fazlası açıklanmaz', () => {
+    const onceki = { satirlar: [bilinen(5n)], bilinmeyen: new Map([[1, 2n]]) }, islenen = (t: bigint, b: bigint) => new Map([[1, { tutmayaniBirakti: t, oncedenBilinmeyen: b }]]);
+    assert.deepEqual(fark({ onceki, satirlar: [satir(2n, 0n)], islenen: islenen(3n, 0n) }), []);
+    assert.deepEqual(fark({ onceki, satirlar: [satir(2n, 0n)], islenen: islenen(4n, 0n) }), [['tutmayani-birakan', 1n]]);
+    assert.deepEqual(fark({ onceki, satirlar: [satir(8n, 0n, { bilinmiyor: 3n })], islenen: islenen(0n, 1n) }), []);
+    assert.deepEqual(fark({ onceki, satirlar: [satir(9n, 0n, { bilinmiyor: 4n })], islenen: islenen(0n, 1n) }), [['bilinmeyen', 1n]]);
+  });
+});
+
+describe('5563 kapanışın iki hesabı', () => {
+  const stok = (ek: Partial<KapanisSatiri>, konum = 10): KapanisSatiri => ({ konum, statu: null, enCok: '0.000', yolda: '0.000', sayim: '0.000', bekleyen: '0.000', sayilan: '0.000', kontrolsuz: '0.000', ...ek });
+  const enCok = (satirlar: KapanisSatiri[], ek: Partial<KapanisEnCok> = {}, belirsiz = '0.000'): KapanisEnCok => ({ lotlar: [{ parti: 5, belirsiz, satirlar }], acikta: [], hareketler: [], ...ek });
+  const kayit = (acilan: bigint, bekleyen = 0n, ek: Partial<AcilacakSatir> = {}): AcilacakSatir => ({ konumId: 10, partiId: 5, statuId: null, acilan: acilan * 1000n, bekleyen: bekleyen * 1000n, bilinmiyor: 0n, ...ek });
+  const birakilan = (n: bigint, ek = {}) => ({ konumId: 10, partiId: 5, statuId: null, miktar: n * 1000n, ...ek });
+  const bak = (...g: Parameters<typeof kapanisiKiyasla>): unknown[] => { const s = kapanisiKiyasla(...g); return [s.sinif, s.fazla / 1000n, s.az / 1000n, s.aciklanan / 1000n, s.bekleyen / 1000n]; };
+  const sekiz = enCok([stok({ enCok: '8.000' })]);
+  test('bütünü, azı ve hiçbiri bırakılan; iki yöndeki fark (8)', () => {
+    assert.deepEqual(bak(true, sekiz, [kayit(8n)], [birakilan(8n)]), ['esit', 0n, 0n, 0n, 0n]);
+    assert.deepEqual(bak(true, sekiz, [kayit(8n)], [birakilan(3n)]), ['kismi', 0n, 0n, 0n, 0n]);
+    assert.deepEqual(bak(true, sekiz, [kayit(9n)], [birakilan(8n)]), ['fark', 1n, 0n, 0n, 0n]);
+    assert.deepEqual(bak(true, sekiz, [kayit(6n)], [birakilan(8n)]), ['fark', 0n, 2n, 0n, 0n]);
+    assert.deepEqual(bak(false, null, [], []), ['birakmayan', 0n, 0n, 0n, 0n]);
+  });
+  test('toplam aynı, satır yanlış: fark sayılır (15)', () => {
+    assert.deepEqual(bak(true, sekiz, [kayit(8n, 0n, { konumId: 11 })], [birakilan(8n)]), ['fark', 8n, 8n, 0n, 0n]);
+    assert.deepEqual(bak(true, sekiz, [kayit(8n, 0n, { partiId: 6 })], [birakilan(8n)]), ['fark', 8n, 8n, 0n, 0n]);
+  });
+  test('karşılaştırılamayan eşit sayılmaz: bildirilmemiş, belirsizli, kaydı bilinmeyen, lotsuzu tutmayan, payı saklanmamış', () => {
+    for (const s of [
+      bak(true, null, [kayit(8n)], [birakilan(8n)]), bak(true, enCok([stok({ enCok: '8.000' })], {}, '2.000'), [kayit(8n)], [birakilan(8n)]), bak(true, sekiz, [kayit(8n, 0n, { bilinmiyor: 1n })], [birakilan(8n)]),
+      bak(true, enCok([]), [kayit(4n, 0n, { partiId: null })], [birakilan(3n, { partiId: null })]), bak(true, sekiz, null, [birakilan(8n)]),
+    ]) assert.equal(s[0], 'karsilastirilamadi');
+  });
+  test('bilinen kural yalnız kendi adedi kadar açıklar', () => {
+    assert.deepEqual(bak(true, enCok([stok({ enCok: '5.000', yolda: '3.000' })]), [kayit(8n)], [birakilan(5n)]), ['esit', 0n, 0n, 0n, 0n]);
+    assert.deepEqual(bak(true, enCok([stok({ enCok: '8.000', sayim: '2.000' })]), [kayit(6n)], [birakilan(8n)]), ['esit', 0n, 0n, 0n, 0n]);
+    assert.deepEqual(bak(true, enCok([stok({ enCok: '5.000', sayilan: '2.000' })]), [kayit(8n)], [birakilan(5n)]), ['fark', 1n, 0n, 2n, 0n]);
+    assert.deepEqual(bak(true, enCok([stok({ enCok: '3.000', kontrolsuz: '3.000' })]), [kayit(0n, 3n)], [birakilan(3n)]), ['aciklanan', 0n, 0n, 3n, 0n]);
+    assert.deepEqual(bak(true, enCok([], { acikta: [5] }), [kayit(3n)], []), ['aciklanan', 0n, 0n, 3n, 0n]);
+  });
+  test('bekleyene dönen ayrıdır: reddedilmişi bekler saymak ayrı sınıf, bekleyeni açmak tehlikeli yöndür (15)', () => {
+    const iki = enCok([stok({ enCok: '5.000', bekleyen: '2.000' })]);
+    assert.deepEqual(bak(true, iki, [kayit(3n, 2n)], [birakilan(5n)]), ['esit', 0n, 0n, 0n, 0n]);
+    assert.deepEqual(bak(true, iki, [kayit(3n, 6n)], [birakilan(5n)]), ['bekleyen', 0n, 0n, 0n, 4n]);
+    assert.deepEqual(bak(true, iki, [kayit(5n)], [birakilan(5n)]), ['fark', 2n, 2n, 0n, 0n]);
+  });
+});
+
+describe('5563 gecenin hükmü ve art arda sayısı', () => {
+  const g = { ilk: false, fark: false, eksik: false, yenidenBasladi: false, tutulan: 5n, tutanHareket: 1 };
+  test('hüküm: fark ve eksik önce gelir; bakılacak parçası ya da hareketi olmayan gece temiz değildir (22)', () => {
+    assert.deepEqual([
+      geceDurumu(g), geceDurumu({ ...g, fark: true, eksik: true }), geceDurumu({ ...g, eksik: true, yenidenBasladi: true }), geceDurumu({ ...g, ilk: true }), geceDurumu({ ...g, yenidenBasladi: true }),
+      geceDurumu({ ...g, tutulan: 0n }), geceDurumu({ ...g, tutanHareket: 0 }),
+    ], ['temiz', 'farkli', 'yarim', 'ilk', 'yeniden', 'bos', 'bos']);
+  });
+  test('bos ve yeniden gece ne ekler ne koparır; fark, yarım gece ve satırı olmayan gün koparır (5, 17, 18)', () => {
+    const say = (...l: (GeceDurumu | null)[]): number => artArdaTemiz(l.flatMap((durum, i) => (durum === null ? [] : [{ gun: `2026-12-${String(28 + i)}`.replace('2026-12-32', '2027-01-01').replace('2026-12-33', '2027-01-02'), durum }])));
+    assert.equal(say('ilk', 'temiz', 'bos', 'temiz', 'yeniden', 'temiz'), 3);
+    assert.equal(say('temiz', 'farkli', 'temiz'), 1);
+    assert.equal(say('temiz', 'yarim'), 0);
+    assert.equal(say('temiz', null, 'temiz', 'temiz'), 2);
+    assert.equal(say(), 0);
+  });
+});
