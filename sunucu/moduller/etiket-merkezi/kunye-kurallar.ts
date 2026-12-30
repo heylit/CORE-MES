@@ -51,11 +51,19 @@ const ikiyeBol = (v: string | null): Ikili => {
 
 export const ISE_BAGLI_DEGIL = 'İşe bağlı değil';
 export const PROJESIZ = 'Projesiz';
+export const BELLI_DEGIL = 'Belli değil';
 export interface EtiketIsi { emirNo: string; proje: string | null }
 // Bir göze sığmayan numaralarda sayı tamdır: ilki ve kalanın sayısı yazar.
 const numaralar = (l: readonly string[], birim: string): string => (l.length <= 2 ? l.join(SATIR_BASI) : `${l[0]!}${SATIR_BASI}ve ${l.length - 1} ${birim} daha`);
-const isYazilari = (isler: readonly EtiketIsi[]): { emir: string; emirKucuk: string; proje: string } => {
+// kalaniIssiz: malzemenin bir kısmının işi yazılı değil. isiBilinmiyor: işlenmiş, işi yazılı olmayan parça.
+interface IsHali { kalaniIssiz?: boolean; isiBilinmiyor?: boolean }
+const isYazilari = (isler: readonly EtiketIsi[], hal: IsHali = {}): { emir: string; emirKucuk: string; proje: string } => {
+  if (isler.length === 0 && hal.isiBilinmiyor === true) return { emir: 'İşi bilinmiyor', emirKucuk: 'İşi bilinmiyor', proje: BELLI_DEGIL };
   const projeler = [...new Set(isler.map((x) => x.proje ?? PROJESIZ))];
+  if (isler.length > 0 && hal.kalaniIssiz === true) {
+    const emir = `${isler[0]!.emirNo}${isler.length > 1 ? ` ve ${isler.length - 1} iş daha` : ''},${SATIR_BASI}kalanı işsiz`;
+    return { emir, emirKucuk: isler[0]!.emirNo.length > SATIRA_SIGAN ? `${isler.length} iş, kalanı işsiz` : emir, proje: projeler.length === 1 ? projeler[0]! : `${projeler.length} proje` };
+  }
   const emir = isler.length === 0 ? ISE_BAGLI_DEGIL : isler.length <= 2 ? isler.map((x) => x.emirNo).join(`,${SATIR_BASI}`) : `${isler[0]!.emirNo}${SATIR_BASI}ve ${isler.length - 1} iş daha`;
   return {
     emir, emirKucuk: isler.length > 1 && isler.some((x) => x.emirNo.length > SATIRA_SIGAN) ? `${isler.length} iş, no ekranda` : emir,
@@ -72,11 +80,11 @@ type GkkGirdisi = { gkk: MalzemeGirisOzeti | null; gkkyeGirdi: boolean | null };
 const gkkHali = (x: GkkGirdisi): string => (x.gkk !== null ? x.gkk.gkkNo ?? 'Numarasız GKK' : x.gkkyeGirdi === null ? GKK_YOK : x.gkkyeGirdi ? 'Bekliyor' : 'Gerekmez');
 const gkkAlti = (g: MalzemeGirisOzeti | null, birim: string | null): string | null =>
   g === null ? null : birlestir([g.gkkZaman && gunAyYil(tesisGunu(new Date(g.gkkZaman))), gkkSonucu(g, birim), g.ncrNo]);
-export interface KaynakLotu extends GkkGirdisi { lotNo: string; ad: string | null; birim: string | null }
+export interface KaynakLotu extends GkkGirdisi, Pick<MalzemeEtiketiGirdisi, 'sertifikaNo' | 'dokumNo' | 'tedarikciPartiNo'> { lotNo: string; ad: string | null; birim: string | null }
 export interface KaynakGirdisi { lotlar: readonly KaynakLotu[]; lotsuz: boolean; altParcali: boolean; isiBilinmiyor: boolean }
 export const LOT_BILINMIYOR = 'Lot bilinmiyor';
 const LOTSUZ = 'Bir kısmının lotu yok';
-const ISI_BILINMIYOR = 'İşi bilinmiyor, kesin değil';
+const ISI_BILINMIYOR = 'Lotun işi bilinmiyor';
 export function kaynakGozleri({ lotlar, lotsuz, altParcali, isiBilinmiyor }: KaynakGirdisi): { kaynak: Ikili; gkk: Ikili } {
   if (altParcali) return { kaynak: ['Alt parçalardan', 'Lotu alt parçaların etiketinde'], gkk: ['Alt parçalarda', 'Alt parçaların etiketinde'] };
   const ilk = lotlar[0];
@@ -89,9 +97,10 @@ export function kaynakGozleri({ lotlar, lotsuz, altParcali, isiBilinmiyor }: Kay
   const nolar = lotlar.filter((l) => l.gkk !== null).map(gkkHali);
   const numarasiz = new Map<string, number>();
   for (const l of lotlar) if (l.gkk === null) numarasiz.set(gkkHali(l), (numarasiz.get(gkkHali(l)) ?? 0) + 1);
-  const haller = [...numarasiz].map(([hal, n]) => `${n} lot: ${hal}`).join(', ');
+  // Numaranın yanına tek hâl sığar.
+  const haller = nolar.length > 0 && numarasiz.size > 1 ? `${lotlar.length - nolar.length} lot numarasız` : [...numarasiz].map(([hal, n]) => `${n} lot: ${hal}`).join(', ');
   if (nolar.length === 0) return { kaynak, gkk: numarasiz.size === 1 ? [[...numarasiz.keys()][0]!, null] : ['Numara yok', haller] };
-  return { kaynak, gkk: [`${nolar.length} GKK`, haller === '' ? numaralar(nolar, 'GKK') : `${birlestir([nolar[0]!, nolar.length > 1 ? `+${nolar.length - 1} GKK` : null])!}${SATIR_BASI}${haller}`] };
+  return { kaynak, gkk: [`${nolar.length} GKK`, haller === '' ? numaralar(nolar, 'GKK') : `${nolar[0]!}${nolar.length > 1 ? ` ve ${nolar.length - 1} daha` : ''}${SATIR_BASI}${haller}`] };
 }
 
 // ---- Üretim malzemesi: teslim, malzeme kartı, üretim etiketi ------------------------------------------------------------------------
@@ -99,7 +108,7 @@ export interface UretimKunyesiEki { is: EtiketIsi | null; kaynak: KaynakGirdisi;
 // d: teslimDegerleri'nin alanları.
 export function uretimKunyesi(d: AlanDegerleri, ek: UretimKunyesiEki): AlanDegerleri {
   return kunyeAlanlari({
-    parca: [d['parca'] ?? null, null], ...isYazilari(ek.is === null ? [] : [ek.is]), cikis: ucu(d['cikanOp'], d['cikanYer']), sonuc: ucu(d['sonrakiOp'], d['sonrakiYer']),
+    parca: [d['parca'] ?? null, null], ...isYazilari(ek.is === null ? [] : [ek.is], ek.kaynak), cikis: ucu(d['cikanOp'], d['cikanYer']), sonuc: ucu(d['sonrakiOp'], d['sonrakiYer']),
     adet: d['adet'] ?? null, statu: [d['statu'] ?? null, null], ...kaynakGozleri(ek.kaynak), kim: [d['gonderenKisi'] ?? null, d['gonderenZaman'] ?? null],
     son: [ek.son.deger, null], sonAdi: ek.son.ad, simge: null,
   });
@@ -108,7 +117,11 @@ const ucu = (op: string | null | undefined, yer: string | null | undefined): Iki
 
 // ---- Malzeme: lot, mal kabul, kalite durumu, açılış sayımı ---------------------------------------------------------------------------
 // isler: lotun kendi bağı (işe verilmiş ya da o iş için alınmış); ayırma bağ değildir, yalnız kendi gözünde yazar.
-export interface MalzemeKunyesiEki { isler: readonly EtiketIsi[]; ayrilanlar: readonly { emirNo: string; miktar: string }[]; asilLot: string | null }
+// uretimden: üretimde doğan lotun ham maddesi; urun: lot o işin ürünüdür, değilse ham maddenin kendisidir (üretim lotu).
+export interface LotunKaynagi { kaynak: KaynakGirdisi; urun: boolean; tedarikci: string | null }
+export interface MalzemeKunyesiEki extends IsHali {
+  uretimden?: LotunKaynagi | null; isler: readonly EtiketIsi[]; ayrilanlar: readonly { emirNo: string; miktar: string }[]; asilLot: string | null;
+}
 // Uzun firma unvanı sözcük arasından kısalır: ayırt eden baş tarafı kalır, altındaki belge numaralarına yer kalır.
 function kisalt(v: string, sinir: number): string {
   const i = v.length <= sinir ? -1 : v.lastIndexOf(' ', sinir);
@@ -119,8 +132,13 @@ const AYRILAN_SATIRI = 24;
 const FIRMA_SATIRI = 17, FIRMA_ALTI = 26, FIRMA_KUCUK = 30;
 type MalzemeBilgisi = Pick<MalzemeEtiketiGirdisi, 'malzemeKod' | 'malzemeAd' | 'birim' | 'giris' | 'belgeNo' | 'siparisNo' | 'tedarikci' | 'musteriMali' | 'sertifikaNo' | 'dokumNo' | 'tedarikciPartiNo' | 'gkk' | 'gkkyeGirdi'>;
 // d: malzemeEtiketiDegerleri'nin ya da acilisSatiriDegerleri'nin alanları.
-export function malzemeKunyesi(d: AlanDegerleri, e: MalzemeBilgisi, ek: MalzemeKunyesiEki, basim: Date): AlanDegerleri {
-  const asil = ek.asilLot === null ? null : `Asıl lot ${ek.asilLot}`;
+export function malzemeKunyesi(d: AlanDegerleri, lotunKendi: MalzemeBilgisi, ek: MalzemeKunyesiEki, basim: Date): AlanDegerleri {
+  const u = ek.uretimden ?? null, tek = u !== null && kesinMi(u.kaynak) ? u.kaynak.lotlar[0]! : null;
+  // Üretim lotu tek alış lotundansa onun belgeleri yazar.
+  const alis = u === null || u.urun || tek === null ? null : { ...tek, tedarikci: u.tedarikci };
+  const e = alis === null ? lotunKendi : { ...lotunKendi, sertifikaNo: alis.sertifikaNo, dokumNo: alis.dokumNo, tedarikciPartiNo: alis.tedarikciPartiNo, tedarikci: alis.tedarikci, gkk: alis.gkk, gkkyeGirdi: alis.gkkyeGirdi };
+  const asilNo = ek.asilLot ?? alis?.lotNo ?? null;
+  const asil = asilNo === null ? null : `Asıl lot ${asilNo}`;
   const kimden = e.musteriMali ?? e.tedarikci ?? (ek.asilLot === null ? 'Kayıtta yok' : 'Müşteri iadesi');
   const firma = kisalt(kimden, FIRMA_SATIRI);
   const firmaAlti = firma === kimden ? null : kisalt(kimden.slice(firma.length + 1), FIRMA_ALTI);
@@ -136,13 +154,23 @@ export function malzemeKunyesi(d: AlanDegerleri, e: MalzemeBilgisi, ek: MalzemeK
   const kisaAn = `${gunAyYil(gun).slice(0, 5)} ${saat}`;
   const altta = isler === null ? null : kir(isler, AYRILAN_SATIRI);
   return kunyeAlanlari({
-    parca: [birlestir([e.malzemeKod, e.malzemeAd]), d['olcuKalite'] ?? null], ...isYazilari(ek.isler), cikis: e.gkk === null ? ikiyeBol(d['yapildigi'] ?? null) : ['GKK', null], sonuc: ikiyeBol(d['sonraki'] ?? null),
+    parca: [birlestir([e.malzemeKod, e.malzemeAd]), d['olcuKalite'] ?? null], ...isYazilari(ek.isler, ek), cikis: lotunKendi.gkk === null ? ikiyeBol(d['yapildigi'] ?? null) : ['GKK', null], sonuc: ikiyeBol(d['sonraki'] ?? null),
     adet: d['adet'] ?? null, statu: [d['statu'] ?? null, d['durumAlt'] ?? null], gkk: [gkkHali(e), gkkAlti(e.gkk, e.birim)],
     kim: [gunAyYil(tesisGunu(new Date(e.giris))), altAlta([e.belgeNo, e.siparisNo ? `Sip. ${e.siparisNo}` : null])],
-    kaynak: [firma, altAlta([firmaAlti, asil, birlestir([e.sertifikaNo, e.dokumNo && `Döküm ${e.dokumNo}`]), asil === null && firmaAlti === null ? parti : null])],
-    kaynakKucuk: altAlta([kisalt(kimden, FIRMA_KUCUK), asil ?? birlestir(kucukBelge)]),
+    kaynak: [firma, altAlta([firmaAlti, asil, asil !== null && firmaAlti !== null ? null : birlestir([e.sertifikaNo, e.dokumNo && `Döküm ${e.dokumNo}`]), asil === null && firmaAlti === null ? parti : null])],
+    kaynakKucuk: altAlta([kisalt(kimden, FIRMA_KUCUK), asil ?? birlestir(kucukBelge)]), ...(u === null || alis !== null ? {} : uretimdenGozleri(u, tek)),
     son: [ayrilan, altta?.includes(SATIR_BASI) ? `${altta} · ${kisaAn}` : altAlta([isler, an])], sonKucuk: ayrilanKucuk(ayrilan, isler, kisaAn, an), simge: d['bantSimge'] ?? null,
   });
+}
+const kesinMi = (k: KaynakGirdisi): boolean => k.lotlar.length === 1 && !k.lotsuz && !k.altParcali && !k.isiBilinmiyor;
+// Üretilen parçanın kendi alışı ve GKK'sı yoktur, ham maddesininki yazar; tek alış lotuna inmeyen üretim lotunda lotların hepsi.
+function uretimdenGozleri(u: LotunKaynagi, tek: KaynakLotu | null): { kaynak: Ikili; gkk: Ikili; kaynakKucuk: string | null } {
+  const g = kaynakGozleri(u.kaynak);
+  if (!u.urun) return { ...g, kaynakKucuk: altAlta(g.kaynak) };
+  const { lotlar, lotsuz, altParcali } = u.kaynak;
+  const lotu = altParcali ? 'Alt parçalardan' : lotlar.length === 0 ? 'Ham madde lotu bilinmiyor' : `Ham madde ${lotlar[0]!.lotNo}`;
+  const kalani = lotlar.length > 1 ? `ve ${lotlar.length - 1} lot daha${lotsuz ? ', kalanı lotsuz' : ''}` : tek === null && !altParcali ? g.kaynak[1] : null;
+  return { kaynak: ['Üretimden', altAlta([lotu, kalani])], gkk: tek === null ? g.gkk : [g.gkk[0], 'Ham maddesinin GKK\'sı'], kaynakKucuk: altAlta(['Üretimden', lotlar.length > 1 ? `Ham madde ${lotlar.length} lot` : lotu]) };
 }
 // Uzun numara iki satır tutarsa miktar ile saat aynı satıra girer.
 function ayrilanKucuk(miktar: string, isler: string | null, kisaAn: string, an: string): string {

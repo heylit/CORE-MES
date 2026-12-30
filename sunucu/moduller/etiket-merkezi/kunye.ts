@@ -3,11 +3,11 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { ACIK_EMIR_DURUMLARI, type HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
-import { siparisSatirlarininEmri } from '../satin-alma/disari.ts';
+import { siparisSatirlari, siparisSatirlarininEmri } from '../satin-alma/disari.ts';
 import { etiketHammaddeleri, iadelerinAsilLotlari, lotlarinIsleri, malzemelerinAyrilanlari, uretimYeriMi, type EtiketParcasi } from '../stok/disari.ts';
 import { emirDurumlari, emirlerinProjeleri, emirMalzemeleri, emirNolari } from '../uretim-emirleri/disari.ts';
 import { gkkOzetleri } from './gkk-ozeti.ts';
-import { hataliKunyesi, malzemeKunyesi, projeYazisi, uretimKunyesi, type EtiketIsi, type KaynakGirdisi } from './kunye-kurallar.ts';
+import { hataliKunyesi, malzemeKunyesi, projeYazisi, uretimKunyesi, type EtiketIsi, type KaynakGirdisi, type LotunKaynagi } from './kunye-kurallar.ts';
 import type { AlanDegerleri, MalzemeEtiketiGirdisi } from './kurallar.ts';
 
 // 5702: ortak künyenin iş, proje, ham madde lotu, GKK ve ayrılan bilgisi sahiplerinden okunur. Okumalar topludur: sorgu sayısı etiket sayısıyla
@@ -27,8 +27,9 @@ async function etiketIsleri(db: Db, okuyan: Kullanici | null, emirIdler: readonl
   }));
 }
 
-// Sonuç istenen sıradadır; malzemesi bilinmeyen parçanın (null) lotu da bilinmez.
-async function kaynaklar(db: Db, parcalar: readonly (EtiketParcasi | null)[]): Promise<KaynakGirdisi[]> {
+// Sonuç istenen sıradadır; malzemesi bilinmeyen parçanın (null) lotu da bilinmez. uretimEmriId: parçanın işi, yazılı değilse lotununki.
+interface Kaynak { kaynak: KaynakGirdisi; uretimEmriId: number | null; urun: boolean; siparisSatirId: number | null }
+async function kaynaklar(db: Db, parcalar: readonly (EtiketParcasi | null)[]): Promise<Kaynak[]> {
   const okunan = await etiketHammaddeleri(db, parcalar.filter((p) => p !== null));
   const lotlar = okunan.flatMap((h) => h.lotlar);
   const girisler = await gkkOzetleri(db, tekil(lotlar.map((l) => l.malKabulSatirId)));
@@ -36,14 +37,14 @@ async function kaynaklar(db: Db, parcalar: readonly (EtiketParcasi | null)[]): P
   let sira = 0;
   return parcalar.map((p) => {
     const h = p === null ? undefined : okunan[sira++];
-    if (h === undefined) return { lotlar: [], lotsuz: false, altParcali: false, isiBilinmiyor: false };
-    return {
+    if (h === undefined) return { kaynak: { lotlar: [], lotsuz: false, altParcali: false, isiBilinmiyor: false }, uretimEmriId: null, urun: false, siparisSatirId: null };
+    return { uretimEmriId: h.uretimEmriId, urun: h.urun, siparisSatirId: h.lotlar[0]?.siparisSatirId ?? null, kaynak: {
       lotsuz: h.lotsuz, altParcali: h.altParcali, isiBilinmiyor: h.isiBilinmiyor,
       lotlar: h.lotlar.map((l) => {
         const m = malzemeler.get(l.malzemeId);
-        return { lotNo: l.lotNo, ad: m?.ad ?? null, birim: m?.birim ?? null, gkkyeGirdi: l.gkkyeGirdi, gkk: l.malKabulSatirId === null ? null : girisler.get(l.malKabulSatirId) ?? null };
+        return { lotNo: l.lotNo, sertifikaNo: l.sertifikaNo, dokumNo: l.dokumNo, tedarikciPartiNo: l.tedarikciPartiNo, ad: m?.ad ?? null, birim: m?.birim ?? null, gkkyeGirdi: l.gkkyeGirdi, gkk: l.malKabulSatirId === null ? null : girisler.get(l.malKabulSatirId) ?? null };
       }),
-    };
+    } };
   });
 }
 
@@ -51,9 +52,9 @@ async function kaynaklar(db: Db, parcalar: readonly (EtiketParcasi | null)[]): P
 export interface UretimEtiketiSatiri { parca: EtiketParcasi; degerler: AlanDegerleri; son: { ad: string; deger: string } }
 export async function uretimKunyeleri(db: Db, okuyan: Kullanici | null, satirlar: readonly UretimEtiketiSatiri[]): Promise<AlanDegerleri[]> {
   if (satirlar.length === 0) return [];
-  const isler = await etiketIsleri(db, okuyan, tekil(satirlar.map((s) => s.parca.uretimEmriId)));
   const kaynak = await kaynaklar(db, satirlar.map((s) => s.parca));
-  return satirlar.map((s, i) => uretimKunyesi(s.degerler, { is: isler.get(s.parca.uretimEmriId ?? 0) ?? null, kaynak: kaynak[i]!, son: s.son }));
+  const isler = await etiketIsleri(db, okuyan, tekil(kaynak.map((k) => k.uretimEmriId)));
+  return satirlar.map((s, i) => uretimKunyesi(s.degerler, { is: isler.get(kaynak[i]!.uretimEmriId ?? 0) ?? null, kaynak: kaynak[i]!.kaynak, son: s.son }));
 }
 
 export async function hataliKunyeleri(db: Db, okuyan: Kullanici | null, satirlar: readonly { h: HataliKaydiOzeti; degerler: AlanDegerleri }[]): Promise<AlanDegerleri[]> {
@@ -67,30 +68,42 @@ export async function hataliKunyeleri(db: Db, okuyan: Kullanici | null, satirlar
   }));
   // Bölünen parçanın emri koldur; kolun numarası üst emrinkini içinde taşır.
   return satirlar.map((s, i) => hataliKunyesi(s.degerler, s.h, {
-    is: { emirNo: s.h.hedefEmir.emirNo, proje: isler.get(s.h.uretimEmri.id)?.proje ?? null }, kaynak: kaynak[i]!,
+    is: { emirNo: s.h.hedefEmir.emirNo, proje: isler.get(s.h.uretimEmri.id)?.proje ?? null }, kaynak: kaynak[i]!.kaynak,
   }));
 }
 
 export interface MalzemeEtiketiSatiri {
-  e: MalzemeEtiketiGirdisi; partiId: number | null; siparisSatirId: number | null; degerler: AlanDegerleri;
+  e: MalzemeEtiketiGirdisi; partiId: number | null; statuId: number | null; siparisSatirId: number | null; degerler: AlanDegerleri;
 }
-// Lot üretimde duruyorsa işi verildiği iştir; depoda duruyorsa, iş sürdükçe, alındığı iştir. Depodaki kalan, lotun bir kısmını almış işe yazılmaz.
+// Üretimde işlenmemiş malzemenin işi verildiği iştir, işlenmişinki işleyen iştir; ikisi de yazılı değilse lotun kaydındaki iştir. Depoda duran
+// malzeme, iş sürdükçe, alındığı iştir: lotun bir kısmını almış işe yazılmaz. Üretilen parçanın işi kapansa da depoda da kendi işidir.
 export async function malzemeKunyeleri(db: Db, okuyan: Kullanici | null, satirlar: readonly MalzemeEtiketiSatiri[], basim: Date): Promise<AlanDegerleri[]> {
   if (satirlar.length === 0) return [];
   const partiler = tekil(satirlar.map((s) => s.partiId));
-  const verilen = await lotlarinIsleri(db, partiler);
-  const alindigi = await siparisSatirlarininEmri(db, tekil(satirlar.map((s) => s.siparisSatirId)));
-  const durumlar = await emirDurumlari(db, tekil([...alindigi.values()]));
+  const bagi = await lotlarinIsleri(db, partiler);
   const asillar = await iadelerinAsilLotlari(db, partiler);
+  // Üretimde doğan lotun mal kabulü yoktur: ham maddesinin alış lotuna inilir.
+  const uretimden = satirlar.map((s) => s.e.malKabulSatirId === null && !asillar.has(s.partiId ?? 0) && bagi.get(s.partiId ?? 0)?.uretimEmriId != null);
+  const kaynak = await kaynaklar(db, satirlar.map((s, i) => (uretimden[i] ? { malzemeId: s.e.malzemeId, statuId: s.statuId, partiId: s.partiId, uretimEmriId: null } : null)));
+  const siparisler = new Map((await siparisSatirlari(db, tekil(kaynak.map((k) => k.siparisSatirId)))).map((r) => [r.id, r]));
+  const alindigi = await siparisSatirlarininEmri(db, tekil(satirlar.map((s) => s.siparisSatirId)));
+  const durumlar = await emirDurumlari(db, tekil([...alindigi.values(), ...[...bagi.values()].map((b) => b.uretimEmriId)]));
   const ayrilanlar = await malzemelerinAyrilanlari(db, tekil(satirlar.map((s) => s.e.malzemeId)));
-  const emirleri = (s: MalzemeEtiketiSatiri): number[] => {
-    if (uretimYeriMi(s.e.konumTur ?? null)) return verilen.get(s.partiId ?? 0) ?? [];
-    const id = alindigi.get(s.siparisSatirId ?? 0);
-    return id !== undefined && (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(id) ?? '') ? [id] : [];
-  };
-  const isler = await etiketIsleri(db, okuyan, tekil(satirlar.flatMap(emirleri)));
-  return satirlar.map((s) => malzemeKunyesi(s.degerler, s.e, {
-    isler: emirleri(s).flatMap((id) => isler.get(id) ?? []), asilLot: asillar.get(s.partiId ?? 0) ?? null,
-    ayrilanlar: (ayrilanlar.get(s.e.malzemeId) ?? []).map((a) => ({ emirNo: a.emirNo ?? `İş ${a.emirId}`, miktar: a.miktar })),
-  }, basim));
+  const suren = (id: number | null | undefined): number[] => (id != null && (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(id) ?? '') ? [id] : []);
+  const baglar = satirlar.map((s, i): { isler: number[]; kalaniIssiz?: boolean; isiBilinmiyor?: boolean } => {
+    const b = bagi.get(s.partiId ?? 0), kendi = tekil([b?.uretimEmriId]);
+    if (s.statuId !== null) { const isler = b === undefined || b.islenmis.length === 0 ? kendi : b.islenmis; return { isler, isiBilinmiyor: isler.length === 0 }; }
+    if (b !== undefined && uretimYeriMi(s.e.konumTur ?? null)) return b.kalaniIssiz ? { isler: tekil([...b.islenmemis, ...kendi]), kalaniIssiz: kendi.length === 0 } : { isler: b.islenmemis };
+    const alinan = suren(alindigi.get(s.siparisSatirId ?? 0));
+    return { isler: alinan.length > 0 ? alinan : kaynak[i]!.urun ? kendi : suren(b?.uretimEmriId) };
+  });
+  const isler = await etiketIsleri(db, okuyan, tekil(baglar.flatMap((b) => b.isler)));
+  return satirlar.map((s, i) => {
+    const { kaynak: k, urun, siparisSatirId } = kaynak[i]!;
+    const lotunKaynagi: LotunKaynagi | null = uretimden[i] ? { kaynak: k, urun, tedarikci: siparisler.get(siparisSatirId ?? 0)?.tedarikciAdi ?? null } : null;
+    return malzemeKunyesi(s.degerler, s.e, {
+      ...baglar[i]!, isler: baglar[i]!.isler.flatMap((id) => isler.get(id) ?? []), asilLot: asillar.get(s.partiId ?? 0) ?? null, uretimden: lotunKaynagi,
+      ayrilanlar: (ayrilanlar.get(s.e.malzemeId) ?? []).map((a) => ({ emirNo: a.emirNo ?? `İş ${a.emirId}`, miktar: a.miktar })),
+    }, basim);
+  });
 }

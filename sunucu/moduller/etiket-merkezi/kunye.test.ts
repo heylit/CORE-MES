@@ -5,7 +5,7 @@ import { IZGARALAR, KUNYE_CIZIMLERI } from './kunye-cizimi.ts';
 import { hataliKunyesi, kaynakGozleri, projeYazisi, uretimKunyesi } from './kunye-kurallar.ts';
 import { kodModulu, metinGenisligi, SATIR_BASI, sablonHatalari, yerlesim, type AlanDegerleri } from './kurallar.ts';
 import { HAZIR_SABLONLAR, ORNEK_DEGERLER, SERIT_SABLONLARI } from './sablonlar.ts';
-import { AYRILAN_YOK, COK_UZUN_IS, HATALI, hataliOrnegi, IS, KAYNAKLAR, KUNYE_ORNEKLERI, lot, malzemeOrnegi, teslimOrnegi, UZUN_IS } from './test-ortak.ts';
+import { AYRILAN_YOK, COK_UZUN_IS, HATALI, hataliOrnegi, IS, KAYNAKLAR, KUNYE_ORNEKLERI, lot, malzemeOrnegi, teslimOrnegi, URETIM_LOTU, UZUN_IS } from './test-ortak.ts';
 import { KOMUT_URETICILERI } from './yazici-dili.ts';
 
 const sablon = (anahtar: string): Sablon => HAZIR_SABLONLAR.find((s) => s.anahtar === anahtar)!;
@@ -116,8 +116,8 @@ describe('5702 künye değerleri: ham maddenin lotu ve GKK\'sı', () => {
     assert.deepEqual(kaynak('tek lot'), ['LT-000123', 'Örnek çelik mil Ø50', 'GKK-000031', '28.12.2026 · kabul 120 kg']);
     assert.deepEqual(kaynak('iki lot'), ['2 lot', `LT-000123${SATIR_BASI}LT-000130`, '2 GKK', `GKK-000031${SATIR_BASI}GKK-000034`]);
     assert.deepEqual(kaynak('üç lot, kalanı lotsuz'), ['3 lot, kalanı lotsuz', `LT-000123${SATIR_BASI}ve 2 lot daha`, '3 GKK', `GKK-000031${SATIR_BASI}ve 2 GKK daha`]);
-    assert.deepEqual(kaynak("üç lot, birinin GKK'sı yok").slice(2), ['2 GKK', `GKK-000031 · +1 GKK${SATIR_BASI}1 lot: GKK yok`]);
-    assert.deepEqual(kaynak('tek lot, işi bilinmiyor'), ['LT-000123', 'İşi bilinmiyor, kesin değil', 'GKK-000031', 'İşi bilinmiyor, kesin değil']);
+    assert.deepEqual(kaynak("üç lot, birinin GKK'sı yok").slice(2), ['2 GKK', `GKK-000031 ve 1 daha${SATIR_BASI}1 lot: GKK yok`]);
+    assert.deepEqual(kaynak('tek lot, işi bilinmiyor'), ['LT-000123', 'Lotun işi bilinmiyor', 'GKK-000031', 'Lotun işi bilinmiyor']);
     assert.deepEqual(kaynak('tek lot, kalanı lotsuz'), ['LT-000123', 'Bir kısmının lotu yok', 'GKK-000031', 'Bir kısmının lotu yok']);
   });
   test('bilinmeyen numaranın nedeni yazar: lotu yazılmamış, malzeme verilmemiş, alt parçalı', () => {
@@ -157,6 +157,25 @@ describe('5702 künye değerleri: iş, proje, ayrılan, son göz', () => {
     assert.deepEqual(goz(iki, 'kEmir', 'kProje'), ['UE-004512, UE-004530', '2 proje']);
     const uc = malzemeOrnegi({}, { isler: [IS, { ...IS, emirNo: 'UE-2' }, { ...IS, emirNo: 'UE-3' }] });
     assert.deepEqual(goz(uc, 'kEmir', 'kProje'), ['UE-004512 ve 2 iş daha', 'ORN-PRJ-07 · Örnek pompa']);
+  });
+  test('malzeme etiketi: bir kısmının işi yazılı değilse tek numara kesin görünmez; işlenmiş parçanın işi yazılı değilse öyle yazar', () => {
+    assert.deepEqual(goz(malzemeOrnegi({}, { isler: [IS], kalaniIssiz: true }), 'kEmir', 'kProje'), ['UE-004512, kalanı işsiz', 'ORN-PRJ-07 · Örnek pompa']);
+    const iki = malzemeOrnegi({}, { isler: [COK_UZUN_IS, UZUN_IS], kalaniIssiz: true });
+    assert.deepEqual(goz(iki, 'kEmirUzun', 'kEmirK'), [`${COK_UZUN_IS.emirNo} ve 1 iş daha,${SATIR_BASI}kalanı işsiz`, '2 iş, kalanı işsiz']);
+    assert.deepEqual(goz(malzemeOrnegi({}, { kalaniIssiz: true }), 'kEmir', 'kProje'), ['İşe bağlı değil', 'Projesiz']);
+    assert.deepEqual(goz(malzemeOrnegi({}, { isiBilinmiyor: true }), 'kEmir', 'kProje'), ['İşi bilinmiyor', 'Belli değil']);
+    assert.deepEqual(goz(teslimOrnegi(null, KAYNAKLAR['tek lot, işi bilinmiyor']!), 'kEmir', 'kProje'), ['İşi bilinmiyor', 'Belli değil']);
+  });
+  test('üretim lotunun etiketi alış lotunun belgelerini ve GKK\'sını yazar; biten parçada ham maddesininki yazar, tedarikçisi yoktur', () => {
+    const d = (ad: string, urun: boolean) => goz(malzemeOrnegi(URETIM_LOTU, { isler: [IS], uretimden: { kaynak: KAYNAKLAR[ad]!, urun, tedarikci: 'Örnek Çelik' } }), 'kGkk', 'kGkkAlt', 'kKaynak', 'kKaynakAlt');
+    assert.deepEqual(d('tek lot', false), ['GKK-000031', '28.12.2026 · kabul 120 kg', 'Örnek Çelik', `Asıl lot LT-000123${SATIR_BASI}ORN-S-01 · Döküm ORN-D-01`]);
+    assert.deepEqual(d('iki lot', false), ['2 GKK', `GKK-000031${SATIR_BASI}GKK-000034`, '2 lot', `LT-000123${SATIR_BASI}LT-000130`]);
+    assert.deepEqual(d('malzeme verilmemiş', false).slice(0, 3), ['Bulunamadı', 'Ham madde lotu bilinmiyor', 'Lot bilinmiyor']);
+    assert.deepEqual(d('tek lot', true), ['GKK-000031', "Ham maddesinin GKK'sı", 'Üretimden', 'Ham madde LT-000123']);
+    assert.deepEqual(d('tek lot, kalanı lotsuz', true), ['GKK-000031', 'Bir kısmının lotu yok', 'Üretimden', `Ham madde LT-000123${SATIR_BASI}Bir kısmının lotu yok`]);
+    assert.equal(d('üç lot, kalanı lotsuz', true)[3], `Ham madde LT-000123${SATIR_BASI}ve 2 lot daha, kalanı lotsuz`);
+    assert.deepEqual(d('alt parçalı', true), ['Alt parçalarda', 'Alt parçaların etiketinde', 'Üretimden', 'Alt parçalardan']);
+    assert.deepEqual(d('lotu yazılmamış', true).slice(2), ['Üretimden', `Ham madde lotu bilinmiyor${SATIR_BASI}Malzemenin lotu yazılmamış`]);
   });
   test('uzun iş numarası hiçbir yerde sonundan kesilmez; sığmayan çok iş sayısıyla yazar', () => {
     const [a, b] = [COK_UZUN_IS, UZUN_IS];

@@ -26,12 +26,13 @@ export const HATALI: HataliKaydiOzeti = {
 export const IS: EtiketIsi = { emirNo: 'UE-004512', proje: 'ORN-PRJ-07 · Örnek pompa' };
 export const UZUN_IS: EtiketIsi = { emirNo: 'ORN-PRJ07-ORNFL01-26-12-001', proje: 'ORN-PRJ-07 · Örnek uzun adlı pompa gövdesi projesi' };
 export const lot = (no: string, gkkNo: string | null, e: Partial<KaynakLotu> = {}): KaynakLotu => ({
-  lotNo: no, ad: 'Örnek çelik mil Ø50', birim: 'kg', gkkyeGirdi: gkkNo === null ? null : true, gkk: gkkNo === null ? null : { ...GKK, gkkNo }, ...e,
+  lotNo: no, ad: 'Örnek çelik mil Ø50', birim: 'kg', sertifikaNo: 'ORN-S-01', dokumNo: 'ORN-D-01', tedarikciPartiNo: 'ORN-P-01', gkkyeGirdi: gkkNo === null ? null : true, gkk: gkkNo === null ? null : { ...GKK, gkkNo }, ...e,
 });
 const kaynak = (lotlar: KaynakLotu[], e: Partial<KaynakGirdisi> = {}): KaynakGirdisi => ({ lotlar, lotsuz: false, altParcali: false, isiBilinmiyor: false, ...e });
 const L1 = lot('LT-000123', 'GKK-000031'), L2 = lot('LT-000130', 'GKK-000034'), L3 = lot('LT-000131', 'GKK-000035');
 export const KAYNAKLAR: Record<string, KaynakGirdisi> = {
   'tek lot': kaynak([L1]), 'iki lot': kaynak([L1, L2]), 'üç lot, kalanı lotsuz': kaynak([L1, L2, L3], { lotsuz: true }), "üç lot, birinin GKK'sı yok": kaynak([L1, L2, lot('LT-000131', null)]),
+  'üç lot, ikisi ayrı nedenle numarasız': kaynak([L1, lot('LT-000130', null, { gkkyeGirdi: true }), lot('LT-000131', null, { gkkyeGirdi: false })]),
   "tek lot, GKK'sı yok": kaynak([lot('LT-000098', null)]), 'tek lot, kalanı lotsuz': kaynak([L1], { lotsuz: true }), 'tek lot, işi bilinmiyor': kaynak([L1], { isiBilinmiyor: true }), 'lotu yazılmamış': kaynak([], { lotsuz: true }), 'malzeme verilmemiş': kaynak([]), 'alt parçalı': kaynak([], { altParcali: true }),
 };
 
@@ -65,6 +66,7 @@ const TEK = KAYNAKLAR['tek lot']!;
 const RET = { hataliMiktar: '120', kabulMiktar: '0', ncrNo: 'ORN-NCR-12' };
 export const COK_UZUN_IS: EtiketIsi = { emirNo: 'ORN.PRJ07-ORN-FLN-00002-26-12-001/1', proje: UZUN_IS.proje };
 const AYRILAN = [{ emirNo: IS.emirNo, miktar: '80' }];
+export const URETIM_LOTU = { lotNo: 'UL-2600001', malKabulSatirId: null, tedarikci: null, siparisNo: null, belgeNo: null, sertifikaNo: null, dokumNo: null, tedarikciPartiNo: null, gkk: null, gkkyeGirdi: null, konumTur: 'istasyon' } as const;
 const UZUN_MALZEME = { malzemeAd: 'Örnek uzun adlı sıcak çekilmiş ıslah çeliği yuvarlak mil Ø50', malzemeKod: 'ORN-HM-42CRMO4-050-3000', tedarikci: 'Örnek Uzun Unvanlı Çelik Sanayi ve Ticaret A.Ş.' };
 const UZUN_HATALI: Partial<HataliKaydiOzeti> = {
   uretimEmri: { id: 4512, emirNo: UZUN_IS.emirNo, parcaNo: 'ORN-FL-0001-02-REV', parcaAd: 'Örnek uzun adlı bağlantı flanşı arka kapak' },
@@ -80,6 +82,11 @@ export const KUNYE_ORNEKLERI: readonly (readonly [tasarim: string, ad: string, d
   ['malzeme-durum', 'malzeme, rafta ve ayrılmış', malzemeOrnegi({}, { isler: [IS], ayrilanlar: AYRILAN })], ['malzeme-durum', 'malzeme, ayrılmamış', malzemeOrnegi()],
   ['malzeme-durum', 'malzeme, iki işe ayrılmış', malzemeOrnegi({}, { ayrilanlar: [...AYRILAN, { emirNo: 'UE-004530', miktar: '30' }] })],
   ['malzeme-durum', 'malzeme, iade', malzemeOrnegi({ tedarikci: null, siparisNo: null, gkk: null, gkkyeGirdi: false }, { asilLot: 'LT-000088' })],
+  ...Object.entries(KAYNAKLAR).flatMap(([ad, k]) => [false, true].map((urun) => ['malzeme-durum', `malzeme, ${urun ? 'biten parça' : 'üretim lotu'}, ${ad}`,
+    malzemeOrnegi(URETIM_LOTU, { isler: [IS], uretimden: { kaynak: k, urun, tedarikci: 'Örnek Çelik A.Ş.' } })] as const)),
+  ['malzeme-durum', 'malzeme, işi bilinmiyor', malzemeOrnegi({}, { isiBilinmiyor: true })], ['malzeme-durum', 'malzeme, kalanı işsiz', malzemeOrnegi({}, { isler: [IS], kalaniIssiz: true })],
+  ['malzeme-durum', 'malzeme, uzun numaralı iki iş ve kalanı işsiz', malzemeOrnegi({}, { isler: [COK_UZUN_IS, UZUN_IS], kalaniIssiz: true })], ['malzeme-durum', 'malzeme, uzun numara ve kalanı işsiz', malzemeOrnegi({}, { isler: [COK_UZUN_IS], kalaniIssiz: true })],
+  ['malzeme-durum', 'malzeme, uzun unvanlı iade', malzemeOrnegi(UZUN_MALZEME, { asilLot: 'LT-000088' })],
   ['malzeme-durum', 'malzeme, şartlı', malzemeOrnegi({ kaliteDurumu: 'sartli', gkk: { ...GKK, ...RET, karar: 'sartli_kabul', not: 'Örnek şart' } })],
   ['malzeme-durum', 'malzeme, hatalı', malzemeOrnegi({ kaliteDurumu: 'karar_bekliyor', gkk: { ...GKK, ...RET } })],
   ['malzeme-durum', 'malzeme, red', malzemeOrnegi({ kaliteDurumu: 'red', gkk: { ...GKK, ...RET, karar: 'red' } })],

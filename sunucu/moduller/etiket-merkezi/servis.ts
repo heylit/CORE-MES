@@ -282,7 +282,7 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string, okuyan: Kul
     const basim = new Date();
     const satirlar = (await acilisEtiketleri(db, k.idler)).map((e) => {
       const girdi = { ...e, giris: e.zaman, girisMiktar: e.miktar };
-      return { id: e.id, baslik: `${e.lotNo} P${e.paletNo}`, degerler: acilisSatiriDegerleri(girdi, basim), partiId: null, siparisSatirId: null, e: { ...girdi, ...SAYIMDAN_GELEN } };
+      return { id: e.id, baslik: `${e.lotNo} P${e.paletNo}`, degerler: acilisSatiriDegerleri(girdi, basim), partiId: null, statuId: null, siparisSatirId: null, e: { ...girdi, ...SAYIMDAN_GELEN } };
     });
     const kunyeler = kunyeli ? await malzemeKunyeleri(db, okuyan, satirlar, basim) : [];
     return tekli(new Map(satirlar.map(({ id, baslik, degerler }, i) => [id, { id, baslik, degerler: { ...degerler, ...kunyeler[i] } }])));
@@ -357,7 +357,7 @@ async function malzemeEtiketiDegerleriOku<T extends MalzemeEtiketi>(db: Db, sati
       ...e, musteriMali: mallar.get(e.partiId) ?? null, ozellik: ozellikler.get(e.malzemeId) ?? null,
       gkk: e.malKabulSatirId === null ? null : girisler.get(e.malKabulSatirId) ?? null, tedarikci: siparis?.tedarikciAdi ?? null, siparisNo: siparis?.siparisNo ?? null,
     };
-    return { e: girdi, ham: e, partiId: e.partiId, siparisSatirId: e.siparisSatirId, degerler: malzemeEtiketiDegerleri(girdi, basim) };
+    return { e: girdi, ham: e, partiId: e.partiId, statuId: e.statuId, siparisSatirId: e.siparisSatirId, degerler: malzemeEtiketiDegerleri(girdi, basim) };
   });
   const kunyeler = kunyeli ? await malzemeKunyeleri(db, okuyan, okunan, basim) : [];
   return okunan.map(({ ham, degerler }, i) => ({ e: ham, degerler: { ...degerler, ...kunyeler[i] } }));

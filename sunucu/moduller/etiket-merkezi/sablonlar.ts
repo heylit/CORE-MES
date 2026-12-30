@@ -438,7 +438,7 @@ const ORNEK_TEMEL: Record<SablonTuru, AlanDegerleri> = {
 };
 const ORNEK_ISI = { emirNo: 'UE-004512', proje: 'ORN-PRJ-07 · Örnek pompa' };
 const ORNEK_GKK = { gkkNo: 'GKK-000031', gkkZaman: '2026-10-18T09:30:00Z', kabulMiktar: '120', hataliMiktar: '0', karar: null, ncrNo: null, not: null };
-const ORNEK_KAYNAK: KaynakGirdisi = { lotlar: [{ lotNo: 'LT-000123', ad: 'Örnek çelik mil Ø50', birim: 'kg', gkkyeGirdi: true, gkk: ORNEK_GKK }], lotsuz: false, altParcali: false, isiBilinmiyor: false };
+const ORNEK_KAYNAK: KaynakGirdisi = { lotlar: [{ sertifikaNo: null, dokumNo: null, tedarikciPartiNo: null, lotNo: 'LT-000123', ad: 'Örnek çelik mil Ø50', birim: 'kg', gkkyeGirdi: true, gkk: ORNEK_GKK }], lotsuz: false, altParcali: false, isiBilinmiyor: false };
 const ORNEK_MALZEME: Parameters<typeof malzemeKunyesi>[1] = {
   malzemeKod: 'ORN-0001', malzemeAd: 'Örnek çelik mil Ø50', birim: 'kg', giris: '2026-10-18T06:15:00Z', belgeNo: 'MK-000045', siparisNo: 'ORN-SA-000123', tedarikci: 'Örnek Çelik A.Ş.',
   sertifikaNo: 'ORN-S-01', dokumNo: 'ORN-D-01', tedarikciPartiNo: 'ORN-P-01', gkk: null, gkkyeGirdi: true,

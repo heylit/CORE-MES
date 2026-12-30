@@ -1,43 +1,16 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { istekBoyutlari } from '#cekirdek/istek-olcumu.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { KayitCiktiCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
-import type { Dizi } from './moduller/stok/elle-payi-ortak.test.ts';
+import { kunyeOrtami, PROJE } from './etiket-kunyesi-ortak.test.ts';
+import { hataliKarariVer } from './moduller/uretim-emirleri/disari.ts';
 import { teslimEtiketleri } from './moduller/stok/disari.ts';
-import { hataliElleOrtami } from './moduller/stok/hatali-parca-elle-ortak.test.ts';
 
 // 5702: ortak künyenin iş, proje, ham madde lotu, GKK ve ayrılan gözleri gerçek kayıttan dolar. Etiket ekranın okuduğu uçtan alınır.
 // Üretim lotu akışı kapalıdır: istasyondaki malzemenin durduğu lot alış lotunun kendisidir. Veriler uydurmadır.
 describe('5702 etiket künyesi (gerçek PostgreSQL)', () => {
-  const t = hataliElleOrtami('etiket_kunyesi');
-  const s = () => t.o().sahip;
-  const tamam = async <T>(c: ReturnType<typeof t.istek<T>>): Promise<T> => { const r = await c; assert.equal(r.durum, 200, JSON.stringify(r.govde)); return r.govde; };
-  const isi = async (): Promise<Dizi> => { t.kanalSec('ret'); const k = await t.kur({ stok: '0' }); t.kanalSec('terminal'); return k; };
-  const kabul = async (malzemeId: number, miktar: string, siparisSatirId?: number): Promise<number> => {
-    await tamam(t.istek('yonetici', 'POST', '/stok/mal-kabul', { tur: siparisSatirId === undefined ? 'diger' : 'satin_alma', satirlar: [{ malzemeId, miktar, konumId: await t.depoGozu(), siparisSatirId, ...(siparisSatirId === undefined ? {} : { siparisMiktari: '10' }) }] }));
-    return (await s().tek<{ id: number }>('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [malzemeId]))!.id;
-  };
-  const istasyon = async (k: Dizi): Promise<number> => (await s().tek<{ id: number }>('SELECT istasyon_id AS id FROM stok_konum WHERE id = $1', [k.konum]))!.id;
-  const teslim = async (k: Dizi, partiId: number, miktar: string): Promise<number> => {
-    const { teslim: g } = await tamam(t.istek<{ teslim: { id: number; surum: number } }>('yonetici', 'POST', '/stok/teslimler/gonder', {
-      malzemeId: k.ham, miktar, partiId, statuId: null, kaynak: { konumId: await t.depoGozu() }, hedef: { istasyonId: await istasyon(k) }, uretimEmriId: k.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID() }));
-    await tamam(t.istek('operator', 'POST', `/stok/teslimler/${g.id}/teslim-al`, { surum: g.surum, alinan: miktar }));
-    return g.id;
-  };
-  const lotNo = async (partiId: number): Promise<string> => (await s().tek<{ l: string }>('SELECT lot_no AS l FROM stok_parti WHERE id = $1', [partiId]))!.l;
-  const emirNo = async (id: number): Promise<string> => (await s().tek<{ n: string }>('SELECT emir_no AS n FROM uretim_emri WHERE id = $1', [id]))!.n;
-  const bakiyeleri = async (partiId: number): Promise<Record<string, number>> => Object.fromEntries((await s().sorgu<{ id: number; tur: string }>(
-    'SELECT b.id::int AS id, k.tur FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.parti_id = $1 AND b.miktar > 0', [partiId])).map((b) => [b.tur, b.id]));
-  // Göz adından altındaki değere: 100x100 etikette adın hemen altındaki yazılar.
-  const etiket = async (anahtar: string, tur: string, id: number, kisi = 'yonetici'): Promise<Record<string, string>> => {
-    const c = await tamam(t.istek<KayitCiktiCevabi>(kisi, 'GET', `/etiket-merkezi/sablonlar/${anahtar}/kayit-cikti?dil=zpl&dpi=203&tur=${tur}&id=${id}`));
-    const l = c.onizleme.flatMap((o) => (o.tur === 'metin' ? [o] : []));
-    const adlar = l.filter((o) => !o.kalin && !o.satirlar[0]!.startsWith('Basım'));
-    return Object.fromEntries(adlar.map((a) => [a.satirlar[0]!, l.filter((o) => o !== a && o.kalin && o.x === a.x && o.y > a.y && o.y < a.y + 13).filter((o) => !adlar.some((b) => b !== a && b.x === a.x && b.y > a.y && b.y < o.y)).map((o) => o.satirlar.join(' ')).join(' | ')]));
-  };
-  const PROJE = 'EP.PROJE · Deneme proje';
+  const { t, s, tamam, isi, kabul, teslim, lotNo, emirNo, bakiyeleri, etiket } = kunyeOrtami('etiket_kunyesi');
 
   test('K10: teslim etiketinde iş, projesi, ham maddenin lotu ve GKK hâli; ikinci lot verilince ikisi de', async () => {
     const k = await isi(), a = await kabul(k.ham, '25');
@@ -56,6 +29,17 @@ describe('5702 etiket künyesi (gerçek PostgreSQL)', () => {
     t.uyarilar.splice(0);
   });
 
+  test('T7: hatalının bir kısmına karar verilince iki etiket, her biri kendi adedi ve kararıyla', async () => {
+    const k = await isi(), a = await kabul(k.ham, '45');
+    await teslim(k, a, '45');
+    const [h] = await t.hataliylaBitir(k.id, 6, 3);
+    const c = await t.tx((db) => hataliKarariVer(db, t.kim('yonetici'), h!.kayit, { karar: 'red', adet: 1, beklenenAdet: 3, not: 'ORN not', ncrKimlik: null }));
+    const ret = await etiket('hatali-parca-100x100', 'hatali-parca', c.kayit.id), kalan = await etiket('hatali-parca-100x100', 'hatali-parca', c.kalan!.kayitId);
+    assert.notEqual(c.kayit.id, c.kalan!.kayitId);
+    assert.deepEqual([ret['ADET'], ret['STATÜ']!.split(' | ')[0], kalan['ADET'], kalan['STATÜ']!.split(' | ')[0], kalan['KARAR VEREN']], ['1 adet', 'RED', '2 adet', 'HATALI', 'Karar bekliyor']);
+    t.uyarilar.splice(0);
+  });
+
   test('K12: malzeme etiketinde iş bağı: işe verilen kısımda işi, depoda kalan kısımda yok; ayrılan kendi gözünde', async () => {
     const k = await isi(), a = await kabul(k.ham, '45');
     await teslim(k, a, '20');
@@ -66,6 +50,8 @@ describe('5702 etiket künyesi (gerçek PostgreSQL)', () => {
     assert.ok(depoda['MALZEMEDEN AYRILAN'], JSON.stringify(depoda));
     assert.match(depoda['MALZEMEDEN AYRILAN']!, /^Ayrılan yok \| \d\d\.\d\d\.\d{4} \d\d:\d\d$/);
     await s().sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 12.5)', [k.ham, k.id]);
+    // İşlenmiş malzemenin ayırması verilmiş sayılır, etikete yazılmaz.
+    await s().sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, (SELECT min(id) FROM recete_rota_statu), $2, 7)', [k.ham, k.id]);
     const ayrilmis = await etiket('malzeme-durum-100x100', 'kalite-durum', kalan!);
     assert.equal(ayrilmis['EMİR NO'], 'İşe bağlı değil', 'ayırma iş bağı değildir');
     assert.ok(ayrilmis['MALZEMEDEN AYRILAN']!.replaceAll(' ', '').startsWith(`12,5kg|${await emirNo(k.id)}·`), ayrilmis['MALZEMEDEN AYRILAN']);

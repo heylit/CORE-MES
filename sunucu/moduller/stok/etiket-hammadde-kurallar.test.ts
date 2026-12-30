@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { hammaddeHali, uretimdeKalanlar, type EtiketHammaddesi, type HammaddeLotu } from './etiket-hammadde-kurallar.ts';
+import { hammaddeHali, islenmemisinIsleri, uretimdeKalanlar, type EtiketHammaddesi, type HammaddeLotu } from './etiket-hammadde-kurallar.ts';
 
 const A = 1, B = 2, C = 3, IS = 10, DIGER = 20, BASKA = 30;
 type Hareket = Parameters<typeof uretimdeKalanlar>[0][number];
@@ -42,9 +42,28 @@ describe('5702 işe verilip dönmeyen lotlar', () => {
   });
 });
 
+describe('5702 üretimde duran ham malzemenin işleri', () => {
+  const isler = (net: [number, number][], bakiye: number, aile: [number, number][] = []) => {
+    const s = islenmemisinIsleri(net.map(([emirId, m]) => ({ emirId, miktar: BigInt(m) * 1000n })), aile.map(([sorulan, id]) => ({ sorulan, id })), BigInt(bakiye) * 1000n);
+    return [s.isler, s.kalaniIssiz];
+  };
+  test('bölünen işin ailesi tek iştir: üstün aldığını kolu işler ya da geri verir', () => {
+    assert.deepEqual(isler([[IS, 45], [DIGER, -45], [BASKA, 45]], 45, [[DIGER, IS]]), [[BASKA], false]);
+    assert.deepEqual(isler([[IS, 45], [DIGER, -30]], 15, [[DIGER, IS]]), [[IS], false]);
+    // İki kol üst iş üzerinden akrabadır.
+    assert.deepEqual(isler([[IS, 45], [DIGER, -20], [BASKA, -25]], 10, [[DIGER, IS], [BASKA, IS]]), [[], true]);
+  });
+  test('işlerin payından fazla duran malzemenin işi yazılı değildir', () => {
+    assert.deepEqual(isler([[IS, 45]], 45), [[IS], false]);
+    assert.deepEqual(isler([[IS, 45]], 55), [[IS], true]);
+    assert.deepEqual(isler([], 10), [[], true]);
+    assert.deepEqual(isler([[IS, 20], [DIGER, 25]], 45), [[IS, DIGER], false]);
+  });
+});
+
 describe('5702 ham madde numarasının hâli', () => {
-  const lot = (partiId: number): HammaddeLotu => ({ partiId, malzemeId: 1, lotNo: `LT-${partiId}`, malKabulSatirId: null, gkkyeGirdi: null });
-  const h = (e: Partial<EtiketHammaddesi>) => hammaddeHali({ lotlar: [], lotsuz: false, altParcali: false, isiBilinmiyor: false, ...e });
+  const lot = (partiId: number): HammaddeLotu => ({ partiId, malzemeId: 1, lotNo: `LT-${partiId}`, malKabulSatirId: null, gkkyeGirdi: null, siparisSatirId: null, tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null });
+  const h = (e: Partial<EtiketHammaddesi>) => hammaddeHali({ lotlar: [], lotsuz: false, altParcali: false, isiBilinmiyor: false, uretimEmriId: null, urun: false, ...e });
   test('tek numara ancak tek lot varken, lotsuz kısım yokken ve işi biliniyorken kesindir', () => {
     assert.equal(h({ lotlar: [lot(A)] }), 'tek');
     assert.equal(h({ lotlar: [lot(A)], lotsuz: true }), 'cok');

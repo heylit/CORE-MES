@@ -1,18 +1,23 @@
 // 5702: malzeme etiketinin iş bağı, ayrılanı ve asıl lotu. Okumalar topludur; yetki denetlemez.
 import type { Db } from '#cekirdek/db.ts';
-import { uretimdeKalanlar, URETIM_YERLERI } from '../etiket-hammadde-kurallar.ts';
+import { parcaninEmirleriAyri } from '../../uretim-emirleri/disari.ts';
+import { islenmemisinIsleri, uretimdeKalanlar, URETIM_YERLERI } from '../etiket-hammadde-kurallar.ts';
+import { binde } from '../kurallar/ortak.ts';
 import * as sorgular from '../sorgular.ts';
 import { acikRezerveSatirlari } from './rezerve.ts';
 
-// Lotun verilip dönmediği işler, lot başına; hiçbir işte olmayan lot haritada yoktur. Ayırma bağ değildir.
-export async function lotlarinIsleri(db: Db, partiIdler: readonly number[]): Promise<Map<number, number[]>> {
-  const sonuc = new Map<number, number[]>();
-  if (partiIdler.length === 0) return sonuc;
-  const istenen = new Set(partiIdler);
-  for (const v of uretimdeKalanlar(await sorgular.lotlarinVerisHareketleri(db, [...istenen], URETIM_YERLERI))) {
-    if (istenen.has(v.partiId) && v.miktar > 0n) sonuc.set(v.partiId, [...sonuc.get(v.partiId) ?? [], v.emirId]);
-  }
-  return sonuc;
+// Lotun işleri; ayırma bağ değildir. islenmemis: işe verilip ne işlenen ne dönen kısmın işleri, kalaniIssiz: üretimde bundan fazlası duruyor.
+// islenmis: lotu işleyen işler. uretimEmriId: lotun kaydındaki iş (üretim lotu, biten parça).
+export interface LotIsleri { islenmemis: number[]; kalaniIssiz: boolean; islenmis: number[]; uretimEmriId: number | null }
+export async function lotlarinIsleri(db: Db, partiIdler: readonly number[]): Promise<Map<number, LotIsleri>> {
+  if (partiIdler.length === 0) return new Map();
+  const net = uretimdeKalanlar(await sorgular.lotlarinVerisHareketleri(db, partiIdler, URETIM_YERLERI));
+  const aile = await parcaninEmirleriAyri(db, [...new Set(net.map((n) => n.emirId))]);
+  const isleyenler = await sorgular.lotlariIsleyenler(db, partiIdler);
+  return new Map((await sorgular.lotlarinKendiIsi(db, partiIdler, URETIM_YERLERI)).map((l) => {
+    const { isler, kalaniIssiz } = islenmemisinIsleri(net.filter((n) => n.partiId === l.partiId), aile, binde(l.bakiye));
+    return [l.partiId, { islenmemis: isler, kalaniIssiz, islenmis: isleyenler.filter((x) => x.partiId === l.partiId).map((x) => x.emirId), uretimEmriId: l.uretimEmriId }];
+  }));
 }
 
 // Malzemenin açık işlere ayrılmış, henüz işlenmemiş (statüsüz) miktarı, iş iş. Statülü ayırma verilmiş sayılır (ihtiyacaVerilen).
