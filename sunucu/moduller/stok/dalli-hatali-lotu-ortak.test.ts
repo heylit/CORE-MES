@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { MuayeneAyrintisi } from '#paylasilan/sozlesme/kaynakta-muayene.ts';
 import type { HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { smartesHataliKaydi } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, smartesHataliKaydi } from '../uretim-emirleri/disari.ts';
 import { bolunenKararOrtami, KARARLAR } from './bolunen-karar-ortak.test.ts';
 import { DALLI, DUZ } from './gec-karar-ortak.test.ts';
 import { KARANTINA_LOTU_YOK } from './servis/uretim-lotu.ts';
@@ -153,6 +153,18 @@ export function partiDenemeleri(sema: string): void {
     assert.deepEqual([(son['ürün serbest'] ?? 0) + (son['ürün sartli'] ?? 0), son['A serbest']], [saglam, undefined], JSON.stringify(son));
     // Rework adımında verilen şartlı kabul parçayı serbest bırakır, düz rotada da böyledir; burada yalnız tekrar operasyonu ölçülür.
     if (yer === 'tekrar operasyonunda') assert.equal(son['ürün sartli'], k === 'sartli_kabul' ? adet : undefined);
+  });
+  test('rework adımında öteki dalın kartıyla ayrılan parça kendi lotundan ayrılır', async () => {
+    const x = await t.isAc(DALLI, 'ret');
+    const [ilk] = await t.hataliylaBitir(x.id, 7, 2);
+    await t.kararVer(ilk!, 'rework');
+    await t.makineVer(ilk!.kol);
+    await t.tx((db) => emirBaslat(db, t.kim('operator'), ilk!.kol));
+    const oteki = await t.lotlar(x, x.ikinci), h = await t.ayir(x, ilk!.kol, 2, 'öteki dalın kartı', 'A');
+    assert.equal((await t.hal(x))['A karar_bekliyor'], 2);
+    assert.deepEqual(await t.lotlar(x, x.ikinci), oteki);
+    await t.kararVer(h, 'red');
+    assert.equal((await t.hal(x))['A red'], 2);
   });
 }
 // Ayırmadan sonraki yollar: iptal, kısmi karar, aynı adımda art arda iki ayırma.
