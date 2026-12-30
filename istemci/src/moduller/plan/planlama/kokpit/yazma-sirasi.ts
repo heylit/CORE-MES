@@ -2,6 +2,7 @@ import type { DegerlendirmeCevabi, TaslakCevabi, TaslakKomutu } from '#paylasila
 import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import type { IyimserKatman } from './iyimser.ts';
 import type { BirakmaYeri } from './istasyon-sirasi.ts';
+import { komutunRotasi, type GorulenCalisma, type GorulenRota } from '../gorulen-rota.ts';
 
 // 5518: taslağa giden bütün yazmaların tek sırası. Taşıma beklemeden yazılır; süren hesabın sonucu bu arada taslak değiştiyse atılır ve son
 // hâl bir kez hesaplanır. İki şerit vardır: yazma (aynı anda tek istek) ve hesap (sunucu kişi başına tek hesap koşar). Zamanlayıcı dışarıdan
@@ -9,12 +10,15 @@ import type { BirakmaYeri } from './istasyon-sirasi.ts';
 
 export interface SiraUcu {
   oku: () => Promise<TaslakCevabi>;
-  komut: (k: TaslakKomutu, surum: number | null) => Promise<TaslakCevabi>;
+  // rota: komut verilirken ekranda görülen rota; sırada beklerken rota güncellenirse sunucu komutu reddeder.
+  komut: (k: TaslakKomutu, surum: number | null, rota?: GorulenRota) => Promise<TaslakCevabi>;
   geriAl: (surum: number) => Promise<TaslakCevabi>;
   hesapla: (isler: readonly string[], surum: number) => Promise<{ is: string; cevap: DegerlendirmeCevabi }>;
   diz: (is: string, surum: number | null) => Promise<TaslakCevabi>;
   // Taslağın görünümünde dizilmeyi bekleyen işler; '*': bütün plan.
   bekleyen: (c: TaslakCevabi | null) => string[];
+  // Taslak yokken ekranda duran ortak çalışma; taslağın okumasından eski olabilir (5557).
+  ortak?: () => GorulenCalisma;
 }
 export interface Zamanlayici { simdi: () => number; sonra: (ms: number, f: () => void) => () => void }
 
@@ -51,7 +55,7 @@ export interface SiraDurumu {
   ileriAdim: number;
 }
 
-type Yazma = { tur: 'komut'; k: TaslakKomutu; hareket: Hareket | null; yazilinca: ((r: TaslakCevabi) => void) | null; ne: string; ileriden?: true }
+type Yazma = { tur: 'komut'; k: TaslakKomutu; rota: GorulenRota | undefined; hareket: Hareket | null; yazilinca: ((r: TaslakCevabi) => void) | null; ne: string; ileriden?: true }
   | { tur: 'geri'; ileriye: boolean; ne: string }
   | { tur: 'ileri'; ne: string }
   // Gönderilmeden geri alınan taşımanın yeri: sunucuya gitmez, yalnız kendinden önceki ileri kayıtlarını düşürür.
@@ -88,14 +92,14 @@ export class YazmaSirasi {
   // Yazılmış ama saati hesaplanmamış taşımalar; hesaplanınca sonucu yazılana kadar hesaplananlara geçer.
   private bekleyenler: Hareket[] = [];
   private hesaplananlar: Hareket[] = [];
-  private bekletilen: { anahtar: string; l: readonly Hareket[]; iptal: () => void } | null = null;
+  private bekletilen: { anahtar: string; l: readonly Hareket[]; rotalar: readonly (GorulenRota | undefined)[]; iptal: () => void } | null = null;
   private dizGerek = false;
   private elleIsler: string[] = [];
   private hesapSuruyor = false;
   private hesapBasi: number | null = null;
   private hesapHatasi: string | null = null;
   // Sıra no'su: sonradan yazılan değişiklik yalnız kendinden önceki ileri kayıtlarını düşürür.
-  private ileri: { k: TaslakKomutu; h: Hareket | null; sira: number }[] = [];
+  private ileri: { k: TaslakKomutu; rota: GorulenRota | undefined; h: Hareket | null; sira: number }[] = [];
   private sayac = 0;
   private son: SiraSonu | null = null;
   private no = 0;
@@ -141,9 +145,10 @@ export class YazmaSirasi {
     if (this.durdu) { this.bildir(SONUC_BILINMIYOR); return Promise.resolve(false); }
     return new Promise((coz) => { this.kuyruk.push({ ...x, coz, sira: ++this.sayac }); this.son = null; void this.yurut(); this.yay(); });
   }
+  private rotaOf(k: TaslakKomutu): GorulenRota | undefined { return komutunRotasi(this.cevap?.taslak ? this.cevap.calisma as GorulenCalisma : this.u.ortak?.(), k); }
   yaz(k: TaslakKomutu, dizme = true, yazilinca: ((r: TaslakCevabi) => void) | null = null, hareket: Hareket | null = null): Promise<boolean> {
     this.bekletileniGonder();
-    return this.ekle({ tur: 'komut', k, hareket, yazilinca, ne: 'Değişiklik yazılamadı', dizme, ileri: 'bosalt' });
+    return this.ekle({ tur: 'komut', k, rota: this.rotaOf(k), hareket, yazilinca, ne: 'Değişiklik yazılamadı', dizme, ileri: 'bosalt' });
   }
   istek(yap: (surum: number | null) => Promise<TaslakCevabi>, ne: string, dizme: boolean, ileri: Kalem['ileri'] = 'bosalt'): Promise<boolean> {
     this.bekletileniGonder();
@@ -153,7 +158,7 @@ export class YazmaSirasi {
   beklet(anahtar: string, l: readonly Hareket[], basili: () => boolean = () => false): void {
     if (this.durdu) { this.bildir(SONUC_BILINMIYOR); return; }
     if (this.bekletilen !== null) { if (this.bekletilen.anahtar === anahtar) { this.bekletilen.iptal(); this.bekletilen = null; } else this.bekletileniGonder(); }
-    if (l.length > 0) { this.son = null; this.bekletilen = { anahtar, l, iptal: this.bekletmeKur(basili) }; }
+    if (l.length > 0) { this.son = null; this.bekletilen = { anahtar, l, rotalar: l.map((h) => this.rotaOf(h.komut)), iptal: this.bekletmeKur(basili) }; }
     this.yay();
   }
   private bekletmeKur(basili: () => boolean): () => void {
@@ -166,21 +171,21 @@ export class YazmaSirasi {
     const b = this.bekletilen;
     if (b === null) return;
     b.iptal(); this.bekletilen = null;
-    for (const h of b.l) void this.ekle({ tur: 'komut', k: h.komut, hareket: h, yazilinca: null, ne: 'Değişiklik yazılamadı', dizme: true, ileri: 'bosalt' });
+    for (const [i, h] of b.l.entries()) void this.ekle({ tur: 'komut', k: h.komut, rota: b.rotalar[i], hareket: h, yazilinca: null, ne: 'Değişiklik yazılamadı', dizme: true, ileri: 'bosalt' });
   }
 
   // Kişinin Geri'si: gönderilmemiş taşıma varsa o düşer, yoksa taslağın son değişikliği sırası gelince alınır.
   geriAl(dizme = true, ileriye = true): Promise<boolean> {
     if (ileriye && this.bekletilen !== null) {
-      const { l, iptal } = this.bekletilen;
+      const { l, rotalar, iptal } = this.bekletilen;
       iptal(); this.bekletilen = null; void this.ekle({ tur: 'dusen', ne: '', dizme: false, ileri: 'bosalt' });
-      this.ileri = [...this.ileri, ...[...l].reverse().map((h) => ({ k: h.komut, h, sira: ++this.sayac }))]; this.yay();
+      this.ileri = [...this.ileri, ...l.map((h, i) => ({ k: h.komut, rota: rotalar[i], h })).reverse().map((x) => ({ ...x, sira: ++this.sayac }))]; this.yay();
       return Promise.resolve(true);
     }
     const i = this.kuyruk.findLastIndex((x) => x.tur !== 'dusen'), sonuncu = this.kuyruk[i];
     if (ileriye && (sonuncu?.tur === 'komut' || sonuncu?.tur === 'ileri')) {
       this.kuyruk.splice(i, 1, ...(sonuncu.tur === 'komut' ? [{ tur: 'dusen' as const, ne: '', dizme: false, ileri: 'bosalt' as const, sira: sonuncu.sira, coz: () => undefined }] : []));
-      if (sonuncu.tur === 'komut') this.ileri = [...this.ileri, { k: sonuncu.k, h: sonuncu.hareket, sira: ++this.sayac }];
+      if (sonuncu.tur === 'komut') this.ileri = [...this.ileri, { k: sonuncu.k, rota: sonuncu.rota, h: sonuncu.hareket, sira: ++this.sayac }];
       sonuncu.coz(false); this.yay();
       return Promise.resolve(true);
     }
@@ -210,7 +215,7 @@ export class YazmaSirasi {
       this.yazilan = x; this.yay();
       // İleri'nin komutu sırası gelince okunur: önündeki Geri al ya da yeni taşıma listeyi değiştirebilir.
       const i = x.tur === 'ileri' ? this.ileri.findLast((y) => y.sira < x.sira) : undefined;
-      if (i !== undefined) this.yazilan = { tur: 'komut', k: i.k, hareket: i.h, yazilinca: null, ne: x.ne, ileriden: true, dizme: x.dizme, ileri: x.ileri, sira: x.sira, coz: x.coz };
+      if (i !== undefined) this.yazilan = { tur: 'komut', k: i.k, rota: i.rota, hareket: i.h, yazilinca: null, ne: x.ne, ileriden: true, dizme: x.dizme, ileri: x.ileri, sira: x.sira, coz: x.coz };
       const tamam = (x.tur !== 'ileri' || i !== undefined) && await this.birini(this.yazilan);
       this.yazilan = null;
       if (!tamam) { x.coz(false); continue; }
@@ -225,7 +230,7 @@ export class YazmaSirasi {
     const once = this.cevap;
     try {
       if (x.tur === 'komut') {
-        const r = await this.u.komut(x.k, this.surum());
+        const r = await this.u.komut(x.k, this.surum(), x.rota);
         this.yazildi(x, r);
       } else if (x.tur === 'istek') { this.cevap = await x.yap(this.surum()); this.bekleyenler = []; this.hesaplananlar = []; } else if (x.tur === 'geri') await this.sonuGeriAl(x.ileriye, x.sira);
       return true;
@@ -252,11 +257,12 @@ export class YazmaSirasi {
     for (;;) {
       const s = satirlar(this.cevap).at(-1);
       if (s === undefined) return;
+      const rota = dizMi(s) ? undefined : this.rotaOf(s.komut as TaslakKomutu);
       this.cevap = await this.u.geriAl(this.surum()!);
       if (dizMi(s)) continue;
       const k = s.komut as TaslakKomutu, dusur = (l: Hareket[]): Hareket[] => (icerir(k, l.at(-1)?.komut) ? l.slice(0, -1) : l);
       if (this.bekleyenler.length > 0) this.bekleyenler = dusur(this.bekleyenler); else this.hesaplananlar = dusur(this.hesaplananlar);
-      this.ileri = ileriye ? [...this.ileri, { k, h: null, sira }].sort((a, b) => a.sira - b.sira) : this.ileri.filter((y) => y.sira > sira);
+      this.ileri = ileriye ? [...this.ileri, { k, rota, h: null, sira }].sort((a, b) => a.sira - b.sira) : this.ileri.filter((y) => y.sira > sira);
       return;
     }
   }

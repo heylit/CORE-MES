@@ -29,6 +29,8 @@ export interface RotaAdimi extends ExtraAlanlar {
   fasonGun?: number;
   // 5528: eski rotalı emrin kaydında aynı operasyonun ürünün yürürlükteki rotasındaki anahtarı; orada yoksa alan yoktur.
   asilK?: string;
+  // 5557: operasyonun revizyonlar arası kimliği.
+  opKimlik?: string | number | null;
   // 5528: aynı kayıtta adımın o revizyondaki op numarası.
   opNo?: number;
 }

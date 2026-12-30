@@ -3,7 +3,7 @@ import { HATA_KODLARI } from '../hata.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { PLAN_KURALLARI, canliyaAlOnizlemesiCevabi, itilenPay, kapaliSaatKabul, planCanliOzeti, senaryolarCevabi, yazilmayanSatiri } from './plan.ts';
 import { PLANLAMA_ANAHTARI_BICIMI, receteRotaDurumCevabi, yazGovdesi } from './recete-rota.ts';
-import { isTasiGovdesi, planaAlGovdesi } from './planlama-atolye.ts';
+import { gorulenRota, isTasiGovdesi, planaAlGovdesi } from './planlama-atolye.ts';
 import { sonDurumSemasi } from './uretim-emirleri.ts';
 
 // Planlama sözleşmesi (658 b): planlama sayfası, çalışma kaydı ve plan motoru plan modülünün uçlarıdır (/plan/...). Reçete ve Rota yalnız
@@ -536,8 +536,8 @@ export const taslakAyarlari = z.object({
   kisitKipi: z.object({ aparat: z.enum(KAYNAK_KISIT_KIPLERI), olcu: z.enum(KAYNAK_KISIT_KIPLERI), takim: z.enum(KAYNAK_KISIT_KIPLERI) }).partial().strict().optional(),
 }).strict();
 export const taslakKomutu = z.discriminatedUnion('tur', [
-  isTasiGovdesi.omit({ calismaSurumu: true }).extend({ tur: z.literal('tasi') }).strict(),
-  planaAlGovdesi.omit({ calismaSurumu: true }).extend({ tur: z.literal('plana-al') }).strict(),
+  isTasiGovdesi.omit({ calismaSurumu: true, gorulenRota: true }).extend({ tur: z.literal('tasi') }).strict(),
+  planaAlGovdesi.omit({ calismaSurumu: true, gorulenRota: true }).extend({ tur: z.literal('plana-al') }).strict(),
   z.object({ tur: z.literal('ayar'), ayar: taslakAyarlari, ayrinti: z.string().trim().max(500) }).strict(),
   // 5388: emirler, kendileri geri konana kadar plan dışında kalır (alt emirleriyle); başlamış adım yerinde kalır.
   z.object({ tur: z.literal('plandan-cikar'), emirler: z.array(taslakKimlik).min(1).max(5000) }).strict(),
@@ -578,7 +578,7 @@ export const taslakKomutu = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('elle-bol-sil'), isId: taslakKimlik }).strict(),
 ]);
 // taslakSurumu: sayfanın gördüğü taslak sürümü (taslak yoksa null); iki sekmede aynı kişinin yazması birbirini ezmez.
-export const taslakKomutGovdesi = z.object({ taslakSurumu: z.number().int().nullable(), komut: taslakKomutu }).strict();
+export const taslakKomutGovdesi = z.object({ taslakSurumu: z.number().int().nullable(), komut: taslakKomutu, gorulenRota }).strict();
 export const taslakSurumGovdesi = z.object({ taslakSurumu: z.number().int() }).strict();
 // secimler: çatışma anahtarı başına karar; 'benim' komutu yine uygular, 'onun' komutu taslaktan düşer.
 export const taslakUygulaGovdesi = z.object({

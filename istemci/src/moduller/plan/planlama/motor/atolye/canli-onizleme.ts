@@ -6,6 +6,7 @@ import { api, ApiHatasi, hataIletisi } from '../../../../../ortak/veri/api.ts';
 import type { CalismaKomutu } from '../../kayit.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import { saatOku, simdiSaati, type OkunanPlan } from '../kurallar.ts';
+import { gorulenRota } from '../../gorulen-rota.ts';
 import { eskiSurumMu, isleriKaydir, otomatikUygulaIste, type GorulenSurumler } from './gonder.ts';
 
 // 3669: plan gönderilmeden önce sunucunun yazacağı yerleşimin sıra denetimi. Uç yazar ve geri alır (kalıcı iz yok); sonuç listede görülen üç
@@ -143,7 +144,7 @@ export async function kilitleriKaydir(komut: CalismaKomutu, c: PlanlamaCalismasi
   const simdi = simdiSaati(c, Date.now());
   komut.komutBasladi?.(ne);
   try {
-    const r = await isleriKaydir(komut, isler.map((i) => ({ isId: i.k, tezgah: i.tezgah, baslangic: kaydirmaSaati(i.S, simdi) })));
+    const r = await isleriKaydir(komut, isler.map((i) => ({ isId: i.k, tezgah: i.tezgah, baslangic: kaydirmaSaati(i.S, simdi) })), gorulenRota(c, isler.map((i) => i.k)));
     otomatikUygulaIste(r);
     const degisti = r.calismaSurumu !== r.oncekiSurum;
     if (!degisti) komut.komutDustu?.();

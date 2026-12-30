@@ -6,6 +6,7 @@ import { cikarmaImzasi, geriKoy } from './cikarma-kurallar.ts';
 import { emirRotasi, istasyonSiraKaldirUygula, istasyonSiraUygula } from './istasyon-sirasi-kurallar.ts';
 import { kilitDurumu, kilitleriIsle, sabitlemeCozUygula, type KilitDurumu } from './kilit-sahibi-kurallar.ts';
 import { istasyonSiralari } from './planlama-kurallar.ts';
+import type { RotaKimlikleri } from './taslak-rota-kurallar.ts';
 import type { TasimaTakvimi } from './plan-girdisi.ts';
 import type { PlanaAlSatiri } from './plana-al-kurallar.ts';
 import { plandanCikarAdi, plandanCikarUygula } from './plandan-cikar-kurallar.ts';
@@ -53,6 +54,8 @@ export interface TaslakImzasi {
   istSira?: Record<string, string>;
   // 5388: plandan çıkarılmış emirler (alt emirleriyle); emir düzeyinde çatışır. Eski imzada yoksa boş sayılır.
   cikarilan?: Record<string, string>;
+  // 5557: taslak açıldığı günkü rotaların operasyon kimlikleri (taslak-rota-kurallar.ts). Karşılaştırılmaz; okurken anahtarlar bununla çevrilir.
+  rota?: RotaKimlikleri;
 }
 // İmzaya giren plan ayarı alanları: Kokpit'in yazdığı çalışma ayarları ve kapalı kısıtlar (taslakAyarlari ile aynı küme).
 const W_ALANLARI = ['dondurma', 'mat', 'yon'] as const;
@@ -903,7 +906,8 @@ export interface TaslakHesaplari {
 // eksen: saat taşıyan komutun girildiği andaki planın başlangıç günü; saatleri ona göredir (Risk 2a-1 K1).
 // dizilmemis (5519): satır yazılırken son dizmenin planı görünmüyordu (geri alınmıştı ya da bayattı); oynatmada da ortak çalışmanın planından hesaplanır.
 // taban (5527): satır yazılırken ortak plan; o günden beri yalnız saha değiştiyse komut yeniden hesaplanmaz, saklanan sonucu (hesap) yazılır.
-export interface TaslakSatiri { komut: SatirKomutu; ne: string; t: number; eksen?: string | null; bitis0?: number; dizilmemis?: true; taban?: SatirTabani; hesap?: KomutHesabi }
+// adimlar (5557): satırın anahtarlarının ait olduğu rotalar. kayip: satırın operasyonu bugünkü rotada yok; yazılmaz, okurken bulunur.
+export interface TaslakSatiri { komut: SatirKomutu; ne: string; t: number; eksen?: string | null; bitis0?: number; dizilmemis?: true; taban?: SatirTabani; hesap?: KomutHesabi; adimlar?: RotaKimlikleri; kayip?: string }
 export const eksenliMi = (k: SatirKomutu): boolean => EKSENLI_KOMUTLAR.has(k.tur);
 export const eksenOf = (c: unknown): string | null => imza(c).eksen ?? null;
 export const EKSEN_DEGISTI = 'Planın başlangıç günü değişti; saat ve günler başka güne düşer. Değişikliği geri alıp yeniden girin.';
@@ -1116,7 +1120,7 @@ function hesapDurumu(deger: Nesne, hesap: KomutHesabi, isId: string, simdi: numb
 // Dizme yalnız hesaplandığı yerde (aynı imza, aynı sıra) uygulanır.
 // Saat taşıyan komut girildiği eksenden başka bir eksene oynatılmaz: göreli saat başka güne düşerdi (Risk 2a-1 K1). Ekseni yazılmamış satır
 // denetlenmez. biten: sahada biten adımların ve emirlerin kimliği.
-type OynananSatir = Pick<TaslakSatiri, 'komut' | 'eksen' | 'bitis0' | 'dizilmemis' | 'taban' | 'hesap'>;
+type OynananSatir = Pick<TaslakSatiri, 'komut' | 'eksen' | 'bitis0' | 'dizilmemis' | 'taban' | 'hesap' | 'kayip'>;
 export function oynat(c: unknown, l: readonly OynananSatir[], kisi: KomutKisisi, h: TaslakHesaplari, biten: ReadonlySet<string> = new Set()): Oynatma {
   let deger = c, gorulen: GorulenPlan | null = null, saha: DizSahasi | null = null;
   let kapsanan: string[] = [];
@@ -1135,6 +1139,7 @@ export function oynat(c: unknown, l: readonly OynananSatir[], kisi: KomutKisisi,
     return hata;
   });
   function satiriOynat(s: OynananSatir, i: number): string | null {
+    if (s.kayip !== undefined) { saglam = false; return s.kayip; }
     const k = s.komut, taban = ayni[i] ? s.taban! : null;
     const gorunen = s.dizilmemis ? gorulenOf(c) : gorulen, ortulen = s.dizilmemis ? [] : kapsanan;
     if (k.tur === 'diz') {
