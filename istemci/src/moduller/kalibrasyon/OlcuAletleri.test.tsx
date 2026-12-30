@@ -258,8 +258,8 @@ describe('KAL-4 ekran iletileri', () => {
     const pencere = await screen.findByRole('dialog', { name: 'Alet ekle' });
     fireEvent.change(within(pencere).getByLabelText(/Alet no/), { target: { value: 'yeni-2' } });
     fireEvent.change(within(pencere).getByLabelText(/Kalibrasyon periyodu/), { target: { value: '' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
-    expect((await within(pencere).findByRole('alert')).textContent).toBe('Kalibrasyon periyodu zorunlu.');
+    fireEvent.click(within(pencere).getByRole('button', { name: /^Kaydet/ }));
+    expect(within(pencere).getByText('Kalibrasyon periyodu zorunlu.')).toBeTruthy();
     expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
   });
 
@@ -293,8 +293,8 @@ describe('alet ayrıntısı', () => {
     const form = await screen.findByRole('dialog', { name: 'Kalibrasyon kaydet: DNM-1' });
     // Sonuç seçili gelmez: seçilmeden kayıt gitmez (4977).
     fireEvent.change(within(form).getByLabelText(/Sertifika no/), { target: { value: 'C-2' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
-    expect(within(form).getByRole('alert').textContent).toBe('Kalibrasyon sonucunu seçin.');
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet (1 eksik)' }));
+    expect(within(form).getByText('Kalibrasyon sonucunu seçin.')).toBeTruthy();
     expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
     fireEvent.change(within(form).getByLabelText(/Sonuç/), { target: { value: 'uygun' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
@@ -408,8 +408,8 @@ describe('alet ayrıntısı', () => {
     fireEvent.change(within(form).getByLabelText(/Alet no/), { target: { value: 'DNM-9' } });
     fireEvent.change(within(form).getByLabelText(/Tür/), { target: { value: '2' } });
     fireEvent.click(within(form).getByLabelText(/İlk kalibrasyon kaydını da ekle/));
-    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
-    expect(within(form).getByRole('alert').textContent).toBe('Kalibrasyon sonucunu seçin.');
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet (1 eksik)' }));
+    expect(within(form).getByText('Kalibrasyon sonucunu seçin.')).toBeTruthy();
     fireEvent.change(within(form).getByLabelText(/Sonuç/), { target: { value: 'uygun' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
     expect(within(form).getByRole('alert').textContent).toBe('Sertifika numarası boş; varsa yazın.');

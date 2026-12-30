@@ -22,7 +22,8 @@ export function formTuslari(o: KeyboardEvent<HTMLFormElement>): void {
   if (o.key === 'Enter' && (o.ctrlKey || o.metaKey)) {
     o.preventDefault();
     const kaydet = form.querySelector<HTMLButtonElement>('button[type=submit]');
-    if (!kaydet?.disabled) form.requestSubmit();
+    // Basılı tutulan tuş yinelenir: ilk basışta çıkan uyarıyı kişi okumadan onaylardı.
+    if (!o.repeat && !kaydet?.disabled) form.requestSubmit();
     return;
   }
   const ilerleyen = o.key === 'Enter' && ((alan instanceof HTMLTextAreaElement && alan.dataset.enterIlerler !== undefined && !o.shiftKey) || alan.dataset.durak === 'dolu');
