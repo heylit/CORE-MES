@@ -20,6 +20,19 @@ describe('elle malzeme verilip bölünen işin fasonu: düzeltme, aktarım, hasa
     await donusYazildi(g.xa, 5); await donusYazildi(g.xb, 4);
     await bitir(g);
   });
+  test('bir gidiş düzeltmeden önce, biri sonra, ikisi dönmüş; son gidiş düzeltilir: parça onay sorulmadan geri gelir', async () => {
+    const g = await kur();
+    await gidis(g.xb, 4);
+    await eskiGibi(g.x, () => gidis(g.xa, 2));
+    await gidis(g.xa, 3);
+    await donusYazildi(g.xa, 2);
+    const c = await t.gidisDuzelt(g.xa, 0);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await lotlar(g.x), [[g.a, 'giris', 'serbest', 10], [g.a, 'istasyon', 'serbest', 15], [g.b, 'firma', 'serbest', 20]]);
+    assert.equal(await gidis(g.xa, 3), 0);
+    await donusYazildi(g.xa, 3); await donusYazildi(g.xb, 4);
+    await bitir(g);
+  });
   test('eski gidiş, araya kardeşin dönüşü giren iki kısmi dönüş: ikisi aynı lota girer', async () => {
     const g = await kur();
     await eskiGibi(g.x, async () => { await gidis(g.xa, 5); await gidis(g.xb, 4); });

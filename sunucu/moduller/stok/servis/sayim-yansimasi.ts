@@ -32,7 +32,7 @@ import {
   oncekiHaller,
   otekiSonAdimlarinSaglami,
 } from './donen-parca.ts';
-import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
+import { ilerleyinceEksiyiKapat, sayilanlaGidisEksisiniKapat } from './eksi-kapat.ts';
 import { oncekiKararUyarilari } from './girdi-uyarisi.ts';
 import { azaltmadaDonenler } from './donen-girdi.ts';
 import { donenleriGeriTasi, sartlisiniAyir, urunHalleri } from './izlenmeyen-urun.ts';
@@ -203,6 +203,8 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     });
     if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, serbestGiren(y.girisler!));
     for (const kart of y.lotsuzDusen!) await ilerleyinceEksiyiKapat(db, g.kisiId, g.uretimEmriId, kart);
+    // 5619: sayılmadan fasona giden parça istasyonda lotsuz eksi bırakır; sayım parçayı üretim lotuna yazdığından eksi kendiliğinden kapanmaz.
+    if (fark > 0n && statuId !== null) await sayilanlaGidisEksisiniKapat(db, g.kisiId, g.uretimEmriId, { konumId, statuId });
     return { uyari: y.uyarilar!.size === 0 ? null : [...y.uyarilar!].join(' ') };
   }
   // 5235: önce hurda, sonra sağlamın düzeltmesi girildiyse sağlamdan çıkan parça zaten hurdadır; hurdanın düşmemiş payı şimdi düşer.

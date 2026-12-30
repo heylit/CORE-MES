@@ -4,8 +4,7 @@ import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 
 // 5626: önceki operasyonu yarım sayılmış parti onayla fasona gider ve döner. Dönüş sayım bitmeden de yazılır, kardeşin payı değişmez, kalan
 // sayım eksiyi kapatır. Veriler uydurmadır.
-// Lot akışı açıkken bölünen işin lotu 5500 ile ayrılır; o girince `true` da koşar.
-for (const lotlu of [false]) describe(`yarım sayılmış partinin fason dönüşü (lot akışı ${lotlu ? 'açık' : 'kapalı'})`, { timeout: 280_000 }, () => {
+for (const lotlu of [false, true]) describe(`yarım sayılmış partinin fason dönüşü (lot akışı ${lotlu ? 'açık' : 'kapalı'})`, { timeout: 280_000 }, () => {
   const t = fasonOrtami(`stok_yarim_parti_${lotlu ? 'acik' : 'kapali'}`, { lotlu });
   const kur = async (elle = '0', is: Parameters<typeof t.isKur>[0] = {}) => {
     const x = await t.isKur(is);

@@ -868,13 +868,21 @@ export async function sayilincaGidisEksisiniKapat(
   db: Db, z: ElleZinciri | null, g: { kisiId: number; urunNo: number; konumId: number; aciklama: string },
 ): Promise<void> {
   const hedef = z?.adimlar.find((a) => a.opNo === z.opNo && a.zincirde)?.hedef;
-  if (z === null || typeof hedef !== 'number') return;
-  const yer = { uretimEmriId: z.uretimEmriId, malzemeId: z.malzemeId, konumId: g.konumId, statuId: hedef };
+  if (z !== null && typeof hedef === 'number') await gidisEksisiniElledenTamamla(db, { ...g, uretimEmriId: z.uretimEmriId, malzemeId: z.malzemeId, statuId: hedef });
+}
+// Üretim lotu akışında sayılan parça lotlu satırdadır ve eksiyi dönüşte kapatır: o kadarı elle verilenden ikinci kez alınmaz. Lottaki parça
+// sonraki gidişle ayrılınca hesap yenilenir (5619).
+export async function gidisEksisiniElledenTamamla(db: Db, g: { uretimEmriId: number; malzemeId: number; statuId: number; urunNo: number; konumId: number; kisiId: number; aciklama: string }): Promise<void> {
+  const yer = { uretimEmriId: g.uretimEmriId, malzemeId: g.malzemeId, konumId: g.konumId, statuId: g.statuId };
   if (!(await sorgular.gidisEksisiVarMi(db, yer))) return;
+  const z = await zinciriKur(db, g.uretimEmriId, g.urunNo, { malzemeId: g.malzemeId, kilitle: false, yalnizOku: false, fasonda: true });
+  if (z === null) return;
   const n = await sorgular.lotsuzSatirNetleri(db, { ...yer, kaliteDurumu: 'serbest', aile: z.birim });
-  const eksi = enAzi(-binde(n.bakiye), -binde(n.kendi));
+  const lotta = (await sorgular.malzemeBakiyeleri(db, g.malzemeId))
+    .filter((b) => b.konumId === g.konumId && b.statuId === g.statuId && b.partiId !== null && b.kaliteDurumu === 'serbest' && b.uretimEmriId !== null && z.birim.includes(b.uretimEmriId)).reduce((t, b) => t + binde(b.miktar), 0n);
+  const eksi = enAzi(-binde(n.bakiye), -binde(n.kendi)) - lotta;
   if (eksi <= 0n) return;
-  const e = await statudekiElle(db, await zinciriKur(db, z.uretimEmriId, g.urunNo, { malzemeId: z.malzemeId, kilitle: false, yalnizOku: false, fasonda: true }), { malzemeId: z.malzemeId, statuId: hedef, urunNo: g.urunNo });
+  const e = await statudekiElle(db, z, { malzemeId: g.malzemeId, statuId: g.statuId, urunNo: g.urunNo });
   if (e !== null) await elleyiStogaGecir(db, e, { kisiId: g.kisiId, miktar: enAzi(eksi, e.olan), hedefKonumId: g.konumId, aciklama: g.aciklama });
 }
 
