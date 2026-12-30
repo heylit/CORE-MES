@@ -201,8 +201,8 @@ type PayIstegi = {
   // Partinin üst işin lotunda kırmızı bekleyen payı (işin kendi partilerine geçerken).
   ustteKirmizi?: ReadonlyMap<string, bigint>;
 };
-// Reddedilmiş lottan bu işin kabul edip serbest bıraktığı.
-export interface LotKabulu { uretimEmriId: number; adet: number }
+// Reddedilmiş lottan bu işin kabul edip serbest bıraktığı; kalkan: parçanın durduğu lotun işi başına.
+export interface LotKabulu { uretimEmriId: number; kalkan: readonly { emirId: number; adet: number }[] }
 // Bölme olayının lot alanları.
 export const lotSecimi = (olay: { lotlar?: readonly BolmeLotSecimi[]; oneriAl?: PayIstegi['oneriAl'] }): Pick<PayIstegi, 'lotlar' | 'oneriAl'> => ({
   ...(olay.lotlar === undefined ? {} : { lotlar: olay.lotlar.map(({ adet, ...x }) => ({ ...x, miktar: binde(adet) })).filter((x) => x.miktar !== 0n) }),
@@ -243,12 +243,14 @@ async function payGruplari(db: Db, uretimEmriId: number, partiler: readonly Part
     const g = statuId === null ? undefined : partiler.map((p) => p.gereken.get(a)).find((x) => x !== undefined && x.adet > 0);
     const parca = g ?? (tam(malzemeId) ? { miktar: 1000n, adet: 1 } : null);
     const kabulEden = sinir === null || sinir.kabul === null ? -1 : partiler.findIndex((p) => p.soyu.includes(sinir.kabul!.uretimEmriId));
+    // 5726: partinin kendi lotunda kalkan zaten onundur; üst işten yalnız üst işin lotunda kalkanı alır.
+    const usttenKalkan = kabulEden < 0 ? 0 : Math.floor(sinir!.kabul!.kalkan.reduce((t, x) => (partiler[kabulEden]!.soyu.includes(x.emirId) ? t : t + x.adet), 0) + 0.05);
     const yeniler = sinir?.yeniler, kirmizisi = kirmizi.get(a) ?? 0n;
     const alanlar = partiler.map((p) => ({ kalan: kalanPay(p, a), adet: p.adet, eski: yeniler?.includes(p.emirId) === false }));
     return {
       anahtar: a, halin,
       paylar: kirmiziylaPaylar(halin.reduce((t, x) => t + x.bosta, 0n), kirmizisiDusulenler(alanlar, kirmizisi), {
-        hepsi, parca, kirmizi: yeniler === undefined ? kirmizisi : 0n, kabul: kabulEden < 0 ? null : { parti: kabulEden, adet: sinir!.kabul!.adet },
+        hepsi, parca, kirmizi: yeniler === undefined ? kirmizisi : 0n, kabul: kabulEden < 0 ? null : { parti: kabulEden, adet: usttenKalkan },
       }),
     };
   });
