@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { YonetimBelgesiAyrintisi, YonetimBilgisi } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
+import type { YonetimBelgesiAyrintisi, YonetimBilgisi, YonetimSurumu } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import { dosyaAdiniOku } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
 import { CokSatir, Dugme, Girdi, KayitHatasi, Pencere } from '../../../ortak/arayuz/index.ts';
 import { useAcilisFormu } from '../../../ortak/veri/acilis-kaydi.ts';
@@ -10,8 +10,8 @@ import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from '../anahtarlar.ts';
 import { siradakiRevNo } from '../gorunum.ts';
 import { BOS_BILGI, BilgiAlanlari, tamBilgi, type BilgiTaslagi } from './BilgiAlanlari.tsx';
-import { PdfAlani } from './PdfAlani.tsx';
-import { pdfReddi, pdfYukle } from './pdf-sec.ts';
+import { DosyaAlani } from './DosyaAlani.tsx';
+import { belgeDosyasiYukle, dosyaReddi } from './dosya-sec.ts';
 
 export const belgeYolu = (id: number): string => `/yonetim-belgeleri/${String(id)}`;
 
@@ -55,30 +55,38 @@ function SurumAlanlari({ surum, yaz, sonraki }: { surum: SurumTaslagi; yaz: (s: 
     </>
   );
 }
+const alinir = (l: readonly File[]): boolean => l.every((d) => dosyaReddi(d.name, d.size) === null);
+// İkisi de yüklenmeden kayıt isteği gitmez: yarım kalan yüklemede sürüm tek dosyayla açılmaz.
+async function dosyalariYukle(l: readonly File[]) {
+  const y = [];
+  for (const d of l) y.push(await belgeDosyasiYukle(d.name, d));
+  return y;
+}
 const surumGovdesi = (s: SurumTaslagi) => ({ revNo: s.revNo, revTarihi: s.revTarihi === '' ? null : s.revTarihi, neDegisti: s.neDegisti });
 
 export function YeniBelge({ bolumId, sonra, kapat }: { bolumId: number | null; sonra: (id: number) => void; kapat: () => void }) {
   const [istekKimligi] = useState(yeniIstekKimligi);
-  const [dosya, dosyaYaz] = useState<File | null>(null);
+  const [dosyalar, dosyalarYaz] = useState<readonly File[]>([]);
   const [bilgi, bilgiYaz] = useState<BilgiTaslagi>({ ...BOS_BILGI, bolumId });
   const [surum, surumYaz] = useState<SurumTaslagi>({ revNo: '00', revTarihi: '', neDegisti: '' });
   const tam = tamBilgi(bilgi);
-  const ac = useBelgeKomutu(async (g: { bilgi: YonetimBilgisi; dosya: File }) =>
-    api.post<YonetimBelgesiAyrintisi>('/yonetim-belgeleri', { bilgi: g.bilgi, ...await pdfYukle(g.dosya), ...surumGovdesi(surum) }, { istekKimligi }), (b) => sonra(b.belge.id));
-  const sec = (d: File | null) => {
-    if (d === null) return;
-    dosyaYaz(d);
+  const ac = useBelgeKomutu(async (g: YonetimBilgisi) => {
+    const [ilk, es] = await dosyalariYukle(dosyalar);
+    return api.post<YonetimBelgesiAyrintisi>('/yonetim-belgeleri', { bilgi: g, ...ilk, es, ...surumGovdesi(surum) }, { istekKimligi });
+  }, (b) => sonra(b.belge.id));
+  const sec = (l: File[]) => {
+    dosyalarYaz(l);
     // Dosya adından okunan yalnız boş alana yazılır; elle yazılan korunur.
-    const o = dosyaAdiniOku(d.name);
+    const o = l.map((d) => dosyaAdiniOku(d.name)).find((x) => x !== null) ?? null;
     if (o === null) return;
     bilgiYaz((b) => ({ ...b, numara: b.numara || o.numara, ad: b.ad || o.ad, tur: b.tur ?? o.tur }));
     if (o.revNo !== null) surumYaz((s) => ({ ...s, revNo: o.revNo ?? s.revNo }));
   };
-  const hazir = tam !== null && dosya !== null && pdfReddi(dosya) === null;
+  const hazir = tam !== null && dosyalar.length > 0 && alinir(dosyalar);
   return (
     <KomutPenceresi baslik="Yeni belge" dugme="Taslak ekle" hazir={hazir} bekliyor={ac.isPending} hata={ac.isError ? komutHatasi(ac.error, 'Belge eklenemedi.') : null}
-      gonder={() => { if (tam !== null && dosya !== null) ac.mutate({ bilgi: tam, dosya }); }} kapat={kapat}>
-      <PdfAlani zorunlu dosya={dosya} sec={sec} bos="PDF zorunludur. Numara ve ad dosya adından okunur; düzeltebilirsiniz." />
+      gonder={() => { if (tam !== null) ac.mutate(tam); }} kapat={kapat}>
+      <DosyaAlani zorunlu dosyalar={dosyalar} sec={sec} bos="Word, Excel, PowerPoint ya da PDF. Aynı belgenin PDF'i ile Word'ünü birlikte seçebilirsiniz. Numara ve ad dosya adından okunur." />
       <BilgiAlanlari bilgi={bilgi} yaz={bilgiYaz} />
       <SurumAlanlari surum={surum} yaz={surumYaz} sonraki={false} />
     </KomutPenceresi>
@@ -96,7 +104,7 @@ export function BilgiPenceresi({ veri, kapat }: BelgePenceresi) {
 function BilgiFormu({ veri, kapat, yenile }: BelgePenceresi & { yenile: (() => void) | undefined }) {
   const b = veri.belge;
   const [bilgi, bilgiYaz] = useState<BilgiTaslagi>({
-    numara: b.numara, ad: b.ad, tur: b.tur, bolumId: b.bolumId, gizlilik: veri.gizlilik ?? '', kisitli: b.kisitli, gorenRoller: veri.gorenRoller, gozdenGecirme: b.gozdenGecirme,
+    numara: b.numara, ad: b.ad, tur: b.tur, bolumId: b.bolumId, gizlilik: veri.gizlilik ?? '', kisitli: b.kisitli, gorenRoller: veri.gorenRoller, gozdenGecirme: b.gozdenGecirme, sistemFormu: b.sistemFormu,
   });
   const tam = tamBilgi(bilgi);
   const kaydet = useBelgeKomutu((g: YonetimBilgisi) => api.post<YonetimBelgesiAyrintisi>(`${belgeYolu(b.id)}/bilgi`, { bilgi: g, surum: b.surum }), kapat);
@@ -115,24 +123,26 @@ export function SurumPenceresi({ veri, kapat }: BelgePenceresi) {
   return <SurumFormu key={anahtar} veri={kayit} kapat={kapat} yenile={yenile} />;
 }
 
+const duranDosya = (s: YonetimSurumu): string => (s.dosya === null ? 'Dosyası henüz eklenmedi.' : `Dosya: ${[s.dosya.ad, ...(s.es === null ? [] : [s.es.ad])].join(', ')}. Seçmezseniz aynı kalır; PDF yalnız PDF'in, Word ya da Excel yalnız onun yerine geçer.`);
+
 function SurumFormu({ veri, kapat, yenile }: BelgePenceresi & { yenile: (() => void) | undefined }) {
   const [istekKimligi] = useState(yeniIstekKimligi);
   const b = veri.belge;
   const acik = veri.surumler.find((s) => s.id === b.acik?.surumId) ?? null;
-  const [dosya, dosyaYaz] = useState<File | null>(null);
+  const [dosyalar, dosyalarYaz] = useState<readonly File[]>([]);
   const [surum, surumYaz] = useState<SurumTaslagi>(acik === null
     ? { revNo: siradakiRevNo(b.revNo === null ? [] : [{ revNo: b.revNo }]), revTarihi: '', neDegisti: '' }
     : { revNo: acik.revNo ?? '', revTarihi: acik.revTarihi ?? '', neDegisti: acik.neDegisti ?? '' });
   const kaydet = useBelgeKomutu(async () => {
-    const yeni = dosya === null ? null : await pdfYukle(dosya);
+    const [ilk, es] = await dosyalariYukle(dosyalar);
     return acik === null
-      ? api.post<YonetimBelgesiAyrintisi>(`${belgeYolu(b.id)}/surum-ekle`, { ...yeni, ...surumGovdesi(surum), surum: b.surum }, { istekKimligi })
-      : api.post<YonetimBelgesiAyrintisi>(`${belgeYolu(b.id)}/taslak-kaydet`, { surumId: acik.id, ...surumGovdesi(surum), dosya: yeni, surum: b.surum });
+      ? api.post<YonetimBelgesiAyrintisi>(`${belgeYolu(b.id)}/surum-ekle`, { ...ilk, es, ...surumGovdesi(surum), surum: b.surum }, { istekKimligi })
+      : api.post<YonetimBelgesiAyrintisi>(`${belgeYolu(b.id)}/taslak-kaydet`, { surumId: acik.id, ...surumGovdesi(surum), dosya: ilk ?? null, es, surum: b.surum });
   }, kapat);
   return (
-    <KomutPenceresi baslik={acik === null ? 'Yeni sürüm' : 'Taslağı düzenle'} dugme={acik === null ? 'Taslak ekle' : 'Kaydet'} hazir={dosya === null ? acik !== null : pdfReddi(dosya) === null}
+    <KomutPenceresi baslik={acik === null ? 'Yeni sürüm' : 'Taslağı düzenle'} dugme={acik === null ? 'Taslak ekle' : 'Kaydet'} hazir={(acik !== null || dosyalar.length > 0) && alinir(dosyalar)}
       bekliyor={kaydet.isPending} hata={kaydet.isError ? komutHatasi(kaydet.error, 'Kaydedilemedi.') : null} yenile={yenile} gonder={() => kaydet.mutate(undefined)} kapat={kapat}>
-      <PdfAlani zorunlu={acik === null} dosya={dosya} sec={(d) => { if (d !== null) dosyaYaz(d); }} bos={acik === null ? 'Yeni sürümün PDF dosyası zorunludur.' : `Dosya: ${acik.dosyaAdi}. Seçmezseniz aynı kalır.`} />
+      <DosyaAlani zorunlu={acik === null} dosyalar={dosyalar} sec={dosyalarYaz} bos={acik === null ? 'Yeni sürümün dosyası zorunludur: Word, Excel, PowerPoint ya da PDF.' : duranDosya(acik)} />
       <SurumAlanlari surum={surum} yaz={surumYaz} sonraki={b.durum === 'yayinda'} />
     </KomutPenceresi>
   );

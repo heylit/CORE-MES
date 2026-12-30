@@ -30,6 +30,15 @@ export async function onayBekliyorBildir(db: Db, b: BildirilenBelge, surumId: nu
   await bildirimGonder(db, { tur: BEKLIYOR, kayitNo: b.numara, baslik: `Yayımlanmayı bekleyen belge: ${b.numara}`, yol: yolu(b.id), kaynakKimlik: String(surumId), kisiler });
 }
 
+// Kişi ve gün başına tek bilgi: 40 prosedür kâğıttan alınınca 40 bildirim değil, toplamı söyleyen bir bildirim durur.
+export async function kagittanBildir(db: Db, kisiId: number, gun: string, sayi: number): Promise<void> {
+  const kisiler = (await yayimlayanlar(db)).filter((id) => id !== kisiId);
+  if (kisiler.length === 0) return;
+  await bildirimGonder(db, {
+    tur: 'belge-merkezi.yonetim-kagittan-alindi', kayitNo: null, baslik: `Bugün ${String(sayi)} belge kâğıttan alındı`, yol: '/formlar', kaynakKimlik: `${String(kisiId)}:${gun}`, kisiler, haric: kisiId,
+  });
+}
+
 export async function gorevKapat(db: Db, surumId: number, karar: { sonuc: 'onaylandi' | 'reddedildi' | 'geri-cekildi'; kisiId: number; vekaletenId?: number | null }): Promise<void> {
   await bildirimKapat(db, { tur: BEKLIYOR, kaynakKimlik: String(surumId), karar });
 }

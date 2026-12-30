@@ -21,7 +21,7 @@ const MENUDE_OLMAYAN_YOLLAR: readonly string[] = [
   '/denetim-hazirlik/yeni', '/denetim-hazirlik/yeni/:gorunum',
   '/etiket-merkezi/bas', '/etiket-merkezi/baskilar', '/etiket-merkezi/deneme', '/etiket-merkezi/etiketler', '/etiket-merkezi/otomatik', '/etiket-merkezi/sablonlar',
   '/finans/kayitlar/fatura-eslemesi/:belgeId', '/finans/yeni', '/finans/yeni/:bolum',
-  '/formlar/:id', '/formlar/belge/:id', '/formlar/kayitlar/:id', '/formlar/mevzuat/:id', '/formlar/tasarim/:id', '/formlar/yeni',
+  '/formlar/:id', '/formlar/belge/:id', '/formlar/kayitlar/:id', '/formlar/mevzuat/:id', '/formlar/tasarim/:id', '/formlar/yeni', '/formlar/yukle',
   '/geometri/:calisma',
   '/guvenlik', '/guvenlik/alarmlar', '/guvenlik/baglantilar', '/guvenlik/girisler', '/guvenlik/koruma', '/guvenlik/kurallar', '/guvenlik/oturumlar',
   '/guvenlik/reddedilen', '/guvenlik/yonetici-islemleri',

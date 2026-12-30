@@ -423,7 +423,7 @@ describe('App modul rotalari', () => {
     expect(screen.getByText('Stok ekranı')).toBeTruthy();
   });
 
-  it('Telefon profilinde Formlar ve Belgeler acilir; Kayitlar menude yoktur ve adresle de acilmaz (4886)', async () => {
+  it('Telefon profilinde Formlar Merkezi acilir; Kayitlar menude yoktur ve adresle de acilmaz (4886)', async () => {
     const kisi = (profil: 'tam' | 'telefon'): Kullanici => ({ ...OPERATOR, islemler: ['sayfa.formlar', 'sayfa.kuyruk'], cihazProfili: profil });
     const rota = [{ yol: '/formlar', ekran: () => <p>belge listesi</p> }, { yol: '/formlar/kayitlar', ekran: () => <p>form kayitlari</p> }] satisfies readonly ModulRotasi[];
     await ac(kisi('tam'), '/formlar', rota);

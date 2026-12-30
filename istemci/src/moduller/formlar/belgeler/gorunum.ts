@@ -9,14 +9,14 @@ export const SURUM_DURUMU: Record<YonetimSurumu['durum'], Gorunum> = {
 
 export function belgeDurumu(b: YonetimBelgesiSatiri): Gorunum {
   if (b.durum === 'kaldirildi') return { ad: 'Kaldırıldı', ton: 'pasif' };
-  if (b.durum === 'yayinda') return { ad: 'Yayında', ton: 'tamam' };
+  if (b.durum === 'yayinda') return { ad: 'Yürürlükte', ton: 'tamam' };
   return b.acik?.durum === 'onay-bekliyor' ? SURUM_DURUMU['onay-bekliyor'] : SURUM_DURUMU.taslak;
 }
 
 // Yayındaki belgenin yanında bekleyen iş: yeni sürümün nerede olduğu. Hiç yayımlanmamış belgede bunu durum söyler.
 export function acikNotu(b: YonetimBelgesiSatiri): string | null {
   if (b.acik === null) return null;
-  const geri = b.acik.geriCevrildi ? 'Geri çevrildi' : null;
+  const geri = b.acik.geriCevrildi && b.acik.durum === 'taslak' ? 'Geri çevrildi' : null;
   if (b.durum === 'taslak') return geri;
   const ad = b.acik.revNo === null ? 'Yeni sürüm' : `Rev ${b.acik.revNo}`;
   return geri === null ? `${ad} ${b.acik.durum === 'taslak' ? 'taslak' : 'onay bekliyor'}` : `${ad} geri çevrildi`;
