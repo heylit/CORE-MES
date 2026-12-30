@@ -195,6 +195,21 @@ test.describe('5448 karşılaştırma: satın almacı', () => {
     await expect(await tekGonder(page, PLAKA)).toBeEnabled();
   });
 
+  test('5685 teklif toplanırken de seçilen kalem ayrı onaya gönderilir; kalanlar burada kalır', async ({ page, ac }) => {
+    const [ana, ...oteki] = talepler();
+    const s = await sunucuKur(page, [{ ...ana, durum: 'teklif_isteniyor' }, ...oteki]);
+    await ac5448(page, ac);
+    await daire(page, MIL, 'ORN Çelik Ticaret').click();
+    const gonder = cubuk(page).getByRole('button', { name: /gönder/i });
+    await expect(gonder).toBeEnabled();
+    await gonder.click();
+    const soru = page.getByRole('dialog', { name: 'Onaya gönder' });
+    await expect(soru).toContainText('1 kalem');
+    await soru.getByRole('button', { name: 'Onaya gönder' }).click();
+    await expect.poll(() => s.yazilan.map((y) => y.yol)).toEqual(['parcali-onaya-gonder']);
+    expect(s.yazilan[0]!.govde.kalanKalemIdleri as string[]).toHaveLength(4);
+  });
+
   test('T37 son kalan kalem gönderilince ek açılmaz ve "0 kalem" yazmaz', async ({ page, ac }) => {
     const [ana, ...oteki] = talepler(), tek = { ...ana, kalemler: (ana!.kalemler as unknown[]).slice(0, 1) };
     const s = await sunucuKur(page, [tek, ...oteki]);
