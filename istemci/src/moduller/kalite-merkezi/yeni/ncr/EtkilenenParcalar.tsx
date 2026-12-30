@@ -6,6 +6,7 @@ import { Pencere } from '../../../../ortak/arayuz/Pencere.tsx';
 import { Rozet, type RozetTonu } from '../../../../ortak/arayuz/Rozet.tsx';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { etkilenenAlanHatasi, etkilenenCevabi, etkilenenToplami, siganCevap, type EtkilenenDegerleri } from './ncr-kurallari.ts';
+import './ncr.css';
 
 type Soru = KmEtkilenenSorusu['etkilenenParcalar'];
 type Hal = Soru['satirlar'][number]['hal'];

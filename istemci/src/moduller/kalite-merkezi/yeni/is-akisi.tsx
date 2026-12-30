@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Bant, Dugme, OnayPenceresi, Rozet, useBildirim } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { SatirdanGit } from './karar-etiketi.tsx';
+import './bugun/bugun.css';
 
 // Biten işin sonucu; `ek` sonuçtan sonra yapılabilecek iştir (etiket bas, telafi emri aç) ve başka sayfadadır, `dugme` aynı yerde yapılır.
 // `surer`: işin kalanı var (bir kısmına karar verildi); sıradaki iş, aynı işin kalanıdır.

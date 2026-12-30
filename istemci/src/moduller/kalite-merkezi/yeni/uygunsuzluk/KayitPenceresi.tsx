@@ -35,6 +35,9 @@ import { MusteriAdimi } from './MusteriAdimi.tsx';
 import { Bolum, SoruluPencere, useAdimYazimi } from './ortak.tsx';
 import { ASAMA_TONU } from './tonlar.ts';
 import { kisaKarar, sorulacakOnay, surenIsler } from './yazma.ts';
+import '../dof/dof.css';
+import '../ncr/ncr.css';
+import './uygunsuzluk.css';
 
 // Stoktan ne ayrıldığını söyleyen yeşil bildirim okunacak kadar kalır; sorun söyleyen kırmızı bildirim kapatılana dek durur.
 export const AYIRMA_BILGISI_MS = 8000;

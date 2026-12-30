@@ -11,6 +11,8 @@ import { useKmKomutu, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import type { DofAlanlari } from './dof-kurallari.ts';
 import type { Dof } from '../tipler.ts';
+import '../ncr/ncr.css';
+import './dof.css';
 
 export const kaynakSeviyesi = (c: DofAlanlari): string => (c.kaynakSeviye === 'major' ? 'Majör' : c.kaynakSeviye === 'minor' ? 'Minör' : '');
 export const kaynakAdi = (c: DofAlanlari): string => `İç denetim ${dofunDenetimNosu(c) ?? 'eski kaydı'}`;

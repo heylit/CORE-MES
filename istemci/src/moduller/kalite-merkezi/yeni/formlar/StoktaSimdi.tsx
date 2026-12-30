@@ -9,6 +9,7 @@ import type { KmTon } from '../kurallar.ts';
 import type { FormKaydi } from '../tipler.ts';
 import { durumaGoreTopla, durumAdi, formdakiLot, lotAlaniVar } from './durum-etiketi.ts';
 import { lotuCoz } from './lot-okuma.ts';
+import './formlar.css';
 
 const DURUM_TONU: Record<KaliteDurumu, KmTon> = { serbest: 'iyi', karar_bekliyor: 'uyari', sartli: 'uyari', red: 'kotu' };
 

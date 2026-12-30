@@ -10,6 +10,7 @@ import { HATALI_KOKU, KARAR_ADI, KARAR_TONU } from '../hatali/ortak.ts';
 import { telafiAdresi } from '../../../uretim-emirleri/disari.ts';
 import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, useVeSiradaki, type PanelAkisi } from '../is-akisi.tsx';
 import './kurul.css';
+import '../bugun/bugun.css';
 
 export const KURULLAR_ANAHTARI = ['kalite-merkezi', 'kurullar'] as const;
 const YOKLAMA_MS = 15_000;
