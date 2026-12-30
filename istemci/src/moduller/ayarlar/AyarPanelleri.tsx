@@ -34,7 +34,7 @@ function NumaraPaneli() {
   );
 }
 
-// Beş formun aynı beş alanı tek tabloda; her kutu kendi ayarını yazar.
+// Formların aynı beş alanı tek tabloda; her kutu kendi ayarını yazar.
 function KaliteBasliklari({ kayit }: { kayit: AyarKaydi }) {
   return (
     <div className="tc-ayd-kap">
@@ -46,7 +46,7 @@ function KaliteBasliklari({ kayit }: { kayit: AyarKaydi }) {
           <div role="row" className="tc-ayd-tablo-satir" key={form}>
             <b role="rowheader">{ad}</b>
             {KALITE_ALANLARI.map(([alan, alanAdi]) => {
-              const ayar = kayit.ayarlar.get(`kalite-merkezi.${form}-${alan}`);
+              const ayar = kayit.ayarlar.get(`${form}-${alan}`);
               return (
                 <div role="cell" key={alan} data-alan={alanAdi} data-ayar={ayar?.anahtar}>
                   {ayar?.tur === 'metin' && <YaziKutusu ayar={ayar} kayit={kayit} />}

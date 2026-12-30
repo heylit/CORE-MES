@@ -36,7 +36,7 @@ export interface Konu {
 export const KUMELER = ['Firma geneli', 'İş kuralları', 'Sistem'] as const;
 export interface Bolum { anahtar: string; ad: string; aciklama: string; simge: SimgeAdi; grup: (typeof KUMELER)[number]; konular: readonly Konu[] }
 
-export const KALITE_FORMLARI = [['gkk-formu', 'Giriş kalite kontrol formu'], ['hatali-formu', 'Hatalı parça inceleme formu'], ['olcum-raporu', 'Ölçüm raporu'], ['fai', 'İlk ürün muayenesi (FAI)'], ['uygunluk', 'Uygunluk belgesi']] as const;
+export const KALITE_FORMLARI = [['kalite-merkezi.gkk-formu', 'Giriş kalite kontrol formu'], ['kalite-merkezi.hatali-formu', 'Hatalı parça inceleme formu'], ['kalite-merkezi.olcum-raporu', 'Ölçüm raporu'], ['kalite-merkezi.fai', 'İlk ürün muayenesi (FAI)'], ['kalite-merkezi.uygunluk', 'Uygunluk belgesi'], ['sevkiyat.sevk-formu', 'Sevk formu']] as const;
 export const KALITE_ALANLARI = [['dok-no', 'Doküman no'], ['rev-no', 'Revizyon no'], ['rev-tarihi', 'Revizyon tarihi'], ['gizlilik', 'Gizlilik'], ['uyari', 'Alt uyarı']] as const;
 
 export const BOLUMLER: readonly Bolum[] = [
@@ -94,7 +94,7 @@ export const BOLUMLER: readonly Bolum[] = [
     { anahtar: 'kalite-karar', ad: 'Karar kuralları', sozcukler: 'ilk parça onay belge gerekçe', ayarlar: ['kalite-merkezi.ilk-parca-olcusuz', 'kalite-merkezi.belge-bekleyen-karar'] },
     { anahtar: 'kurul', ad: 'Kurul imzası sürerken', sozcukler: 'inceleme kurulu hatalı parça hurda red rework kabul şartlı imza', ayarlar: ['hurda', 'red', 'rework', 'kabul', 'sartli-kabul'].map((a) => `kalite-merkezi.kurul-${a}`) },
     { anahtar: 'yeterlilik', ad: 'Ölçüm ve proses yeterliliği', sozcukler: 'cpk ppk msa grr ndc gage', ayarlar: ['kalite-merkezi.yeterlilik-ppk-en-az', 'kalite-merkezi.yeterlilik-en-az-olcum', 'kalite-merkezi.msa-grr-yeterli', 'kalite-merkezi.msa-grr-sinir', 'kalite-merkezi.msa-ndc-en-az'] },
-    { anahtar: 'form-basliklari', ad: 'Formların doküman numaraları', sozcukler: 'form başlıkları doküman no revizyon gizlilik antet pdf bant', not: 'Giriş kalite kontrol, hatalı parça, ölçüm raporu, FAI ve uygunluk belgesinin başlığında ve altında yazar.', panel: 'kalite-basliklari', paneldeki: KALITE_FORMLARI.flatMap(([f]) => KALITE_ALANLARI.map(([a]) => `kalite-merkezi.${f}-${a}`)) },
+    { anahtar: 'form-basliklari', ad: 'Formların doküman numaraları', sozcukler: 'form başlıkları doküman no revizyon gizlilik antet pdf bant', not: 'Giriş kalite kontrol, hatalı parça, ölçüm raporu, FAI, uygunluk belgesi ve sevk formunun başlığında ve altında yazar.', panel: 'kalite-basliklari', paneldeki: KALITE_FORMLARI.flatMap(([f]) => KALITE_ALANLARI.map(([a]) => `${f}-${a}`)) },
   ] },
   { anahtar: 'finans', ad: 'Finans', simge: 'lira', grup: 'İş kuralları', aciklama: 'Hesaplar, KDV oranları, düzenli ödemeler ve amortisman.', konular: [
     { anahtar: 'finans-ayarlari', ad: 'Finans tanımları', sozcukler: 'kdv kur döviz banka kasa hesap amortisman bütçe', ekran: 'finans' },
