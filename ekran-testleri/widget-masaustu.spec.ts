@@ -100,6 +100,8 @@ for (const buyuk of [false, true]) {
     const topla = async () => { for (const ad of await pencere.locator('.tc-wg-kutu').evaluateAll((l) => l.filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => e.getAttribute('aria-label') ?? ''))) gorulen.add(ad); };
     await topla();
     while (await sonraki.isEnabled()) { await sonraki.click(); await expect.poll(() => duzen(pencere)).toEqual(DUZGUN); await topla(); }
+    // Son sayfada düğme kapanır ama odağı bırakmaz.
+    await expect(sonraki).toBeFocused();
     expect(gorulen.size).toBe(await pencere.locator('.tc-wg-kutu').count());
     for (const width of [420, 320, 240]) {
       await pencere.setViewportSize({ width, height: 76 });

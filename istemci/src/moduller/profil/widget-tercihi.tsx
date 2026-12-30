@@ -109,7 +109,7 @@ function Panel({ kullanici, yol, acmaIstegi }: { kullanici: Kullanici; yol: stri
   const [ayar, ayarla] = usePanelAyari(kullanici.id);
   // Pencere açılabilen tarayıcıda widget yalnız masaüstündedir; sayfa içi panel ötekiler içindir.
   const masaustunde = masaustuDestekli();
-  const masaustuVar = masaustunde && !kapali && masaustuWidgetlari(widgetlar).length > 0;
+  const masaustuVar = masaustunde && !kapali && tercih !== undefined && masaustuWidgetlari(widgetlar).length > 0;
   const telefon = useTelefon();
   const seritVar = seritVarMi(yer, telefon);
   // Modül yüklenirken hesaplanmaz: komut ve kaynak listeleri bu dosyadan sonra da toplanıyor olabilir.
@@ -123,8 +123,11 @@ function Panel({ kullanici, yol, acmaIstegi }: { kullanici: Kullanici; yol: stri
     kullanici.id,
     () => masaustuVar && !tekIsEkraniMi(yol) && !document.fullscreenElement && document.querySelector(TEK_IS) === null,
     () => {
-      const kestirilen = dizilim === undefined ? { en: ayar.masa?.en ?? 0, boy: ayar.masa?.boy ?? 0 } : buyukBoy(dizilim);
-      return { en: ayar.masa?.en ?? kestirilen.en, boy: ayar.masa?.boy ?? kestirilen.boy, bastan: ayar.masa === null || ayar.masa.kucuk };
+      const { masa: onceki } = ayar;
+      if (dizilim === undefined) return null;
+      const yeni = onceki?.elle === true ? onceki : buyukBoy(dizilim);
+      // Boy değişmediyse tarayıcının hatırladığı yer kullanılır: kişi pencereyi nereye koyduysa orada açılır.
+      return { en: yeni.en, boy: yeni.boy, bastan: onceki === null || onceki.kucuk || onceki.en !== yeni.en || onceki.boy !== yeni.boy };
     },
   );
   // Yetki listesi değişince yenileyici baştan kurulur: reddedilen kaynak yeni yetkiyle yeniden denenir.

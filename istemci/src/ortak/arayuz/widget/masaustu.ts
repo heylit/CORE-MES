@@ -47,8 +47,8 @@ export interface AcilisBoyu extends PencereBoyu {
   bastan: boolean;
 }
 
-// geriAcilirMi: basış anında sorulur; tek işe ayrılmış ekranda pencere kendiliğinden açılmaz. boy: açılış anında sorulur.
-export function useMasaustuPenceresi(kisiId: number, geriAcilirMi: () => boolean, boy: () => AcilisBoyu): MasaustuPenceresi {
+// geriAcilirMi: basış anında sorulur; tek işe ayrılmış ekranda pencere kendiliğinden açılmaz. boy: açılış anında sorulur; null: dizilim henüz okunmadı, pencere istenmez.
+export function useMasaustuPenceresi(kisiId: number, geriAcilirMi: () => boolean, boy: () => AcilisBoyu | null): MasaustuPenceresi {
   const [pencere, pencereYaz] = useState<Window | null>(null);
   const istek = useRef<Promise<boolean> | null>(null);
   const yasiyor = useRef(true);
@@ -59,8 +59,10 @@ export function useMasaustuPenceresi(kisiId: number, geriAcilirMi: () => boolean
     const api = rir();
     if (api === undefined) return false;
     if (api.window !== null) { api.window.focus(); return true; }
+    const acilis = boyRef.current();
+    if (acilis === null) return false;
     try {
-      const { en, boy: yukseklik, bastan } = boyRef.current();
+      const { en, boy: yukseklik, bastan } = acilis;
       const yeni = await api.requestWindow({ width: en, height: yukseklik, preferInitialWindowPlacement: bastan });
       // Pencere gelene kadar oturum kapandıysa sahipsiz kalmasın.
       if (!yasiyor.current) { yeni.close(); return false; }

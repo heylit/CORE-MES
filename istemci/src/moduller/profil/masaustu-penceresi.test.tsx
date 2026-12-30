@@ -97,8 +97,10 @@ function ac(kullanici: Kullanici | null = mudur(), yol = '/siparisler') {
   return { istemci, ...r };
 }
 let menudenBas: () => void;
+// Seçim okunmadan pencere istenmez.
+const hazir = () => waitFor(() => { expect(madde).toMatchObject({ gizli: false }); });
 async function masaustundeAc() {
-  await waitFor(() => { expect(istekler).toContain('/profil/widgetlar'); });
+  await hazir();
   menudenBas();
   await waitFor(() => { expect(pencere()?.document.querySelector('.tc-wg-masa')).toBeTruthy(); });
   return within(pencere()!.document.body);
@@ -109,7 +111,7 @@ describe('masaüstü penceresi', () => {
   it('tek basışla doğrudan masaüstünde açılır, sayfada panel ve şerit yoktur; aynı madde kapatır (T1, T22)', async () => {
     localStorage.setItem('tmi-widget-paneli-7', JSON.stringify({ durum: 'acik' }));
     ac();
-    await waitFor(() => { expect(madde).toMatchObject({ gizli: false }); });
+    await hazir();
     await bekle(50);
     expect(screen.queryByRole('region', { name: /^Widget/ })).toBeNull();
     await masaustundeAc();
@@ -125,7 +127,7 @@ describe('masaüstü penceresi', () => {
 
   it('Alt+W açar; imleç penceredeyken de kapatır (T11)', async () => {
     ac();
-    await waitFor(() => { expect(istekler).toContain('/profil/widgetlar'); });
+    await hazir();
     altW();
     await waitFor(() => { expect(pencere()?.document.querySelector('.tc-wg-masa')).toBeTruthy(); });
     altW(pencere()!);
@@ -134,7 +136,7 @@ describe('masaüstü penceresi', () => {
 
   it('Alt+W yazı alanında ve açık pencere varken açmaz (T12)', async () => {
     ac();
-    await waitFor(() => { expect(istekler).toContain('/profil/widgetlar'); });
+    await hazir();
     const alan = document.body.appendChild(document.createElement('input'));
     fireEvent.keyDown(alan, { key: 'w', code: 'KeyW', altKey: true });
     alan.remove();
@@ -162,17 +164,45 @@ describe('masaüstü penceresi', () => {
     expect([pencere()!.innerWidth, pencere()!.innerHeight]).not.toEqual([460, 76]);
   });
 
-  it('kişinin büyük boyu hatırlanır; küçükken kapanan pencere büyük gelir (T13)', async () => {
+  it('kişinin çektiği boy hatırlanır; küçükken kapanan pencere büyük gelir (T13)', async () => {
     ac();
     const icerik = await masaustundeAc();
+    await bekle(750);
     act(() => { pencere()!.boyutla(480, 460); });
     await bekle(350);
+    fireEvent.click(icerik.getByRole('button', { name: 'Küçült' }));
+    await bekle(350);
+    fireEvent.click(icerik.getByRole('button', { name: 'Büyüt' }));
+    expect([pencere()!.innerWidth, pencere()!.innerHeight]).toEqual([460, 480]);
     fireEvent.click(icerik.getByRole('button', { name: 'Küçült' }));
     await bekle(350);
     menudenBas();
     await waitFor(() => { expect(pencere()).toBeNull(); });
     await masaustundeAc();
     expect(api.requestWindow).toHaveBeenLastCalledWith({ width: 460, height: 480, preferInitialWindowPlacement: true });
+  });
+
+  it('kişi boyu değiştirmediyse her açılış dizilimden boylanır; dizilim aynıysa tarayıcının hatırladığı yer korunur (T6)', async () => {
+    tercih = { secim: ['siparisler-termin-grafik'], tuslar: null, genis: ['siparisler-termin-grafik'], surum: 1 };
+    ac();
+    const icerik = await masaustundeAc();
+    const ilk = api.requestWindow.mock.lastCall?.[0];
+    expect(ilk?.preferInitialWindowPlacement).toBe(true);
+    // Açılışın kendi boyutlandırma olayı ve düğmeler kişinin boyu sayılmaz.
+    act(() => { pencere()!.boyutla(505, 418); });
+    fireEvent.click(icerik.getByRole('button', { name: 'Küçült' }));
+    fireEvent.click(icerik.getByRole('button', { name: 'Büyüt' }));
+    await bekle(350);
+    const kapatAc = async () => { menudenBas(); await waitFor(() => { expect(pencere()).toBeNull(); }); return masaustundeAc(); };
+    const ikinci = await kapatAc();
+    expect(api.requestWindow).toHaveBeenLastCalledWith({ ...ilk, preferInitialWindowPlacement: false });
+    fireEvent.click(ikinci.getByRole('button', { name: 'Düzenle' }));
+    for (const ad of ['Makineler: ekle', 'Bugün dikkat: ekle']) fireEvent.click(ikinci.getByRole('button', { name: ad }));
+    await bekle(350);
+    await kapatAc();
+    const son = api.requestWindow.mock.lastCall?.[0];
+    expect(son?.height).toBeGreaterThan(ilk?.height ?? Infinity);
+    expect(son?.preferInitialWindowPlacement).toBe(true);
   });
 
   it('pencerede düzenlenir; burada çizilemeyen widget kayıtta kalır, adı pencerede geçmez (T7, T20)', async () => {
@@ -295,6 +325,7 @@ describe('masaüstü penceresi', () => {
     cleanup();
     niyetKur();
     ac();
+    await hazir();
     const is = vi.fn();
     const dugme = document.body.appendChild(document.createElement('button'));
     dugme.addEventListener('click', is);
@@ -320,6 +351,7 @@ describe('masaüstü penceresi', () => {
   it('basış önce kendi işini bitirir, pencere ondan sonra istenir (T18)', async () => {
     niyetKur();
     ac();
+    await hazir();
     const sira: string[] = [];
     api.requestWindow.mockImplementation(() => { sira.push('pencere'); return pencereAc(); });
     const dugme = document.body.appendChild(document.createElement('button'));
@@ -329,9 +361,27 @@ describe('masaüstü penceresi', () => {
     dugme.remove();
   });
 
+  it('seçim okunmadan gelen basış pencere istemez, denemeden sayılmaz; okununca sıradaki basış açar', async () => {
+    niyetKur();
+    let birak = () => {};
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, s?: RequestInit) => {
+      if (adres.endsWith('/profil/widgetlar')) await new Promise<void>((r) => { birak = r; });
+      return asil(adres, s);
+    }));
+    ac();
+    for (let i = 0; i < 4; i += 1) { fireEvent.click(document.body); await bekle(5); }
+    expect(api.istek).toBe(0);
+    act(() => { birak(); });
+    await hazir();
+    fireEvent.click(document.body);
+    await waitFor(() => { expect(api.istek).toBe(1); });
+  });
+
   it('Enter ve boşluk da ilk basıştır; öteki tuşlar değildir', async () => {
     niyetKur();
     ac();
+    await hazir();
     fireEvent.keyDown(document.body, { key: 'a' });
     await bekle(20);
     expect(api.istek).toBe(0);
@@ -343,6 +393,7 @@ describe('masaüstü penceresi', () => {
     niyetKur();
     api.reddet = true;
     ac();
+    await hazir();
     for (let i = 0; i < 6; i += 1) { fireEvent.click(document.body); await bekle(5); }
     expect(api.istek).toBe(3);
     expect(niyet()).toBeNull();
@@ -359,6 +410,7 @@ describe('masaüstü penceresi', () => {
   ])('%s: basışta pencere istenmez', async (_, kur, yol) => {
     kur();
     ac(mudur(), yol);
+    await hazir();
     fireEvent.click(document.body);
     await bekle(20);
     expect(api.istek).toBe(0);
@@ -383,6 +435,7 @@ describe('masaüstü penceresi', () => {
   it('pencere Ana sayfada da açık kalır', async () => {
     niyetKur();
     ac(mudur(), '/');
+    await hazir();
     fireEvent.click(document.body);
     await waitFor(() => { expect(pencere()?.document.querySelector('.tc-wg-masa')).toBeTruthy(); });
     expect(screen.queryByRole('region', { name: /^Widget/ })).toBeNull();
@@ -413,6 +466,7 @@ describe('öteki sekmeler', () => {
     oteki.onmessage = (o) => { if (o.data === 'sor') oteki.postMessage('var'); };
     niyetKur();
     ac();
+    await hazir();
     await bekle(5);
     expect(niyet()).toBeNull();
     fireEvent.click(document.body);

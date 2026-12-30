@@ -11,16 +11,22 @@ import type { PanelAyari } from './panel-ayari.ts';
 import { SeritOgesi, Tuslar, Widget, saatMetni } from './WidgetIcerik.tsx';
 import { ESKI_MS } from './yenileme.ts';
 
-function useBoy(pencere: Window): PencereBoyu {
+// Açılışın ve düğmelerin boyutlandırması da olay verir: bu süre içinde gelen, kişinin kenardan çekmesi sayılmaz.
+const BIZDEN_MS = 700;
+
+function useBoy(pencere: Window) {
   const oku = useCallback(() => ({ en: pencere.innerWidth, boy: pencere.innerHeight }), [pencere]);
   const [boy, boyYaz] = useState(oku);
+  const bizden = useRef(Date.now() + BIZDEN_MS);
+  const elle = useRef(false);
   useEffect(() => {
-    const olc = () => { boyYaz(oku()); };
-    olc();
+    const olc = () => { if (Date.now() >= bizden.current) elle.current = true; boyYaz(oku()); };
+    boyYaz(oku());
     pencere.addEventListener('resize', olc);
     return () => { pencere.removeEventListener('resize', olc); };
   }, [pencere, oku]);
-  return boy;
+  const boyutla = (yeni: PencereBoyu) => { bizden.current = Date.now() + BIZDEN_MS; elle.current = false; pencereyiBoyutla(pencere, yeni); };
+  return { boy, elle, boyutla };
 }
 
 // Yenileme durunca yeni veri gelmez, ekran da kendiliğinden çizilmez: eskidiği saate bakarak anlaşılır.
@@ -67,7 +73,7 @@ function useSayfalar(pencere: Window, kap: RefObject<HTMLDivElement | null>, ic:
 }
 
 function Arac({ simge, ad, basili, kapali, yap }: { simge: SimgeAdi; ad: string; basili?: boolean; kapali?: boolean; yap: () => void }) {
-  return <button type="button" className="tc-wg-arac" aria-label={ad} title={ad} aria-pressed={basili} disabled={kapali} onClick={yap}><Simge ad={simge} boyut="k" /></button>;
+  return <button type="button" className="tc-wg-arac" aria-label={ad} title={ad} aria-pressed={basili} aria-disabled={kapali} onClick={() => { if (kapali !== true) yap(); }}><Simge ad={simge} boyut="k" /></button>;
 }
 
 interface Ozellikler extends DuzenlemeGirdisi {
@@ -87,7 +93,8 @@ export function MasaustuIcerigi({ pencere, masa, masaYaz, kayitHatasi, ...tam }:
   const { genisler, tuslar } = girdi.dizilim;
   const duzenleme = useDuzenleme(girdi);
   const [duzenle, duzenleYaz] = useState(false);
-  const boy = useBoy(pencere);
+  const { boy, elle, boyutla } = useBoy(pencere);
+  const [acilis] = useState(() => buyukBoy(girdi.dizilim));
   const kucuk = boy.boy <= KUCUK_SINIRI;
   const veri = useKaynakVerileri();
   const durumlar = useKaynakDurumlari();
@@ -97,11 +104,13 @@ export function MasaustuIcerigi({ pencere, masa, masaYaz, kayitHatasi, ...tam }:
   const { sayfa, adet, git } = useSayfalar(pencere, kap, ic, !kucuk && !duzenle);
   const gorunen = kucuk ? seritWidgetlari(cizilen, ogeSayisi(boy.en)) : cizilen;
 
-  // Büyüt kişinin son büyük boyuna döner; küçükken kapanan pencere sonraki açılışta büyük gelir.
+  // Yalnız kişinin çektiği boy hatırlanır; çekmediyse boy her açılışta dizilimden gelir. Küçükken kapanan pencere büyük açılır.
+  const buyut = () => { boyutla(masa?.elle === true ? masa : buyukBoy(girdi.dizilim)); };
   useEffect(() => {
     const zaman = window.setTimeout(() => {
-      const yeni = kucuk ? { ...(masa ?? buyukBoy(girdi.dizilim)), kucuk } : { ...boy, kucuk };
-      if (yeni.en !== masa?.en || yeni.boy !== masa.boy || yeni.kucuk !== masa.kucuk) masaYaz(yeni);
+      const cekildi = elle.current && !kucuk;
+      const yeni = cekildi ? { ...boy, elle: true, kucuk } : { ...(masa?.elle === true ? masa : { ...acilis, elle: false }), kucuk };
+      if (yeni.en !== masa?.en || yeni.boy !== masa.boy || yeni.elle !== masa.elle || yeni.kucuk !== masa.kucuk) masaYaz(yeni);
     }, BOY_YAZMA_MS);
     return () => { window.clearTimeout(zaman); };
   });
@@ -130,7 +139,7 @@ export function MasaustuIcerigi({ pencere, masa, masaYaz, kayitHatasi, ...tam }:
               <Link key={w.anahtar} className="tc-wg-masa-oge" to={w.yol}><small aria-hidden="true">{w.ad}</small><SeritOgesi tanim={w} veri={veri} /></Link>
             ))}
             {gorunen.length === 0 && <span className="tc-wg-masa-oge">Widget’lar</span>}
-            <Arac simge="expand" ad="Büyüt" yap={() => { pencereyiBoyutla(pencere, masa ?? buyukBoy(girdi.dizilim)); }} />
+            <Arac simge="expand" ad="Büyüt" yap={buyut} />
           </>
         ) : (
           <>
@@ -138,7 +147,7 @@ export function MasaustuIcerigi({ pencere, masa, masaYaz, kayitHatasi, ...tam }:
               <h2>{duzenle ? 'Düzenle' : 'Bugün'}</h2>
               <small className="mono" title="Son yenileme">{saat > 0 ? saatMetni(saat) : ''}</small>
               <Arac simge={duzenle ? 'check' : 'edit'} ad={duzenle ? 'Düzenlemeyi bitir' : 'Düzenle'} basili={duzenle} yap={() => { duzenleYaz(!duzenle); }} />
-              <Arac simge="minus" ad="Küçült" yap={() => { duzenleYaz(false); pencereyiBoyutla(pencere, { en: boy.en, boy: KUCUK_YUKSEKLIK }); }} />
+              <Arac simge="minus" ad="Küçült" yap={() => { duzenleYaz(false); boyutla({ en: boy.en, boy: KUCUK_YUKSEKLIK }); }} />
             </header>
             {eskiUyarisi}
             {kayitHatasi !== null && <p className="tc-wg-masa-eski" role="alert"><Simge ad="alert" boyut="k" /><span>{kayitHatasi}</span></p>}
