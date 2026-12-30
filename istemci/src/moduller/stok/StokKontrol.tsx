@@ -4,18 +4,18 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ARTIK_HURDA_ESIGI_MM, FORM_ADLARI, FORM_OLCULERI, OLCU_ETIKETLERI, OLCULU_FORMLAR, VARSAYILAN_KESME_MM, type OlculuForm } from '#paylasilan/sozlesme/stok-kontrol-sabitleri.ts';
+import { FORM_ADLARI, FORM_OLCULERI, OLCU_ETIKETLERI, OLCULU_FORMLAR, VARSAYILAN_KESME_MM, type OlculuForm } from '#paylasilan/sozlesme/stok-kontrol-sabitleri.ts';
 import type {
-  ArtikParcaCevabi, ArtikParcaGovdesi, ArtikParcalarCevabi, ArtikParcaSatiri, AyirmaCevabi, AyirmaDurumu, AyirmaIstegiSatiri, AyirmaIstekleriCevabi, IhtiyacDurumu,
+  ArtikParcaCevabi, ArtikParcalarCevabi, ArtikParcaSatiri, AyirmaCevabi, AyirmaDurumu, AyirmaIstegiSatiri, AyirmaIstekleriCevabi, IhtiyacDurumu,
   IhtiyaclarCevabi, IhtiyacSatiri, OlcuAdayi, OlcuAramaCevabi, StoktanKarsilaGovdesi,
 } from '#paylasilan/sozlesme/stok-kontrol.ts';
 import {
-  Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, MalzemeSecici, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, useBildirim, type SeciliKayit, type Sutun,
+  Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, useBildirim, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { ArtikKaydiPenceresi } from './ArtikKaydi.tsx';
 import { miktarMetni } from './gorunum.ts';
-import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem } from './ortak.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
@@ -141,48 +141,6 @@ function OlcuyleAra() {
   );
 }
 
-function ArtikKaydiPenceresi({ acik, kapat }: { acik: boolean; kapat: () => void }) {
-  const qc = useQueryClient();
-  const { bildir } = useBildirim();
-  const [malzeme, malzemeYaz] = useState<SeciliKayit | null>(null);
-  const [konum, konumYaz] = useState<KonumSecimi | null>(null);
-  const [boy, boyYaz] = useState('');
-  const [en, enYaz] = useState('');
-  const [adet, adetYaz] = useState('1');
-  const [aciklama, aciklamaYaz] = useState('');
-  const kaydet = useMutation({
-    mutationFn: (g: ArtikParcaGovdesi) => korumaliPost<ArtikParcaCevabi>('/stok/artik-parcalar', g),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: anahtarlar.hepsi }); bildir('tamam', 'Artık parça kaydedildi.'); kapat(); },
-  });
-  const boySayi = Number(boy.replace(',', '.'));
-  const kisa = Number.isFinite(boySayi) && boySayi > 0 && boySayi < ARTIK_HURDA_ESIGI_MM;
-  const hazir = malzeme !== null && konum !== null && Number.isFinite(boySayi) && boySayi > 0;
-  return (
-    <Pencere acik={acik} kapat={kapat} baslik="Kesimden kalan parça"
-      alt={<><Dugme onClick={kapat}>Vazgeç</Dugme><Dugme tur="birincil" simge="check" disabled={!hazir} yukleniyor={kaydet.isPending}
-        onClick={() => {
-          if (!hazir) return;
-          kaydet.mutate({
-            malzemeNo: malzeme.id, konumId: konum.id, boy: boySayi, en: en.trim() === '' ? null : Number(en.replace(',', '.')),
-            adet: Number(adet) || 1, aciklama: aciklama.trim() === '' ? null : aciklama.trim(),
-          });
-        }}>Artık olarak sakla</Dugme></>}>
-      <div className="tc-stok-form">
-        <MalzemeSecici etiket="Malzeme kartı" tur="hammadde" deger={malzeme} sec={(k) => malzemeYaz(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad })} />
-        <KonumSecici etiket="Konum" deger={konum} degistir={konumYaz} zorunlu />
-        <div className="tc-stok-iki">
-          <Girdi etiket="Kalan boy (mm)" inputMode="decimal" value={boy} onChange={(e) => boyYaz(e.target.value)} required
-            ipucu={kisa ? `${ARTIK_HURDA_ESIGI_MM} mm altı genelde hurdadır.` : undefined} />
-          <Girdi etiket="Kalan en (mm)" inputMode="decimal" value={en} onChange={(e) => enYaz(e.target.value)} ipucu="Yalnız levhada." />
-          <Girdi etiket="Adet" inputMode="numeric" value={adet} onChange={(e) => adetYaz(e.target.value)} />
-        </div>
-        <Girdi etiket="Açıklama" value={aciklama} maxLength={200} onChange={(e) => aciklamaYaz(e.target.value)} />
-        {kaydet.isError && <p role="alert">{hataMetni(kaydet.error)}</p>}
-      </div>
-    </Pencere>
-  );
-}
-
 function ArtikParcalar() {
   const qc = useQueryClient();
   const { bildir } = useBildirim();
@@ -217,7 +175,7 @@ function ArtikParcalar() {
         : liste.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(liste.error)} yenile={() => void liste.refetch()} />
           : <StokIzgarasi anahtar="stok:kontrol-artik" etiket="Artık parçalar" sutunlar={sutunlar} satirlar={liste.data.satirlar} satirAnahtari={(s) => s.id}
               bosMesaj="Kayıtlı artık parça yok. Boy keserken kalan parçayı buradan kaydedin." />}
-      {yazabilir && <ArtikKaydiPenceresi acik={pencere} kapat={() => pencereYaz(false)} />}
+      {yazabilir && pencere && <ArtikKaydiPenceresi kapat={() => pencereYaz(false)} />}
       <OnayPenceresi acik={kapatilan !== null} baslik={kapatilan?.durum === 'hurda' ? 'Artığı hurdaya ayır' : 'Artık kullanıldı'}
         onayMetni={kapatilan?.durum === 'hurda' ? 'Hurdaya ayır' : 'Kullanıldı'} tehlikeli={kapatilan?.durum === 'hurda'} yukleniyor={kapat.isPending}
         onayla={() => { if (kapatilan !== null) kapat.mutate(kapatilan); }} vazgec={() => kapatilanYaz(null)}>
