@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { urunHesabiOrtami } from './urun-hesabi-ortak.test.ts';
 
-// iki: karar iki operasyonda birden verilir; aynı parça ikisinde de reddedilmiş olabilir.
-export const rastgeleGecisler = (iki: boolean): void => void describe(`5612 ara operasyonda eksi ve kırmızı, rastgele${iki ? ', iki operasyonda karar' : ''} (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
-  const { ac, defter, elleYurut, halde, urunu } = urunHesabiOrtami(iki ? 'kusurlu_gecis_r2' : 'kusurlu_gecis_r');
-  let x = 5612;
+// iki: karar iki operasyonda birden verilir; aynı parça ikisinde de reddedilmiş olabilir. Her birleşimin kendi dosyası vardır: hepsi bir arada yavaş sunucuda süreye sığmaz.
+export const rastgeleGecisler = ({ iki, dort, tohum }: { iki: boolean; dort: boolean; tohum: number }): void => void describe(`5612 ara operasyonda eksi ve kırmızı, rastgele, ${dort ? 'dört' : 'üç'} operasyon${iki ? ', iki operasyonda karar' : ''} (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  const { ac, defter, elleYurut, halde, urunu } = urunHesabiOrtami(`kusurlu_gecis_r${iki ? '2' : ''}${dort ? 'd' : ''}`);
+  let x = tohum;
   const zar = (n: number): number => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return Math.floor((x / 2 ** 32) * n); };
   const karistir = (d: number[]): number[] => { for (let i = d.length - 1; i > 0; i -= 1) { const j = zar(i + 1); [d[i], d[j]] = [d[j]!, d[i]!]; } return d; };
-  for (const adimlar of [undefined, 4] as const) for (const lotlu of [false, true]) test(`K16: iş tamamlanınca eksi kalmaz, ürünün kırmızısı reddedilen kadardır (${adimlar === 4 ? 'dört operasyon' : 'üç operasyon'}, ${lotlu ? 'lot akışı' : 'eski akış'})`, async () => {
-    const opler = adimlar === 4 ? [10, 20, 30, 40] : [10, 20, 30], ara = opler.slice(0, -1);
+  for (const lotlu of [false, true]) test(`K16: iş tamamlanınca eksi kalmaz, ürünün kırmızısı reddedilen kadardır (${lotlu ? 'lot akışı' : 'eski akış'})`, async () => {
+    const opler = dort ? [10, 20, 30, 40] : [10, 20, 30], ara = opler.slice(0, -1);
     for (let i = 0; i < 16; i += 1) {
-      const e = await ac({ ...(lotlu ? { lotlu } : {}), ...(adimlar === undefined ? {} : { adimlar }) }), hepsi = 5 + zar(6), say = new Map(opler.map((op) => [op, 0])), iz: string[] = [];
+      const e = await ac({ ...(lotlu ? { lotlu } : {}), ...(dort ? { adimlar: 4 } : {}) }), hepsi = 5 + zar(6), say = new Map(opler.map((op) => [op, 0])), iz: string[] = [];
       const bekleyen = new Map<number, number>(), redler = new Map<number, number>();
       let red = 0, elle = 0;
       const yap = async (olay: string): Promise<void> => {

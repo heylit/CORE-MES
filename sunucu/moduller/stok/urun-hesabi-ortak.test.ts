@@ -26,6 +26,15 @@ export function urunHesabiOrtami(onek: string) {
     const { partiId, konumId } = await urunYeri(e), { id } = await t.kisi('yonetici');
     await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId, hedef, aciklama: 'ORN karar', uretimEmriId: e.id, satirlar: [{ konumId, statuId: null, kaliteDurumu: kaynak, miktar: String(adet) }] }));
   };
+  // yurut'un olayları ve üründe elle karar: R3 bekleyen 3 parçayı kırmızıya, K3 serbeste alır; A3 kırmızının 3'ünü kabul eder.
+  const kos = async (e: Emir, olaylar: string): Promise<number[]> => {
+    for (const olay of olaylar.split(' ')) {
+      const m = /^([RKA])(\d+)$/.exec(olay);
+      if (m === null) await t.yurut(e, olay);
+      else await urunuCevir(e, m[1] === 'R' ? 'red' : 'serbest', m[1] === 'A' ? 'red' : 'karar_bekliyor', Number(m[2]));
+    }
+    return urunu(e);
+  };
   // Operasyonun hâlinde duran parçadan kaliteyle çevrilen adet, açıklaması kalitenin kendi kararı. Döner: çevrilebilen.
   const araCevir = async (e: Emir, op: number, hedef: 'serbest' | 'karar_bekliyor' | 'red', adet: number, kaynak: 'serbest' | 'karar_bekliyor' | 'red' = 'serbest'): Promise<number> => {
     const { id } = await t.kisi('yonetici');
@@ -71,5 +80,5 @@ export function urunHesabiOrtami(onek: string) {
   };
   // Sayımın yanıtındaki uyarı (yurut yalnız kararınkini döner).
   const sayimUyarisi = async (e: Emir, op: number, adet: number, bekler = false): Promise<string> => await t.adimaSay(e, op, adet, bekler) ?? '';
-  return { ...t, ac, araCevir, elleVer, elleYurut, hareketleri, izle, sayimUyarisi, sonuc, urunuCevir, urunYeri, urunu };
+  return { ...t, ac, araCevir, elleVer, elleYurut, hareketleri, izle, kos, sayimUyarisi, sonuc, urunuCevir, urunYeri, urunu };
 }
