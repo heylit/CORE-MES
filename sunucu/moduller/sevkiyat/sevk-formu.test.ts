@@ -1,5 +1,6 @@
 // 5681: sevk formu. Kâğıdın içeriği saf fonksiyonla, seçim ve okuma gerçek PostgreSQL ile ölçülür. Veriler uydurmadır (ORN- kodlu).
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { PDFDocument } from 'pdf-lib';
@@ -8,11 +9,12 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { FormKagidi } from '#paylasilan/satin-alma-form-pdf.ts';
+import type { SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { SEVK_FORMU_ADETSIZ, SEVK_FORMU_GELEN, SEVK_FORMU_MALSIZ } from './kurallar.ts';
+import { SEVK_FORMU_ADETSIZ, SEVK_FORMU_GELEN, SEVK_FORMU_MALSIZ, sevkFormuGruplari } from './kurallar.ts';
 import { IRSALIYE_DEGIL, sevkFormuKagidi, TASLAK_UYARISI, type SevkFormuGirdisi, type SevkFormuSatiri } from './sevk-formu-kagidi.ts';
 import { sevkFormuGirdileri } from './sevk-formu.ts';
 
@@ -59,6 +61,29 @@ describe('sevk formunun kâğıdı', () => {
     const [f, m] = [metin(girdi({ fason: true, satirlar: [hepsi] })), metin(girdi({ satirlar: [hepsi] }))];
     assert.deepEqual(['ORN-SS-1', 'ORN-PO-1', 'OP 40 · Kaplama', 'ORN-SA-1'].map((x) => [f.includes(x), m.includes(x)]), [[false, true], [false, true], [true, false], [true, false]]);
   });
+  test('çok kayıtlı formun künyesinde kayıt sayısı, satırlarında kayıt numaraları yazar', () => {
+    assert.deepEqual(kagit(girdi()).kunye[0], ['Sevk kaydı', '7']);
+    const k = kagit(girdi({ satirlar: [satir(), satir({ kalemId: 8 })] }));
+    assert.deepEqual(k.kunye[0], ['Sevk kaydı', '2 kayıt']);
+    assert.ok(['Sevk kaydı 7', 'Sevk kaydı 8'].every((x) => JSON.stringify(k.satirlar).includes(x)));
+  });
+  test('8: teslim yeri, taşıma, araç, sefer, şoför, irsaliye no ya da yazılan yer adı ayrı olan ayrı formdadır; firması bilinmeyen hiç birleşmez', () => {
+    const arac = { id: 1, ad: 'ORN Araç', plaka: null, sira: 1, onayli: true, sofor: 'ORN A', yolaCikis: null, seferNo: 1 };
+    const yer = { noktaId: 3, ad: 'ORN Kapı', adres: null };
+    const is = (n: number, ek: Partial<SevkiyatIsi>) => ({ r: { anahtar: `kalem:${String(n)}`, kaynak: 'urun', elleTuru: null, firmaId: 9, firmaAd: 'ORN', yer, tasima: 'biz', belgeNo: null, arac, depo: null, is: null, ...ek } as SevkiyatIsi, adet: '1' });
+    const formSayisi = (a: Partial<SevkiyatIsi>, b: Partial<SevkiyatIsi>) => sevkFormuGruplari([is(1, a), is(2, b)]).length;
+    const depo = (ek: { arac?: string; sofor?: string }) => ({ arac: null, depo: { kisiAd: 'ORN', zaman: '2026-12-09T10:00:00+03:00', kabulAdet: null, ...ek } }) as Partial<SevkiyatIsi>;
+    assert.equal(formSayisi({}, {}), 1);
+    assert.equal(formSayisi(depo({ arac: 'ORN 1' }), depo({ arac: 'ORN 1' })), 1);
+    const ayri: [string, Partial<SevkiyatIsi>, Partial<SevkiyatIsi>][] = [
+      ['teslim yeri', {}, { yer: { ...yer, noktaId: 4 } }], ['taşıma', {}, { tasima: 'firma' }], ['araç', {}, { arac: { ...arac, id: 2 } }],
+      ['sefer', {}, { arac: { ...arac, seferNo: 2 } }], ['şoför', {}, { arac: { ...arac, sofor: 'ORN B' } }], ['irsaliye no', { belgeNo: 'ORN-1' }, { belgeNo: 'ORN-2' }],
+      ['firma aracı', depo({ arac: 'ORN 1' }), depo({ arac: 'ORN 2' })], ['firma şoförü', depo({ sofor: 'ORN 1' }), depo({ sofor: 'ORN 2' })],
+      ['yazılan yer adı', { firmaId: null, yer: null, firmaAd: 'ORN Yer 1' }, { firmaId: null, yer: null, firmaAd: 'ORN Yer 2' }],
+      ['bilinmeyen firma', { firmaId: null, firmaAd: null, yer: null }, { firmaId: null, firmaAd: null, yer: null }],
+    ];
+    assert.deepEqual(ayri.filter(([, a, b]) => formSayisi(a, b) !== 2).map(([ad]) => ad), []);
+  });
   test('çok lotlu satırda kalan lotların sayısı yazılır', () => {
     assert.ok(metin(girdi({ satirlar: [satir({ lotlar: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] })] })).includes('Lot a, b, c, d, e, f ve 2 lot daha'));
   });
@@ -78,10 +103,10 @@ describe('sevk formu ucu (gerçek PostgreSQL)', () => {
     try { await girdiler(...idler); } catch (h) { if (h instanceof UygulamaHatasi) return h.message; throw h; }
     return 'ret yok';
   };
-  const emirAc = async (adet = 40): Promise<number> => tek(
+  const emirAc = async (adet = 40, satis: number | null = satisSatiri): Promise<number> => tek(
     `INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, durum, istasyon_id, acan_id, malzeme_no, siparis_satiri_id, parca_revizyon_kodu, parca_cizim_belge_id, parca_cizim_revizyon_id)
      VALUES ($1, 'ORN-P', 'ORN parça', $2, 'planli', $3, $4, $5, $6, 'C', $7, $8) RETURNING id`,
-    [`ORN-SF-${String(sayac += 1)}`, adet, istasyonId, kisiId, malzeme, satisSatiri, belge, cizim]);
+    [`ORN-SF-${String(sayac += 1)}`, adet, istasyonId, kisiId, malzeme, satis, belge, cizim]);
   // Depodan çıkmış kalemin zamanı ve kişisi; çıkmamışta ikisi de boş.
   const kalem = async (k: { kaynak: string; adet: number | null; emir?: number; isEmri?: number; firma?: number | null; cikti?: string | null; isId?: number; yon?: string; elleTuru?: string; aciklama?: string; malzemeli?: boolean; satis?: number; parti?: number; konum?: number; ust?: number }): Promise<number> => tek(
     `INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, is_emri_id, firma_id, malzeme_no, adet, serbest_zamani, tasima, depo_zamani, depo_kisi_id, is_id, elle_turu, aciklama, satis_siparis_satiri_id, parti_id, cikis_konum_id, ust_bekleyen_id)
@@ -153,6 +178,35 @@ describe('sevk formu ucu (gerçek PostgreSQL)', () => {
     assert.deepEqual([emirsiz!.fason, emirsiz!.satirlar[0]!.islem, emirsiz!.satirlar[0]!.lotlar], [true, 'ORN Taşlama', ['ORN-LOT-9']]);
   });
 
+  test('2: fason sevkinde verilmiş fason siparişinin numarası yazar', async () => {
+    const e = await emirAc();
+    const adim = await fasonAdimi(e);
+    const [t, kl, tk] = [randomUUID(), randomUUID(), randomUUID()];
+    const yaz = (sql: string, p: unknown[]) => o().sahip.sorgu(sql, p);
+    await yaz("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum) VALUES ($1, 2099, 82001, 'ORN fason talebi', $2, $2, 'siparis_verildi')", [t, kisiId]);
+    await yaz("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, miktar, birim, is_emri_id) VALUES ($1, $2, 1, 'ORN kaplama', 10, 'adet', $3)", [t, kl, adim]);
+    await yaz("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi) VALUES ($1, $2, 'TRY', '2026-12-01')", [t, tk]);
+    await yaz("INSERT INTO satin_alma_karar (talep_id, mod, teklif_id, karar_tarihi) VALUES ($1, 'tek', $2, '2026-12-01')", [t, tk]);
+    await yaz("INSERT INTO satin_alma_siparis (talep_id, teklif_id, no) VALUES ($1, $2, 'ORN-SA-9')", [t, tk]);
+    await yaz("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 10, 'adet')", [t, tk, kl]);
+    const [f] = await girdiler(await kalem({ kaynak: 'fason', emir: e, isEmri: adim, firma: fasoncu, adet: 10 }));
+    assert.equal(f!.satirlar[0]!.fasonSiparisNo, 'ORN-SA-9');
+  });
+
+  test('1, 5: emir bitmeden çıkan üründe miktar ve lot stok hareketinden okunur; hareketi yoksa form yoktur', async () => {
+    const e = await emirAc(40);
+    const k = await kalem({ kaynak: 'urun', emir: e, adet: null, cikti: CIKIS });
+    assert.equal(await reddi(k), SEVK_FORMU_ADETSIZ);
+    await o().sahip.sorgu(
+      `WITH h AS (INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, kaynak_konum_id, miktar, kisi_id, cikis_nedeni, uretim_emri_id, aciklama, onayli_eksi, eksi_onay_kaynagi)
+                  VALUES ('cikis', $1, $2, 'kisi', $3, 12, $4, 'sevk', $5, $6, true, 'kisi') RETURNING id),
+            f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('cikis', pg_current_xact_id(), $4) RETURNING id)
+       INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`,
+      [malzeme, partiId, konumId, kisiId, e, `Depo çıkışı · kalem ${String(k)} · emir ORN-SF-${String(sayac)}`]);
+    const s = (await girdiler(k))[0]!.satirlar[0]!;
+    assert.deepEqual([Number(s.adet), s.lotlar], [12, ['ORN-LOT-9']]);
+  });
+
   test('6: çıkış geri alınınca form yeniden taslaktır', async () => {
     const k = await kalem({ kaynak: 'urun', emir: await emirAc(), adet: 5, cikti: CIKIS });
     assert.equal((await girdiler(k))[0]!.cikti, true);
@@ -190,11 +244,22 @@ describe('sevk formu ucu (gerçek PostgreSQL)', () => {
     assert.deepEqual((await girdiler(await isli(CIKIS), await isli(null))).map((x) => [x.cikti, x.tarih, x.satirlar.length]), [[true, '2026-12-09', 1], [false, '2026-12-09', 1]]);
   });
 
+  test('8: siparişi ve firması olmayan iki emrin ürünü aynı formda birleşmez', async () => {
+    const [a, b] = [await kalem({ kaynak: 'urun', emir: await emirAc(40, null), adet: 3, cikti: CIKIS }), await kalem({ kaynak: 'urun', emir: await emirAc(40, null), adet: 4, cikti: CIKIS })];
+    assert.deepEqual((await girdiler(a, b)).map((x) => [x.alici.ad, x.satirlar.map((s) => s.kalemId)]), [['Firma seçilmedi', [a]], ['Firma seçilmedi', [b]]]);
+  });
+
   test('1: işin irsaliye nosu, teslim yeri ve yükü işten okunur', async () => {
     const is = await tek(
       "INSERT INTO sevkiyat_isi (tarih, istenen_tarih, tur, birakis_noktasi_id, durum, belge_no, agirlik_kilogram, palet_sayisi) VALUES ('2026-12-10', '2026-12-10', 'teslimat', $1, 'havuzda', 'ORN-IRS-1', 12.5, 2) RETURNING id", [nokta]);
     const [f] = await girdiler(await kalem({ kaynak: 'urun', emir: await emirAc(), adet: 3, isId: is }));
     assert.deepEqual([f!.irsaliyeNo, f!.teslimYeri, f!.tasima.yuk, f!.tarih], ['ORN-IRS-1', 'ORN Yol 9', '12,5 kg · 2 palet', '2026-12-10']);
+    // Aynı formdaki işlerin yükü toplanır; birininki bilinmiyorsa yük yazılmaz.
+    const isli = async (kg: number | null) => kalem({ kaynak: 'elle', elleTuru: 'numune', firma: musteri, adet: 1, isId: await tek(
+      "INSERT INTO sevkiyat_isi (tarih, istenen_tarih, tur, birakis_noktasi_id, durum, agirlik_kilogram) VALUES ('2026-12-10', '2026-12-10', 'teslimat', $1, 'havuzda', $2) RETURNING id", [nokta, kg]) });
+    const [a, b, c] = [await isli(10), await isli(2.5), await isli(null)];
+    const yukler = async (...idler: number[]) => (await girdiler(...idler)).map((x) => [x.satirlar.length, x.tasima.yuk]);
+    assert.deepEqual([await yukler(a, b), await yukler(a, c)], [[[2, '12,5 kg']], [[2, null]]]);
   });
 
   test('9: uç PDF verir, her form ayrı sayfadır, hiçbir şey yazmaz; tabloyu göremeyene kapalıdır', async () => {

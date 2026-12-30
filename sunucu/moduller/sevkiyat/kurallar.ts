@@ -1046,7 +1046,8 @@ export function sevkFormuEngeli(r: { yon: KalemYonu; elleTuru: ElleTuru | null }
 }
 export interface SevkFormuKalemi { r: SevkiyatIsi; adet: string }
 export interface SevkFormuGrubu { fason: boolean; cikti: boolean; tarih: string | null; kalemler: SevkFormuKalemi[] }
-// Bir form bir teslimdir: aynı firma, tür, gün, yer ve araç. Çıkmış kalem taslakla, bir müşterinin malı başkasınınkiyle aynı kâğıda girmez.
+// Bir form bir teslimdir: aynı firma, tür, gün, yer, araç ve irsaliye no. Çıkmış kalem taslakla, bir müşterinin malı başkasınınkiyle aynı
+// kâğıda girmez; firması bilinmeyen iki kalem başka müşterilerin olabilir, her biri kendi kâğıdındadır.
 export function sevkFormuGruplari(kalemler: readonly SevkFormuKalemi[]): SevkFormuGrubu[] {
   const gruplar = new Map<string, SevkFormuGrubu>();
   for (const x of kalemler) {
@@ -1054,7 +1055,7 @@ export function sevkFormuGruplari(kalemler: readonly SevkFormuKalemi[]): SevkFor
     const fason = r.kaynak === 'fason' || emirsizFasonMu(r);
     const cikis = r.depo?.zaman ?? null;
     const tarih = cikis?.slice(0, 10) ?? r.is?.tarih ?? null;
-    const anahtar = JSON.stringify([fason, cikis !== null, tarih, r.firmaId ?? r.firmaAd, r.yer?.noktaId ?? null, r.tasima,
+    const anahtar = JSON.stringify([fason, cikis !== null, tarih, r.firmaId ?? r.firmaAd ?? r.anahtar, r.yer?.noktaId ?? null, r.tasima, r.belgeNo,
       r.arac === null ? [r.depo?.arac ?? null, r.depo?.sofor ?? null] : [r.arac.id, r.arac.seferNo, r.arac.sofor]]);
     const grup = gruplar.get(anahtar);
     if (grup === undefined) gruplar.set(anahtar, { fason, cikti: cikis !== null, tarih, kalemler: [x] });

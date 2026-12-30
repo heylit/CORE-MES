@@ -42,7 +42,7 @@ const miktar = (m: string): string => sayi.format(Number(m));
 const satir = (metin: string): KutuOgesi => ({ tur: 'satir', metin });
 const dolu = (l: readonly (readonly [string, string | null])[]): (readonly [string, string])[] =>
   l.flatMap(([a, d]) => (d === null || d.trim() === '' ? [] : [[a, d.trim()] as const]));
-// Künyeye sığsın diye ilk no ve kalanın sayısı; tam numara satırdadır.
+// Dosya adı kısa kalsın diye ilk no ve kalanın sayısı; tam numara satırdadır.
 const kisa = (l: readonly string[]): string => (l.length > 1 ? `${l[0]!} +${String(l.length - 1)}` : l[0] ?? '');
 
 const LOT_EN_COK = 6;
@@ -89,7 +89,7 @@ export function sevkFormuKagidi(g: SevkFormuGirdisi, bant: FormBandi, logo: Belg
       uyari: `${g.kurum.unvan.trim() === '' ? '' : `Bu doküman ${g.kurum.unvan.trim()} tarafından oluşturulmuştur. `}İrsaliye yerine geçmez · ${bant.uyari.trim() || 'KONTROLSÜZ KOPYA'}`,
     },
     logo,
-    kunye: dolu([['Sevk kaydı', kayit], [g.cikti ? 'Sevk tarihi' : 'Planlanan gün', belgeTarihi(g.tarih)], ['İrsaliye no', g.irsaliyeNo]]),
+    kunye: dolu([['Sevk kaydı', cokSatir ? `${String(g.satirlar.length)} kayıt` : kayit], [g.cikti ? 'Sevk tarihi' : 'Planlanan gün', belgeTarihi(g.tarih)], ['İrsaliye no', g.irsaliyeNo]]),
     giris: [
       { tur: 'paragraf', parcalar: [{ metin: g.cikti ? IRSALIYE_DEGIL : `${TASLAK_UYARISI} ${IRSALIYE_DEGIL}`, kalin: true }] },
       { tur: 'kutular', kutular: [

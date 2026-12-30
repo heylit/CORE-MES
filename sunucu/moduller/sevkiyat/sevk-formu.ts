@@ -46,9 +46,8 @@ async function formBandi(db: Db): Promise<FormBandi> {
 }
 
 const tekMetin = (l: readonly (string | null | undefined)[]): string | null => [...new Set(dolu(l))].join(', ') || null;
-// Yük işindir: aynı işin ikinci kaleminde yeniden sayılmaz, biri bilinmiyorsa toplam yazılmaz.
-function yuk(satirlar: readonly SevkiyatIsi[]): string | null {
-  const isler = [...new Map(satirlar.map((r) => [r.is?.id ?? r.anahtar, r])).values()];
+// Birinin yükü bilinmiyorsa ya da paleti başka işle ortaksa toplam yazılmaz.
+function yuk(isler: readonly SevkiyatIsi[]): string | null {
   const kg = isler.every((r) => r.kilogram !== null) ? isler.reduce((t, r) => t + Number(r.kilogram), 0) : null;
   const palet = isler.every((r) => r.palet !== null && !r.paletOrtak) ? isler.reduce((t, r) => t + r.palet!, 0) : null;
   return [kg === null ? null : `${kg.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} kg`, palet === null ? null : `${String(palet)} palet`].filter((x) => x !== null).join(' · ') || null;
@@ -90,7 +89,7 @@ export async function sevkFormuGirdileri(db: Db, idler: readonly number[]): Prom
       fason, cikti, tarih, kurum: { unvan, adres, telefon, eposta },
       alici: { ad: firma?.ad ?? ilk.firmaAd ?? 'Firma seçilmedi', adres: aliciAdresi, telefon: firma?.telefon ?? null },
       teslimYeri: yer === null || yer === aliciAdresi?.replaceAll('\n', ', ') ? null : yer,
-      irsaliyeNo: tekMetin(grup.map((x) => x.r.belgeNo)),
+      irsaliyeNo: ilk.belgeNo,
       tasima: {
         sekil: ilk.tasima === null ? null : ilk.tasima === 'firma' ? 'Firma alır' : 'Bizim araç',
         arac: ilk.arac?.ad ?? ilk.depo?.arac ?? null, plaka: ilk.arac?.plaka ?? null, sofor: ilk.arac?.sofor ?? ilk.depo?.sofor ?? null, yuk: yuk(grup.map((x) => x.r)),
