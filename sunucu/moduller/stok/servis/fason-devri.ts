@@ -181,11 +181,11 @@ export async function fasonTasimaOku(db: Db, k: Kullanici, isEmriId: number): Pr
   const kapsamda = (istasyonId: number | null): boolean => istasyonId !== null && kapsamdaMi(kapsam, isMerkezi.get(istasyonId) ?? null);
   const ad = (konumId: number): string => { const u = uclar.get(konumId)!; return `${u.ad ?? u.kod}${u.tur === 'sevkiyat' ? ' (haritada çizili değil)' : ''}`; };
   const birakmalar = await yerdekiBirakmalar(db, k, yerler, (konumId) => ({ ad: ad(konumId), istasyonId: uclar.get(konumId)!.istasyonId }), kapsamda);
-  const lotlar: string[][] = [];
+  const lotlar: { lotlar: string[]; lotsuz: boolean }[] = [];
   for (const b of yerler.flatMap((y) => birakmalaraAyir(y))) {
     const nolar = new Set<string>();
-    for (const d of b.devirler) { const no = await teslimLotu(db, { partiId: d.partiId, uretimEmriId: f.uretimEmriId }); if (no !== null) nolar.add(no); }
-    lotlar.push([...nolar]);
+    for (const d of b.devirler) { const no = await teslimLotu(db, d.partiId); if (no !== null) nolar.add(no); }
+    lotlar.push({ lotlar: [...nolar], lotsuz: b.devirler.some((d) => d.partiId === null) });
   }
   return {
     isEmriId, uretimEmriId: f.uretimEmriId, emirNo: f.emirNo, opNo: f.opNo, adim: f.adim, firmaAd: f.firmaId === null ? null : (await firmaAdlari(db, [f.firmaId])).get(f.firmaId) ?? null, alanda,
@@ -195,7 +195,7 @@ export async function fasonTasimaOku(db: Db, k: Kullanici, isEmriId: number): Pr
       return { konumId: x.konumId, istasyonId: u.istasyonId, ad: ad(x.konumId), malzemeId: x.malzemeId, statuId: x.statuId, dallar: x.dallar, kalan: x.kalan, birakilabilir: x.birakilabilir, alinir };
     }),
     alanlar: await sevkiyatAlanlari(db),
-    birakmalar: birakmalar.map((b, i) => ({ ...b, lotlar: lotlar[i]! })),
+    birakmalar: birakmalar.map((b, i) => ({ ...b, ...lotlar[i]! })),
     teslimAlir: islemVarMi(k, 'stok.transfer'),
   };
 }
@@ -419,11 +419,11 @@ export async function fasonuAlanaTasi(db: Db, k: Kullanici, isEmriId: number, g:
 }
 
 // Okutulan etiketlerin lotları, okutma sırasıyla. Etiket lotuyla ya da numarasıyla gelir; bırakmada olmayan kod sırayı değiştirmez.
-async function okutulanLotlar(db: Db, uretimEmriId: number, devirler: readonly AcikDevir[], okutulanlar: readonly string[]): Promise<(number | null)[]> {
+async function okutulanLotlar(db: Db, devirler: readonly AcikDevir[], okutulanlar: readonly string[]): Promise<(number | null)[]> {
   if (okutulanlar.length === 0 || new Set(devirler.map((d) => d.partiId)).size < 2) return [];
   const nolar = new Map((await sorgular.uretimEtiketleriBul(db, devirler.flatMap((d) => (d.etiketId === null ? [] : [d.etiketId])))).map((e) => [e.id, e.no]));
   const lotlar = new Map<number | null, string | null>();
-  for (const partiId of new Set(devirler.map((d) => d.partiId))) lotlar.set(partiId, await teslimLotu(db, { partiId, uretimEmriId }));
+  for (const partiId of new Set(devirler.map((d) => d.partiId))) lotlar.set(partiId, await teslimLotu(db, partiId));
   return [...new Set(okutulanlar.flatMap((o) => devirler.filter((d) => lotlar.get(d.partiId) === o || (d.etiketId !== null && nolar.get(d.etiketId) === o)).map((d) => d.partiId)))];
 }
 async function birakmayiKilitle(db: Db, id: number): Promise<{ ilk: FasonDevriHam; f: FasonIsi }> {
@@ -474,7 +474,7 @@ export async function fasonuTeslimAl(db: Db, k: Kullanici, id: number, g: FasonT
   if (beklerken !== null) return beklerken;
   const { f } = kilitli;
   const { yer, devirler } = await birakmayiBul(db, kilitli, g.gorulenKalan);
-  const once = await okutulanLotlar(db, f.uretimEmriId, devirler, g.okutulanlar ?? []);
+  const once = await okutulanLotlar(db, devirler, g.okutulanlar ?? []);
   const sirasi = (p: Pay): number => { const i = once.indexOf(p.partiId); return i < 0 ? once.length : i; };
   const buBirakma = paylaraAyir({ ...yer, devirler }).birakilmis.sort((a, b) => sirasi(a) - sirasi(b));
   const alinanlar = payAl(buBirakma, g.alinan === g.gorulenKalan ? paylarToplami(buBirakma) : adedinMiktari(g.alinan, yer.birim));

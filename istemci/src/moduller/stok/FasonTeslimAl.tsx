@@ -110,7 +110,7 @@ export function FasonTeslimAlPenceresi({ isEmriId, konumId, okutulanKod, kapat }
                   <div><dt>Nereden</dt><dd>{x.yerAd}: {birakmaMetni(x)}</dd></div>
                   <div><dt>Bırakan</dt><dd>{[x.kisiAd, zamanMetni(x.zaman)].filter(Boolean).join(' · ')}</dd></div>
                   {x.etiketler.length > 0 && <div><dt>Etiket</dt><dd className="tc-stok-mono">{x.etiketler.join(', ')}</dd></div>}
-                  {x.lotlar.length > 0 && <div><dt>Lot</dt><dd className="tc-stok-mono">{x.lotlar.join(', ')}</dd></div>}
+                  {x.lotlar.length > 0 && <div><dt>Lot</dt><dd className="tc-stok-mono">{[...x.lotlar, ...(x.lotsuz ? ['lotu bilinmeyen parça'] : [])].join(', ')}</dd></div>}
                 </dl>
                 <p className="tc-stok-not">{okutuldu ? <Rozet ton="tamam">Etiket okutuldu</Rozet> : 'Etiket okutulmadı; elle alındığı kayda yazılır.'}</p>
                 {x.eksikNedeni !== null && <p className="tc-stok-bilgi tc-stok-bilgi-uyari">Daha önce {x.alinan} adet alındı, kalan için: {x.eksikNedeni}</p>}
@@ -120,7 +120,8 @@ export function FasonTeslimAlPenceresi({ isEmriId, konumId, okutulanKod, kapat }
                 <Girdi etiket="Gördüğünüz adet" inputMode="numeric" value={girilen} onChange={(e) => { sabitle(); setAdet(e.target.value); }} {...(fazla ? { hata: `${String(x.adet)} adet bırakılmış.` } : {})} />
                 {eksik && <Secim etiket="Neden eksik" value={neden} onChange={(e) => { sabitle(); setNeden(e.target.value); }} secenekler={[{ deger: '', baslik: 'Neden seçin' }, ...EKSIK_NEDENLERI.map((n) => ({ deger: n, baslik: n }))]} />}
                 {eksik && <p className="tc-stok-not">Kalan {x.adet - (alinan ?? 0)} adet operatörde açık kalır.</p>}
-                {eksik && x.lotlar.length > 1 && <p className="tc-stok-not">{okutulanlar.length > 0 ? 'Önce etiketini okuttuğunuz lot alınır.' : `Aldığınız parçanın etiketini okutun; okutulmazsa önce ${x.lotlar[0]!} lotu alınır.`}</p>}
+                {eksik && x.lotsuz && x.lotlar.length > 0 ? <p className="tc-stok-not">{okutulanlar.length > 0 ? 'Önce etiketini okuttuğunuz parça alınır.' : 'Bir kısmının lotu bilinmiyor. Aldığınız parçanın etiket numarasını yazın.'}</p>
+                  : eksik && x.lotlar.length > 1 && <p className="tc-stok-not">{okutulanlar.length > 0 ? 'Önce etiketini okuttuğunuz lot alınır.' : `Aldığınız parçanın etiketini okutun; okutulmazsa önce ${x.lotlar[0]!} lotu alınır.`}</p>}
               </>}
             </>}
           </div>

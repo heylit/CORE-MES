@@ -12,7 +12,7 @@ import { teslimRotasi } from './teslim-rotasi.ts';
 import { statuler } from './uretim.ts';
 
 // 4404: teslimde basılan malzeme etiketinin değerleri. Yapıldığı kaynak, sonraki hedef yerdir; adım no emrin rotasından gelir.
-// Lot teslimin partisinden; parti boşsa emrin tek açık refakat partisinden (Risk k2), birden çoksa boş kalır (uydurulmaz).
+// Lot yalnız teslimin partisinden; parti boşsa boş kalır (uydurulmaz).
 export interface TeslimEtiketi {
   id: number; no: string; durum: TeslimDurumu; malzemeKod: string | null; malzemeAd: string | null; miktar: string; birim: string | null; statuAd: string | null;
   // 5415: fasona gidecek parçada birakildi, parçanın bırakıldığı yerdir; firma null ise iş açıktır ama firması seçilmemiştir.
@@ -73,19 +73,17 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
       statuAd: t.statuId === null ? null : statuAdlari.get(t.statuId) ?? null,
       kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: op.kaynak?.opNo ?? null, depo: depoMu(k), ...(fasona && fason !== null ? { birakildi: fason.alan(t.hedefKonumId, h?.ad ?? h?.kod ?? '') } : {}) }, hedef,
       uretimEmriId: t.uretimEmriId, emirNo: t.uretimEmriId === null ? null : nolar.get(t.uretimEmriId) ?? null,
-      lotNo: await teslimLotu(db, t), gonderenAd: kisiler.get(t.gonderenKisiId) ?? null, gonderim: t.gonderim, uretimLotu: t.partiId !== null && lotlu.has(t.partiId),
+      lotNo: await teslimLotu(db, t.partiId), gonderenAd: kisiler.get(t.gonderenKisiId) ?? null, gonderim: t.gonderim, uretimLotu: t.partiId !== null && lotlu.has(t.partiId),
     });
   }
   return sonuc;
 }
 
-// Etikette yazan lot numarası.
-export async function teslimLotu(db: Db, t: Pick<sorgular.TeslimHam, 'partiId' | 'uretimEmriId'>): Promise<string | null> {
+// Etikette yazan lot numarası. 5703: partisi boş parçanın lotu bilinmiyordur; emrin açık kartı başka lotun ya da başka malzemenin olabilir.
+export async function teslimLotu(db: Db, partiId: number | null): Promise<string | null> {
+  if (partiId === null) return null;
   // 4694: üretim lotunun işlenmiş parçası kendi LT parti numarasıyla durur; etikette lotun numarası yazılır (bölünen lotta yeni numara).
-  if (t.partiId !== null) return await sorgular.partininUretimLotNo(db, t.partiId) ?? (await sorgular.partiLotEtiketi(db, t.partiId))?.lotNo ?? null;
-  if (t.uretimEmriId === null) return null;
-  const acik = (await sorgular.emrinRefakatPartileri(db, t.uretimEmriId)).filter((r) => r.durum === 'acik' && r.lotNo !== null);
-  return acik.length === 1 ? acik[0]!.lotNo : null;
+  return await sorgular.partininUretimLotNo(db, partiId) ?? (await sorgular.partiLotEtiketi(db, partiId))?.lotNo ?? null;
 }
 
 // 4570: teslimsiz üretim etiketi teslim etiketinin alanlarıyla basılır. Yapıldığı istasyonun çıkış adımı, sonraki aynı istasyondaki adım ya
@@ -117,7 +115,7 @@ export async function uretimEtiketleri(db: Db, idler: readonly number[]): Promis
       kaynak: { ad, opNo: e.cikisOpNo, depo: false, ...(b === undefined ? {} : { birakildi: hedef == null ? `Çıkış alanı: ${ad}` : fason!.alan(hedef.konumId, hedef.ad ?? hedef.kod) }) },
       hedef: { ad: e.hedefAd ?? '', opNo: e.hedefOpNo, depo: false, sevk: false, fason: e.fason, ...(isEmriId === null || !e.fason ? {} : fason?.firma(isEmriId)) },
       uretimEmriId: e.uretimEmriId, emirNo: nolar.get(e.uretimEmriId) ?? null,
-      lotNo: await teslimLotu(db, { partiId: e.partiId, uretimEmriId: e.uretimEmriId }), gonderenAd: kisiler.get(e.kisiId) ?? null, gonderim: e.zaman, uretimLotu: e.partiId !== null && lotlu.has(e.partiId),
+      lotNo: await teslimLotu(db, e.partiId), gonderenAd: kisiler.get(e.kisiId) ?? null, gonderim: e.zaman, uretimLotu: e.partiId !== null && lotlu.has(e.partiId),
     });
   }
   return sonuc;
