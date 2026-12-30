@@ -127,7 +127,7 @@ describe('4341: teklif kaleminde satış birimi', () => {
     const fiyat = await screen.findByLabelText(/^ORN Mil birim fiyat \(TRY \/ Set\)/);
     expect(screen.getAllByText('4 Set (10) = 40 adet').length).toBeGreaterThan(0);
     fireEvent.change(fiyat, { target: { value: '1250' } });
-    expect(within(screen.getByLabelText('Tutar')).getAllByText('5.000,00 TRY').length).toBeGreaterThan(0);
+    expect(within(screen.getByRole('complementary', { name: 'Özet' })).getAllByText('5.000,00 TRY').length).toBeGreaterThan(0);
     fireEvent.change(await screen.findByLabelText('Teslim süresi (gün)'), { target: { value: '14' } });
     fireEvent.click(screen.getByRole('button', { name: 'Teklifi ver' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
@@ -142,7 +142,7 @@ describe('5254: satış birimli kalemde iskontolu tutar', () => {
     ac('/siparisler/teklifler/21/teklif-ver');
     fireEvent.change(await screen.findByLabelText(/^ORN Mil birim fiyat/), { target: { value: '1,02' } });
     fireEvent.change(await screen.findByLabelText('İskonto (%)'), { target: { value: '7' } });
-    expect(within(screen.getByLabelText('Tutar')).getByText('3,80 TRY')).toBeTruthy();
+    expect(within(screen.getByRole('complementary', { name: 'Özet' })).getByText('3,80 TRY')).toBeTruthy();
   });
 
   it('yeni teklif formu verilecek teklifin tutarını yazar', async () => {

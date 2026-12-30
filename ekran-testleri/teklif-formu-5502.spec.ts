@@ -19,6 +19,14 @@ const verilmisTeklif = async (page: Page, firmaId: number) => {
   return t.id;
 };
 
+// Telefonda alt çubuğun notu uzasa da üç satırı geçmez.
+async function notUcSatir(page: Page): Promise<void> {
+  const not = page.locator('.tc-ozf-sonuc > span');
+  await not.evaluate((e) => { e.textContent = 'Örnek uzun not. '.repeat(20); });
+  await expect(not).toBeVisible();
+  expect(await not.evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))).toBeLessThanOrEqual(3);
+}
+
 test.describe('5502 teklif formu', () => {
   test.use({ hesap: 'ornek.yonetici' });
 
@@ -78,16 +86,30 @@ test.describe('5502 teklif formu', () => {
     await boyla(page);
     await yeniForm(page, ac);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    // Alt çubuğun notu uzasa da üç satırı geçmez.
-    const not = page.locator('.tc-ozf-sonuc > span');
-    await not.evaluate((e) => { e.textContent = 'Örnek uzun not. '.repeat(20); });
-    await expect(not).toBeVisible();
-    expect(await not.evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))).toBeLessThanOrEqual(3);
+    await notUcSatir(page);
     await page.setViewportSize({ width: 360, height: 414 });
     for (const ad of [/^Konu/, /^Kalem 1 miktar/, /^Teslim süresi/]) {
       await page.getByLabel(ad).focus();
       await expect(page.getByLabel(ad)).toBeInViewport({ ratio: 1 });
       await expect(kaydet(page)).toBeInViewport({ ratio: 1 });
     }
+  });
+
+  test('var olan teklife sürüm: fiyat satırı geniş ekranda tek sıradır; fiyatsızken düğme kapalı ve nedeni yazar; taşmaz', async ({ page, ac }) => {
+    const [firma] = await musteriler(page);
+    test.skip(firma === undefined, 'örnek veride müşteri firması yok');
+    const t = await yaz<{ id: number }>(page, '/ekle', { firmaId: firma!.id, baslik: 'ORN teklif', satirlar: [1, 2].map((n) => ({ malzemeNo: null, tanim: `ORN kalem ${String(n)}`, miktar: '40' })) });
+    await ac(`/siparisler/teklifler/${String(t.id)}/teklif-ver`);
+    const form = page.locator('form.tc-ozf');
+    const ver = form.getByRole('button', { name: 'Teklifi ver' });
+    await expect(ver).toBeDisabled();
+    await expect(form.getByText(/^2 kalemin birim fiyatı yok/)).toBeVisible();
+    for (const n of [1, 2]) await form.getByLabel(new RegExp(`^ORN kalem ${String(n)} birim fiyat`)).fill('10');
+    await expect(ver).toBeEnabled();
+    await expect(ver).toBeInViewport({ ratio: 1 });
+    const satir = await form.getByRole('listitem', { name: 'Kalem 1' }).evaluate((e) => ({ ad: e.children[0]!.getBoundingClientRect().bottom, kutu: e.children[1]!.getBoundingClientRect().top }));
+    expect(satir.kutu < satir.ad).toBe(page.viewportSize()!.width > 360);
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    if (page.viewportSize()!.width === 360) await notUcSatir(page);
   });
 });
