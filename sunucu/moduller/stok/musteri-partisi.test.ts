@@ -136,6 +136,17 @@ describe('stok: müşterinin partisi (gerçek PostgreSQL)', { timeout: 240_000 }
         await denge();
       });
     }
+    // 5593: depoya dönen ham madde işe verilmiyordur; yanlış istasyonda duran müşteri malı orada kalmaz.
+    test("A'nın partisi B'nin işinden depoya döner; sahibi A kalır, B'nin işine yine verilmez", async () => {
+      const { bi, anin } = await kur();
+      await getir(bi.ist, null, anin, 10);
+      gitti(await elleGonder({ kaynak: bi.ist, hedef: yer.depo, parti: anin, miktar: '10', is: bi }));
+      await hepsiAlindi();
+      assert.deepEqual([await ham(bi.ist), await sahibi(anin)], [[], a]);
+      assert.equal((await o().sahip.tek<{ m: number }>('SELECT COALESCE(sum(miktar), 0)::float8 AS m FROM stok_bakiye WHERE parti_id = $1 AND konum_id = $2', [anin, yer.depo.konum]))!.m, 60);
+      assert.match((await elleGonder(depodan(bi, anin, 4))).mesaj, /lotu müşterinin gönderdiği malzeme/);
+      await denge();
+    });
     test("bizim satırdan, öteki işlerin payı A'nın işine verilmez; A'nın partisinden verilir", async () => {
       const { a1, bi, bizim, anin } = await kur();
       await ayir(bi, 40);
