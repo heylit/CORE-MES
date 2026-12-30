@@ -1,7 +1,7 @@
 import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
 import { islemKilidiDene } from '#cekirdek/kilit.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
-import { KARAR_ICIN_ALINDI } from '../red-paylari-kurallar.ts';
+import { KARAR_ICIN_ALINDI, KARARINI_BEKLER } from '../red-paylari-kurallar.ts';
 import {
   dilimNo, donusumEslestir, type DonusenCikis, type DonusumGirisi, type GeriAlinan, hareketiIsle, type HareketOlayi, type AcilacakSatir, kapanisiIsle, kapanistaAcilacak, yerToplamlari, type Dilim, type DilimYeri, type Hukum, type TutanHareketi, type TutanTuru, type TutmaOlayi,
 } from '../tutan-kurallar.ts';
@@ -57,6 +57,9 @@ export const tutmayiDevret = (db: Db, o: { hareketId: number; kisiId: number | n
 // Hükümle kapanış kaydın bütün parçasını kapatır; yalnız uygunsuzluğun kimliği tek parça grubunundur. Ötekilerde bırakma harekete bağlıdır.
 export const tutmaKapanisiniYaz = (db: Db, o: { tur: 'uygunsuzluk'; kayit: string; hukum: Hukum; kisiId: number | null; enCok?: KapanisEnCok | null }): Promise<boolean> =>
   golgede(db, () => sorgular.kapanisOlayiYaz(db, o));
+// İlk parça kararı, parça hareketi doğurmasa da kaydı kapatır (parçayı başka kayıt da tutuyordur). Kaydın hiç tutmadığı işe satır yazılmaz.
+export const ilkParcaKarariniYaz = (db: Db, o: { kayit: string; karar: 'onay' | 'ret'; kisiId: number | null }): Promise<boolean> =>
+  golgede(db, () => sorgular.kararKapanisiYaz(db, { tur: 'ilk_parca', kayit: o.kayit, hukum: o.karar === 'ret' ? 'birakmayan' : 'birakan', kisiId: o.kisiId }));
 export const tutmaDonusumunuYaz = (db: Db, d: { cikisHareketId: number; girisHareketId: number; miktar: string; urunMiktari: string }): Promise<boolean> =>
   golgede(db, () => sorgular.donusumYaz(db, d));
 // Kısmi azaltmada giriş bütün geri alınır, artanı yeniden yazılır: artan parça hiç çıkmamıştır, tutanıyla kalır.
@@ -120,7 +123,7 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
   const ozet = { ...BOS };
   const olayi = (o: (typeof olaylar)[number], aciklama: string | null): TutmaOlayi[] => (o.olay === 'kapanis' ? []
     // Çekmenin ayrı olayı yokken yazılmış satır: hareketin başlığı onu söyler.
-    : [{ olay: o.olay === 'birak' && o.tur === 'uygunsuzluk' && aciklama?.startsWith(KARAR_ICIN_ALINDI) === true ? 'cek' : o.olay, tur: o.tur, kayit: o.kayit }]);
+    : [{ olay: o.olay === 'birak' && o.tur === 'uygunsuzluk' && aciklama?.startsWith(KARAR_ICIN_ALINDI) === true ? 'cek' : o.olay, tur: o.tur, kayit: o.kayit, ...(aciklama?.endsWith(KARARINI_BEKLER) === true ? { bekler: true as const } : {}) }]);
   const yer = (konumId: number | null, partiId: number | null, statuId: number | null, kalite: string | null): DilimYeri | null =>
     (konumId === null ? null : { malzemeId, konumId, partiId, statuId, kaliteDurumu: kalite ?? 'serbest' });
   const yerleri = (h: sorgular.IslenecekHareket): { kaynak: DilimYeri | null; hedef: DilimYeri | null } =>

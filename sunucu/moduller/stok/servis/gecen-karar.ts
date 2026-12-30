@@ -21,7 +21,7 @@ import { type AyrilabilirParca, parcaKalitesiniCevir, type ParcaKalitesiIstegi }
 import { korumali } from './ortak.ts';
 import { besledigiEmreAyir, ustIstekiKirmizilar } from './rezerve.ts';
 import { onaylananiPartilereAyir } from './rezerve-paylastir.ts';
-import { ilkParcaKaydi, olcumKaydi, type TutanKaydi } from './tutan.ts';
+import { ilkParcaKaydi, ilkParcaKarariniYaz, olcumKaydi, type TutanKaydi } from './tutan.ts';
 import { type BekleyenHal, type KararIsleyici, kararIsleyicisi } from './uygunsuzluk-karari.ts';
 import { rettedeRedineYetistir, yersizKirmizi } from './urun-hesabi.ts';
 import { kartOnce } from './yazim-tipleri.ts';
@@ -124,6 +124,7 @@ export async function kaliteKarariYansit(db: Db, g: KaliteKarariYansimasi): Prom
   const iletiler = await korumali(() => (gecis == null || isEmriId === null || gecis.yalnizAdimda(isEmriId) ? adimdakiKarar(db, g) : gecenKarar(db, {
     ...g, gecis, isEmriId, tutan: ilkParcaKaydi(g.uretimEmriId, isEmriId), neden: g.karar === 'ret' ? ILK_PARCA_RETI : `${KALITE_KARARI}: onay`, isle: () => { gecis.kararVer(isEmriId, g.karar === 'ret'); }, ...(g.karar === 'ret' ? { urunuYetistir: rettenSonra(db, gecis, g, isEmriId) } : {}),
   })));
+  await ilkParcaKarariniYaz(db, { kayit: ilkParcaKaydi(g.uretimEmriId, isEmriId).kayit, karar: g.karar, kisiId: g.kisiId });
   if (g.karar === 'onay') iletiler.push(...await onaydanSonra(db, g, binde(g.adet)));
   iletiler.push(...await korumali(() => kusurluGecisiYaz(db, g)), ...await ustIstekiKirmizilar(db));
   return { uyari: tekSatir(iletiler) };

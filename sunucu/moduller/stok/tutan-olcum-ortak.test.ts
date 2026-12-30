@@ -53,16 +53,16 @@ export async function tutanlarTamam(o: Vt, ne = ''): Promise<void> {
 }
 
 // Malzemenin dilimleri, okunur biçimde: "20:red 3 [ilk_parca 10:acik,uygunsuzluk ORN-1:acik]". İlk parçada adımın numarası yazılır, hatalı kaydının kimliği
-// yazılmaz. emir verilirse yalnız o emrin lotlarındakiler.
-export async function dilimOzeti({ vt }: Vt, malzemeId: number, g: { statu?: ReadonlyMap<number, number>; emir?: number } = {}): Promise<string[]> {
+// yazılmaz. emir verilirse yalnız o emrin lotlarındakiler; ret verilirse reddedilmiş ilk parça tutması 'acik' değil 'ret' yazılır.
+export async function dilimOzeti({ vt }: Vt, malzemeId: number, g: { statu?: ReadonlyMap<number, number>; emir?: number; ret?: true } = {}): Promise<string[]> {
   await dilimleriGuncelle({ vt });
   const l = await vt.sorgu<{ kalite: string; statuId: number | null; miktar: number; tutan: string | null; bilinmiyor: boolean }>(
     `SELECT kalite_durumu AS kalite, statu_id AS "statuId", sum(miktar)::float8 AS miktar, tutan, bilinmiyor FROM (
-       SELECT d.*, (SELECT string_agg((t->>'tur') || CASE t->>'tur' WHEN 'uygunsuzluk' THEN ' ' || (t->>'kayit') WHEN 'ilk_parca' THEN ' ' || i.op_no ELSE '' END || ':' || COALESCE(t->>'hukum', 'acik')
+       SELECT d.*, (SELECT string_agg((t->>'tur') || CASE t->>'tur' WHEN 'uygunsuzluk' THEN ' ' || (t->>'kayit') WHEN 'ilk_parca' THEN ' ' || i.op_no ELSE '' END || ':' || COALESCE(t->>'hukum', CASE WHEN $3 AND (t->>'ret')::boolean THEN 'ret' ELSE 'acik' END)
                 || CASE WHEN (t->>'kaldirildi')::boolean THEN '-kalkti' ELSE '' END, ',' ORDER BY t->>'tur', i.op_no, t->>'kayit')
               FROM jsonb_array_elements(d.tutanlar) t LEFT JOIN uretim_emirleri_is_emri i ON t->>'tur' = 'ilk_parca' AND i.id::text = t->>'kayit') AS tutan
          FROM stok_tutan_dilim d WHERE d.malzeme_id = $1 AND ($2::int IS NULL OR d.parti_id IN (SELECT id FROM stok_parti WHERE uretim_emri_id = $2))) x
-      GROUP BY 1, 2, 4, 5`, [malzemeId, g.emir ?? null]);
+      GROUP BY 1, 2, 4, 5`, [malzemeId, g.emir ?? null, g.ret === true]);
   const op = (id: number | null): string => { const b = [...g.statu ?? []].find(([, s]) => s === id); return b === undefined ? '' : `${String(b[0])}:`; };
   return l.map((d) => `${op(d.statuId)}${d.kalite} ${String(d.miktar)}${d.bilinmiyor ? ' ?' : ''} [${d.tutan ?? ''}]`).sort();
 }

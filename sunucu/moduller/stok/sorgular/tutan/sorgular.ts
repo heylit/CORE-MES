@@ -58,6 +58,10 @@ export const kapanisOlayiYaz = (db: Db, o: { tur: TutanTuru; kayit: string; huku
    VALUES ('kapanis', $1, $2, $3, $4, (SELECT max(id) FROM stok_hareketi), $5::jsonb || jsonb_build_object('malzemeler', (
      SELECT COALESCE(jsonb_agg(DISTINCT p.malzeme_id), '[]'::jsonb) FROM jsonb_array_elements($5::jsonb->'lotlar') l JOIN stok_parti p ON p.id = (l->>'parti')::bigint)))`,
   [o.tur, o.kayit, o.hukum, o.kisiId, o.enCok == null ? null : JSON.stringify(o.enCok)]);
+export const kararKapanisiYaz = (db: Db, o: { tur: TutanTuru; kayit: string; hukum: Hukum; kisiId: number | null }): Promise<unknown> => db.sorgu(
+  `INSERT INTO stok_tutan_olayi (olay, tur, kayit, hukum, kisi_id, hareket_id)
+   SELECT 'kapanis', $1::text, $2::text, $3::text, $4::int, (SELECT max(id) FROM stok_hareketi) WHERE EXISTS (SELECT 1 FROM stok_tutan_olayi WHERE tur = $1 AND kayit = $2 AND olay = 'tut')`,
+  [o.tur, o.kayit, o.hukum, o.kisiId]);
 export const donusumYaz = (db: Db, d: { cikisHareketId: number; girisHareketId: number; miktar: string; urunMiktari: string }): Promise<unknown> => db.sorgu(
   'INSERT INTO stok_tutan_donusum (cikis_hareket_id, giris_hareket_id, miktar, urun_miktari) VALUES ($1, $2, $3, $4) ON CONFLICT ON CONSTRAINT stok_tutan_donusum_tek DO NOTHING',
   [d.cikisHareketId, d.girisHareketId, d.miktar, d.urunMiktari]);

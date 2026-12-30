@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { KARARINI_BEKLER, kendiKararini } from './red-paylari-kurallar.ts';
 import { acilabilir, hareketiIsle, kapanisiIsle, kapanistaAcilacak, yerToplamlari, type Dilim, type DilimYeri, type GeriAlinan, type SaklananDilim, type Tutan, type TutanHareketi, type TutmaOlayi, donusumEslestir } from './tutan-kurallar.ts';
 
 // 5563: sayılar uydurmadır; binde bir birimle (bigint) çalışılır.
@@ -35,6 +36,28 @@ describe('tutulan parçanın dilimleri (5563)', () => {
       const sonra = sirayla([h({ kaynak: yer('red'), hedef: yer('karar_bekliyor'), miktar: 3000n, olaylar: [birak('a')] })], l);
       assert.deepEqual(sonra.map((d) => [d.yer.kaliteDurumu, d.miktar, d.tutanlar.filter((t) => t.tur === 'ilk_parca').map((t) => t.kayit)]).sort(), [['karar_bekliyor', 3000n, ['20']], ['red', 2000n, ['10']]], once);
     }
+  });
+  test('sayımın kendi kararını bekleyen girişi: bekleyen, bir de notu bunu söyleyen kırmızı; malzemesi kırmızı olan değil', () => {
+    const bak = (kalite: string, aciklama: string | null): boolean => kendiKararini({ kalite, aciklama });
+    assert.deepEqual([bak('karar_bekliyor', null), bak('red', `Sayım${KARARINI_BEKLER}`), bak('red', 'Sayım'), bak('red', null), bak('red', `${KARARINI_BEKLER} · x`), bak('serbest', KARARINI_BEKLER)], [true, true, false, false, false, false]);
+  });
+  test('ilk parça kararının kapanışı: yalnız başka tutanı olan bekleyende işler, verilmiş kararı değiştirmez, geri almada da öyledir', () => {
+    const o = { tur: 'ilk_parca', kayit: '20' } as const;
+    const kirmizi = (kayit20: TutmaOlayi, oteki: TutmaOlayi | null, i: number): TutanHareketi => h({ hedef: yer('red', i), miktar: 1000n, olaylar: [kayit20, ...(oteki === null ? [] : [oteki])] });
+    const bekler: TutmaOlayi = { ...karar('tut', '20'), bekler: true };
+    const l = sirayla([kirmizi(bekler, tut('a'), 1), kirmizi(bekler, null, 2), kirmizi(karar('tut', '20'), tut('a'), 3), kirmizi(bekler, karar('tut', '10'), 4)]);
+    assert.deepEqual(l.map((d) => d.tutanlar.find((t) => t.kayit === '20')!.ret === true), [false, false, true, false]);
+    assert.deepEqual(ozet(kapanisiIsle(l, o, 'birakan')), ['red@1 1000 [20:birakan,a:acik]', 'red@2 1000 [20:acik]', 'red@3 1000 [20:acik,a:acik]', 'red@4 1000 [10:acik,20:birakan]']);
+    const ret = kapanisiIsle(l, o, 'birakmayan');
+    assert.deepEqual(ozet(ret), ['red@1 1000 [20:birakmayan,a:acik]', 'red@2 1000 [20:acik]', 'red@3 1000 [20:acik,a:acik]', 'red@4 1000 [10:acik,20:birakmayan]']);
+    // Sonraki parçanın onayı reddedilmişi açmaz.
+    assert.deepEqual(ozet(kapanisiIsle(ret, o, 'birakan')), ozet(ret));
+    // Uygunsuzluk bırakınca reddedilmiş parça kırmızı kalır, onaylanmışı açılır.
+    assert.deepEqual((['birakan', 'birakmayan'] as const).map((x) => acilabilir(kapanisiIsle(kapanisiIsle(l.slice(0, 1), o, x), { tur: 'uygunsuzluk', kayit: 'a' }, 'birakan')[0]!)), [true, false]);
+    // Karardan önceki hareket geri alınırsa parça verilmiş kararıyla döner.
+    const asil = h({ kaynak: yer('red'), hedef: yer('red', 5), miktar: 1000n, olaylar: [tut('b')] }), s = hareketiIsle(l.slice(0, 1), asil, 300);
+    const geri = h({ kaynak: asil.hedef, hedef: asil.kaynak, miktar: 1000n, geriAlinan: { kaynak: asil.kaynak, hedef: asil.hedef, olaylar: asil.olaylar, saklanan: s.saklanan, kayittanOnce: false, dogumlar: [], acilan: [], kapanislar: [{ ...o, hukum: 'birakan' }] } });
+    assert.deepEqual(ozet(hareketiIsle(kapanisiIsle(s.dilimler, o, 'birakan'), geri, 400).dilimler), ['red@1 1000 [20:birakan,a:acik]']);
   });
   test('ret geri alınıp yeniden beklenince ret kalkar, bekleyen reddedilince ret olur; işaret taşınan parçayla gider', () => {
     const bekler = h({ hedef: yer('karar_bekliyor'), miktar: 2000n, olaylar: [karar('tut')] }), ret = h({ kaynak: yer('karar_bekliyor'), hedef: yer('red'), miktar: 2000n, olaylar: [karar('tut')] });

@@ -13,7 +13,8 @@ export interface Tutan { tur: TutanTuru; kayit: string; hukum: Hukum | null; kal
 export interface Dilim { no: number; yer: DilimYeri; miktar: bigint; isEmriId: number | null; uretimEmriId?: number | null; bilinmiyor: boolean; tutanlar: readonly Tutan[] }
 // cek: karar için geçici çıkarma, kaydı kapatmaz ve hüküm kaldırmaz. vazgec: sayım azaltıldı, bu adımda eklenen tutma hiç olmamış sayılır.
 export type HareketOlayi = 'tut' | 'birak' | 'cek' | 'vazgec';
-export interface TutmaOlayi { olay: HareketOlayi; tur: TutanTuru; kayit: string }
+// bekler: ilk parça tutması kırmızı girdiyle yapılan sayımındır; parça kırmızıdır ama kararı verilmemiştir.
+export interface TutmaOlayi { olay: HareketOlayi; tur: TutanTuru; kayit: string; bekler?: true }
 // Dönüşümde çıkan parçayla birlikte giden tutanlar; giriş hareketi bunları kendi miktarına çevirir.
 export interface TasinanTutma { miktar: bigint; tutanlar: readonly Tutan[]; bilinmiyor: boolean }
 // Girişe taşınan tutma: urun, tutulan girdinin girişteki karşılığıdır (girişin biriminde).
@@ -95,6 +96,11 @@ const kapat = (tutanlar: readonly Tutan[], o: { tur: TutanTuru; kayit: string },
     const { cekildi: _, ...kalan } = t;
     return { ...kalan, hukum, kaldirildi: false };
   });
+// İlk parça kararı adımın bekleyen parçasının hepsine verilir. Başka kaydın tuttuğu parça yerinden oynamaz, verilen kararı yalnız bu kapanış söyler;
+// önceden verilmiş karara dokunmaz. Başka tutanı yokken tutulu kalan parçaya karar işlenmemiştir: kaydı açık kalır.
+const kapanis = (tutanlar: readonly Tutan[], o: { tur: TutanTuru; kayit: string }, hukum: Hukum): Tutan[] =>
+  (o.tur !== KARARLA_ACILAN || (tutanlar.some((t) => kimlik(t) === kimlik(o) && t.hukum === null && t.ret !== true) && tutanlar.some((t) => kimlik(t) !== kimlik(o) && tutuyorMu(t)))
+    ? kapat(tutanlar, o, hukum) : [...tutanlar]);
 // Tutulan kalitede duran parçanın dilimi, tutanı kapansa da durur: "kimse tutmuyor" ile "kayıt yok" ayrılır. Serbest kalitede yalnız tutanı süren kalır,
 // bir de karar için çekilen: geri verilince kaydın hükmü ondan okunur.
 const durur = (d: Pick<Dilim, 'yer' | 'bilinmiyor' | 'tutanlar'>): boolean => d.bilinmiyor || d.yer.kaliteDurumu !== 'serbest' || d.tutanlar.some((t) => tutuyorMu(t) || t.cekildi === true);
@@ -125,8 +131,8 @@ function sonrakiTutanlar(onceki: readonly Tutan[], h: Gecis): Tutan[] {
   }
   // Kapanmış kayıt yeniden tutarsa tutması yeniden açılır.
   const statu = kaynak !== null && hedef !== null && kaynak.statuId !== hedef.statuId ? { statu: statuAdi(hedef) } : {};
-  // İlk parça tutması kırmızıya yazılmışsa ret, beklemeye yazılmışsa beklemedir.
-  const yeni = (o: TutmaOlayi): Tutan => ({ tur: o.tur, kayit: o.kayit, hukum: null, kaldirildi: false, ...(o.tur === KARARLA_ACILAN && hedef?.kaliteDurumu === 'red' ? { ret: true } : {}) });
+  // İlk parça tutması kırmızıya yazılmışsa ret, beklemeye ya da kararını bekleyen sayıma yazılmışsa beklemedir.
+  const yeni = (o: TutmaOlayi): Tutan => ({ tur: o.tur, kayit: o.kayit, hukum: null, kaldirildi: false, ...(o.tur === KARARLA_ACILAN && hedef?.kaliteDurumu === 'red' && o.bekler !== true ? { ret: true } : {}) });
   return [
     ...t.map((x): Tutan => {
       const o = tutma.find((y) => kimlik(y) === kimlik(x));
@@ -201,7 +207,7 @@ function kaynaktanAl(
 // Tutanları değişen hareketin geri alınması ters olay değildir, parça önceki hâline döner: hareketin değiştirdiği tutanlar saklanan hâline geçer, arada
 // başka kaydın eklediği yerinde kalır. Kapanan dilimin önceki hâli bütünüyle saklanandan okunur.
 function oncekiHaline(h: TutanHareketi, g: GeriAlinan, hedef: DilimYeri, alinan: readonly Dilim[]): { dilimler: Dilim[]; belirsiz: bigint } {
-  const kapanisla = (l: readonly Tutan[]): Tutan[] => g.kapanislar.reduce<Tutan[]>((x, k) => kapat(x, k, k.hukum), [...l]);
+  const kapanisla = (l: readonly Tutan[]): Tutan[] => g.kapanislar.reduce<Tutan[]>((x, k) => kapanis(x, k, k.hukum), [...l]);
   const eldeki = alinan.map((d) => ({ ...d })), dilimler: Dilim[] = [];
   let istenen = h.miktar, belirsiz = 0n;
   for (const s of g.saklanan) {
@@ -215,7 +221,7 @@ function oncekiHaline(h: TutanHareketi, g: GeriAlinan, hedef: DilimYeri, alinan:
       d.miktar -= al; kalan -= al;
       dilimler.push({
         ...d, no: s.no, isEmriId: s.isEmriId, uretimEmriId: s.uretimEmriId ?? null, yer: hedef, miktar: al, bilinmiyor: d.bilinmiyor || s.bilinmiyor,
-        tutanlar: [...d.tutanlar.filter((t) => !degisenler.has(kimlik(t))), ...kapanisla(s.tutanlar.filter((t) => degisenler.has(kimlik(t))))],
+        tutanlar: [...d.tutanlar.filter((t) => !degisenler.has(kimlik(t))), ...kapanisla(s.tutanlar).filter((t) => degisenler.has(kimlik(t)))],
       });
     }
     if (kalan <= 0n) continue;
@@ -297,9 +303,9 @@ export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniN
   return { dilimler: birlestir([...simdiki, ...gelenler.filter(durur)]), tasinan: [], saklanan: degisti ? [...sakla(alinan), ...tutulmayan] : [], belirsiz, tutmayaniBirakti, oncedenBilinmeyen };
 }
 
-// Hareketsiz kapanış (hurda kararı: parça yerinde kalır): kaydın tuttuğu bütün dilimlerde tutan hükmüyle kapanır.
+// Hareketsiz kapanış (hurda kararı, başka kaydın da tuttuğu parçanın ilk parça kararı: parça yerinde kalır): kaydın tuttuğu bütün dilimlerde tutan hükmüyle kapanır.
 export function kapanisiIsle(dilimler: readonly Dilim[], o: { tur: TutanTuru; kayit: string }, hukum: Hukum): Dilim[] {
-  const kapanan = dilimler.map((d) => (tutar(d, o) ? { ...d, tutanlar: kapat(d.tutanlar, o, hukum) } : d));
+  const kapanan = dilimler.map((d) => (tutar(d, o) ? { ...d, tutanlar: kapanis(d.tutanlar, o, hukum) } : d));
   return birlestir(kapanan.filter(durur));
 }
 

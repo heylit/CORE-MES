@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import { gecenKararOrtami } from './gecen-karar-ortak.test.ts';
 
-// 5563 G4: tutma kaydı sıcak yola en çok birkaç satır ekler, tutulan parçası olmayan işe hiçbir sorgu eklemez.
+// 5563 G4: tutma kaydı sıcak yola en çok birkaç satır ekler, tutulan parçası olmayan sayım ve geçişe hiçbir sorgu eklemez.
 describe('5563 tutma kaydının eklediği sorgu (gerçek PostgreSQL)', { timeout: 120_000 }, () => {
   const { ac, adimaSay, gecir, kararVer, o, uygunsuzlukAc, kapat } = gecenKararOrtami('stok_tutan_sorgu');
   const sorguSay = async (is: () => Promise<unknown>): Promise<{ kayit: number; hepsi: number }> => {
@@ -33,5 +33,10 @@ describe('5563 tutma kaydının eklediği sorgu (gerçek PostgreSQL)', { timeout
     await olc('ilk parça onayı', 3, () => kararVer(e, 10, 'onay'));
     await olc('uygunsuzluk açma', 3, () => uygunsuzlukAc(u, e.parti, 2, e));
     await olc('uygunsuzluk kapatma', 4, () => kapat(u, 'Hurda'));
+    // Kırmızı girdiyle yapılan ürün iki satırla girer: sağlamdan ve kırmızıdan olan; ikisi de kendi kararını bekler, kırmızının girdisi ürüne bağlanır.
+    const b = await ac({ adimlar: 2 }), k = 'ORN-TS-2';
+    await adimaSay(b, 10, 3); await uygunsuzlukAc(k, b.parti, 2, b); await gecir(b, 1); await gecir(b, 2, 'red');
+    await olc('kırmızı girdiyle bekleyen sayım', 3, () => adimaSay(b, 20, 3, true));
+    await olc('kırmızı üründe ilk parça onayı', 4, () => kararVer(b, 20, 'onay'));
   });
 });

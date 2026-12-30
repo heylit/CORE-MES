@@ -10,6 +10,7 @@ import {
   uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import { serbestGiren } from '../gecen-karar-kurallar.ts';
+import { kendiKararini } from '../red-paylari-kurallar.ts';
 import {
   LOT_PARCASI_YERINDE_DEGIL,
   ayrilanEngeli,
@@ -312,7 +313,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
             hedefKaliteDurumu: x.kalite, girisKaynagi: 'uretim', uretimEmriId: g.uretimEmriId, aciklama: `${aciklama}${x.ek}`,
           }));
           await bakiyeDegistir(db, { malzemeId, konumId, partiId, statuId, kaliteDurumu: x.kalite, fark: giris });
-          if (bekletenKarar !== null && x.kalite === 'karar_bekliyor') await tutmaHareketiniYaz(db, { ...bekletenKarar, olay: 'tut', hareketId, kisiId: g.kisiId });
+          if (bekletenKarar !== null && kendiKararini({ kalite: x.kalite, aciklama: x.ek })) await tutmaHareketiniYaz(db, { ...bekletenKarar, olay: 'tut', hareketId, kisiId: g.kisiId });
         }
         islenen += x.miktar;
       }
