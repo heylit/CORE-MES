@@ -87,3 +87,5 @@ Kişi hakkında yalnız ad, görev, bugünkü yeri, açık işi ve hâli gider; 
 kayda bakamayan role gitmez. Kişinin girdiği mola nedeni makinenin hâlinde bugünkü gibi durur; kişi kartında ve tam ekranda ekran yazmaz. İzinli ve ret: uretim-panosu-saha.test.ts "uçlar: ...", "kapsam: ...", "proje adı ...".
 Terminalden haber: yeni uç yok, haber `/oturum/nabiz` ile gelir. `arkon_terminal_haberi` cihaz başına tek satırdır; kişi, oturum, ağ adresi ve geçmiş tutmaz, saati beş dakikaya
 yuvarlanır ki nabız satırıyla eşleştirilip kişi istasyona bağlanmasın. Yalnız istasyona bağlı cihaz ve `sayfa.uretim-terminali` olan yazar; cevapta yalnız istasyon kimliği vardır. İzinli ve ret: "terminalden haber".
+
+Eksik sayımla bitirme (5479): `GET /arkon/bitis-eksigi` ve `POST /arkon/sayarak-bitir` Üretim Terminali'nin sayfa işlemlerini ister, yeni işlem ve rol satırı yok. İkinci uç kaydı kendi yazmaz: `kayitEkle` ile aynı sayım ve bitiş kaydıdır, yazan rol, istasyon kapsamı, ilk parça ve malzeme kartı kuralı orada denetlenir; biri reddedilirse işlem geri döner. Kişi ve zaman sunucudan, adet sunucunun hesabıyla aynı değilse yazılmaz. İzinli ve ret: stok `sayarak-bitir.test.ts`.

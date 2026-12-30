@@ -108,10 +108,11 @@ describe('stok: süren işin depodaki lotu başka işe (gerçek PostgreSQL)', { 
     assert.deepEqual(await ayrilan(a.ham, b.id), [45]);
     const c = await ver('teslim', a, b, '45');
     assert.equal((await c.onayla(onayi(c))).durum, 200);
-    assert.deepEqual(await ayrilan(a.ham, b.id), [0]);
+    // Ayrılan, sayılana kadar kendi lotunun karşılığı olarak durur (5568).
+    assert.deepEqual(await ayrilan(a.ham, b.id), [45]);
     await bekle(a.id, 1);
     await dagit(a.ham);
-    // B'nin ayrılanı daha almadığı kendi lotunun karşılığıdır; ikisi birlikte stoğu aşmaz.
+    // İkisi birlikte stoğu aşmaz.
     assert.deepEqual([await ayrilan(a.ham, a.id, b.id), await t.toplam(a.ham)], [[45, 45], 90]);
     assert.deepEqual(await isinkiler(a.ham, b.id), [45]);
   });
@@ -191,15 +192,17 @@ describe('stok: süren işin depodaki lotu başka işe (gerçek PostgreSQL)', { 
       assert.deepEqual(sahipler, [{ is: a.id, sahip: f, m: 25 }, { is: d.id, sahip: f, m: 20 }], yol);
     }
   });
-  test('B7: iş kendi koluna sorulmadan verir; ihtiyacı kolda olan işin lotu ana işin adıyla sorulur', async () => {
+  test('B7: iş kendi koluna sorulmadan verir; bölünen işte her lot, durduğu işin adıyla sorulur', async () => {
     const a = await depoda();
     const kol: Dizi = { ...a, id: await t.kolAyir(a.id, 1, 4) };
     const c = await ver('teslim', a, kol, '20');
     assert.equal(c.soru, null, c.mesaj);
     const y = await depoda();
-    await t.kolAyir(y.id, 1, 4);
-    const d = await ver('teslim', y, await bekleyenIs(y.ham), '45');
-    assert.deepEqual(sorulan(d), [[y.id, 45]], d.mesaj);
+    const kolu: Dizi = { ...y, id: await t.kolAyir(y.id, 1, 4) }, b = await bekleyenIs(y.ham);
+    for (const [is, m] of [[y, 25], [kolu, 20]] as const) {
+      const d = await ver('teslim', is, b, String(m));
+      assert.deepEqual(sorulan(d), [[is.id, m]], d.mesaj);
+    }
   });
   test('B9: kendiliğinden seçim süren işin lotunu almaz; hazırlık listesi ve karta dönüştürme bugünkü gibi reddeder', async () => {
     for (const yol of ['liste', 'karta-donustur'] as const) {

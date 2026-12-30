@@ -95,6 +95,47 @@ export const uretimLotuAc = async (db: Db, r: {
      ON CONFLICT (toplama_adimi_id, uretim_emri_id) WHERE toplama_adimi_id IS NOT NULL DO NOTHING RETURNING id`,
     [r.uretimEmriId, r.malzemeId, r.partiId, r.kisiId, r.adet, r.lotNo, r.rotaRevizyonuId, r.mamulRevizyonu, r.toplamaAdimiId]))?.id ?? null;
 };
+// 5473: sayımla doğan, malzemesini bekleyen lot. Henüz hiç malzeme bağlanmamıştır (kaynağı ve kendi partisi yok) ya da ilk malzemesi
+// bağlanmış (lota_baglanma_zamani) ama işin eksisi sürmektedir; ikincisini çağıran eksiye bakarak ayırır.
+export const malzemeBekleyenLotlar = (db: Db, uretimEmriId: number, malzemeId: number): Promise<{ id: number; lotNo: string; bos: boolean; tamam: boolean }[]> =>
+  db.sorgu(
+    `SELECT r.id, r.lot_no AS "lotNo", r.parti_id IS NULL AS bos, r.adet IS NOT NULL AS tamam FROM stok_refakat_partisi r
+      WHERE r.uretim_emri_id = $1 AND r.malzeme_id = $2 AND r.lot_no IS NOT NULL AND r.kok_refakat_partisi_id IS NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL
+        AND (r.lota_baglanma_zamani IS NOT NULL OR (r.parti_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = r.id AND p.malzeme_id = r.malzeme_id)))
+      ORDER BY r.id`, [uretimEmriId, malzemeId]);
+export const bosLotMalzemeleri = async (db: Db, uretimEmriId: number): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT malzeme_id::int AS id FROM stok_refakat_partisi r WHERE uretim_emri_id = $1 AND lot_no IS NOT NULL AND parti_id IS NULL AND durum = 'acik'
+        AND NOT EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = r.id) ORDER BY 1`, [uretimEmriId])).map((x) => x.id);
+export const bosLotuIptalEt = async (db: Db, id: number, kisiId: number): Promise<void> => {
+  await db.sorgu(
+    `UPDATE stok_refakat_partisi r SET durum = 'iptal', iptal_eden_kisi_id = $2, iptal_zamani = now(), surum = surum + 1
+      WHERE id = $1 AND durum = 'acik' AND parti_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = r.id)`, [id, kisiId]);
+};
+export const lotunHamiDuruyor = async (db: Db, id: number): Promise<boolean> =>
+  (await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id
+      WHERE p.refakat_partisi_id = $1 AND b.malzeme_id = p.malzeme_id AND b.statu_id IS NULL AND b.miktar > 0) AS var`, [id]))!.var;
+// Sayımla doğmuş, malzemesi bağlanmış ama kart adedi daha yazılmamış lotlar ve malzeme partileri.
+export const adediYazilmamisLotlar = (db: Db, uretimEmriId: number, malzemeId: number | null): Promise<{ id: number; malzemeId: number; partiId: number }[]> =>
+  db.sorgu(
+    `SELECT r.id, r.malzeme_id AS "malzemeId", p.id AS "partiId" FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id AND p.malzeme_id = r.malzeme_id
+      WHERE r.uretim_emri_id = $1 AND ($2::int IS NULL OR r.malzeme_id = $2) AND r.lot_no IS NOT NULL AND r.kok_refakat_partisi_id IS NULL AND r.durum = 'acik'
+        AND r.lota_baglanma_zamani IS NOT NULL AND r.adet IS NULL ORDER BY r.id`, [uretimEmriId, malzemeId]);
+// Kart adedi yalnız boşken yazılır: o ana kadar lota geçen ham malzemenin toplamından.
+export const lotAdediYaz = async (db: Db, id: number, adet: number): Promise<void> => {
+  await db.sorgu('UPDATE stok_refakat_partisi SET adet = $2, surum = surum + 1 WHERE id = $1 AND adet IS NULL', [id, adet]);
+};
+export const lotaToplamaAdimiYaz = async (db: Db, id: number, toplamaAdimiId: number): Promise<boolean> =>
+  (await db.tek('UPDATE stok_refakat_partisi SET toplama_adimi_id = $2, surum = surum + 1 WHERE id = $1 AND toplama_adimi_id IS NULL RETURNING id', [id, toplamaAdimiId])) !== null;
+export const lotaGecenHam = async (db: Db, partiId: number): Promise<string> =>
+  (await db.tek<{ m: string }>(
+    `SELECT COALESCE(sum(CASE WHEN hedef_parti_id = $1 THEN miktar ELSE -miktar END), 0)::text AS m FROM stok_hareketi
+      WHERE tur = 'transfer' AND $1 IN (parti_id, hedef_parti_id) AND hedef_parti_id IS NOT NULL AND parti_id <> hedef_parti_id AND kaynak_statu_id IS NULL`, [partiId]))!.m;
+// İşe bu malzemeden hiç hareket yazılmamış mı; elle verilen malzeme de harekettir.
+export const isinMalzemesiHareketsiz = async (db: Db, uretimEmriId: number, malzemeId: number): Promise<boolean> =>
+  (await db.tek<{ yok: boolean }>(
+    'SELECT NOT EXISTS (SELECT 1 FROM stok_hareketi WHERE uretim_emri_id = $1 AND malzeme_id = $2) AS yok', [uretimEmriId, malzemeId]))!.yok;
 // Lotun kendi HM partisi (T2): malzeme + lot başına bir; numarası lot numarasıdır.
 export const lotPartisiAc = async (db: Db, p: { malzemeId: number; uretimEmriId: number; refakatPartisiId: number; kisiId: number; lotNo: string; parcaRevizyonu: string | null }): Promise<number> =>
   (await db.tek<{ id: number }>(
@@ -212,7 +253,7 @@ export const lotKalanAdetleri = async (db: Db, idler: readonly number[]): Promis
        FROM z JOIN stok_refakat_partisi r ON r.id = z.id
        LEFT JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = z.ata AND (s.tur = 'karantina' OR (s.tur = 'bolme' AND z.ata = z.id))
        LEFT JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id
-             AND (s.tur = 'bolme' OR (c.durum = 'acik' AND COALESCE(c.kalite_karari, '') NOT IN ('kabul', 'sartli_kabul')))
+             AND c.durum = 'acik' AND (s.tur = 'bolme' OR COALESCE(c.kalite_karari, '') NOT IN ('kabul', 'sartli_kabul'))
       GROUP BY r.id`, [[...idler]])).map((x) => [x.id, x.kalan]));
 // 4694 b: numarası değişen lotun kart adedi: üst lotun doğum adedi eksi bölünüp giden. Hatalılar burada düşmez, zincirden okunur
 // (lotKalanAdetleri): böylece sonradan kabul edilen parça bugünkü lota döner.
@@ -221,7 +262,7 @@ export const numaraDevirAdedi = async (db: Db, ustId: number): Promise<number | 
     `SELECT CASE WHEN bool_or(c.id IS NOT NULL AND c.adet IS NULL) THEN NULL ELSE greatest(r.adet - COALESCE(sum(c.adet), 0), 1)::int END AS adet
        FROM stok_refakat_partisi r
        LEFT JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = r.id AND s.tur = 'bolme'
-       LEFT JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id
+       LEFT JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id AND c.durum = 'acik'
       WHERE r.id = $1 GROUP BY r.id`, [ustId]))?.adet ?? null;
 // 4694: partinin bağlı olduğu üretim lotunun numarası; lot akışı dışındaki partide null.
 export const partininUretimLotNo = async (db: Db, partiId: number): Promise<string | null> =>

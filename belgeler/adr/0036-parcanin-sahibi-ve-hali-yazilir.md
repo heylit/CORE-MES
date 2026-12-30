@@ -26,9 +26,11 @@ Durum: kabul (kart 5247; kullanıcı kararı 26.12.2026: 5247 a). ADR 0025 madde
    toplamı bakiyeyi aşamaz; veritabanı işlem sonunda denetler (`stok_bakiye_defter_esit` kalıbı).
 2. **Sahibi yalnız sahip değiştiren işlem değiştirir:** ayırma ve kaldırma; üst iş ile kol arasında bölme, dağıtma, birleşme ve
    kolun iptali; işler arası onaylı aktarma; iş kapanınca artana dönüşme ve bitiş geri alınınca işe dönme. Yolların tam listesi
-   göçle birlikte stok modülünün `KURAL-TEST.md` dosyasına yazılır; listede olmayan yol sahibi değiştirmez. Parça üretilmeden
-   bölünen işte kolun payı, kol parçayı ilk aldığında üstten geçer (4756). Bu geçişin dışında taşıma, fasona gidiş ve dönüş,
-   sayım ve kalite kararı sahibi değiştirmez.
+   göçle birlikte stok modülünün `KURAL-TEST.md` dosyasına yazılır; listede olmayan yol sahibi değiştirmez. Bölünen işte kolun
+   var olan payı bölme anında üst işin lotundan ayrılır; yoldaki, hazırlıktaki ya da karar bekleyen lot yerine varınca ya da karar
+   verilince ayrılır. Parça üretilmeden bölünen işte kolun payı, üst iş o operasyonu bitirince ayrılır (4756). Üstüne katılan
+   kolun lotu ayrı kalır; parçası kendi lotuyla sayılır. Bu geçişlerin dışında taşıma, fasona gidiş ve dönüş, sayım ve kalite
+   kararı sahibi değiştirmez.
 3. **Başka işin parçası kendiliğinden kullanılmaz.** Kendi parçası yetmeyen iş öteki işin parçasını almaz; eksiği kendi adına kalır
    ve uyarı verilir.
 4. **Hâl yazılı ve tektir.** Parçanın hâli iki bilgidir: akıştaki yeri (sırada, işlenmiş, yolda, fasonda, tekrar işlenecek, hurda)

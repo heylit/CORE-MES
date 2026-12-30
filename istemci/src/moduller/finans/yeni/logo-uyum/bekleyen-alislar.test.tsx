@@ -160,7 +160,7 @@ describe('Kayıt bekleyen alış faturaları', () => {
     fireEvent.click(satir.getByRole('button', { name: 'Numarasını yaz' }));
     const p = await screen.findByRole('dialog', { name: 'Kaydı düzenle' });
     expect((within(p).getByLabelText(/^Fatura no/) as HTMLInputElement).disabled).toBe(false);
-    fireEvent.click(within(p).getByRole('button', { name: 'Değişiklikleri kaydet' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ belgeNo: 'ORN-LG-1', belgeTarihi: '2026-10-01' }));
     const f = fatura();
     expect(numarasizMetni({ ...f, toplam: '1100' }, kira)).toMatch(/Bu fatura o olabilir\.$/);

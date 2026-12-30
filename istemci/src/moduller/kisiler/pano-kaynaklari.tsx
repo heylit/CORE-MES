@@ -13,7 +13,7 @@ const sayi = (n: number): string => n.toLocaleString('tr-TR');
 export function eksikBilgiKalemi(o: EksikBilgiOzetiCevabi): IsKalemi[] {
   if (o.eksik === 0) return [];
   return [{ anahtar: 'eksik-bilgi', baslik: `${sayi(o.eksik)} personelin bilgisi eksik`, ayrinti: `${sayi(o.sicilsiz)} sicil no, ${sayi(o.gorevsiz)} görev boş`,
-    aciliyet: 'hafta', sonTarih: null, yol: '/personel', eylem: 'Tamamla', neden: null }];
+    aciliyet: 'hafta', sonTarih: null, yol: '/personel', eylem: 'Tamamla', neden: null, adet: o.eksik }];
 }
 
 function EksikBilgi() {

@@ -352,6 +352,8 @@ export const durumEmirlerSemasi = z.object({
   opStatus: z.record(z.string(), z.enum(['calisiyor', 'tamam'])),
   opProg: z.record(z.string(), z.number()),
   opSaglam: z.record(z.string(), z.number()).optional(),
+  // 5701 (aynı anahtar): çalışan fason adımda firmaya gitmiş adet; iş bölünürken ana işte kalır. Gitmemişse yok.
+  opGiden: z.record(z.string(), z.number().positive()).optional(),
   opYer: z.record(z.string(), durumEmirYeriSemasi).optional(),
   // opBitenYer (4984, aynı anahtar): açık emrin biten adımının emirdeki yeri; plan yalnız maliyetini oradan sayar, adım plana girmez.
   opBitenYer: z.record(z.string(), durumEmirYeriSemasi).optional(),

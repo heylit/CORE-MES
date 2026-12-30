@@ -237,5 +237,13 @@ describe('stok açık sipariş satırlarında emir ve proje (gerçek PostgreSQL)
     assert.deepEqual(al(id.agirliksiz), ['adet', { siparisKatsayisi: null, kgBasina: null, parcaKg: null }], 'ağırlık yoksa uydurulmaz');
     assert.deepEqual(al(id.olculu), ['m', { siparisKatsayisi: null, kgBasina: null, parcaKg: null }], 'metre stokta kg karşılığı yok (2891-1)');
     assert.deepEqual(al(id.kartsiz), [null, null], 'kartsız satırda dönüşüm yok');
+    // 5696: kartsız kalemde kart mal kabulde seçilir; dönüşüm sipariş birimiyle karttan okunur, birim verilmezse gelmez.
+    const ozet = async (no: number, sorgu = ''): Promise<unknown> => {
+      const c = await app.inject({ method: 'GET', url: `/api/stok/malzemeler/${String(no)}/ozet${sorgu}`, headers: { cookie: cerezler.get('depo') ?? '' } });
+      assert.equal(c.statusCode, 200, c.body);
+      return (c.json() as { donusum?: unknown }).donusum;
+    };
+    assert.deepEqual([await ozet(adetKg, '?siparisBirimi=kg'), await ozet(agirliksiz, '?siparisBirimi=kg'), await ozet(adetKg)],
+      [{ siparisKatsayisi: '0.041667', kgBasina: '24', parcaKg: null }, { siparisKatsayisi: null, kgBasina: null, parcaKg: null }, undefined]);
   });
 });

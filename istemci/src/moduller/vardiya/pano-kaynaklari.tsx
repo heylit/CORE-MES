@@ -12,7 +12,7 @@ export function vardiyasizKalemi(c: VardiyaPersoneliCevabi): IsKalemi[] {
   if (n === 0) return [];
   return [{
     anahtar: 'vardiyasiz', baslik: `${n.toLocaleString('tr-TR')} kişinin vardiyası seçilmemiş`, ayrinti: 'İstasyona atanmış, vardiyası yok',
-    aciliyet: 'bugun', sonTarih: null, yol: '/vardiya/personel', eylem: 'Ata', neden: null,
+    aciliyet: 'bugun', sonTarih: null, yol: '/vardiya/personel', eylem: 'Ata', neden: null, adet: n,
   }];
 }
 

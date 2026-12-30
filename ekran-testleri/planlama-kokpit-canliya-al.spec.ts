@@ -198,6 +198,14 @@ test('Kokpit 5518: 500 değişen işte pencere hızlı açılır, uzun gruplar 8
   await expect(grup.getByRole('listitem')).toHaveCount(8);
 });
 
+// Şerit yerine otururken basılırsa Playwright düğmeyi ekranın altına kaydırıp yeniden dener; orada "Özeti aç" çubuğu üstüne gelir, basış boşa gider.
+async function listeyeDon(geri: Locator): Promise<void> {
+  await expect(geri).toBeInViewport();
+  let once = -1;
+  await expect.poll(async () => { const y = (await geri.boundingBox())?.y ?? -1, durdu = y === once; once = y; return durdu; }, { intervals: [500] }).toBe(true);
+  await geri.click();
+}
+
 test('Kokpit 5518: "Planda göster" Tablo ve Kanban\'da da işi ekrana getirir; dar ekranda özet pencerenin düğmelerini örtmez', async ({ page, ac }, bilgi) => {
   test.setTimeout(90_000);
   await sunucu(page);
@@ -229,7 +237,7 @@ test('Kokpit 5518: "Planda göster" Tablo ve Kanban\'da da işi ekrana getirir; 
     }, yazi)).toBe(true);
     await expect(geri).toBeInViewport();
     if (kip === 'tablo') await page.screenshot({ path: `/tmp/tmiv2-ekran/5518-goster-${bakis}-${bilgi.project.name}.png` });
-    await geri.click();
+    await listeyeDon(geri);
     await expect(isaretli).toHaveCount(0);
     await pencere.getByRole('button', { name: 'Kapat' }).click();
   }
@@ -239,7 +247,7 @@ test('Kokpit 5518: "Planda göster" Tablo ve Kanban\'da da işi ekrana getirir; 
   await pencere.getByRole('region', { name: 'Taşıdıklarınız' }).getByRole('button').first().click();
   const ozet = kokpit.locator('[data-ozet-kart]');
   await expect(ozet).toBeAttached();
-  await geri.click();
+  await listeyeDon(geri);
   // Dar ekranda kapalı özet başlığı pencere açıkken satırları örtmez; pencere kapanınca döner: numara tek satır, rozet ve düğme taşmaz.
   if (bilgi.project.name === 'g768') await expect(ozet).toBeHidden();
   const canliyaAl = pencere.getByRole('button', { name: 'Canlıya al', exact: true });
@@ -275,7 +283,7 @@ test('Kokpit 5518: satıra basınca iş tahtada seçilir ve listeye dönülür; 
   await pencere.getByRole('region', { name: 'Taşıdıklarınız' }).getByRole('button').first().click();
   const geri = page.getByRole('button', { name: 'Listeye dön' });
   await expect(geri).toBeInViewport();
-  await geri.click();
+  await listeyeDon(geri);
   await expect(pencere).toBeInViewport();
   await pencere.locator('summary').filter({ hasText: /^Ayrıntı$/ }).last().click();
   await pencere.getByRole('button', { name: 'Not ekle' }).click();

@@ -19,6 +19,8 @@ export interface LotEldekileri {
   lotun: (lotId: number, tur: SayimTuru) => number;
   ortak: (tur: SayimTuru) => number;
   eldeki: (lotId: number, tur: SayimTuru) => number;
+  // Bu adımda sayılıp lottan bölünerek giden adet.
+  bolunen: (lotId: number) => number;
 }
 
 type EldekiTuru = SayimTuru | 'ayrilan';
@@ -35,6 +37,7 @@ export function lotEldekileri(sayimlar: readonly LotSayimi[], soy: readonly LotS
   };
   const lotsuz: Eldeki = { saglam: 0, karar_bekliyor: 0, ayrilan: 0, hurda: 0 };
   const nakil = new Map<number, number>();
+  const bolunenler = new Map<number, number>();
   for (const s of sayimlar) {
     const e = s.lotId === null ? lotsuz : al(s.lotId);
     e.saglam += s.saglam;
@@ -71,7 +74,8 @@ export function lotEldekileri(sayimlar: readonly LotSayimi[], soy: readonly LotS
       const pay = b.kararBekliyordu ? arti(b.adet - (nakil.get(b.alt) ?? 0)) : b.adet;
       const bekleyen = b.kararBekliyordu ? tasi(ust, alt, 'karar_bekliyor', pay) : 0;
       const ayrilan = b.kararBekliyordu ? tasi(ust, alt, 'ayrilan', pay - bekleyen) : 0;
-      tasi(ust, alt, 'saglam', pay - bekleyen - ayrilan);
+      const saglam = tasi(ust, alt, 'saglam', pay - bekleyen - ayrilan);
+      bolunenler.set(b.ust, (bolunenler.get(b.ust) ?? 0) + bekleyen + ayrilan + saglam);
     } else if (b.sayildi !== false) {
       let kalan = b.adet ?? Number.MAX_SAFE_INTEGER;
       for (const t of ['saglam', 'karar_bekliyor'] as const) kalan -= tasi(ust, alt, t, Math.min(kalan, arti(-alt[t])));
@@ -87,13 +91,31 @@ export function lotEldekileri(sayimlar: readonly LotSayimi[], soy: readonly LotS
       .reduce((n, p) => n + Math.min(p.adet, arti(eldeki(p.ust, tur))), 0);
     return arti(arti(eldeki(id, tur)) + paylar + ortak(tur));
   };
-  return { bugunku, lotun, ortak, eldeki };
+  return { bugunku, lotun, ortak, eldeki, bolunen: (lotId) => bolunenler.get(bugunku(lotId)) ?? 0 };
 }
 
 export const LOTTA_SAYILMIS_YOK = 'Bu lotta bu adımda sayılmış parça yok; doğru lotu seçin.';
 export const lottaSayilmisYetmez = (adet: number): string =>
   adet <= 0 ? LOTTA_SAYILMIS_YOK : `Bu lotta sayılmış ${String(adet)} parça var. Fazlası başka lotta sayılmış; doğru lotu seçin.`;
-export const lotSiniriIhlali = (eldeki: number, dusulen: number): string | null => (dusulen > eldeki ? lottaSayilmisYetmez(eldeki) : null);
+// Sayım tek kartla yapılmış, parçanın bir kısmı başka lottandır.
+export const baskaLottanSayildi = (ilk: string, oteki: readonly { lotNo: string; adet: number }[], artis: boolean): string =>
+  oteki.map((o) => (artis ? `${ilk} lotunda o kadar parça yoktu; ${String(o.adet)} parça ${o.lotNo} lotundan sayıldı. Kalanı sayarken ${o.lotNo} kartını okutun.`
+    : `${ilk} lotunda o kadar sayılmış parça yoktu; ${String(o.adet)} parça ${o.lotNo} lotundan düşüldü.`)).join(' ');
+// partilerde: iş bölünürken sayılmış parçanın partilerin lotuna geçen kısmı.
+export const lotSiniriIhlali = (eldeki: number, dusulen: number, partilerde = 0): string | null =>
+  (dusulen <= eldeki ? null : partilerde <= 0 ? lottaSayilmisYetmez(eldeki) : `${String(partilerde)} parça partilere ayrıldı; bu lotta düşülebilecek ${String(eldeki)} parça var. Önce partiyi ana işe geri katın.`);
+
+// Sayımın lotlara payı: önce ilk aday (kartın ya da işin lotu), elindekinden fazlası sıradakilerden. Hiçbirinin karşılamadığı ilk adayda kalır.
+export function sayimPaylari<T extends { eldeki: number }>(adaylar: readonly T[], adet: number): { aday: T; adet: number }[] {
+  let kalan = adet;
+  const paylar = adaylar.map((aday) => {
+    const n = Math.min(kalan, arti(aday.eldeki));
+    kalan -= n;
+    return { aday, adet: n };
+  });
+  if (paylar[0] !== undefined) paylar[0].adet += kalan;
+  return paylar.filter((p, i) => i === 0 || p.adet > 0);
+}
 
 // En eski yeten lot (adaylar eskiden yeniye); hiçbiri tek başına yetmiyorsa null.
 export const enEskiYetenLot = (adaylar: readonly number[], dusulen: number, eldeki: (lotId: number) => number): number | null =>

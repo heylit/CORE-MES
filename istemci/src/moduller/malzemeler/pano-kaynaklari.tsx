@@ -10,7 +10,7 @@ export function onayKalemi(o: MalzemelerOzetiCevabi): IsKalemi[] {
   if (o.onayBekleyen === null || o.onayBekleyen === 0) return [];
   return [{
     anahtar: 'onay', baslik: `${o.onayBekleyen.toLocaleString('tr-TR')} malzeme onayınızı bekliyor`, ayrinti: 'Yeni kart ve değişiklik talebi',
-    aciliyet: 'bekliyor', sonTarih: null, yol: '/malzemeler', eylem: 'Onayla', neden: null,
+    aciliyet: 'bekliyor', sonTarih: null, yol: '/malzemeler', eylem: 'Onayla', neden: null, adet: o.onayBekleyen,
   }];
 }
 

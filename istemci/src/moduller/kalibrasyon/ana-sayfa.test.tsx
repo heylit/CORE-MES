@@ -30,11 +30,11 @@ const kart = () => screen.getByText('Vadesi geçen kalibrasyon').closest('.tc-sa
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Kalibrasyon pano kartı', () => {
-  it('vadesi geçen sayısını özet ucundan alır (liste çekilmez) ve ölçü aletleri sayfasına götürür', async () => {
+  it("vadesi geçen sayısını özet ucundan alır (liste çekilmez) ve Kalite Merkezi'nin ölçü aletlerine götürür", async () => {
     const yollar = sunucuKur(() => json(200, { vadesiGecen: 3, yaklasan: 1 } satisfies OzetCevabi));
     panoyuAc();
     await screen.findByText('3');
-    expect(kart().getAttribute('href')).toBe('/kalibrasyon');
+    expect(kart().getAttribute('href')).toBe('/kalite-merkezi/cihazlar');
     expect(kart().getAttribute('data-ton')).toBe('uyari');
     expect(yollar).toEqual(['/olcu-aletleri/ozet']);
   });

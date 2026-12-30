@@ -289,7 +289,11 @@ export interface BolmeGirdisi {
   // 4282: partilere dağıtılacak (üretilmemiş) adet ve bölünen adımda sayılmış, ana emirde kalan adet. Verilmezse miktar ve 0 (yeni emir).
   dagitilacak?: number;
   islenen?: number;
+  // 5701: ana emirde kalan adet sayımdan değil fasona gidişten geliyorsa.
+  fasonda?: true;
 }
+// Ana emirde kalan adedin nedeni.
+export const kalanNedeni = (g: Pick<BolmeGirdisi, 'fasonda'>): string => (g.fasonda === true ? 'fasona gitmiş' : 'üretilmiş');
 export type BolmeSecimi = { tur: 'parti'; partiler: readonly string[] } | { tur: 'kol'; n: number | null; m: number | null; miktar: string };
 // siralar: partiler[i]'nin seçimdeki yeri (boş parti atlanır; parti türü bu yerden okunur). Kolda [0].
 // Partide kalan "dağıtılmayan" adettir (dağıtılacak - partiler; eksi ise partiler fazla). engel: önizleme çizilir ama gönderilmez (neden).
@@ -324,6 +328,10 @@ export function bolmeHesapla(g: BolmeGirdisi, s: BolmeSecimi): BolmeSonucu {
       satirlar: [satir(g.anaAd, 'ana', (j) => (icinde(j) ? yuvarla6(g.miktar - yukte(tum, j)) : null), true), kol],
     };
   }
+  // En az iki parti girilir: kalan bir adetse ya da hiç kalmadıysa hiçbir giriş geçmez, nedeni baştan yazılır.
+  if (g.dagitilacak !== undefined && g.dagitilacak < 2 && (g.islenen ?? 0) > 0) {
+    return { ...r, ileti: `${sayiMetni(g.islenen!)} adet ${kalanNedeni(g)}, ana emirde kalır; ${g.dagitilacak > 0 ? `kalan ${sayiMetni(g.dagitilacak)} adet iki partiye dağıtılamaz.` : 'dağıtılacak adet kalmadı.'}` };
+  }
   const partiler: number[] = [];
   const sira: number[] = [];
   for (const [i, t] of s.partiler.entries()) {
@@ -357,18 +365,19 @@ export const dagitimToplamIletisi = (hedef: number, kalan: number): string =>
 const sayiMetni = (n: number): string => n.toLocaleString('tr-TR', { maximumFractionDigits: 6 });
 
 // 4282: mevcut emirde dağıtılacak adet, sunucunun kuralıyla (bölünen adım bitmemiş ilk adımdır): elde (ilk adımda emir miktarı, sonra
-// önceki biten adımın sağlamı) eksi o adımda sayılmış adet. Sayılmış adet ana emirde kalır. Kesin toplamı sahibi denetler.
+// önceki biten adımın sağlamı) eksi o adımda sayılmış ya da fasona gitmiş adet. O adet ana emirde kalır. Kesin toplamı sahibi denetler.
 export function dagitimHedefi(
   o: Pick<Emir, 'id' | 'qty'>, siralar: readonly number[], opStatus: Record<string, 'calisiyor' | 'tamam'>,
-  opProg: Record<string, number>, opSaglam: Record<string, number>,
-): { dagitilacak: number; islenen: number } {
+  opProg: Record<string, number>, opSaglam: Record<string, number>, opGiden: Record<string, number> = {},
+): { dagitilacak: number; islenen: number; fasonda?: true } {
   const anahtar = (j: number) => `${o.id}|root|${String(j)}`;
   const bolunen = siralar.find((j) => adimDurumu(o, j, opStatus) !== 'tamam');
   if (bolunen === undefined) return { dagitilacak: 0, islenen: 0 };
   const onceki = [...siralar].reverse().find((j) => j < bolunen);
   const elde = onceki === undefined ? o.qty : opSaglam[anahtar(onceki)] ?? o.qty;
-  const islenen = Math.min(opProg[anahtar(bolunen)] ?? 0, elde);
-  return { dagitilacak: Math.max(elde - islenen, 0), islenen };
+  const sayilan = opProg[anahtar(bolunen)] ?? 0, giden = opGiden[anahtar(bolunen)] ?? 0;
+  const islenen = Math.min(Math.max(sayilan, giden), elde);
+  return { dagitilacak: Math.max(elde - islenen, 0), islenen, ...(giden > sayilan ? { fasonda: true as const } : {}) };
 }
 
 // 4282: üst kaydın (partilere dağıtılmış ana emir) özeti: açık ya da kapanmış partileri (iptal ve birleşip kapananlar sayılmaz) ve adetleri.

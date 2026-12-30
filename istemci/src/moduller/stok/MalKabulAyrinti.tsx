@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { fazlaMetni } from '#paylasilan/fazla-miktari.ts';
@@ -10,7 +10,8 @@ import { getirenAlanlari, getirenMetni, yazilanSecim, type GetirenSecimi } from 
 import { CIKIS_NEDENI, HAREKET_ETIKETI, IADE_NEDENI, LOGO_ETIKETI, miktarMetni, zamanMetni } from './gorunum.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { KimGetirdi } from './KimGetirdi.tsx';
-import { SatirListesi, bosSatir, satirGovdesi, type Satir } from './MalKabul.tsx';
+import { alanHatalari, useAlanHatalari, type Gonderim } from './alan-hatasi.ts';
+import { SatirListesi, bosSatir, fasonNedenleri, satirGovdesi, useGidenPartisiSorulan, type Satir } from './MalKabul.tsx';
 import { KiminMalzemesi, useKiminMalzemesi, type KiminSecimi } from './KiminMalzemesi.tsx';
 import { musteriMaliMetni } from './MusteriMali.tsx';
 import { IadeMusterisiSecici, SEVK_YOK, iadeEksigi, sevkBilgisi, type IadeMusterisi } from './MusteriIadesi.tsx';
@@ -106,8 +107,12 @@ export function MalKabulAyrinti() {
   const [sahipSecimi, setSahipSecimi] = useState<KiminSecimi | undefined>(undefined);
   const b = useQuery({ queryKey: anahtarlar.ayrinti('mal-kabul', id), queryFn: () => api.get<MalKabulAyrintiCevabi>(`/stok/mal-kabuller/${id}`) });
   const kimin = useKiminMalzemesi({ tur: acik ? b.data?.belge.tur ?? '' : '', malzemeIdler: satirlar.map((s) => Number(s.kart)), secim: sahipSecimi, yazilan: b.data?.belge.sahip ?? null });
-  const { komut, onayPenceresi } = useStokKomutu(
-    (g: MalKabulDuzeltGovdesi) => korumaliPost<MalKabulCevabi>(`/stok/mal-kabuller/${id}/duzelt`, g), 'Düzeltme belgesi açıldı; eski belgenin hareketleri ters çevrildi.', () => setAcik(false));
+  const gonderilen = useRef<Gonderim>({ satirlar: [], anahtarlar: [] }), form = useRef<HTMLDivElement>(null);
+  const partiSorulan = useGidenPartisiSorulan(satirlar);
+  const { komut, soruBekliyor, onayPenceresi } = useStokKomutu(
+    (g: MalKabulDuzeltGovdesi) => korumaliPost<MalKabulCevabi>(`/stok/mal-kabuller/${id}/duzelt`, g), 'Düzeltme belgesi açıldı; eski belgenin hareketleri ters çevrildi.', () => setAcik(false), (hata) => form.current !== null && alanHatalari(hata, gonderilen.current).length > 0);
+  const hatalar = useAlanHatalari(komut.isError && !soruBekliyor ? komut.error : null, gonderilen, form, !acik);
+  const duzelt = (yeni: readonly Satir[], ek: Omit<MalKabulDuzeltGovdesi, 'satirlar'> = {}) => { gonderilen.current = { satirlar: yeni, anahtarlar: yeni.map((s) => s.anahtar) }; komut.mutate({ satirlar: yeni.map(satirGovdesi), ...ek }); };
   const duzeltAc = () => {
     if (!b.data) return;
     setMusteri(b.data.belge.musteri ?? null);
@@ -127,7 +132,7 @@ export function MalKabulAyrinti() {
   if (b.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(b.error)} yenile={() => void b.refetch()} />;
   const belge = b.data.belge;
   const iade = belge.tur === 'iade';
-  const eksik = iade ? iadeEksigi(musteri, satirlar) : kimin.eksik;
+  const eksik = iade ? iadeEksigi(musteri, satirlar) : [kimin.eksik, ...fasonNedenleri(satirlar, partiSorulan)].filter((x) => x !== null).join(' ') || null;
   const baslangic = belge.tur === 'baslangic' ? b.data.baslangic ?? null : null;
   const lotSayisi = new Set(b.data.satirlar.flatMap((s) => (s.partiId === null ? [] : [s.partiId]))).size;
   return (
@@ -156,13 +161,13 @@ export function MalKabulAyrinti() {
       <Kart baslik="Satırlar"><Tablo etiket="Mal kabul satırları" kip="kaydir" sutunlar={iade ? [...SUTUNLAR.slice(0, 4), ...(b.data.satirlar.some((s) => s.iade?.sikayet) ? [SIKAYET_SUTUNU] : []), ...IADE_SUTUNLARI, ...SUTUNLAR.slice(4)] : SUTUNLAR} satirlar={b.data.satirlar} satirAnahtari={(s) => s.sira} /></Kart>
       <Pencere acik={acik} kapat={() => setAcik(false)} baslik={`${belge.no} düzeltmesi`} tur="yan"
         alt={<>
-          <Dugme tur="tehlike" simge="trash" yukleniyor={komut.isPending} onClick={() => komut.mutate({ satirlar: [] })}>Belgeyi tamamen iptal et</Dugme>
-          <Dugme tur="birincil" yukleniyor={komut.isPending} disabled={satirlar.some((s) => s.sertifikaYukleniyor) || eksik !== null} onClick={() => komut.mutate({ satirlar: satirlar.map(satirGovdesi), ...(iade && musteri !== null ? { musteriFirmaId: musteri.id } : {}), ...kimin.govde, ...(iade || getirenSecimi === null ? {} : getirenSecimi.kim === null ? { getiren: null } : getirenAlanlari(getirenSecimi)) })}>Düzeltme belgesi aç</Dugme>
+          <Dugme tur="tehlike" simge="trash" yukleniyor={komut.isPending} onClick={() => duzelt([])}>Belgeyi tamamen iptal et</Dugme>
+          <Dugme tur="birincil" yukleniyor={komut.isPending} disabled={satirlar.some((s) => s.sertifikaYukleniyor) || eksik !== null} onClick={() => duzelt(satirlar, { ...(iade && musteri !== null ? { musteriFirmaId: musteri.id } : {}), ...kimin.govde, ...(iade || getirenSecimi === null ? {} : getirenSecimi.kim === null ? { getiren: null } : getirenAlanlari(getirenSecimi)) })}>Düzeltme belgesi aç</Dugme>
         </>}>
-        <div className="tc-stok-form">
+        <div ref={form} className="tc-stok-form">
           <p className="tc-stok-not">Belge değişmez. Eski belgenin bütün hareketleri ters çevrilir ve doğru satırlarla yeni belge açılır. Gelmeyen kalemin miktarını 0 yazın; tamamen iptalde yeni belge satırsız açılır. Eski satırların Logo durumu olduğu gibi kalır.</p>
           {iade ? <IadeMusterisiSecici deger={musteri} degistir={setMusteri} /> : <KimGetirdi secim={getirenSecimi} sec={setGetirenSecimi} kapali={komut.isPending} yazilan={belge.getiren ?? null} />}
-          <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={belge.tur} iade={{ musteri, duzeltilenId: id }} />
+          <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={belge.tur} iade={{ musteri, duzeltilenId: id }} hataVar={komut.isError && !soruBekliyor} hatalar={hatalar} />
           <KiminMalzemesi kimin={kimin} secim={sahipSecimi} sec={setSahipSecimi} kapali={komut.isPending} />
         </div>
         {eksik && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{eksik}</p>}

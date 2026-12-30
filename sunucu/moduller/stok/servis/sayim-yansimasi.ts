@@ -21,7 +21,7 @@ import {
   sayimArtisPlani,
   sayimAzalisPlani,
 } from '../kurallar.ts';
-import { kapananLotStogunuTasi } from './uretim-lotu.ts';
+import { eksiKapandiysaAdetYaz, kapananLotStogunuTasi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { fazlaGirisleriKaldir } from './donen-fazla.ts';
 import { azalaninHurdasiniDus } from './donen-hurda.ts';
@@ -32,7 +32,7 @@ import {
   oncekiHaller,
   otekiSonAdimlarinSaglami,
 } from './donen-parca.ts';
-import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
+import { ilerleyinceEksiyiKapat, sayilanlaGidisEksisiniKapat } from './eksi-kapat.ts';
 import { oncekiKararUyarilari } from './girdi-uyarisi.ts';
 import { azaltmadaDonenler } from './donen-girdi.ts';
 import { donenleriGeriTasi, sartlisiniAyir, urunHalleri } from './izlenmeyen-urun.ts';
@@ -66,6 +66,7 @@ import {
 } from './hurda-yansimasi.ts';
 import { enAzi, kararsiz } from './miras.ts';
 import { besledigiEmreAyir } from './rezerve.ts';
+import { verileniGeriAl } from './alt-parca.ts';
 import { statuCevir, uretimGirisiniDus } from './statu-cevirme.ts';
 import {
   type HurdaYansimasi,
@@ -129,6 +130,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   // da hareket yazmaz. Hurda sayımı (hurdaSayimiYansit) bugünkü gibi düşer. Kabulde tekrar adımı kalkar: parçayı hatalı adımdan geçiren
   // tek sayım kalite kararınınkidir, o yansır.
   if (bilgi?.zincirDisi === true) return yok;
+  if (fark < 0n && bilgi?.sonAdim === true && parca === undefined) await verileniGeriAl(db, g.kisiId, { uretimEmriId: g.uretimEmriId, malzemeId, konumId, azalan: -fark });
   // 4514 b: sınırlı yansımada önceki, stoğa yansıyandır (artıda olaydan önceki, ekside sonraki; oncekiSayilan ile aynı anlam).
   // Kabulde önceki, hatalı adımın kendi sağlamıdır; kolda parça ayrı sayılır (kolun tekrar adımı gibi sıfırdan).
   const onceki = g.isEmriId === null || parcaEmri !== g.uretimEmriId ? 0n
@@ -197,9 +199,12 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
         await kapananLotStogunuTasi(db, g.kisiId, g.uretimEmriId);
       });
       await artanPayiGecir(db, g);
+      await eksiKapandiysaAdetYaz(db, g.uretimEmriId);
     });
     if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, serbestGiren(y.girisler!));
     for (const kart of y.lotsuzDusen!) await ilerleyinceEksiyiKapat(db, g.kisiId, g.uretimEmriId, kart);
+    // 5619: sayılmadan fasona giden parça istasyonda lotsuz eksi bırakır; sayım parçayı üretim lotuna yazdığından eksi kendiliğinden kapanmaz.
+    if (fark > 0n && statuId !== null) await sayilanlaGidisEksisiniKapat(db, g.kisiId, g.uretimEmriId, { konumId, statuId });
     return { uyari: y.uyarilar!.size === 0 ? null : [...y.uyarilar!].join(' ') };
   }
   // 5235: önce hurda, sonra sağlamın düzeltmesi girildiyse sağlamdan çıkan parça zaten hurdadır; hurdanın düşmemiş payı şimdi düşer.

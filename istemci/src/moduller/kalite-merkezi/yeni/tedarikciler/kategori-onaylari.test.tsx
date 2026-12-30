@@ -73,8 +73,10 @@ describe('tedarikçi kategori onayları (2466)', () => {
     const pencere = await screen.findByRole('dialog', { name: 'Onay ekle' });
     fireEvent.click(within(pencere).getByLabelText('Hizmet › Yüzey işlem'));
     fireEvent.change(within(pencere).getByLabelText(/^Durum/), { target: { value: 'sartli' } });
-    const kaydet = within(pencere).getByRole('button', { name: 'Kaydet' });
-    expect((kaydet as HTMLButtonElement).disabled).toBe(true);
+    const kaydet = within(pencere).getByRole('button', { name: 'Kaydet (1 eksik)' });
+    fireEvent.click(kaydet);
+    expect(within(pencere).getByText('Şartlı onayda şart yazılmalıdır.')).toBeTruthy();
+    expect(kararlar).toEqual([]);
     fireEvent.change(within(pencere).getByLabelText(/Şart/), { target: { value: ' İlk üç parti tam kontrol ' } });
     fireEvent.click(kaydet);
     await waitFor(() => expect(kararlar).toHaveLength(1));
@@ -107,7 +109,7 @@ describe('tedarikçi kategori onayları (2466)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Onay ekle/ }));
     const pencere = await screen.findByRole('dialog', { name: 'Onay ekle' });
     fireEvent.change(within(pencere).getByLabelText(/Onay türü/), { target: { value: 'musteri' } });
-    const kaydet = within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement;
+    const kaydet = within(pencere).getByRole('button', { name: /^Kaydet/ }) as HTMLButtonElement;
     fireEvent.change(within(pencere).getByLabelText(/^Müşteri/), { target: { value: '9' } });
     fireEvent.click(within(pencere).getByLabelText('Hizmet › Isıl işlem'));
     fireEvent.change(within(pencere).getByLabelText(/Geçerlilik bitişi/), { target: { value: '2027-06-30' } });

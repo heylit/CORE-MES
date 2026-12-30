@@ -14,6 +14,7 @@ import { hataliyiKoru } from './hatali-koruma.ts';
 import { bakiyeDegistir, elleHedefKonumu, hareket, korumali, siraliKilitle } from './ortak.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
+import { lotunPaylariniAyir } from './bolunen-lot.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
 
 // ---- Rafa yerleştir (4592, kart a madde 5) ------------------------------------------------------------------------------
@@ -158,6 +159,7 @@ export async function rafaYerlestir(db: Db, kisiId: number, g: { bakiyeId: numbe
     const ambalaj = b.ambalajTur ? { tur: b.ambalajTur, olcu: b.ambalajOlcu ?? '', uzunluk: null, genislik: null, yukseklik: null, adet: null } : null;
     await bakiyeDegistir(db, { ...anahtar, konumId: hedef, fark: miktar, ilkGiris: b.ilkGiris, ambalaj: ambalaj?.olcu === 'ozel' ? null : ambalaj });
     await hazirlikIstekleriniKapat(db, kisiId, hazirlik);
+    if (lot !== null) await lotunPaylariniAyir(db, kisiId, [once.partiId]);
     return { hareketIdler, onayliEksi: false };
   });
 }

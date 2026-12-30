@@ -104,12 +104,91 @@ describe('F4 ayarlar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yeni hesap' }));
     const form = await screen.findByRole('dialog', { name: 'Yeni hesap' });
     fireEvent.change(within(form).getByLabelText(/^Ad/), { target: { value: 'Ikinci banka' } });
-    fireEvent.change(within(form).getByLabelText('Açılış bakiyesi'), { target: { value: '250.5' } });
+    fireEvent.change(within(form).getByLabelText(/^Açılış bakiyesi/), { target: { value: '250.5' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(postlar(istekler)).toHaveLength(1));
     expect(postlar(istekler)[0]!.govde).toEqual({
       ad: 'Ikinci banka', tur: 'banka', paraBirimi: 'TRY', acilisBakiyesi: 250.5, acilisTarihi: '2026-10-20', bankaAdi: null, logoKodu: null,
     });
+  });
+
+  it('5707: açılış bakiyesi boşken hesap kaydedilmez, 0 yazılınca kaydedilir', async () => {
+    const istekler = await ac(YONETICI, 'hesaplar', { 'POST /finans/hesaplar/ekle': tamam({ hesap: {} }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni hesap' }));
+    const form = await screen.findByRole('dialog', { name: 'Yeni hesap' });
+    const bakiye = () => within(form).getByLabelText(/^Açılış bakiyesi/);
+    fireEvent.change(within(form).getByLabelText(/^Ad/), { target: { value: 'İkinci kasa' } });
+    fireEvent.change(bakiye(), { target: { value: '' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(bakiye().getAttribute('aria-invalid')).toBe('true');
+    expect(postlar(istekler)).toEqual([]);
+    fireEvent.change(bakiye(), { target: { value: '0' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(postlar(istekler)).toHaveLength(1));
+    expect(postlar(istekler)[0]!.govde).toMatchObject({ acilisBakiyesi: 0 });
+  });
+
+  it('5707: sabit kıymette devir tarihi ile birikmiş amortisman birlikte istenir; yazılan 0 gider', async () => {
+    const istekler = await ac(YONETICI, 'sabit', { 'POST /finans/sabit-kiymetler/ekle': tamam({ sabitKiymet: {} }) });
+    const form = await screen.findByRole('form', { name: 'Sabit kıymet ekle' });
+    const yaz = (ad: RegExp, value: string) => { fireEvent.change(within(form).getByLabelText(ad), { target: { value } }); };
+    const ekle = () => { fireEvent.click(within(form).getByRole('button', { name: 'Sabit kıymet ekle' })); };
+    yaz(/^Ad/, 'ORN tezgah'); yaz(/^Bedel/, '1200'); yaz(/^Devir tarihi/, '2026-10-01');
+    ekle();
+    yaz(/^Devir tarihi/, ''); yaz(/^Devirde birikmiş/, '300');
+    ekle();
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(postlar(istekler)).toEqual([]);
+    yaz(/^Devir tarihi/, '2026-10-01'); yaz(/^Devirde birikmiş/, '0');
+    ekle();
+    await waitFor(() => expect(postlar(istekler)).toHaveLength(1));
+    expect(postlar(istekler)[0]!.govde).toMatchObject({ devirTarihi: '2026-10-01', devirBirikmisTl: 0 });
+  });
+
+  it.each([['nakit', /^Güvenlik eşiği/, 'nakitEsigi'], ['danisman', /^Çek karşılıksız/, 'cekKarsiliksizOlasiligi'], ['danisman', /^Likidite/, null]] as const)(
+    '5707: %s sekmesinde boşaltılan %s kaydedilmez, 0 yazılınca kaydedilir', async (sekme, etiket, alan) => {
+      const istekler = await ac(YONETICI, sekme, { 'POST /finans/ayar/guncelle': tamam({ ayar: {} }) });
+      const kutu = await screen.findByLabelText(etiket);
+      fireEvent.change(kutu, { target: { value: '' } });
+      fireEvent.blur(kutu);
+      expect(kutu.getAttribute('aria-invalid')).toBe('true');
+      await new Promise((r) => { setTimeout(r, 600); });
+      expect(postlar(istekler)).toEqual([]);
+      fireEvent.change(kutu, { target: { value: '0' } });
+      fireEvent.blur(kutu);
+      expect(kutu.getAttribute('aria-invalid')).toBeNull();
+      await waitFor(() => expect(postlar(istekler)).toHaveLength(1), { timeout: 2000 });
+      if (alan) expect(postlar(istekler)[0]!.govde).toMatchObject({ [alan]: 0 });
+    });
+
+  it.each([['Ayın günü', '12', { ayinGunu: 12 }], ['Tutar (KDV dahil)', '9000', { tutar: 9000 }]] as const)('5707: düzenli ödemede boşaltılan "%s" kaydedilmez', async (etiket, yeni, govde) => {
+    const istekler = await ac(YONETICI, 'nakit', { 'POST /finans/duzenli-odemeler/1/guncelle': tamam({ duzenli: {} }) });
+    const kutu = await screen.findByLabelText(etiket);
+    fireEvent.change(kutu, { target: { value: '' } });
+    fireEvent.blur(kutu);
+    expect(kutu.getAttribute('aria-invalid')).toBe('true');
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(postlar(istekler)).toEqual([]);
+    fireEvent.change(kutu, { target: { value: yeni } });
+    fireEvent.blur(kutu);
+    await waitFor(() => expect(postlar(istekler)).toHaveLength(1));
+    expect(postlar(istekler)[0]!.govde).toMatchObject(govde);
+  });
+
+  it.each([/^Altına düşmek/, /^Bugünkü banka bakiyesi/, /^Bugünkü kasa/])('5707: ilk kurulumda %s boşken kurulum tamamlanmaz', async (etiket) => {
+    const ham = ornekHamVeri();
+    const istekler = sunucuKur(YONETICI, { 'POST /finans/ayar/guncelle': tamam({ ayar: {} }) }, { ...ham, ayar: { ...ham.ayar, kurulumTamam: false } });
+    finansAc('/finans/ayarlar?sekme=kurulum');
+    const form = await screen.findByRole('form', { name: 'İlk kurulum' });
+    const kutu = within(form).getByLabelText<HTMLInputElement>(etiket), ilk = kutu.value;
+    const tamamla = () => { fireEvent.click(within(form).getByRole('button', { name: 'Kurulumu tamamla' })); };
+    fireEvent.change(kutu, { target: { value: '' } });
+    tamamla();
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(postlar(istekler)).toEqual([]);
+    fireEvent.change(kutu, { target: { value: ilk } });
+    tamamla();
+    await waitFor(() => expect(postlar(istekler).map((i) => i.yol)).toEqual(['/finans/ayar/guncelle']));
   });
 
   it('2238: matris kartı alış, satış ve tür başına yıllık faizi gösterir; 30 günden eski oran uyarılır; kullanım kuralı salt okunur', async () => {

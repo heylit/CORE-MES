@@ -10,19 +10,26 @@ const EKRAN_PAYI = 0.8;
 export const KUCUK_YUKSEKLIK = 76;
 // Bu yükseklikte başlık ve widget'a birlikte yer yoktur: pencere tek satır sayı olur.
 export const KUCUK_SINIRI = 130;
+// Bundan kısa pencerede sıradaki iş kartı halkasız ve sıkışık çizilir; pratik tuşlar ancak öteki sınırdan uzun pencerede altta sabit durur.
+export const KISA_BOY = 330;
+export const ALT_TUS_BOYU = 430;
 
 // Pencere veri gelmeden, basış anında açılır ve sonradan kendiliğinden büyüyemez: boyu dizilimden kestirilir. Fazlası boşluk, eksiği
 // ikinci sayfa olur.
 const BASLIK_VE_ALT = 92;
 const TUS_SATIRI = 78;
-const DIKKAT_BOYU = 236;
+const DIKKAT_BOYU = 210;
 const PANO_BOYU = 306;
 const GENIS_BOYU = 164;
 const YARIM_BOYU = 122;
-export function buyukBoy(dizilim: Dizilim, ekranBoyu = window.screen.availHeight): PencereBoyu {
+// Saat çizgisi ve altı satır.
+const AKIS_BOYU = 262;
+// akisli: pencere sayılarla değil canlı akışla açılır.
+export function buyukBoy(dizilim: Dizilim, akisli = false, ekranBoyu = window.screen.availHeight): PencereBoyu {
   let yarim = 0;
   let boy = BASLIK_VE_ALT + (dizilim.tuslar.length > 0 ? TUS_SATIRI : 0);
-  for (const w of masaustuWidgetlari(dizilim.cizilen)) {
+  if (akisli) boy += AKIS_BOYU + DIKKAT_BOYU;
+  else for (const w of masaustuWidgetlari(dizilim.cizilen)) {
     if (!dizilim.genisler.has(w.anahtar)) { if (yarim === 0) boy += YARIM_BOYU; yarim = 1 - yarim; continue; }
     yarim = 0;
     boy += w.anahtar === DIKKAT ? DIKKAT_BOYU : w.mini !== undefined ? PANO_BOYU : GENIS_BOYU;
@@ -48,23 +55,28 @@ export interface Blok {
   alt: number;
   // İçindeki satırların başladığı yükseklikler: sayfadan uzun widget buralardan bölünür.
   satirlar?: readonly number[];
+  // Uzun liste: bütün olarak öteki sayfaya geçmez, kalan yere sığan satırlarıyla burada başlar.
+  akar?: boolean;
 }
 
+// Akan liste bundan az satırla başlamaz: başlığının altında tek satır kalmaz.
+const AKAN_EN_AZ = 2;
 // Her sayfanın başladığı yükseklik. Yan yana duranlar birlikte geçer; sayfaya sığmayan tek widget satır arasından, satır da sığmıyorsa
 // olduğu yerden bölünür: altta ulaşılmayan içerik kalmaz.
 export function sayfalaraBol(bloklar: readonly Blok[], yer: number): number[] {
-  const siralar: { ust: number; alt: number; satirlar: number[] }[] = [];
+  const siralar: { ust: number; alt: number; satirlar: number[]; akar: boolean }[] = [];
   for (const b of bloklar) {
     if (b.alt === b.ust) continue;
     const son = siralar.at(-1);
-    if (son !== undefined && b.ust < son.alt) { son.alt = Math.max(son.alt, b.alt); son.satirlar.push(...(b.satirlar ?? [])); } else siralar.push({ ust: b.ust, alt: b.alt, satirlar: [...(b.satirlar ?? [])] });
+    if (son !== undefined && b.ust < son.alt) { son.alt = Math.max(son.alt, b.alt); son.satirlar.push(...(b.satirlar ?? [])); } else siralar.push({ ust: b.ust, alt: b.alt, satirlar: [...(b.satirlar ?? [])], akar: b.akar === true });
   }
   const sayfalar = [0];
   if (yer <= 0) return sayfalar;
   let bas = 0;
   const gec = (yeni: number) => { bas = yeni; sayfalar.push(yeni); };
   for (const s of siralar) {
-    if (s.alt - bas > yer && s.ust > bas) gec(s.ust);
+    const baslar = s.akar && s.satirlar.filter((y) => y - bas <= yer).length > AKAN_EN_AZ;
+    if (s.alt - bas > yer && s.ust > bas && !baslar) gec(s.ust);
     while (s.alt - bas > yer) {
       const sonra = bas;
       const sigan = s.satirlar.filter((y) => y > sonra && y - sonra <= yer);

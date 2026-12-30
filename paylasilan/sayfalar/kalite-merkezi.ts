@@ -1,10 +1,11 @@
 import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 
-// Kalite Merkezi tek sayfadır (Kalite grubunda, Ölçü Aletleri'nden önce); görünümleri /kalite-merkezi/<görünüm> adresindedir.
+// Kalite Merkezi tek sayfadır (Kalite grubunda); görünümleri /kalite-merkezi/<görünüm> adresindedir.
 // Şeritte altı bölüm görünür (4877, 5682). Bölümün öteki görünümleri gizli maddedir: adresi, yetkisi, aramadaki ve Yardım'daki yeri kalır; sayfa
 // onları bölümün sekmesi olarak çizer (istemci/src/moduller/kalite-merkezi/yeni/sekmeler.ts). Grup başlığı bölümün adıdır.
+// Ölçü aletlerini gören ama Kalite Merkezi'ni görmeyen kişiye sayfa yalnız o bölümle açılır (5679).
 export const KALITE_MERKEZI_SAYFALARI = [
-  { yol: '/kalite-merkezi', islem: 'sayfa.kalite-merkezi', baslik: 'Kalite Merkezi', simge: 'check', grup: 'Kalite', sira: 5 },
+  { yol: '/kalite-merkezi', islem: 'sayfa.kalite-merkezi', veya: ['sayfa.kalibrasyon'], baslik: 'Kalite Merkezi', simge: 'check', grup: 'Kalite', sira: 5 },
 ] as const satisfies readonly SayfaTanimi[];
 
 export const KALITE_MERKEZI_IKINCI_MENU = {
@@ -40,9 +41,10 @@ export const KALITE_MERKEZI_IKINCI_MENU = {
       { anahtar: 'capa', baslik: 'DÖF / 8D', yol: '/kalite-merkezi/dof', simge: 'wrench', islem: 'kalite-merkezi.oku', gizli: true },
       { anahtar: 'vir', baslik: 'VIR (müşteri onayı)', yol: '/kalite-merkezi/vir', simge: 'mail', islem: 'kalite-merkezi.oku', gizli: true },
     ] },
-    // Kayıt Ölçü Aletleri sayfasındadır: onu gören kişi oraya gider, görmeyen burada salt okunur listeyi görür.
+    // Kayıt kalibrasyon modülünündür: `sayfa.kalibrasyon` taşıyan onun ekranını, taşımayan salt okunur listeyi görür.
     { baslik: 'Ölçü aletleri', maddeler: [
-      { anahtar: 'dev', baslik: 'Ölçü aletleri', yol: '/kalite-merkezi/cihazlar', simge: 'ruler', islem: 'kalite-merkezi.oku' },
+      { anahtar: 'dev', baslik: 'Ölçü aletleri', yol: '/kalite-merkezi/cihazlar', simge: 'ruler', islem: 'kalite-merkezi.oku', veya: ['sayfa.kalibrasyon'] },
+      { anahtar: 'dev-tur', baslik: 'Alet türleri', yol: '/kalite-merkezi/alet-turleri', simge: 'list', islem: 'sayfa.kalibrasyon', gizli: true },
     ] },
     { baslik: 'Kayıtlar ve raporlar', maddeler: [
       { anahtar: 'biten', baslik: 'Kayıtlar ve raporlar', yol: '/kalite-merkezi/biten-muayeneler', simge: 'file', islem: 'kalite-merkezi.oku' },

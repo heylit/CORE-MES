@@ -277,12 +277,13 @@ export const gozdekiPartiler = async (db: Db, malzemeId: number, konumId: number
     `SELECT parti_id AS "partiId" FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id IS NULL AND ($3::text IS NULL OR kalite_durumu = $3)
       GROUP BY parti_id ORDER BY min(ilk_giris), min(id)`,
     [malzemeId, konumId, kalite])).map((r) => r.partiId);
-export interface BakiyeYeni { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ilkGiris: string | null; ambalajTur: string | null; ambalajOlcu: string | null; uzunluk: string | null; genislik: string | null; yukseklik: string | null; ambalajAdet: number | null }
+// konumaGelis: parça yerinden kıpırdamadan başka lota geçtiyse geldiği satırınki.
+export interface BakiyeYeni { konumaGelis?: string | null; malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ilkGiris: string | null; ambalajTur: string | null; ambalajOlcu: string | null; uzunluk: string | null; genislik: string | null; yukseklik: string | null; ambalajAdet: number | null }
 export const bakiyeEkle = (db: Db, b: BakiyeYeni): Promise<unknown[]> => db.sorgu(
-  `INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris, ambalaj_tur, ambalaj_olcu, ambalaj_uzunluk_cm, ambalaj_genislik_cm, ambalaj_yukseklik_cm, ambalaj_adet, statu_id, kalite_durumu)
-   VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, now()), $6, $7, $8, $9, $10, $11, $12, $13)
+  `INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris, ambalaj_tur, ambalaj_olcu, ambalaj_uzunluk_cm, ambalaj_genislik_cm, ambalaj_yukseklik_cm, ambalaj_adet, statu_id, kalite_durumu, konuma_gelis)
+   VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, now()), $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14::timestamptz, now()))
    ON CONFLICT ON CONSTRAINT stok_bakiye_tek DO NOTHING RETURNING id`,
-  [b.malzemeId, b.konumId, b.partiId, b.miktar, b.ilkGiris, b.ambalajTur, b.ambalajOlcu, b.uzunluk, b.genislik, b.yukseklik, b.ambalajAdet, b.statuId, b.kaliteDurumu],
+  [b.malzemeId, b.konumId, b.partiId, b.miktar, b.ilkGiris, b.ambalajTur, b.ambalajOlcu, b.uzunluk, b.genislik, b.yukseklik, b.ambalajAdet, b.statuId, b.kaliteDurumu, b.konumaGelis ?? null],
 );
 export const bakiyeGuncelle = (db: Db, id: number, miktar: string, ilkGiris: string, ambalajAdet: number | null): Promise<unknown[]> =>
   db.sorgu('UPDATE stok_bakiye SET miktar = $2, ilk_giris = $3, ambalaj_adet = $4 WHERE id = $1 RETURNING id', [id, miktar, ilkGiris, ambalajAdet]);

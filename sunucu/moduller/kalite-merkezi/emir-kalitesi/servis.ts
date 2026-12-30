@@ -9,23 +9,25 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirlerinTakipLotlari } from '../../stok/disari.ts';
 import {
-  acikEmirKimlikleri, adimHedefleri, adimUretilenleri, bitenEmirKimlikleri, emirAdimlari, gizliAdimlar, isEmriOperasyonKimlikleri, kapanisSonuclari, uretimEmriOzetleri, type EmirAdimi, type UretimEmriOzeti,
+  acikEmirKimlikleri, adimHedefleri, adimUretilenleri, bitenEmirKimlikleri, emirAdimlari, gizliAdimlar, kapanisSonuclari, uretimEmriOzetleri, type EmirAdimi, type UretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import { adimTerminalHalleri, type AdimTerminalHali } from '../adim-terminali.ts';
 import { ilkParcaResimleri } from '../ilk-parca-olcusu/servis.ts';
 import { opunBalonlari } from '../ilk-parca-olcusu/kurallar.ts';
 import { STUDYO_ILETILER, lotAnahtari, lotSikiligi, type MuayenePlani } from '../kurallar.ts';
-import { adiminPlani } from '../numune-plani/kurallar.ts';
-import { parcaPlanlari } from '../numune-plani/servis.ts';
+import { bostaPlanlar } from '../emir-plani/sorgular.ts';
+import { adimPlanlari } from '../numune-plani/servis.ts';
 import { etkinAqlKurallari, muayenePlaniOner, topluMuayeneOkumasi } from '../servis.ts';
 import { balonKarakteristikleri } from '../sorgular.ts';
 import { gosterilenRevizyonlar } from '../studyo.ts';
 import {
-  adimHali, kaliteIsiVar, lotHali, lotNumuneleri, parcaYeriVar, partiHesabi, partiSayimlari, planEksigi, siradakiKaliteIsi, sonLotKararlari, uretimNumuneleri, type AdimPartisi, type KaliteBalonu,
+  adimHali, kaliteIsiVar, kuralinBalonlari, lotHali, lotNumuneleri, parcaYeriVar, partiHesabi, partiSayimlari, planEksigi, planKilidi, siradakiKaliteIsi, sonLotKararlari, uretimNumuneleri, type AdimPartisi, type KaliteBalonu,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
-interface EmirHesabi { emir: UretimEmriOzeti; adimlar: KmEmirAdimi[]; satir: KmEmirKaliteSatiri; resimler: number[] }
+const ayniAql = (x: MuayenePlani['ayar'], y: MuayenePlani['ayar']): boolean => x.seviye === y.seviye && x.kr === y.kr && x.mj === y.mj && x.mn === y.mn;
+
+interface EmirHesabi { emir: UretimEmriOzeti; adimlar: KmEmirAdimi[]; satir: KmEmirKaliteSatiri; resimler: number[]; bagliPlanlar: ReadonlySet<number> }
 
 const grupla = <T>(l: readonly T[], anahtar: (x: T) => number): Map<number, T[]> => {
   const m = new Map<number, T[]>();
@@ -47,8 +49,10 @@ async function hesapla(db: Db, emirIdleri: readonly number[]): Promise<EmirHesab
   const nolar = [...new Set([...ozetler.values()].flatMap((e) => (e.malzemeNo === null ? [] : [e.malzemeNo])))];
   const parcalar = await malzemeOzetleri(db, nolar);
   const istasyonHaritasi = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i]));
-  const { planlar, rota } = await parcaPlanlari(db, nolar);
-  const kimlikler = await isEmriOperasyonKimlikleri(db, isEmriIdleri);
+  const { rota, kimlikler, gecerli, emir: emrinPlanlari } = await adimPlanlari(db, adimlar.flatMap((a) => {
+    const malzemeNo = ozetler.get(a.uretimEmriId)!.malzemeNo;
+    return malzemeNo === null ? [] : [{ isEmriId: a.isEmriId, malzemeNo, opNo: a.opNo }];
+  }));
   const resimler = await ilkParcaResimleri(db, nolar);
   const siniflar = new Map((await balonKarakteristikleri(db, [...resimler.values()].flat().flatMap((r) => r.balonlar.map((b) => b.id)))).map((k) => [k.balonId, k.sinif]));
   const hedefler = await adimHedefleri(db, [...ozetler.keys()]);
@@ -80,28 +84,36 @@ async function hesapla(db: Db, emirIdleri: readonly number[]): Promise<EmirHesab
     const etkinOperasyon = operasyon ?? parcaRotasi.find((o) => o.opNo === a.opNo)?.operasyonId ?? null;
     const balonlar: KaliteBalonu[] = !olculur || malzemeNo === null ? [] : (resimler.get(malzemeNo) ?? []).flatMap((r) => opunBalonlari(r, etkinOperasyon)).map((b) => ({ ...b, sinif: siniflar.get(b.id) ?? null }));
     const balonHaritasi = new Map(balonlar.map((b) => [b.id, b]));
-    const kurallar = malzemeNo === null ? [] : adiminPlani(planlar.get(malzemeNo) ?? [], parcaRotasi, { operasyonId: operasyon, opNo: a.opNo })?.kurallar ?? [];
+    const numunePlani = gecerli.get(a.isEmriId), kurallar = numunePlani?.kurallar ?? [];
+    const lotKurali = numunePlani?.emreOzel === true ? kurallar.find((k) => k.ne === 'aql') : undefined;
+    const lotBalonlari = lotKurali === undefined ? balonlar : kuralinBalonlari(lotKurali, balonlar);
     const uretildi = uretilen.get(a.isEmriId), sayilan = uretildi === undefined ? null : uretildi.saglam + uretildi.hatali;
     const adet = hedefler.get(a.isEmriId) ?? e.adet;
     const hal = terminal.get(a.isEmriId), basladi = a.durum !== 'bekliyor';
     const { partiler, partisiz } = !olculur ? { partiler: [], partisiz: 0 } : partiSayimlari(adiminPartileri(hal, adet, sayilan), sayilan, a.durum === 'tamam');
     const aql = aqlKurallari.get(String(a.isEmriId));
     const adiminOlcumleri = olcumler.get(a.isEmriId) ?? [], adiminSirasizlari = sirasizlar.get(a.isEmriId) ?? [], adiminKararlari = kararlar.get(a.isEmriId) ?? [];
-    let durduruldu = false, aqlPlani: MuayenePlani | null = null;
+    let durduruldu = false, tabanGecti = false, aqlPlani: MuayenePlani | null = null;
     const satirlar: KmEmirAdimi['partiler'] = [];
     for (const p of partiler) {
       let plan: MuayenePlani | null = null;
       if (tur === 'kalite') {
         const oneri = await muayenePlaniOner(db, { parcaNo: parca?.kod ?? '', N: p.adet, ayar: null, aqlKurali: aql?.ayar ?? null }, okuma);
         if ('durduruldu' in oneri) durduruldu = true;
-        if ('plan' in oneri) { plan = oneri.plan; aqlPlani ??= oneri.plan; }
+        if ('plan' in oneri) {
+          plan = oneri.plan;
+          aqlPlani ??= oneri.plan;
+          if (aql?.kaynak === 'emir' && !ayniAql(oneri.plan.ayar, aql.ayar)) { tabanGecti = true; aqlPlani = oneri.plan; }
+        }
       }
-      const numuneler = tur === 'kalite' ? (durduruldu ? { kumeler: [], numuneler: [] } : lotNumuneleri(plan, balonlar, p.adet)) : uretimNumuneleri(kurallar, balonlar, p.adet);
+      const numuneler = tur === 'kalite' ? (durduruldu ? { kumeler: [], numuneler: [] } : lotNumuneleri(plan, lotBalonlari, p.adet)) : uretimNumuneleri(kurallar, balonlar, p.adet);
       satirlar.push(partiHesabi({
         parti: p, numuneler, plan, kalite: tur === 'kalite', basladi, balonlar: balonHaritasi, olcumler: adiminOlcumleri.filter((o) => o.parti === p.no),
         sirasiz: adiminSirasizlari.filter((o) => o.parti === p.no), karar: adiminKararlari.find((k) => k.parti === p.no) ?? null,
       }));
     }
+    const { taban: _taban, ...aqlAyari } = aql?.ayar ?? { taban: null };
+    const lotAyari = aqlPlani?.ayar ?? (aql === undefined ? null : aqlAyari as MuayenePlani['ayar']);
     const planli = tur === 'kalite' || kurallar.length > 0;
     const gecerliPartiler = new Set(partiler.map((p) => p.no));
     const guncel = (malzemeNo === null ? undefined : resimler.get(malzemeNo))?.flatMap((r) => r.balonlar.map((b) => b.id)) ?? [];
@@ -110,16 +122,19 @@ async function hesapla(db: Db, emirIdleri: readonly number[]): Promise<EmirHesab
       uretimEmriId: a.uretimEmriId, isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, istasyon: a.istasyonId === null ? null : istasyonHaritasi.get(a.istasyonId)?.ad ?? null, tur, durum: a.durum,
       sayilan, adet, balonlar: balonlar.map((b) => b.id), kritik: balonlar.filter((b) => b.kritik).length,
       plan: !olculur || !planli ? null : {
-        kaynak: tur === 'uretim' || aql?.kaynak === 'op' ? 'parca' : aql?.kaynak === 'musteri' ? 'musteri' : 'genel', kurallar,
-        aql: tur !== 'kalite' ? null : (aql?.ayar ?? aqlPlani?.ayar ?? null) as NonNullable<KmEmirAdimi['plan']>['aql'],
+        kaynak: tur === 'uretim' ? (numunePlani?.emreOzel === true ? 'emir' : 'parca') : aql === undefined ? 'genel' : aql.kaynak === 'op' ? 'parca' : aql.kaynak, kurallar,
+        aql: tur !== 'kalite' ? null : lotAyari as NonNullable<KmEmirAdimi['plan']>['aql'], tabanGecti: tur === 'kalite' && tabanGecti,
         siddet: tur !== 'kalite' ? null : lotSikiligi(await okuma.lotlar(), lotAnahtari(parca?.kod ?? '', '')),
       },
+      planKilidi: olculur ? planKilidi(a.durum, satirlar) : null,
+      terminalEski: tur === 'uretim' && numunePlani?.emreOzel === false && (hal?.numuneSurumleri ?? []).some((x) => x !== numunePlani.surum),
       terminalde: hal?.terminalde ?? false, ...adimHali({ tur, balon: balonlar.length, planli, durduruldu, basladi, partiler: satirlar }),
       sirasiz: adiminSirasizlari.reduce((t, s) => t + s.adet, 0) + adiminOlcumleri.filter((o) => !gecerliPartiler.has(o.parti)).length,
       eskiRevizyon: new Set(adiminOlcumleri.filter((o) => !guncelBalonlar.has(o.balonId)).map((o) => `${String(o.parti)}:${String(o.sira)}`)).size,
       partisiz, partiler: satirlar,
     });
   }
+  const bagliPlanlar = new Set([...emrinPlanlari.values()].map((p) => p.id));
   const emrinAdimlari = grupla(hesaplanan, (a) => a.uretimEmriId);
   return [...new Set(emirIdleri)].flatMap((id): EmirHesabi[] => {
     const e = ozetler.get(id);
@@ -131,7 +146,7 @@ async function hesapla(db: Db, emirIdleri: readonly number[]): Promise<EmirHesab
     const olculenler = kendi.filter((a) => a.tur === 'uretim' || a.tur === 'kalite'), partiler = kendi.flatMap((a) => a.partiler);
     const suAnki = [...kendi].reverse().find((a) => (a.sayilan ?? 0) > 0) ?? kendi[0];
     return [{
-      emir: e, adimlar: kendi, resimler: parcaResimleri.map((r) => r.id),
+      emir: e, bagliPlanlar, adimlar: kendi, resimler: parcaResimleri.map((r) => r.id),
       satir: {
         id, emirNo: e.emirNo, parcaNo: parca?.kod ?? null, parcaAdi: parca?.ad ?? null, adet: e.adet, termin: e.teslim, durum: e.durum,
         suAnki: suAnki === undefined ? null : { opNo: suAnki.opNo, ad: suAnki.ad, sayilan: suAnki.sayilan },
@@ -172,11 +187,13 @@ export async function emirKalitesi(db: Db, uretimEmriId: number): Promise<KmEmir
   const kilit: KmEmirKilidi | null = kapandi ? 'kapandi' : emir.durum === 'iptal' ? 'iptal' : emir.ustKayit ? 'partilerde' : null;
   const resimler = await sorgular.resimKunyeleri(db, h.resimler);
   const revizyonlar = await gosterilenRevizyonlar(db, resimler);
+  const bosta = (await bostaPlanlar(db, uretimEmriId)).filter((p) => !h.bagliPlanlar.has(p.id));
   const hammadde = (await emirlerinTakipLotlari(db, [uretimEmriId])).get(uretimEmriId)?.hammadde ?? [];
   return {
     id: emir.id, emirNo: emir.emirNo, malzemeNo: emir.malzemeNo, parcaNo: satir.parcaNo, parcaAdi: satir.parcaAdi, adet: emir.adet, termin: emir.teslim, durum: emir.durum,
     resimler: resimler.map((r) => ({ id: r.id, ad: r.ad, revizyon: revizyonlar.get(r.id) ?? null })), olcu: satir.olcu,
     malzemeLotlari: [...new Set(hammadde.flatMap((x) => (x.lotNo === null ? [] : [x.lotNo])))], kilit, is: satir.is, adimlar: h.adimlar,
+    bostaPlanlar: [...new Set(bosta.map((p) => p.opNo))].sort((x, y) => x - y).map((opNo) => ({ opNo })),
   };
 }
 

@@ -3,7 +3,7 @@ import type {
   AlternatifSeti, AlternatifZarfi, KabulSiniri, KartAlternatifleriCevabi, MuadilTuru, SeciliAlternatif, SinirDegeri, SinirNiteligi, ZarfKarti,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import {
-  Dugme, DurumKutusu, Girdi, Kart, KayitHatasi, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
+  Dugme, DurumKutusu, Girdi, Kart, KayitHatasi, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, sayiCoz, useBildirim, type RozetTonu, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { useAcilisFormu } from '../../../../ortak/veri/acilis-kaydi.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
@@ -13,6 +13,7 @@ import { STOK_METNI, StokMiktari, StokOkumaBilgisi, stokVarMi, useStokMiktarlari
 import { kaynakMetni } from './index.tsx';
 import { AlternatifFormu } from './AlternatifFormu.tsx';
 import { NITELIK_ADI } from './AlternatifListesi.tsx';
+import { sayiMetni, sinirHatalari } from './form-ozeti.ts';
 import { KopyaPenceresi } from './KopyaPenceresi.tsx';
 import { KullanimIzi, useIzGorur } from './KullanimIzi.tsx';
 import { kosulDurumu, kosulOzeti } from '../sihirbaz/kosullar.tsx';
@@ -458,13 +459,17 @@ function SinirAlanlari({ kartNo, sinir: { satir, kayit }, kapat, yenile }: Sinir
     ? [...(satir.istenen ? [{ deger: satir.istenen, tur: 'tam' as const }] : []), ...satir.secenekler.map((x) => ({ deger: x.deger, tur: x.tur }))]
     : []));
   const [yeni, yeniYaz] = useState('');
-  const [alt, altYaz] = useState(satir.tur === 'olcu' ? String(satir.enAz ?? satir.istenen ?? '') : '');
-  const [ust, ustYaz] = useState(satir.tur === 'olcu' ? String(satir.enCok ?? '') : '');
-  const sayiOku = (x: string): number | null => (x.trim() === '' ? null : Number(x.replace(',', '.')));
+  const [alt, altYaz] = useState(satir.tur === 'olcu' ? sayiMetni(satir.enAz ?? satir.istenen) : '');
+  const [ust, ustYaz] = useState(satir.tur === 'olcu' ? sayiMetni(satir.enCok) : '');
+  const [denendi, denendiYaz] = useState(false);
+  const hatalar = sinirHatalari({ kapsamTuru: 'kart', kapsam: String(kartNo), nitelik: satir.nitelik, degerler, yeni, alt, ust }, satir.tur === 'liste');
+  const hata = (alan: string) => (denendi ? hatalar[alan] : undefined);
   const gonder = () => {
+    denendiYaz(true);
+    if (Object.keys(hatalar).length > 0) return;
     const govde = satir.tur === 'liste'
       ? { kapsamTuru: 'kart' as const, kapsam: String(kartNo), nitelik: satir.nitelik, degerler, alt: null, ust: null }
-      : { kapsamTuru: 'kart' as const, kapsam: String(kartNo), nitelik: satir.nitelik, degerler: null, alt: sayiOku(alt), ust: sayiOku(ust) };
+      : { kapsamTuru: 'kart' as const, kapsam: String(kartNo), nitelik: satir.nitelik, degerler: null, alt: sayiCoz(alt), ust: sayiCoz(ust) };
     kaydet.mutate({ ...govde, ...(kayit ? { surum: kayit.surum } : {}) }, {
       onSuccess: () => { bildir('tamam', 'Sınır kaydedildi'); kapat(); },
     });
@@ -507,15 +512,15 @@ function SinirAlanlari({ kartNo, sinir: { satir, kayit }, kapat, yenile }: Sinir
               ))}
             </ul>
             <div className="tc-kalt-bagla">
-              <Girdi etiket="İzinli değer ekle" maxLength={60} value={yeni} onChange={(e) => yeniYaz(e.target.value)} />
+              <Girdi etiket="İzinli değer ekle" maxLength={60} value={yeni} hata={hata('yeni')} onChange={(e) => yeniYaz(e.target.value)} />
               <Dugme simge="plus" disabled={!yeni.trim() || degerler.some((d) => d.deger === yeni.trim())}
                 onClick={() => { degerlerYaz([...degerler, { deger: yeni.trim(), tur: 'ust' }]); yeniYaz(''); }}>Ekle</Dugme>
             </div>
           </>
         ) : (
           <div className="tc-kalt-bagla tc-kalt-aralik">
-            <Girdi etiket="En az (mm)" inputMode="decimal" value={alt} onChange={(e) => altYaz(e.target.value)} />
-            <Girdi etiket="En çok (mm)" inputMode="decimal" value={ust} onChange={(e) => ustYaz(e.target.value)} />
+            <Girdi etiket="En az (mm)" inputMode="decimal" value={alt} hata={hata('alt')} onChange={(e) => altYaz(e.target.value)} />
+            <Girdi etiket="En çok (mm)" inputMode="decimal" value={ust} hata={hata('ust')} onChange={(e) => ustYaz(e.target.value)} />
           </div>
         )}
       </div>

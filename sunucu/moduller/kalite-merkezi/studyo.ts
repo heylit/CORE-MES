@@ -24,7 +24,7 @@ import { lotuKararliMi, olcumYeriVar } from './emir-kalitesi/servis.ts';
 import { enYeni } from './ilk-parca-olcusu/kurallar.ts';
 import { OLCUMLER_DEGISTI, goruntuEskiMi } from './olcum-isleri/kurallar.ts';
 import { bugunkuOpNo, type RotaOperasyonu } from './numune-plani/kurallar.ts';
-import { isEmriPlanlari, parcaPlanlari, type ParcaPlani, type PlanAdimi } from './numune-plani/servis.ts';
+import { adimPlanlari, parcaPlanlari, type GecerliPlan, type ParcaPlani, type PlanAdimi } from './numune-plani/servis.ts';
 import * as sorgular from './sorgular.ts';
 import { kontrolPlaniFarki } from './yururluk-kurallari.ts';
 
@@ -383,20 +383,30 @@ export interface IlkParcaPlani { ilkParca: boolean | null; surum: number; aql: b
 const ilkParcaPlani = (p: ParcaPlani): IlkParcaPlani => ({ ilkParca: plandanIlkParca(p), surum: p.surum, aql: aqlKurali(p) !== undefined });
 export const ilkParcaPlanlari = (db: Db, malzemeNolari: readonly number[]): Promise<Map<number, Map<number, IlkParcaPlani>>> =>
   opNumarasiyla(db, malzemeNolari, ilkParcaPlani);
-// Aynı bilgi iş emri başına: açık emrin adımı planını OP numarasıyla değil operasyonuyla bulur (4999).
-export async function isEmriIlkParcaPlanlari(db: Db, adimlar: readonly PlanAdimi[]): Promise<Map<number, IlkParcaPlani>> {
-  return new Map([...await isEmriPlanlari(db, adimlar)].map(([id, p]) => [id, ilkParcaPlani(p)]));
+// Aynı bilgi iş emri başına: açık emrin adımı planını OP numarasıyla değil operasyonuyla bulur (4999). Emre özel plan (5682) parçanınkinin
+// bütünüyle yerine geçer ve kapı anlamıyla yazılmıştır: kapılı ilk parçası yoksa ilk parça istenmez, rotadaki eski seçime düşülmez.
+export interface IsEmriIlkParcaPlani extends IlkParcaPlani { emreOzel: boolean; kurallar: KmNumunePlani['kurallar'] }
+const isEmriIlkParcaPlani = (p: GecerliPlan): IsEmriIlkParcaPlani =>
+  ({ ilkParca: p.emreOzel ? plandanIlkParca(p) === true : plandanIlkParca(p), surum: p.surum, aql: aqlKurali(p) !== undefined, emreOzel: p.emreOzel, kurallar: p.kurallar });
+export async function isEmriIlkParcaPlanlari(db: Db, adimlar: readonly PlanAdimi[]): Promise<Map<number, IsEmriIlkParcaPlani>> {
+  return new Map([...(await adimPlanlari(db, adimlar)).gecerli].map(([id, p]) => [id, isEmriIlkParcaPlani(p)]));
 }
 
 // 4367: opun AQL lot kuralı (numune planındaki 'aql' kuralı). Parça ve rotanın bugünkü OP numarası başına; kuralı olmayan op haritada yoktur
 // (çağıran uygulamanın genel AQL ayarına düşer). Planda tek AQL kuralı olur (`numunePlaniReddi`). Yetki denetlemez.
-const aqlKurali = (p: ParcaPlani): MuayeneAqlAyari | undefined => {
+const aqlKurali = (p: Pick<ParcaPlani, 'kurallar'>): MuayeneAqlAyari | undefined => {
   const aql = p.kurallar.find((k) => k.ne === 'aql')?.aql;
   return aql === undefined ? undefined : { ...aql };
 };
 export const aqlKurallari = (db: Db, malzemeNolari: readonly number[]): Promise<Map<number, Map<number, MuayeneAqlAyari>>> => opNumarasiyla(db, malzemeNolari, aqlKurali);
-export async function isEmriAqlKurallari(db: Db, adimlar: readonly PlanAdimi[]): Promise<Map<number, MuayeneAqlAyari>> {
-  return new Map([...await isEmriPlanlari(db, adimlar)].flatMap(([id, p]): [number, MuayeneAqlAyari][] => { const a = aqlKurali(p); return a === undefined ? [] : [[id, a]]; }));
+// Emre özel planın AQL kuralı parçanınkinin önündedir (5682); emre özel planda AQL kuralı yoksa lot kuralı değişmemiştir, parçanınki geçer.
+export async function isEmriAqlKurallari(db: Db, adimlar: readonly PlanAdimi[]): Promise<Map<number, { emir?: MuayeneAqlAyari; parca?: MuayeneAqlAyari }>> {
+  const { emir, parca } = await adimPlanlari(db, adimlar);
+  return new Map(adimlar.flatMap(({ isEmriId }) => {
+    const ozel = emir.get(isEmriId)?.kurallar ?? null, p = parca.get(isEmriId);
+    const e = ozel === null ? undefined : aqlKurali({ kurallar: ozel }), o = p === undefined ? undefined : aqlKurali(p);
+    return e === undefined && o === undefined ? [] : [[isEmriId, { ...(e === undefined ? {} : { emir: e }), ...(o === undefined ? {} : { parca: o }) }] as const];
+  }));
 }
 
 async function opNumarasiyla<T>(db: Db, malzemeNolari: readonly number[], deger: (p: ParcaPlani) => T | undefined): Promise<Map<number, Map<number, T>>> {

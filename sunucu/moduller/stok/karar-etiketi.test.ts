@@ -33,12 +33,15 @@ describe('karardan doğan etiketler (5678; gerçek PostgreSQL)', () => {
     assert.deepEqual(await kagitlar((await olur(karar(a.id, { karar: 'saglam', adet: 3 }))).etiketler), ['serbest=8']);
   });
 
-  test('ayrılan parça hatalı denince hatalı parça etiketi; stoğa dokunmayan "incelendi" kararında etiket yok', async () => {
+  test('ayrılan parça hatalı denince hatalı parça etiketi ve azalan kalanın etiketi; stoğa dokunmayan "incelendi" kararında etiket yok', async () => {
     const e = await sayilan(8);
     const a = await dogru(await olc(e, false));
     const c = await olur(karar(a.id, { karar: 'hatali', adet: 2, hurdaNedeniKodu: 'ORN-HN' }));
     const kayit = (await o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1', [e.id]))!.id;
-    assert.deepEqual(c.etiketler?.map((x) => [x.tur, x.id]), [['hatali-parca', kayit]]);
+    assert.equal(c.etiketler?.[0]?.id, kayit);
+    assert.deepEqual(await kagitlar(c.etiketler), ['hatali-parca', 'karar_bekliyor=6']);
+    const son = await olur(karar(a.id, { karar: 'hatali', adet: 6, hurdaNedeniKodu: 'ORN-HN' }));
+    assert.deepEqual(await kagitlar(son.etiketler), ['hatali-parca'], 'kalan yoksa yalnız hatalı etiketi');
     assert.ok((await bekleyenler('hatali-parca')).includes(kayit));
     const bos = await sayilan(0);
     const b = await dogru(await olc(bos, false));

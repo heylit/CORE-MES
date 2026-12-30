@@ -22,11 +22,11 @@ export function satinAlmaKalemleri(o: SatinAlmaOzetiCevabi): IsKalemi[] {
   }
   if (dolu(o.ihtiyaciGecen)) {
     k.push({ anahtar: 'ihtiyaci-gecen', baslik: `${sayi(o.ihtiyaciGecen)} talebin ihtiyaç tarihi geçti`, ayrinti: gunMetni(o.ihtiyaciGecenEnEskiGun), aciliyet: 'gecikmis',
-      sonTarih: null, yol: '/satin-alma/talepler', eylem: 'Talepleri aç', neden: 'Malzeme bekleyen iş başlayamaz.' });
+      sonTarih: null, yol: '/satin-alma/talepler', eylem: 'Talepleri aç', neden: 'Malzeme bekleyen iş başlayamaz.', adet: o.ihtiyaciGecen });
   }
   if (dolu(o.kararVerilecek)) {
     k.push({ anahtar: 'karar', baslik: `${sayi(o.kararVerilecek)} talepte teklif kararı bekleniyor`, ayrinti: 'Teklifler geldi, tedarikçi seçilmedi', aciliyet: 'bugun',
-      sonTarih: null, yol: '/satin-alma/talepler', eylem: 'Karar ver', neden: null });
+      sonTarih: null, yol: '/satin-alma/talepler', eylem: 'Karar ver', neden: null, adet: o.kararVerilecek });
   }
   if (dolu(o.siparisVerilecek)) {
     k.push({ anahtar: 'siparis', baslik: `${sayi(o.siparisVerilecek)} onaylı talebe sipariş verilecek`, ayrinti: 'Onaylandı, sipariş açılmadı', aciliyet: 'bugun',
@@ -34,7 +34,7 @@ export function satinAlmaKalemleri(o: SatinAlmaOzetiCevabi): IsKalemi[] {
   }
   if (dolu(o.buHaftaGelecekTeslim)) {
     k.push({ anahtar: 'bu-hafta', baslik: `${sayi(o.buHaftaGelecekTeslim)} siparişin teslimi bu hafta`, ayrinti: 'Mal kabule hazırlık', aciliyet: 'hafta',
-      sonTarih: null, yol: '/satin-alma/siparisler', eylem: 'Listele', neden: null });
+      sonTarih: null, yol: '/satin-alma/siparisler', eylem: 'Listele', neden: null, adet: o.buHaftaGelecekTeslim });
   }
   return k;
 }

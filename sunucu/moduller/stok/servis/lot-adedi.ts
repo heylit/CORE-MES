@@ -17,10 +17,11 @@ async function adimParcalari(db: Db, uretimEmriId: number): Promise<AdimParcasi[
   return parcalar;
 }
 
-export async function ayrilanAdet(db: Db, ust: RefakatPartisiHam, s: { malzemeId: number; statuId: number | null; miktar: string }): Promise<number | null> {
-  const e = await uretimEmriOzeti(db, ust.uretimEmriId);
+export async function ayrilanAdet(db: Db, ust: RefakatPartisiHam, s: { malzemeId: number; statuId: number | null; miktar: string }, uretimEmriId: number = ust.uretimEmriId): Promise<number | null> {
+  // Hammaddenin reçetesi lotun gideceği işten okunur: partilere dağıtılmış işin kendi adedi kalmaz.
+  const e = await uretimEmriOzeti(db, uretimEmriId);
   if (e === null || e.adet <= 0) return null;
-  const brut = s.statuId === null ? await emirBrutu(db, ust.uretimEmriId, s.malzemeId) : null;
+  const brut = s.statuId === null ? await emirBrutu(db, uretimEmriId, s.malzemeId) : null;
   const adetBasina = brut !== null ? brut / e.adet : (await adimParcalari(db, ust.uretimEmriId)).find((p) => p.malzemeId === s.malzemeId && p.statuId === s.statuId)?.adetBasina ?? null;
   return bolunenLotAdedi({ ustKalan: (await sorgular.lotKalanAdetleri(db, [ust.id])).get(ust.id) ?? null, miktar: s.miktar, adetBasina });
 }

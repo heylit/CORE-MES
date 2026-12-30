@@ -15,3 +15,7 @@ export function adiminPlani<T extends OperasyonBagi>(planlar: readonly T[], rota
   if (adim.operasyonId !== null) return planlar.find((p) => p.operasyonId === adim.operasyonId);
   return planlar.find((p) => bugunkuOpNo(p, rota) === adim.opNo);
 }
+
+// Adımı silinmiş planın yeni adımı aynı operasyondur; numara yalnız iki taraf da operasyonsuzsa (rotasız emir) eşler.
+export const sahipsizPlan = <T extends OperasyonBagi>(planlar: readonly T[], adim: OperasyonBagi): T | undefined =>
+  planlar.find((p) => (adim.operasyonId === null && p.operasyonId === null ? p.opNo === adim.opNo : p.operasyonId !== null && p.operasyonId === adim.operasyonId));

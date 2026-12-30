@@ -342,6 +342,8 @@ export interface EmirKaydi {
     kontrolDisi?: true; disKontrolGecenGun?: number | null;
     // 5186: gönderilmiş, dönmemiş fasonun gidişi; gönderilmemişse alan yok.
     fasonGidis?: string;
+    // 5701: çalışan fason adımda firmaya gitmiş adet; gitmemişse alan yok.
+    fasonGiden?: number;
     // 4366 a: bitmiş adımın kalan beklemesi (saat); yoksa alan yok. beklemeDk: adımdan sonraki bekleme (numeric metni; boş = yok).
     beklemeKalanSaat?: number; beklemeDk?: string | null;
     // Kök rota adımının emrin kendi revizyonundaki yeri (1'den; rotadakiYerleriYaz). null: adım o revizyonda yok. Revizyonu okunmayan emirde yok.
@@ -598,6 +600,7 @@ export function emirleriCevir(
   const opStatus: DurumEmirleri['opStatus'] = {};
   const opProg: DurumEmirleri['opProg'] = {};
   const opSaglam: NonNullable<DurumEmirleri['opSaglam']> = {};
+  const opGiden: NonNullable<DurumEmirleri['opGiden']> = {};
   const opYer: NonNullable<DurumEmirleri['opYer']> = {};
   const opBitenYer: NonNullable<DurumEmirleri['opBitenYer']> = {};
   const opBekleme: NonNullable<DurumEmirleri['opBekleme']> = {};
@@ -612,6 +615,7 @@ export function emirleriCevir(
       if (i.durum === 'calisiyor' || i.durum === 'tamam') opStatus[anahtar] = i.durum;
       // Biten adımın ilerlemesi prototipte durumdan okunur; ilerleme yalnız süren adımın kendi sayacıdır (sayım yoksa yazılmaz).
       if (i.durum === 'calisiyor' && i.canliAdet !== null && i.canliAdet > 0) opProg[anahtar] = i.canliAdet;
+      if (i.fasonGiden !== undefined) opGiden[anahtar] = i.fasonGiden;
       if (i.durum === 'tamam' && i.saglamAdet !== null) opSaglam[anahtar] = i.saglamAdet;
       if (i.durum === 'tamam' && i.beklemeKalanSaat !== undefined && Number.isFinite(i.beklemeKalanSaat) && i.beklemeKalanSaat > 0) opBekleme[anahtar] = i.beklemeKalanSaat;
       if (e.kaynakRotaRevizyonId !== null) {
@@ -638,7 +642,7 @@ export function emirleriCevir(
       ...(e.besleme === undefined ? {} : { besleme: e.besleme }),
     };
   });
-  return { orders, opStatus, opProg, opSaglam, opYer, ...(Object.keys(opBitenYer).length === 0 ? {} : { opBitenYer }), ...(Object.keys(opBekleme).length === 0 ? {} : { opBekleme }) };
+  return { orders, opStatus, opProg, opSaglam, opYer, ...(Object.keys(opGiden).length === 0 ? {} : { opGiden }), ...(Object.keys(opBitenYer).length === 0 ? {} : { opBitenYer }), ...(Object.keys(opBekleme).length === 0 ? {} : { opBekleme }) };
 }
 
 const beklemeDakikasi = (x: string | null): number | null => { const n = metindenSayi(x); return n !== null && n > 0 ? n : null; };

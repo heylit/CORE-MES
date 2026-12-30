@@ -45,7 +45,8 @@ describe('lot takibi sayaçlarının koşulları (5522)', () => {
   });
   test('işareti yalnız kolunda olan iş de sayılır', async () => {
     const x = await lotluIs(), [kol] = await t.dagit(x.id, [5, 4]);
-    await isaret('UPDATE stok_uretim_lotu_emri SET uretim_emri_id = $2 WHERE uretim_emri_id = $1', [x.id, kol!]);
+    assert.equal((await sahip().tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_uretim_lotu_emri WHERE uretim_emri_id = $1', [kol!]))!.n, 1);
+    await isaret('DELETE FROM stok_uretim_lotu_emri WHERE uretim_emri_id = $1', [x.id]);
     assert.equal((await hesapla(x.id)).bakilan, 1);
   });
   test('fasondan reddedilmiş dönen işte ürün hesabı yapılmaz', async () => {

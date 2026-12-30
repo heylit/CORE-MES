@@ -13,3 +13,7 @@ it.each(['2026-12-26T09:00:00Z', '2027-09-30T20:30:00Z'])('örnek işlerin termi
     expect(t > an.slice(0, 10), t).toBe(true);
   }
 });
+
+it('iş bitirilirken eksik adet sorulmaz: örnekte sonraki operasyona yalnız sayılmış parça gider', () => {
+  expect(ornekler['uretim-terminali']!(3).cevapla({ yontem: 'GET', yol: '/arkon/bitis-eksigi', arama: new URLSearchParams({ paket: 'orn-is-1' }), govde: undefined })).toEqual({ eksik: null });
+});

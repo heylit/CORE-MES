@@ -859,6 +859,19 @@ export function muayenePlani(N: number, ayar: MuayeneAqlAyari, siddet: AqlSiddet
   return { N: Math.floor(N), ayar, siddet, n: ornekli.length === 0 ? Math.floor(N) : Math.max(...ornekli.map((x) => x.n)), siniflar };
 }
 
+// 5682: emre özel AQL kuralı. taban: emre özel kural olmasa geçecek kural (null: genel ayar). Sıkılaştırılmış muayenedeki parçada emir, kişinin
+// yazdığı kuralla daha az parça ölçülmesine ya da daha çok kusura izin veremez; öyleyse o lotta taban geçer.
+export interface GecerliAqlAyari extends MuayeneAqlAyari { taban?: MuayeneAqlAyari | null }
+const aqlSayisi = (aql: string): number => (aql === AQL_YUZDE_YUZ ? 0 : Number(aql));
+export function aqlGevsek(N: number, ayar: MuayeneAqlAyari, taban: MuayeneAqlAyari): boolean {
+  const y = muayenePlani(N, ayar, AQL_SIKI), t = muayenePlani(N, taban, AQL_SIKI);
+  return y !== null && t !== null && y.siniflar.some((s, i) => s.n < t.siniflar[i]!.n || aqlSayisi(s.aql) > aqlSayisi(t.siniflar[i]!.aql));
+}
+export function lotunAqlAyari(N: number, { taban, ...ayar }: GecerliAqlAyari, siddet: string, genel: MuayeneAqlAyari): MuayeneAqlAyari {
+  if (taban === undefined || siddet !== AQL_SIKI) return ayar;
+  return aqlGevsek(N, ayar, taban ?? genel) ? { ...(taban ?? genel) } : ayar;
+}
+
 // 4367: N adetlik lotun numunesi. Durdurulmuşta ve tablonun planı olmayan küçük lotta (N < 2) numune N'dir; numune N'yi aşmaz.
 export function lotNumunesi(N: number, ayar: MuayeneAqlAyari, siddet: AqlSiddeti | typeof AQL_DURDURULDU): number {
   const L = Math.max(0, Math.floor(N));
@@ -966,6 +979,13 @@ export const STUDYO_ILETILER = {
   balonYerIkisi: 'Elle konan balon yeri ile istenen yerleşim birlikte verilmez.',
   kuralKimlikTekrar: 'Numune planında aynı kural kimliği bir kez kullanılır.',
   kapiYalnizIlk: 'Sayım kilidi (kapı) yalnız ilk parça kuralında seçilir.',
+  planOlculmez: 'Bu operasyonda ölçüm yapılmaz; numune planı yazılmaz.',
+  planEmirIptal: 'Emir iptal edilmiş; numune planı değişmez.',
+  planPartilerde: 'Emir partilere dağıtılmış; numune planı partinin kendi emrinde değişir.',
+  planLotRet: 'Reddedilen lot yeniden sunulmayı bekliyor; numune planı karar verilene kadar değişmez.',
+  planLotKararli: 'Bu operasyonun lot kararı verildi; numune planı artık değişmez.',
+  planAdimBitti: 'Operasyon bitti; numune planı artık değişmez.',
+  planSikiGevsek: 'Bu parça sıkılaştırılmış muayenede: lot kuralı parçanınkinden az numune isteyemez ve daha çok kusura izin veremez.',
   aqlTekrar: 'Bir opta tek AQL lot kuralı olur.',
   opRotadaYok: 'Bu operasyon parçanın yürürlükteki rotasında yok; numune planı rotadaki operasyona yazılır.',
   grupAdTekrar: 'Bu adla grup zaten var (büyük küçük harf farkı sayılmaz).',

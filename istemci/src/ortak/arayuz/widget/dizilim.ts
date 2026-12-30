@@ -3,7 +3,7 @@ import type { RolGorunumu } from '#paylasilan/rol-gorunumleri.ts';
 import type { IsKalemi } from '#paylasilan/sozlesme/pano.ts';
 import { gorunenKaynaklar, type AnaSayfaKaynagi, type Masaustu } from '../../rota/ana-sayfa.ts';
 import type { Komut } from '../../rota/komutlar.ts';
-import { gorunenMiniPanolar, type MiniPano } from '../../rota/mini-pano.ts';
+import { gorunenMiniPanolar, type Akis, type MiniPano } from '../../rota/mini-pano.ts';
 import type { SimgeAdi } from '../../tasarim/simgeler.ts';
 import type { KaynakVerisi } from '../pano-baglami.ts';
 
@@ -75,6 +75,13 @@ export function rolunWidgetlari(roller: readonly RolGorunumu[], widgetlar: reado
   return widgetlar.filter((w) => izinli.has(w.anahtar));
 }
 
+export function rolunAkislari(roller: readonly RolGorunumu[], akislar: readonly Akis[], islemler: readonly string[]): Akis[] {
+  const acik = gorunenMiniPanolar(akislar, islemler);
+  if (roller.length === 0 || !roller.every((r) => r.yalnizHazirWidget === true)) return acik;
+  const izinli = new Set(birlestir(roller, 'widgetlar'));
+  return acik.filter((a) => a.widgetlar.some((w) => izinli.has(w)));
+}
+
 // Bütün rollerinde liste bilerek boşsa panel o kişide hiç çizilmez.
 export const panelKapaliMi = (roller: readonly RolGorunumu[]): boolean => roller.length > 0 && roller.every((r) => r.widgetlar?.length === 0);
 
@@ -107,12 +114,13 @@ export function kaydedilecek(eski: readonly string[] | null, gorunen: readonly s
 
 // Kişinin ekranı: seçimi, seçmediyse rollerinin hazır dizilimi. Panel ve masaüstü penceresi aynı dizilimi çizer.
 export interface WidgetSecimi { secim: readonly string[] | null; tuslar: readonly string[] | null; genis: readonly string[] }
-export interface Dizilim { cizilen: WidgetTanimi[]; genisler: ReadonlySet<string>; tuslar: Komut[]; tusSecenekleri: Komut[] }
-export function dizilimKur({ roller, widgetlar, komutlar, secim }: {
-  roller: readonly RolGorunumu[]; widgetlar: readonly WidgetTanimi[]; komutlar: readonly Komut[]; secim: WidgetSecimi;
+export interface Dizilim { cizilen: WidgetTanimi[]; akislar: readonly Akis[]; genisler: ReadonlySet<string>; tuslar: Komut[]; tusSecenekleri: Komut[] }
+export function dizilimKur({ roller, widgetlar, akislar = [], komutlar, secim }: {
+  roller: readonly RolGorunumu[]; widgetlar: readonly WidgetTanimi[]; akislar?: readonly Akis[]; komutlar: readonly Komut[]; secim: WidgetSecimi;
 }): Dizilim {
   const secenekler = tusSecenekleri(roller, komutlar);
   return {
+    akislar,
     cizilen: cizilecekler(secim.secim, hazirWidgetlar(roller, widgetlar), widgetlar),
     // null: kişi hiç seçmedi; o durumda genis okunmaz, genişliği kaynağın bildirimi verir.
     genisler: new Set(secim.secim === null ? widgetlar.filter((w) => w.genis).map((w) => w.anahtar) : secim.genis),

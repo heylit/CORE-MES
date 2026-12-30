@@ -13,7 +13,7 @@ import { anahtarlar } from './anahtarlar.ts';
 export const useCanliPlan = () => useQuery({ queryKey: ['rotalar', 'plan', 'canli'], queryFn: () => api.get<PlanCevabi>('/plan') });
 const useRevizyonOzeti = () => useQuery({ queryKey: [...anahtarlar.liste, 'ozet'], queryFn: () => api.get<RevizyonOzetiCevabi>('/rota/revizyon-ozeti') });
 const sayi = (n: number): string => n.toLocaleString('tr-TR');
-const PLAN_YOLU = '/recete-rota/plan';
+export const PLAN_YOLU = '/recete-rota/plan';
 const DOLULUK_GUNU = 7;
 
 // Önümüzdeki yedi günde (bugün dahil) istasyonun dolu dakikasının çalışma dakikasına oranı; çalışma zamanı olmayan istasyon yazılmaz.
@@ -31,14 +31,14 @@ export function planKalemleri(p: PlanCevabi): IsKalemi[] {
   if (geciken > 0) {
     kalemler.push({
       anahtar: 'geciken', baslik: `${sayi(geciken)} emir planda teslimden sonra bitiyor`, ayrinti: 'Planlanan bitiş teslim gününü aşıyor',
-      aciliyet: 'gecikmis', sonTarih: null, yol: PLAN_YOLU, eylem: 'Plana bak', neden: 'Öncelik ya da kapasite değişmezse teslim kaçar.',
+      aciliyet: 'gecikmis', sonTarih: null, yol: PLAN_YOLU, eylem: 'Plana bak', neden: 'Öncelik ya da kapasite değişmezse teslim kaçar.', adet: geciken,
     });
   }
   const girmeyen = p.emirler.filter((e) => e.engelli).length;
   if (girmeyen > 0) {
     kalemler.push({
       anahtar: 'girmeyen', baslik: `${sayi(girmeyen)} emir plana yerleşemedi`, ayrinti: 'Rotası, istasyonu ya da takvimi eksik',
-      aciliyet: 'bugun', sonTarih: null, yol: PLAN_YOLU, eylem: 'Plana bak', neden: 'Yerleşmeyen emrin bitişi bilinmez.',
+      aciliyet: 'bugun', sonTarih: null, yol: PLAN_YOLU, eylem: 'Plana bak', neden: 'Yerleşmeyen emrin bitişi bilinmez.', adet: girmeyen,
     });
   }
   return kalemler;
@@ -48,7 +48,7 @@ export function onayKalemi(o: RevizyonOzetiCevabi): IsKalemi[] {
   if (o.onayBekleyen === 0) return [];
   return [{
     anahtar: 'onay', baslik: `${sayi(o.onayBekleyen)} rota onayınızı bekliyor`, ayrinti: 'Onaylanınca yürürlüğe alınabilir',
-    aciliyet: 'bekliyor', sonTarih: null, yol: '/recete-rota/schema', eylem: 'Onayla', neden: 'Onaysız rota emre geçmez.',
+    aciliyet: 'bekliyor', sonTarih: null, yol: '/recete-rota/schema', eylem: 'Onayla', neden: 'Onaysız rota emre geçmez.', adet: o.onayBekleyen,
   }];
 }
 
@@ -56,7 +56,7 @@ export function revizyonKalemi(o: RevizyonOzetiCevabi): IsKalemi[] {
   if (o.acikRevizyon === 0) return [];
   return [{
     anahtar: 'revizyon', baslik: `${sayi(o.acikRevizyon)} rota revizyonu açık`, ayrinti: 'Taslakta ya da onay bekliyor',
-    aciliyet: 'hafta', sonTarih: null, yol: '/recete-rota/schema', eylem: 'Aç', neden: null,
+    aciliyet: 'hafta', sonTarih: null, yol: '/recete-rota/schema', eylem: 'Aç', neden: null, adet: o.acikRevizyon,
   }];
 }
 
