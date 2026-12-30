@@ -27,7 +27,11 @@ describe('hatalı parçanın payı', () => {
     assert.equal(sec(4, [satir('serbest', 3), satir('karar_bekliyor', 2)], [satir('serbest', 3)]), 'eksik');
     assert.equal(sec(4, [satir('serbest', 3), satir('serbest', 3, 7)]), 'eksik');
     assert.equal(sec(8, [satir('red', 1), satir('serbest', 7)]), 'serbest@1=7 red@1=1');
-    assert.equal(sec(8, [satir('red', 3), satir('sartli', 2), satir('serbest', 4)], [satir('sartli', 2)]), 'sartli@1=2 serbest@1=4 red@1=2');
+    assert.equal(sec(4, [satir('red', 3), satir('sartli', 2)]), 'sartli@1=2 red@1=2');
     assert.equal(sec(9, [satir('red', 1), satir('serbest', 7)]), 'eksik');
+  });
+  test('şartlı ile serbest birlikte alınmaz: pay tek kaliteyle döner, kabulde sağlam parça da şartlı yazılırdı', () => {
+    assert.equal(sec(3, [satir('sartli', 1), satir('serbest', 2)]), 'eksik');
+    assert.equal(sec(8, [satir('red', 3), satir('sartli', 2), satir('serbest', 4)], [satir('sartli', 2)]), 'eksik');
   });
 });
