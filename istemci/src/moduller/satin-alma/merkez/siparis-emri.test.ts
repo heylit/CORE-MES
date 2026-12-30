@@ -122,6 +122,12 @@ describe('siparisEmriGirdisi', () => {
     expect(siparisEmriGirdisi(bolunmus, o, '', kaynak).tedarikci.adres).toBe('ORN q1');
   });
 
+  it('5634: kartlı kalemin stok kodu tanımından önce yazar; kartsız kalemde yalnız tanım', () => {
+    const o2 = { ...o, items: [{ ...r.items[0]!, malzeme: { olcu: null, kod: 'ORN-KOD-1' } }, r.items[1]!] } as OrderInfo;
+    expect(siparisEmriGirdisi(r, o2, '', kaynak).kalemler.map((k) => k.kod)).toEqual(['ORN-KOD-1 · ORN şart', '']);
+    expect(siparisEmriHTML(siparisEmriGirdisi(r, o2, '', kaynak), BOS_SIPARIS_EMRI_AYARI, null)).toContain('ORN-KOD-1 · ORN şart');
+  });
+
   it('5314: fason kalemin şartnamesi kendi kaleminde kâğıda taşınır; şartnamesiz kalemde alan yoktur', () => {
     const sartnameler = [{ ad: 'KPL-ORN, sürüm 2', ayrinti: ['Tip: II'] }];
     const o2 = { ...o, items: [r.items[0]!, { ...r.items[1]!, sartnameler }] } as OrderInfo;

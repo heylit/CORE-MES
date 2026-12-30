@@ -1206,6 +1206,17 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     expect(within(b).queryByText(/kalem eksik/)).toBeNull();
   });
 
+  it('5634: aynı malzemenin bu emre açık bütün talep ve siparişleri sütunda ve bannerda yazar', async () => {
+    const digerleri = [{ asama: 'talep', no: 'SA-0002', talepDurumu: 'onayda', termin: null }];
+    const a = satir('100', { satinAlma: { asama: 'siparis', no: 'SP-0001', talepDurumu: null, termin: '2030-02-01', digerleri } });
+    kismi(() => json(200, { stokGorunur: true, satinAlmaGorunur: true, emirler: [{ emirId: ornekDurum().emirler!.orders[0]!.kayitNo, hammadde: [a], yanUrun: [], eksikler: [a], uyarilar: [] }] }), oneriCevabi(onerilen(12, 0)));
+    rrAc(EMIR_LISTESI);
+    const b = await emirAc();
+    await within(b).findByText(/Talep açıldı: HM-0001 sipariş SP-0001, talep SA-0002\./);
+    expect(within(b).getByText(/^Sipariş SP-0001 · geliş/)).toBeTruthy();
+    expect(within(b).getByText('Talep SA-0002 · onay bekliyor')).toBeTruthy();
+  });
+
   it('5459: eksik kalem müşteriden bekleniyorsa bunu yazar; satın alınacak kalem yoksa talep düğmesi çıkmaz', async () => {
     const cevap = (ikinci: boolean) => () => {
       const a = satir('100', { satinAlma: { asama: 'musteriden', no: null, talepDurumu: null, termin: null } });

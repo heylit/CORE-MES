@@ -454,11 +454,13 @@ export const fasonTahminCevabi = z.object({ gunler: z.array(z.number().nonnegati
 export const malzemeIhtiyaciSorgusu = z.object({ emir: z.coerce.number<number>().int().positive().optional() });
 const ihtiyacKarti = { malzemeNo: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable() };
 // 3175: rezerve emre ayrılmış miktar (ayrılan yoksa 0; stok okuma yoksa ya da tek emir okunmuyorsa null). satinAlma malzemenin bu emir için en ileri satın alma
-// aşaması: sipariş (no, termin), talep (no, talep durumu) ya da ön talep (no yok), müşterinin göndereceği malzemede musteriden; yoksa ya da satın alma okuması yoksa null. Fiyat ve tedarikçi yok.
+// aşaması: sipariş (no, termin), talep (no, talep durumu) ya da ön talep (no yok), müşterinin göndereceği malzemede musteriden; yoksa ya da satın alma okuması yoksa null.
+// digerleri: aynı malzemenin bu emre açık öteki talep ve siparişleri; yoksa alan gelmez. Fiyat ve tedarikçi yok.
 export const EMIR_SATIN_ALMA_ASAMALARI = ['musteriden', 'on_talep', 'talep', 'siparis'] as const;
-export const ihtiyacSatinAlmaSemasi = z.object({
+const emirAlimiSemasi = z.object({
   asama: z.enum(EMIR_SATIN_ALMA_ASAMALARI), no: z.string().nullable(), talepDurumu: z.enum(GORUNEN_TALEP_DURUMLARI).nullable(), termin: z.string().nullable(),
 });
+export const ihtiyacSatinAlmaSemasi = emirAlimiSemasi.extend({ digerleri: z.array(emirAlimiSemasi).optional() });
 // disaridan: stoktan'ın işlerin fasonda duran malzemesinden karşılanan kısmı (4889).
 export const malzemeIhtiyaciSatiri = z.object({
   ...ihtiyacKarti, brut: z.string(), verilen: z.string(), stoktan: z.string(), disaridan: z.string(), alinacak: z.string(),

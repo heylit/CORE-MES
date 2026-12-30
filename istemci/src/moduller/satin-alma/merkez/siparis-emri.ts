@@ -120,7 +120,7 @@ export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: s
   const kalemler = o.items.map((it): SiparisEmriKalemi => {
     const satir = satirlar.find((l) => l.itemId === it.id);
     const { miktar, fiyat } = siparisKalemFiyati(r, o, it);
-    const kod = [it.malzeme?.kart?.com.kod ?? "", it.malzeme?.olcu ?? "", it.spec].filter(Boolean).join(" · ");
+    const kod = [it.malzeme?.kod || it.malzeme?.kart?.com.kod || "", it.malzeme?.olcu ?? "", it.spec].filter(Boolean).join(" · ");
     return {
       ad: it.name, kod, ek: [...teklifMetniSatirlari(it, satir?.parcaRevizyonu ?? null), ...kalemKosulSatirlari({ vadeGun }, kosul(it.id), vadeFarkli)], miktar, birim: it.unit,
       ...(it.sartnameler ? { sartnameler: it.sartnameler } : {}),
