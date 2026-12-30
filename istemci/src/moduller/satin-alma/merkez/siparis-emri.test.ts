@@ -126,6 +126,9 @@ describe('siparisEmriGirdisi', () => {
     const o2 = { ...o, items: [{ ...r.items[0]!, malzeme: { olcu: null, kod: 'ORN-KOD-1' } }, r.items[1]!] } as OrderInfo;
     expect(siparisEmriGirdisi(r, o2, '', kaynak).kalemler.map((k) => k.kod)).toEqual(['ORN-KOD-1 · ORN şart', '']);
     expect(siparisEmriHTML(siparisEmriGirdisi(r, o2, '', kaynak), BOS_SIPARIS_EMRI_AYARI, null)).toContain('ORN-KOD-1 · ORN şart');
+    const ikame = { kod: 'ORN-ALT-1', istenenKod: 'ORN-KOD-1' };
+    const alternatifli = { ...r, award: { ...r.award!, lines: [{ id: 1, itemId: 'k1', quoteId: 'q1', ikame }] } } as PurchaseRequest;
+    expect(siparisEmriGirdisi(alternatifli, o2, '', kaynak).kalemler[0]!.kod).toBe('ORN-ALT-1 · ORN şart');
   });
 
   it('5314: fason kalemin şartnamesi kendi kaleminde kâğıda taşınır; şartnamesiz kalemde alan yoktur', () => {

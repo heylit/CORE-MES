@@ -1201,7 +1201,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     kismi(talepliCevap(true), oneriCevabi(onerilen(12, 0), onerilen(13, 0)));
     rrAc(EMIR_LISTESI);
     const b = await emirAc();
-    await within(b).findByText(/Talep açıldı: HM-0001 talep SA-0001, HM-0002 talep SA-0002/);
+    await within(b).findByText(/Talep açıldı: HM-0001 talep SA-0001; HM-0002 talep SA-0002/);
     expect(within(b).queryByRole('button', { name: 'Satın alma talebi aç' })).toBeNull();
     expect(within(b).queryByText(/kalem eksik/)).toBeNull();
   });
@@ -1269,7 +1269,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     kismi(talepliCevap(true, false), oneriCevabi(onerilen(12, 0, { acik: talep30 }), onerilen(13, 0, { baskaEmir: 50 })));
     rrAc(EMIR_LISTESI);
     const b = await emirAc();
-    await within(b).findByText(/Yeni talep gerekmiyor: HM-0001 talep SA-0001, HM-0002 başka emre bağlı alım/);
+    await within(b).findByText(/Yeni talep gerekmiyor: HM-0001 talep SA-0001; HM-0002 başka emre bağlı alım/);
     expect(within(b).queryByRole('button', { name: 'Satın alma talebi aç' })).toBeNull();
   });
 

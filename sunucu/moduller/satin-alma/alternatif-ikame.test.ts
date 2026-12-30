@@ -14,8 +14,10 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emrinRezerveleri, emirIptalYansit } from '../stok/disari.ts';
 import { bilesenIkamesiGeriAl, bilesenIkamesiYap, emirMalzemeIhtiyaci, emirNolari, ikameIcinEmriKilitle } from '../uretim-emirleri/disari.ts';
 import { kablola } from '../../kablolama.ts';
+import { siparisEmriGirdisi } from './belge-pdf.ts';
 import { emirTedarikDurumlari } from './disari.ts';
 import { ILETILER, alternatifSiparisReddi } from './kurallar.ts';
+import { talepOku } from './servis.ts';
 import * as s from './sorgular.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
@@ -381,6 +383,11 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
     const satiri = async (id: string) => (await satinAlmaGorur(id)).karar!.siparisler[0]!.satirlar[0]!;
     const not = { kod: await kodu(x.kartNo), istenenKod };
     assert.deepEqual((await satiri(x.t.id)).ikame, not);
+    // 5634: tedarikçiye giden Sipariş Emri alınan alternatifin stok kodunu yazar, istenen kartınkini yazmaz.
+    const kayit = (await o().vt.tx((db) => talepOku(db, x.t.id)))!, ayar = { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', teslimYeri: '', kdvOrani: '20', sartname: '', genelSartlar: [] };
+    const firmaId = kayit.teklifler.find((q) => q.id === kayit.karar!.siparisler[0]!.teklifId)!.firmaId!;
+    const belgeKodu = siparisEmriGirdisi(kayit, firmaId, ayar, { unvan: 'ORN Kurum', eposta: '' }, { ad: 'ORN', eposta: '' }).kalemler[0]!.kod.split(' · ');
+    assert.deepEqual([belgeKodu[0], belgeKodu.includes(istenenKod)], [not.kod, false]);
     const emirNotu = async () => ((await get(c.yonetici, `/recete-rota/malzeme-ihtiyaci?emir=${String(e.id)}`)).json() as { emirler: { hammadde: { malzemeNo: number; ikame?: unknown }[] }[] })
       .emirler.flatMap((y) => y.hammadde.map((h) => [h.malzemeNo, h.ikame ?? null]));
     assert.deepEqual(await emirNotu(), [[x.kartNo, not]]);

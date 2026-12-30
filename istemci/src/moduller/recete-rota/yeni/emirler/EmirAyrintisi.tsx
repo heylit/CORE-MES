@@ -732,7 +732,7 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
           return (
             <div className="tc-rr3-uyari-kutu" role="status">
               <Simge ad="box" />
-              <span>{talepli ? 'Talep açıldı' : 'Yeni talep gerekmiyor'}: {kapsanan.map((x) => `${kod(x.satir)} ${x.neden}`).join(', ')}.{ihtiyac.data?.satinAlmaGorunur ? ' Durum Satın alma sütunundadır.' : ''}</span>
+              <span>{talepli ? 'Talep açıldı' : 'Yeni talep gerekmiyor'}: {kapsanan.map((x) => `${kod(x.satir)} ${x.neden}`).join('; ')}.{ihtiyac.data?.satinAlmaGorunur ? ' Durum Satın alma sütunundadır.' : ''}</span>
             </div>
           );
         }

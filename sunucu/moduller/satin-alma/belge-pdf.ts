@@ -244,7 +244,8 @@ export function siparisEmriGirdisi(t: Talep, firmaId: number, ayar: SiparisEmriA
     const it = t.kalemler.find((x) => x.id === s.kalemId);
     const teklifSatiri = fiyat.get(s.kalemId);
     const f = teklifSatiri === undefined ? null : etkinBirimFiyat(teklifSatiri, Number(s.miktar));
-    const kartKodu = t.kalemOzellikleri?.find((x) => x.kalemId === s.kalemId)?.kod ?? '';
+    // Alternatifle verilen siparişte tedarikçiden istenen, alternatif karttır.
+    const kartKodu = s.ikame?.kod ?? t.kalemOzellikleri?.find((x) => x.kalemId === s.kalemId)?.kod ?? '';
     return {
       ...sartnameli(t.kalemBaglari?.find((x) => x.kalemId === s.kalemId)?.fason),
       ad: it?.ad ?? '', kod: [kartKodu, it?.ozellik ?? ''].filter(Boolean).join(' · '), ek: [...kalemEkleri(t, s.kalemId, s.parcaRevizyonu ?? null), ...kalemKosulSatirlari(q, teklifSatiri, vadeFarkli), s.notlar ?? ''].filter((x) => x.trim() !== ''),
