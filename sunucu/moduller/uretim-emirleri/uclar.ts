@@ -16,7 +16,7 @@ import {
 import { hazirlikOneriUygulaCevabi, hazirlikOneriUygulaGovdesi, hazirlikSablonTuruParametresi, hazirlikSablonuCevabi, hazirlikSablonuOzelCevabi, hazirlikSablonuOzelParametresi, hazirlikSablonuOzelYazGovdesi, hazirlikSablonuYazCevabi, hazirlikSablonuYazGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ADIM_DURUMU_OKUMA_ISLEMLERI, KAPANIS_OKUMA_ISLEMLERI, SAYIM_DUZELTME_ISLEMI, TERMINAL_KURALI_ISLEMI } from './kurallar.ts';
 import { emrinTerminOnerisi, siparisinTerminOnerileri, terminKarariVer } from './termin-onerisi.ts';
-import { adimDurumu, adimDurumuTerminal, adimMatrisi, adimSonDurumGecmisiOku, adimSonDurumYaz, emirStatuKaldir, emirStatuOku, emirStatuYaz, sonDurumGecmisiOku, sonDurumYaz, statuTopluYaz, elleStatuKaldir, elleStatuYaz, hazirlikElleEksik, hazirlikOnayKaldir, hazirlikOnayla, hazirlikTopluYaz, listeFotografi, listeIsaretle, listeMaddesiEkle, listeMaddesiKaldir, opSablonFarkiKaldirAkis, opSablonFarkiYazAkis } from './adim-durumu.ts';
+import { adimDurumu, adimDurumuTerminal, adimMatrisi, adimSonDurumGecmisiOku, adimSonDurumYaz, emirStatuKaldir, emirStatuOku, emirStatuYaz, emirYazilariEkle, sonDurumGecmisiOku, sonDurumYaz, statuTopluYaz, elleStatuKaldir, elleStatuYaz, hazirlikElleEksik, hazirlikOnayKaldir, hazirlikOnayla, hazirlikTopluYaz, listeFotografi, listeIsaretle, listeMaddesiEkle, listeMaddesiKaldir, opSablonFarkiKaldirAkis, opSablonFarkiYazAkis } from './adim-durumu.ts';
 import { aramaUclari } from './arama/uclar.ts';
 import { isAcmaUclari } from './is-acma/uclar.ts';
 import { reworkOnerisiUclari } from './rework-onerisi/uclar.ts';
@@ -86,9 +86,12 @@ const emirUclari = [
     yetki: LISTE_OKUMA,
     sorgu: emirlerSorgusu,
     cevap: izlemeListeCevabi,
-    isle: ({ db, sorgu }) => (sorgu.bitenGun === undefined
-      ? izlemeListesi(db, sorgu.durum, sorgu.istasyonsuz === '1', sorgu.kapsam === 'hepsi')
-      : yeniKapananlar(db, sorgu.bitenGun, sorgu.istasyonsuz === '1')),
+    isle: async ({ db, kullanici, sorgu }) => {
+      const liste = sorgu.bitenGun === undefined
+        ? await izlemeListesi(db, sorgu.durum, sorgu.istasyonsuz === '1', sorgu.kapsam === 'hepsi')
+        : await yeniKapananlar(db, sorgu.bitenGun, sorgu.istasyonsuz === '1');
+      return { ...liste, emirler: await emirYazilariEkle(db, kullanici, liste.emirler) };
+    },
   }),
   uc({
     yontem: 'GET',
@@ -96,7 +99,10 @@ const emirUclari = [
     yetki: ADIMLI_OKUMA,
     sorgu: bitenEmirlerSorgusu,
     cevap: bitenEmirlerCevabi,
-    isle: ({ db, sorgu }) => bitenEmirler(db, { durum: sorgu.durum ?? null, ara: sorgu.ara ?? null }, sorgu.istasyonsuz === '1', sorgu),
+    isle: async ({ db, kullanici, sorgu }) => {
+      const sayfa = await bitenEmirler(db, { durum: sorgu.durum ?? null, ara: sorgu.ara ?? null }, sorgu.istasyonsuz === '1', sorgu);
+      return { ...sayfa, satirlar: await emirYazilariEkle(db, kullanici, sayfa.satirlar) };
+    },
   }),
   uc({
     yontem: 'GET',

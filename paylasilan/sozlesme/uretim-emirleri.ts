@@ -322,6 +322,9 @@ export const emirSemasi = z.object({
   // 4282: partilere dağıtılmış ana emir (üst kayıt); üretmez, adımları partilerde yürür. Ayrıntıda durumu partilerinden türer.
   // İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
   ustKayit: z.boolean().optional(),
+  // 5656: emrin son durum notu ve elle yazılan durumu. İsteğe bağlı: yalnız emir listeleri, yalnız Adım Durumu okuyana yazar; terminal ve stok görmez.
+  sonDurum: z.lazy(() => sonDurumSemasi).nullable().optional(),
+  emirElle: z.lazy(() => emirElleSemasi).nullable().optional(),
 });
 
 export const adimSemasi = z.object({

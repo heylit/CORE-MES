@@ -8,7 +8,7 @@ import { ATLAMA_METNI, kalemKarari } from '#paylasilan/sozlesme/adim-matrisi-kur
 import { ADIM_STATULERI, ELLE_DEGISMEZ_MADDELER, ELLE_YAZILAN_STATULER } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   AdimDurumuCevabi, AdimMatrisiCevabi, AdimSonDurumGovdesi, EmirElle, EmirStatuCevabi, EmirStatuGovdesi, EmirStatuKaldirGovdesi, AdimStatusu, CalismaDurumu, StatuTopluCevabi, StatuTopluGovdesi, StatuTopluSonucu, AdimDurumuTerminalCevabi, AdimTedariki, ElleStatuGovdesi, HazirlikElleEksikGovdesi, HazirlikMaddesi, HazirlikOnayiGovdesi,
-  HazirlikOnayiKaldirGovdesi, HazirlikTopluGovdesi, SonDurum, SonDurumGecmisiCevabi, SonDurumGovdesi,
+  HazirlikOnayiKaldirGovdesi, HazirlikTopluGovdesi, IzlemeEmri, SonDurum, SonDurumGecmisiCevabi, SonDurumGovdesi,
   OpSablonFarkiGovdesi, OpSablonFarkiKaldirGovdesi, OpSablonFarklariCevabi, ListeEkleGovdesi, ListeKaldirGovdesi, ListeIsaretleGovdesi, ListeKontrolu,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimSatiri, medyaTutamagi } from '../dosya/disari.ts';
@@ -20,7 +20,7 @@ import { emirlerinHazirliklari, hazirlik, isEmriHazirliklari, maddeUyarirMi } fr
 import { opSablonFarkiKaldir, opSablonFarkiYaz, opSablonFarklari } from './hazirlik-sablonu.ts';
 import { OP_MADDE_TEKRARI, maddeAdiVarMi } from './hazirlik-sablonu-kurallari.ts';
 import {
-  emirElleStatuReddi, EMIR_STATU_ESKIDI,
+  ADIM_DURUMU_OKUMA_ISLEMLERI, emirElleStatuReddi, EMIR_STATU_ESKIDI,
   grupla, ADIM_BITTI_STATU, ADIM_KAPALI_EMIR, ELLE_DEGISMEZ, ELLE_STATU_YOK, ISARETLI_KALDIRILMAZ, acikElleEksikler, elleEksikNedeni, elleEksikReddi, LISTE_ADIM_BITTI, LISTE_DOLU, EMIR_BEKLEMEDE_STATU, EMIR_YOK, GEREKCE_GEREK, HAL_ESKIDI, IS_EMRI_EMIRDE_YOK, LISTE_MADDESI_YOK,
   ONAY_YOK, STATU_ESKIDI, acikElleStatu, acikOnaylar, adimSistemStatusu, calismaDurumu, hazirlikOnayiReddi, kanitMetni, listeEkleReddi, listeIsaretReddi, beklenenAdimlar, oncekiBekleniyor,
   listeKanitiReddi, listeKontrolu, muayeneAdimiMi, sinirDisiMi, beklemeBitisi, terminaleGiderMi, fasonMu,
@@ -635,6 +635,16 @@ export async function adimSonDurumYaz(db: Db, kullanici: Kullanici, emirId: numb
 function emirElleOku(r: s.EmirStatuSatiri | undefined, adlar: ReadonlyMap<number, string>, beklemede: boolean): EmirElle | null {
   if (r === undefined || beklemede || r.olay !== 'yaz' || r.statu === null || r.kisiId === null) return null;
   return { id: r.id, statu: statuOku(r.statu), not: r.aciklama, kisiAdi: adlar.get(r.kisiId) ?? null, zaman: r.zaman };
+}
+// Emir listelerinin (açık ve biten) satırına not ve elle durum; emir sayısından bağımsız sayıda okuma. Liste başka sayfalara da açıktır: Adım
+// Durumu okumayan kişiye yazılmaz.
+export async function emirYazilariEkle<E extends Pick<IzlemeEmri, 'id' | 'bekletme'>>(db: Db, kullanici: Kullanici, emirler: E[]): Promise<(E & Pick<IzlemeEmri, 'sonDurum' | 'emirElle'>)[]> {
+  if (emirler.length === 0 || !ADIM_DURUMU_OKUMA_ISLEMLERI.some((i) => islemVarMi(kullanici, i))) return emirler;
+  const idler = emirler.map((e) => e.id);
+  const notlar = new Map((await s.sonDurumlar(db, idler)).map((x) => [x.emirId, x]));
+  const statuler = new Map((await s.emirStatuleri(db, idler)).map((x) => [x.emirId, x]));
+  const adlar = await kisiAdlari(db, [...new Set([...notlar.values(), ...statuler.values()].map((x) => x.kisiId).filter((k) => k !== null))]);
+  return emirler.map((e) => ({ ...e, sonDurum: sonDurumOku(notlar.get(e.id), adlar), emirElle: emirElleOku(statuler.get(e.id), adlar, e.bekletme != null) }));
 }
 const EMIR_STATU_GECMIS_SINIRI = 10;
 export async function emirStatuOku(db: Db, emirId: number): Promise<EmirStatuCevabi> {

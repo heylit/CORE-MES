@@ -8,12 +8,13 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { ADIM_STATULERI, ELLE_YAZILAN_STATULER, HAZIRLIK_MADDELERI, adimDurumuCevabi, adimMatrisiCevabi, emirStatuCevabi, sonDurumGecmisiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { AdimDurumuCevabi, AdimMatrisiCevabi, EmirStatuCevabi, HazirlikMaddesi, SonDurumGecmisiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimDurumuCevabi, AdimMatrisiCevabi, EmirStatuCevabi, HazirlikMaddesi, IzlemeEmri, SonDurumGecmisiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { SON_DURUM_EN_COK } from '#paylasilan/sozlesme/adim-matrisi-kurali.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { emirYazilariEkle } from './adim-durumu.ts';
 import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hazirlikCozucusuKaydet } from './hazirlik.ts';
@@ -97,7 +98,7 @@ describe('uretim-emirleri adım notu ve emir elle durumu (5656, gerçek PostgreS
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     projeId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.ADIM', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
-    for (const r of ['planlama_proje', 'operator', 'kalite', 'mudur']) await kisiEkle(r, r);
+    for (const r of ['planlama_proje', 'operator', 'kalite', 'mudur', 'bakim']) await kisiEkle(r, r);
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('AD-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('AD-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
     urunNo = (await ortam.sahip.tek<{ no: number }>(
@@ -294,6 +295,35 @@ describe('uretim-emirleri adım notu ve emir elle durumu (5656, gerçek PostgreS
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [id]);
     const kapali = await statuYaz(id, { emirDurumu: 'iptal' });
     assert.deepEqual([kapali.durum, kapali.govde.mesaj], [409, EMIR_STATU_KAPALI]);
+  });
+
+  test('açık ve biten listenin satırı notu ve elle durumu taşır; Adım Durumu okumayan listede görmez; okuma sayısı emirle artmaz (T16)', async () => {
+    const a = await ac();
+    const b = await ac();
+    assert.equal((await statuYaz(a.id)).durum, 200);
+    assert.equal((await istek('mudur', 'POST', `/uretim-emirleri/${b.id}/son-durum`, { metin: 'Liste notu', etiket: 'malzeme', oncekiId: null })).durum, 200);
+    const satir = async (yol: string, alan: 'emirler' | 'satirlar', id: number, kisi = 'planlama_proje') => {
+      const c = await istek<Record<string, IzlemeEmri[]>>(kisi, 'GET', yol);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde[alan]?.find((x) => x.id === id);
+    };
+    const [la, lb] = [await satir('/uretim-emirleri?istasyonsuz=1', 'emirler', a.id), await satir('/uretim-emirleri?istasyonsuz=1', 'emirler', b.id)];
+    assert.deepEqual([la?.emirElle?.statu, la?.sonDurum], ['malzeme', null]);
+    assert.deepEqual([lb?.emirElle, lb?.sonDurum?.metin, lb?.sonDurum?.etiket, lb?.sonDurum?.kisiAdi], [null, 'Liste notu', 'malzeme', 'Deneme mudur']);
+    const bakim = await satir('/uretim-emirleri?istasyonsuz=1', 'emirler', b.id, 'bakim');
+    assert.ok(bakim !== undefined && !('sonDurum' in bakim) && !('emirElle' in bakim), 'stok okuyana yazılmaz');
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = ANY($1::int[])", [[a.id, b.id]]);
+    const [ba, bb] = [await satir('/uretim-emirleri/bitenler?istasyonsuz=1', 'satirlar', a.id), await satir('/uretim-emirleri/bitenler?istasyonsuz=1', 'satirlar', b.id)];
+    assert.deepEqual([ba?.emirElle, bb?.sonDurum?.metin], [null, 'Liste notu'], 'kapanan emrin elle durumu düşer, notu kalır');
+
+    const say = async (n: number): Promise<number> => {
+      let okuma = 0;
+      const db = o().vt;
+      const sayan = new Proxy(db, { get: (h, k) => { const d = Reflect.get(h, k) as unknown; return typeof d === 'function' ? (...x: unknown[]) => { okuma += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); } : d; } });
+      await emirYazilariEkle(sayan, kim('mudur'), Array.from({ length: n }, (_, i) => ({ id: i % 2 === 0 ? a.id : b.id, bekletme: null })));
+      return okuma;
+    };
+    assert.equal(await say(40), await say(2));
   });
 
   test('tablo kısıtları, değişmezlik ve silmede birlikte gitme (T2, T3)', async () => {
