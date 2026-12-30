@@ -4,6 +4,8 @@ name: yazar-testi
 run-name: Yazar testi ${{ inputs.kart }} ${{ inputs.taban }}
 
 on:
+  push:
+    branches: [claude/project-thread-10u7ng-d41deneme]
   workflow_dispatch:
     inputs:
       taban:
