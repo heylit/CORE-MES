@@ -6,7 +6,7 @@ import { planaAlmaHesabi } from './plana-al.ts';
 import { atolyeKur } from './rastgele-atolye-ortak.test.ts';
 import { tasimaHesabi } from './tasima.ts';
 import {
-  adimEkBitisi, dataVerOf, dizImzasi, eksenOf, elleBolAdimi, emirOf, hesaplayan, imza, kilitKaydi, komutUygula, oynat, planiDusur, sahaOf, tabanOf, tazele, uygulaKarari,
+  adimEkBitisi, dataVerOf, dizImzasi, eksenOf, elleBolAdimi, emirOf, hesaplayan, imza, kilitKaydi, komutUygula, oynat, planiDusur, sahaOf, tabanOf, tazele, uygulaKarari, yedegiKoy,
   type DizKomutu, type KomutHesabi, type SatirKomutu, type TaslakSatiri,
 } from './taslak-kurallar.ts';
 
@@ -107,9 +107,9 @@ export async function kokpit(tohum: number, s: Secenek = {}) {
       ekle({ komut, ne: komut.tur, t: AN, eksen: eksenOf(c), ...(bitis0 === undefined ? {} : { bitis0 }), ...(s.eski || hesap === undefined ? {} : { hesap }) }, tazelenmis(l, o), o.dizilmemis);
       return { deger: r.deger as Calisma };
     },
-    sonuAl: (): SatirKomutu | undefined => { const k = l.at(-1)?.komut; l = l.slice(0, -1); tam = tam.slice(0, -1); return k; },
+    sonuAl: (): SatirKomutu | undefined => { const k = l.at(-1)?.komut; l = yedegiKoy(c, l.slice(0, -1), KISI, HESAP, biten); tam = tam.slice(0, -1); return k; },
     // Kokpit'in Geri'si: sondaki dizmeler ve son komut birlikte düşer; geri alınan komut İleri için döner.
-    geri: (): TaslakKomutu | null => { const n = l.findLastIndex((x) => x.komut.tur !== 'diz'); if (n < 0) return null; const k = l[n]!.komut; l = l.slice(0, n); tam = tam.slice(0, n); return k as TaslakKomutu; },
+    geri: (): TaslakKomutu | null => { const n = l.findLastIndex((x) => x.komut.tur !== 'diz'); if (n < 0) return null; const k = l[n]!.komut; l = yedegiKoy(c, l.slice(0, n), KISI, HESAP, biten); tam = tam.slice(0, n); return k as TaslakKomutu; },
   };
 }
 export type Kokpit = Awaited<ReturnType<typeof kokpit>>;

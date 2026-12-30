@@ -168,7 +168,7 @@ describe('4820 kendiliğinden doldurma form başına bir kez', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Sipariş satırlarını doldur' }));
     await waitFor(() => expect(kalemler()).toHaveLength(2));
     expect(screen.getAllByLabelText<HTMLInputElement>(/Sayılan miktar/).map((x) => x.value)).toEqual(['', '']);
-    expect(screen.getByText('Saydığınız 47 adedi satırlara yazın.')).toBeTruthy();
+    expect(screen.getByText('Saydığınız miktar 47; satırlara bölerek yazın.')).toBeTruthy();
   });
   it('sipariş satırları açık listede yoksa kutu düğmesiz çıkar ve nedenini söyler', async () => {
     await reddet([]);

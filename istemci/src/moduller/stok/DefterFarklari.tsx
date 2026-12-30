@@ -14,6 +14,7 @@ import { LotSayaclariKarti } from './LotSayaclari.tsx';
 import { LotSayilariKarti } from './LotSayilari.tsx';
 import { hataMetni } from './ortak.tsx';
 import { ParcaSahibiFarklari } from './ParcaSahibiFarklari.tsx';
+import { SiparissizTeslimler } from './SiparissizTeslimler.tsx';
 import { StokIzgarasi, type StokGorunumleri } from './StokIzgarasi.tsx';
 import './stok.css';
 
@@ -27,7 +28,7 @@ export function DefterFarklari({ gorunumler }: { gorunumler: StokGorunumleri }) 
   const liste = useQuery({ queryKey: anahtarlar.liste('defter-farklari', {}), queryFn: () => api.get<DefterFarklariCevabi>('/stok/defter-farklari') });
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (liste.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(liste.error)} yenile={() => void liste.refetch()} />;
-  const { kararIzleri, isler, parcaSahibi, karsilastirma, farklar, lotSayilari, lotSayaclari } = liste.data;
+  const { kararIzleri, isler, parcaSahibi, karsilastirma, farklar, lotSayilari, lotSayaclari, siparissizTeslimler = [] } = liste.data;
   const sutunlar: Sutun<DefterFarki>[] = [
     { anahtar: 'konum', baslik: 'Konum', mono: true, sabit: 'sol', hucre: (f) => <Link to={`/stok/konumlar/${f.konumId}`}>{f.konumKod ?? `Konum ${f.konumId}`}</Link>, csv: (f) => f.konumKod ?? `Konum ${f.konumId}` },
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, hucre: (f) => <Link to={`/stok/malzemeler/${f.malzemeId}`}>{f.malzemeAd ?? `Kart ${f.malzemeId}`}</Link>, csv: (f) => f.malzemeAd ?? `Kart ${f.malzemeId}` },
@@ -40,6 +41,7 @@ export function DefterFarklari({ gorunumler }: { gorunumler: StokGorunumleri }) 
   ];
   return (
     <>
+      <SiparissizTeslimler teslimler={siparissizTeslimler} />
       <KararIzleri izler={kararIzleri} />
       <Kart baslik={karsilastirma === null ? 'Bakiye ve defter · henüz karşılaştırılmadı' : `Bakiye ve defter · ${zamanMetni(karsilastirma.zaman)}`}>
         {karsilastirma !== null && (karsilastirma.farkSayisi === 0

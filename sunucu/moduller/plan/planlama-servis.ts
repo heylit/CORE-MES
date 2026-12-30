@@ -22,6 +22,7 @@ import { hesapSuresiMs } from './hesap-suresi.ts';
 import { kurlar } from '../finans/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
+import { musteriArzlari } from '../stok/disari.ts';
 import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirIsaretleri, emirlerinProjeleri, emirlerinSonDurumu, emirSiparisBaglari, planAcikEmirleri, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { calismaTakvimleri, isMerkeziKisiPaylari, makinePlanliDuruslari, planDuzenleri } from '../vardiya/disari.ts';
@@ -32,13 +33,14 @@ import { takvimEki, takvimVardiyalari, type PlanDuzenleri } from './girdi/duzenl
 import { kaynakDilimiOku } from './girdi/kaynaklar.ts';
 import { kapasitedenIzinler, type KaynakDilimiOkumasi } from './girdi/kaynaklar-kurallar.ts';
 import { motorMalzemeKalani } from './malzeme-kalani.ts';
+import { musteriArziGirdisi } from './mrp.ts';
 import { hedefMotorAyari } from './motor-ayari.ts';
 import { brutAlanlariniCikar, calismayaMotorAyari, mesaiSaatiniCikar, saklanmayanAlanlariCikar, saklanmayanKayitDegeri, type MotorOlcegi } from './motor-ayari-kurallar.ts';
 import { sureOgrenmesi } from './ogrenme.ts';
 import { planGirdisi, yeniCalisma, type KaynakOkumasi } from './plan-girdisi.ts';
 import {
   acikSiparisSatirlari, adimAdetleriMotora, motorAnahtarlari, type AcikSiparisGelisi, ayarCevir, gelisleriBirlestir, bitisAkisiEkle, calisanAdimlariCevir, durusOkumaSonuYaz, gerekenTarihler, planAni, planGunu,
-  kaldirilanKilitler, planSaati,
+  kaldirilanKilitler, kilitliRotaFarkliMi, planSaati,
 } from './planlama-kurallar.ts';
 import { type Gorunum, ayrintiyiSuz, maliyetiGeriKoy, maliyetsizCalisma } from './maliyet-gizleme.ts';
 import { satinAlmaCalismasi } from './satin-alma-gorunumu.ts';
@@ -103,8 +105,11 @@ export async function planlamaKayitlari(db: Db, kullanici: Kullanici): Promise<K
 }
 
 // Çalışmaya giden her yazma (kayıt, sürüme dönüş) aynı denetimden geçer; yoksa kilit sürüme dönüşle yetkisiz kalkardı.
-export function kilitKaldirmaDenetimi(kullanici: Kullanici, onceki: unknown, yeni: unknown): void {
-  if (!islemVarMi(kullanici, 'plan.kilitle') && kaldirilanKilitler(onceki, yeni).length > 0) throw yetkiYok('Kilidi kaldırmak plan kilitleme yetkisi ister.');
+// Kilitli emrin rotası iki değerde ayrıysa (5557) kilit bugünkü rotadaki operasyonuyla aranır; bugünkü rota ancak o zaman okunur.
+export async function kilitKaldirmaDenetimi(db: Db, kullanici: Kullanici, onceki: unknown, yeni: unknown): Promise<void> {
+  if (islemVarMi(kullanici, 'plan.kilitle')) return;
+  const bugun = kilitliRotaFarkliMi(onceki, yeni) ? (await planlamaCalismasi(db, PLAN_MOTORU_OKUYUCUSU)).calisma : null;
+  if (kaldirilanKilitler(onceki, yeni, bugun).length > 0) throw yetkiYok('Kilidi kaldırmak plan kilitleme yetkisi ister.');
 }
 
 export async function planlamaYaz(db: Db, kullanici: Kullanici, g: PlanlamaYazGovdesi, gonderim = false): Promise<YazCevabi> {
@@ -119,7 +124,7 @@ export async function planlamaYaz(db: Db, kullanici: Kullanici, g: PlanlamaYazGo
   // Bitiş tarihi akışını sunucu yazar (455/2 a); eklenen satırlarla değer yeniden boyut denetiminden geçer.
   const calisma = g.anahtar === PLANLAMA_ANAHTARI && g.bicim === 'json';
   const onceki = calisma && mevcut !== null ? (await sorgular.planlamaKaydi(db, g.anahtar))?.deger : null;
-  if (calisma && onceki != null) kilitKaldirmaDenetimi(kullanici, onceki, g.deger);
+  if (calisma && onceki != null) await kilitKaldirmaDenetimi(db, kullanici, onceki, g.deger);
   const gor = gorunum(kullanici);
   const gelen = calisma && !hepsiniGorur(gor) ? paraAlanlariniKoru(g.deger, onceki ?? null, gor) : g.deger;
   const deger = calisma ? bitisAkisiEkle(saklanmayanAlanlariCikar(gelen), onceki, kullanici.ad, Date.now()) : g.deger;
@@ -377,11 +382,19 @@ async function kaynakOkuKur(db: Db, kullanici: Kullanici): Promise<KaynakOkumasi
     : acik.some((i) => (i.tur ?? 'rota') !== 'rota' || motorNo.get(i.id) === -i.id)
       ? (await acikEkAdimlar(db, kullanici)).map(({ kaynak, yazilir: _, ...e }) => ({ ...e, anahtar: esle.get(e.anahtar) ?? e.anahtar, m: String(kaynak.id), onculler: e.onculler.map((a) => esle.get(a) ?? a), ardillar: e.ardillar.map((a) => esle.get(a) ?? a) }))
       : [];
-  const malzemeKalan = await motorMalzemeKalani(db, (d.emirler?.orders ?? []).filter((e) => e.status !== 'tamam' && e.status !== 'iptal').map((e) => e.kayitNo));
+  const beklenen = (d.emirler?.orders ?? []).filter((e) => e.status !== 'tamam' && e.status !== 'iptal').map((e) => e.kayitNo);
+  // Stok okuması yoksa kartın stoğu null'dır, müşterinin payı da okunmaz.
+  const musteriMallari = await musteriArzlari(db, (d.items ?? []).flatMap((x) => (x.stock === null ? [] : [x.kayitNo])));
+  const { musteriArzi } = await musteriArziGirdisi(db, musteriMallari.map((x) => ({ malzemeId: x.malzemeId, firmaId: x.firmaId, miktar: Number(x.serbest) + Number(x.disarida) })), beklenen);
+  const onlarin = (no: number, alan: 'serbest' | 'disarida'): number => musteriMallari.reduce((t, x) => (x.malzemeId === no ? t + Number(x[alan]) : t), 0);
+  const malzemeKalan = await motorMalzemeKalani(db, beklenen, musteriArzi);
   // 1329: fiyat alanı birleştirmede hep bulunur (malzemeyi okuyamayanda null): girdi.betik önceki kayıttaki fiyatı taşımaz.
   return {
     // Ekrana giden okuma (planlamaKaynagi) emrin numarasını korur; yalnız motora giden kopya rotanın numarasına çevrilir.
-    durum: emirRotalariniAyir({ ...d, ...(d.adimAdetleri == null ? {} : { adimAdetleri: adimAdetleriMotora(d.adimAdetleri, esle) }),
+    durum: emirRotalariniAyir({ ...d,
+      ...(musteriArzi === undefined ? {} : { items: d.items!.map((x) => (x.stock === null ? x
+        : { ...x, stock: x.stock - onlarin(x.kayitNo, 'serbest'), ...(x.disarida === undefined ? {} : { disarida: x.disarida - onlarin(x.kayitNo, 'disarida') }) })) }),
+      ...(d.adimAdetleri == null ? {} : { adimAdetleri: adimAdetleriMotora(d.adimAdetleri, esle) }),
       ...(d.calisanAdimlar == null ? {} : { calisanAdimlar: d.calisanAdimlar.map((c) => ({ ...c, anahtar: esle.get(c.anahtar) ?? c.anahtar })) }),
       ...(d.emirler == null ? {} : { emirler: { ...d.emirler, malzemeKalan } }) }, await dugumRevizyonHaritasi(db, d.emirler?.orders ?? [])),
     ek: { takvim: null, makineNotu, kisiGorevi: gorev, insanliIstasyonlar, ekipUyeleri: ekipUyeleriEki, kapasite: await kapasite(db, kullanici), malzemeFiyatlari: null, ...sa, siparisBedelleri: await siparisBedelleri(db, kullanici), siparisBedeliGizli: !yetkiliMi(kullanici, KAYNAK_OKUMA.emir) || !yetkiliMi(kullanici, SIPARIS_FIYATI_OKUMA), bakimlar, planliDuruslar, planliDurusSonu, ikincil, numuneAdetleri, ekAdimlar },

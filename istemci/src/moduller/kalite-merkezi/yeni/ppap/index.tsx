@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type {
   PpapDosyaCevabi, PpapDosyaOzeti, PpapPaketOzeti, PpapElleDurumu, PpapMusteriGeregi, PpapMusteriKarari, PpapNedeni, PpapOgesi, PpapPswDurumu,
@@ -6,6 +6,7 @@ import type {
 import {
   AramaKutusu, CokSatir, DurumKutusu, Dugme, Girdi, Pencere, Rozet, SayfaBasligi, Secim, Tablo, kayitIziSutunu, onaylayanSutunu, useBildirim, useTelefon, type Sutun, type TabloAraci,
 } from '../../../../ortak/arayuz/index.ts';
+import { useAcilisParcasi } from '../../../../ortak/veri/acilis-kaydi.ts';
 import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle, ikiliOku, kaydet } from '../../../../ortak/veri/dosya-aktarimi.ts';
 import { useKurumLogosu } from '../../../../ortak/veri/kurum-logosu.ts';
@@ -24,6 +25,7 @@ import {
   musteriPswYolu, paketOku, ppapPaketYolu, usePaketHazirla, usePaketOnayla, usePaketPdfYaz, usePpapAdaylari, usePpapDosyasi, usePpapKomutu, usePpapListesi,
   usePpapMusterileri, usePpapPaketleri, type PpapKomutu,
 } from './veri.ts';
+import { DosyaHatasiKutusu, type ReddedilenDeneme } from './DosyaHatasiKutusu.tsx';
 import './ppap.css';
 
 // PPAP dosyaları (3975-1; 1 b Klasör): liste, açılan dosyada solda ayraçlar (gereğe göre gruplu), sağda seçilen öğenin kanıtı.
@@ -38,13 +40,16 @@ const pswRozeti = (p: PpapPswDurumu) => <Rozet ton={PSW_ADI[p].ton}>{PSW_ADI[p].
 function useKomut() {
   const komut = usePpapKomutu();
   const { bildir } = useBildirim();
-  const yap = async (k: PpapKomutu, tamam?: string): Promise<PpapDosyaCevabi | null> => {
+  // hata: ileti bildirim yerine formun kutusunda gösterilir.
+  const yap = async (k: PpapKomutu, tamam?: string, hata?: (ileti: string) => void): Promise<PpapDosyaCevabi | null> => {
     try {
       const c = await komut.mutateAsync(k);
       if (tamam) bildir('tamam', tamam);
       return c;
     } catch (e) {
-      bildir('hata', hataIletisi(e, 'Kaydedilemedi.'));
+      const ileti = hataIletisi(e, 'Kaydedilemedi.');
+      if (hata) hata(ileti);
+      else bildir('hata', ileti);
       return null;
     }
   };
@@ -87,11 +92,17 @@ function AcPenceresi({ acik, kapat, acildi }: { acik: boolean; kapat: () => void
   );
 }
 
+interface OgeAlanlari { durum: PpapElleDurumu | ''; gerek: PpapMusteriGeregi | ''; aciklama: string }
+const ogeAlanlari = (o: PpapOgesi): OgeAlanlari => ({ durum: o.elleDurum ?? '', gerek: o.musteriGeregi ?? '', aciklama: o.aciklama ?? '' });
+// Dosyanın sürümü her öğede ortaktır: yazılan durur, yalnız bu öğe değiştiyse reddedilir.
 function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi; yazar: boolean; geri: (() => void) | null }) {
   const { yap, mesgul } = useKomut();
-  const [durum, durumYaz] = useState<PpapElleDurumu | ''>(o.elleDurum ?? '');
-  const [gerek, gerekYaz] = useState<PpapMusteriGeregi | ''>(o.musteriGeregi ?? '');
-  const [aciklama, aciklamaYaz] = useState(o.aciklama ?? '');
+  const [taslak, taslakYaz] = useState<OgeAlanlari | null>(null);
+  const [hata, hataYaz] = useState<ReddedilenDeneme | null>(null);
+  const canli = useMemo(() => ({ surum: c.dosya.surum, alanlar: ogeAlanlari(o) }), [c.dosya.surum, o]);
+  const acilis = useAcilisParcasi(canli, (x) => x.alanlar, taslak !== null);
+  const { durum, gerek, aciklama } = taslak ?? acilis.kayit.alanlar;
+  const yaz = (alan: Partial<OgeAlanlari>) => taslakYaz({ durum, gerek, aciklama, ...alan });
   const kaynakli = o.kaynak !== 'elle';
   const ekOgesi = EK_OGELERI.has(o.oge);
   const kaynakMetni = ogeKaynakMetni(o.kaynak, ICERIKLI_OGELER.has(o.oge), ekOgesi);
@@ -100,10 +111,15 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
   const durumSecenekleri = kaynakli
     ? [{ deger: '', baslik: 'Kaynaktan oku' }, { deger: 'gerekmez', baslik: 'Gerekmez' }]
     : [{ deger: '', baslik: 'İşaretsiz' }, { deger: 'bekliyor', baslik: 'Bekliyor' }, { deger: 'tamam', baslik: 'Tamam' }, { deger: 'gerekmez', baslik: 'Gerekmez' }];
-  const degisti = durum !== (o.elleDurum ?? '') || gerek !== (o.musteriGeregi ?? '') || aciklama !== (o.aciklama ?? '');
-  const kaydet = () => void yap({ tur: 'oge', id: c.dosya.id, oge: o.oge, govde: {
-    durum: durum === '' ? null : durum, musteriGeregi: gerek === '' ? null : gerek, aciklama, surum: c.dosya.surum,
-  } }, 'Öğe kaydedildi');
+  const degisti = JSON.stringify({ durum, gerek, aciklama }) !== JSON.stringify(acilis.kayit.alanlar);
+  const kaydet = async () => {
+    const { surum } = acilis.kayit;
+    hataYaz(null);
+    const yazilan = await yap({ tur: 'oge', id: c.dosya.id, oge: o.oge, govde: {
+      durum: durum === '' ? null : durum, musteriGeregi: gerek === '' ? null : gerek, aciklama, surum,
+    } }, 'Öğe kaydedildi', (ileti) => hataYaz({ ileti, surum }));
+    if (yazilan !== null) taslakYaz(null);
+  };
   const yazilir = yazar && icerikYazilir(c.dosya);
   return (
     <section className="km-ppap-ayrinti" aria-labelledby={`km-ppap-oge-${String(o.oge)}`}>
@@ -126,14 +142,15 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
       </p>
       {yazilir && (
         <div className="km-ppap-form">
-          <Secim etiket="İşaret" secenekler={durumSecenekleri} value={durum} onChange={(e) => durumYaz(e.target.value as PpapElleDurumu | '')} />
+          <DosyaHatasiKutusu hata={hata} surum={c.dosya.surum} yenile={acilis.yeni === null ? undefined : () => { taslakYaz(null); hataYaz(null); }} />
+          <Secim etiket="İşaret" secenekler={durumSecenekleri} value={durum} onChange={(e) => yaz({ durum: e.target.value as PpapElleDurumu | '' })} />
           {c.dosya.seviye === 4 && (
             <Secim etiket="Müşterinin istediği" secenekler={[{ deger: '', baslik: 'Belirlenmedi' }, { deger: 'gonder', baslik: 'Gönder' }, { deger: 'sakla', baslik: 'Sakla' }]}
-              value={gerek} onChange={(e) => gerekYaz(e.target.value as PpapMusteriGeregi | '')} />
+              value={gerek} onChange={(e) => yaz({ gerek: e.target.value as PpapMusteriGeregi | '' })} />
           )}
-          <CokSatir etiket="Açıklama ve kanıt" value={aciklama} maxLength={500} onChange={(e) => aciklamaYaz(e.target.value)} />
+          <CokSatir etiket="Açıklama ve kanıt" value={aciklama} maxLength={500} onChange={(e) => yaz({ aciklama: e.target.value })} />
           {gerekceEksik && <p className="km-ppap-uyari" role="status">"Gerekmez" için gerekçe yazın: müşteri neden istemiyor ya da neden uygulanmıyor.</p>}
-          <div><Dugme tur="birincil" simge="check" disabled={!degisti || mesgul || gerekceEksik} yukleniyor={mesgul} onClick={kaydet}>Kaydet</Dugme></div>
+          <div><Dugme tur="birincil" simge="check" disabled={!degisti || mesgul || gerekceEksik} yukleniyor={mesgul} onClick={() => void kaydet()}>Kaydet</Dugme></div>
         </div>
       )}
     </section>
@@ -485,6 +502,11 @@ function PswBilgileri({ d, yazar }: { d: PpapDosyaCevabi['dosya']; yazar: boolea
 
 const BEKLEME_MS = 250;
 type SeciliMusteri = { id: number; baslik: string } | null;
+interface PswAlanlari { musteri: SeciliMusteri; siparis: string; agirlik: string }
+const pswAlanlari = (d: PpapDosyaCevabi['dosya']): PswAlanlari => ({
+  musteri: d.musteriFirmaId === null ? null : { id: d.musteriFirmaId, baslik: d.musteriAd ?? `#${String(d.musteriFirmaId)}` },
+  siparis: d.siparisNo ?? '', agirlik: d.parcaAgirligiKg === null ? '' : String(Number(d.parcaAgirligiKg)).replace('.', ','),
+});
 // Müşteri sunucuda aranır (aktif müşteriler, en çok 20); seçili müşteri aramada çıkmasa da listede kalır.
 function PswPenceresi({ d, kapat }: { d: PpapDosyaCevabi['dosya']; kapat: () => void }) {
   const { yap, mesgul } = useKomut();
@@ -495,9 +517,11 @@ function PswPenceresi({ d, kapat }: { d: PpapDosyaCevabi['dosya']; kapat: () => 
     return () => window.clearTimeout(z);
   }, [ara]);
   const musteriler = usePpapMusterileri(aranan, true);
-  const [musteri, musteriYaz] = useState<SeciliMusteri>(d.musteriFirmaId === null ? null : { id: d.musteriFirmaId, baslik: d.musteriAd ?? `#${String(d.musteriFirmaId)}` });
-  const [siparis, siparisYaz] = useState(d.siparisNo ?? '');
-  const [agirlik, agirlikYaz] = useState(d.parcaAgirligiKg === null ? '' : String(Number(d.parcaAgirligiKg)).replace('.', ','));
+  const [taslak, taslakYaz] = useState<PswAlanlari | null>(null);
+  const [hata, hataYaz] = useState<ReddedilenDeneme | null>(null);
+  const acilis = useAcilisParcasi(d, (x) => [x.musteriFirmaId, x.siparisNo, x.parcaAgirligiKg], taslak !== null), k = acilis.kayit;
+  const { musteri, siparis, agirlik } = taslak ?? pswAlanlari(k);
+  const yaz = (alan: Partial<PswAlanlari>) => taslakYaz({ musteri, siparis, agirlik, ...alan });
   const sonuc = (musteriler.data?.musteriler ?? []).map((m) => ({ id: m.id, baslik: m.kod ? `${m.ad} (${m.kod})` : m.ad }));
   const secenekler = [
     { deger: '', baslik: 'Müşteri yok' },
@@ -506,12 +530,13 @@ function PswPenceresi({ d, kapat }: { d: PpapDosyaCevabi['dosya']; kapat: () => 
   ];
   const kg = agirlikGirdisi(agirlik);
   const siparisNo = siparis.trim() === '' ? null : siparis.trim();
-  const degisti = (musteri?.id ?? null) !== d.musteriFirmaId || siparisNo !== d.siparisNo
-    || (kg !== 'hata' && (kg === null ? d.parcaAgirligiKg !== null : d.parcaAgirligiKg === null || Number(kg) !== Number(d.parcaAgirligiKg)));
+  const degisti = (musteri?.id ?? null) !== k.musteriFirmaId || siparisNo !== k.siparisNo
+    || (kg !== 'hata' && (kg === null ? k.parcaAgirligiKg !== null : k.parcaAgirligiKg === null || Number(kg) !== Number(k.parcaAgirligiKg)));
   const kaydet = async () => {
     if (kg === 'hata') return;
-    const c = await yap({ tur: 'psw-alanlari', id: d.id, govde: { musteriFirmaId: musteri?.id ?? null, siparisNo, parcaAgirligiKg: kg, surum: d.surum } },
-      'PSW bilgileri kaydedildi');
+    hataYaz(null);
+    const c = await yap({ tur: 'psw-alanlari', id: d.id, govde: { musteriFirmaId: musteri?.id ?? null, siparisNo, parcaAgirligiKg: kg, surum: k.surum } },
+      'PSW bilgileri kaydedildi', (ileti) => hataYaz({ ileti, surum: k.surum }));
     if (c !== null) kapat();
   };
   return (
@@ -522,16 +547,17 @@ function PswPenceresi({ d, kapat }: { d: PpapDosyaCevabi['dosya']; kapat: () => 
       </>
     )}>
       <div className="km-ppap-form">
+        <DosyaHatasiKutusu hata={hata} surum={d.surum} yenile={acilis.yeni === null ? undefined : () => { taslakYaz(null); hataYaz(null); }} />
         <span className="km-ppap-etiket" aria-hidden="true">Müşteri ara</span>
         <AramaKutusu etiket="Müşteri ara" deger={ara} degistir={araYaz} yerTutucu="Müşteri adı ya da kodu" />
         <Secim etiket="Müşteri" secenekler={secenekler} value={musteri === null ? '' : String(musteri.id)}
           ipucu={musteriler.isError ? 'Müşteriler okunamadı.' : 'Yalnız aktif müşteriler; en çok 20 sonuç, daraltmak için arayın.'}
           onChange={(e) => {
             const id = Number(e.target.value);
-            musteriYaz(e.target.value === '' ? null : sonuc.find((m) => m.id === id) ?? musteri);
+            yaz({ musteri: e.target.value === '' ? null : sonuc.find((m) => m.id === id) ?? musteri });
           }} />
-        <Girdi etiket="Sipariş no" value={siparis} maxLength={60} onChange={(e) => siparisYaz(e.target.value)} />
-        <Girdi etiket="Parça ağırlığı (kg)" value={agirlik} inputMode="decimal" onChange={(e) => agirlikYaz(e.target.value)}
+        <Girdi etiket="Sipariş no" value={siparis} maxLength={60} onChange={(e) => yaz({ siparis: e.target.value })} />
+        <Girdi etiket="Parça ağırlığı (kg)" value={agirlik} inputMode="decimal" onChange={(e) => yaz({ agirlik: e.target.value })}
           hata={kg === 'hata' ? 'Sıfırdan büyük bir sayı yazın; en çok 4 ondalık (ör. 1,25).' : undefined} />
         <p className="km-ppap-not">Bu bilgiler paket hazırlanınca pakete donar; hazırlanmış paketin PDF'i değişmez.</p>
       </div>
@@ -604,7 +630,7 @@ function Klasor({ id, yetki, kapat }: { id: number; yetki: EkranOzellikleri['yet
           </nav>
         )}
         {ayrintiGoster && acikOge && (
-          <OgeAyrintisi key={`${String(acikOge.oge)}-${String(d.surum)}`} c={c} o={acikOge} yazar={yetki.yaz} geri={telefon ? () => seciliYaz(null) : null} />
+          <OgeAyrintisi key={acikOge.oge} c={c} o={acikOge} yazar={yetki.yaz} geri={telefon ? () => seciliYaz(null) : null} />
         )}
       </div>
     </div>

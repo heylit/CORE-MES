@@ -8,7 +8,8 @@ import {
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, kilitliOlan, siraliKilitle, sktBugun } from './ortak.ts';
-import { kullanilabilirStatu } from './rezerve.ts';
+import { musteriyeGore } from './parti-sahibi.ts';
+import { stokHakki } from './rezerve.ts';
 import { emreDusenKaynaklar } from './uretim-hazirligi.ts';
 import { ustMalzemesi } from './ust-malzemesi.ts';
 
@@ -46,7 +47,8 @@ export async function dusulecekSatirlar(db: Db, g: Istek & { yalnizOku?: true })
       parti: b.partiId === null ? null : partiEtiketi(b, emirNoDe(nolar, b.uretimEmriId)), kendi: p.sira < 2 || ustten(b), ...(ustten(b) ? { ustten: true } : {}), serbest: binde(p.serbest),
     }];
   });
-  return fasonMalzemeSirasi(adaylar, g.miktar, await kullanilabilirStatu(db, g.malzemeId, null, g.uretimEmriId, g.miktar), sktBugun(), ust.fazla.iyi);
+  const h = await stokHakki(db, g.malzemeId, null, g.uretimEmriId, g.miktar);
+  return fasonMalzemeSirasi(h.musteri === undefined ? adaylar : await musteriyeGore(db, adaylar, h.musteri), g.miktar, h.toplam, sktBugun(), ust.fazla.iyi, h.bizden);
 }
 
 // Düşecek satırlar ve bulunmayan kısım. Cevap yoksa ya da kişinin gördüğü satırlar değiştiyse soru listeye yazılır; çağıran soruyu işlemin

@@ -148,7 +148,7 @@ test('gelmeyen alan korunur, boş gelen genele döner, genelle aynı değer kale
 
 const siparis = (satirlar: { id: string; vadeGun: number | null; teslimSekli?: string | null }[]): DegisecekSiparis => ({
   no: 'ORN-1', talepDurumu: 'siparis_verildi', logo: null, baskaSiparisteKalemler: new Set(),
-  baslik: { vadeGun: 30, kdvOrani: null, teslimYeri: '', teslimYontemi: '' as DegisecekSiparis['baslik']['teslimYontemi'], teslimSekli: 'Kapıda', tedarikciNotu: '', icNot: '' },
+  baslik: { vadeGun: 30, kdvOrani: null, teslimYeri: '', tedarikciAdresi: '', teslimYontemi: '' as DegisecekSiparis['baslik']['teslimYontemi'], teslimSekli: 'Kapıda', tedarikciNotu: '', icNot: '' },
   satirlar: satirlar.map((x) => ({ kalemId: x.id, kalemAdi: x.id, miktar: '1', birim: 'adet', birimFiyat: '1', beklenenTeslim: null, notlar: '', teslimAlinan: null, faturali: false, kademeli: false, vadeGun: x.vadeGun, teslimSekli: x.teslimSekli ?? null })),
 });
 const degistir = (s: DegisecekSiparis, vadeGun: number, kosullar: Record<string, object> = {}) => {

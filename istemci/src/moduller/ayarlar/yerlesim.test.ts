@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IKINCI_MENULER, SAYFALAR } from '#paylasilan/sayfalar.ts';
+import { rolunIslemleri } from '../../../../araclar/yetki-beklentisi.ts';
 import { ayarEkranlari } from '../../ortak/rota/ayar-ekranlari.ts';
 import { BOLUMLER, ESKI_SEKMELER, adrestekiSecim, ekranYeri, gorunenBolumler, secimSorgusu, yerlestir, type Konu } from './yerlesim.ts';
 
@@ -48,6 +49,13 @@ describe('kim neyi görür', () => {
     [['sayfa.ayarlar'], []],
     [[], []],
   ])('%j yalnız %j görür', (islemler, beklenen) => { expect(gorunen(...islemler)).toEqual(beklenen); });
+
+  // 5587: role sonradan eklenen işlem sayfada sessizce yeni konu açmasın.
+  it('Satın Alma Müdürü rolünün bütün işlemleriyle yalnız altı konu görür', () => {
+    const islemler = rolunIslemleri('satin_alma_muduru');
+    expect(islemler).toContain('sayfa.ayarlar');
+    expect(gorunen(...islemler)).toEqual(['teklif-isteme-formu', 'siparis-emri-formu', 'sirket-formlari', 'malzeme-katalogu', 'talep-kategorileri', 'basamaklar']);
+  });
 
   it('ayar yazarı her ayar konusunu görür; güvenlik, yetki, cihaz ve bakım işleri kendi yetkisini ister', () => {
     const g = gorunen('ayarlar.yaz');

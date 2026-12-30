@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { istasyonaBirak } from './istasyon-sirasi.ts';
 import type { KokpitEmri, KokpitIsi, KokpitModeli } from './kurallar.ts';
-import { OrtakSabitSatiri, SiraSonucuSatiri } from './SiraSonucu.tsx';
+import { OrtakSabitSatiri } from './SiraSonucu.tsx';
 import { ORTAK_SABIT, sabitinArdi, sabitlemeNedeni, siraSonucu, sirayaGirer, sirayaRet, ustundekiIs, type SonSiralama } from './siraya-birakma.ts';
 
 // 5518: Gantt'ta işin üstüne bırakma. Veriler uydurmadır.
@@ -71,7 +71,7 @@ describe('dizildikten sonra', () => {
     isler: x, tezgahlar: [{ id: 'T1', kod: 'CNC-001', ad: '', fason: false }],
     emirler: ['A', 'B', 'C', 'D'].map((id) => ({ id, no: `ORN-${id}`, adimlar: [{ id: `${id}.10`, onculler: [] }, { id: `${id}.20`, onculler: [[`${id}.10`, 'b']] }] })),
   }) as unknown as KokpitModeli;
-  const son = (isId: string, komsu: string, once: boolean): SonSiralama => ({ isId, tezgah: 'T1', komsu, once, onceki: 0 }), ad = (id: string) => `<${id}>`;
+  const son = (isId: string, komsu: string, once: boolean): SonSiralama => ({ isId, tezgah: 'T1', komsu, once }), ad = (id: string) => `<${id}>`;
   it('istenen yanda duruyorsa tuttu', () => {
     expect(siraSonucu(model(UC), null, son('B.10', 'C.10', true), ad)).toEqual({ isId: 'B.10', komsu: 'C.10', once: true, S: 12, tezgah: 'T1', tuttu: true, neden: null });
     expect(siraSonucu(model(UC), null, son('B.10', 'A.10', false), ad)?.tuttu).toBe(true);
@@ -86,23 +86,14 @@ describe('dizildikten sonra', () => {
     expect(siraSonucu(model(UC), { warn }, son('D.10', 'A.10', false), ad)?.neden).toBe('öndeki <B.10> bekleniyor');
     expect(siraSonucu(model(UC), null, son('D.10', 'A.10', false), ad)?.neden).toMatch(/araya aldı/);
   });
-  it('şerit gerçek yeri ve saati yazar; tutmadıysa nedeni', () => {
-    const m = model(UC), kapat = vi.fn(), geriAl = vi.fn(), z = (t: number) => `S${String(t)}`;
-    const { rerender } = render(<SiraSonucuSatiri r={siraSonucu(m, null, son('B.10', 'C.10', true), ad)!} m={m} zaman={z} kapat={kapat} geriAl={geriAl} />);
-    expect(screen.getByRole('status').textContent).toContain('ORN-B OP 10: CNC-001, S12. İstenen yerde, ORN-C OP 10 işinin önünde.');
-    rerender(<SiraSonucuSatiri r={siraSonucu(m, null, son('D.10', 'A.10', false), ad)!} m={m} zaman={z} kapat={kapat} geriAl={geriAl} />);
-    expect(screen.getByRole('status').textContent).toContain('S30. İstenen yer (ORN-A OP 10 işinin ardında) tutmadı: ');
-    fireEvent.click(screen.getByRole('button', { name: 'Tamam' })); fireEvent.click(screen.getByRole('button', { name: 'Geri al' }));
-    expect([kapat.mock.calls.length, geriAl.mock.calls.length]).toEqual([1, 1]);
-  });
   it('canlıda sabit iş: kilidi kaldırma yalnız yetkiliye, bütün emrin kilitleri kalkacağı yazar', () => {
     const m = model(UC), kaldir = vi.fn();
     const { rerender } = render(<OrtakSabitSatiri isId="B.10" neden={ORTAK_SABIT} m={m} kaldir={kaldir} kapat={() => undefined} />);
-    expect(screen.getByRole('status').textContent).toContain('emrin bütün kilitleri kalkar');
-    fireEvent.click(screen.getByRole('button', { name: 'Kilidi kaldır ve yeniden diz' }));
+    expect(screen.getByRole('status').textContent).toContain('emrin bütün sabitlemeleri kalkar');
+    fireEvent.click(screen.getByRole('button', { name: 'Sabitlemeyi çöz ve yeniden diz' }));
     expect(kaldir).toHaveBeenCalledTimes(1);
     rerender(<OrtakSabitSatiri isId="B.10" neden={ORTAK_SABIT} m={m} kaldir={null} kapat={() => undefined} />);
-    expect(screen.queryByRole('button', { name: /Kilidi kaldır/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Sabitlemeyi çöz/ })).toBeNull();
     expect(screen.getByRole('status').textContent).toContain('yetkisi ister');
   });
 });

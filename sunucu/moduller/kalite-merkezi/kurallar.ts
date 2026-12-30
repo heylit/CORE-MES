@@ -1566,6 +1566,7 @@ export function girisDurumu(gkk: { hataliMiktar: string | null } | null, karar: 
 // kapanır: olduğu gibi kabul hatalı kabul, şartlı kabul şartlı kabul, red (tedarikçiye iade çıkışı) red sayılır. Karar bekleyen lot
 // henüz sonuçlanmadığı için olay vermez. Zaman lotu kapatan aşamanın zamanıdır. Göç 20261109053712 aynı eşlemeyi SQL'le uygular.
 export const GIRIS_KARNE_ANAHTARI = (malKabulSatirId: number): string => `giris:${malKabulSatirId}`;
+export const girisKarneSatiri = (anahtar: string): number | null => { const no = /^giris:(\d{1,15})$/.exec(anahtar)?.[1]; return no === undefined ? null : Number(no); };
 const GIRIS_KARNE_KARARI: Readonly<Record<'kabul' | 'sartli_kabul' | 'red', LotKarari>> = { kabul: 'hatali_kabul', sartli_kabul: 'sartli_kabul', red: 'red' };
 export function girisKarneKarari(
   gkk: { hataliMiktar: string | null; zaman: string } | null, karar: { karar: 'kabul' | 'sartli_kabul' | 'red' | null; zaman: string } | null,

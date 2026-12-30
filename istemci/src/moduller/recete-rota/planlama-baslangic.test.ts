@@ -12,8 +12,9 @@ interface Motor {
   schedule: (st: Nesne, kip: string, taban: { ops: Record<string, Op> } | null) => { ops: Record<string, Op>; fail: string[] };
   baslangicKaydir: (S: Nesne, yeni: string) => number;
   baslangicTazele: (S: Nesne, an: number) => number;
+  kalanBitis: (M: { rw: [number, number][] }, a: Nesne) => number | null;
 }
-const motor = new Function(`${planlamaMotoru()}\nreturn { girdiKur, stKur, schedule, baslangicKaydir, baslangicTazele };`)() as Motor;
+const motor = new Function(`${planlamaMotoru()}\nreturn { girdiKur, stKur, schedule, baslangicKaydir, baslangicTazele, kalanBitis };`)() as Motor;
 const kopya = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
 const tezgah = (id: string, grup: string): Nesne => ({ id, ad: id, grup, ucret: 750, verim: 1, vardiyalar: ['3'], opOran: 0 });
@@ -100,7 +101,7 @@ describe('başlangıç günü kaydırma (36 a)', () => {
     const S: Nesne = {
       D: { meta: { baslangic: '2026-10-19' }, tatiller: ['2026-11-02'], siparisler: [{ id: 'O1', termin: '2026-10-30', serbest: 30 }, { id: 'O2', termin: 400, serbest: null }], satinalma: [{ kod: 'H1', gelis: 100 }, { kod: 'H2', gelis: '2026-10-25' }] },
       plan: { ops: { a: { S: 200, Su: 201, C: 210, lot1: 202, su: 1, run: 9, sl: 4 } }, J: { O1: { C: 210, T: 5 } }, ozet: { Cmax: 210, wT: 5 }, oncekiOzet: { Cmax: 190, wT: 7 }, lbC: { O1: 180 }, util: { 100: { busy: 10, open: 20, u: 0.5 } }, lb: 3, dataVer: 4 },
-      gercek: { a: { m: '100', S: 200, C: null, sayim: 205, kalan: 30 } },
+      gercek: { a: { m: '100', S: 200, C: null, sayim: 205, kalan: 30, gecmis: { bugun: 216, araliklar: [[205, 208], [212, 216]] } } },
       locks: { a: { m: '100', S: 200 } },
       down: [{ m: '100', from: 100, to: 170 }, { m: '100', from: 300, to: 310 }],
       ekMesai: [{ m: '100', gun: 5, vardiya: '3' }, { m: '100', gun: 6, vardiya: '3' }, { m: '100', gun: 20, vardiya: '3' }],
@@ -133,7 +134,8 @@ describe('başlangıç günü kaydırma (36 a)', () => {
       kay('.D.siparisler.0.serbest', 30), kay('.D.siparisler.1.termin', 400), kay('.D.satinalma.0.gelis', 100),
       kay('.plan.ops.a.S', 200), kay('.plan.ops.a.Su', 201), kay('.plan.ops.a.C', 210), kay('.plan.ops.a.lot1', 202),
       kay('.plan.J.O1.C', 210), kay('.plan.ozet.Cmax', 210), kay('.plan.oncekiOzet.Cmax', 190), kay('.plan.lbC.O1', 180),
-      kay('.gercek.a.S', 200), kay('.gercek.a.sayim', 205), kay('.locks.a.S', 200),
+      kay('.gercek.a.S', 200), kay('.gercek.a.sayim', 205), kay('.gercek.a.gecmis.bugun', 216),
+      ...[205, 208, 212, 216].map((x, n) => kay(`.gercek.a.gecmis.araliklar.${String(n >> 1)}.${String(n % 2)}`, x)), kay('.locks.a.S', 200),
       // ilk arıza yeni günün 02:00'sine kadar sürer, kalır
       kay('.down.0.from', 100), kay('.down.0.to', 170), kay('.down.1.from', 300), kay('.down.1.to', 310),
       kay('.olaylar.0.bas', 250), kay('.olaylar.2.termin', 500), kay('.olaylar.3.gun', 12, 7), kay('.olaylar.4.gun', 14, 7),
@@ -160,5 +162,21 @@ describe('başlangıç günü kaydırma (36 a)', () => {
     expect(S).toEqual(once);
     expect(motor.baslangicTazele(S, new Date(2026, 9, 26, 6).getTime())).toBe(7);
     expect((S['D'] as { meta: { baslangic: string } }).meta.baslangic).toBe('2026-10-26');
+  });
+});
+
+describe('süren işin kalanı (5616)', () => {
+  // Saatler başlangıç günü 00:00'dan sayılır: 0-24 dün, 24'ten sonrası bugün. Tezgâhın kendi takvimi dünü sunucunun verdiğinden farklı bilir.
+  const M = { rw: [[8, 20], [22, 30], [32, 42]] as [number, number][] };
+  const gecmis = { bugun: 24, araliklar: [[8, 18], [22, 24]] };
+  it('dünkü çalışma yalnız sunucunun verdiği saatlerden düşer, bugün 00:00\'dan tezgâhın takvimi sürer', () => {
+    expect(motor.kalanBitis(M, { S: 10, sayim: 16, kalan: 12, gecmis })).toBeCloseTo(34, 6);
+    expect(motor.kalanBitis(M, { S: 10, sayim: 16, kalan: 3, gecmis })).toBeCloseTo(23, 6);
+    // Dünkü gece vardiyasını tezgâhın takvimi hiç bilmiyorsa da düşer.
+    expect(motor.kalanBitis({ rw: [[8, 20], [32, 42]] }, { S: 10, sayim: 21, kalan: 3, gecmis })).toBeCloseTo(33, 6);
+  });
+  it('geçmiş verilmeyen iş bugünkü gibi sayılır; tezgâhın vardiyası yoksa bitiş bilinmez', () => {
+    expect(motor.kalanBitis(M, { S: 10, sayim: 25, kalan: 7 })).toBeCloseTo(34, 6);
+    expect(motor.kalanBitis({ rw: [] }, { S: 10, sayim: 16, kalan: 3, gecmis })).toBe(Infinity);
   });
 });

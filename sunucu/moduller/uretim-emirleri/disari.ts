@@ -423,7 +423,7 @@ export {
 } from './takip-okumasi.ts';
 // Emirlerin iş emirlerinin hazırlık maddeleri, hâlleriyle; sorgu sayısı emir sayısıyla büyümez. Yetki denetlemez, çağıran denetler (4714).
 export { emirlerinHazirliklari } from './hazirlik.ts';
-// Emir düzeyinde karar bekleyen ve redde kalan adet; sayımı olmayan emir sıfırla gelir.
+// Emir düzeyinde karar bekleyen ve redde kalan adet, katılmış kollarınınki içinde; sayımı olmayan emir sıfırla gelir.
 export const kararSayaclari = (db: Db, idler: readonly number[]): Promise<Map<number, { kararBekliyor: number; red: number }>> =>
   servis.kararSayaclari(db, idler);
 export const emirDuraklat = (db: Db, kullanici: Kullanici, id: number, an?: string, isEmriId?: number): Promise<{ emir: Emir }> =>
@@ -1414,7 +1414,7 @@ export {
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.
 export { stogaYansiyanlariGetir as stogaYansiyanlari } from './sorgular.ts';
 // 5401: işin parçalarının geçtiği adımlar ve beklediği kararlar, sayım satırlarından. Stok yerini ve kalitesini bilir, hangi kararı beklediğini bilmez.
-export { adimGecisi } from './adim-gecisi.ts';
+export { adimGecisi, hesapKokleri, karariBeklenenler } from './adim-gecisi.ts';
 export { sonAdimaSartliGelen } from './sartli-gelen.ts';
 export { AdimGecisi, type DonenParca, type KalanKarar, type SayilanParca, type StoktaDuran, type YerHali } from './adim-gecisi-kurallar.ts';
 // 4877 D3c: sınır dışı ölçümde parçanın sağlamdan kalite kararına ayrılması ve ayrılanın kararı; ölçümün sahibi Kalite Merkezi çağırır, stok

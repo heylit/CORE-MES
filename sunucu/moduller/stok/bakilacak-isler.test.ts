@@ -6,6 +6,7 @@ import { bakilacakIslerCevabi, type BakilacakIs, type BakilacakIsNedeni } from '
 import { bakilacakIsler, bakilacakIsleriHesapla, bakilacakIsleriUnut, bakilacakIslerIsi } from './bakilacak-isler.ts';
 import { urunSevkiYansit } from './disari.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
+import { eksiKapanisiNotu } from './kurallar.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import { hareketYaz } from './sorgular.ts';
 import { uygunsuzlukKarariOrtami } from './uygunsuzluk-karari-ortak.test.ts';
@@ -180,8 +181,10 @@ describe('5515 bakılacak işler (gerçek PostgreSQL)', () => {
       const uretim = await ekle('SELECT parti_id::int AS id FROM stok_teslim WHERE id = $1', [g.teslim.id]);
       assert.deepEqual(await liste(e.id), []);
       const kod = (await o().vt.tek<{ k: string }>("SELECT onek || lpad(sira_no::text, 5, '0') AS k FROM malzeme_katalog_karti WHERE no = $1", [yer.hm]))!.k;
-      // Lotun hepsi işe verilmişse alış lotuyla yazılan uygunsuzluk hiçbir parçayı ayırmaz.
+      // Düzeltme kurulmadan önceki hâl: kayıt yazılırken lottan doğan üretim lotu aranmamıştı, parça serbest kaldı.
       await t.yaz('orn-alis', { lot: await t.lotNo(alis), emir: '', parcaNo: kod });
+      assert.deepEqual(await liste(e.id), [], 'alış lotunun kaydı üretim lotunu da ayırır');
+      await o().sahip.sorgu("UPDATE stok_bakiye SET kalite_durumu = 'serbest' WHERE parti_id = $1 AND kalite_durumu = 'red' AND miktar > 0", [uretim]);
       const [s] = await liste(e.id);
       assert.deepEqual([ozet([s!]), s!.birim, s!.elde], [[['alis-lotu', null, 20]], 'adet', true]);
       assert.deepEqual(s!.ayrinti, [`Üretim lotu ${await t.lotNo(uretim)}`, `Alış lotu ${await t.lotNo(alis)}, uygunsuzluk orn-alis`]);
@@ -218,6 +221,118 @@ describe('5515 bakılacak işler (gerçek PostgreSQL)', () => {
       await bakiyeDegistir(db, { malzemeId, konumId, partiId: null, statuId: null, kaliteDurumu: 'serbest', fark: -4000n });
     });
     assert.deepEqual(await liste(b.id), [], 'onaylanmış sayım sonrasında satır kalmaz');
+  });
+
+  test('5577: eksik alınan teslimde yerinde kalan malzeme işe yazılmış; doğru kapanış ve sonradan sayılan yer listelenmez', async () => {
+    await o().sahip.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'stok.uretim-lotu-akisi', 'true'::jsonb, min(id) FROM kisi ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`);
+    try {
+      await yeniFreze();
+      const raf = await ekle("INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT min(id), 'ORN-RAF2', 'ORN raf', 'depo_zemini' FROM stok_depo RETURNING id");
+      const malzemeId = yer.hm, kisiId = (await kisi('yonetici')).id;
+      const ver = async (e: Emir, miktar: number, alinan: number, partiId: number, donus = false): Promise<{ parti: number; no: string }> => {
+        const [kaynakKonumId, hedefKonumId] = donus ? [e.ist.konum, raf] : [raf, e.ist.konum];
+        const g = await gonder(e, miktar, { statuId: null, partiId, kaynak: { konumId: kaynakKonumId }, hedef: { konumId: hedefKonumId } });
+        await alindi(g, alinan);
+        return (await o().vt.tek<{ parti: number; no: string }>('SELECT parti_id::int AS parti, no FROM stok_teslim WHERE id = $1', [g.id]))!;
+      };
+      // Düzeltme (5576) kurulmadan önceki hâl: teslimin yerinde kalan parçası işin eksisine yazılır.
+      const eskiKapanis = (e: Emir, t: { parti: number; no: string }, miktar: number) => tx(async (db) => {
+        const ortak = { malzemeId, partiId: t.parti, kaliteDurumu: 'serbest' as const, statuId: null };
+        await hareketYaz(db, hareket({ tur: 'transfer', aciklama: eksiKapanisiNotu(t.no, null), malzemeId, partiId: t.parti, partiSecimi: 'kisi', miktar: String(miktar), kisiId, uretimEmriId: e.id,
+          kaynakKonumId: raf, kaynakStatuId: null, kaynakKaliteDurumu: 'serbest', hedefKonumId: e.ist.konum, hedefStatuId: null, hedefKaliteDurumu: 'serbest' }));
+        await bakiyeDegistir(db, { ...ortak, konumId: raf, fark: BigInt(miktar) * -1000n });
+        await bakiyeDegistir(db, { ...ortak, konumId: e.ist.konum, fark: BigInt(miktar) * 1000n });
+      });
+      const lotNo = async (parti: number) => (await o().vt.tek<{ n: string }>('SELECT r.lot_no AS n FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE p.id = $1', [parti]))!.n;
+      const a = await emirAc(20, { hamYeri: { id: 0, konum: raf, makine: 0 } }), b = await emirAc(20, { parti: a.parti }), c = await emirAc(20, { parti: a.parti });
+      for (const e of [a, b, c]) await basla(e.id);
+
+      await adimaSay(a, 10, 5);
+      const t1 = await ver(a, 4, 1, a.parti);
+      assert.deepEqual(await liste(a.id), [], 'bugünkü eksik alma kalanı yerinde bırakır');
+      await eskiKapanis(a, t1, 2);
+      const [s] = await liste(a.id);
+      assert.deepEqual([ozet([s!]), s!.once, s!.birim, s!.malzemeId], [[['eksik-teslim', null, 2]], false, 'adet', malzemeId]);
+      assert.deepEqual(s!.ayrinti, [`Lot ${await lotNo(t1.parti)}, malzemenin durduğu yer ORN-RAF2 (stokta 1 görünüyor), gittiği sanılan yer IST-${String(a.ist.id)}`, `Teslim ${t1.no}`]);
+
+      // Rafa geri dönen parçanın eksiyi kapatması doğrudur; dönenden fazlası çekildiyse fark bilinmez.
+      const t2 = await ver(b, 5, 5, a.parti);
+      await ver(b, 5, 5, t2.parti, true);
+      await adimaSay(b, 10, 2);
+      const t3 = await ver(b, 5, 1, t2.parti);
+      assert.equal((await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM stok_hareketi WHERE uretim_emri_id = $1 AND kaynak_konum_id = $2 AND aciklama LIKE '%eksiyi kapattı%'", [b.id, raf]))!.n, 1, 'dönenle kapandı');
+      assert.deepEqual(await liste(b.id), []);
+      await eskiKapanis(b, t3, 3);
+      assert.deepEqual(await liste(b.id), [], 'dönen 5 parça çekilen 5 parçaya yetiyor');
+      await eskiKapanis(b, t3, 1);
+      await tx(async (db) => {
+        // Sonradan dönen 2 parça önceki düşümü açıklamaz.
+        const ortak = { malzemeId, partiId: t3.parti, kaliteDurumu: 'serbest' as const, statuId: null };
+        await hareketYaz(db, hareket({ tur: 'transfer', aciklama: 'ORN dönüş', malzemeId, partiId: t3.parti, partiSecimi: 'kisi', miktar: '2', kisiId, uretimEmriId: b.id, kaynakKonumId: b.ist.konum, kaynakKaliteDurumu: 'serbest', hedefKonumId: raf, hedefKaliteDurumu: 'serbest' }));
+        await bakiyeDegistir(db, { ...ortak, konumId: b.ist.konum, fark: -2000n });
+        await bakiyeDegistir(db, { ...ortak, konumId: raf, fark: 2000n });
+      });
+      const [bilinmez] = await liste(b.id);
+      assert.deepEqual([bilinmez!.neden, bilinmez!.miktar, bilinmez!.ayrinti.at(-1)], ['eksik-teslim', null, 'Bu lot oraya sonradan geri de dönmüş: fark kendiliğinden yazılmaz, yerinde sayılır']);
+
+      // Kapanış geri alındıysa düşüm de geri alınmıştır.
+      await adimaSay(c, 10, 5);
+      const t4 = await ver(c, 4, 1, a.parti);
+      await eskiKapanis(c, t4, 1);
+      assert.deepEqual(ozet(await liste(c.id)), [['eksik-teslim', null, 1]]);
+      const yazilan = (await o().vt.tek<{ id: number }>("SELECT max(id)::int AS id FROM stok_hareketi WHERE uretim_emri_id = $1 AND kaynak_konum_id = $2 AND aciklama LIKE '%eksiyi kapattı%'", [c.id, raf]))!.id;
+      await tx(async (db) => {
+        await hareketYaz(db, hareket({ tur: 'geri_alma', aciklama: 'ORN geri alma', malzemeId, partiId: t4.parti, partiSecimi: 'kisi', miktar: '1', kisiId, geriAlinanId: yazilan,
+          kaynakKonumId: c.ist.konum, kaynakKaliteDurumu: 'serbest', hedefKonumId: raf, hedefKaliteDurumu: 'serbest' }));
+        const ortak = { malzemeId, partiId: t4.parti, kaliteDurumu: 'serbest' as const, statuId: null };
+        await bakiyeDegistir(db, { ...ortak, konumId: c.ist.konum, fark: -1000n });
+        await bakiyeDegistir(db, { ...ortak, konumId: raf, fark: 1000n });
+      });
+      assert.deepEqual(await liste(c.id), []);
+
+      await tx(async (db) => {
+        await hareketYaz(db, hareket({ tur: 'sayim_fazla', aciklama: 'ORN sayım', malzemeId, miktar: '2', kisiId, hedefKonumId: raf, hedefKaliteDurumu: 'serbest' }));
+        await bakiyeDegistir(db, { malzemeId, konumId: raf, partiId: null, statuId: null, kaliteDurumu: 'serbest', fark: 2000n });
+      });
+      assert.deepEqual([await liste(a.id), await liste(b.id)], [[], []], 'yer sayılınca satır kalmaz');
+    } finally { await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'stok.uretim-lotu-akisi'"); }
+  });
+
+  test('5577: geri dönen malzeme yerinde dururken işin eksisi kapanmamış; teslim gelmeden, eksi kapanınca ve yer sayılınca listelenmez', async () => {
+    await o().sahip.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'stok.uretim-lotu-akisi', 'true'::jsonb, min(id) FROM kisi ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`);
+    try {
+      await yeniFreze();
+      const raf = await ekle("INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT min(id), 'ORN-RAF3', 'ORN raf', 'depo_zemini' FROM stok_depo RETURNING id");
+      const malzemeId = yer.hm, kisiId = (await kisi('yonetici')).id;
+      const lotlu = async (konumId: number) => (await o().vt.tek<{ p: number; n: string }>(
+        `SELECT b.parti_id::int AS p, r.lot_no AS n FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+          WHERE b.malzeme_id = $1 AND b.konum_id = $2 AND b.miktar > 0 AND r.lot_no IS NOT NULL ORDER BY p.id DESC LIMIT 1`, [malzemeId, konumId]))!;
+      // Düzeltme (5586) kurulmadan önceki hâl: alınan parça işin eksisini kapatır, dönen lot yerinde kalır.
+      const tasi = (e: Emir, miktar: number, partiId: number, aciklama: string) => tx(async (db) => {
+        await hareketYaz(db, hareket({ tur: 'transfer', aciklama, malzemeId, partiId, partiSecimi: 'kisi', miktar: String(miktar), kisiId, uretimEmriId: e.id, kaynakKonumId: raf, kaynakKaliteDurumu: 'serbest', hedefKonumId: e.ist.konum, hedefKaliteDurumu: 'serbest' }));
+        await bakiyeDegistir(db, { malzemeId, partiId, kaliteDurumu: 'serbest', statuId: null, konumId: raf, fark: BigInt(miktar) * -1000n });
+        await bakiyeDegistir(db, { malzemeId, partiId, kaliteDurumu: 'serbest', statuId: null, konumId: e.ist.konum, fark: BigInt(miktar) * 1000n });
+      });
+      const e = await emirAc(20, { hamYeri: { id: 0, konum: raf, makine: 0 } });
+      await basla(e.id);
+      const git = async (miktar: number, partiId: number, [k, h]: readonly [number, number]) => alindi(await gonder(e, miktar, { statuId: null, partiId, kaynak: { konumId: k }, hedef: { konumId: h } }), miktar);
+      await git(5, e.parti, [raf, e.ist.konum]);
+      await git(5, (await lotlu(e.ist.konum)).p, [e.ist.konum, raf]);
+      await adimaSay(e, 10, 4);
+      assert.deepEqual(await liste(e.id), [], 'eksi yeni teslimi bekliyor');
+      await tasi(e, 1, e.parti, 'Teslim ORN-TS-9');
+      const lot = await lotlu(raf), [s] = await liste(e.id);
+      assert.deepEqual([ozet([s!]), s!.once, s!.birim, s!.malzemeId], [[['donen-malzeme', null, 4]], false, 'adet', malzemeId]);
+      assert.deepEqual(s!.ayrinti, [`Dönen lot ${lot.n}, durduğu yer ORN-RAF3 (stokta 5 görünüyor), eksinin olduğu yer IST-${String(e.ist.id)}`, 'Teslim ORN-TS-9', 'Fark yazılandan büyük olabilir; iki yer sayılınca kesinleşir']);
+      // Teslimden sonra açılan eksi sayılmaz; öncekinden fazlası yazılmaz.
+      await adimaSay(e, 10, 3);
+      assert.deepEqual(ozet(await liste(e.id)), [['donen-malzeme', null, 4]]);
+      await tx(async (db) => {
+        await hareketYaz(db, hareket({ tur: 'sayim_fazla', aciklama: 'ORN sayım', malzemeId, miktar: '2', kisiId, hedefKonumId: raf, hedefKaliteDurumu: 'serbest' }));
+        await bakiyeDegistir(db, { malzemeId, konumId: raf, partiId: null, statuId: null, kaliteDurumu: 'serbest', fark: 2000n });
+      });
+      assert.deepEqual(await liste(e.id), [], 'yer sayılınca satır kalmaz');
+    } finally { await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'stok.uretim-lotu-akisi'"); }
   });
 
   test('kabul 2: ayrılan kolun kararı ana işin satırındadır', async () => {

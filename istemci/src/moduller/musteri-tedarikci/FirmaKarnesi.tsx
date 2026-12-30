@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  EllePuanTuru, HizmetPuani, HizmetPuaniGovdesi, KarneBileseni, KarneBilesenSatiri, KarneCevabi, KarneOzeti, KarneSinifi, LotKarari, YillikKarne,
+  EllePuanTuru, HataliParca, HizmetPuani, HizmetPuaniGovdesi, KarneBileseni, KarneBilesenSatiri, KarneCevabi, KarneOzeti, KarneSinifi, LotKarari, YillikKarne,
   YillikKarneGovdesi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -14,6 +14,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { FormPenceresi } from './FormPenceresi.tsx';
+import { useKarneKalitesi } from './firma-yuvasi.ts';
 import { useKorumaliEkleme } from './yazma.ts';
 
 // paylasilan/sozlesme/musteri-tedarikci.ts karne sabitlerinin ekran kopyası: istemci sözleşmeyi değer olarak ithal etmez (zod pakete
@@ -44,7 +45,7 @@ export function SinifRozeti({ sinif, azVeri = false }: { sinif: KarneSinifi | nu
 }
 
 export const BILESEN_ADI: Record<KarneBileseni, string> = {
-  lot: 'Lot kabul', ppm: 'PPM', zamaninda: 'Zamanında teslim', tam: 'Tam teslim', teklif: 'Teklife yanıt',
+  lot: 'Lot kabul', ppm: 'Hatalı parça (PPM)', zamaninda: 'Zamanında teslim', tam: 'Tam teslim', teklif: 'Teklife yanıt',
   satinAlma: 'Satın alma değerlendirmesi', kalite: 'Kalite değerlendirmesi',
 };
 export const BILESEN_GRUBU: Record<KarneBileseni, 'kalite' | 'teslim' | 'elle'> = {
@@ -53,8 +54,12 @@ export const BILESEN_GRUBU: Record<KarneBileseni, 'kalite' | 'teslim' | 'elle'> 
 export const GRUP_ADI = { kalite: 'Kalite · otomatik', teslim: 'Satın alma ve teslim · otomatik', elle: 'Elle verilen' } as const;
 const KARAR_ADI: Record<LotKarari, string> = { kabul: 'kabul', sartli_kabul: 'şartlı', hatali_kabul: 'hatalı kabul', red: 'ret', iade: 'iade' };
 
-// Bileşenin ölçüsü: sayılar karneden gelir; PPM ve teklife yanıt olayı henüz gelmediği için "henüz ölçülmüyor" yazar.
-function olcu(k: KarneOzeti, b: KarneBileseni): string {
+const adet = (n: number): string => n.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
+export const ppmMetni = (h: HataliParca): string => `${h.milyonda.toLocaleString('tr-TR')} PPM`;
+export const hataliParcaMetni = (h: HataliParca): string => `${String(h.lot)} lotta ${adet(h.gelen)} parçanın ${adet(h.hatali)} adedi hatalı`;
+
+// Bileşenin ölçüsü: sayılar karneden gelir. Hatalı parça oranı bilgidir, puanı yoktur (5579); teklife yanıt olayı henüz gelmez.
+function olcu(k: KarneOzeti, b: KarneBileseni, h: HataliParca | null): string {
   const elle = (e: { sayi: number; ortalama: number | null }) => (e.sayi === 0 ? 'Değerlendirme yok' : `${e.sayi} değerlendirme, ortalama ${sayi(e.ortalama)} / ${HIZMET_PUANI_EN_COK}`);
   switch (b) {
     case 'lot': {
@@ -66,7 +71,8 @@ function olcu(k: KarneOzeti, b: KarneBileseni): string {
     case 'tam': return k.teslim.toplam === 0 ? 'Teslim yok' : `${k.teslim.toplam} teslimin ${k.teslim.tam}'i tam`;
     case 'satinAlma': return elle(k.hizmet);
     case 'kalite': return elle(k.kaliteDegerlendirmesi);
-    case 'ppm': case 'teklif': return 'Henüz ölçülmüyor';
+    case 'ppm': return h === null ? 'Adetle gelen, kontrolü biten lot yok' : `${ppmMetni(h)}: ${hataliParcaMetni(h)}. Bilgidir, puana katılmaz`;
+    case 'teklif': return 'Henüz ölçülmüyor';
   }
 }
 
@@ -75,7 +81,7 @@ const OLCUT_SUTUNLARI: Sutun<OlcutSatiri>[] = [
   { anahtar: 'olcut', baslik: 'Ölçüt', hucre: (s) => <>{BILESEN_ADI[s.anahtar]} <span className="tc-mt-etiket">{BILESEN_GRUBU[s.anahtar] === 'elle' ? 'elle' : 'otomatik'}</span></> },
   { anahtar: 'hesap', baslik: 'Hesap', hucre: (s) => s.olcu },
   { anahtar: 'deger', baslik: 'Değer', hizala: 'sag', mono: true, hucre: (s) => sayi(s.deger) },
-  { anahtar: 'agirlik', baslik: 'Ağırlık', hizala: 'sag', mono: true, hucre: (s) => `%${s.agirlik}` },
+  { anahtar: 'agirlik', baslik: 'Ağırlık', hizala: 'sag', mono: true, hucre: (s) => (s.anahtar === 'ppm' ? '—' : `%${s.agirlik}`) },
   { anahtar: 'etkin', baslik: 'Bu firmada', hizala: 'sag', mono: true, hucre: (s) => (s.etkinAgirlik === null ? '—' : `%${sayi(s.etkinAgirlik)}`) },
   { anahtar: 'katki', baslik: 'Katkı', hizala: 'sag', mono: true, hucre: (s) => katki(s.deger, s.etkinAgirlik) },
 ];
@@ -172,15 +178,16 @@ function YillikKarneFormu({ firmaId, kapat }: PencereOzellikleri) {
 export function FirmaKarnesi({ firmaId }: { firmaId: number }) {
   const islemler = useOturum().data?.islemler ?? [];
   const [acik, acikYaz] = useState<EllePuanTuru | 'yillik' | null>(null);
+  const kalite = useKarneKalitesi(islemler)?.(firmaId) ?? null;
   const sorgu = useQuery({
     queryKey: anahtarlar.karne(firmaId),
     queryFn: () => api.get<KarneCevabi>(`/musteri-tedarikci/firmalar/${firmaId}/karne`),
   });
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (sorgu.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Karne alınamadı')} yenile={() => { void sorgu.refetch(); }} />;
-  const { karne, yillikKarneler, hizmetPuanlari } = sorgu.data;
+  const { karne, hataliParca, yillikKarneler, hizmetPuanlari } = sorgu.data;
   const kapat = () => acikYaz(null);
-  const satirlar: OlcutSatiri[] = karne.bilesenler.map((b) => ({ ...b, olcu: olcu(karne, b.anahtar) }));
+  const satirlar: OlcutSatiri[] = karne.bilesenler.map((b) => ({ ...b, olcu: olcu(karne, b.anahtar, hataliParca) }));
   return (
     <div className="tc-mt-ayrinti">
       <section aria-label="Karne">
@@ -191,6 +198,12 @@ export function FirmaKarnesi({ firmaId }: { firmaId: number }) {
             <SinifRozeti sinif={karne.sinif} azVeri={karne.yetersizVeri} />
           </span>
         </div>
+        {kalite !== null && (
+          <dl className="tc-mt-kalite" aria-label="Kalite onayı ve sertifikalar">
+            <div><dt>Kalite onayı</dt><dd>{kalite.onay}</dd></div>
+            <div><dt>Sertifikalar</dt><dd>{kalite.sertifika}</dd></div>
+          </dl>
+        )}
         <Tablo etiket="Karne ölçütleri" sutunlar={OLCUT_SUTUNLARI} satirlar={satirlar} satirAnahtari={(s) => s.anahtar} bosMesaj="" />
         <p className="tc-mt-yok">
           Hesap sürümü {karne.hesapSurumu}. Verisi olmayan ölçüt “—” yazar ve sıfır sayılmaz; ağırlığı öteki ölçütlere oranla dağılır.

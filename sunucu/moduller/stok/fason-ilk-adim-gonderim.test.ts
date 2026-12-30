@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { ilkAdimOrtami } from './fason-ilk-adim-ortak.test.ts';
+import { kullanilabilirStatu } from './servis/rezerve.ts';
 
 // 5464 ikinci adım: ilk operasyonu fason olan işin malzemesi gönderimle firmaya geçer, dönüşte oradan düşer.
 describe('ilk operasyonu fason iş: malzeme gönderimle firmaya geçer', () => {
@@ -56,6 +57,50 @@ describe('ilk operasyonu fason iş: malzeme gönderimle firmaya geçer', () => {
     await t.don(x, 6);
     await yakin(0);
     await biter(x);
+  });
+
+  // Depoda 40 bizim, 45 A'nın; x ve a2 A'nın işi, bi B'nin.
+  let kurulan = 0;
+  const musteriliKur = async (): Promise<{ x: Is; a2: Is; bi: Is; raf: number; anin: number }> => {
+    const { x, raf } = await depoluIs({}, '0');
+    const [a2, bi] = [(await depoluIs({}, '0')).x, (await depoluIs({}, '0')).x];
+    const { sahip } = t.o();
+    const kisi = (await sahip.tek<{ id: number }>('SELECT min(id)::int AS id FROM kisi'))!.id;
+    const firma = async (no: string, isler: readonly Is[]): Promise<number> => {
+      const f = (await sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri ' || $1::text, 'musteri', $2) RETURNING id", [no, kisi]))!.id;
+      const p = (await sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, firma_id, olusturan_id) VALUES ('ORN.FM' || $1::text, 'ORN', $2, $3) RETURNING id", [no, f, kisi]))!.id;
+      await sahip.sorgu('UPDATE uretim_emri SET proje_id = $2, siparis_satiri_id = NULL WHERE id = ANY($1::int[])', [isler.map((e) => e.k.id), p]);
+      return f;
+    };
+    kurulan += 2;
+    const a = await firma(String(kurulan), [x, a2]);
+    await firma(String(kurulan + 1), [bi]);
+    const lot = async (miktar: string, f: number | null): Promise<number> => {
+      const p = (await sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, tedarikci_parti_no, lot_no, acan_kisi_id) VALUES ($1, $2, $2, $3) RETURNING id::int AS id', [x.k.ham, `ORN-L${miktar}-${String(kurulan)}`, kisi]))!.id;
+      if (f !== null) await sahip.sorgu('INSERT INTO stok_parti_sahibi (parti_id, sahip_firma_id, kisi_id) VALUES ($1, $2, $3)', [p, f, kisi]);
+      await t.koy(x.k.ham, raf, miktar, { partiId: p });
+      return p;
+    };
+    await lot('40', null);
+    return { x, a2, bi, raf, anin: await lot('45', a) };
+  };
+  const raftaki = async (x: Is, raf: number): Promise<number[]> => (await t.o().sahip.sorgu<{ m: number }>(
+    'SELECT miktar::float8 AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND miktar <> 0 ORDER BY 1', [x.k.ham, raf])).map((r) => r.m);
+  test("5459: müşterinin firmadaki malzemesi ne onun öteki işine ne başkasına sayılır; depodaki bizimki kalır", async () => {
+    const { x, a2, bi, raf } = await musteriliKur();
+    await gonder(x, 9);
+    assert.equal(await firmada(x), 45);
+    const hak = (e: Is): Promise<number> => t.o().vt.tx(async (db) => Number(await kullanilabilirStatu(db, x.k.ham, null, e.k.id, 1_000_000n)) / 1000);
+    assert.deepEqual([await hak(bi), await hak(a2)], [40, 40]);
+    assert.deepEqual(await raftaki(x, raf), [40], 'müşterinin lotu gitti');
+  });
+  test("5459: müşterinin lotunun süresi geçmişse onun işine bizimkinden, başka işe ayrılan miktar gitmez", async () => {
+    const { x, bi, raf, anin } = await musteriliKur();
+    await t.o().sahip.sorgu("INSERT INTO stok_parti_son_kullanma (parti_id, son_kullanma, kisi_id) SELECT $1, '2020-01-01', min(id) FROM kisi", [anin]);
+    await t.o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 30)', [x.k.ham, bi.k.id]);
+    await gonder(x, 9);
+    assert.equal(await firmada(x), 10);
+    assert.deepEqual(await raftaki(x, raf), [30, 45]);
   });
 
   test('145 kg stokta ikinci iş 100 alabilir; gidiş azalınca ayrılan geri gelir', async () => {

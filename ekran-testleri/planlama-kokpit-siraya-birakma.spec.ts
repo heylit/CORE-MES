@@ -18,10 +18,10 @@ async function tut(page: Page, tahta: Locator, id: string, hedef: { is: string; 
   await page.mouse.move(x, y, { steps: 8 });
 }
 
-test('Kokpit 5518: işin üstüne bırakılan iş önüne ya da ardına sıraya girer, şerit gerçek yeri yazar; Alt ve boş saat sabitler; kendi yerine ve canlıda sabit iş yazmaz; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+test('Kokpit 5518: işin üstüne bırakılan iş önüne ya da ardına sıraya girer, şerit gerçek yeri yazar; onay sorulmaz; Alt ve boş saat sabitler; kendi yerine ve canlıda sabit iş yazmaz; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   test.skip(bilgi.project.name === 'g360', '360: tahta ve sürükleme yok');
   const s = await sunucu(page), { kokpit, tahta } = await ac5518(page, ac);
-  const onay = page.getByRole('group', { name: 'Taşımayı onayla' }), kutu = page.locator('[data-pano-sira]'), serit = page.locator('[data-sira-sonucu]');
+  const onay = page.getByRole('button', { name: 'Uygula' }), kutu = page.locator('[data-pano-sira]'), serit = page.locator('[data-sira-sonucu]');
   const komut = () => s.komutlar.at(-1);
 
   // Sol yarı: önüne. Yer kesin değildir, saat söylenmez; sunucuya önizleme sorulmaz.
@@ -30,17 +30,17 @@ test('Kokpit 5518: işin üstüne bırakılan iş önüne ya da ardına sıraya 
   await expect(tahta.locator('.tc-pyq-hayalet[data-sira="once"]')).toBeVisible();
   await expect(tahta.locator('.tc-pyq-hiza')).toHaveCount(0);
   await expect(kokpit.getByText(/Bırakın: iş sıraya girer/)).toBeVisible();
+  await expect(kokpit.getByText(/Bırakın: iş sıraya girer/)).not.toContainText('İlk boş yer');
   if (process.env['TMIV2_EKRAN_GORUNTU']) await page.screenshot({ path: `${process.env['TMIV2_EKRAN_GORUNTU']}/5518-onune-${bilgi.project.name}.png` });
   await page.mouse.up();
-  await expect(onay).toContainText('önüne istenir');
-  await onay.getByRole('button', { name: 'Uygula' }).click();
   await expect.poll(() => s.komutlar).toEqual([{ tur: 'istasyon-sira', tezgah: 'M1', isId: 'D.a1', sira: ['A.a1', 'D.a1'] }]);
   await expect(serit).toHaveAttribute('data-sira-sonucu', 'tuttu');
+  await expect(onay).toHaveCount(0);
   await expect(serit).toContainText('İstenen yerde');
   expect(s.onizleme).toBe(0);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   if (process.env['TMIV2_EKRAN_GORUNTU']) await page.screenshot({ path: `${process.env['TMIV2_EKRAN_GORUNTU']}/5518-serit-${bilgi.project.name}.png` });
-  await serit.getByRole('button', { name: 'Geri al' }).click();
+  await page.locator('[data-tasima]').getByRole('button', { name: 'Geri al' }).click();
   await expect(serit).toHaveCount(0);
   await expect.poll(() => s.satirlar.length).toBe(0);
 
@@ -48,9 +48,8 @@ test('Kokpit 5518: işin üstüne bırakılan iş önüne ya da ardına sıraya 
   await tut(page, tahta, 'D.a1', { is: 'B.a1', oran: 0.75 });
   await expect(kutu).toContainText('ardına istenir');
   await page.mouse.up();
-  await onay.getByRole('button', { name: 'Uygula' }).click();
   await expect.poll(() => komut()).toEqual({ tur: 'istasyon-sira', tezgah: 'M1', isId: 'D.a1', sira: ['A.a1', 'B.a1', 'D.a1'] });
-  await serit.getByRole('button', { name: 'Geri al' }).click();
+  await page.locator('[data-tasima]').getByRole('button', { name: 'Geri al' }).click();
   await expect.poll(() => s.satirlar.length).toBe(0);
 
   // Süren işin önüne geçilmez: ardına girer.
@@ -68,7 +67,8 @@ test('Kokpit 5518: işin üstüne bırakılan iş önüne ya da ardına sıraya 
   await tut(page, tahta, 'K.a1', { is: 'B.a1', oran: 0.25 });
   await expect(page.locator('[data-pano-ihlal]')).toHaveText('İş canlı planda sabitlenmiş.');
   await page.mouse.up();
-  await expect(kokpit.locator('[data-ortak-sabit="K.a1"]')).toContainText('emrin bütün kilitleri kalkar');
+  if (process.env['TMIV2_EKRAN_GORUNTU']) await page.screenshot({ path: `${process.env['TMIV2_EKRAN_GORUNTU']}/5518-sabit-${bilgi.project.name}.png` });
+  await expect(kokpit.locator('[data-ortak-sabit="K.a1"]')).toContainText('emrin bütün sabitlemeleri kalkar');
   await expect(onay).toHaveCount(0);
   await kokpit.locator('[data-ortak-sabit]').getByRole('button', { name: 'Tamam' }).click();
   expect(s.komutlar.length).toBe(once);
@@ -79,13 +79,11 @@ test('Kokpit 5518: işin üstüne bırakılan iş önüne ya da ardına sıraya 
   await expect(kutu).toHaveCount(0);
   await page.mouse.up();
   await page.keyboard.up('Alt');
-  await onay.getByRole('button', { name: 'Uygula' }).click();
   await expect.poll(() => komut()).toMatchObject({ tur: 'tasi', isId: 'D.a1', tezgah: 'M1' });
   await expect(serit).toHaveCount(0);
   await tut(page, tahta, 'C.a1', { m: 'M1', saat: 34 });
   await expect(kutu).toHaveCount(0);
   await page.mouse.up();
-  await onay.getByRole('button', { name: 'Uygula' }).click();
   await expect.poll(() => komut()).toMatchObject({ tur: 'tasi', isId: 'C.a1', tezgah: 'M1' });
   expect(Number(komut()?.['baslangic'])).toBeGreaterThan(30);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);

@@ -191,6 +191,8 @@ export const durumCevabi = receteRotaDurumCevabi.extend({
   calisanAdimlar: z.array(z.object({
     anahtar: z.string(), makineId: kimlikMetni.nullable(), baslangic: zamanSemasi.nullable(), sayimAni: zamanSemasi.nullable(),
     kalanVerimliDk: z.number(), saglam: z.number().int(), adet: z.number().int(),
+    // 5616: sayım bugünden önceyse kaynağın o günden bugüne kadarki çalışma aralıkları (kalan önce bunlardan, sonra bugünün 00:00'ından düşer); yoksa alan gelmez.
+    gecmisCalisma: z.object({ bugun: zamanSemasi, araliklar: z.array(z.object({ baslangic: zamanSemasi, bitis: zamanSemasi })) }).optional(),
     // 3681: bölünmüş adımın payı başına sayım (kişi payında kişinin, makine payında makinenin sağlamı); bölünmemiş adımda ve çözücü bağlı değilken yok.
     paylar: z.array(z.object({ makineId: kimlikMetni.nullable(), kisiId: kimlikMetni.nullable(), sayilan: z.number().int().nonnegative() })).optional(),
   })).nullable().optional(),

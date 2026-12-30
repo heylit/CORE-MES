@@ -114,6 +114,14 @@ describe('siparisEmriGirdisi', () => {
     expect(siparisEmriToplami(g)).toMatchObject({ ara: 357.94, kdv: 71.59, genel: 429.53 });
   });
 
+  it('5580: Tedarikçi kutusunda yalnız siparişte seçilen adres yazar; bölünmüş kararda her siparişin kendi adresi', () => {
+    const kutu = (r3: PurchaseRequest) => siparisEmriHTML(siparisEmriGirdisi(r3, o, '', kaynak), BOS_SIPARIS_EMRI_AYARI, null);
+    expect(siparisEmriGirdisi(r, o, '', kaynak).tedarikci.adres).toBe('');
+    expect(kutu({ ...r, award: { ...r.award!, tedarikciAdresi: 'ORN <Cad.> 5' } })).toContain('ORN &lt;Cad.&gt; 5');
+    const bolunmus = { ...r, award: { ...r.award!, mode: 'split', tedarikciAdresi: 'ORN tek', orders: { q1: { tedarikciAdresi: 'ORN q1' }, q2: { tedarikciAdresi: 'ORN q2' } } } } as unknown as PurchaseRequest;
+    expect(siparisEmriGirdisi(bolunmus, o, '', kaynak).tedarikci.adres).toBe('ORN q1');
+  });
+
   it('5314: fason kalemin şartnamesi kendi kaleminde kâğıda taşınır; şartnamesiz kalemde alan yoktur', () => {
     const sartnameler = [{ ad: 'KPL-ORN, sürüm 2', ayrinti: ['Tip: II'] }];
     const o2 = { ...o, items: [r.items[0]!, { ...r.items[1]!, sartnameler }] } as OrderInfo;

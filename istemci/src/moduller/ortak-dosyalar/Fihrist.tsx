@@ -14,7 +14,7 @@ import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { sorguMetni } from '../../ortak/veri/liste-durumu.ts';
 import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { DosyaPaneli, boyutMetni, dosyaYolu, indir } from './DosyaPaneli.tsx';
+import { DosyaPaneli, SatirdanIndir, boyutMetni, dosyaYolu } from './DosyaPaneli.tsx';
 import {
   FIHRIST_BICIM_SECENEKLERI, agacKur, dolu, hepsiniAc, hepsiniKapat, istenenKlasorler, kendiligindenAcik, satirlar, vurguParcalari, yolu,
   type Dal, type DalDurumu, type Dugum, type Satir,
@@ -258,7 +258,7 @@ function agacSutunlari({ telefon, ara, seciliId, cevir, klasoreGit }: {
     return (
       <span className="tc-of-is" onClick={(o) => { o.stopPropagation(); }}>
         {s.tur === 'dosya'
-          ? <Dugme simge="download" title="İndir" aria-label={`${s.d.ad} indir`} onClick={() => { indir(s.d, s.d.surumSirasi); }} />
+          ? <SatirdanIndir d={s.d} />
           : (
             <button type="button" className="tc-od-baglanti tc-of-git" aria-label={`${s.d.ad} klasörüne git`} onClick={() => { klasoreGit(s.d.id); }}>
               {telefon ? 'Git' : <><span className="tc-of-uzun">Klasöre git</span><span className="tc-of-kisa">Git</span></>}
@@ -359,7 +359,7 @@ function ButunDosyalar({ klasorler, ara, bicim, telefon, seciliId, sec, bosMesaj
         anahtar: 'is', baslik: '', csv: false as const, eylem: true,
         hucre: (d: FihristDosyasi) => (
           <span onClick={(o) => { o.stopPropagation(); }}>
-            <Dugme simge="download" title="İndir" aria-label={`${d.ad} indir`} onClick={() => { indir(d, d.surumSirasi); }} />
+            <SatirdanIndir d={d} />
           </span>
         ),
       },

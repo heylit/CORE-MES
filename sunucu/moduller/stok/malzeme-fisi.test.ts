@@ -563,4 +563,31 @@ describe('stok malzeme fişleri (gerçek PostgreSQL)', () => {
     assert.deepEqual([(await emirFisi(e, 'sarf')).gonderilebilir, (await emirFisi(yalniz, 'sarf')).gonderilebilir], [true, false]);
     assert.equal(sorulan.flat().find((x) => x.id === y.id)?.satirVar, false);
   });
+
+  test('5459: birlikte seçilen kartta Logo\'ya yalnız bizim partinin miktarı gider; müşterininki fişte ayrı satırdır', async () => {
+    const [e, yalniz] = [await emir(), await emir()];
+    const k = await kart();
+    const firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme parti sahibi', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+    await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', '{"tedarik": ["Satın alma", "Müşteri malzemesi"]}') WHERE no = $1`, [k, firma]);
+    const lot = async (sahipFirmaId: number | null, miktar: string): Promise<number> => {
+      const c = await yon('POST', '/stok/mal-kabul', { tur: 'diger', sahipFirmaId, satirlar: [{ malzemeId: k, miktar }] });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return (await o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [k]))!.id;
+    };
+    const [bizim, onun] = [await lot(null, '40'), await lot(firma, '60')];
+    // Müşterinin partisi yalnız onun işine verilir.
+    const p = (await o().sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, firma_id, olusturan_id) VALUES ('ORN.FIS', 'ORN', $1, $2) RETURNING id", [firma, yoneticiId]))!.id;
+    await o().sahip.sorgu('UPDATE uretim_emri SET proje_id = $2 WHERE id = ANY($1::int[])', [[e, yalniz], p]);
+    const sarf = async (partiId: number, miktar: string, uretimEmriId: number): Promise<void> => {
+      const c = await yon('POST', '/stok/cikis', { malzemeId: k, partiId, konumId: await konumId('KABUL'), miktar, cikisNedeni: 'uretime_sarf', uretimEmriId });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    };
+    await sarf(bizim, '4', e);
+    await sarf(onun, '6', e);
+    await sarf(onun, '5', yalniz);
+    const [f, y] = [await emirFisi(e, 'sarf'), await emirFisi(yalniz, 'sarf')];
+    const l = await o().vt.tx((db) => logoIcinMalzemeFisleri(db, [f.id, y.id]));
+    assert.deepEqual([f.id, y.id].map((id) => l.get(id)!.satirlar.map((x) => Number(x.miktar))), [[4], []]);
+    assert.deepEqual((await ayrinti(f.id)).satirlar.map((x) => [Number(x.miktar), x.musteriMali]).sort((x, z) => Number(x[0]) - Number(z[0])), [[4, undefined], [6, true]]);
+  });
 });

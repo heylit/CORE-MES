@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { adimGecisi, type DonenParca } from '../../uretim-emirleri/disari.ts';
 import { DONEN_PARCA_BEKLER, DONEN_PARCA_RETI, type DonenHaller, ONCEKI_KARARI_BEKLER } from '../gecen-karar-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { hesabinPayi } from './aile-payi.ts';
 import { disaridanGirenler, type Hal, halleriKilitle, isinHalleri, stoklaUzlastir } from './isin-halleri.ts';
 import { serbestteniCevir } from './isin-payi.ts';
 import { enAzi } from './miras.ts';
@@ -19,19 +20,19 @@ export async function azaltmadaDonenler(db: Db, { uretimEmriId, isEmriId }: { ur
   if (isEmriId === null) return undefined;
   const ilerledi = await sorgular.kusurluIlerlediMi(db, uretimEmriId, ONCEKI_KARARI_BEKLER);
   if (!ilerledi && ham === undefined) return undefined;
-  const gecis = await adimGecisi(db, uretimEmriId, { verilmisler: true, azaltmaBekler: true });
+  const gecis = await adimGecisi(db, uretimEmriId, { verilmisler: true, sayimda: true, azaltmaBekler: true });
   if (!ilerledi && gecis === null) return undefined;
-  const haller = gecis === null ? [] : await isinHalleri(db, uretimEmriId, null, gecis);
+  const sahip = await hesabinPayi(db, uretimEmriId, gecis), haller = gecis === null ? [] : await isinHalleri(db, gecis, null);
   if (gecis !== null) await halleriKilitle(db, haller);
-  const stok = gecis === null ? [] : await stoklaUzlastir(db, uretimEmriId, gecis, haller);
+  const stok = gecis === null ? [] : await stoklaUzlastir(db, sahip, gecis, haller);
   // Karar parça ilerideyken verilmişse: kararını bekleyen malzemeyle yapılmış olabilecek parça, hâl hâl.
   const gecti = gecis?.gecKarar.onay === true || gecis?.gecKarar.ret === true;
-  const malzemesiBekleyen = gecis === null || !gecti ? [] : (await disaridanGirenler(db, { uretimEmriId, isEmriId: null, haller, gecis })).bekleyen;
+  const malzemesiBekleyen = gecis === null || !gecti ? [] : (await disaridanGirenler(db, { sahip, isEmriId: null, haller, gecis })).bekleyen;
   const alinan = { serbest: 0, bekleyen: 0, red: 0 };
   let sartsiz = true, donen: readonly DonenParca[] | undefined, konan: readonly DonenParca[] = [];
   // İşin stoktaki bekleyen ve kırmızı parçası, adetle; geri dönen eklenir, azaltılan adımdan alınan fazlasi'nda düşülür.
   const adedi = (h: Hal, miktar: bigint): number => h.olcek.adede(miktar * 1000n) / 1000;
-  const stokta = { bekleyen: stok.reduce((t, x) => t + x.pay.bekleyen, 0), red: stok.reduce((t, x) => t + x.pay.red, 0) }, azalan = haller.find((h) => h.adimlar.includes(isEmriId));
+  const stokta = { bekleyen: stok.reduce((t, x) => t + x.pay.bekleyen, 0), red: stok.reduce((t, x) => t + x.pay.red, 0) }, azalan = haller.find((h) => gecis !== null && h.adimlar.includes(gecis.asilAdim(isEmriId)));
   const alinanAdet = (h: keyof typeof alinan): number => (azalan === undefined ? 0 : adedi(azalan, BigInt(Math.round(alinan[h]))));
   // Alınanın verilen adedi, miktarla. Hepsiyse alınanın kendisidir: yuvarlamadan artan ayrı satır olmaz.
   const alinaninMiktari = (h: 'bekleyen' | 'red', adet: number): bigint => (azalan === undefined || adet <= 0 ? 0n : adet > alinanAdet(h) - 0.5 ? BigInt(Math.round(alinan[h])) : azalan.miktari(BigInt(Math.round(adet)) * 1000n));
@@ -45,7 +46,7 @@ export async function azaltmadaDonenler(db: Db, { uretimEmriId, isEmriId }: { ur
       stokta[h] += adedi(hal, gelen[h]);
       const miktar = gelmeyen[h] <= 0n ? 0n : enAzi(gelmeyen[h], hal.miktari(BigInt(Math.max(0, -fazlasi(h))) * 1000n));
       if (miktar <= 0n) continue;
-      await serbestteniCevir(db, hal, hedef, { kisiId: y.kisiId, uretimEmriId, miktar, aciklama: `${aciklama} · ${y.aciklama}`.slice(0, 200) });
+      await serbestteniCevir(db, hal, hedef, { kisiId: y.kisiId, sahip, miktar, aciklama: `${aciklama} · ${y.aciklama}`.slice(0, 200) });
       stokta[h] += adedi(hal, miktar);
     }
   };

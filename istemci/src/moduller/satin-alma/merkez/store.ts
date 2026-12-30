@@ -297,10 +297,13 @@ export interface Transport {
   writeOnUnload(coll: Coll, id: string, data: Entity | null): void;
   /** Bekleyen yazım bitince döner; sunucu değişikliği reddettiyse false (ileti ve yenileme taşıyıcıda yapılır). */
   yazimSonucu(coll: Coll | "settings", id: string): Promise<boolean>;
+  /** Reddedilen son yazımın sunucudaki nedeni; ret yoksa, kayıt eskidiyse ya da sunucuya ulaşılamadıysa null. */
+  retNedeni(coll: Coll | "settings", id: string): string | null;
   canWrite(): boolean;
   backend: Backend;
 }
 export const backend: Backend = transport.backend;
 export const yazimSonucu = (coll: Coll | "settings", id: string): Promise<boolean> => transport.yazimSonucu(coll, id);
+export const retNedeni = (coll: Coll | "settings", id: string): string | null => transport.retNedeni(coll, id);
 export const init = (): Promise<void> => transport.init();
 export const yenile = (): Promise<void> => transport.yenile();

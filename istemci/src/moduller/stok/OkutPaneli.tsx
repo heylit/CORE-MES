@@ -26,6 +26,7 @@ import { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { StatuGosterimi } from './ara-stok.tsx';
 import './stok.css';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
+import { MusteriMali } from './MusteriMali.tsx';
 
 const yerMetni = (y: OkutYeri): string => `${y.ad ?? y.kod}${y.ad ? ` (${y.kod})` : ''} · ${KONUM_ETIKETI[y.tur]}`;
 const hedefMetni = (h: OkutHedefi): string => (kisiHedefiMi(h) ? `${h.alici.ad ?? 'Okutulan kişi'} · ${h.istasyon.ad} (${h.istasyon.kod})` : yerMetni(h));
@@ -506,7 +507,7 @@ function KaynakSatiri({ k }: { k: OkutKaynagi }) {
   return (
     <>
       <strong>{k.malzemeAd} · {adetMetni(k.miktar, { birAdet: k.birAdet, birim: k.birim ?? undefined })}</strong>
-      <span>{yerMetni(k.yer)}{statuYazilir(k) && <> · <StatuGosterimi statuId={k.statuId} /></>}{k.partiEtiketi ? ` · ${k.partiEtiketi}` : ''} <KaliteRozeti durum={k.kaliteDurumu} /></span>
+      <span>{yerMetni(k.yer)}{statuYazilir(k) && <> · <StatuGosterimi statuId={k.statuId} /></>}{k.partiEtiketi ? ` · ${k.partiEtiketi}` : ''} <KaliteRozeti durum={k.kaliteDurumu} /> <MusteriMali malzemeId={k.malzemeId} partiId={k.partiId} /></span>
     </>
   );
 }
@@ -535,7 +536,7 @@ function RafIcerigi({ raf, goz: tekGoz = false, gozSec, bekliyor, at, teslimEt }
                 const k: OkutKaynagi = { malzemeId: x.malzemeId, malzemeAd: x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`, birim: null, yer: goz, partiId: x.partiId, partiEtiketi: x.partiEtiketi, statuId: x.statuId, kaliteDurumu: x.kaliteDurumu, miktar: x.miktar, birAdet: x.birAdet };
                 return (
                   <li key={satirAnahtari(x)}>
-                    <span><strong>{k.malzemeAd}</strong> {statuYazilir(x) && <StatuGosterimi statuId={x.statuId} />} <KaliteRozeti durum={x.kaliteDurumu} /> <span className="tc-stok-mono">{[x.partiEtiketi, adetSayisi(x.miktar, { birAdet: x.birAdet })].filter(Boolean).join(' · ')}</span></span>
+                    <span><strong>{k.malzemeAd}</strong> {statuYazilir(x) && <StatuGosterimi statuId={x.statuId} />} <KaliteRozeti durum={x.kaliteDurumu} /> <span className="tc-stok-mono">{[x.partiEtiketi, adetSayisi(x.miktar, { birAdet: x.birAdet })].filter(Boolean).join(' · ')}</span> <MusteriMali malzemeId={x.malzemeId} partiId={x.partiId} /></span>
                     {!teslimeUygun(k) ? null : sepeteAtilir(k) ? <Dugme simge="plus" onClick={() => at(k)}>Al</Dugme> : tekGoz && teslimEt && <Dugme simge="truck" onClick={() => teslimEt(k)}>Teslim et</Dugme>}
                   </li>
                 );

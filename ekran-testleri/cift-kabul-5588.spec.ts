@@ -47,3 +47,20 @@ test('5588: reddedilen siparişsiz alım düğmeyle siparişine bağlanır, say�
   await kabulEt.click();
   await expect.poll(() => miktarlar).toEqual(['47', '47']);
 });
+
+test('5588: kart iki sipariş satırındaysa sayılan miktar kalemlerin üstünde, boş kutuyla birlikte görünür', async ({ page, ac }) => {
+  await page.route('**/api/stok/depo-sevk', (r) => r.fulfill({ json: { satirlar: [{ ...KALEM, malzemeId: 1, malzemeAd: 'ORN Rulman', adet: '50' }] } }));
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [siparis(41, 1, 'ORN Rulman', '30'), siparis(42, 1, 'ORN Rulman', '20')] } }));
+  await page.route('**/api/stok/mal-kabul', (r) => r.fulfill({ status: 400, json: RED }));
+  await ac('/stok/mal-kabul?sevkKalemi=32');
+  await expect(page.getByRole('group', { name: /^Kalem \d+$/ })).toHaveCount(1, { timeout: 15_000 });
+  await page.getByLabel(/Sayılan miktar/).fill('47');
+  await page.getByRole('button', { name: 'Kabul et' }).click();
+  await page.getByRole('button', { name: 'Sipariş satırlarını doldur' }).click();
+  const miktar = page.getByLabel(/Sayılan miktar/).first();
+  await expect(miktar).toBeFocused();
+  await expect(miktar).toHaveValue('');
+  await expect(miktar).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('Saydığınız miktar 47; satırlara bölerek yazın.')).toBeInViewport({ ratio: 1 });
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+});

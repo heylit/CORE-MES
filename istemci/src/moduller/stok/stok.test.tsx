@@ -1467,7 +1467,7 @@ describe('Taşı', () => {
   it('5459: sepetten "Müşteriye iade" yalnız bütün satırlar müşterinin malıysa seçilir; "Diğer" nedeniyle ve notla birlikte yazılır', async () => {
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/sepet': () => json(200, { satirlar: [SATIR_S] }),
-      'GET /stok/musteri-mallari': () => json(200, { mallar: [{ malzemeId: 901, musteri: 'ORN Müşteri' }] }),
+      'GET /stok/musteri-mallari': () => json(200, { mallar: [{ malzemeId: 901, musteri: 'ORN Müşteri' }], partiler: [] }),
       'POST /stok/sepet/stoktan-dus': () => json(200, { fis: { id: 5 }, satirlar: [] }),
     });
     ac('/stok/sepet');
@@ -1480,7 +1480,7 @@ describe('Taşı', () => {
     cleanup();
     sunucuKur(DEPOCU, {
       'GET /stok/sepet': () => json(200, { satirlar: [SATIR_S, { ...SATIR_S, id: 8, malzemeId: 902, malzemeAd: 'Kesme yağı' }] }),
-      'GET /stok/musteri-mallari': () => json(200, { mallar: [{ malzemeId: 901, musteri: 'ORN Müşteri' }] }),
+      'GET /stok/musteri-mallari': () => json(200, { mallar: [{ malzemeId: 901, musteri: 'ORN Müşteri' }], partiler: [] }),
     });
     ac('/stok/sepet');
     expect(await screen.findAllByText('Müşterinin malı: ORN Müşteri')).toHaveLength(1);

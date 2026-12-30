@@ -573,6 +573,22 @@ export function adimliIptalIhlali(durum: EmirDurumu, arsiv: boolean, baslamisIsE
   return acikKolVar ? ADIMLI_IPTAL_KOLLU : null;
 }
 
+// 5489: kararı verilmemiş hatalı parçası olan emir iptal edilmez; iptal emre karar yazılamaz, ayrılan parça ne işe döner ne stoktan düşer.
+// Metin parçanın neyi beklediğini söyler: bekleyen öneri ya da imza varken doğrudan karar verilemez.
+export interface KararBekleyen { karar: number; oneri: number; imza: number }
+export function kararBekleyenIptalIhlali(b: KararBekleyen | undefined): string | null {
+  if (b === undefined) return null;
+  return [
+    ...(b.karar > 0 ? [`Bu partinin ${String(b.karar)} parçası kalite kararı bekliyor; önce Kalite Merkezi'nde karar verin ya da ayırmayı geri alın.`] : []),
+    ...(b.oneri > 0 ? [`Bu partinin ${String(b.oneri)} parçası için rework önerisi planlama onayını bekliyor; önce onaylansın ya da öneri geri çekilsin.`] : []),
+    ...(b.imza > 0 ? [`Bu partinin ${String(b.imza)} parçasının kararı kurul imzasında; önce imzalansın ya da karar geri çekilsin.`] : []),
+  ].join(' ') || null;
+}
+const bekleyenKararOzeti = (b: KararBekleyen): string => [
+  ...(b.karar > 0 ? [`${String(b.karar)} parça kalite kararı`] : []), ...(b.oneri > 0 ? [`${String(b.oneri)} parça rework onayı`] : []),
+  ...(b.imza > 0 ? [`${String(b.imza)} parça kurul imzası`] : []),
+].join(', ');
+
 // 4677: SmartES emrinin iş kaynağı SmartES'tir: satırları orada kapanmadan CORE'da iptal edilmez, arşive alınmaz. Yazılmamış sayım kapanan
 // emre yazılamazdı; önce yazılır ya da reddedilir.
 export const SMARTES_ACIK_ILETISI = "Önce SmartES'te iş emrini pasife alın ya da silin; sonraki okumada CORE'da kapanır.";
@@ -586,14 +602,18 @@ export function smartesKapanisIhlali(d: { kapali: boolean; bekleyenSayim: number
 // 3576: alt emirleriyle tek seferde iptal. Ağaçtaki her açık düğüm (kök ve bütün alt emirler) bugünkü iptal kuralından geçer, açık kol
 // engel sayılmaz (hepsi birlikte iptal olur); biri geçmezse hiçbiri iptal olmaz. Ret metni başlamış alt emirlerin tamamını adlandırır.
 export const ZINCIR_LISTE_DEGISTI = 'Alt emir listesi değişti; pencereyi yenileyip yeniden deneyin.';
-export interface ZincirDugumu { id: number; emirNo: string; durum: EmirDurumu; arsiv: boolean; baslamis: boolean }
+export interface ZincirDugumu { id: number; emirNo: string; durum: EmirDurumu; arsiv: boolean; baslamis: boolean; kararBekleyen?: KararBekleyen | undefined }
 export function zincirIptalIhlali(kok: ZincirDugumu, altlar: readonly ZincirDugumu[]): string | null {
-  const kokIhlali = adimliIptalIhlali(kok.durum, kok.arsiv, kok.baslamis, false);
+  const kokIhlali = adimliIptalIhlali(kok.durum, kok.arsiv, kok.baslamis, false)
+    ?? kararBekleyenIptalIhlali(kok.kararBekleyen);
   if (kokIhlali !== null) return kokIhlali;
-  const engeller = altlar.filter((a) => adimliIptalIhlali(a.durum, a.arsiv, a.baslamis, false) !== null);
-  if (engeller.length === 0) return null;
-  return `${String(engeller.length)} alt emir başlamış: ${engeller.map((a) => a.emirNo).join(', ')}. `
-    + 'Her birini bitirin ya da emir ayrıntısında "Diğer > Durdur ve arşive al" ile arşive alın, sonra yeniden deneyin. Başlamış alt emir üst emre geri katılamaz.';
+  const baslayan = altlar.filter((a) => adimliIptalIhlali(a.durum, a.arsiv, a.baslamis, false) !== null);
+  const bekleyen = altlar.flatMap((a) => (a.kararBekleyen === undefined || baslayan.includes(a) ? [] : [`${a.emirNo} (${bekleyenKararOzeti(a.kararBekleyen)})`]));
+  return [
+    ...(baslayan.length === 0 ? [] : [`${String(baslayan.length)} alt emir başlamış: ${baslayan.map((a) => a.emirNo).join(', ')}. `
+      + 'Her birini bitirin ya da emir ayrıntısında "Diğer > Durdur ve arşive al" ile arşive alın, sonra yeniden deneyin. Başlamış alt emir üst emre geri katılamaz.']),
+    ...(bekleyen.length === 0 ? [] : [`${String(bekleyen.length)} alt emirde hatalı parça sonuç bekliyor: ${bekleyen.join(', ')}. Önce kararı tamamlansın, sonra yeniden deneyin.`]),
+  ].join(' ') || null;
 }
 // Pencerede görülen liste ile sunucudaki açık ağaç aynı kümedir (sıra önemsiz); kullanıcının görmediği alt emir iptal edilmez.
 export const zincirListesiAyni = (gorulen: readonly number[], sunucu: readonly number[]): boolean =>
@@ -690,6 +710,7 @@ export const TELAFI_SMARTES = 'Emri SmartES yönetiyor; telafisi CORE\'da açıl
 export const TELAFI_PARTIDE = 'Emir partilere dağıtıldı; partide çıkan hurdanın telafisi partinin sayfasından açılır.';
 export const TELAFI_EKSIK_DEGISTI = 'Eksik adet bu sırada değişti; pencereyi kapatıp yeniden bakın.';
 export const TELAFI_VAZGECIS_ACILDI = 'Vazgeçilen adedin telafi emri açıldı.';
+export const TELAFI_VAZGECIS_DUZELDI = 'Vazgeçilen adedin hurdası düzeltildi.';
 export const TELAFI_KAYNAK_DEGISTI = 'Emir bu sırada başka emirle birleşti; sayfayı yenileyip yeniden deneyin.';
 export const telafiFazlaIletisi = (onerilen: number): string =>
   `Adet önerilenden (${String(onerilen)}) fazla: hurda ve redle eksik kalandan çok. Onaylayıp yeniden gönderin.`;
@@ -704,6 +725,10 @@ export const telafiKalani = (onerilen: number, vazgecilen: number): number => Ma
 // Vazgeçilenin telafisi yine de açılırsa o adet artık vazgeçilmiş değildir; kalmasa sonraki hurdayı örterdi.
 export const vazgecistenDusen = (acilan: number, onerilen: number, vazgecilen: number): number =>
   Math.min(Math.max(0, vazgecilen), Math.max(0, acilan - telafiKalani(onerilen, vazgecilen)));
+// Hurda sonradan azaltılınca vazgeçilen kayıptan çok kalır; fazlası düşmezse sonraki hurdayı örter. Biten emirde yerine üretilen (fazla) sayılmaz:
+// emir geri açılınca kişinin vazgeçtiği adet yeniden sorulmasın.
+export const kayiptanFazlaVazgecis = (vazgecilen: number, x: { hurda: number; red: number; onceki: number }): number =>
+  Math.max(0, vazgecilen - telafiOnerisi({ ...x, fazla: 0 }));
 export const telafiBekler = (k: { siparis: string; miktar: number; sevk: number }): boolean => k.siparis === 'onayli' && k.sevk < k.miktar;
 
 // Bekleyen işlerin sırası: emri bitmiş ve müşterisi bekleyen, geciken, eski.
@@ -1433,16 +1458,16 @@ export function malzemeFarkiMetni(f: MalzemeFarki, malzeme: string): string {
 // sayılır. Planlı birleşmeli kol birleşme adımı ve sonrasını taşımaz: o adımları üst kolun adedi için de yapar (birlesmeSira, üstün sırasıdır).
 export function malzemeIhtiyaci(
   adet: number,
-  isEmirleri: readonly { id: number; sira: number; opNo: number; firePayiYuzde: number; onculler?: readonly { id: number }[] | null; birimCarpani?: number | null }[],
+  isEmirleri: readonly { id: number; sira: number; opNo: number; firePayiYuzde: number; tur?: string; dal?: string | null; onculler?: readonly { id: number }[] | null; birimCarpani?: number | null }[],
   bilesenler: readonly { isEmriId: number; malzemeNo: number; miktar: number; fireYuzde: number }[],
-  altPartiler: readonly { bolunmeSira: number; adet: number; birlesmeSira?: number | null }[] = [],
+  altPartiler: readonly { bolunmeSira: number; adet: number; birlesmeSira?: number | null; opNolari?: readonly number[] }[] = [],
   parcaKollari: readonly KatilanKol[] = [],
 ): { malzemeNo: number; opNo: number; brut: number }[] {
   const sirali = [...isEmirleri].sort((a, b) => a.sira - b.sira);
   const ardillar = new Map<number, number[]>();
   for (const ie of sirali) for (const o of adetOnculleri(sirali, ie)) ardillar.set(o.id, [...(ardillar.get(o.id) ?? []), ie.id]);
   // Alt parti kola kopyalanan adımları kendisi yapar; ötekileri (bölünmeden önceki, birleşmeden sonraki, paralel dal) emir yapar.
-  const kolda = new Map(altPartiler.map((p) => [p, new Set(kolAdimlari(sirali, p.bolunmeSira, p.birlesmeSira ?? null).map((i) => i.id))]));
+  const kolda = new Map(altPartiler.map((p) => [p, new Set(kolAdimlari(sirali, p.bolunmeSira, p.birlesmeSira ?? null, p.opNolari).map((i) => i.id))]));
   const fireCarpani = new Map<number, number>();
   const adimMiktari = new Map<number, number>();
   for (let i = sirali.length - 1; i >= 0; i -= 1) {
@@ -1498,6 +1523,7 @@ export const BIRLESME_KOL_ILERLEDI = 'Kol birleşme adımına ulaşmış ya da a
 export const BIRLESME_BEKLENIYOR = 'Bu adımda birleşecek parti henüz gelmedi; adım bekleyen olduğu için iki parti gelince başlar.';
 export const KATILACAK_BEKLENIYOR = 'katılacak parça bekleniyor; parça gelince ya da hurda olunca bitirilir';
 export const BIRLESME_GELMEDI = 'Bu adımda birleşecek parti henüz gelmedi; adım parti gelmeden bitirilemez.';
+export const kolOtekiDalBitmedi = (oplar: readonly number[]): string => `Bu operasyon, ana işin ${oplar.map((o) => `OP ${String(o)}`).join(', ')} operasyonu bitmeden başlamaz.`;
 export const KOL_ONCEKI_BITMEDI = 'Kol, üst emirde bölündüğü adımdan önceki adım bitmeden başlamaz.';
 
 export type IsEmriTuru = 'rota' | 'rework' | 'tamir' | 'ek';
@@ -1981,6 +2007,18 @@ export function kolBaslamaIhlali(
   const hazir = (adim: { sira: number; onculler?: readonly { id: number }[] | null }): boolean => adetOnculleri(ustIsEmirleri, adim).every((o) => o.durum === 'tamam');
   const karsiligi = [...kolIsEmirleri].sort((a, b) => a.sira - b.sira).flatMap((k) => ustIsEmirleri.filter((i) => i.opNo === k.opNo))[0];
   return hazir(ustIsEmirleri.find((i) => i.sira === bolunmeSira) ?? { sira: bolunmeSira }) || (karsiligi !== undefined && hazir(karsiligi)) ? null : KOL_ONCEKI_BITMEDI;
+}
+
+// Dalların birleştiği adımı kol yapıyorsa, kolda olmayan paralel dalın üst emirdeki adımı bitince başlar (5532): bitmeden sayılsa parçanın
+// karşılığı stokta bulunmaz, sonradan da düşmezdi. Bölündüğü adımın öncülleri kolBaslamaIhlali'ndedir.
+export function kolOtekiDalIhlali(
+  bolunmeSira: number | null, ustIsEmirleri: readonly (PartiAdimi & { id?: number; opNo: number; tur?: string; dal?: string | null; onculler?: readonly { id: number }[] | null })[] | null, koldakiOplar: readonly number[], opNo: number,
+): string | null {
+  const adim = ustIsEmirleri?.find((i) => i.opNo === opNo);
+  if (bolunmeSira === null || ustIsEmirleri === null || adim?.onculler == null || adim.sira === bolunmeSira) return null;
+  const kolda = new Set(kolAdimlari(ustIsEmirleri, bolunmeSira, null, koldakiOplar).map((i) => i.opNo));
+  const bekleyen = adetOnculleri(ustIsEmirleri, adim).filter((o) => !koldakiOplar.includes(o.opNo) && !kolda.has(o.opNo) && o.durum !== 'tamam');
+  return bekleyen.length === 0 ? null : kolOtekiDalBitmedi(bekleyen.map((o) => o.opNo));
 }
 
 // Emrin adım sıraları değişince ondan bölünmüş kolların bölünme sırası da aynı adımla gider (5164): sıra yerinde kalırsa başka adımı gösterir,
@@ -2814,15 +2852,27 @@ export const onculdenGelen = (saglam: number, oncul: { adetCarpani?: number | nu
 
 // Kola kopyalanan adımlar: bölünen adımdan birleşme adımına kadar. Dallı rotada (öncül listeli) yalnız bölünen adımdan öncül zinciriyle
 // ulaşılan adımlar; sıra aralığındaki paralel dalın adımı ana partide kalır (B-3). Birleşmesiz bölme ve eski emir sıra aralığıdır.
-export function kolAdimlari<T extends { id?: number; sira: number; onculler?: readonly { id: number }[] | null }>(
-  adimlar: readonly T[], adimSira: number, birlesmeSira: number | null,
+// koldakiOplar: var olan birleşmesiz kolun adımları. Birleşecekken ayrı ilerleyen kola paralel dal gelmez, dağıtılan parti onu da taşır (5532).
+// Ulaşılan adım kolda silinmiş olsa da kolundur: parça oradan geçmiştir. Üst emrin hatalı parçası için araya giren adım zinciri keser ama
+// paralel dal değildir; dal adından, adı yoksa türünden tanınır.
+export function kolAdimlari<T extends { id?: number; sira: number; opNo?: number; tur?: string; dal?: string | null; onculler?: readonly { id: number }[] | null }>(
+  adimlar: readonly T[], adimSira: number, birlesmeSira: number | null, koldakiOplar?: readonly number[],
 ): T[] {
   const aralik = adimlar.filter((i) => i.sira >= adimSira && (birlesmeSira === null || i.sira < birlesmeSira)).sort((a, b) => a.sira - b.sira);
   const bas = aralik[0];
-  if (birlesmeSira === null || bas === undefined || bas.sira !== adimSira || bas.onculler == null) return aralik;
+  if ((birlesmeSira === null && koldakiOplar === undefined) || bas === undefined || bas.sira !== adimSira || bas.onculler == null) return aralik;
   const ulasilan = new Set([bas.id]);
   for (const i of aralik) if ([...adetOnculleri(adimlar, i), ...tekrarlanan(adimlar, i)].some((o) => ulasilan.has(o.id))) ulasilan.add(i.id);
-  return aralik.filter((i) => ulasilan.has(i.id));
+  if (birlesmeSira !== null) return aralik.filter((i) => ulasilan.has(i.id));
+  const kolunki = aralik.filter((i) => ulasilan.has(i.id) || (i.opNo !== undefined && koldakiOplar!.includes(i.opNo)));
+  const dallari = new Set(kolunki.map((i) => i.dal));
+  // Araya giren adım, kendi dalında önündeki rota adımı kiminse onundur; önünde yoksa dal adına bakılır.
+  const onundeki = (i: T): T | undefined => aralik.filter((a) => a.tur === 'rota' && a.sira < i.sira && (a.dal ?? null) === (i.dal ?? null)).at(-1);
+  return aralik.filter((i) => {
+    if (kolunki.includes(i) || i.tur === 'rota') return kolunki.includes(i);
+    const o = onundeki(i);
+    return o === undefined ? i.dal == null || dallari.has(i.dal) : kolunki.includes(o);
+  });
 }
 // 5537: parçaların hepsi hatalı ayrılınca adımın ardılı tekrar zincirine bağlanır, zincirin başı öncülsüzdür. Hemen önünde ardılsız kalmış adım varsa onun
 // yerini tutar; öteki dalın başı değildir.
@@ -3369,7 +3419,6 @@ export const ONERI_YOK = 'Rework önerisi bulunamadı.';
 export const ONERI_KAPANDI = 'Bu rework önerisi artık beklemiyor; pencereyi kapatıp listeye bakın.';
 export const ONERI_DEGISTI = 'Öneri değişti; yeni hâlini görmek için pencereyi kapatıp yeniden açın.';
 export const ONERI_ARSIV_NEDENI = 'Emir arşivlendi.';
-export const ONERI_IPTAL_NEDENI = 'Emir iptal edildi.';
 // Onay, geri verme ve geri çekme ekranda görülen, hâlâ bekleyen öneriye yazılır.
 export const oneriIhlali = (o: { durum: string; surum: number }, gorulenSurum: number): string | null => (o.durum !== 'bekliyor' ? ONERI_KAPANDI : o.surum !== gorulenSurum ? ONERI_DEGISTI : null);
 export const HATALI_KURUL_ONAYSIZ = 'Karar, kurul imzaları tamamlanmadan uygulanamaz.';
@@ -3482,9 +3531,17 @@ export function araOpNolari(alt: number, ust: number | null, n: number): number[
 
 // Bütün parçası hatalı adımın arkasına giren kalite, rework ve tekrar. Tekrar da hatalı çıkabilir: ortaya konunca kalan boşluk ikinci üçlüye
 // yetmiyorsa önceki adımın hemen arkasına konur (OP 20 ile 30 arasında 21-23, 24-26, 27-29). Emrin adımları op numarasıyla da sıralı okunur.
-export function kokOpNolari(alt: number, ust: number | null): number[] | null {
+// dolu: emrin ve üst emrin numaraları; aynı numara stok izinde başka emrin adımıyla eşleşirdi. Çakışan üçlünün yerine aradaki boş numaralar alınır;
+// arada üç boş numara yoksa sondaki adımın arkasında ilk boşlar, ortada bugünkü üçlü. katilma: kolun katılacağı adımın numarası; kol sonra ayrı
+// ilerlerse o adım bunların arkasına gelir.
+export function kokOpNolari(alt: number, ust: number | null, dolu: readonly number[] = [], katilma: number | null = null): number[] | null {
   const orta = araOpNolari(alt, ust, 3);
-  return orta === null || ust === null || ust - orta[2]! > 3 ? orta : [alt + 1, alt + 2, alt + 3];
+  const secilen = orta === null || ust === null || ust - orta[2]! > 3 ? orta : [alt + 1, alt + 2, alt + 3];
+  if (secilen === null || !secilen.some((n) => dolu.includes(n))) return secilen;
+  const boslar = (ilk: number, son: number): number[] => Array.from({ length: Math.max(0, son - ilk) }, (_, i) => ilk + i).filter((n) => !dolu.includes(n)).slice(0, 3);
+  const ara = boslar(alt + 1, ust ?? katilma ?? 0);
+  if (ara.length === 3) return ara;
+  return ust === null ? boslar(secilen[0]!, Math.max(secilen[2]!, ...dolu) + 4) : secilen;
 }
 // Kolun başına giren kalite ve rework. Önceki adım kolda yoktur; hemen önünde yer kalmamışsa daha küçük boş numaralar alınır. dolu: kolun ve
 // üst emrin numaraları; aynı numara stok izinde başka emrin adımıyla eşleşirdi. Rework'ün kendisinde bütün parça yeniden hatalı çıkabilir: önce

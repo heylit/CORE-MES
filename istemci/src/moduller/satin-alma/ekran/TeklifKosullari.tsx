@@ -1,6 +1,6 @@
 import { useMemo, useState, type ClipboardEvent } from 'react';
 import { Bant, FormBolmesi, FormKarti, Girdi, HizliGirdi, IsaretKutusu, OzetliForm, ParcaliSecim, Pencere, Secim, Simge, tabloYapistir, type FormOzetSatiri } from '../../../ortak/arayuz/index.ts';
-import { evaluate, kaydedilecekKur, kiyaslanamaz, kurIstenir, kurVar, odenecekNotlari, oncekiAlislar, otomatikKur, planCost, sonTeklif, terminTarihi, vsLast, type EvalRow, type Plan } from '../merkez/calc.ts';
+import { evaluate, KUR_ILETISI, KUR_IPUCU, kaydedilecekKur, kiyaslanamaz, kurIstenir, kurVar, odenecekNotlari, oncekiAlislar, otomatikKur, planCost, sonTeklif, terminTarihi, vsLast, type EvalRow, type Plan } from '../merkez/calc.ts';
 import { DELIVERY } from '../merkez/constants.ts';
 import { settings } from '../merkez/store.ts';
 import { teklifleriKaydet } from '../merkez/teklif-kaydi.ts';
@@ -45,6 +45,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
   const [digerAcik, digerAcikYaz] = useState(!fiyatli);
   const [hata, hataYaz] = useState<string | null>(null);
   const [deneme, denemeYaz] = useState(0);
+  const [kuruAranan, kuruArananYaz] = useState<string | null>(null);
   const [kendi, kendiYaz] = useState<Record<string, boolean>>(() => Object.fromEntries(r.items.map((it) => { const y = kalemYazimi(c, it.id); return [it.id, y.lead !== '' || y.pay !== '' || y.term !== '']; })));
   const [acilan, acilanYaz] = useState<string | null>(null);
   const [artan, artanYaz] = useState({ satir: 0, sutun: 0 });
@@ -58,6 +59,8 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
   const yaz = (a: MetinAlani) => (e: { target: { value: string } }) => { degis({ [a]: e.target.value }); };
   const sayi = (a: MetinAlani, etiket: string, ek: object = {}) => <Girdi etiket={etiket} inputMode="decimal" autoComplete="off" value={m[a]} readOnly={suruyor} hata={bozuk(a) ? 'Sayı yazın.' : undefined} onChange={yaz(a)} {...ek} />;
   const tarih = (a: MetinAlani, etiket: string) => <Girdi etiket={etiket} type="date" value={m[a]} readOnly={suruyor} onChange={yaz(a)} />;
+  // Finansta olmadığı söylenen kur o para biriminin o günüdür; ikisinden biri değişince yeniden sunucu arar.
+  const kurGunu = `${m.currency} ${m.date || todayStr()}`, kurEksik = kuruAranan === kurGunu;
   const doviz = m.currency !== 'TRY', otomatik = doviz ? otomatikKur(m.currency as TopluSutun['currency'], m.date || todayStr(), set) : null;
 
   const satirHatasi = (id: string, a: KalemAlani): string | undefined => {
@@ -105,7 +108,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
     kaydedilenYaz(c); hataYaz(null);
     const s = await teklifleriKaydet(r, [taslak()]);
     kaydedilenYaz(null);
-    if (s.hata !== null) { hataYaz(s.hata); return; }
+    if (s.hata !== null) { hataYaz(s.hata); if (s.kurEksik) { kuruArananYaz(kurGunu); denemeYaz(deneme + 1); } return; }
     toast(`${sutun.ad}: teklif kaydedildi.`);
     kapat();
   };
@@ -150,7 +153,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
   };
   const gunMetni = (a: 'leadDays' | 'payDays') => (alanHatasi('lead', m[a]) === null ? parseNum(m[a]) : null), termin = gunMetni('leadDays'), vade = m.payDays.trim() ? gunMetni('payDays') : 0;
   const getirilen = (a: MetinAlani) => yeni && okunan === null && !dokunulan.has(a);
-  const kurGerek = doviz && kurIstenir(m.currency as Currency, null, set, m.date || todayStr());
+  const kurGerek = doviz && (kurEksik || kurIstenir(m.currency as Currency, null, set, m.date || todayStr()));
   const satirlar: FormOzetSatiri[] = [
     ...(fiyatli ? [{ ad: 'Fiyatlar', deger: yazilanlar.length ? `${String(yazilanlar.length)}/${String(kalemler.length)}` : null, zorunlu: true, git: 'fiyat' }] : []),
     ...(fiyatli && kalemler.some((it) => oncekiAlislar(r, it).length > 0) ? [{ ad: 'Son alışa göre', deger: fark === null ? null : yuzde(fark), yon: yonu(fark ?? 0), git: 'fiyat' }] : []),
@@ -181,7 +184,8 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
             <ParcaliSecim etiket="Para birimi" deger={m.currency} secenekler={PARA} kapali={suruyor} yaz={(currency) => { degis({ currency, fxRate: currency === c.currency ? metinleri(c).fxRate : '' }); }} />
             <Secim etiket="Teslimat türü" disabled={suruyor} value={m.deliveryTerm} bosSecenek="Belirtilmedi" secenekler={teslimatlar(m.deliveryTerm)} {...kendiNotu(kendiKosulundaKalan(c, 'term'), 'teslimat türünde')} onChange={yaz('deliveryTerm')} />
             <div className="tk-tg-tarihler">
-              {doviz && <div data-git="kur">{sayi('fxRate', `Teklif günü kuru (1 ${m.currency})`, { required: kurGerek, placeholder: otomatik === null ? undefined : `boşsa ${nfx.format(otomatik)}` })}</div>}
+              {doviz && <div data-git="kur">{sayi('fxRate', `Teklif günü kuru (1 ${m.currency})`, { required: kurGerek, placeholder: otomatik === null ? undefined : `boşsa ${nfx.format(otomatik)}`,
+                ...(m.fxRate.trim() || otomatik !== null ? {} : kurEksik ? { hata: KUR_ILETISI } : kurGerek ? {} : { ipucu: KUR_IPUCU }) })}</div>}
               <TerminTarihi baz={m.date || todayStr()} gun={m.leadDays} okunur={suruyor} ipucu="" yaz={(leadDays) => { degis({ leadDays }); }} />
               {tarih('date', 'Teklif tarihi')}
               <div data-git="gecerlilik">{tarih('validUntil', 'Geçerlilik')}</div>

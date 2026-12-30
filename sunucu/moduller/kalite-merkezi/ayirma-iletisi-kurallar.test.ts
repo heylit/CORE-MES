@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { type AyirmaDurumu, ayirmaIletisi, type AyirmaLotu, ayirmaSoylenir, type AyrilanParca } from './ayirma-iletisi-kurallar.ts';
+import { type AyirmaDurumu, ayirmaIletisi, type AyirmaLotu, ayirmaSoylenir, type AyrilanParca, bosDoganlarsiz } from './ayirma-iletisi-kurallar.ts';
 
 // 5399: açık uygunsuzluk kaydedilince stokta ne ayrıldığını söyleyen ileti (saf). K numaraları planın kabul tablosudur. Miktarlar binde tam sayıdır.
 const adet = (n: number): bigint => BigInt(Math.round(n * 1000));
@@ -147,5 +147,20 @@ describe('ayirmaSoylenir', () => {
   test('okunamayan miktarlar birbirinden ayrılır, eski kayıttaki sayı metniyle birdir', () => {
     assert.equal(ayirmaSoylenir({ ...kayit, miktar: '0' }, { ...kayit, miktar: '-3' }), 'degisti');
     assert.equal(ayirmaSoylenir({ ...kayit, miktar: 0 }, { ...kayit, miktar: '0' }), null);
+  });
+});
+
+describe('bosDoganlarsiz (5504): alış lotundan doğmuş lotlar varken parçası olmayan lot söylenmez', () => {
+  const nolar = (lotlar: AyirmaLotu[], dogmus: boolean[]): string[] => bosDoganlarsiz(lotlar, dogmus).map((l) => l.lotNo);
+  const bos = lot({ lotNo: 'LT-1' }), dolu = lot({ lotNo: 'UL-1', simdi: [parca(5)] });
+  test('doğmuş lot yoksa liste olduğu gibi kalır', () => { assert.deepEqual(nolar([bos, dolu], [false, false]), ['LT-1', 'UL-1']); });
+  test('boş yazılı lot ve boş doğmuş lot çıkar', () => { assert.deepEqual(nolar([bos, dolu, lot({ lotNo: 'UL-2' })], [false, true, true]), ['UL-1']); });
+  test('hepsi boşsa yazılı lot kalır; yazılı lot listede yoksa doğmuşlar kalır', () => {
+    assert.deepEqual(nolar([bos, lot({ lotNo: 'UL-2' })], [false, true]), ['LT-1']);
+    assert.deepEqual(nolar([lot({ lotNo: 'UL-2' })], [true]), ['UL-2']);
+  });
+  test('ayrılmamış, yolda, sayılmış, başkasının kırmızısı, iade ve hatalı lot boş değildir', () => {
+    const l: Lot[] = [{ kalan: [parca(1)] }, { yolda: 1 }, { sayilan: 1 }, { baskaKirmizi: 1 }, { iade: true }, { hatali: true }];
+    for (const x of l) assert.deepEqual(nolar([bos, lot({ lotNo: 'UL-1', ...x })], [false, true]), ['UL-1'], Object.keys(x)[0]);
   });
 });

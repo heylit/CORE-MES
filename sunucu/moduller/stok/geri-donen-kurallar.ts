@@ -7,6 +7,10 @@ import { bindenMetin } from './kurallar.ts';
 export interface GeriDonen {
   partiId: number; lotNo: string; birim: string; cikisZamani: string;
   konumId: number; statuId: number | null; kalite: 'serbest' | 'sartli'; miktar: bigint; uretimEmriId: number | null;
+  // Ayrılmış hatalı parça, kararıyla lotuna döndü (5504).
+  kararli?: true;
+  // O karar şartlı kabul: parça uygunsuzluktan önce şartlı sayılır, kayıt kapanınca şartlı döner.
+  sartliKabul?: true;
 }
 // Lot için kişiye söylenen; serbest: malzeme kullanılabilir hâlde girdi.
 export interface GeriDonenNotu { metin: string; serbest: boolean }
@@ -44,6 +48,7 @@ export function netDonenler(yazilan: readonly YazilanHareket[], satirlar: readon
 }
 
 const sayi = (m: bigint): string => bindenMetin(m).replace('.', ',');
+export const gelisi = (l: readonly GeriDonen[]): string => (l.some((d) => d.kararli === true) ? 'kararı verilen' : 'geri gelen');
 export const donenMetni = (l: readonly GeriDonen[]): string => `${sayi(l.reduce((t, d) => t + d.miktar, 0n))} ${l[0]?.birim ?? ''}`.trim();
 export const girdigiHal = (l: readonly GeriDonen[]): string => (l.every((d) => d.kalite === 'sartli') ? 'şartlı' : 'serbest');
 

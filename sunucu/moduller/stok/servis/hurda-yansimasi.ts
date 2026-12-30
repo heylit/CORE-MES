@@ -99,7 +99,7 @@ import {
   dalParcalariniGeriAl,
   eksiOnceCikislariGeriAl,
   kalanAyrilan,
-  kullanilabilirStatu,
+  stokHakki,
   rezerveDegistir,
 } from './rezerve.ts';
 import { azaltmadaDonenler } from './donen-girdi.ts';
@@ -169,6 +169,15 @@ export async function reworktekiParcaninAdimi(db: Db, isEmriId: number, bilgi: A
   // 5209: hepsi hurda olan kol kapanınca adımları silinir; hatalı adım parçayı bırakan işte durur.
   const bulunanlar = [...(await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, birakanlar)).values()].flat())).values()].filter((b) => !b.zincirDisi && (b.yerineOpNo ?? b.opNo) === opNo);
   return birakanlar.flatMap((e) => bulunanlar.filter((b) => b.uretimEmriId === e))[0] ?? bilgi;
+}
+
+// 5596: rework'ün ara adımında yeniden hatalı ayrılan parçanın stoktaki karşılığı; adımın kendi planı yoktur, hurdası da bu parçadan düşer.
+export async function reworktekiParcaPayi(db: Db, uretimEmriId: number, isEmriId: number, adet: number): Promise<{ malzemeId: number; statuId: number | null; miktar: bigint }[] | null> {
+  const bilgi = await adimBilgisi(db, isEmriId), malzemeNo = (await emirOzeti(db, uretimEmriId))?.malzemeNo ?? null;
+  const hatali = bilgi === null ? null : await reworktekiParcaninAdimi(db, isEmriId, bilgi);
+  if (hatali === null || hatali === bilgi || malzemeNo === null) return null;
+  const { parcalar } = await adimaGelenParcalar(db, malzemeNo, hatali, uretimEmriId, null);
+  return parcalar.map((p) => ({ malzemeId: p.malzemeId, statuId: p.statuler[0] ?? null, miktar: birikimliMiktar(BigInt(adet) * 1000n, 0n, p.miktar, p.bolen, p.oran) }));
 }
 
 export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promise<{ uyari: string | null }> {
@@ -330,7 +339,7 @@ export async function hurdayiYaz(db: Db, g: HurdaYansimasi, duzeltme: HurdaDuzel
   if (bilgi === null) return yok;
   // Kalite kararında (4694) hurda kalite adımına yazılır ama parça hatalı adımın parçasıdır: girdisi, statüsü ve yeri o adımdan okunur.
   const parca = g.parcaninAdimi;
-  const parcaBilgisi = parca === undefined ? await reworktekiParcaninAdimi(db, g.isEmriId, bilgi) : await adimBilgisi(db, parca.isEmriId) ?? bilgi;
+  const parcaBilgisi = await reworktekiParcaninAdimi(db, parca?.isEmriId ?? g.isEmriId, parca === undefined ? bilgi : await adimBilgisi(db, parca.isEmriId) ?? bilgi);
   const parcaEmri = parca?.uretimEmriId ?? g.uretimEmriId;
   const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: parcaBilgisi.opNo, uretimEmriId: parcaEmri });
   // Dallı kolda parça üst emirden gelir (uretimSayimiYansit'teki gibi): kolun aynı adımından okunur.
@@ -500,9 +509,10 @@ async function hurdaHmDus(
     if (istenen <= 0n) return;
     const ayrilmamis = kendiHali !== null && statuId === kendiHali.kendi && kendiHali.karar;
     const sec = async () => {
-      const hak = await kullanilabilirStatu(db, y.malzemeId, statuId, ayrilmamis ? null : y.uretimEmriId, istenen);
-      const satirlar = await dusumAdaylari(db, y, y.malzemeId, statuId, tasinan, { tekIs: hak < istenen });
-      return satirBasinaTek(girdiSec(ayrilmamis ? satirlar.flatMap(({ kendi: _kendi, ...x }) => (x.kaliteDurumu === 'serbest' ? [x] : [])) : satirlar, istenen, hak, ayrilmamis || statuId === null ? null : await aileSiniri(db, y.malzemeId, statuId, y.uretimEmriId)));
+      const h = await stokHakki(db, y.malzemeId, statuId, ayrilmamis ? null : y.uretimEmriId, istenen);
+      const hak = h.toplam;
+      const satirlar = await dusumAdaylari(db, y, y.malzemeId, statuId, tasinan, { tekIs: hak < istenen, musteri: h.musteri });
+      return satirBasinaTek(girdiSec(ayrilmamis ? satirlar.flatMap(({ kendi: _kendi, ...x }) => (x.kaliteDurumu === 'serbest' ? [x] : [])) : satirlar, istenen, hak, ayrilmamis || statuId === null ? null : await aileSiniri(db, y.malzemeId, statuId, y.uretimEmriId), h.bizden));
     };
     const secilen = ayrilmamis ? await sec() : await eksikseKilitliSec(db, y, y.malzemeId, statuId, istenen, () => ortuluyleTamamla(db, y, y.malzemeId, statuId, istenen, sec, statuId === (statuAdaylari[0] ?? null) ? mirasKabulu(db, y, mirasKalemi) : kabulYok));
     if (secilen.length > 1) await siraliKilitle(db, ...secilen.map((a) => ({ malzemeId: y.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId, kaliteDurumu: a.kaliteDurumu })));

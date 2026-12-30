@@ -463,6 +463,7 @@ describe('etiket-merkezi kuralları', () => {
     assert.equal(yalin['kart'], 'Kart 1001', 'türü bilinmeyen kartta tür adı basılmaz (271 a)');
     assert.equal(yalin['giris'], '19.10.2026');
     assert.equal(lotDegerleri({ ...e, miktar: '40.0000', birim: null }, B)['giris'], '19.10.2026 · 40 · MK-000045');
+    assert.match(lotDegerleri({ ...e, musteriMali: 'Müşterinin malı' }, B)['giris']!, / · Müşterinin malı$/);
   });
 
   test('EM-16: istasyon etiketi istasyonun stok konum kodunu LOC önekiyle ve istasyon adını basar', () => {
@@ -948,6 +949,7 @@ describe('EM-41 (3124 a): malzeme etiketi', () => {
   test('4647: rafa konan malzeme nereden ve ne zaman geldiğini söyler: GİRİŞ giriş günü, mal kabul ve sipariş no; 100x100 bütün satırları basar, GKK no ÇIKTIĞI\'nda', () => {
     assert.equal(malzemeEtiketiDegerleri(girdi({ siparisNo: 'SA-2471' }), basim).girisKaynagi, '12.11.2026 · MK-000045 · Sip. SA-2471');
     assert.equal(malzemeEtiketiDegerleri(girdi(), basim).girisKaynagi, '12.11.2026 · MK-000045');
+    assert.equal(malzemeEtiketiDegerleri(girdi({ musteriMali: 'Müşterinin malı: ORN Müşteri' }), basim).tedarikci, 'Müşterinin malı: ORN Müşteri', '5459: malı gönderen müşteridir');
     assert.equal(malzemeEtiketiDegerleri(girdi({ belgeNo: null, siparisNo: null }), basim).girisKaynagi, '12.11.2026');
     const d = malzemeEtiketiDegerleri(girdi({ siparisNo: 'SA-2471', gkk: gkk({ kabulMiktar: '120.000', hataliMiktar: '0.000', karar: 'kabul' }), kaliteDurumu: 'serbest' }), basim);
     for (const anahtar of ['malzeme-etiketi-100x100', 'malzeme-durum-100x100']) {

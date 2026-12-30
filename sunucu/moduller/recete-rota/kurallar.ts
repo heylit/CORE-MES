@@ -1304,7 +1304,10 @@ export interface IhtiyacGirdisi {
   araStok: ReadonlyMap<string, number>;
   // 5026: açık işlerin çıktı kartı ürettiği adımlar (surec-kurallar.ts); stok okunamıyorsa yok.
   kartUretimi?: { satirlar: readonly { emirId: number; opNo: number; kartNo: number; uretilen: number; elde: number; disaridan: number; bitti: boolean }[]; ara: readonly { malzemeNo: number; opNo: number; miktar: number }[]; belirsiz: ReadonlySet<number> };
+  // 5459: kart stoklarının içinden müşterilerin payı ve işlerin tek müşterisi; stok okunamıyorsa yok.
+  musteriArzi?: { arzlar: readonly IhtiyacMusteriArzi[]; musteriler: ReadonlyMap<number, number> };
 }
+export interface IhtiyacMusteriArzi { malzemeId: number; firmaId: number; serbest: number; disarida: number }
 export interface IhtiyacHamSatiri { malzemeNo: number; brut: number; verilen: number; stoktan: number; disaridan: number; alinacak: number }
 export interface EmirIhtiyacSonucu { emirId: number; hammadde: IhtiyacHamSatiri[]; yanUrun: { malzemeNo: number; miktar: number }[]; uyarilar: string[] }
 
@@ -1350,12 +1353,24 @@ export function araStokHavuzuKur(statuler: readonly { id: number; kaynakAdim: st
   return havuz;
 }
 
+// 5459: müşterinin malı ortak havuzda değildir; yalnız onun işine, havuzdan önce verilir (önce dışarıdaki). Ortak havuz bizimkidir.
 export function emirMalzemeIhtiyaclari(g: IhtiyacGirdisi): EmirIhtiyacSonucu[] {
   const d = g.durum;
   const malzeme = new Map((d.items ?? []).map((i) => [i.id, i]));
-  const havuz = new Map<string, number>((d.items ?? []).map((i) => [i.id, Math.max(0, (i.stock ?? 0) + (i.disarida ?? 0))]));
+  const onlarin = (alan: 'serbest' | 'disarida', id: string): number => (g.musteriArzi?.arzlar ?? []).reduce((t, x) => (String(x.malzemeId) === id ? t + x[alan] : t), 0);
+  const havuz = new Map<string, number>((d.items ?? []).map((i) => [i.id, Math.max(0, (i.stock ?? 0) + (i.disarida ?? 0) - onlarin('serbest', i.id) - onlarin('disarida', i.id))]));
+  const musteriKalani = (g.musteriArzi?.arzlar ?? []).map((x) => ({ ...x }));
+  const musteridenDus = (emirId: number, id: string, miktar: number): { stoktan: number; disaridan: number } => {
+    const firma = g.musteriArzi?.musteriler.get(emirId);
+    const l = firma === undefined ? undefined : musteriKalani.find((x) => x.firmaId === firma && String(x.malzemeId) === id);
+    if (l === undefined) return { stoktan: 0, disaridan: 0 };
+    const disaridan = Math.min(l.disarida, miktar), serbestten = Math.min(l.serbest, miktar - disaridan);
+    l.disarida -= disaridan;
+    l.serbest -= serbestten;
+    return { stoktan: disaridan + serbestten, disaridan };
+  };
   // 4889: işlerin fasondaki malzemesi havuzun ilk harcanan kısmıdır; ne kadarının oradan geldiği satırda yazar.
-  const disHavuz = new Map<string, number>((d.items ?? []).flatMap((i) => (i.disarida === undefined ? [] : [[i.id, i.disarida] as const])));
+  const disHavuz = new Map<string, number>((d.items ?? []).flatMap((i) => (i.disarida === undefined ? [] : [[i.id, Math.max(0, i.disarida - onlarin('disarida', i.id))] as const])));
   const havuzdanDus = (id: string, eldeki: number, miktar: number): number => {
     const disHavuzdan = Math.min(disHavuz.get(id) ?? 0, eldeki, miktar);
     if (disHavuzdan > IHTIYAC_EPS) disHavuz.set(id, (disHavuz.get(id) ?? 0) - disHavuzdan);
@@ -1407,8 +1422,10 @@ export function emirMalzemeIhtiyaclari(g: IhtiyacGirdisi): EmirIhtiyacSonucu[] {
       if (yol.includes(urunId)) { uyar(`${kart?.code ?? urunId} kendi akışında tekrar kullanılıyor (döngü).`); return; }
       const ihtiyac = Math.max(0, miktar - verilen);
       const eldeki = havuz.get(urunId) ?? 0;
-      const stoktan = Math.min(eldeki, ihtiyac);
-      const disaridan = stoktan > IHTIYAC_EPS ? havuzdanDus(urunId, eldeki, stoktan) : 0;
+      const musteriden = musteridenDus(o.kayitNo, urunId, ihtiyac);
+      const havuzdan = Math.min(eldeki, ihtiyac - musteriden.stoktan);
+      const stoktan = musteriden.stoktan + havuzdan;
+      const disaridan = musteriden.disaridan + (havuzdan > IHTIYAC_EPS ? havuzdanDus(urunId, eldeki, havuzdan) : 0);
       const net = ihtiyac - stoktan;
       const ss = kart !== undefined && kart.type !== 'ham' ? d.routes?.[urunId]?.steps ?? null : null;
       if (ss === null || ss.length === 0) {

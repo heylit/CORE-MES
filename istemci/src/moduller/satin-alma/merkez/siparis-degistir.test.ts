@@ -82,6 +82,17 @@ describe('3574-2a tahmin ve gövde', () => {
     expect(degisiklikTahmini(t).nedenler).toEqual([]);
   });
 
+  it('5580: düzenlemede değişen tedarikçi adresi özette görünür ve gövdeyle gider', () => {
+    const r = talep();
+    r.award!.tedarikciAdresi = 'ORN eski';
+    const t = degisiklikTaslagiKur(r, 'qa')!;
+    expect(t.baslik.tedarikciAdresi).toBe('ORN eski');
+    expect(degisiklikGovdesi(t).baslik.tedarikciAdresi).toBe('ORN eski');
+    t.baslik.tedarikciAdresi = 'ORN yeni';
+    expect(degisiklikTahmini(t).ogeler).toEqual([{ alan: 'tedarikciAdresi', ad: null, once: 'ORN eski', sonra: 'ORN yeni', onayaDusurur: false }]);
+    expect(degisiklikGovdesi(t).baslik.tedarikciAdresi).toBe('ORN yeni');
+  });
+
   it('teslim altına inilmez, bütün satırlar iptal edilemez, gerekçe zorunlu; gövde bütün satırları taşır', () => {
     const t = degisiklikTaslagiKur(talep(), 'qa')!;
     t.satirlar[0]!.qty = 2;
@@ -92,7 +103,7 @@ describe('3574-2a tahmin ve gövde', () => {
     expect(degisiklikHatalari(t)).toEqual([]);
     const g = degisiklikGovdesi(t);
     expect(g.satirlar.map((s) => [s.kalemId, s.miktar, s.birimFiyat, s.iptal])).toEqual([['k1', '10', '10', false], ['k2', '4', '5', true]]);
-    expect(g.baslik).toEqual({ vadeGun: 30, kdvOrani: null, teslimYeri: '', teslimSekli: '', tedarikciNotu: '', icNot: '' });
+    expect(g.baslik).toEqual({ vadeGun: 30, kdvOrani: null, teslimYeri: '', tedarikciAdresi: '', teslimSekli: '', tedarikciNotu: '', icNot: '' });
   });
 });
 

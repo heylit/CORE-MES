@@ -55,7 +55,7 @@ export function sabitlemeNedeni(x: KokpitIsi, simdi: number, ortak: boolean, ort
 }
 
 // Dizildikten sonra: iş nerede, istenen işin yanında mı; değilse nedeni.
-export interface SonSiralama { isId: string; tezgah: string; komsu: string; once: boolean; onceki: number }
+export interface SonSiralama { isId: string; tezgah: string; komsu: string; once: boolean }
 export interface SiraSonucu { isId: string; komsu: string; once: boolean; S: number; tezgah: string; tuttu: boolean; neden: string | null }
 type Model = Pick<KokpitModeli, 'isler' | 'emirler'>;
 export function siraSonucu(m: Model, p: Pick<OkunanPlan, 'warn'> | null, son: SonSiralama, ad: (isId: string) => string): SiraSonucu | null {

@@ -33,14 +33,15 @@ export const kalemAramasi = (k: Kalem): AramaKaynagi => ({
   gunler: [k.ihtiyacTarihi, k.siparisTermini],
 });
 
-// Talebin kendi satırında yazanlar; `acilis`: talebin açıldığı günün tesisteki tarihi.
-export const talepBasiAramasi = (t: Talebim, acilis: string): AramaKaynagi => ({
-  metinler: [t.no, t.baslik, t.aciklama, t.talepEdenAdi, t.kategori, t.proje?.kod, t.proje?.ad, t.uretimEmriNo, t.rfqNo, t.birlesme?.no, t.musteri, ...(t.tedarikciler ?? []),
+const firmaAdlari = (t: Talebim): string[] => [...new Set([t.musteri, ...(t.tedarikciler ?? [])].filter((f) => f !== undefined && f !== null))];
+// Talebin kendi satırında yazanlar; `acilis`: talebin açıldığı günün tesisteki tarihi; `firmali`: müşteri ve tedarikçi adları da.
+export const talepBasiAramasi = (t: Talebim, acilis: string, firmali = true): AramaKaynagi => ({
+  metinler: [t.no, t.baslik, t.aciklama, t.talepEdenAdi, t.kategori, t.proje?.kod, t.proje?.ad, t.uretimEmriNo, t.rfqNo, t.birlesme?.no, ...(firmali ? firmaAdlari(t) : []),
     ...(t.siparisler ?? []).map((s) => s.no), ...(t.onaylar ?? []).map((o) => o.ad)],
   gunler: [acilis, t.ihtiyacTarihi],
 });
-export function talepAramasi(t: Talebim, acilis: string): AramaKaynagi {
-  const hepsi = [talepBasiAramasi(t, acilis), ...t.kalemler.map(kalemAramasi)];
+export function talepAramasi(t: Talebim, acilis: string, firmali = true): AramaKaynagi {
+  const hepsi = [talepBasiAramasi(t, acilis, firmali), ...t.kalemler.map(kalemAramasi)];
   return { metinler: hepsi.flatMap((x) => x.metinler), gunler: hepsi.flatMap((x) => x.gunler) };
 }
 
@@ -48,6 +49,16 @@ export function talepAramasi(t: Talebim, acilis: string): AramaKaynagi {
 export function eslesenKalemler(sozcukler: readonly string[], basi: AramaAlani, kalemler: readonly Kalem[]): ReadonlySet<Kalem> {
   const kalan = sozcukler.filter((s) => !aramadaVar([s], basi));
   return new Set(kalan.length === 0 ? [] : kalemler.filter((k) => { const a = aramaAlani(kalemAramasi(k), []); return kalan.some((s) => aramadaVar([s], a)); }));
+}
+
+// Talebin yalnız firma adıyla bulunduğu sözcüğü taşıyan firmalar; `firmasiz`: talebin firma adları dışındaki aranan metni. Müşteri ve
+// Tedarikçiler sütunları kapalı başladığı için neden bulunduğu başlığın altında yazar.
+export function eslesenFirmalar(sozcukler: readonly string[], t: Talebim, firmasiz: () => AramaAlani): string[] {
+  const adlar = sozcukler.length === 0 ? [] : firmaAdlari(t).filter((f) => sozcukler.some((s) => sadelestir(f).includes(s)));
+  if (adlar.length === 0) return [];
+  const a = firmasiz();
+  const kalan = sozcukler.filter((s) => !aramadaVar([s], a));
+  return adlar.filter((f) => kalan.some((s) => sadelestir(f).includes(s)));
 }
 
 export const onTalepAramasi = (o: OnTalep): AramaKaynagi => ({

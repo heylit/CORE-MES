@@ -501,7 +501,7 @@ describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan 
       await denge();
     });
   }
-  test('T39 ana emre katılmış kolun bekleyen 3 parçasına karar yazılamaz: kapanış bunu söyler, parça bekleyene dönüp sahipsiz kalmaz', async (c) => {
+  test('T39 ana emre katılmış kolun bekleyen 3 parçası kapanıştan sonra yine kararını bekler; kolun kararı onu bulur (5386)', async (c) => {
     await yeniFreze();
     const e = await emirAc(20);
     await op10(e, 20);
@@ -515,9 +515,11 @@ describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan 
     assert.equal((await o().vt.tek<{ k: number | null }>('SELECT birlestigi_emir_id AS k FROM uretim_emri WHERE id = $1', [kol]))!.k, e.id);
     await ac('orn-t39', e.parti);
     assert.deepEqual((await sorulan('orn-t39')).map((p) => [p.redMiktar, p.onerilen, p.notlar]),
-      [['40', undefined, ['3 adet kararını bekliyordu; iş emri kapandığı için karar verilemez, serbest kalır.']]]);
-    assert.match(await tamir('orn-t39'), /3 adet kararını bekliyordu; iş emri kapandığı için karar verilemez, serbest bırakıldı\./);
-    assert.deepEqual([await lotun(e.parti, 10), await lotun(e.parti, 20), await ham(e.parti)], [[17, 0, 0], [3, 0, 0], [20, 0, 0]]);
+      [['40', undefined, ['3 adet ilk parça kararını bekliyordu, yeniden bekler.']]]);
+    assert.match(await tamir('orn-t39'), /3 adet ilk parça kararını yeniden bekliyor/);
+    assert.deepEqual([await lotun(e.parti, 10), await lotun(e.parti, 20), await ham(e.parti)], [[17, 0, 0], [0, 3, 0], [20, 0, 0]]);
+    assert.equal((await ilkParca({ ...e, id: kol }, 'ret', await isEmriNo(kol, 20))).adet, 3);
+    assert.deepEqual([await lotun(e.parti, 10), await lotun(e.parti, 20), await ham(e.parti)], [[17, 0, 0], [0, 0, 3], [20, 0, 0]]);
     await denge();
   });
 });

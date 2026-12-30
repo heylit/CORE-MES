@@ -1,7 +1,8 @@
 import { firmaPasifEngeli as finansFirmaPasifEngeli } from '../moduller/finans/disari.ts';
+import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import * as logo from '../moduller/logo/disari.ts';
 import { kategoriAgaci } from '../moduller/malzemeler/disari.ts';
-import { firmaDegistiDinle, firmaOzeti, firmaPasifEngeliKaydet, kategoriAgaciCozucusuKaydet, logoCariAynasiKaydet, logoCariCrmKaydet, logoCariCozuculeriKaydet, logoCrmCozucusuKaydet } from '../moduller/musteri-tedarikci/disari.ts';
+import { firmaDegistiDinle, firmaOzeti, firmaPasifEngeliKaydet, kategoriAgaciCozucusuKaydet, logoCariAynasiKaydet, logoCariCrmKaydet, logoCariCozuculeriKaydet, logoCrmCozucusuKaydet, lotAdediCozucusuKaydet } from '../moduller/musteri-tedarikci/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { Bag } from './bag.ts';
@@ -29,6 +30,7 @@ export function musteriTedarikciBaglari(): Bag[] {
     bag('malzemeler kategori ağacı -> müşteri-tedarikçi sınıflandırma', kategoriAgaciCozucusuKaydet, kategoriAgaci),
     bag('finans pasif engeli -> müşteri-tedarikçi Logo geçişi geri al', firmaPasifEngeliKaydet, finansFirmaPasifEngeli),
     bag('logo CRM bağları -> müşteri-tedarikçi CRM seçimi', logoCrmCozucusuKaydet, typeof logo.logodanCrmKodlari === 'function' ? crmKodlariOku : undefined),
+    bag('kalite giriş kontrolü adetleri -> tedarikçi karnesinin hatalı parça oranı', lotAdediCozucusuKaydet, kaliteMerkezi.girisLotAdetleri),
     // 2133-1 b ve 2133-4 a: firma ya da fabrika ayarı kaydedilince sevkiyat noktası açılır ya da eşitlenir.
     bag('firma değişti -> sevkiyat noktası', firmaDegistiDinle, sevkiyat.firmaDegistiYansit),
     // 2067 (3288-2): kayıt yazılınca klasörü aynı işlemde açılır ya da adı eşitlenir; klasör açılamazsa kayıt sürer (KK-8).

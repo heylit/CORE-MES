@@ -10,6 +10,7 @@ import { AYAR_TANIMLARI, ayarAnahtariMi, varsayilanDeger } from '#paylasilan/aya
 import { KAPATILABILIR_YOLLAR, yolKapaliMi } from '#paylasilan/sayfalar.ts';
 import type { Ayar, AyarlarCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { denetimYaz } from '../denetim/disari.ts';
+import { ROL_MATRISI } from '../../../araclar/yetki-beklentisi.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { modulAyariDegistir, sistemAyariOku } from './disari.ts';
@@ -112,13 +113,14 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     assert.equal(await disaridanOku(), !VARSAYILAN);
   });
 
-  test('sayfa ve yazma işlemi yalnız yöneticinin oturumunda vardır; hiçbir role verilmemiştir', async () => {
+  test('sayfayı yalnız yönetici ve Satın Alma Müdürü açar; yazma işlemi hiçbir role verilmemiştir', async () => {
     const yoneticininki = await islemleri(yonetici);
     assert.equal(yoneticininki.includes('sayfa.ayarlar'), true);
     assert.equal(yoneticininki.includes('ayarlar.yaz'), true);
+    assert.ok(bayraksizlar.some(({ rol }) => rol.ad === ROL_MATRISI.satin_alma_muduru.ad));
     for (const { rol, cerez } of bayraksizlar) {
       const liste = await islemleri(cerez);
-      assert.equal(liste.includes('sayfa.ayarlar'), false, rol.ad);
+      assert.equal(liste.includes('sayfa.ayarlar'), rol.ad === ROL_MATRISI.satin_alma_muduru.ad, rol.ad);
       assert.equal(liste.includes('ayarlar.yaz'), false, rol.ad);
     }
   });

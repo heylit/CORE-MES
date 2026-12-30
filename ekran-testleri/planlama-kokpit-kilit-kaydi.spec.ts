@@ -2,7 +2,7 @@ import type { Page, Route } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
 // Kart 3804 (3793-2 madde 7): tahtada sürüklenip sahada süren işin ortasına bırakılan adım sunucuda o işin bitişine alınır ve orada kilitlenir;
-// Kokpit bunu bilgi satırıyla söyler (çakışan iş, yeni saat; Tamam, Kilidi kaldır, Geri al). Satır yalnız taşıma son değişiklikken durur:
+// Kokpit bunu bilgi satırıyla söyler (çakışan iş, yeni saat; Tamam, Sabitlemeyi çöz, Geri al). Satır yalnız taşıma son değişiklikken durur:
 // Geri al ya da Tamam onu kaldırır. Çalışma, taslak ve önizleme ağ katmanında uydurmadır (page.route, ORN- veri); veritabanına yazılmaz.
 // 360'ta tahta ve sürükleme yoktur (taşıma operasyon listesinden, boş yere); bu akış 768 ve 1280'de ölçülür. Sayfa yatay taşmaz.
 test.use({ hesap: 'ornek.yonetici' });
@@ -94,7 +94,7 @@ test('Kokpit 3804: sahada süren işin üstüne bırakılan adım onun arkasına
   const karsilama = page.getByRole('button', { name: 'Başlayalım' });
   if (await karsilama.isVisible()) await karsilama.click();
   const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
-  const satir = page.getByRole('status').filter({ hasText: 'bırakılan saatte' });
+  const satir = page.locator('[data-ps-serit="tasima"]').filter({ hasText: 'bırakılan saatte' });
 
   const tahta = kokpit.locator('.tc-pyq-tahta');
   await tahta.evaluate((el) => { el.scrollTo({ left: 0 }); });
@@ -112,7 +112,6 @@ test('Kokpit 3804: sahada süren işin üstüne bırakılan adım onun arkasına
     await page.mouse.move(x0 + (14 - 22) * px, y, { steps: 8 });
     await page.mouse.up();
     await page.keyboard.up('Alt');
-    await page.getByRole('group', { name: 'Taşımayı onayla' }).getByRole('button', { name: 'Uygula' }).click();
   };
 
   await surukle();
@@ -120,8 +119,8 @@ test('Kokpit 3804: sahada süren işin üstüne bırakılan adım onun arkasına
   expect(t.tasinan()[0]).toMatchObject({ isId: 'S3.a1', tezgah: 'M1' });
   await expect(satir).toBeVisible({ timeout: 10_000 });
   await expect(satir).toContainText('ORN-T1 üzerinde sahada süren');
-  await expect(satir).toContainText('saatine alındı ve orada kilitli');
-  for (const ad of ['Tamam', 'Kilidi kaldır', 'Geri al']) await expect(satir.getByRole('button', { name: ad })).toBeVisible();
+  await expect(satir).toContainText('saatine alındı ve orada sabitlendi');
+  for (const ad of ['Tamam', 'Sabitlemeyi çöz', 'Geri al']) await expect(satir.getByRole('button', { name: ad })).toBeVisible();
   await tasma();
   await page.screenshot({ path: `/tmp/tmiv2-ekran/3804-satir-${bilgi.project.name}.png` });
 

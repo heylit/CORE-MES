@@ -369,7 +369,7 @@ describe('4421, 4436: Onaylar tablosu', () => {
   });
 
   it('4921: öneri penceresi onaylı olmayan tedarikçinin adını ve gerekçesini yazar; gerekçe yoksa satır yok', () => {
-    const baslik = { quoteId: 'q1', yeniFirmaId: null, currency: null, poNo: '', orderDate: '2026-12-01', expectedDate: '2026-12-10', teslimYeri: '', tedarikciNotu: '', icNot: '' };
+    const baslik = { quoteId: 'q1', yeniFirmaId: null, currency: null, poNo: '', orderDate: '2026-12-01', expectedDate: '2026-12-10', teslimYeri: '', tedarikciAdresi: '', tedarikciNotu: '', icNot: '' };
     zamCiz(zamliTalep({ tur: 'siparis-ver', degisiklik: null, basliklar: [{ ...baslik, tedarikciGerekcesi: 'ORN tek kaynak' }] }));
     fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-z' }));
     expect(ozetOku()).toMatchObject({ 'Onaylı olmayan tedarikçi': 'Deneme Tedarikçi: ORN tek kaynak' });
@@ -446,7 +446,7 @@ describe('4421, 4436: Onaylar tablosu', () => {
   it('4920: siparişten önceki öneride kalem ikinci firmaya bölününce tutarlar toplanır; siparişteki iskonto hesaba girer', () => {
     const pay = (quoteId: string, qty: number, price: number) => ({ itemId: 'k1', quoteId, qty, price, exp: '', note: '' });
     const baslik = (quoteId: string, yeniFirmaId: string | null, kosul: { iskontoYuzdesi: string; nakliye: string; nakliyeDahil: boolean; vadeGun: number; avansYuzdesi: string } | null) =>
-      ({ quoteId, yeniFirmaId, currency: 'TRY' as const, poNo: '', orderDate: '2026-12-01', expectedDate: '2026-12-20', teslimYeri: '', tedarikciNotu: '', icNot: '', kosul });
+      ({ quoteId, yeniFirmaId, currency: 'TRY' as const, poNo: '', orderDate: '2026-12-01', expectedDate: '2026-12-20', teslimYeri: '', tedarikciAdresi: '', tedarikciNotu: '', icNot: '', kosul });
     zamCiz(zamliTalep({ tur: 'siparis-ver', degisiklik: null, yeniTutar: 4240, yeniFirmalar: ['Deneme Yeni Tedarikçi'], paylar: [pay('q1', 60, 40), pay('q9', 40, 46)],
       basliklar: [baslik('q1', null, { iskontoYuzdesi: '10', nakliye: '0', nakliyeDahil: true, vadeGun: 0, avansYuzdesi: '0' }), baslik('q9', 'f3', null)] }, { status: 'approval' }));
     const s = satir('s:z:k1');

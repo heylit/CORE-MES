@@ -14,7 +14,8 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { BILESEN_ADI, BILESEN_GRUBU, FirmaKarnesi, GRUP_ADI, SinifRozeti } from './FirmaKarnesi.tsx';
+import { BILESEN_ADI, BILESEN_GRUBU, FirmaKarnesi, GRUP_ADI, hataliParcaMetni, ppmMetni, SinifRozeti } from './FirmaKarnesi.tsx';
+import { useKarneKalitesi, type KarneKaliteBilgisi } from './firma-yuvasi.ts';
 import { FormPenceresi } from './FormPenceresi.tsx';
 import { useKorumaliEkleme } from './yazma.ts';
 import './musteri-tedarikci.css';
@@ -24,7 +25,7 @@ import './musteri-tedarikci.css';
 const OTOMATIK_SIFIR = 'Otomatik bileşenlerin (lot, PPM, zamanında, tam, teklif) toplam ağırlığı 0 olamaz.';
 const BILESENLER: readonly KarneBileseni[] = ['lot', 'ppm', 'zamaninda', 'tam', 'teklif', 'satinAlma', 'kalite'];
 const KISA_AD: Record<KarneBileseni, string> = {
-  lot: 'Lot kabul', ppm: 'PPM', zamaninda: 'Zamanında', tam: 'Tam teslim', teklif: 'Teklife yanıt', satinAlma: 'Satın alma', kalite: 'Kalite',
+  lot: 'Lot kabul', ppm: 'Hatalı parça', zamaninda: 'Zamanında', tam: 'Tam teslim', teklif: 'Teklife yanıt', satinAlma: 'Satın alma', kalite: 'Kalite',
 };
 const sayi = (n: number | null): string => (n === null ? '—' : n.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
 const tamSayi = (n: number | null): string => (n === null ? '—' : String(Math.round(n)));
@@ -65,6 +66,14 @@ function GrupHucresi({ s, g, a }: { s: DegerlendirmeSatiri; g: KarneBilesenGrubu
       <span className="tc-mt-grup-bilesenler">
         {BILESENLER.filter((b) => BILESEN_GRUBU[b] === g).map((b) => {
           const d = deger(s, b);
+          if (b === 'ppm') {
+            return (
+              <span key={b} className="tc-mt-grup-bilesen" data-bilgi={s.hataliParca === null ? undefined : ''}>
+                <span>{KISA_AD[b]}</span>
+                <span className="tc-mt-ppm" title={s.hataliParca === null ? undefined : hataliParcaMetni(s.hataliParca)}>{s.hataliParca === null ? '—' : ppmMetni(s.hataliParca)}</span>
+              </span>
+            );
+          }
           return (
             <span key={b} className="tc-mt-grup-bilesen">
               <span>{KISA_AD[b]} <span className="tc-mt-yok">%{a[b]}</span></span>
@@ -78,26 +87,31 @@ function GrupHucresi({ s, g, a }: { s: DegerlendirmeSatiri; g: KarneBilesenGrubu
 }
 
 // CSV ekrandaki grup özetini değil her bileşeni ayrı sütunda verir (tabloda bileşenler grup hücresinin içindedir).
-function csvAktar(a: KarneAgirliklari, satirlar: readonly DegerlendirmeSatiri[]): void {
-  const basliklar = ['Tedarikçi', 'Kod', ...BILESENLER.map((b) => `${KISA_AD[b]} %${a[b]}`), ...GRUPLAR.map((g) => `${GRUP_ADI[g]} grup puanı`), 'Toplam', 'Önceki puan', 'Sınıf'];
+type Kalite = ((firmaId: number) => KarneKaliteBilgisi) | null;
+// Hatalı parçanın puanı yoktur, oranı kendi sütunundadır.
+const CSV_BILESENLERI = BILESENLER.filter((b) => b !== 'ppm');
+function csvAktar(a: KarneAgirliklari, satirlar: readonly DegerlendirmeSatiri[], kalite: Kalite): void {
+  const basliklar = ['Tedarikçi', 'Kod', ...(kalite === null ? [] : ['Kalite onayı', 'Sertifikalar']), 'Hatalı parça (PPM)', ...CSV_BILESENLERI.map((b) => `${KISA_AD[b]} %${a[b]}`), ...GRUPLAR.map((g) => `${GRUP_ADI[g]} grup puanı`), 'Toplam', 'Önceki puan', 'Sınıf'];
   csvIndir('tedarikci-degerlendirme', basliklar, satirlar.map((s) => [
-    s.ad, s.kod, ...BILESENLER.map((b) => deger(s, b)), ...GRUPLAR.map((g) => s.karne.gruplar[g]), s.karne.puan, s.oncekiPuan,
+    s.ad, s.kod, ...(kalite === null ? [] : [kalite(s.firmaId).onayMetni, kalite(s.firmaId).sertifikaMetni]), s.hataliParca?.milyonda ?? null, ...CSV_BILESENLERI.map((b) => deger(s, b)), ...GRUPLAR.map((g) => s.karne.gruplar[g]), s.karne.puan, s.oncekiPuan,
     s.karne.yetersizVeri ? 'az veri' : s.karne.sinif,
   ]));
 }
 
-function sutunlar(a: KarneAgirliklari, secili: number | null): Sutun<DegerlendirmeSatiri>[] {
+function sutunlar(a: KarneAgirliklari, secili: number | null, kalite: Kalite): Sutun<DegerlendirmeSatiri>[] {
   return [
     {
       anahtar: 'ad', baslik: 'Tedarikçi', csv: (s) => s.ad,
-      hucre: (s) => (
+      // Kalite onayı ayrı sütun değildir: 1280'de sütun sığmaz, tablo karta döner ve ölçütler gizlenir.
+      hucre: (s) => (<span className="tc-mt-firma">
         <span className="tc-mt-ad" aria-current={s.firmaId === secili ? 'true' : undefined} data-secili={s.firmaId === secili ? '' : undefined}>
           {s.firmaId === secili && <Simge ad="check" boyut="k" />}
           <strong>{s.ad}</strong>
           {s.kod !== null && <span className="tc-mt-yok">{s.kod}</span>}
           {s.fason && <Rozet ton="uyari">Fason</Rozet>}
         </span>
-      ),
+        {kalite !== null && <span className="tc-mt-onay">{kalite(s.firmaId).onay}<span className="tc-mt-yok">{kalite(s.firmaId).sertifika}</span></span>}
+      </span>),
     },
     ...GRUPLAR.map((g): Sutun<DegerlendirmeSatiri> => ({
       anahtar: g, baslik: `${GRUP_BASLIGI[g]} %${grupAgirligi(a, g)}`,
@@ -202,7 +216,7 @@ function Agirliklar({ cevap }: { cevap: DegerlendirmeCevabi }) {
       </ul>
       <p className="tc-mt-yok">
         {gruplar.map(({ g, toplam }) => `${GRUP_ADI[g]} %${toplam}`).join(' · ')}. Sınıf: A 90-100, B 75-89, C 60-74, D 0-59. Sınıf Kalite onayını
-        değiştirmez. PPM ve teklife yanıt henüz ölçülmüyor; ağırlıkları öteki ölçütlere dağılır.
+        değiştirmez. Hatalı parça oranı bilgidir, teklife yanıt henüz ölçülmüyor; ikisinin ağırlığı öteki ölçütlere dağılır.
       </p>
       {gecmisAcik && (gecmis.isError
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(gecmis.error, 'Geçmiş alınamadı')} yenile={() => { void gecmis.refetch(); }} />
@@ -229,6 +243,7 @@ const GECMIS_SUTUNLARI: Sutun<KarneAgirlikSurumu>[] = [
 ];
 
 export function Degerlendirme() {
+  const kalite = useKarneKalitesi(useOturum().data?.islemler ?? []);
   const [arama, aramaYaz] = useAdresAramasi();
   const [sinif, sinifYaz] = useState('');
   const [secili, seciliYaz] = useState<number | null>(null);
@@ -279,7 +294,7 @@ export function Degerlendirme() {
         </ul>
         <Tablo
           etiket="Değerlendirme matrisi"
-          sutunlar={sutunlar(sorgu.data.agirliklar.agirliklar, secili)}
+          sutunlar={sutunlar(sorgu.data.agirliklar.agirliklar, secili, kalite)}
           satirlar={satirlar}
           satirAnahtari={(s) => s.firmaId}
           satirSec={(s) => seciliYaz(s.firmaId)}
@@ -287,7 +302,7 @@ export function Degerlendirme() {
           arac={{
             arama: { deger: arama, degistir: aramaYaz, etiket: 'Tedarikçi ara', yerTutucu: 'Ad ya da kod' },
             suzgec: { etiket: 'Sınıf', secenekler: SINIF_SUZGECI, secili: sinif, sec: sinifYaz },
-            sag: <Dugme simge="download" disabled={satirlar.length === 0} onClick={() => { csvAktar(sorgu.data.agirliklar.agirliklar, satirlar); }}>CSV</Dugme>,
+            sag: <Dugme simge="download" disabled={satirlar.length === 0} onClick={() => { csvAktar(sorgu.data.agirliklar.agirliklar, satirlar, kalite); }}>CSV</Dugme>,
           }}
         />
         {sorgu.data.kesildi && <p className="tc-mt-yok">Liste ilk {sorgu.data.satirlar.length} tedarikçiyle sınırlı.</p>}

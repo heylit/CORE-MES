@@ -71,6 +71,8 @@ export const { kapanisNcrDurumu, kapanisOlcumDurumu } = servis;
 export { acikNcrPartileri } from './servis.ts';
 // 5385: açık bir uygunsuzluğun ayırdığı ya da kırmızı saydığı parçanın durduğu lotlar; kalkan lot reddi onları serbest bırakmaz (bağı kablolama kurar).
 export { acikKaydinKirmizisi } from './servis.ts';
+// 5565: bırakmayan kararla kapanmış uygunsuzluğun, lot reddiyle kırmızıyken saydığı parça; lot yeniden kabul edilince de kırmızı kalır (bağı kablolama kurar).
+export { kapaliKaydinSaydigi } from './servis.ts';
 // Karantina defteri (5383): stok kırmızı parçayı hangi uygunsuzluğun aldığını buradan okur; uygunsuzluk sürerken verilen kararın hareketlerini
 // aynı uygunsuzlukla buraya yazar (bağı kablolama kurar). Yetkiyi kararın ucu denetler.
 export { karantinaDefterineYaz, karantinaSahipleri } from './servis.ts';
@@ -86,6 +88,8 @@ export { uretimAkisiKaliteKayitlari, type KaliteAkisSatiri, type KaliteAkisTuru 
 export { uretimAkisiUygunsuzluklari, type UygunsuzlukAkisSatiri } from './uretim-akisi/oku.ts';
 // 3148: mal kabul satırlarının GKK özeti (GKK no, zaman, kabul/hatalı miktar, karar, NCR no, not); GKK'sız satır haritada yok. Yetki denetlemez.
 export { girisDurumlari, girisOzetleri } from './servis.ts';
+// 5579: tedarikçi karnesinin hatalı parça oranı; kablolama bağlar.
+export { girisLotAdetleri } from './servis.ts';
 // 4892: müşteri iadesinin kabulü uygunsuzluğu açar, düzeltmesi kapatır; stok çağırır (bağ kablolamada), aynı işlemde.
 export { iadeKarariBekleyenPartiler } from './servis.ts';
 // 5488: elle geri alınan çıkışla dönen malzeme lotunun açık uygunsuzluğuna katılır; stok çağırır (bağ kablolamada), aynı işlemde.

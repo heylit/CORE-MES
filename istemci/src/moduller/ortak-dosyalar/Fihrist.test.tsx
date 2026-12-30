@@ -28,6 +28,7 @@ const FLANS: FihristCevabi = { klasorler: [SAYI(1, 0, 1, 2), SAYI(2, 0, 1, 1), S
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 type Cevap = Response | Promise<Response>;
 let istekler: string[] = [];
+let surumDuser = false;
 let klasorCevabi: () => Cevap;
 let agacCevabi: (p: URLSearchParams) => Cevap;
 let dalCevabi: (idler: number[], p: URLSearchParams) => Cevap;
@@ -38,6 +39,7 @@ const klasorleriVer = (klasorler: Klasor[], yonetici = false) => () => json(200,
 
 beforeEach(() => {
   istekler = [];
+  surumDuser = false;
   klasorCevabi = klasorleriVer(KLASORLER);
   agacCevabi = (p) => json(200, p.get('ara') === null && p.get('bicim') === null ? AGAC : FLANS);
   dalCevabi = (idler, p) => json(200, dallar(idler, p.get('ara') === null ? DOSYALAR : DOSYALAR.slice(0, 1)));
@@ -53,6 +55,7 @@ beforeEach(() => {
     if (yol === '/ortak-dosyalar/fihrist/liste') return listeCevabi(p);
     const surum = /\/dosyalar\/(\d+)\/surumler$/.exec(yol);
     if (surum) {
+      if (surumDuser) return json(500, { kod: 'SUNUCU', mesaj: 'ORN sürüm okunamadı.' });
       const d = DOSYALAR.find((x) => x.id === Number(surum[1])) as FihristDosyasi;
       return json(200, { dosya: tamDosya(d, { surumSirasi: 4, klasorYolu: ['ORN yol'] }), surumler: [{ sira: 4, boyut: 1, yukleyenAd: null, zaman: d.zaman }] });
     }
@@ -346,6 +349,59 @@ describe('Ortak Dosyalar fihristi (5362)', () => {
     expect(screen.queryByRole('button', { name: /Yeni sürüm|Arşive kaldır/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Klasörüne git' }));
     await klasorSayfasi('Ortak');
+  });
+
+  it('satırdaki İndir, liste açıldıktan sonra yüklenen sürümü indirir', async () => {
+    const inen: string[] = [];
+    const bas = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { inen.push(this.getAttribute('href')!); });
+    ciz();
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN-plan.xlsx indir' }));
+    await waitFor(() => { expect(inen).toHaveLength(1); });
+    expect(inen[0]).toMatch(/\/surumler\/4\/dosya$/);
+    bas.mockRestore();
+  });
+
+  it('sürüm okunamazsa satırdaki İndir nedenini bildirir, dosya inmez', async () => {
+    surumDuser = true;
+    const bas = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    ciz();
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN-plan.xlsx indir' }));
+    expect(await screen.findByText('ORN sürüm okunamadı.')).toBeTruthy();
+    expect(bas).not.toHaveBeenCalled();
+    bas.mockRestore();
+  });
+
+  it('panel yeniden açılınca sürüm yeniden okunur; arada yüklenen sürüm görünür', async () => {
+    ciz();
+    fireEvent.click(await screen.findByText('ORN-plan.xlsx'));
+    expect(await screen.findByRole('button', { name: 's4 indir' })).toBeTruthy();
+    fireEvent.click(within(await tablo()).getByText('ORN-plan.xlsx'));
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 's4 indir' })).toBeNull(); });
+    const n = istekler.filter((i) => i.endsWith('/surumler')).length;
+    fireEvent.click(within(await tablo()).getByText('ORN-plan.xlsx'));
+    await waitFor(() => { expect(istekler.filter((i) => i.endsWith('/surumler'))).toHaveLength(n + 1); });
+  });
+
+  it('görünüm değişince seçili dosyanın paneli kapanır', async () => {
+    ciz();
+    fireEvent.click(await screen.findByText('ORN-plan.xlsx'));
+    expect(await screen.findByRole('button', { name: 'Klasörüne git' })).toBeTruthy();
+    fireEvent.click(screen.getByText('Bütün dosyalar'));
+    await waitFor(() => { expect(istekler.some((i) => i.includes('/fihrist/liste'))).toBe(true); });
+    expect(screen.queryByRole('button', { name: 'Klasörüne git' })).toBeNull();
+  });
+
+  it('yeni arama beklenirken eski sonuç "uyuyor" diye yazılmaz', async () => {
+    let ver: (r: Response) => void = () => {};
+    agacCevabi = (p) => (p.get('ara') === null ? json(200, AGAC) : new Promise<Response>((coz) => { ver = coz; }));
+    ciz();
+    expect(await screen.findByText('7 klasör, 3 dosya')).toBeTruthy();
+    ara('flans');
+    await waitFor(() => { expect(istekler).toContain('GET /ortak-dosyalar/fihrist?ara=flans'); });
+    expect(screen.getByText('7 klasör, 3 dosya')).toBeTruthy();
+    expect(screen.queryByText(/uyuyor/)).toBeNull();
+    await act(async () => { ver(json(200, FLANS)); });
+    expect(await screen.findByText('3 klasör, 1 dosya uyuyor')).toBeTruthy();
   });
 
   it('panel sayfaya sığmıyorsa dosya ortak pencerede açılır; kapanınca ağaç açık dallarıyla yerindedir', async () => {

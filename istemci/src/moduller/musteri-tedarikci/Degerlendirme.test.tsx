@@ -17,7 +17,7 @@ const SURUM = { surum: 2, agirliklar: AGIRLIK, gerekce: 'Başlangıç', degistir
 function satir(firmaId: number, ad: string, d: Partial<Record<KarneBileseni, number>>, puan: number | null, sinif: 'A' | 'B' | 'C' | 'D' | null, yetersiz = false, onceki: number | null = null): DegerlendirmeSatiri {
   const grup = (...b: KarneBileseni[]) => { const v = b.map((x) => d[x]).filter((x) => x !== undefined); return v.length === 0 ? null : v[0]!; };
   return {
-    firmaId, kod: `T-${firmaId}`, ad, fason: false, oncekiPuan: onceki,
+    firmaId, kod: `T-${firmaId}`, ad, fason: false, oncekiPuan: onceki, hataliParca: firmaId === 3 ? { lot: 2, gelen: 1000, hatali: 3, milyonda: 3000 } : null,
     karne: {
       firmaId, donemBasi: '2025-11-09', donemSonu: '2026-11-09',
       teslim: { toplam: 10, zamaninda: 8, tam: 9, oran: 80 }, kalite: { lot: 5, kararlar: { kabul: 5 }, puan: 100 },
@@ -72,6 +72,8 @@ describe('Tedarikçi değerlendirme matrisi (2456)', () => {
     expect(within(tablo).getByText('Az veri')).toBeTruthy();
     expect(within(tablo).getByText('▼ 5,0')).toBeTruthy();
     expect(within(tablo).getByText('▲ 5,0')).toBeTruthy();
+    expect(within(tablo).getByText('3.000 PPM').getAttribute('title')).toBe('2 lotta 1.000 parçanın 3 adedi hatalı');
+    expect(within(tablo).queryByRole('columnheader', { name: 'Kalite onayı' })).toBeNull();
   });
 
   it('sınıf süzgeci ve arama satırları daraltır', async () => {
@@ -110,13 +112,13 @@ describe('Tedarikçi değerlendirme matrisi (2456)', () => {
     expect((await screen.findByText(/^Toplam: %105/)).textContent).toBe('Toplam: %105 · Ağırlıkların toplamı 100 olmalı.');
     expect(screen.getByRole('textbox', { name: /^Lot kabul/ }).getAttribute('aria-invalid')).not.toBe('true');
     expect(yazilan).toHaveLength(0);
-    for (const ad of [/^Lot kabul/, /^PPM/, /^Zamanında/, /^Tam teslim/, /^Teklife/]) fireEvent.change(screen.getByRole('textbox', { name: ad }), { target: { value: '0' } });
+    for (const ad of [/^Lot kabul/, /^Hatalı parça/, /^Zamanında/, /^Tam teslim/, /^Teklife/]) fireEvent.change(screen.getByRole('textbox', { name: ad }), { target: { value: '0' } });
     fireEvent.change(screen.getByRole('textbox', { name: /^Satın alma/ }), { target: { value: '50' } });
     fireEvent.change(screen.getByRole('textbox', { name: /^Kalite/ }), { target: { value: '50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect((await screen.findByText(/^Toplam: %100/)).textContent).toContain('toplam ağırlığı 0 olamaz');
     expect(yazilan).toHaveLength(0);
-    for (const [ad, v] of [[/^Lot kabul/, '30'], [/^PPM/, '10'], [/^Zamanında/, '25'], [/^Tam teslim/, '10'], [/^Teklife/, '5'], [/^Satın alma/, '10'], [/^Kalite/, '10']] as const) {
+    for (const [ad, v] of [[/^Lot kabul/, '30'], [/^Hatalı parça/, '10'], [/^Zamanında/, '25'], [/^Tam teslim/, '10'], [/^Teklife/, '5'], [/^Satın alma/, '10'], [/^Kalite/, '10']] as const) {
       fireEvent.change(screen.getByRole('textbox', { name: ad }), { target: { value: v } });
     }
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));

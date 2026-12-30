@@ -16,6 +16,7 @@ import { binde, bindenMetin, girdiSec, kartAdediEngeli, kartAdediOnerisi, recete
 import { isStokKarsilastirmasi } from '../gece-karsilastirma.ts';
 import { lotSayaclari } from '../lot-sayaclari.ts';
 import { ilkParcaKararIzleri } from '../karar-izi.ts';
+import { siparissizTeslimler } from '../siparissiz-teslim.ts';
 import { parcaSahibiKarsilastirmasi } from '../pay-gece.ts';
 import * as sorgular from '../sorgular.ts';
 import { seriEklemeleri } from '../kurallar.ts';
@@ -164,7 +165,7 @@ export async function refakatPartisiAc(db: Db, kisiId: number, g: { uretimEmriId
   const recete = await receteDenetimi(db, g.uretimEmriId, lot.malzemeId);
   if (recete !== null && recete.kip === 'durdur') throw dogrulama(`${recete.metin} Ayar Durdurur: kart açılmaz.`, 'uretimEmriId');
   if (recete !== null && g.receteDisiOnay !== true) throw cakisma(recete.metin, { receteDisi: true });
-  await sahibininIsineVer(db, lot.malzemeId, g.uretimEmriId);
+  await sahibininIsineVer(db, lot.malzemeId, g.uretimEmriId, lot.id);
   const adet = await kartAdedi(db, g.uretimEmriId, lot.malzemeId, miktar, g.adet);
   const id = await sorgular.refakatPartisiAc(db, { uretimEmriId: g.uretimEmriId, malzemeId: lot.malzemeId, partiId: lot.id, kisiId, adet })
     ?? (await sorgular.acikRefakatPartisi(db, g.uretimEmriId, lot.id))!.id;
@@ -278,6 +279,7 @@ export async function refakatLotaBagla(db: Db, kisiId: number, id: number, g: { 
   // 4348 A1: kartın malzemesi emrin reçetesinde yoksa Durdurur'da bağlanmaz; Uyarır'da bağlanır, uyarı cevapta ve izde.
   const recete = await receteDenetimi(db, r.uretimEmriId, r.malzemeId);
   if (recete !== null && recete.kip === 'durdur') throw dogrulama(`${recete.metin} Ayar Durdurur: lot bağlanmaz.`, 'kod');
+  await sahibininIsineVer(db, r.malzemeId, r.uretimEmriId, lot.id);
   const etiket = (await refakatPartileriCevir(db, [r]))[0]!.etiket;
   const y: UretimYazimi = { uretimEmriId: r.uretimEmriId, kisiId, konumId: 0, malzemeId: r.malzemeId, aciklama: `Lota bağlama · ${etiket} · ${lot.lotNo}`.slice(0, 200) };
   let baglanan = 0n;
@@ -359,7 +361,7 @@ export async function defterFarklari(db: Db, kararIzi = true): Promise<DefterFar
   const k = await sorgular.sonDefterKarsilastirmasi(db);
   return { kararIzleri: kararIzi ? await ilkParcaKararIzleri(db) : [], isler: await isStokKarsilastirmasi(db), parcaSahibi: await parcaSahibiKarsilastirmasi(db), karsilastirma: k, farklar: k === null ? [] : await sorgular.defterFarklari(db, k.id), stokSatiri: await sorgular.stokSatiriSay(db) };
 }
-export const defterFarklariSayfasi = async (db: Db): Promise<DefterFarklariCevabi> => ({ ...(await defterFarklari(db)), lotSayilari: await lotSayilari(db), lotSayaclari: await lotSayaclari(db) });
+export const defterFarklariSayfasi = async (db: Db): Promise<DefterFarklariCevabi> => ({ ...(await defterFarklari(db)), siparissizTeslimler: await siparissizTeslimler(db), lotSayilari: await lotSayilari(db), lotSayaclari: await lotSayaclari(db) });
 // 5512: yalnız sayı döner; ad ve numara yoktur.
 export const LOT_SAYISI_KABUL_GUNU = 30;
 async function lotSayilari(db: Db): Promise<LotSayilari> {

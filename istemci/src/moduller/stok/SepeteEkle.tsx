@@ -3,6 +3,7 @@ import type { BakiyeSatiri, SepetCevabi, SepetEkleGovdesi } from '#paylasilan/so
 import { Dugme, Girdi, Pencere } from '../../ortak/arayuz/index.ts';
 import { miktarGirdisi, miktarMetni } from './gorunum.ts';
 import { kaliteAdi, korumaliPost, useStokKomutu } from './ortak.tsx';
+import { MusteriMali } from './MusteriMali.tsx';
 
 // Önizlemedeki "Sepete ekle" penceresi: kaynak (en eski giriş ya da belirli göz), miktar ve hızlı adetler.
 // `otomatikYok`: okutulan lot gibi kaynak belli olduğunda en eski giriş seçeneği sunulmaz; düşüm seçilen gözden ve lottan olur.
@@ -28,7 +29,7 @@ export function SepeteEklePenceresi({ malzemeId, ad, bakiyeler, kaynakKonumId, o
           {otomatikYok && uygun.length === 0 && !islenmisVar && <p className="tc-stok-bilgi tc-stok-bilgi-uyari">Bu lotun kullanılabilir bakiyesi yok.</p>}
           {uygun.map((b) => (
             <label key={b.id} className="tc-stok-kaynak"><input type="radio" name="kaynak" checked={kaynak === String(b.id)} onChange={() => setKaynak(String(b.id))} />
-              <strong className="tc-stok-mono">{b.konumKod}</strong><span>{miktarMetni(b.miktar)}{b.partiEtiketi ? ` · ${b.partiEtiketi}` : ''}</span></label>
+              <strong className="tc-stok-mono">{b.konumKod}</strong><span>{miktarMetni(b.miktar)}{b.partiEtiketi ? ` · ${b.partiEtiketi}` : ''} <MusteriMali {...b} /></span></label>
           ))}
         </fieldset>
         <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(e) => setMiktar(e.target.value)} autoFocus />
