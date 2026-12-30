@@ -43,10 +43,17 @@ describe('talebin 1. onayı (planlama) ve 2. onayı', () => {
     }
   });
 
-  test('1. onayın kişisi, zamanı ve vekaleti görünür; Planlama Müdürü kendi talebindeyse "açan" işaretlidir', () => {
+  test('1. onayın kişisi, zamanı ve vekaleti görünür; yalnız gönderimle aynı anda yazılmış eski onay "açan" işaretlidir', () => {
     const vekaletli = satir('gonder', PLANLAMA, 'planlama', { vekaletenAdi: 'ORN Mudur' });
     assert.deepEqual(onayAdimlari([bekler(), vekaletli])!.planlama, { hal: 'verildi', kisiAdi: 'ORN Planlama', zaman: vekaletli.zaman, vekaletenAdi: 'ORN Mudur', acan: false });
-    assert.equal(onayAdimlari([satir('gonder', PLANLAMA, 'planlama_bekliyor'), verildi()])!.planlama.acan, true);
+    const kendi = satir('gonder', PLANLAMA, 'planlama_bekliyor');
+    const eski = [kendi, { ...verildi(), zaman: kendi.zaman }];
+    assert.equal(onayAdimlari(eski)!.planlama.acan, true);
+    assert.equal(onayAdimlari([...eski, satir('onay', ONAYCI)])!.planlama.acan, true, '2. onay işareti kaldırmaz');
+    assert.equal(onayAdimlari([bekler(), verildi(), ...eski])!.planlama.acan, true, 'çizimle yinelenen turda son onaya bakılır');
+    assert.equal(onayAdimlari([kendi, verildi()])!.planlama.acan, false, 'düğmeyle verilen onay ayrı andadır');
+    assert.equal(onayAdimlari([...eski, bekler(), verildi()])!.planlama.acan, false, 'eski onaydan sonra düğmeyle verilen onay');
+    assert.equal(onayAdimlari([kendi, { ...satir('gonder', ACAN, 'planlama'), zaman: kendi.zaman }])!.planlama.acan, false, 'başkasının onayı');
     assert.equal(onayAdimlari([bekler(), verildi()])!.planlama.acan, false);
     assert.equal(planlamaOnayi([bekler(), verildi(), satir('onay', ONAYCI)])?.kisiId, PLANLAMA);
     assert.equal(planlamaOnayi([bekler(), verildi(), bekler()]), null, 'yeniden beklenen 1. onay yürürlükte değildir');

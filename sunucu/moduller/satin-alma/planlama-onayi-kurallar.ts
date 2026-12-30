@@ -32,6 +32,12 @@ export function planlamaOnayi<T extends Kayit>(kayitlar: readonly T[]): T | null
 
 const adim = (hal: TalepOnayAdimi['hal'], k?: KisiliKayit, acan = false): TalepOnayAdimi =>
   ({ hal, kisiAdi: k?.kisiAdi ?? null, zaman: k?.zaman ?? null, vekaletenAdi: k?.vekaletenAdi ?? null, acan });
+// Eskiden 1. onay yetkisi olanın kendi gönderiminde 1. onay aynı işlemde yazılırdı; defterin zamanı işlemin başlangıcı olduğundan iki satır aynı
+// anı taşır. Düğmeyle verilen onay ayrı işlemdir, anı farklıdır.
+const kendiligindenVerildi = (gonderimler: readonly KisiliKayit[]): boolean => {
+  const [once, onay] = gonderimler.slice(-2);
+  return onay?.asama === 'planlama' && once!.asama === 'planlama_bekliyor' && once!.kisiId === onay.kisiId && once!.zaman === onay.zaman;
+};
 export function onayAdimlari(kayitlar: readonly KisiliKayit[]): TalepOnayAdimlari | null {
   const { gonderimler, kararlar } = sonTur(kayitlar);
   const gonderim = gonderimler.at(-1);
@@ -40,10 +46,9 @@ export function onayAdimlari(kayitlar: readonly KisiliKayit[]): TalepOnayAdimlar
   if (kaldirma !== undefined) return { planlama: adim(gonderim.asama == null ? 'gerekmedi' : 'kaldirildi', kaldirma), onay: adim('kaldirildi', kaldirma) };
   const karar = kararlar[0];
   const planlamaReddi = karar?.tur === 'ret' && karar.asama === 'planlama';
-  const acan = gonderimler[0]!;
   return {
     planlama: gonderim.asama == null ? adim('gerekmedi')
-      : gonderim.asama === 'planlama' ? adim('verildi', gonderim, gonderimler.length > 1 && acan.kisiId === gonderim.kisiId && gonderim.vekaletenAdi == null)
+      : gonderim.asama === 'planlama' ? adim('verildi', gonderim, kendiligindenVerildi(gonderimler))
         : karar === undefined ? adim('bekliyor') : planlamaReddi ? adim('ret', karar) : adim('beklenmedi', karar),
     onay: karar === undefined ? adim(gonderim.asama === 'planlama_bekliyor' ? 'sirada' : 'bekliyor')
       : planlamaReddi ? adim('sirada') : adim(karar.tur === 'onay' ? 'verildi' : 'ret', karar),
