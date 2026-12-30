@@ -134,6 +134,9 @@ describe('bölünen işin kollarında yeşil ve kırmızı pay (gerçek PostgreS
       ['J8 R1 K1 M4 mR4 mR4 mK4 R4', '4/0/4 1,4'],
       ['J8 M4 R1 mR4 mM3 mK3 R4', '3/0/5 3'],
       ['J8 M4 R1 mR4 mM3 mK3 mR3', '3/0/5 3'],
+      // Ortadaki iş kırmızısını bölünürken devralmıştır; kendi reddi yeni parça kızartmasa da tuttuğu ondan düşülür.
+      ['J8 R4 M7 K1 mM4 R1 @1 mR3 @2 mR4', '0/0/8 1'],
+      ['J8 R7 M3 K5 mM2 R5 @1 mR1 @2 mR2', '0/0/8 5'],
       ['J8 R8 M6 mK4 mH4 dK mK2 K2 R2', '6/0/2 4,0,2'],
     ]);
   });
