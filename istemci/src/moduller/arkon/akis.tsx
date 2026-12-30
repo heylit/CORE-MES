@@ -30,6 +30,7 @@ function saatIsaretleri(bas: number, son: number): AkisVerisi['isaretler'] {
   for (let n = Math.ceil(bas / SAAT_MS) * SAAT_MS; n <= son - 1.5 * SAAT_MS; n += 2 * SAAT_MS) isaretler.push({ an: n, yazi: tesisSaati(n).slice(11) });
   return isaretler;
 }
+const cumle = (parcalar: readonly (string | null)[]): string | null => { const s = parcalar.filter((x) => x !== null).join(', '); return s === '' ? null : s[0]!.toLocaleUpperCase('tr') + s.slice(1); };
 const orani = (yapilan: number, hedef: number): number | null => (hedef > 0 ? Math.max(0, Math.min(100, Math.floor((yapilan / hedef) * 100))) : null);
 const yuzdesi = (oran: number | null): AkisSatiri['sayi'] => (oran === null ? null : { sayi: `%${String(oran)}`, birim: 'bitti' });
 
@@ -88,14 +89,14 @@ export function uretimAkisi(c: UretimPanosuCevabi, simdi: number): AkisVerisi {
         anahtar: `${String(m.id)}:${String(d.isEmriId ?? 0)}`, ad: m.kod, alt: geciken ? `${hal.ad}, gecikecek` : beri === null || d.durum === 'is-yok' ? hal.ad : `${hal.ad}, ${gecen(beri, simdi)}`,
         ton: geciken ? 'uyari' : hal.ton, simge: geciken ? 'alert' : hal.simge, cubuklar,
         baslik: is === undefined ? hal.ad : isYazisi(is),
-        not: [
+        not: cumle([
           is === undefined || is.adet <= 0 ? null : `${String(is.biten)} / ${String(is.adet)} parça${bolunmus ? ' (işin toplamı)' : ''}`,
-          biter === null ? null : biter < simdi ? `Planlanan bitişi geçti (${saatYazisi(biter, simdi)})` : `${bolunmus ? 'İşin bitişi' : 'Bitiş'} ${saatYazisi(biter, simdi)}`,
+          biter === null ? null : biter < simdi ? `planlanan bitişi geçti (${saatYazisi(biter, simdi)})` : `${bolunmus ? 'işin bitişi' : 'bitiş'} ${saatYazisi(biter, simdi)}`,
           is?.gecikecek !== true ? null : biter === null ? 'iş terminden sonra bitecek' : 'terminden sonra',
           planliSon === null ? null : `${saatYazisi(planliSon, simdi)} saatine kadar`,
-          ilk === undefined ? null : `Sıradaki ${isYazisi(ilk)}${ilkBaslar === null ? '' : ilkBaslar < simdi ? ', planlanan başlangıcı geçti' : `, ${saatYazisi(ilkBaslar, simdi)}`}`,
-        ].filter((x) => x !== null).join(', ') || null,
-        sayi: yuzdesi(oran), oran, yol: '/arkon/uretim',
+          ilk === undefined ? null : `sıradaki ${isYazisi(ilk)}${ilkBaslar === null ? '' : ilkBaslar < simdi ? ', planlanan başlangıcı geçti' : `, ${saatYazisi(ilkBaslar, simdi)}`}`,
+        ]),
+        sayi: yuzdesi(oran), oran, yol: '/arkon/uretim', dugme: 'Üretimi aç',
       },
     }];
   });
@@ -123,7 +124,7 @@ export function terminalAkisi(c: IslerimCevabi, simdi: number): AkisVerisi {
       anahtar: isAnahtari(i), ad: yeri(i), alt: gecen(giris, simdi), ton: 'iyi', simge: 'play',
       cubuklar: [{ tur: 'suren', bas: giris, son: simdi, yazi: sayac(i), oran }],
       baslik: `${i.emirNo}${i.opNo === null ? '' : ` OP ${String(i.opNo)}`}`, not: `${sayac(i)} parça${i.bolunmus === true ? ' (işin toplamı)' : ''}`,
-      sayi: yuzdesi(oran), oran, yol: '/uretim-terminali',
+      sayi: yuzdesi(oran), oran, yol: '/uretim-terminali', dugme: 'Terminali aç',
     };
   });
   // Bitmeye en yakın iş üsttedir; oranı bilinmeyen sona kalır.

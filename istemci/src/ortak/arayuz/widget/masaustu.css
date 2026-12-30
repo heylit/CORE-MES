@@ -140,18 +140,20 @@
 .tc-wg-ak-satir small { font-size: var(--yazi-xs); }
 /* Dar pencerede ve büyük yazıda saatler birbirine değmesin: biri atlanır. */
 .tc-wg-masa { container-type: inline-size; }
-@container (max-width: 18rem) { .tc-wg-ak-bolumler .tc-wg-arac > span { display: none; } }
+@container (max-width: 18rem) { .tc-wg-ak-bolumler .tc-wg-arac > span, .tc-wg-masa-bas > small { display: none; } .tc-wg-ak-bolumler { flex: 1; } }
 @container (max-width: 22rem) { .tc-wg-ak-saatler text:nth-child(even) { display: none; } }
 @container (max-width: 14rem) { .tc-wg-ak-saatler text:nth-child(n + 2) { display: none; } }
 .tc-wg-ak-saatler[data-gizli] { visibility: hidden; }
 .tc-wg-ak-satir small .tc-simge { display: inline-block; margin-inline-end: 3px; color: var(--s); vertical-align: -.15em; }
 .tc-wg-ak-ray { inline-size: 100%; block-size: 1.6rem; border-radius: var(--yari-1); background: color-mix(in srgb, var(--panel-solid) 45%, transparent); }
-.tc-wg-ak-ray rect { fill: color-mix(in srgb, var(--done) 22%, var(--panel-solid)); }
-.tc-wg-ak-ray [data-tur="suren"] rect { fill: color-mix(in srgb, var(--run) 20%, var(--panel-solid)); }
+.tc-wg-ak-ray { --c: color-mix(in srgb, var(--done) 36%, var(--panel-solid)); }
+.tc-wg-ak-ray [data-tur="suren"] { --c: color-mix(in srgb, var(--run) 20%, var(--panel-solid)); }
+.tc-wg-ak-ray [data-tur="gec"] { --c: color-mix(in srgb, var(--hold) 34%, var(--panel-solid)); }
+.tc-wg-ak-ray [data-tur="duran"] { --c: color-mix(in srgb, var(--stop) 34%, var(--panel-solid)); }
+.tc-wg-ak-ray rect { fill: var(--c); }
 .tc-wg-ak-ray [data-tur="suren"] .tc-wg-ak-dolu { fill: color-mix(in srgb, var(--run) 42%, var(--panel-solid)); }
-.tc-wg-ak-ray [data-tur="gec"] rect { fill: color-mix(in srgb, var(--hold) 34%, var(--panel-solid)); }
-.tc-wg-ak-ray [data-tur="duran"] rect { fill: color-mix(in srgb, var(--stop) 34%, var(--panel-solid)); }
-.tc-wg-ak-ray text { fill: var(--ink); font-size: var(--yazi-xs); font-weight: 600; dominant-baseline: central; }
+/* Kenar çubuğun rengindedir: "şimdi" çizgisi harfin içinden geçmez. */
+.tc-wg-ak-ray text { fill: var(--ink); stroke: var(--c); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; font-size: var(--yazi-xs); font-weight: 600; dominant-baseline: central; }
 .tc-wg-ak-ray line { stroke: var(--ink); stroke-width: 2; }
 .tc-wg-ms-halka > svg:first-child:not(.tc-simge) { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; rotate: -90deg; }
 .tc-wg-ms-halka circle { fill: none; stroke: var(--s); stroke-width: 6; }

@@ -59,7 +59,7 @@ export function planlamaAkisi(p: PlanCevabi, simdi: number): AkisVerisi {
       anahtar, ad, alt: `${String(adet)} iş${gec.length > 0 ? ', geç biten var' : gecen > 0 ? ', planı geçen var' : ''}`, ton: uyari ? 'uyari' : 'olagan', simge: uyari ? 'alert' : 'calendar', cubuklar: cubuklar(isler.filter((i) => i.suruyor || !i.gecti)),
       baslik: gec.length > 0 ? `${String(gec.length)} emir teslimden sonra bitiyor` : gecen > 0 ? `${String(gecen)} işin planlanan bitişi geçti` : `Yedi günde ${String(adet)} iş`,
       not: [gec.length > 0 ? ilkler(gec) : null, gec.length > 0 && gecen > 0 ? `${String(gecen)} işin planlanan bitişi geçti` : null, suren > 0 ? `${String(suren)} iş sürüyor` : null, baslamayan > 0 ? `${String(baslamayan)} iş başlamadı` : null, ek === '' ? null : ek, bitis > simdi ? `son iş ${zamani(bitis)}` : null].filter((x) => x !== null).join(', '),
-      sayi: { sayi: String(adet), birim: 'iş' }, oran: null, yol: PLAN_YOLU,
+      sayi: { sayi: String(adet), birim: 'iş' }, oran: null, yol: PLAN_YOLU, dugme: 'Planı aç',
     };
   };
   const adlar = new Map(p.kaynaklar.filter((k) => k.tur === 'makine').map((k) => [k.id, k.kod ?? k.istasyon?.kod ?? 'Makine']));
@@ -71,7 +71,7 @@ export function planlamaAkisi(p: PlanCevabi, simdi: number): AkisVerisi {
     const adet = p.yerlesmemis.length;
     satirlar.splice(satirlar.filter((s) => s.ton === 'uyari' && s.anahtar !== 'kisiler').length, 0, {
       anahtar: 'yerlesmeyen', ad: 'Yerleşmeyen', alt: `${String(adet)} iş`, ton: 'uyari', simge: 'alert', cubuklar: [], baslik: `${String(adet)} iş plana yerleşmedi`,
-      not: ilkler([...new Set(p.yerlesmemis.map((y) => y.emirNo))]), sayi: { sayi: String(adet), birim: 'iş' }, oran: null, yol: PLAN_YOLU,
+      not: ilkler([...new Set(p.yerlesmemis.map((y) => y.emirNo))]), sayi: { sayi: String(adet), birim: 'iş' }, oran: null, yol: PLAN_YOLU, dugme: 'Planı aç',
     });
   }
   const isaretler = Array.from({ length: GUN }, (_, i) => { const g = gunEkle(bugun, i); return { an: g + GUN_MS / 2, yazi: GUNLER[new Date(tesisGunu(g)).getUTCDay()]! }; });

@@ -13,6 +13,8 @@ export const KUCUK_SINIRI = 130;
 // Bundan kısa pencerede sıradaki iş kartı halkasız ve sıkışık çizilir; pratik tuşlar ancak öteki sınırdan uzun pencerede altta sabit durur.
 export const KISA_BOY = 330;
 export const ALT_TUS_BOYU = 430;
+// Bundan dar pencerede tuşlar iki sıra olur ve karta yer bırakmaz: altta sabit durmaz, sayfada gelir.
+export const ALT_TUS_ENI = 300;
 
 // Pencere veri gelmeden, basış anında açılır ve sonradan kendiliğinden büyüyemez: boyu dizilimden kestirilir. Fazlası boşluk, eksiği
 // ikinci sayfa olur.

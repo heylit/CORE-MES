@@ -11,7 +11,7 @@ import { useCam, useCamAyari } from './cam.ts';
 import { DIKKAT, masaustuWidgetlari, seritWidgetlari } from './dizilim.ts';
 import { Galeri, HazirDizilim, useDuzenleme, type DuzenlemeGirdisi } from './duzenleme.tsx';
 import { AkisYeri, GizliKaynaklar, akisAnahtari, enEski, enYeni, useKaynakDurumlari, useKaynakVerileri, widgetDurumu } from './kaynak-verisi.tsx';
-import { ALT_TUS_BOYU, KISA_BOY, KUCUK_SINIRI, KUCUK_YUKSEKLIK, buyukBoy, ogeSayisi, pencereyiBoyutla, sayfalaraBol, type PencereBoyu } from './masaustu-boyu.ts';
+import { ALT_TUS_BOYU, ALT_TUS_ENI, KISA_BOY, KUCUK_SINIRI, KUCUK_YUKSEKLIK, buyukBoy, ogeSayisi, pencereyiBoyutla, sayfalaraBol, type PencereBoyu } from './masaustu-boyu.ts';
 import type { PanelAyari } from './panel-ayari.ts';
 import { SiradakiKart, SiradakiKucuk, siradakiTonu, useSiradaki } from './SiradakiIs.tsx';
 import { SeritOgesi, Tuslar, Widget, saatMetni } from './WidgetIcerik.tsx';
@@ -60,11 +60,14 @@ function useSayfalar(pencere: Window, kap: RefObject<HTMLDivElement | null>, ic:
   const [sayfalar, sayfalarYaz] = useState<readonly number[]>([0]);
   const [secili, seciliYaz] = useState(0);
   const sayfa = Math.min(secili, sayfalar.length - 1);
+  const [akanUst, akanUstYaz] = useState(0);
   useLayoutEffect(() => {
     const [k, i] = [kap.current, ic.current];
     if (!etkin || k === null || i === null) return undefined;
     const olc = () => {
       const yeni = sayfalaraBol([...i.querySelectorAll(BLOK)].map((e) => ({ ...yeri(i, e), akar: e.hasAttribute('data-wg-akar'), satirlar: [...e.querySelectorAll(SATIR)].map((s) => yeri(i, s).ust) })), k.clientHeight);
+      const akan = i.querySelector('[data-wg-akar]');
+      akanUstYaz(akan === null ? 0 : yeri(i, akan).ust);
       sayfalarYaz((onceki) => (onceki.join() === yeni.join() ? onceki : yeni));
     };
     olc();
@@ -87,7 +90,7 @@ function useSayfalar(pencere: Window, kap: RefObject<HTMLDivElement | null>, ic:
       e.style.visibility = !etkin || (ust < son && (ust >= bas || alt > bas)) ? '' : 'hidden';
     }
   });
-  return { sayfa, adet: etkin ? sayfalar.length : 1, git: seciliYaz };
+  return { sayfa, adet: etkin ? sayfalar.length : 1, git: seciliYaz, saatsiz: (sayfalar[sayfa] ?? 0) > akanUst };
 }
 
 function Arac({ simge, ad, basili, kapali, yap }: { simge: SimgeAdi; ad: string; basili?: boolean; kapali?: boolean; yap: () => void }) {
@@ -129,7 +132,7 @@ export function MasaustuIcerigi({ pencere, kisiId, ayarYolu, masa, masaYaz, kayi
   useCam(pencere, katman, cam);
   const kap = useRef<HTMLDivElement>(null);
   const ic = useRef<HTMLDivElement>(null);
-  const { sayfa, adet, git } = useSayfalar(pencere, kap, ic, !kucuk && !duzenle);
+  const { sayfa, adet, git, saatsiz } = useSayfalar(pencere, kap, ic, !kucuk && !duzenle);
   // "Bugün dikkat" pencerede liste değil sıradaki iş kartıdır; düzenlerken öteki widget'lar gibi kutuda durur.
   const dikkat = cizilen.find((w) => w.anahtar === DIKKAT);
   const kartli = dikkat !== undefined && !duzenle;
@@ -150,7 +153,7 @@ export function MasaustuIcerigi({ pencere, kisiId, ayarYolu, masa, masaYaz, kayi
   const dikkatOkumasi = dikkat && widgetDurumu(dikkat, durumlar);
   // Yazı büyütülmüşse kart da büyür: kısa pencerenin sınırı yazıyla birlikte ölçülür.
   const yaziOrani = Number.parseFloat(pencere.getComputedStyle(pencere.document.documentElement).fontSize) / 16 || 1;
-  const altTuslar = !duzenle && boy.boy >= ALT_TUS_BOYU * yaziOrani;
+  const altTuslar = !duzenle && boy.boy >= ALT_TUS_BOYU * yaziOrani && boy.en >= ALT_TUS_ENI * yaziOrani;
   const kisa = boy.boy < KISA_BOY * yaziOrani;
 
   // Yalnız kişinin çektiği boy hatırlanır; çekmediyse boy her açılışta dizilimden gelir. Küçükken kapanan pencere büyük açılır.
@@ -218,8 +221,8 @@ export function MasaustuIcerigi({ pencere, kisiId, ayarYolu, masa, masaYaz, kayi
                 {duzenle && <><Galeri duzenleme={duzenleme} />{duzenleme.sifirla !== null && <HazirDizilim sifirla={duzenleme.sifirla} />}<Link className="tc-wg-ms-ayar" to={ayarYolu}><Simge ad="eye" boyut="k" />Saydamlık ve masaüstü resmi</Link></>}
               </div>
             </div>
-            {/* Süren sayfada satırların saatleri üstte kalmıştır; yeri ilk sayfada da ayrılır, yoksa sayfa sayısı gidip gelir. */}
-            {adet > 1 && !kisa && akisVerisi && akisVerisi.satirlar.length > 0 && <AkisSaatleri veri={akisVerisi} gizli={sayfa === 0} />}
+            {/* Süren sayfada satırların saatleri önceki sayfada kalmıştır; yeri her sayfada ayrılır, yoksa sayfa sayısı gidip gelir. */}
+            {adet > 1 && !kisa && akisVerisi && akisVerisi.satirlar.length > 0 && <AkisSaatleri veri={akisVerisi} gizli={!saatsiz} />}
             {altTuslar && <Tuslar tuslar={tuslar} veriler={veri.veriler} />}
             <footer className="tc-wg-masa-alt">
               <span>Bazı işler yalnız programda görünür.</span>
