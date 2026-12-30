@@ -32,11 +32,11 @@ for (const buyuk of [false, true]) {
     });
 
     await ac('/kalite-merkezi');
-    const satir = page.getByRole('region', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'Ayrılan parça' });
-    await expect(satir).toContainText('Balon 1: 40,5');
+    const satir = page.getByRole('table', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'Ayrılan parça' });
+    await expect(satir).toContainText(/balon 1.*40,5/);
     await satir.scrollIntoViewIfNeeded();
     expect((await tasmaOlc(page)).belge).toBe(0);
-    await satir.getByRole('button', { name: 'Karar ver' }).click();
+    await satir.click();
 
     const panel = page.getByRole('dialog', { name: 'Ayrılan parça · ORN-UE-0208 · Op 20' });
     await expect(panel.getByText('3 adet sonraki adımda, 2 adet fasonda')).toBeVisible();

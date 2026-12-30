@@ -1,37 +1,38 @@
-import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
+import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 
-// 4644: Kalite işleri tek tablodadır; her satır bir kategoriye düşer ve tablonun çipleri kategoriye göre süzer. Sıra çiplerin sırasıdır:
-// önce üretimi ve girişi durduran kararlar, sonra cihaz, kayıt ve hazırlık işleri.
-export const KATEGORILER = [
-  { anahtar: 'kurul', ad: 'Kurul imzası', simge: 'users' },
-  { anahtar: 'ilk-parca', ad: 'İlk parça', simge: 'check' },
-  { anahtar: 'olcum', ad: 'Ölçüm', simge: 'eye' },
-  { anahtar: 'ayrilan', ad: 'Ayrılan parça', simge: 'layers' },
-  { anahtar: 'hatali', ad: 'Hatalı parça', simge: 'alert' },
-  { anahtar: 'gkk', ad: 'GKK', simge: 'clipboard-check' },
-  { anahtar: 'kalibrasyon', ad: 'Kalibrasyon', simge: 'ruler' },
-  { anahtar: 'urun-karari', ad: 'Ürün kararı', simge: 'box' },
-  { anahtar: 'dof', ad: 'DÖF', simge: 'wrench' },
-  { anahtar: 'form', ad: 'Form onayı', simge: 'edit' },
-  { anahtar: 'belge', ad: 'Belge', simge: 'tag' },
-  { anahtar: 'lot-kabul', ad: 'Lot kabul', simge: 'scan' },
-  { anahtar: 'hazirlik', ad: 'Hazırlık', simge: 'cube' },
-] as const satisfies readonly { anahtar: string; ad: string; simge: SimgeAdi }[];
+// Yedi süzgeç: kişi iş türünü değil, yapacağı işi seçer. Sıra çiplerin sırasıdır.
+export const GRUP_ADI = { olcum: 'Ölçüm', giris: 'Giriş kontrolü', hatali: 'Hatalı parça', karar: 'Karar', dof: 'DÖF ve kapanış', belge: 'Belge ve alet' } as const;
+export type IsGrubu = keyof typeof GRUP_ADI;
+export type Suzgec = 'tumu' | IsGrubu | 'geciken';
+export const SUZGECLER: readonly Suzgec[] = ['tumu', ...(Object.keys(GRUP_ADI) as IsGrubu[]), 'geciken'];
+export const suzgecAdi = (s: Suzgec): string => (s === 'tumu' ? 'Tümü' : s === 'geciken' ? 'Geciken' : GRUP_ADI[s]);
+export const suzgecOku = (ham: string | null): Suzgec => SUZGECLER.find((s) => s === ham) ?? 'tumu';
 
-export type KategoriAnahtari = (typeof KATEGORILER)[number]['anahtar'];
-export type Kategori = (typeof KATEGORILER)[number];
+export const KATEGORILER = {
+  olcum: { ad: 'Ölçüm', grup: 'olcum', ton: 'bilgi' },
+  gkk: { ad: 'Giriş kontrolü', grup: 'giris', ton: 'bilgi' },
+  'lot-kabul': { ad: 'Lot kabul', grup: 'giris', ton: 'uyari' },
+  ayrilan: { ad: 'Ayrılan parça', grup: 'hatali', ton: 'uyari' },
+  hatali: { ad: 'Hatalı parça', grup: 'hatali', ton: 'uyari' },
+  'ilk-parca': { ad: 'İlk parça', grup: 'karar', ton: 'bilgi' },
+  kurul: { ad: 'Kurul imzası', grup: 'karar', ton: 'uyari' },
+  'urun-karari': { ad: 'Ürün kararı', grup: 'karar', ton: 'uyari' },
+  dof: { ad: 'DÖF', grup: 'dof', ton: 'bilgi' },
+  kapanis: { ad: 'Kapanış', grup: 'dof', ton: 'bilgi' },
+  form: { ad: 'Form onayı', grup: 'belge', ton: 'pasif' },
+  belge: { ad: 'Belge', grup: 'belge', ton: 'pasif' },
+  kalibrasyon: { ad: 'Ölçü aleti', grup: 'belge', ton: 'pasif' },
+  hazirlik: { ad: 'Resim hazırlığı', grup: 'belge', ton: 'pasif' },
+} as const satisfies Record<string, { ad: string; grup: IsGrubu; ton: RozetTonu }>;
+export type KategoriAnahtari = keyof typeof KATEGORILER;
 
-export const kategori = (a: KategoriAnahtari): Kategori => KATEGORILER.find((k) => k.anahtar === a)!;
-
-export const TUMU = 'tumu';
-
-// Çipler: Tümü ve yalnız satırı olan kategoriler, sayılarıyla (boş kategori çipi süzülünce boş tablo verirdi). Kaynağı gelmeyen kategorinin
-// ve toplamın sayısı yazılmaz.
-export function kategoriCipleri(satirlar: readonly { kategori: KategoriAnahtari }[], sayisiBilinmeyen: ReadonlySet<KategoriAnahtari> = new Set()): { deger: string; baslik: string; simge: SimgeAdi }[] {
-  const sayi = new Map<KategoriAnahtari, number>();
-  for (const s of satirlar) sayi.set(s.kategori, (sayi.get(s.kategori) ?? 0) + 1);
-  return [
-    { deger: TUMU, baslik: sayisiBilinmeyen.size > 0 ? 'Tümü' : `Tümü ${String(satirlar.length)}`, simge: 'list' },
-    ...KATEGORILER.filter((k) => sayi.has(k.anahtar)).map((k) => ({ deger: k.anahtar, baslik: sayisiBilinmeyen.has(k.anahtar) ? k.ad : `${k.ad} ${String(sayi.get(k.anahtar))}`, simge: k.simge })),
-  ];
+const GUN_MS = 86_400_000;
+export interface SiralananIs { kategori: KategoriAnahtari; durduran: boolean; termin: string | null; beklemeMs: number | null }
+// Son günü olan iş o gün geçince, olmayan bir gün bekleyince gecikir.
+export const gecikti = (i: Pick<SiralananIs, 'termin' | 'beklemeMs'>, bugun: string): boolean => (i.termin === null ? i.beklemeMs !== null && i.beklemeMs >= GUN_MS : i.termin < bugun);
+export const suzgeceUyar = (i: SiralananIs, s: Suzgec, bugun: string): boolean => s === 'tumu' || (s === 'geciken' ? gecikti(i, bugun) : KATEGORILER[i.kategori].grup === s);
+// Üretimi durduran, geciken, en çok bekleyen.
+export function sirala<T extends SiralananIs>(l: readonly T[], bugun: string): T[] {
+  const puan = (i: T) => (i.durduran ? 0 : gecikti(i, bugun) ? 1 : 2);
+  return [...l].sort((a, b) => puan(a) - puan(b) || (b.beklemeMs ?? -1) - (a.beklemeMs ?? -1));
 }

@@ -65,6 +65,7 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
     const f = typeof kod === 'string' ? formBul(isler.liste, kod) : undefined;
     if (f) isler.doldur(f);
     else if (tur === 'lot' || tur === 'muayene') formYaz({ tur, on });
+    else if (tur === 'belge') yukleme.yukle(null);
     else formYaz({ tur: 'form-sec' });
   // Geçiş bir kez işlenir.
   }, [gecis]);

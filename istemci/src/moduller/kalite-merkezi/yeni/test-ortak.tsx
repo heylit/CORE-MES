@@ -223,3 +223,13 @@ export async function menudenSec(baslik: RegExp | string, oge: string): Promise<
   fireEvent.click(await screen.findByRole('menuitem', { name: oge }));
 }
 export const siparisleriAc = (): Promise<void> => menudenSec('Üretim emirleri: diğer işlemler', 'Satın alma ve müşteri siparişleri');
+// Kalite işleri satırı: metni hücrelerinden birinde geçen ilk satır; satıra basınca işin penceresi açılır.
+export async function isSatiri(metin: string | RegExp = ''): Promise<HTMLElement> {
+  const t = await screen.findByRole('table', { name: 'Kalite işleri' });
+  return waitFor(() => {
+    const s = within(t).getAllByRole('row').slice(1).find((r) => r.querySelector('td + td') !== null && (typeof metin === 'string' ? r.textContent.includes(metin) : metin.test(r.textContent)));
+    if (s === undefined) throw new Error(`Satır yok: ${String(metin)}`);
+    return s;
+  });
+}
+export async function isAc(metin: string | RegExp = ''): Promise<void> { fireEvent.click(await isSatiri(metin)); }

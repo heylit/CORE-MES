@@ -119,6 +119,7 @@ export function kimde(o: Olay): string {
   return sorumlu === '' && a === 'karar' ? 'Kalite' : sorumlu;
 }
 
+export const olayBul = (l: readonly Olay[], kimlik: string): Olay | undefined => l.find((o) => o.id === kimlik || o.dofler.some((d) => d._id === kimlik) || o.virler.some((v) => v._id === kimlik));
 export const olayNo = (o: Olay): string => o.ncr?.no ?? o.dofler[0]?.no ?? o.virler[0]?.no ?? '';
 export const olaySorunu = (o: Olay): string => (o.ncr ? o.ncr.hataTipi || 'Uygunsuzluk' : o.dofler[0]?.baslik ?? 'Müşteri onayı talebi');
 export const olayParcasi = (o: Olay): { no: string; ad: string } => { const r = o.ncr ?? o.virler[0]; return { no: r?.parcaNo ?? '', ad: r?.parcaAdi ?? '' }; };

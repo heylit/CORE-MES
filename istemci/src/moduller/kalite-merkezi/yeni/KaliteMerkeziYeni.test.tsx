@@ -16,13 +16,13 @@ describe('Kalite Merkezi yeni ekran kabuğu', () => {
     expect(await screen.findByText("Kalite Merkezi'ni görme yetkiniz yok.")).toBeTruthy();
   });
 
-  it('beş bölümü kendi çizmez, gezinme kabuğun şeridindedir (553 1 a); yazana Yeni menüsü dört iş verir', async () => {
+  it('beş bölümü kendi çizmez, gezinme kabuğun şeridindedir (553 1 a); yazana işlerin Yeni menüsü beş iş verir', async () => {
     kmAc('', YONETICI);
     expect(await screen.findByRole('button', { name: 'Yeni kayıt' })).toBeTruthy();
     expect(screen.queryByRole('tab', { name: /Uygunsuzluk/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Yeni kayıt' }));
     expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual([
-      'Uygunsuzluk ya da müşteri şikâyeti bildir', 'Emirsiz ölçüm', 'Lot kabul', 'Resim ya da model yükle',
+      'Emirsiz ölçüm', 'Lot kabul', 'Belge yükle', 'Form doldur', 'Resim ya da model yükle',
     ]);
   });
 
@@ -46,7 +46,7 @@ describe('Kalite Merkezi yeni ekran kabuğu', () => {
   });
 
   it('Yeni menüsünden kayıt görünümüne gider', async () => {
-    kmAc('', YONETICI);
+    kmAc('parcalar', YONETICI);
     fireEvent.click(await screen.findByRole('button', { name: 'Yeni kayıt' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Uygunsuzluk ya da müşteri şikâyeti bildir' }));
     await vi.waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/uygunsuzluklar'); });

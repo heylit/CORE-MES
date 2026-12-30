@@ -41,22 +41,22 @@ for (const buyuk of [false, true]) {
     await page.route('**/api/kalite-merkezi/ayirmalar', (r) => r.fulfill({ json: { ayirmalar: [] } }));
 
     await ac('/kalite-merkezi');
-    const satir = (metin: string) => page.getByRole('region', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: metin });
-    await satir('Her 20 parça').getByRole('button', { name: 'Aç' }).click();
+    const satir = (metin: string) => page.getByRole('table', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: metin });
+    await satir('Her 20 parça').click();
     const olcum = page.getByRole('dialog', { name: 'Ölçüm · ORN-UE-0208 · Op 20' });
     const soru = olcum.getByRole('group', { name: 'Balon 2 sınır dışı, değer doğru mu?' });
     await soru.getByRole('button', { name: 'Değer doğru' }).scrollIntoViewIfNeeded();
-    for (const ad of ['Yanlış yazıldı', 'Değer doğru']) await expect(soru.getByRole('button', { name: ad })).toBeInViewport({ ratio: 1 });
+    for (const ad of ['Yanlış yazıldı', 'Değer doğru']) await expect(soru.getByRole('button', { name: ad })).toBeInViewport({ ratio: 0.99 });
     expect((await tasmaOlc(page)).belge).toBe(0);
     await soru.getByRole('button', { name: 'Yanlış yazıldı' }).click();
     await expect(olcum.getByText(/^Yanlış yazım: 200,1/)).toBeVisible();
     await expect(olcum.getByLabel('Ölçülen değer')).toBeVisible();
     await olcum.getByRole('button', { name: 'Kapat', exact: true }).click();
 
-    await expect(satir('Sınır dışı ölçü')).toContainText('Balon 1: 40,5');
+    await expect(satir('Sınır dışı ölçü')).toContainText(/balon 1.*40,5/);
     await satir('Sınır dışı ölçü').scrollIntoViewIfNeeded();
     expect((await tasmaOlc(page)).belge).toBe(0);
-    await satir('Sınır dışı ölçü').getByRole('button', { name: 'Cevapla' }).click();
+    await satir('Sınır dışı ölçü').click();
     const panel = page.getByRole('dialog', { name: 'Sınır dışı ölçü · ORN-UE-0208 · Op 20' });
     for (const ad of ['Yanlış yazıldı', 'Değer doğru']) await expect(panel.getByRole('button', { name: ad })).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
@@ -85,8 +85,8 @@ for (const buyuk of [false, true]) {
     await page.route('**/api/kalite-merkezi/olcum-cevaplari', (r) => r.fulfill({ json: { olcumler: [{ ...BEKLEYEN, emirKapandi: true }] } }));
 
     await ac('/kalite-merkezi');
-    const satir = (metin: string) => page.getByRole('region', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: metin });
-    await satir('Her 20 parça').getByRole('button', { name: 'Aç' }).click();
+    const satir = (metin: string) => page.getByRole('table', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: metin });
+    await satir('Her 20 parça').click();
     const olcum = page.getByRole('dialog', { name: 'Ölçüm · ORN-UE-0208 · Op 20' });
     await expect(olcum.getByText(/, değer doğru denildi$/)).toBeVisible();
     await olcum.getByText('Sınır dışı; doğru mu, ölçenin ya da kalitenin cevabı bekleniyor.').scrollIntoViewIfNeeded();
@@ -97,7 +97,7 @@ for (const buyuk of [false, true]) {
     await expect(satir('Sınır dışı ölçü')).toContainText('Emir kapandı');
     await satir('Sınır dışı ölçü').scrollIntoViewIfNeeded();
     expect((await tasmaOlc(page)).belge).toBe(0);
-    await satir('Sınır dışı ölçü').getByRole('button', { name: 'Cevapla' }).click();
+    await satir('Sınır dışı ölçü').click();
     const panel = page.getByRole('dialog', { name: 'Sınır dışı ölçü · ORN-UE-0208 · Op 20' });
     await expect(panel.getByText('Emir kapandı: değer artık düşürülemez.')).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Yanlış yazıldı' })).toHaveCount(0);

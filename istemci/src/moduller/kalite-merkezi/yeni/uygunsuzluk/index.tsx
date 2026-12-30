@@ -7,7 +7,7 @@ import type { FormVerisi } from '../AdimliForm.tsx';
 import { useKurullar } from '../kurul/KurulPaneli.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { YENI_KAYIT } from '../tipler.ts';
-import { acikOlaySayisi, olaylariKur, type Olay } from './asama.ts';
+import { acikOlaySayisi, olayBul, olaylariKur } from './asama.ts';
 import { BildirimFormu } from './BildirimFormu.tsx';
 import { KayitPenceresi } from './KayitPenceresi.tsx';
 import { UygunsuzlukListesi } from './Liste.tsx';
@@ -16,7 +16,6 @@ import '../ncr/ncr.css';
 import './uygunsuzluk.css';
 
 const BOS: ReadonlyMap<string, string> = new Map();
-const olayBul = (l: readonly Olay[], kimlik: string): Olay | undefined => l.find((o) => o.id === kimlik || o.dofler.some((d) => d._id === kimlik) || o.virler.some((v) => v._id === kimlik));
 
 // Uygunsuzluk, DÖF ve müşteri onayı tek listede ve tek pencerede (5365).
 export function Uygunsuzluklar({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {

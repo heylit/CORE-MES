@@ -6,7 +6,7 @@ import type { KmHataliKurulu, KmKurulSatiri } from '#paylasilan/sozlesme/kalite-
 import type { KmHataliIncelemeCevabi, KmHataliSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { OnaydanKurul } from './OnaydanKurul.tsx';
-import { kmAc, MUHENDIS, type TestKullanicisi } from '../test-ortak.tsx';
+import { kmAc, MUHENDIS, type TestKullanicisi, isAc, isSatiri } from '../test-ortak.tsx';
 
 beforeEach(() => { vi.useFakeTimers({ now: new Date('2026-03-04T07:00:00.000Z'), toFake: ['Date'] }); Element.prototype.scrollIntoView = () => {}; });
 afterEach(() => { vi.useRealTimers(); cleanup(); vi.unstubAllGlobals(); });
@@ -51,27 +51,26 @@ function ac(v: Durum, gorunum = '', k: TestKullanicisi = MUHENDIS) {
 const bas = (p: HTMLElement, ad: string | RegExp) => { fireEvent.click(within(p).getByRole('button', { name: ad })); };
 const kapali = (p: HTMLElement, ad: string) => within(p).getByRole<HTMLButtonElement>('button', { name: ad }).disabled;
 const gerekceYaz = (p: HTMLElement, value: string) => { fireEvent.change(within(p).getByLabelText(/^Gerekçe/), { target: { value } }); };
-async function isAc(dugme: string, pencere = 'Kurul imzası · ORN-UE-0001 · Op 20') {
-  const t = await screen.findByRole('table', { name: 'Kalite işleri' });
-  fireEvent.click(await within(t).findByRole('button', { name: dugme }));
+async function kurulAc(pencere = 'Kurul imzası · ORN-UE-0001 · Op 20') {
+  await isAc();
   return screen.findByRole('dialog', { name: pencere });
 }
 
 describe('4877: kurul imzası Kalite işlerinden verilir', () => {
   it('imza bekleyen kurul listede birimiyle durur; "Uygun" tek dokunuşla gider ve sonuç yazar', async () => {
     const sn = ac({ kurullar: [kurul()], cevap: (_y, v) => { v.kurullar = [kurul({ hakkim: null })]; return json(200, { hal: 'bekliyor', uyari: null, telafiEmriId: null }); } });
-    const p = await isAc('İmzala');
+    const p = await kurulAc();
     expect(within(p).getByRole('region', { name: 'Kurul' }).textContent).toContain('1/3 imza');
     expect(within(p).getByText('Üretim olarak imzalarsınız; imza geri alınamaz.')).toBeTruthy();
     bas(p, 'Uygun');
     expect(await screen.findByText(/ORN-UE-0001: Üretim imzası kaydedildi/)).toBeTruthy();
     expect(sn.yazmalar).toEqual([{ yol: '/kalite-merkezi/kurullar/4/imza', govde: { birim: 'uretim', karar: 'onay', aciklama: null } }]);
-    await waitFor(() => { expect(screen.queryByRole('button', { name: 'İmzala' })).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByText('ORN-UE-0001')).toBeNull(); });
   });
 
   it('"Uygun değil" gerekçesiz gitmez; kararın uygulanmayacağını söyler', async () => {
     const sn = ac({ kurullar: [kurul()], cevap: () => json(200, { hal: 'reddedildi', uyari: null, telafiEmriId: null }) });
-    const p = await isAc('İmzala');
+    const p = await kurulAc();
     bas(p, 'Uygun değil');
     expect(kapali(p, 'Uygun değil, geri gönder')).toBe(true);
     gerekceYaz(p, 'Yeniden işlenebilir');
@@ -83,7 +82,7 @@ describe('4877: kurul imzası Kalite işlerinden verilir', () => {
 
   it('yetkili kişisi olmayan birimin yerine imza gerekçesiz verilmez', async () => {
     ac({ kurullar: [kurul({ satirlar: [s('kalite', 'uygun'), s('uretim', 'yetkilisiz'), s('kalite-yonetim', 'sirada', true)], hakkim: { birim: 'uretim', yerine: true } })] });
-    const p = await isAc('İmzala');
+    const p = await kurulAc();
     expect(within(p).getByText('Üretim yerine imzalıyorsunuz; gerekçe yazın.')).toBeTruthy();
     expect(kapali(p, 'Uygun')).toBe(true);
     gerekceYaz(p, 'Birimde kimse yok');
@@ -93,7 +92,7 @@ describe('4877: kurul imzası Kalite işlerinden verilir', () => {
   it('son imzada kararın hemen uygulanacağı yazar; uygulama uyarısı sonuçta görünür', async () => {
     const son = kurul({ satirlar: [s('kalite', 'uygun'), s('uretim', 'uygun'), s('kalite-yonetim', 'bekliyor', true)], hakkim: { birim: 'kalite-yonetim', yerine: false } });
     ac({ kurullar: [son], cevap: () => json(200, { hal: 'onaylandi', uyari: 'Stokta karşılığı yok.', telafiEmriId: null }) });
-    const p = await isAc('İmzala');
+    const p = await kurulAc();
     expect(within(p).getByText('Son imza: karar hemen uygulanır ve geri alınamaz.')).toBeTruthy();
     bas(p, 'Uygun');
     expect(await screen.findByText(/imzalar tamam, Hurda: 5 adet\. Stokta karşılığı yok\./)).toBeTruthy();
@@ -103,20 +102,20 @@ describe('4877: kurul imzası Kalite işlerinden verilir', () => {
   it('son imza eksik adet bıraktıysa ve imzalayan emir açabiliyorsa telafi önerilir', async () => {
     const son = kurul({ satirlar: [s('kalite', 'uygun'), s('uretim', 'uygun'), s('kalite-yonetim', 'bekliyor', true)], hakkim: { birim: 'kalite-yonetim', yerine: false } });
     ac({ kurullar: [son], cevap: () => json(200, { hal: 'onaylandi', uyari: null, telafiEmriId: 101 }) });
-    bas(await isAc('İmzala'), 'Uygun');
+    bas(await kurulAc(), 'Uygun');
     expect(await screen.findByRole('button', { name: 'Telafi emri aç' })).toBeTruthy();
   });
 
   it('imza bu arada geçersiz kaldıysa neden panelde yazar', async () => {
     ac({ kurullar: [kurul()], cevap: () => json(409, { kod: 'CAKISMA', mesaj: 'Üretim imzaladı; birim bir kez imzalar.' }) });
-    const p = await isAc('İmzala');
+    const p = await kurulAc();
     bas(p, 'Uygun');
     expect((await within(p).findByRole('alert')).textContent).toBe('Üretim imzaladı; birim bir kez imzalar.');
   });
 
   it('kanıtlar kurulun kendi ucundan açılır; karardan sonra eklenen ayrı yazar', async () => {
     ac({ kurullar: [kurul({ dosyalar: [{ kimlik: 'a/1', ad: 'ORN çapak.jpg', resim: true, sonradan: false }, { kimlik: 'b2', ad: 'ORN rapor.pdf', resim: false, sonradan: true }] })] });
-    const p = await isAc('İmzala');
+    const p = await kurulAc();
     expect(within(p).getByRole('link', { name: /ORN çapak/ }).getAttribute('href')).toBe('/api/kalite-merkezi/kurullar/4/dosyalar/a%2F1');
     expect(within(p).getByText('Karardan sonra eklendi')).toBeTruthy();
   });
@@ -127,7 +126,7 @@ describe('4877: kurul imzası Kalite işlerinden verilir', () => {
       kapanis: { kisi: 'Deneme Üretim', zaman: Z, gerekce: 'Ölçü tekrar edilsin' }, redBekliyor: true, redKabulEdebilir: true,
     });
     const sn = ac({ kurullar: [red], cevap: () => json(200, { tamam: true }) });
-    const p = await isAc('Değerlendir', 'Uygun bulunmayan karar · ORN-UE-0001 · Op 20');
+    const p = await kurulAc('Uygun bulunmayan karar · ORN-UE-0001 · Op 20');
     expect(within(p).getByText(/uygunsuzluk kaydı kapanmaz/)).toBeTruthy();
     expect(kapali(p, 'Gerekçeyle kabul et')).toBe(true);
     gerekceYaz(p, 'Parça zaten kesildi');
@@ -137,7 +136,7 @@ describe('4877: kurul imzası Kalite işlerinden verilir', () => {
 
   it('Geç: imzalayan kararın uygulandığını görür, "geri gönder" denmez', async () => {
     ac({ kurullar: [kurul({ kip: 'gec' })] });
-    const p = await isAc('İmzala');
+    const p = await kurulAc();
     expect(within(p).getByText('Uygulandı')).toBeTruthy();
     bas(p, 'Uygun değil');
     gerekceYaz(p, 'Deneme');
@@ -148,8 +147,7 @@ describe('4877: kurul imzası Kalite işlerinden verilir', () => {
 
 describe('4877: majör ve kritik karar kurula gider', () => {
   const kararYaz = async () => {
-    const t = await screen.findByRole('table', { name: 'Kalite işleri' });
-    fireEvent.click(await within(t).findByRole('button', { name: 'Karar ver' }));
+    await isAc('ORN-UE-0001');
     const p = await screen.findByRole('dialog', { name: 'Hatalı parça · ORN-UE-0001 · Op 20' });
     bas(p, /^Hurda/);
     bas(p, 'Kritik');
@@ -169,7 +167,7 @@ describe('4877: majör ve kritik karar kurula gider', () => {
     bas(p, 'Kurula gönder, Hurda: 5 adet');
     expect(await screen.findByText(/ORN-UE-0001: 5 adet hurda kararı kurula gönderildi; imza bekleyen: Üretim, Satın alma/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Telafi emri aç' })).toBeNull();
-    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Karar ver' })).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByText('ORN-UE-0001')).toBeNull(); });
   });
 
   it('ayar Geç ise kararın hemen uygulanacağını söyler; numara ve bekleyen imzalar yazar', async () => {
@@ -291,7 +289,7 @@ describe('4877: kurul Onaylar sayfasından açılır', () => {
 describe('4877: imza düğmesi yalnız görülen kurula ve görülen yazıya basar', () => {
   it('"Uygun değil" yazılıp vazgeçildikten sonra verilen "Uygun" imzasına ret gerekçesi eklenmez', async () => {
     const sn = ac({ kurullar: [kurul()], cevap: () => json(200, { hal: 'bekliyor', uyari: null, telafiEmriId: null }) });
-    const p = await isAc('İmzala');
+    const p = await kurulAc();
     bas(p, 'Uygun değil');
     gerekceYaz(p, 'ORN: ölçü tutmuyor, yeniden işlensin');
     bas(p, 'Vazgeç');
@@ -304,12 +302,11 @@ describe('4877: imza düğmesi yalnız görülen kurula ve görülen yazıya bas
   it('sıradaki kurul açılınca "Uygun" düğmesi kısa süre kilitlidir; ikinci dokunuş onu imzalamaz', async () => {
     const ikinci = kurul({ id: 5, hataliId: 2, emirNo: 'ORN-UE-0002' });
     const sn = ac({ kurullar: [kurul(), ikinci], cevap: (_y, v) => { v.kurullar = [ikinci]; return json(200, { hal: 'bekliyor', uyari: null, telafiEmriId: null }); } });
-    const t = await screen.findByRole('table', { name: 'Kalite işleri' });
-    await waitFor(() => { expect(within(t).getAllByRole('button', { name: 'İmzala' })).toHaveLength(2); });
-    fireEvent.click(within(t).getAllByRole('button', { name: 'İmzala' })[0]!);
+    await isSatiri('ORN-UE-0002');
+    await isAc('ORN-UE-0001');
     const p = await screen.findByRole('dialog', { name: 'Kurul imzası · ORN-UE-0001 · Op 20' });
-    bas(p, 'Uygun');
-    bas(p, 'Uygun');
+    bas(p, 'Uygun ve sıradaki');
+    bas(p, 'Uygun ve sıradaki');
     const p2 = await screen.findByRole('dialog', { name: 'Kurul imzası · ORN-UE-0002 · Op 20' });
     expect(kapali(p2, 'Uygun')).toBe(true);
     bas(p2, 'Uygun');
@@ -319,7 +316,7 @@ describe('4877: imza düğmesi yalnız görülen kurula ve görülen yazıya bas
 
   it('Geç: son imzada "hemen uygulanır" denmez, karar uygulanmıştır', async () => {
     ac({ kurullar: [kurul({ kip: 'gec', satirlar: [s('kalite', 'uygun'), s('uretim', 'uygun'), s('kalite-yonetim', 'bekliyor', true)], hakkim: { birim: 'kalite-yonetim', yerine: false } })] });
-    const p = await isAc('İmzala');
+    const p = await kurulAc();
     expect(within(p).queryByText(/Son imza: karar hemen uygulanır/)).toBeNull();
     expect(within(p).getByText('Müdür olarak imzalarsınız; imza geri alınamaz.')).toBeTruthy();
   });

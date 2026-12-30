@@ -7,7 +7,7 @@ import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../../ortak/veri/i
 import { MuayeneBelgeleri, useMuayeneBelgeleri } from '../../../uretim-emirleri/disari.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import { YOK, zamanKisa } from '../bicim.ts';
-import { SonIs, useAcilisKilidi, useKapatmaSorusu, type PanelAkisi } from '../is-akisi.tsx';
+import { SonIs, useAcilisKilidi, useVeSiradaki, useKapatmaSorusu, type PanelAkisi } from '../is-akisi.tsx';
 import { muayeneOnayIhlali } from './ortak.ts';
 
 const sayi = (m: string): number => (m.trim() === '' ? 0 : Number(m));
@@ -16,6 +16,7 @@ const sayi = (m: string): number => (m.trim() === '' ? 0 : Number(m));
 // yürür (sonraki adım fasonsa aktarım, değilse dönüş muayenenin sağlamıyla sınırlı). Parça kısım kısım gönderildiyse her kısım kendi onayını alır (5529).
 export function KaynaktaMuayene({ satir, kapat, bitti }: { satir: KmKaynaktaMuayeneSatiri; kapat: () => void; bitti?: PanelAkisi['bitti'] }) {
   const kilitli = useAcilisKilidi();
+  const veSiradaki = useVeSiradaki();
   const istemci = useQueryClient();
   const formKimligi = useId();
   const [saglam, saglamYaz] = useState('');
@@ -50,7 +51,7 @@ export function KaynaktaMuayene({ satir, kapat, bitti }: { satir: KmKaynaktaMuay
       baslik={`Kaynağında muayene · ${satir.emirNo} · Op ${String(satir.opNo)}`}
       alt={(
         <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={onayla.isPending} disabled={kapali} aria-describedby={ozetId}>
-          Muayeneyi onayla
+          {veSiradaki('Muayeneyi onayla')}
         </Dugme>
       )}
     >

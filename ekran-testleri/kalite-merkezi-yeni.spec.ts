@@ -9,11 +9,9 @@ import { tasmaOlc as govdeTasmasi } from './tasma.ts';
 // Ayarlar sekmesi "Ayarlar ve yedek" adını taşır ama bugünkü gibi "Ayarlar ve veri" penceresini açar; başlık pencereden aranır.
 
 const bolumSekmesi = (page: Page, ad: string) => page.getByRole('tablist', { name: 'Bölümün sayfaları' }).getByRole('tab', { name: ad, exact: true });
-// Kalite işleri'nin başlığı bilgisayarda yalnız ekran okuyucuda durur (sekme aynı adı yazar); öteki sayfalarda ve dar ekranda görünür.
 const baslikAcildi = async (page: Page, ad?: string) => {
   const baslik = page.getByRole('heading', { level: 2, name: ad });
-  const gizli = (page.viewportSize()?.width ?? 0) >= 1024 && new URL(page.url()).pathname === '/kalite-merkezi';
-  if (gizli) await expect(baslik.first()).toBeAttached(); else await expect(baslik.filter({ visible: true }).first()).toBeVisible();
+  await expect(baslik.filter({ visible: true }).first()).toBeVisible();
 };
 
 test.describe('yönetici', () => {
@@ -54,8 +52,9 @@ test.describe('yönetici', () => {
 
   test('şeritte İşler ve Uygunsuzluk bekleyen sayısını yazar; İşler sayısı listeninkiyle aynıdır (4877)', async ({ page, ac }) => {
     await ac('/kalite-merkezi');
-    const metin = await page.getByText(/\d+ iş bekliyor/).first().textContent();
-    const n = /(\d+) iş bekliyor/.exec(metin ?? '')?.[1] ?? '';
+    const tumu = page.getByRole('group', { name: 'İş türü' }).getByRole('button', { name: /^Tümü/ });
+    await expect(tumu).toHaveText(/^Tümü \d+$/);
+    const n = ((await tumu.textContent()) ?? '').replace('Tümü ', '');
     const serit = page.getByRole('navigation', { name: 'Kalite Merkezi menüsü' });
     await expect(serit.getByRole('link', { name: `İşler ${n}` })).toBeVisible();
     await bolumSekmesi(page, 'Lot kabul (AQL)').click();
@@ -63,17 +62,15 @@ test.describe('yönetici', () => {
     await expect(serit.getByRole('link', { name: /^Uygunsuzluk \d+$/ })).toBeAttached();
   });
 
-  test('Kalite işleri başlığı bilgisayarda sekmeyle yinelenmez, ekran okuyucuda kalır; alınamayan kaynak varsa uyarısıyla görünür (4877)', async ({ page, ac }) => {
-    const genis = (page.viewportSize()?.width ?? 0) >= 1024;
-    const boy = async () => (await page.getByRole('heading', { level: 2, name: 'Kalite işleri' }).locator('xpath=ancestor::header').boundingBox())?.height ?? 0;
+  test('Kalite işleri: alınamayan kaynak söylenir, süzgeçlerin eksik sayısı yazılmaz (4877)', async ({ page, ac }) => {
     await ac('/kalite-merkezi');
-    await expect(bolumSekmesi(page, 'Kalite işleri')).toBeVisible();
-    await expect.poll(boy).toBeGreaterThan(0);
-    if (genis) expect(await boy()).toBeLessThanOrEqual(1); else expect(await boy()).toBeGreaterThan(20);
+    await expect(page.getByRole('heading', { level: 2, name: 'Kalite işleri' })).toBeVisible();
+    const tumu = page.getByRole('group', { name: 'İş türü' }).getByRole('button', { name: /^Tümü/ });
+    await expect(tumu).toHaveText(/^Tümü \d+$/);
     await page.route('**/api/kalite-merkezi/hatali/bekleyenler*', (r) => r.fulfill({ status: 400, json: { kod: 'ORN', mesaj: 'ORN' } }));
     await page.reload();
-    await expect(page.getByText(/bekleyen işlerin bir kısmı alınamadı/)).toBeVisible();
-    expect(await boy()).toBeGreaterThan(20);
+    await expect(page.getByRole('alert')).toContainText('Hatalı parçalar');
+    await expect(tumu).toHaveText('Tümü');
   });
 
   // Gövde kendi içinde kaydığı için yana taşma belge genişliğinde görünmez; ana içerik ölçülür. Her sekmenin sayfası sırayla açılır.
@@ -131,10 +128,11 @@ test.describe('yönetici', () => {
       await expect(page.getByRole('heading', { name: 'Geometrik toleranslar (ASME Y14.5 / ISO 1101)' })).toBeVisible();
     });
 
-    test('Bugün ölçüm kısayolu Resim ve modeller listesine gider, yazma isteği atmaz', async ({ page, ag, ac }) => {
+    test('İşler sayfasından resim yükleme Resim ve modeller sayfasına gider, yazma isteği atmaz', async ({ page, ag, ac }) => {
       await ac('/kalite-merkezi');
       ag.sifirla();
-      await page.getByRole('button', { name: /^Ölçüm yap/ }).click();
+      await page.getByRole('button', { name: 'Yeni kayıt' }).click();
+      await page.getByRole('menuitem', { name: 'Resim ya da model yükle' }).click();
       await expect(page).toHaveURL(/\/kalite-merkezi\/resimler$/);
       expect(ag.yazmalar).toEqual([]);
     });

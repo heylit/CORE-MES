@@ -68,7 +68,7 @@ export interface KmGorunumTanimi {
 
 // Başlık sekmenin adıdır; hangi bölümde ve hangi sırada olduğu ikinci menüdedir (paylasilan/sayfalar/kalite-merkezi.ts).
 export const GORUNUMLER: readonly KmGorunumTanimi[] = [
-  { anahtar: 'bugun', baslik: 'Kalite işleri', ekran: Bugun, sayac: BugunSayaci },
+  { anahtar: 'bugun', baslik: 'Kalite işleri', ekran: Bugun, sayac: BugunSayaci, yenisiKendinde: true },
   { anahtar: 'giris-kontrolu', baslik: 'Giriş kontrolü (GKK)', ekran: GirisKontrolu, sayac: GirisKontroluSayaci },
   { anahtar: 'hatali-parcalar', baslik: 'Hatalı parçalar', ekran: HataliParcalar, sayac: HataliParcalarSayaci },
   { anahtar: 'bakilacak-isler', baslik: 'Bakılacak işler', ekran: BakilacakIslerYuvasi, sayac: null, sekme: 'bakilacak' },

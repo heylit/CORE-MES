@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmGirisAyrintisi, KmGirisBekleyenCevabi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { cihazYazicisiKaydet } from '../../../etiket-merkezi/disari.ts';
-import { kmAc, kmAdresi, MUAYENECI, MUHENDIS, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
+import { kmAc, kmAdresi, MUAYENECI, MUHENDIS, type TestKayitlari, type TestKullanicisi, isAc, isSatiri } from '../test-ortak.tsx';
 import { huc } from './test-hucre.ts';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
@@ -589,9 +589,8 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
 
   it('Bugün: bekleyen satırın GKK formu listeden ayrılmadan pencerede açılır', async () => {
     ac(MUHENDIS, '', [GKK]);
-    const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
-    expect(within(bolum).getByText('Sertifika yok')).toBeTruthy();
-    fireEvent.click(within(bolum).getByRole('button', { name: 'GKK yap' }));
+    expect((await isSatiri('MK-0001')).textContent).toContain('Sertifika yok');
+    await isAc('MK-0001');
     expect(await screen.findByRole('button', { name: "GKK'yı kaydet" })).toBeTruthy();
     const pencere = screen.getByRole('dialog', { name: /^Giriş kontrolü · MK-0001/ });
     expect(within(pencere).getByText('LT-000123')).toBeTruthy();
@@ -599,7 +598,7 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     expect(kmAdresi()).toBe('/kalite-merkezi');
   });
 
-  it('onay yetkisi olmayan kişide liste istenmez; kısayol bugünkü boş giriş muayenesini açar', async () => {
+  it('onay yetkisi olmayan kişide liste istenmez; Giriş kontrolü sayfası nedenini yazar', async () => {
     const s = ac(MUAYENECI, '', [GKK]);
     await screen.findByRole('heading', { level: 2, name: 'Kalite işleri' });
     expect(screen.queryByText('MK-0001')).toBeNull();

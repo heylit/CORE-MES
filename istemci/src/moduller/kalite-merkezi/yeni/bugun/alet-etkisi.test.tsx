@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmAletEtkisi, KmAletEtkisiOlcumu } from '#paylasilan/sozlesme/kalite-merkezi-alet-etkisi.ts';
 import type { KmIsOlcusu, KmOlcumIsi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
-import { kmAc, MUAYENECI, MUHENDIS, OKUYAN, type TestKullanicisi } from '../test-ortak.tsx';
+import { kmAc, MUAYENECI, MUHENDIS, OKUYAN, type TestKullanicisi, isAc, isSatiri } from '../test-ortak.tsx';
 import { etkiAraligi, etkiOzeti } from './AletEtkisi.tsx';
 
 // 4877 D3a. Saat sabit (4155); kayıtlar ve adlar sentetiktir.
@@ -27,8 +27,8 @@ const ac = (k: TestKullanicisi, v: Sunucu) => kmAc('', k, {}, {
   },
 });
 const paneliAc = async () => {
-  const satir = (await within(await screen.findByRole('table', { name: 'Kalite işleri' })).findByText('Kumpas ORN-KMP-03')).closest('tr')!;
-  fireEvent.click(within(satir).getByRole('button', { name: 'Aç' }));
+  const satir = await isSatiri('Kumpas ORN-KMP-03');
+  fireEvent.click(satir);
   return { satir, p: within(await screen.findByRole('dialog', { name: 'Uygunsuz alet · Kumpas ORN-KMP-03' })) };
 };
 
@@ -47,8 +47,7 @@ describe('uygunsuz çıkan aletin ölçümleri', () => {
     const v: Sunucu = { etkiler: [ETKI] };
     const s = ac(MUHENDIS, v);
     const { satir, p } = await paneliAc();
-    expect(within(satir).getByText('Uygunsuz alet')).toBeTruthy();
-    expect(within(satir).getByText('2 ölçüm etkilendi')).toBeTruthy();
+    expect(satir.textContent).toMatch(/Ölçü aleti.*uygunsuz çıktı.*2 ölçüm etkilendi/);
     expect(within(await p.findByRole('region', { name: 'Bu aletle ölçülenler' })).getAllByRole('listitem')).toHaveLength(2);
     expect(within(p.getByRole('region', { name: 'Aleti yazılmamış ölçümler' })).getAllByRole('listitem')).toHaveLength(1);
     expect(p.getByText('4 ölçüm, aleti bilinmiyor')).toBeTruthy();
@@ -110,7 +109,7 @@ describe('ölçüm panelinde alet seçimi', () => {
         return null;
       },
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Ölç' }));
+    await isAc();
     const p = within(await screen.findByRole('dialog', { name: 'Ölçüm · ORN-UE-0007 · Op 20' }));
     await p.findByText('Ø10');
     const giden = () => s.fetch.mock.calls.filter(([a]) => String(a).endsWith('/olcumler/yaz')).map(([, i]) => (JSON.parse(String((i as RequestInit).body)) as { olcumler: unknown }).olcumler);

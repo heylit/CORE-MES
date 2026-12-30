@@ -3,10 +3,10 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { KmFasonGkkSatiri, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { KALITE_MERKEZI_IKINCI_MENU } from '#paylasilan/sayfalar/kalite-merkezi.ts';
 import { ayEkle, bugun } from '../kurallar.ts';
-import { kmAc, MUHENDIS } from '../test-ortak.tsx';
-import { kategoriCipleri } from './kategoriler.ts';
+import { isAc, isSatiri, kmAc, kmAramasi, MUHENDIS } from '../test-ortak.tsx';
+import { gecikti, KATEGORILER, sirala, suzgeceUyar, SUZGECLER, type KategoriAnahtari, type SiralananIs } from './kategoriler.ts';
 
-// 4644: Kalite işleri tek tabloda, kategori sütunu ve kategori çipleriyle. Saat sabit (4155); kayıtlar ve adlar sentetiktir.
+// Saat sabit (4155); kayıtlar ve adlar sentetiktir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -43,7 +43,6 @@ function ac(tek = false, { gorunum = '', bozuk = '', ncr = [] as Record<string, 
   return s;
 }
 
-const satir = (tablo: HTMLElement, metin: string) => within(tablo).getByText(metin).closest('tr')!;
 
 describe('4877 D5: şeritteki sayı', () => {
   // Kabuk sayıyı menü maddesinin anahtarıyla arar: beklenen anahtarlar menünün kendisinden okunur.
@@ -51,10 +50,9 @@ describe('4877 D5: şeritteki sayı', () => {
   const sayilar = (isler: number | null) => ({ [anahtar('İşler')]: isler, [anahtar('Uygunsuzluk')]: 1 });
   it('İşler sayısı listedeki satır sayısıdır, Uygunsuzluk sayısı açık kayıttır; başka bölümde de aynıdır', async () => {
     const s = ac(false, { ncr: NCR });
-    const tablo = await screen.findByRole('table', { name: 'Kalite işleri' });
-    await within(tablo).findByText('ORN-UE-0007 · Op 30');
-    const n = within(tablo).getAllByRole('row').length - 1;
-    expect(screen.getByText(new RegExp(`, ${String(n)} iş bekliyor$`))).toBeTruthy();
+    await isSatiri('ORN-UE-0007');
+    const n = within(screen.getByRole('table', { name: 'Kalite işleri' })).getAllByRole('row').length - 1;
+    expect(screen.getByRole('button', { name: `Tümü ${String(n)}` })).toBeTruthy();
     await waitFor(() => { expect(s.serit.sayaclar).toEqual(sayilar(n)); });
     s.unmount();
     expect(s.serit.sayaclar).toBeNull();
@@ -70,67 +68,76 @@ describe('4877 D5: şeritteki sayı', () => {
   });
 });
 
-describe('Kalite işleri tek tablo (4644)', () => {
-  it('çipler Tümü ve yalnız işi olan kategorileri sayısıyla verir, sıra sabit', () => {
-    expect(kategoriCipleri([{ kategori: 'kalibrasyon' }, { kategori: 'gkk' }, { kategori: 'gkk' }]).map((c) => c.baslik))
-      .toEqual(['Tümü 3', 'GKK 2', 'Kalibrasyon 1']);
-    expect(kategoriCipleri([]).map((c) => c.baslik)).toEqual(['Tümü 0']);
+describe('yedi süzgeç ve sıra (5365)', () => {
+  const GUN = 86_400_000;
+  it('sıra: üretimi durduran, geciken, en çok bekleyen; termin geçmeden ya da bir gün dolmadan gecikmez', () => {
+    const is = (ad: string, ek: Partial<SiralananIs> = {}) => ({ ad, kategori: 'olcum' as const, durduran: false, termin: null, beklemeMs: null, ...ek });
+    const l = [is('bilinmeyen'), is('yeni', { beklemeMs: GUN - 1 }), is('terminli', { termin: '2026-03-04', beklemeMs: 9 * GUN }), is('termini geçen', { termin: '2026-03-03' }), is('eski', { beklemeMs: GUN }), is('durduran', { durduran: true })];
+    expect(sirala(l, '2026-03-04').map((x) => x.ad)).toEqual(['durduran', 'eski', 'termini geçen', 'terminli', 'yeni', 'bilinmeyen']);
+    expect(l.filter((x) => gecikti(x, '2026-03-04')).map((x) => x.ad)).toEqual(['termini geçen', 'eski']);
+  });
+  it('her iş türü tek süzgeçtedir ve Tümü hepsini gösterir', () => {
+    for (const kategori of Object.keys(KATEGORILER) as KategoriAnahtari[]) {
+      const i: SiralananIs = { kategori, durduran: false, termin: null, beklemeMs: null };
+      expect(SUZGECLER.filter((s) => s !== 'tumu' && suzgeceUyar(i, s, '2026-03-04')), kategori).toHaveLength(1);
+      expect(suzgeceUyar(i, 'tumu', '2026-03-04')).toBe(true);
+    }
+  });
+});
+
+const cipler = () => within(screen.getByRole('group', { name: 'İş türü' })).getAllByRole('button').map((b) => b.textContent);
+const adresi = () => new URLSearchParams(kmAramasi());
+
+describe('Kalite işleri listesi (5365)', () => {
+  it('çip sayısı satır sayısıdır; süzgeç adrese yazılır, Giriş kontrolünde satın alma sütunları gelir', async () => {
+    ac();
+    await isSatiri('ORN-UE-0007');
+    expect(screen.queryByRole('region', { name: /Hızlı işler|Özet/ })).toBeNull();
+    // Form bugünkü tarihlidir; fason dönüşü, muayene ve süresi geçen alet gecikmiştir.
+    expect(cipler()).toEqual(['Tümü 4', 'Giriş kontrolü 2', 'Belge ve alet 2', 'Geciken 3']);
+    expect((await isSatiri('CH-1')).textContent).toMatch(/Ölçü aleti.*Kumpas.*Gecikti/);
+    fireEvent.click(screen.getByRole('button', { name: 'Giriş kontrolü 2' }));
+    await waitFor(() => { expect(screen.queryByText(/CH-1/)).toBeNull(); });
+    const tablo = screen.getByRole('table', { name: 'Kalite işleri' });
+    expect(within(tablo).getAllByRole('columnheader').map((x) => x.textContent)).toEqual(expect.arrayContaining(['Gelen', 'Tedarikçi ve sipariş', 'Sertifika']));
+    expect((await isSatiri('ORN-UE-0008')).textContent).toMatch(/Deneme Isıl.*Var/);
+    expect(within(tablo).getAllByRole('row')).toHaveLength(3);
+    expect(adresi().get('suzgec')).toBe('giris');
   });
 
-  it('kalibrasyon, form ve GKK işleri aynı tabloda kategorisiyle; çip kategoriye süzer, Tümü geri getirir', async () => {
-    ac();
-    expect(await screen.findByRole('heading', { level: 2, name: 'Kalite işleri' })).toBeTruthy();
-    const tablo = await screen.findByRole('table', { name: 'Kalite işleri' });
-    await within(tablo).findByText('ORN-UE-0007 · Op 30');
-    expect(screen.getAllByRole('table')).toHaveLength(1);
-    // Tek doğru sayı (Arayüz 4644): özetteki karar bekleyen, tablonun karar satırlarıdır (burada iki GKK satırı; kalibrasyon ve form sayılmaz).
-    const karar = within(screen.getByRole('region', { name: 'Özet' })).getByText('Kalite kararı bekleyen').closest('button')!;
-    expect(within(karar).getByText('2')).toBeTruthy();
-    expect(within(satir(tablo, 'CH-1 Kumpas')).getByText('Kalibrasyon')).toBeTruthy();
-    expect(within(satir(tablo, 'CH-1 Kumpas')).getAllByText('Geçersiz').length).toBeGreaterThan(0);
-    expect(within(satir(tablo, 'KF-05 Deneme formu')).getByText('Form onayı')).toBeTruthy();
-    expect(within(satir(tablo, 'ORN-UE-0007 · Op 30')).getByText('Fason dönüşü')).toBeTruthy();
-    expect(within(satir(tablo, 'ORN-UE-0008 · Op 20')).getByText('Kaynağında muayene')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'GKK 2' }));
-    await waitFor(() => { expect(within(tablo).queryByText('CH-1 Kumpas')).toBeNull(); });
-    expect(within(tablo).getByText('ORN-UE-0007 · Op 30')).toBeTruthy();
-    expect(within(tablo).queryByText('KF-05 Deneme formu')).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Kalibrasyon 1' }));
-    await waitFor(() => { expect(within(tablo).queryByText('ORN-UE-0007 · Op 30')).toBeNull(); });
-    expect(within(tablo).getByText('CH-1 Kumpas')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: /^Tümü/ }));
-    await waitFor(() => { expect(within(tablo).getByText('ORN-UE-0007 · Op 30')).toBeTruthy(); });
-    expect(within(tablo).getByText('CH-1 Kumpas')).toBeTruthy();
+  it('arama sayıları daraltır; başka süzgeçte iş varsa Tümü önerilir', async () => {
+    ac(false, { gorunum: '?suzgec=belge&ara=ORN-UE-0007' });
+    expect(await screen.findByText('“ORN-UE-0007” için Belge ve alet süzgecinde bekleyen iş yok.')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Tümünde 1 iş' }));
+    await isSatiri('ORN-UE-0007');
+    expect(cipler()).toEqual(['Tümü 1', 'Giriş kontrolü 1', 'Geciken 1']);
   });
 
-  it('fason dönüşü kararı ve kaynağında muayene pencereleri tablodan, GKK sayfasına gitmeden açılır', async () => {
+  it('satırda düğme yoktur; satıra basınca işin penceresi açılır, başka sayfada biten iş yerini söyler', async () => {
     ac();
-    const tablo = await screen.findByRole('table', { name: 'Kalite işleri' });
-    await within(tablo).findByText('ORN-UE-0007 · Op 30');
-    fireEvent.click(within(satir(tablo, 'ORN-UE-0007 · Op 30')).getByRole('button', { name: 'Karar ver' }));
-    expect(await screen.findByRole('button', { name: /Kararı yaz/ })).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 2, name: 'Kalite işleri' })).toBeTruthy();
+    const satir = await isSatiri('ORN-UE-0007');
+    expect(within(satir).queryAllByRole('button')).toEqual([]);
+    fireEvent.click(satir);
+    expect(await screen.findByRole('button', { name: 'Kararı yaz ve sıradaki' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
-    fireEvent.click(within(satir(tablo, 'ORN-UE-0008 · Op 20')).getByRole('button', { name: 'Muayene' }));
-    expect(await screen.findByRole('button', { name: 'Muayeneyi onayla' })).toBeTruthy();
+    await isAc('ORN-UE-0008');
+    expect(await screen.findByRole('button', { name: 'Muayeneyi onayla ve sıradaki' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    await isAc('CH-1');
+    expect(within(await screen.findByRole('dialog', { name: /Ölçü aleti · CH-1 Kumpas/ })).getByRole('button', { name: 'Kalibrasyon kaydet' })).toBeTruthy();
   });
 
-  it('seçili kategorinin son işi bitince çip kalkar ve tablo Tümü satırlarını gösterir (boş süzgeçte kalmaz)', async () => {
+  it('"sıradaki" aynı süzgeçte kalır: süzgecin son işi bitince liste açılır ve boş süzgeç Tümü\'yü önerir', async () => {
     const s = ac(true);
-    const tablo = await screen.findByRole('table', { name: 'Kalite işleri' });
-    await within(tablo).findByText('ORN-UE-0007 · Op 30');
-    fireEvent.click(screen.getByRole('button', { name: 'GKK 1' }));
-    await waitFor(() => { expect(within(tablo).queryByText('CH-1 Kumpas')).toBeNull(); });
-    fireEvent.click(within(satir(tablo, 'ORN-UE-0007 · Op 30')).getByRole('button', { name: 'Karar ver' }));
+    await isSatiri('ORN-UE-0007');
+    fireEvent.click(screen.getByRole('button', { name: 'Giriş kontrolü 1' }));
+    await waitFor(() => { expect(screen.queryByText(/CH-1/)).toBeNull(); });
+    await isAc('ORN-UE-0007');
     fireEvent.change(await screen.findByLabelText('Serbest'), { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kararı yaz (10 adet)' }));
     await waitFor(() => { expect(s.yazmalar.some((y) => y.yol === '/kalite-merkezi/giris/fason/71/karar')).toBe(true); });
-    await waitFor(() => { expect(screen.queryByRole('button', { name: /^GKK \d/ })).toBeNull(); });
-    expect(within(tablo).getByText('CH-1 Kumpas')).toBeTruthy();
-    expect(within(tablo).getByText('KF-05 Deneme formu')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Tümü/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(await screen.findByText('Bu süzgeçte bekleyen iş yok.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tümünde 2 iş' }));
+    await isSatiri('CH-1');
   });
 });
