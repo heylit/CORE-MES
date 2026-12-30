@@ -32,14 +32,24 @@ describe('Stoka tamamla', () => {
     expect(await screen.findByRole('button', { name: 'Stoka tamamla' })).toBeTruthy();
   });
 
-  it('3039: bitmiş emir sayfası "Stok ve kapanış" sekmesinde açılır; yetkiliye düğme ikincildir (ana iş başlıktaki kapanış), sarf görünür; istasyonsuz emir açılır', async () => {
+  it('5660: bitmiş emirde stok tamamlama iş emirlerinin üstünde, kendi sekmesi olmadan görünür; yetkiliye düğme ikincildir (ana iş başlıktaki kapanış), sarf görünür; istasyonsuz emir açılır', async () => {
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'stok.giris', 'stok.cikis'] }, yollar);
     ac(ekran, '/uretim-emirleri/3');
-    expect((await screen.findByRole('tab', { name: 'Stok ve kapanış' })).getAttribute('aria-selected')).toBe('true');
+    expect((await screen.findByRole('tab', { name: 'İş emirleri' })).getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByRole('table', { name: 'EM-3 sarfı' })).toBeTruthy();
     const dugme = await screen.findByRole('button', { name: 'Stoka tamamla' });
     expect(dugme.classList.contains('tc-dugme-ikincil')).toBe(true);
-    expect(screen.getByText('Atanmamış')).toBeTruthy();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['İş emirleri', 'Malzeme', 'Kayıtlar', 'Bilgi']);
+  });
+
+  it('5660: kapanmış emirde stok bölümü altta katlı durur, iş emirlerini aşağı itmez', async () => {
+    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'stok.giris', 'stok.cikis'] }, {
+      ...yollar, 'GET /uretim-emirleri/3': () => json(200, { emir: { ...BITMIS, kapanisSonucu: 'tamamlandi' }, kayitlar: [] } satisfies EmirAyrintiCevabi),
+    });
+    ac(ekran, '/uretim-emirleri/3');
+    const kat = (await screen.findByText('Stok ve tamamlama')).closest('details');
+    expect(kat?.open).toBe(false);
+    expect((await screen.findAllByRole('table', { name: 'EM-3 sarfı', hidden: true })).every((x) => kat?.contains(x))).toBe(true);
   });
 
   it('4760: devreye alırken “girme” denen parça varsa neden önerilmediği yazar; yoksa cümle yok', async () => {

@@ -46,11 +46,11 @@ export interface AcilimGirdisi {
 const BEKLEMEYEN: ReadonlySet<AdimStatusu> = new Set<AdimStatusu>(['bitti', 'uretimde', 'baslayabilir']);
 
 // Biten adım Üretim tablosunda yoktur; iş paketi buradan açılır. Terminale gitmeyen adımın (fason, kaynağında muayene) paketi olmaz.
-const paketiAcilir = (adim: Adim, islemler: readonly string[]): boolean => gecerliStatu(adim) === 'bitti'
+export const paketiAcilir = (adim: Adim, islemler: readonly string[]): boolean => gecerliStatu(adim) === 'bitti'
   && adim.terminal != null && maddeGorunurMu(ARKON_SEKME_KAPILARI['hazirlik-isler'], menuIslemleri('/arkon', islemler));
 
-export function AdimAcilimi(g: AcilimGirdisi) {
-  const { adim, v, mg } = g;
+export function HazirlikBolumu({ g }: { g: AcilimGirdisi }) {
+  const { adim, mg } = g;
   const sorunlu = sorunluMaddeler(adim).filter((m) => mg.acik(m.madde));
   // Odaktaki madde (çipe basılan) hazır bile olsa en üstte açık durur.
   const odakMadde = g.odak === null ? null : adim.maddeler.find((m) => m.madde === g.odak) ?? null;
@@ -59,26 +59,33 @@ export function AdimAcilimi(g: AcilimGirdisi) {
   const hazirlar = gerekenler.filter((m) => !ustte.includes(m));
   const gerekmeyenler = adim.maddeler.filter((m) => m.ham === 'gerekmez' && !ustte.includes(m) && mg.acik(m.madde));
   return (
+    <section className="tc-at-kutu tc-at-hazirlik" aria-label={`OP ${String(adim.opNo)} hazırlık`}>
+      <header className="tc-at-kutu-bas">
+        <h4><Simge ad="clipboard-check" boyut="k" />Hazırlık</h4>
+        <span className="tc-at-sayi">{sorunlu.length} sorun · {hazirlar.length} hazır</span>
+      </header>
+      {ustte.length === 0 && <p className="tc-emir-not">Hazırlık tamam: bekleyen madde yok.</p>}
+      <ul className="tc-at-maddeler">
+        {ustte.map((m) => <MaddeSatiri key={m.madde} g={g} m={m} odak={m.madde === g.odak} />)}
+      </ul>
+      {(hazirlar.length > 0 || gerekmeyenler.length > 0) && (
+        <details className="tc-at-katli">
+          <summary>Hazır ve muaf maddeler ({hazirlar.length})</summary>
+          <ul className="tc-at-maddeler">
+            {hazirlar.map((m) => <MaddeSatiri key={m.madde} g={g} m={m} odak={false} />)}
+          </ul>
+          {gerekmeyenler.length > 0 && <p className="tc-ad-gerekmez">Bu adımda gerekmez: {gerekmeyenler.map((m) => mg.ad(m.madde, MADDE[m.madde].ad)).join(', ')}</p>}
+        </details>
+      )}
+    </section>
+  );
+}
+
+export function AdimAcilimi(g: AcilimGirdisi) {
+  const { adim, v } = g;
+  return (
     <div className="tc-at-acilim-ic">
-      <section className="tc-at-kutu tc-at-hazirlik" aria-label={`OP ${String(adim.opNo)} hazırlık`}>
-        <header className="tc-at-kutu-bas">
-          <h4><Simge ad="clipboard-check" boyut="k" />Hazırlık</h4>
-          <span className="tc-at-sayi">{sorunlu.length} sorun · {hazirlar.length} hazır</span>
-        </header>
-        {ustte.length === 0 && <p className="tc-emir-not">Hazırlık tamam: bekleyen madde yok.</p>}
-        <ul className="tc-at-maddeler">
-          {ustte.map((m) => <MaddeSatiri key={m.madde} g={g} m={m} odak={m.madde === g.odak} />)}
-        </ul>
-        {(hazirlar.length > 0 || gerekmeyenler.length > 0) && (
-          <details className="tc-at-katli">
-            <summary>Hazır ve muaf maddeler ({hazirlar.length})</summary>
-            <ul className="tc-at-maddeler">
-              {hazirlar.map((m) => <MaddeSatiri key={m.madde} g={g} m={m} odak={false} />)}
-            </ul>
-            {gerekmeyenler.length > 0 && <p className="tc-ad-gerekmez">Bu adımda gerekmez: {gerekmeyenler.map((m) => mg.ad(m.madde, MADDE[m.madde].ad)).join(', ')}</p>}
-          </details>
-        )}
-      </section>
+      <HazirlikBolumu g={g} />
       <div className="tc-at-sag">
         <DurumKutusuAcilim g={g} />
         <KontrolListesi emirId={g.emirId} adim={adim} yazar={g.yazilir} sablonVar={v.yetki.sablon} />

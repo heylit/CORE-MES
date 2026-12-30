@@ -5,8 +5,8 @@ import { refakatPartileriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { emirAyrintiCevabi, izlemeEmirSemasi, izlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { expect, test } from './ortak.ts';
 
-// Kaynak: kayit/uretim-emirleri/akislar.md A1 (izleme), A6 (refakat kartları, Soru 586). Emir sayfası 3039, 4710: bilgi şeridi, yaşam
-// şeridi, ilerleme, durumuna göre tek ana düğme, sekmeler (İş emirleri, Malzeme, Stok ve kapanış, Kayıtlar, Emir bilgileri); emir Üretim Emirleri'nde yönetilir.
+// Kaynak: kayit/uretim-emirleri/akislar.md A1 (izleme), A6 (refakat kartları, Soru 586). Emir sayfası 3039, 5660: tek satır künye,
+// aşama çubuğu, durumuna göre tek ana düğme, dört sekme (İş emirleri, Malzeme, Kayıtlar, Bilgi); emir Üretim Emirleri'nde yönetilir.
 test.use({ hesap: 'ornek.planlama' });
 
 // 5655: açık, bekleyen ve biten emirler ile süzgeçler tek düğmenin panelindedir.
@@ -121,8 +121,8 @@ test('süzgeç: Durum değer listesinden seçim, çip ve "Emirlerde ara"; telefo
   expect(ag.yazmalar, 'süzgeç ve arama yazmaz').toEqual([]);
 });
 
-// 4293: emrin son durum notu özet kutusundadır; Not yaz pencereyi açar, kaydet tek istek (sahte cevap); kutu sayfayı taşırmaz.
-test('emir sayfası: son durum notu özet kutusunda; Not yaz penceresi tek istek gönderir', async ({ page, ag, ac }) => {
+// 4293: emrin son durum notu künyededir; basınca pencere açılır, kaydet tek istek (sahte cevap); künye sayfayı taşırmaz.
+test('emir sayfası: son durum notu künyede; penceresi tek istek gönderir', async ({ page, ag, ac }) => {
   const govdeler: unknown[] = [];
   await page.route(/\/api\/uretim-emirleri\/\d+\/son-durum$/, async (r) => {
     if (r.request().method() !== 'POST') { await r.continue(); return; }
@@ -132,11 +132,11 @@ test('emir sayfası: son durum notu özet kutusunda; Not yaz penceresi tek istek
   await ac('/uretim-emirleri');
   await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-/ }).first().click();
   const ozet = page.getByRole('group', { name: 'Emrin özeti' });
-  const kutu = ozet.locator('.tc-emir-ozet').filter({ hasText: 'Son durum' });
+  const kutu = ozet.locator('dl > div').filter({ hasText: 'Son durum' });
   await expect(kutu).toBeVisible();
   const [kk, gk] = await Promise.all([kutu.boundingBox(), page.locator('body').boundingBox()]);
   expect(kk!.x + kk!.width).toBeLessThanOrEqual(gk!.x + gk!.width + 1);
-  await kutu.getByRole('button', { name: /^(Not yaz|Değiştir)$/ }).click();
+  await kutu.getByRole('button', { name: /: son durum .*, yaz$/ }).click();
   const pencere = page.getByRole('dialog', { name: /· Son durum$/ });
   await pencere.getByLabel('Not').fill('ORN çizim revizyonu bekleniyor');
   await pencere.getByRole('button', { name: 'Kaydet' }).click();
@@ -147,7 +147,7 @@ test('emir sayfası: son durum notu özet kutusunda; Not yaz penceresi tek istek
   expect(ag.hatalar).toEqual([]);
 });
 
-test('emir sayfası: satırdan açılır; yaşam şeridi, özet ve sekmeler; geri bağlantı listeye döner', async ({ page, ag, ac }) => {
+test('emir sayfası: satırdan açılır; aşama çubuğu, künye ve dört sekme; geri düğmesi listeye döner', async ({ page, ag, ac }) => {
   await ac('/uretim-emirleri');
   const bag = page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-/ }).first();
   const emirNo = (await bag.innerText()).trim();
@@ -155,22 +155,24 @@ test('emir sayfası: satırdan açılır; yaşam şeridi, özet ve sekmeler; ger
   await expect(page).toHaveURL(/\/uretim-emirleri\/\d+$/);
   await expect(page.getByRole('heading', { name: emirNo }).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByRole('group', { name: 'Emrin özeti' })).toBeVisible();
-  for (const ad of ['İş emirleri', 'Malzeme', 'Stok ve kapanış', 'Kayıtlar', 'Emir bilgileri']) await expect(page.getByRole('tab', { name: ad })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Aşama \d \/ 6: / })).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveText(['İş emirleri', 'Malzeme', 'Kayıtlar', 'Bilgi']);
   await expect(page.getByRole('tab', { name: 'İş emirleri' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel', { name: 'İş emirleri' })).toContainText(/OP ?\d+|\b\d{2}\b/);
-  // 4710: bilgi şeridi aynı hizadadır; geniş ekranda altı bilgi tek satır, telefonda ikişer.
-  const ustler = await page.locator('.tc-emir-serit > div').evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top)));
-  const genislik = page.viewportSize()?.width ?? 0;
-  expect(ustler).toHaveLength(6);
-  expect(new Set(ustler).size, 'şeridin satır sayısı').toBe(genislik >= 1024 ? 1 : genislik > 480 ? 2 : 3);
-  await page.getByRole('tab', { name: 'Emir bilgileri' }).click();
+  // Künye geniş ekranda tek satırdır.
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    const ustler = await page.locator('.tc-emir-kunye > div').evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(ustler.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(ustler).size, 'künyenin satır sayısı').toBe(1);
+  }
+  await page.getByRole('tab', { name: 'Bilgi' }).click();
   await expect(page.getByRole('region', { name: 'Emir bilgileri' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
   await page.getByRole('tab', { name: 'Kayıtlar' }).click();
   await expect(page).toHaveURL(/sekme=kayitlar/);
   await expect(page.getByRole('table', { name: 'Üretim kayıtları' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Parçayı izle' })).toBeVisible();
-  await page.getByRole('navigation', { name: 'Emrin bağlantıları' }).getByRole('button', { name: 'Üretim emirleri' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Üretim emirleri', exact: true }).click();
   await expect(page).toHaveURL(/\/uretim-emirleri(\?.*)?$/);
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar).toEqual([]);
@@ -179,15 +181,15 @@ test('emir sayfası: satırdan açılır; yaşam şeridi, özet ve sekmeler; ger
 test.describe('yönetici', () => {
   test.use({ hesap: 'ornek.yonetici' });
 
-  test('başlıkta en çok bir birincil düğme ve "İşlemler"; adımların arasına ekleme yalnız başlamamış adımın üstünde', async ({ page, ag, ac }) => {
+  test('başlıkta en çok bir birincil düğme ve "İşlemler"; adım ekleme kendi penceresini açar', async ({ page, ag, ac }) => {
     await ac('/uretim-emirleri/2');
     const baslik = page.locator('.tc-emir-ust-sag').first();
     await expect(baslik.getByRole('button', { name: /işlemleri$/ })).toBeVisible();
     expect(await page.locator('.tc-dugme-birincil').filter({ visible: true }).count()).toBeLessThanOrEqual(1);
     const panel = page.getByRole('tabpanel', { name: 'İş emirleri' });
-    const ekle = panel.getByRole('button', { name: 'Buraya adım ekle' });
+    const ekle = panel.getByRole('button', { name: 'Adım ekle' });
     if (await ekle.count() > 0) {
-      await ekle.first().click();
+      await ekle.click();
       const pencere = page.getByRole('dialog', { name: 'Ek adım ekle' });
       await expect(pencere.getByLabel(/^Operasyon/)).toBeVisible();
       await expect(page).toHaveURL(/islem=ek&yer=\d+/);
@@ -203,14 +205,14 @@ test.describe('yönetici', () => {
   test('adım tablosunda uzun durum hücresi adı sıkıştırmaz, rozet kesilmez', async ({ page, ag, ac }) => {
     await ac('/uretim-emirleri/2?sekme=adimlar');
     const panel = page.getByRole('tabpanel', { name: 'İş emirleri' });
-    const adlar = panel.locator('td').filter({ has: page.locator('.tc-at-adim'), visible: true });
+    const adlar = panel.locator('td').filter({ has: page.locator('.tc-iet-is'), visible: true });
     await expect(adlar.first()).toBeVisible();
     // Ön koşul: örnek veride uzun durum hücreli satır var; yoksa test hiçbir şeyi sınamaz.
-    await expect(panel.locator('tr[data-satir]').filter({ hasText: 'Dış üretim' }).first()).toBeVisible();
+    await expect(panel.locator('tr[data-satir]').filter({ hasText: /Dış üretim/ }).first()).toBeVisible();
     const genislikler = await adlar.evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().width)));
     expect(genislikler.length).toBeGreaterThan(1);
     for (const g of genislikler) expect(g, 'adım adı sütunu').toBeGreaterThanOrEqual(100);
-    const tasmalar = await panel.locator('td .tc-at-durum .tc-rozet').evaluateAll((l) => l.map((e) => e.scrollWidth - e.clientWidth));
+    const tasmalar = await panel.locator('td .tc-iet-durum .tc-rozet').evaluateAll((l) => l.map((e) => e.scrollWidth - e.clientWidth));
     expect(tasmalar.length).toBeGreaterThan(0);
     for (const t of tasmalar) expect(t, 'rozet içeriği kutusuna sığar').toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);

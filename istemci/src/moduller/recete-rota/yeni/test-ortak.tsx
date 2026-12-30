@@ -218,6 +218,8 @@ export function emirSayfasiAc(kayitNo = 61, arama = '', baglantilar?: readonly M
     <EmirAlani>
       <section aria-label="Emir sayfası">
         <EmirParcasi kayitNo={kayitNo} parca="islemler" baglantilar={baglantilar} />
+        <EmirParcasi kayitNo={kayitNo} parca="durduran" />
+        <EmirParcasi kayitNo={kayitNo} parca="oteki" />
         <EmirParcasi kayitNo={kayitNo} parca="adimlar" />
         <EmirParcasi kayitNo={kayitNo} parca="malzeme" />
         <AdresSorgusu />

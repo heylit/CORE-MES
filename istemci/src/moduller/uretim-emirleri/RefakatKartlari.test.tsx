@@ -62,6 +62,13 @@ describe('Refakat kartları (Soru 586)', () => {
     expect(screen.queryByRole('button', { name: 'Refakat kartı bas' })).toBeNull();
   });
 
+  it('birleşmiş kartın miktarı soluktur: parçalar öteki karttadır', async () => {
+    sunucuKur(STOKCU, { ...yollar(), 'GET /stok/uretim-emirleri/12/refakat-partileri': () => json(200, { partiler: [kart(1, 1), kart(4, 4, { birlestigi: { id: 1, etiket: 'UE-000012-P1' } })] }) });
+    ac(ekran, '/uretim-emirleri/12?sekme=malzeme');
+    expect((await satir('UE-000012-P4')).querySelector('.tc-refakat-verilen')?.hasAttribute('data-gecti')).toBe(true);
+    expect((await satir('UE-000012-P1')).querySelector('.tc-refakat-verilen')?.hasAttribute('data-gecti')).toBe(false);
+  });
+
   it('üretim lotunda ve kol kartında emrin toplamı kartın miktarı gibi yazılmaz, yalnız parça adedi; mal kabul kartında teslim yoksa 0 yazar', async () => {
     const ana = { id: 11, etiket: 'UL-2600001' };
     sunucuKur(STOKCU, { ...yollar(), 'GET /stok/uretim-emirleri/12/refakat-partileri': () => json(200, { partiler: [
@@ -94,7 +101,9 @@ describe('Refakat kartları (Soru 586)', () => {
       ac(ekran, '/uretim-emirleri/12?sekme=malzeme');
       expect(await screen.findByText('UE-000012')).toBeTruthy();
       expect(screen.queryByRole('heading', { name: 'Malzeme refakat kartları' })).toBeNull();
-      expect(istekler.some((i) => i.yol.startsWith('/stok/'))).toBe(false);
+      expect(istekler.some((i) => i.yol.includes('/refakat-partileri'))).toBe(false);
+      // Stokçunun emrin fişlerini okuması ayrı bölümdür; stok okuması olmayan hiçbir stok ucunu çağırmaz.
+      if (kullanici === OKUYUCU) expect(istekler.some((i) => i.yol.startsWith('/stok/'))).toBe(false);
       cleanup();
     }
   });

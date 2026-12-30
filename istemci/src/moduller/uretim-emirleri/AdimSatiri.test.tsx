@@ -69,24 +69,29 @@ const yollar = {
 };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const tabloAl = () => screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
+const tabloAl = () => screen.findByRole('table', { name: 'İş emirleri' });
 const satirAl = (tablo: HTMLElement, op: number): HTMLElement =>
   tablo.querySelector<HTMLElement>(`tr[data-satir="${String(op)}"]`)!;
 
+const durumDugmesi = (tablo: HTMLElement, op: number, durum: string) => within(satirAl(tablo, op)).findByRole('button', { name: new RegExp(`: durum ${durum}`) });
+
 describe('Emir sayfasında adım satırı (3039, 3581)', () => {
-  it('her adımda Adım Durumu statüsü; elle yazıldıysa "E" ve kim; neden satırda değil ayrıntıda, bitmiş adımda neden yok', async () => {
+  it('her adımda Adım Durumu statüsü; elle yazıldıysa kim yazdı; hazırlık eksiği satırda yinelenmez, durum penceresinde yazar; bitmiş adımda neden yok', async () => {
     sunucuKur(OKUYUCU, yollar);
     ac(ekran, '/uretim-emirleri/5');
     const tablo = await tabloAl();
-    expect(await within(satirAl(tablo, 20)).findByText('Malzeme bekliyor')).toBeTruthy();
-    expect(within(satirAl(tablo, 20)).getByRole('img', { name: 'Elle yazıldı: Deneme Müdür' })).toBeTruthy();
-    expect(within(satirAl(tablo, 10)).getByText('Bitti')).toBeTruthy();
+    expect(await durumDugmesi(tablo, 20, 'Malzeme bekliyor, elle')).toBeTruthy();
+    expect(within(satirAl(tablo, 20)).getByText('elle · Deneme Müdür')).toBeTruthy();
+    expect(await durumDugmesi(tablo, 10, 'Bitti')).toBeTruthy();
     expect(within(tablo).queryByText('NC program eksik')).toBeNull();
     expect(within(tablo).queryByText('yedek rozet')).toBeNull();
-    fireEvent.click(within(satirAl(tablo, 30)).getByRole('button', { name: 'Aç: OP 30' }));
-    expect(within(await screen.findByRole('region', { name: 'OP 30 Adım 30 ayrıntısı' })).getByText(/NC program.*eksik/)).toBeTruthy();
-    fireEvent.click(within(satirAl(tablo, 10)).getByRole('button', { name: 'Aç: OP 10' }));
-    expect(within(await screen.findByRole('region', { name: 'OP 10 Adım 10 ayrıntısı' })).queryByText('Bitmiş adımda gürültü')).toBeNull();
+    expect(within(tablo).queryByRole('button', { name: /^Aç: / })).toBeNull();
+    fireEvent.click(await durumDugmesi(tablo, 30, 'Program hazır değil'));
+    const p = await screen.findByRole('dialog', { name: 'UE-0005 · OP 30 Taşlama · Durum' });
+    expect(within(within(p).getByRole('list', { name: 'Neden bekliyor' })).getByText('NC program eksik')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Kapat' }));
+    fireEvent.click(await durumDugmesi(tablo, 10, 'Bitti'));
+    expect(within(await screen.findByRole('dialog', { name: 'UE-0005 · OP 10 Testere kesim · Durum' })).queryByText('Bitmiş adımda gürültü')).toBeNull();
   });
 
   it('4695 D5: girenden fazla sayılan adımda uyarı yazar, ötekilerde yoktur', async () => {
@@ -94,10 +99,8 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     sunucuKur(OKUYUCU, { ...yollar, 'GET /adimli-emirler/5': () => json(200, { emir: asan }) });
     ac(ekran, '/uretim-emirleri/5');
     const tablo = await tabloAl();
-    // Adımın yanında ve Bekleyen sütununda; öteki satırlarda yok.
     const uyarilar = await within(tablo).findAllByText('Giren 11, sayılan 13');
-    expect(uyarilar).toHaveLength(2);
-    expect(new Set(uyarilar.map((u) => u.closest('tr')?.dataset['satir']))).toEqual(new Set(['30']));
+    expect(uyarilar.map((u) => u.closest('tr')?.dataset['satir'])).toEqual(['30']);
   }, 30000);
 
   it('4827: fasona fazla giden ve fason dönüşünde fazla bildirilen adet adımın yanında; gidiş yalnız yazıdır, dönüş ayrıntısını adımın bütün bildirimleriyle açar', async () => {
@@ -161,12 +164,12 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
   it('adımın menüsü yalnız emri yazanda (iç/fason); "Adım Durumu\'nda aç" yok, aynı tablo', async () => {
     sunucuKur(OKUYUCU, yollar);
     ac(ekran, '/uretim-emirleri/5');
-    await screen.findByText('Malzeme bekliyor');
+    await durumDugmesi(await tabloAl(), 20, 'Malzeme bekliyor');
     expect(screen.queryByRole('button', { name: /OP 20 .* işlemleri/ })).toBeNull();
     cleanup();
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu', 'uretim-emirleri.duzenle'] }, yollar);
     ac(ekran, '/uretim-emirleri/5');
-    await screen.findByText('Malzeme bekliyor');
+    await durumDugmesi(await tabloAl(), 20, 'Malzeme bekliyor');
     fireEvent.click(await screen.findByRole('button', { name: 'OP 20 Adım 20 işlemleri' }));
     expect(screen.getByRole('menuitem', { name: 'Fasona al' })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: "Adım Durumu'nda aç" })).toBeNull();
@@ -180,7 +183,7 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
       cleanup();
       const istekler = sunucuKur(oturum, { ...yollar, 'GET /adimli-emirler/5/adim-durumu': () => json(200, durum), 'POST /adimli-emirler/5/is-emirleri/51/bitisi-geri-al': komut });
       ac(ekran, '/uretim-emirleri/5');
-      await screen.findByText('Malzeme bekliyor');
+      await durumDugmesi(await tabloAl(), 20, 'Malzeme bekliyor');
       return istekler;
     };
     await kur(OKUYUCU, eksik);
@@ -211,7 +214,7 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     const tablo = await tabloAl();
     const satir = satirAl(tablo, 30);
     expect(await within(satir).findByText('Dış kontrol · GKK')).toBeTruthy();
-    expect(within(satir).getByText('Dış kontrol · bekleme 2 gün')).toBeTruthy();
+    expect(within(satir).getByText('bekleme 2 gün')).toBeTruthy();
     expect(within(satirAl(tablo, 20)).queryByText(/Dış kontrol/)).toBeNull();
     fireEvent.click(within(satir).getByRole('button', { name: 'OP 30 Adım 30 işlemleri' }));
     const oge = screen.getByRole('menuitem', { name: 'Fasona al' });
@@ -363,39 +366,35 @@ describe('üst kayıtta adım tablosu (4282)', () => {
     const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'uretim-emirleri.duzenle'] }, { ...yollar, 'GET /adimli-emirler/5/adim-durumu': () => json(200, DURUM_EKSIK) });
     ac([{ yol: '/uretim-emirleri/:id', ekran: () => <EmirAyrintisi parcalar={ustParcalar(ustKayit)} /> }], '/uretim-emirleri/5');
     const tablo = await tabloAl();
-    await within(satirAl(tablo, 20)).findByText(ustKayit ? 'Partilerde' : 'Malzeme bekliyor');
+    if (ustKayit) await within(satirAl(tablo, 20)).findByText('Partilerde'); else await durumDugmesi(tablo, 20, 'Malzeme bekliyor');
     // Satır menüsü ve statü ayrı okumalardan gelir; yokluğu ölçmeden önce ikisi de yanıtlanmış olsun.
     await waitFor(() => { expect(istekler.filter((i) => i.yol === '/adimli-emirler/5' || i.yol === '/adimli-emirler/5/adim-durumu')).toHaveLength(2); });
     await act(async () => { await Promise.resolve(); });
     return tablo;
   };
-  it('her satır "Partilerde" ve "Hazırlık partilerde"; statü, çip, sayaç, emir geneli ve ayrıntı düğmesi yok', async () => {
+  it('her satır "Partilerde"; hazırlık, kontrol, son durum ve sağlam sütunu, durum süzgeci ve satır menüsü yok', async () => {
     const tablo = await kur(true);
     for (const op of [10, 20, 30]) {
       const s = satirAl(tablo, op);
       expect(within(s).getByText('Partilerde')).toBeTruthy();
-      expect(within(s).getByText('Hazırlık partilerde')).toBeTruthy();
-      expect(within(s).queryByRole('group', { name: /eksik hazırlık/ })).toBeNull();
-      expect(within(s).queryByRole('button', { name: /^Aç: / })).toBeNull();
-      expect(within(s).queryByRole('button', { name: /işlemleri$/ })).toBeNull();
+      expect(within(s).queryByRole('button')).toBeNull();
     }
-    expect(within(tablo).queryByText('Malzeme bekliyor')).toBeNull();
-    expect(screen.queryByRole('list', { name: 'Adım özeti' })).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Emir geneli hazırlık' })).toBeNull();
+    for (const ad of ['Son durum', 'Hazırlık', 'Kontrol', 'Sağlam']) expect(within(tablo).queryByRole('columnheader', { name: new RegExp(ad) }), ad).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Duruma göre süz' })).toBeNull();
   });
   it('üst kayıt değilse aynı veriyle statü ve hazırlık çizilir (karşılaştırma)', async () => {
     const tablo = await kur(false);
     expect(within(tablo).queryByText('Partilerde')).toBeNull();
-    expect(within(satirAl(tablo, 20)).getByRole('button', { name: 'Aç: OP 20' })).toBeTruthy();
-    expect(screen.getByRole('list', { name: 'Adım özeti' })).toBeTruthy();
-    expect(within(satirAl(tablo, 20)).getByRole('group', { name: 'OP 20 eksik hazırlık' })).toBeTruthy();
+    for (const ad of ['Son durum', 'Hazırlık', 'Kontrol', 'Sağlam']) expect(within(tablo).getByRole('columnheader', { name: new RegExp(ad) }), ad).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Duruma göre süz' })).toBeTruthy();
+    expect(within(satirAl(tablo, 20)).getByRole('button', { name: 'OP 20 hazırlık: 0 / 1' })).toBeTruthy();
     expect(await within(satirAl(tablo, 30)).findByRole('button', { name: /işlemleri$/ })).toBeTruthy();
   });
 });
 
 // 4282 D7: üretim emri sayfasının kimlik satırı ve özet kartları üst kayıtta adedi ve ilerlemeyi partilerden yazar; "Şu an" bir adımı göstermez.
 describe('üst kayıtta emir sayfası özeti (4282 D7)', () => {
-  const seritDegeri = (ad: string) => within(document.querySelector<HTMLElement>('dl[aria-label="Emrin ana bilgileri"]')!).getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent;
+  const bilgi = (ad: string) => { fireEvent.click(screen.getByRole('tab', { name: 'Bilgi' })); return within(screen.getByRole('region', { name: 'Emir bilgileri' })).getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent; };
   const kur = async (ustKayit: boolean) => {
     const emir = ustKayit ? { ...EMIR, adet: 0, ustKayit: true } : EMIR;
     sunucuKur(OKUYUCU, {
@@ -409,21 +408,18 @@ describe('üst kayıtta emir sayfası özeti (4282 D7)', () => {
     const ozet = await kur(true);
     expect(screen.getByText('Üst kayıt, partilerde üretilir')).toBeTruthy();
     expect(screen.getAllByText('2 parti, 40 adet')).toHaveLength(1);
-    expect(seritDegeri('Adet')).toBe('2 parti, 40 adet');
-    expect(seritDegeri('İstasyon')).toBe('Partilerde');
-    expect(within(ozet).getByText('Sağlam sayımı partilerde')).toBeTruthy();
-    expect(within(ozet).getByText('Adımlar partilerde yürür')).toBeTruthy();
+    expect(within(ozet).getAllByText('Partilerde')).toHaveLength(2);
     expect(within(ozet).getByText('Partilerde üretilir')).toBeTruthy();
     expect(within(ozet).getByText('Partilerden biri başladı')).toBeTruthy();
     expect(within(ozet).queryByRole('progressbar')).toBeNull();
     expect(within(ozet).queryByText(/^OP /)).toBeNull();
+    expect([bilgi('Emir adedi'), bilgi('İstasyon')]).toEqual(['2 parti, 40 adet', 'Partilerde']);
   });
   it('öbür emirde adet ve istasyon kendisinin; biten ürün, rota yüzdesi ve şu anki adım', async () => {
     const ozet = await kur(false);
-    expect([seritDegeri('Adet'), seritDegeri('İstasyon')]).toEqual(['40', 'Deneme Tezgah 1']);
     expect(screen.queryByText('Üst kayıt, partilerde üretilir')).toBeNull();
-    expect(within(ozet).queryByText('Sağlam sayımı partilerde')).toBeNull();
-    expect(within(ozet).getByText('%33')).toBeTruthy();
-    expect(within(ozet).queryByText('Partilerde üretilir')).toBeNull();
+    expect(within(ozet).getByRole('progressbar', { name: 'Rota yüzde 33' })).toBeTruthy();
+    expect(within(ozet).queryByText(/^Partilerde/)).toBeNull();
+    expect([bilgi('Emir adedi'), bilgi('İstasyon')]).toEqual(['40', 'Deneme Tezgah 1']);
   });
 });

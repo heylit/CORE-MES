@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, hataIletisi } from '../veri/api.ts';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
+import type { AlanBaglantisi } from './Alan.tsx';
 import { Simge } from './Simge.tsx';
 import { useAcilirKonum } from './acilir-konum.ts';
 import { useEtkinSecenek } from './etkin-secenek.ts';
@@ -34,6 +35,8 @@ export interface KayitSeciciOzellikleri {
   yerTutucu?: string;
   // Sahibin listesinin altına eklenen bölüm (4463: malzeme seçicide "Logo'da"); yazılan arama metniyle çizilir, verilmezse seçici aynen kalır.
   altBolum?: (ara: string) => ReactNode;
+  // Alan içindeyken etiketin, ipucunun ve hatanın bağı.
+  baglanti?: AlanBaglantisi;
 }
 
 const BEKLEME_MS = 250;
@@ -43,7 +46,7 @@ const sorguMetni = (s: Record<string, string | number | boolean | undefined>) =>
 
 // Sunucuda arayan seçici (kart #1317, RAPOR V3): kayıtlar sahibin arama ucundan sayfa sayfa gelir, yazdıkça yeniden aranır.
 // Ok tuşları gezer, Enter seçer, Escape kapatır; seçim değişmezse `sec` çağrılmaz.
-export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasifler, yerTutucu = 'Seçiniz', yol, suzgec = {}, simge, altBolum }: KayitSeciciOzellikleri & {
+export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasifler, yerTutucu = 'Seçiniz', yol, suzgec = {}, simge, altBolum, baglanti }: KayitSeciciOzellikleri & {
   yol: string;
   suzgec?: Record<string, string | number | undefined>;
   simge: SimgeAdi;
@@ -97,7 +100,7 @@ export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasi
   return (
     <div className="tc-ksecici" ref={kok}>
       <button
-        ref={capa} type="button" className="tc-alan-kutu tc-ksecici-dugme" aria-label={seciliMetin === null ? etiket : `${etiket}: ${seciliMetin}`}
+        {...baglanti} ref={capa} type="button" className="tc-alan-kutu tc-ksecici-dugme" aria-label={seciliMetin === null ? etiket : `${etiket}: ${seciliMetin}`}
         title={seciliMetin ?? undefined} aria-haspopup="listbox" aria-expanded={acik}
         disabled={disabled} onClick={() => (acik ? kapat() : acikYaz(true))}
       >

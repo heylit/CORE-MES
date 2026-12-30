@@ -11,6 +11,9 @@ export interface FormGirisi {
 // Fason operasyonu seçilince formun başlığı değişir; ikisi aynı penceredir.
 export const uretimFormu = (page: Page): Locator => page.getByRole('dialog', { name: /^(Üretim ekle|Fason hareketi ekle)$/ });
 
+// Zorunlu alanın görünen etiketi yıldızlıdır.
+export const uretimAlani = (page: Page, ad: string): Locator => uretimFormu(page).getByLabel(new RegExp(`^${ad}( \\*)?$`));
+
 export async function uretimFormuAc(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Üretim ekle', exact: true }).click();
   const form = uretimFormu(page);
@@ -26,14 +29,14 @@ export async function emirSec(page: Page, metin: string): Promise<void> {
 export async function uretimFormuDoldur(page: Page, g: FormGirisi): Promise<void> {
   const form = uretimFormu(page);
   if (g.emir !== undefined) await emirSec(page, g.emir);
-  if (g.operasyon !== undefined) await form.getByLabel('Operasyon', { exact: true }).selectOption({ label: g.operasyon });
+  if (g.operasyon !== undefined) await uretimAlani(page, 'Operasyon').selectOption({ label: g.operasyon });
   for (const [ad, deger] of [['Fasona giden', g.giden], ['Sağlam', g.saglam], ['Hurda', g.hurda]] as const) {
     if (deger === undefined) continue;
     const fason = { Sağlam: 'Dönen sağlam', Hurda: 'Dönen hasarlı', 'Fasona giden': 'Fasona giden' }[ad];
     await form.getByLabel(ad, { exact: true }).or(form.getByLabel(fason, { exact: true })).fill(deger);
   }
   for (const [ad, deger] of [['Hurda nedeni', g.neden], ['Üreten', g.ureten], ['Makine', g.makine]] as const) {
-    if (deger !== undefined) await form.getByLabel(ad, { exact: true }).selectOption({ label: deger });
+    if (deger !== undefined) await uretimAlani(page, ad).selectOption({ label: deger });
   }
   for (const [ad, z] of [['Başlangıç', g.baslangic], ['Bitiş', g.bitis]] as const) {
     if (z === undefined) continue;
@@ -42,4 +45,5 @@ export async function uretimFormuDoldur(page: Page, g: FormGirisi): Promise<void
   }
 }
 
-export const formuKaydet = (page: Page): Promise<void> => uretimFormu(page).getByRole('button', { name: 'Kaydet', exact: true }).click();
+// Eksik varken düğme sayısını da yazar.
+export const formuKaydet = (page: Page): Promise<void> => uretimFormu(page).getByRole('button', { name: /^Kaydet( \(\d+ eksik\))?$/ }).click();

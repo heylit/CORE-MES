@@ -15,6 +15,7 @@ import { AkisSaglayici, BitisSatiri, type Bitis, type PanelAkisi } from '../is-a
 import { STUDYO_YOLU, type EkranOzellikleri, type KmSayaci } from '../sekmeler.ts';
 import type { FormKaydi } from '../tipler.ts';
 import { FasonKarari } from '../giris/FasonKarari.tsx';
+import { varsayilanAql } from '../aql.ts';
 import { GkkFormu } from '../giris/GkkFormu.tsx';
 import { KaynaktaMuayene } from '../giris/KaynaktaMuayene.tsx';
 import { MuayenePenceresi } from '../giris/muayene/MuayenePenceresi.tsx';
@@ -197,7 +198,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
           <Dugme tur="ikincil" onClick={() => { ac(`gkk:${String(x.malKabulSatirId)}`); }}>{x.durum === 'gkk_bekliyor' ? 'GKK yap' : 'Karar ver'}</Dugme>
         </span>
       ),
-      panel: (a) => <GkkFormu id={x.malKabulSatirId} sablonlar={veri.tpl} {...a} />,
+      panel: (a) => <GkkFormu id={x.malKabulSatirId} sablonlar={veri.tpl} cihazlar={veri.dev} aql={varsayilanAql(veri.ayarlar)} {...a} />,
     })),
     ...kalemler.fason.map((f): BugunSatiri => ({
       anahtar: `fason:${String(f.fasonIsEmriId)}`, oncelik: 2, kategori: 'gkk', altTur: 'Fason dönüşü', baslik: `${f.emirNo} · Op ${String(f.opNo)}`,

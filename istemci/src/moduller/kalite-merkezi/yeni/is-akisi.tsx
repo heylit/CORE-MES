@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useNavigate } from 'react-router-dom';
 import { Dugme, OnayPenceresi, Rozet, useBildirim } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
+import { SatirdanGit } from './karar-etiketi.tsx';
 
 // Biten işin sonucu; `ek` sonuçtan sonra yapılabilecek iştir (etiket bas, telafi emri aç) ve başka sayfadadır, `dugme` aynı yerde yapılır.
 // `surer`: işin kalanı var (bir kısmına karar verildi); sıradaki iş, aynı işin kalanıdır.
@@ -38,13 +39,15 @@ export function AkisSaglayici({ son, children }: { son: Bitis | null; children: 
 
 export function BitisSatiri({ b, yazildi = false }: { b: Bitis; yazildi?: boolean }) {
   const gezin = useNavigate();
-  const cikis = useKapatmaSorusu(yazildi, () => { if (b.ek) void gezin(b.ek.yol); });
+  const hedef = useRef('');
+  const cikis = useKapatmaSorusu(yazildi, () => { void gezin(hedef.current); });
+  const git = (yol: string) => { hedef.current = yol; cikis.kapat(); };
   return (
     <>
       <div className="tc-km1-son" role="status">
         <Rozet ton={b.ton ?? 'tamam'}>Bitti</Rozet><span>{b.ileti}</span>
-        {b.ek && <Dugme simge={b.ek.simge} onClick={cikis.kapat}>{b.ek.metin}</Dugme>}
-        {b.dugme}
+        {b.ek && <Dugme simge={b.ek.simge} onClick={() => { git(b.ek!.yol); }}>{b.ek.metin}</Dugme>}
+        <SatirdanGit.Provider value={git}>{b.dugme}</SatirdanGit.Provider>
       </div>
       {cikis.soru}
     </>

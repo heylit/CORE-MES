@@ -735,12 +735,16 @@ describe('EM-30 (2223-1 a): bekleyen etiketler', () => {
   });
 
   test('kalite: durum değiştikten sonra basılmayan satır bekler; başlık lot ve konum, ayrıntı durum adı ve malzeme', () => {
-    const d = { bakiyeId: 9, lotNo: 'LT-1', malzemeAd: 'Örnek mil', konumKod: 'KAR', kaliteDurumu: 'sartli' as const, degisim: '2026-11-07T10:00:00.000Z' };
+    const d = { bakiyeId: 9, lotNo: 'LT-1', malzemeAd: 'Örnek mil', konumKod: 'KAR', kaliteDurumu: 'sartli' as const, degisim: '2026-11-07T10:00:00.000Z', reddedilenKayitId: null };
     assert.deepEqual(kaliteBekleyenleri([d], new Map([[9, '2026-11-07T09:59:59.000Z']])), [
       { tur: 'kalite-durum', id: 9, baslik: 'LT-1 KAR', ayrinti: 'ŞARTLI KABUL · Örnek mil', zaman: d.degisim, etiketSayisi: 1 },
     ]);
     assert.deepEqual(kaliteBekleyenleri([d], new Map([[9, '2026-11-07T10:00:01.000Z']])), []);
     assert.equal(kaliteBekleyenleri([{ ...d, malzemeAd: null, kaliteDurumu: 'red' }], new Map())[0]?.ayrinti, 'RED');
+    // 5678: reddi duran hatalı kaydın lotunda tek kâğıt hatalı parça etiketidir; o etiketi istenemeyen eski kayıtta kalite etiketi durur.
+    const red = { ...d, kaliteDurumu: 'red' as const, reddedilenKayitId: 4 };
+    assert.deepEqual(kaliteBekleyenleri([red, { ...red, bakiyeId: 10, reddedilenKayitId: null }], new Map(), new Map(), new Set([4])).map((b) => b.id), [10]);
+    assert.deepEqual(kaliteBekleyenleri([red], new Map(), new Map(), new Set([5])).map((b) => b.id), [9]);
   });
 
   test('EM-31 (2223-4 a): basılmayacak işareti olaydan sonraysa kayıt düşer; olay işaretten sonraysa yeniden bekler', () => {
@@ -748,7 +752,7 @@ describe('EM-30 (2223-1 a): bekleyen etiketler', () => {
     assert.deepEqual(malKabulBekleyenleri([kabul], new Map(), new Map([[7, '2026-11-07T10:01:00.000Z']])), []);
     assert.equal(malKabulBekleyenleri([kabul], new Map(), new Map([[7, '2026-11-07T09:59:00.000Z']])).length, 1, 'eski işaret yeni kabulü düşürmez');
     assert.equal(malKabulBekleyenleri([kabul], new Map(), new Map([[8, '2026-11-07T10:01:00.000Z']])).length, 1, 'başka kabulün işareti saymaz');
-    const d = { bakiyeId: 9, lotNo: 'LT-1', malzemeAd: null, konumKod: 'KAR', kaliteDurumu: 'red' as const, degisim: '2026-11-07T10:00:00.000Z' };
+    const d = { bakiyeId: 9, lotNo: 'LT-1', malzemeAd: null, konumKod: 'KAR', kaliteDurumu: 'red' as const, degisim: '2026-11-07T10:00:00.000Z', reddedilenKayitId: null };
     assert.deepEqual(kaliteBekleyenleri([d], new Map(), new Map([[9, '2026-11-07T10:00:00.000Z']])), []);
     assert.equal(kaliteBekleyenleri([{ ...d, degisim: '2026-11-07T11:00:00.000Z' }], new Map(), new Map([[9, '2026-11-07T10:00:00.000Z']])).length, 1,
       'durum işaretten sonra yeniden değişince geri gelir');

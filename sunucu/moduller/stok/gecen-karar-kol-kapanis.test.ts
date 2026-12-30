@@ -24,7 +24,7 @@ describe('5386 katılmış kolun bekleyeni: liste, kapanış, uygunsuzluk (gerç
     assert.deepEqual([await bekleyenler(kol), await bekleyenler(e)], [[[await emirNo(kol.id), 20, 3]], []]);
     assert.equal((await kolunKarti())?.istasyon.id, yer.freze.id);
     const c = await olur(istek<KmIlkParcaCevabi>('yonetici', 'POST', `/kalite-merkezi/ilk-parca/${String(kol.id)}/karar`, { isEmriId: await isEmriNo(kol.id, 20), karar: 'onay', gerekce: 'ORN gerekçe' }));
-    assert.deepEqual([c, await bekleyenler(kol), await kolunKarti()], [{ adet: 3 }, [], undefined]);
+    assert.deepEqual([c.adet, await bekleyenler(kol), await kolunKarti()], [3, [], undefined]);
   });
   test("K18: iş, katılmış kolunun 3 parçası karar beklerken kapanışta eksik görünür; karardan sonra tamamdır", async () => {
     const { e, kol } = await katilmis();

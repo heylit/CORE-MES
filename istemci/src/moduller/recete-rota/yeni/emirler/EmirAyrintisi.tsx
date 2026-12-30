@@ -184,14 +184,17 @@ export function EmirAyrintisi({ durum: d, emir: o, yetki, git, komut, emirAc, ka
 }
 
 // Emrin uyarıları: rota revizyonu farkı ve arşivdeki açık kapanış; `bittiNotu` Reçete ve Rota listesinde üretimi biten emre yol gösterir.
-function EmirUyarilari({ durum: d, emir: o, yetki, komut, bittiNotu = false, bolAc }: {
-  durum: RrDurumu; emir: Emir; yetki: EkranOzellikleri['yetki']; komut: ReturnType<typeof useEmirKomutu>; bittiNotu?: boolean; bolAc?: () => void;
+// `yalniz`: emir sayfası uyarıları kendi bandında dizer; işi durduran (rota farkı) orada katlanmaz, bu yüzden ayrı istenir.
+export type UyariTuru = 'durduran' | 'oteki';
+function EmirUyarilari({ durum: d, emir: o, yetki, komut, bittiNotu = false, bolAc, yalniz }: {
+  durum: RrDurumu; emir: Emir; yetki: EkranOzellikleri['yetki']; komut: ReturnType<typeof useEmirKomutu>; bittiNotu?: boolean; bolAc?: () => void; yalniz?: UyariTuru;
 }) {
+  const oteki = yalniz !== 'durduran';
   const yonlen = useNavigate();
   // 4371 madde 1: kalemin 2+ satırlı teslim takvimi bu emirde dağıtılmadıysa ilk teslim satırı; kök ve açık emirde sorulur, sunucu hesaplar.
   const takvimIsareti = useQuery({
     queryKey: [...RR_ANAHTARI, 'takvim-isareti', o.id, o.surum] as const,
-    enabled: acikMi(o) && o.ustKayit !== true && o.parentId === null,
+    enabled: oteki && acikMi(o) && o.ustKayit !== true && o.parentId === null,
     queryFn: () => api.get<AdimliEmirCevabi>(`/adimli-emirler/${encodeURIComponent(o.id)}`),
     retry: false,
   }).data?.emir.dagitilmamisTakvim ?? null;
@@ -202,24 +205,24 @@ function EmirUyarilari({ durum: d, emir: o, yetki, komut, bittiNotu = false, bol
   const urunNo = Number(o.itemId);
   const urunRotalari = useQuery({
     queryKey: [...RR_ANAHTARI, 'urun-rotalari', urunNo] as const,
-    enabled: o.tur !== 'seri' && !o.rotasiz && o.rev !== null && Number.isInteger(urunNo) && urunNo > 0,
+    enabled: oteki && o.tur !== 'seri' && !o.rotasiz && o.rev !== null && Number.isInteger(urunNo) && urunNo > 0,
     queryFn: () => api.get<UrunRevizyonlariCevabi>(`/rota/urunler/${String(urunNo)}`),
     retry: false,
   });
   const seri = seriRotasiNotu(d, o, urunRotalari.data?.rotalar);
   return (
     <>
-      {takvimIsareti && (
+      {oteki && takvimIsareti && (
         <div className="tc-rr3-uyari-kutu" role="status" data-takvim-isareti="">
           <Simge ad="calendar" />
           <span>Teslim takvimi dağıtılmadı; ilk teslim {tarih(takvimIsareti.ilkTermin)}, {sayi(takvimIsareti.ilkAdet)} adet</span>
           {bolebilir && <Dugme simge="layers" onClick={bolAc}>Bölme'den dağıt</Dugme>}
         </div>
       )}
-      {seri && (
+      {oteki && seri && (
         <div className="tc-rr3-uyari-kutu" data-ton="bilgi" role="status"><Simge ad="route" /><span>{seri}</span></div>
       )}
-      {fark && (
+      {yalniz !== 'oteki' && fark && (
         <div className="tc-rr3-uyari-kutu" role="status">
           <Simge ad="layers" />
           <span>
@@ -244,7 +247,7 @@ function EmirUyarilari({ durum: d, emir: o, yetki, komut, bittiNotu = false, bol
           )}
         </div>
       )}
-      {arsivKapanisi && arsivKapanisi.asama !== 'tamam' && (
+      {oteki && arsivKapanisi && arsivKapanisi.asama !== 'tamam' && (
         <div className="tc-rr3-uyari-kutu" data-ton="bilgi" role="status">
           <Simge ad="clipboard-check" />
           <span>Emir arşivde; kapanış açık. Sayılanlar stoğa işlenir, eksikler kararla ya da muafiyetle kapanır.</span>
@@ -677,15 +680,22 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (e) => miktar(Number(e.miktar), e.birim) },
   ];
   const hedefNo = d.emirler?.orders.find((x) => x.id === o.birlestigiId)?.no;
+  // Emir sayfasında (satirEki) taslak, iptal ve birleşme üst satırın "Şu an"ındadır, geciken bitiş "Planlanan bitiş"tedir; adımın nedeni kendi satırındadır.
+  const panelde = satirEki === undefined;
+  const planNotu = (opNo: number): string | null => {
+    const y = plan.tur === 'planlanamiyor' ? plan.adimlar.find((a) => a.opNo === opNo) : undefined;
+    if (y !== undefined) return `Planlanamadı: ${y.neden}`;
+    return (plan.tur === 'plan' || plan.tur === 'yerlesmedi') && plan.calisanPlanDisi.includes(opNo) ? 'Çalışıyor, planda yok: makinesi bilinmiyor ya da plan kapsamı dışında.' : null;
+  };
   const ipuclari = [
-    ...(o.status === 'taslak' ? ['Taslak emirler plana girmez. Plana alınca yerleşir.'] : []),
-    ...(o.birlestigiId !== null ? [`Bu emir ${hedefNo === undefined ? 'başka bir emirle' : `${hedefNo} emriyle`} birleşti; adedi o emre geçti.`]
+    ...(panelde && o.status === 'taslak' ? ['Taslak emirler plana girmez. Plana alınca yerleşir.'] : []),
+    ...(!panelde ? [] : o.birlestigiId !== null ? [`Bu emir ${hedefNo === undefined ? 'başka bir emirle' : `${hedefNo} emriyle`} birleşti; adedi o emre geçti.`]
       : o.status === 'iptal' ? ['Bu emir iptal edildi.'] : []),
     ...(o.kol && planda ? ['Bu kol ana emre bağlıdır; ana emirle birlikte stoğa işlenir.'] : []),
-    ...(plan.tur === 'plan' && plan.gecikiyor ? [`Plan bitişi teslimden sonra (${tarih(plan.bitis)}, teslim ${tarih(o.due)}).`] : []),
-    ...(plan.tur === 'planlanamiyor' ? plan.adimlar.map((a) => `OP ${String(a.opNo)} planlanamadı: ${a.neden}`) : []),
+    ...(panelde && plan.tur === 'plan' && plan.gecikiyor ? [`Plan bitişi teslimden sonra (${tarih(plan.bitis)}, teslim ${tarih(o.due)}).`] : []),
+    ...(panelde && plan.tur === 'planlanamiyor' ? plan.adimlar.map((a) => `OP ${String(a.opNo)} planlanamadı: ${a.neden}`) : []),
     ...(plan.tur === 'yerlesmedi' && o.ustKayit !== true ? ['Emrin açık adımları plan motorunun yerleşiminde yok: rota, istasyon ya da vardiya eksik olabilir.'] : []),
-    ...((plan.tur === 'plan' || plan.tur === 'yerlesmedi') ? plan.calisanPlanDisi.map((op) => `OP ${String(op)} çalışıyor, planda yok: makinesi bilinmiyor ya da plan kapsamı dışında.`) : []),
+    ...(panelde && (plan.tur === 'plan' || plan.tur === 'yerlesmedi') ? plan.calisanPlanDisi.map((op) => `OP ${String(op)} çalışıyor, planda yok: makinesi bilinmiyor ya da plan kapsamı dışında.`) : []),
     ...(R?.uyarilar ?? []),
   ];
   const yanUrun = R?.yanUrun ?? [];
@@ -708,13 +718,12 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
       ekEtiketi: s.ek ? `${EK_TURLERI.find((t) => t.deger === s.ek)?.baslik ?? 'Ek'} · rotada yok` : null,
       yer: [istasyon, s.makine].filter((x) => x !== null).join(' · ') || null,
       baslangic: s.baslangic ? `${s.oneri ? 'öneri' : 'plan'} ${zaman(s.baslangic)}` : null,
+      oneri: s.oneri && s.baslangic ? zaman(s.baslangic) : null, planNotu: planNotu(s.adim.opNo),
       yedek: o.ustKayit === true && s.durum === 'bekliyor'
         ? <Rozet ton="pasif" gorunum="cizgi">Partilerde</Rozet>
         : <Rozet ton={IS_EMRI_DURUMU[s.durum].ton}>{IS_EMRI_DURUMU[s.durum].etiket}</Rozet>,
       ekle: ekleyebilir ? { yer, baslik: yer === EMRIN_BASI ? 'emrin başına (ek adım ya da tamir)' : `OP ${String(yer)} ile OP ${String(s.adim.opNo)} arasına` } : null,
-      kaldir: s.ek && kaldirilir && s.durum === 'bekliyor' ? (
-        <Dugme simge="trash" aria-label={`OP ${String(s.adim.opNo)} ek adımını kaldır`} title="Başlamamış ek adımı emirden kaldır" onClick={() => { setKaldir(s.adim.opNo); }} />
-      ) : undefined,
+      kaldir: s.ek && kaldirilir && s.durum === 'bekliyor' ? () => { setKaldir(s.adim.opNo); } : undefined,
       alt: s.durum !== 'bekliyor' && sureler?.get(s.adim.opNo) ? <SureOzetiSatiri o={sureler.get(s.adim.opNo)!} /> : undefined,
     };
   });
@@ -838,7 +847,7 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
 }
 
 // Üretim Emirleri emir sayfasının parçaları (3039). Seçilen işlem adreste durur (`islem`): üstteki "İşlemler" menüsü formu açar, sayfa
-// "Adımlar" sekmesine geçer. Yetki ve başlamışlık kuralları sahibin ucundadır.
+// "İş emirleri" sekmesine geçer. Yetki ve başlamışlık kuralları sahibin ucundadır.
 export type EmirIslemi = 'bol' | 'katil' | 'tur';
 const ISLEMLER: readonly EmirIslemi[] = ['bol', 'katil', 'tur'];
 
@@ -911,7 +920,13 @@ export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirA
   );
 }
 
-// "Adımlar" sekmesi: uyarılar, emrin yapısı (alt emir, bölme, katılma), tek adım listesi ve adımların arasına ek adım.
+// Emir sayfasının uyarı bandına giren uyarılar.
+export function EmirUyariBolumu({ durum: d, emir: o, yetki, komut, tur }: ParcaOzellikleri & { tur: UyariTuru }) {
+  const isl = useEmirIslemi();
+  return <EmirUyarilari durum={d} emir={o} yetki={yetki} komut={komut} bolAc={() => { isl.ac('bol'); }} yalniz={tur} />;
+}
+
+// "İş emirleri" sekmesi: emrin yapısı (alt emir, bölme, katılma), tek iş emri listesi ve aralarına ek adım.
 export function EmirAdimBolumu({ durum: d, emir: o, yetki, komut, satirEki }: ParcaOzellikleri & { satirEki?: AdimTablosuYuvasi }) {
   const isl = useEmirIslemi();
   const adimlar = emirAdimlari(d, o);
@@ -919,7 +934,6 @@ export function EmirAdimBolumu({ durum: d, emir: o, yetki, komut, satirEki }: Pa
   const yerler = ekAcik ? ekYerleri(d, o, adimlar) : [];
   return (
     <div className="tc-rr3-sayfa-adim">
-      <EmirUyarilari durum={d} emir={o} yetki={yetki} komut={komut} bolAc={() => { isl.ac('bol'); }} />
       {o.parentId !== null && acikMi(o) && yetki.emirDuzenle && isl.islem === 'tur' && <EmirTuruPaneli emir={o} komut={komut} kapat={isl.kapat} />}
       <EmirYapisi durum={d} emir={o} adimlar={adimlar} yetki={yetki} komut={komut} islem={isl.islem === 'tur' ? null : isl.islem} islemKapat={isl.kapat} />
       {o.rotasiz && <RotasizAdimlar durum={d} emir={o} adimlar={adimlar} yetki={yetki} komut={komut} />}

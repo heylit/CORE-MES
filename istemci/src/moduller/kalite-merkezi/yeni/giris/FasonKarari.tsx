@@ -7,6 +7,7 @@ import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../../ortak/veri/i
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import { YOK, zamanKisa } from '../bicim.ts';
 import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
+import { useKararEtiketi } from '../karar-etiketi.tsx';
 import { GIRIS_KAYITLARI_ANAHTARI, fasonKararIhlali, miktarMetni } from './ortak.ts';
 
 type Alan = 'serbest' | 'sartli' | 'red';
@@ -22,6 +23,7 @@ const sayi = (m: string): number => (m.trim() === '' ? 0 : Number(m));
 export function FasonKarari({ satir, kapat, bitti }: { satir: KmFasonGkkSatiri; kapat: () => void; bitti?: PanelAkisi['bitti'] }) {
   const kilitli = useAcilisKilidi();
   const tek = useTekYazim();
+  const etiket = useKararEtiketi();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const formKimligi = useId();
@@ -40,9 +42,10 @@ export function FasonKarari({ satir, kapat, bitti }: { satir: KmFasonGkkSatiri; 
       if (bitti !== undefined) {
         void istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI });
         const yazilan = ALANLAR.flatMap((a) => (g[a.ad] ? [`${String(g[a.ad])} ${a.etiket.toLocaleLowerCase('tr')}`] : [])).join(', ');
-        await bitti({ ileti: `${satir.emirNo} · Op ${String(satir.opNo)}: ${yazilan}${c.bekleyenAdet > 0 ? `, ${String(c.bekleyenAdet)} adet bekliyor` : ''}${c.acikKaldi === null ? '' : `. Operasyon açık kaldı: ${c.acikKaldi}.`}` });
+        await bitti({ ileti: `${satir.emirNo} · Op ${String(satir.opNo)}: ${yazilan}${c.bekleyenAdet > 0 ? `, ${String(c.bekleyenAdet)} adet bekliyor` : ''}${c.acikKaldi === null ? '' : `. Operasyon açık kaldı: ${c.acikKaldi}.`}`, ...etiket.panele(c.etiketler) });
         return;
       }
+      etiket.bildirimle(c.etiketler);
       await Promise.all([istemci.invalidateQueries({ queryKey: GIRIS_ANAHTARI }), istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI })]);
       if (c.acikKaldi !== null) bildir('tamam', `Karar yazıldı. Op ${String(satir.opNo)} açık kaldı: ${c.acikKaldi}.`);
       kapat();

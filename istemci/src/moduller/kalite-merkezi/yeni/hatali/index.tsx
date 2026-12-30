@@ -7,6 +7,8 @@ import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { YOK, zamanKisa } from '../bicim.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import type { KmHataliBekleyenCevabi, KmHataliSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { hataliKaydinEtiketi } from '#paylasilan/etiket-sabitleri.ts';
+import { EtiketSimgesi } from '../karar-etiketi.tsx';
 import { HataliFormu } from './HataliFormu.tsx';
 import { HATALI_ANAHTARI, HATALI_KARARLI_ANAHTARI, HATALI_KOKU, KARAR_ADI, KARAR_TONU, kararBekler, makineMetni, onerildiMi } from './ortak.ts';
 import { yerCumlesi, yerMetni } from './yer.ts';
@@ -59,10 +61,11 @@ export function HataliParcalar({ veri, yetki, git, gecis, gecisTamam }: EkranOze
   const sutunlar = useMemo(() => [...SUTUNLAR, { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const,
     hucre: (k: KmHataliSatiri) => {
       const bekliyor = kararBekler(k);
-      if (gonderebilir && k.sonraki?.durum === 'gonderilebilir') {
-        return <ReworkGonderYuvasi parca={{ id: k.id, ad: k.lot?.karantina ?? k.uretimEmri.emirNo, emirNo: k.uretimEmri.emirNo, adet: k.adet, sonraki: k.sonraki }} gonderildi={() => { void istemci.invalidateQueries({ queryKey: HATALI_KOKU }); }} />;
-      }
-      return <Dugme tur={bekliyor ? 'birincil' : 'ikincil'} onClick={(e) => { e.stopPropagation(); acikYaz(k.id); }}>{bekliyor ? 'İncele' : 'Aç'}</Dugme>;
+      const etiketi = hataliKaydinEtiketi(k);
+      const ana = gonderebilir && k.sonraki?.durum === 'gonderilebilir'
+        ? <ReworkGonderYuvasi parca={{ id: k.id, ad: k.lot?.karantina ?? k.uretimEmri.emirNo, emirNo: k.uretimEmri.emirNo, adet: k.adet, sonraki: k.sonraki }} gonderildi={() => { void istemci.invalidateQueries({ queryKey: HATALI_KOKU }); }} />
+        : <Dugme tur={bekliyor ? 'birincil' : 'ikincil'} onClick={(e) => { e.stopPropagation(); acikYaz(k.id); }}>{bekliyor ? 'İncele' : 'Aç'}</Dugme>;
+      return <span className="tc-km-gkk-islem">{ana}{etiketi && <EtiketSimgesi {...etiketi} ikon />}</span>;
     } }], [istemci, gonderebilir]);
   const [ara, araYaz] = useAdresAramasi();
   const izgara = useIzgaraListesi<KmHataliSatiri>({ anahtar: `km-hatali-${sekme}`, sutunlar, satirlar, degerListesi: true, arama: { deger: ara, degistir: araYaz, yerTutucu: 'Emir, lot, parça, neden, makine, operatör' } });

@@ -1,37 +1,19 @@
 import type { AcilisSecenekleri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { AramaliSecim, BilgiListesi, type AramaliSecenek, type BilgiSatiri } from '../../../../ortak/arayuz/index.ts';
+import type { AramaliSecenek } from '../../../../ortak/arayuz/index.ts';
 import { sayi, tarih } from '../bicim.ts';
 import type { OneriAdayi } from './oneri.ts';
 
 type Proje = AcilisSecenekleri['projeler'][number];
 type Satir = Proje['satirlar'][number];
 
-// 4483: uzun listeler (ürün, proje, sipariş satırı) yazarak aranır. Ortak seçici etiketi kendisi çizmez; form alanlarıyla aynı
-// etiket ve ipucu düzeni burada verilir. Düğmenin erişilebilir adı etikettir.
-export function AramaliAlan({ etiket, zorunlu, ipucu, ...secim }: Parameters<typeof AramaliSecim>[0] & { zorunlu?: boolean; ipucu?: string }) {
-  return (
-    <div className="tc-alan">
-      <span className="tc-alan-etiket">
-        {etiket}
-        {zorunlu && <span className="tc-alan-zorunlu" aria-hidden="true"> *</span>}
-      </span>
-      <AramaliSecim etiket={etiket} {...secim} />
-      {ipucu && <p className="tc-alan-alt">{ipucu}</p>}
-    </div>
-  );
-}
-
-// Açılış seçenekleri yalnız onaylı siparişin satırlarını verir; taslak siparişteki ürün de burada yok sayılır.
-const ONAYLI_SIPARIS_YOK = 'Bu ürünün onaylı siparişi yok';
 export const PROJESIZ_ACMA = 'Projesiz açmak için emir türünü Stoğa üretim seçin.';
 
-const satirSayisi = (n: number): string => (n === 0 ? ONAYLI_SIPARIS_YOK : n === 1 ? '1 uygun satır' : `${String(n)} uygun satır`);
-
-export const projeSecenekleri = (projeler: readonly Proje[]): AramaliSecenek[] => projeler.map((p) => ({
-  deger: String(p.id),
-  baslik: `${p.kod} · ${p.ad}`,
-  alt: [p.firmaAd ?? null, satirSayisi(p.satirlar.length)].filter(Boolean).join(' · '),
-}));
+// Bu ürünün siparişi olan proje önce gelir ve satır sayısını yazar; ötekilerin sırası değişmez. Siparişi olmayan bunu yazmaz: her
+// satırda yinelenince proje adı okunmuyordu, seçilince form söyler.
+export const projeSecenekleri = (projeler: readonly Proje[]): AramaliSecenek[] => [...projeler.filter((p) => p.satirlar.length > 0), ...projeler.filter((p) => p.satirlar.length === 0)].map((p) => {
+  const alt = [p.satirlar.length === 0 ? null : `${String(p.satirlar.length)} sipariş satırı`, p.firmaAd ?? null].filter(Boolean).join(' · ');
+  return { deger: String(p.id), baslik: `${p.kod} · ${p.ad}`, ...(alt === '' ? {} : { alt }) };
+});
 
 // Seçenek satırı kısa kalır; aramada bakılan ikinci satır sipariş ve müşteri numarasını taşır.
 export const satirAltMetni = (x: Satir, tekSiparis: boolean): string | undefined => {
@@ -39,27 +21,25 @@ export const satirAltMetni = (x: Satir, tekSiparis: boolean): string | undefined
   return parca.length === 0 ? undefined : parca.join(' · ');
 };
 
-// Seçilen proje ve satırın özeti: kodun ardındaki ad, firma, sipariş ve termin seçimin hemen altında görünür.
-export function SecimOzeti({ proje, satir, oneri }: { proje: Proje; satir: Satir | undefined; oneri: OneriAdayi | null }) {
-  const satirlar: BilgiSatiri[] = [
-    ['Proje', proje.ad],
-    ['Firma', proje.firmaAd ?? null],
-  ];
-  if (proje.satirlar.length === 0) {
-    satirlar.push(['Sipariş', ONAYLI_SIPARIS_YOK]);
-  } else if (satir === undefined) {
-    satirlar.push(['Sipariş satırı', `${satirSayisi(proje.satirlar.length)}; birini seçin`]);
-  } else {
-    satirlar.push(
-      ['Sipariş', satir.siparisNo],
-      ['Müşteri sipariş no', satir.musteriSiparisNo ?? null],
+type Bilgi = [string, string | null | undefined];
+// Seçilen projenin firması, siparişi ve termini kutunun hemen altında tek akışta yazar; kutuda yazan (proje kodu ve adı, sipariş
+// satırı seçiliyorsa kalan ve termin) yinelenmez.
+export function SecimOzeti({ proje, satir, oneri, satirKutuda }: { proje: Proje; satir: Satir | undefined; oneri: OneriAdayi | null; satirKutuda: boolean }) {
+  const bilgiler: Bilgi[] = [
+    ['Firma', proje.firmaAd],
+    ...(satir === undefined ? [] : [
+      ['Sipariş', satir.siparisNo], ['Müşteri sipariş no', satir.musteriSiparisNo],
+    ] satisfies Bilgi[]),
+    ...(satir === undefined || satirKutuda ? [] : [
       ['Kalem', `Satır ${String(satir.satirNo)} · ${sayi(Number(satir.adet))} adet${oneri === null ? '' : ` · kalan ${String(oneri.kalan)}`}`],
       ['Termin', satir.termin === null ? null : tarih(satir.termin)],
-    );
-  }
+    ] satisfies Bilgi[]),
+  ];
+  const dolu = bilgiler.filter(([, deger]) => deger != null && deger !== '');
+  if (dolu.length === 0) return null;
   return (
-    <div data-genis="" data-parca="secim-ozeti" role="group" aria-label="Seçilen proje ve sipariş">
-      <BilgiListesi satirlar={satirlar} />
+    <div className="tc-rr3-secim" data-sol="" data-parca="secim-ozeti" role="group" aria-label="Seçilen proje ve sipariş">
+      {dolu.map(([ad, deger]) => <span key={ad}><small>{ad}</small> {deger}</span>)}
     </div>
   );
 }

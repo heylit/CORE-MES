@@ -118,7 +118,7 @@ function KapanisAyrintisi({ k, yetkili }: { k: KapanisCevabi; yetkili: (t: Kapan
   const eksik = eksikMaddeler(k);
   const muafNotu = new Map(k.muafiyetler.map((m) => [m.madde, m.gerekce]));
   const yonlendir = useNavigate();
-  // Onay burada verilir; emrin stoğu ve kayıtları emir sayfasının "Stok ve kapanış" sekmesindedir (3039).
+  // Onay burada verilir; emrin stoğu ve kayıtları emir sayfasındadır (5660).
   const emreGit = <Dugme simge="next" onClick={() => { void yonlendir(`/uretim-emirleri/${String(k.uretimEmriId)}?sekme=stok`); }}>Emri aç</Dugme>;
   return (
     <Kart baslik={`${k.emirNo} · ${k.urun.ad}`} baslikEki={<Rozet ton={ust.ton}>{ust.metin}</Rozet>} sag={emreGit}>

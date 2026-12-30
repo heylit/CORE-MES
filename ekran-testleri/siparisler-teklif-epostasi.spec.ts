@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // 4516 a (D1): teklif formu penceresindeki "E-posta" düğmesi ekrandaki formun PDF'iyle e-posta penceresini açar. Düzenleme solda, müşterinin
-// göreceği e-posta sağdadır (1100 pikselden dar ekranda altında); 360, 768 ve 1280 genişlikte yatay taşma yoktur. "E-posta programında aç" .eml indirir.
+// göreceği e-posta sağdadır (1100 pikselden dar ekranda altında); 360, 768 ve 1280 genişlikte yatay taşma yoktur. "E-postayı indir ve aç" .eml indirir.
 test.use({ hesap: 'ornek.satis' });
 
 test('Teklif e-postası: pencere formun PDF\'iyle açılır, ön izleme alanlarla değişir, .eml indirilir', async ({ page, ac }) => {
@@ -48,6 +48,8 @@ test('Teklif e-postası: pencere formun PDF\'iyle açılır, ön izleme alanlarl
   if (klasor) await page.screenshot({ path: `${klasor}/4516-eposta-g${String(page.viewportSize()?.width ?? 0)}.png` });
 
   const indirme = page.waitForEvent('download');
-  await pencere.getByRole('button', { name: 'E-posta programında aç' }).click();
+  await pencere.getByRole('button', { name: 'E-postayı indir ve aç' }).click();
   expect((await indirme).suggestedFilename()).toBe(`${t.no}-S1.eml`);
+  await expect(pencere.getByText(/^İnen dosyayı açın/)).toBeInViewport({ ratio: 1 });
+  expect((await tasmaOlc(page)).belge, 'indirme satırıyla yatay taşma').toBeLessThanOrEqual(0);
 });

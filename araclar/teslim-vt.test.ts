@@ -9,9 +9,10 @@ import { test } from 'node:test';
 import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
   anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, doluKapilar, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, siralamaDerle, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
+  ekranDilimiMi, ekranDilimiTestleri, ekraniOkuyanTestler, okuyanTestAdimi,
   ESKI_SONUC_DOSYASI, klondaKalanlariDurdur, sonucuKaydet, SONUC_DOSYASI, sureKarari, yarimSonucu, vtDenemesi,
 } from './teslim-vt.ts';
-import { araAc, araMetni } from './teslim-ara.ts';
+import { araAc, araAdimiMi, araMetni } from './teslim-ara.ts';
 import { surecDamgasi, YANINDA_DOSYASI } from './test-modul.ts';
 
 const SHA = 'a'.repeat(64);
@@ -401,6 +402,66 @@ test('istemciyeBakanSunucuTestleri: ana daldaki modül testlerinden istemci kayn
   }
 });
 
+test('ekranDilimiMi (5102 D42): yalnız istemci/ ve ekran-testleri/; tanınmayan tek yol ve boş yama tam plana düşer', () => {
+  assert.equal(ekranDilimiMi(['istemci/src/moduller/stok/MalKabul.tsx', 'istemci/src/ortak/arayuz/a.css', 'ekran-testleri/mal-kabul-formu.spec.ts']), true);
+  for (const yol of ['sunucu/moduller/stok/servis.ts', 'sunucu/moduller/stok/a.test.ts', 'sunucu/gocler/20261113000000_x.sql', 'paylasilan/a.ts', 'arkon/web/a.ts', 'araclar/teslim-vt.ts', 'package.json', 'istemcix/a.ts', 'istemci/../sunucu/a.ts']) {
+    assert.equal(ekranDilimiMi(['istemci/src/moduller/stok/MalKabul.tsx', yol]), false, yol);
+  }
+  assert.equal(ekranDilimiMi([]), false);
+});
+
+test('ekraniOkuyanTestler (5102 D42): istemci kaynağını okuyanlar ve onları ithal edenler; ekran klasörünü okuyanlar yalnız oradaki yardımcı değişince; boş liste hatadır', () => {
+  const depo = mkdtempSync(join(tmpdir(), 'tmiv2-vt-okuyan-'));
+  try {
+    assert.throws(() => ekraniOkuyanTestler(depo, []), /bulunamadı/);
+    for (const [yol, icerik] of [
+      ['sunucu/moduller/stok/stok.test.ts', "import { a } from '../../../istemci/src/moduller/recete-rota/a.ts';\n"],
+      ['paylasilan/b.test.ts', "readFileSync(join(kok, 'istemci', 'src', 'b.ts'));\n"],
+      ['sunucu/moduller/stok/gecis-ortak.test.ts', "import { k } from '../../../ekran-testleri/benzetim/denetci/k.ts';\nexport const o = k;\n"],
+      ['sunucu/moduller/stok/gecis-kol.test.ts', "import { o } from './gecis-ortak.test.ts';\n"],
+      ['sunucu/moduller/stok/servis.ts', '// istemci/src test olmayan dosyada\n'],
+      ['sunucu/moduller/stok/baska.test.ts', 'assert.ok(true);\n'],
+      ['araclar/c.test.ts', "readFileSync('istemci/src/c.ts');\n"],
+    ] as const) {
+      mkdirSync(join(depo, yol, '..'), { recursive: true });
+      writeFileSync(join(depo, yol), icerik);
+    }
+    const istemci = ['paylasilan/b.test.ts', 'sunucu/moduller/stok/stok.test.ts'];
+    assert.deepEqual(ekraniOkuyanTestler(depo, ['istemci/src/moduller/stok/A.tsx', 'ekran-testleri/a.spec.ts']), istemci);
+    assert.deepEqual(ekraniOkuyanTestler(depo, ['ekran-testleri/benzetim/denetci/k.ts']),
+      ['paylasilan/b.test.ts', 'sunucu/moduller/stok/gecis-kol.test.ts', 'sunucu/moduller/stok/gecis-ortak.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
+  } finally {
+    rmSync(depo, { recursive: true, force: true });
+  }
+});
+
+test('ekranDilimiTestleri (5102 D42): değişen, değişen yardımcıyı ithal eden ve modüle bağlı ekran testleri; toplam 8\'i aşınca bağlılar, yine aşarsa ithal edenler adıyla CI\'ya kalır', () => {
+  const t = (ad: string): string => `ekran-testleri/${ad}.spec.ts`;
+  const kaynaklar = new Map<string, string>([
+    ['ekran-testleri/ortak.ts', ''], ['ekran-testleri/kayit.veri.ts', "import { x } from './ortak.ts';"],
+    ['ekran-testleri/benzetim/a.ts', "import { x } from '../ortak.ts';"],
+    [t('a'), "import { v } from './kayit.veri.ts';"], [t('b'), "import { test } from './b-ortak.ts';"],
+    ...Array.from({ length: 9 }, (_, i): [string, string] => [t(`c${String(i)}`), "import { test } from './ortak.ts';"]),
+  ]);
+  const bagli = (n: number): string[] => Array.from({ length: n }, (_, i) => t(`c${String(i)}`));
+  assert.deepEqual(ekranDilimiTestleri([t('b')], kaynaklar, [t('b'), ...bagli(7)]), { kosan: [t('b'), ...bagli(7)], kalan: [] });
+  assert.deepEqual(ekranDilimiTestleri([t('b')], kaynaklar, [t('b'), ...bagli(8)]), { kosan: [t('b')], kalan: bagli(8) });
+  assert.deepEqual(ekranDilimiTestleri(['ekran-testleri/kayit.veri.ts'], kaynaklar, []), { kosan: [t('a')], kalan: [] });
+  // ortak.ts'i dolaylı ithal edenler de sayılır: 10 test sınırı aşar, değişen test yoksa hiçbiri koşmaz ama adları yazılır.
+  assert.deepEqual(ekranDilimiTestleri(['ekran-testleri/ortak.ts'], kaynaklar, []), { kosan: [], kalan: [t('a'), ...bagli(9)] });
+  assert.deepEqual(ekranDilimiTestleri(['ekran-testleri/ortak.ts', t('b'), t('silinen')], kaynaklar, []), { kosan: [t('b')], kalan: [t('a'), ...bagli(9)] });
+  assert.deepEqual(ekranDilimiTestleri(['istemci/src/moduller/stok/a.tsx'], kaynaklar, []), { kosan: [], kalan: [] });
+});
+
+test('okuyanTestAdimi (5102 D42): dosyalar tek node --test adımıdır, modül adımı sayılmaz; liste boşsa adım yok (dosyasız node --test bütün depoyu koşar)', () => {
+  assert.deepEqual(okuyanTestAdimi([]), []);
+  const [adim] = okuyanTestAdimi(['paylasilan/b.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
+  assert.equal(adim?.ad, 'ekranı okuyan sunucu testleri (2 dosya)');
+  assert.deepEqual(adim?.argv.slice(-3), ['--test', 'paylasilan/b.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
+  assert.equal(araAdimiMi(adim?.argv ?? []), false);
+  assert.ok(ekraniOkuyanTestler(process.cwd(), []).includes('sunucu/moduller/stok/stok.test.ts'), 'depodaki gerçek liste');
+});
+
 test('kararDosyalari (3221 a): dayanılan teslimlerin dosyaları da karara girer; istemci teslimi sunucuya dokunan teslimin üstündeyse kısa yol yok', () => {
   const yama = (ad: string, dosyalar: string[]) => ({ ad, sha256: 'a'.repeat(64), dosyalar });
   const istemci = [yama('0001.patch', ['istemci/src/moduller/arkon/A.tsx'])];
@@ -532,4 +593,22 @@ test('vtDenemesi (D37): yanında başlayan test sayılır, süren başka deneme 
 test('sonucOku (D37): "Yanında test koştu" satırı olan ve olmayan belge aynı okunur', () => {
   const s = { pg: 18, yamalar: ['abc'], gecti: true };
   assert.deepEqual(sonucOku(sonucMetni(s, ['GEÇTİ   x', 'Yanında test koştu: 2 kez'])), sonucOku(sonucMetni(s, ['GEÇTİ   x'])));
+});
+
+test('vtDenemesi (D42): ekran dilimi satırı düz denemede, --tam ve sunucuya dokunan dayanakla yok; kısa yolda "sunucu testi koşmaz"', async (t) => {
+  const kok = mkdtempSync(join(tmpdir(), 'tmiv2-d42-'));
+  t.after(() => { rmSync(kok, { recursive: true, force: true }); });
+  const [depo, klasor, kilitKlasoru] = ['depo', 'teslim', 'kilit'].map((a) => join(kok, a)) as [string, string, string];
+  for (const k of [depo, klasor, kilitKlasoru]) mkdirSync(k);
+  const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=deneme', '-c', 'user.email=deneme@yerel', ...a], { cwd: depo, stdio: 'pipe' });
+  git('init', '-q', '-b', 'ana');
+  git('commit', '-q', '--allow-empty', '-m', 'ilk');
+  writeFileSync(join(klasor, 'a.patch'), 'yama değil\n');
+  const kos = async (dosya: string, ek: { tam?: boolean; dayanaklar?: { ad: string; klasor: string; yamalar: { ad: string; sha256: string; dosyalar: string[] }[] }[] } = {}) =>
+    (await vtDenemesi({ kok: depo, klasor, dal: 'ana', yamalar: [{ ad: 'a.patch', sha256: 'x', dosyalar: [dosya] }], kilitKlasoru, ...ek })).satirlar.find((s) => s.startsWith('Yalnız ekran dilimi')) ?? null;
+  const [ekran, modul] = ['ekran-testleri/a.spec.ts', 'istemci/src/moduller/takvim/A.tsx'];
+  assert.match(await kos(ekran) ?? '', /yalnız ekran kaynağını okuyanlar koşar/);
+  assert.match(await kos(modul) ?? '', /: sunucu testi koşmaz \(CI'da koşar\)/);
+  assert.equal(await kos(ekran, { tam: true }), null);
+  assert.equal(await kos(ekran, { dayanaklar: [{ ad: 'alt', klasor, yamalar: [{ ad: 'a.patch', sha256: 'y', dosyalar: ['sunucu/moduller/stok/servis.ts'] }] }] }), null);
 });

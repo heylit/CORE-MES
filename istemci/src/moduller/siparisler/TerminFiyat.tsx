@@ -1,23 +1,23 @@
-import { useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TeklifAyrintiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { Dugme, Girdi, Kart, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Girdi, KayitHatasi, OzetliForm, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
+import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { yazilaniTasi, yenilenmeNotu, type FiyatDegerleri } from './fiyat-tasima.ts';
 import { girilenFiyat, kalemMiktarMetni, satisBirimiKisa } from './satis-birimi.ts';
-import { BELIRSIZ_SAYI, belirsizSayi, fiyatMetni, girdiMetni, miktarMetni, paraMetni, sayiGirdisi } from './gorunum.ts';
+import { BELIRSIZ_SAYI, belirsizSayi, fiyatMetni, girdiMetni, sayiGirdisi } from './gorunum.ts';
 import type { OdemeListeleri } from './odeme-kosulu.ts';
-import { CubukHatasi, GonderimHatasi } from './GonderimHatasi.tsx';
-import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari, type KosulDegerleri } from './TeklifKosullari.tsx';
+import { OzetliBolum } from './OzetliBolum.tsx';
+import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari } from './TeklifKosullari.tsx';
 import { teklifOzeti } from './siparis-ozeti.ts';
+import { surumFormuOzeti } from './teklif-formu-ozeti.ts';
 import { fiyatGirdisi, oncekiSurum, sonSurumKosullari, surumOnayiBekler } from './surum-kosullari.ts';
-import { eskiyseYenile } from './yazma.ts';
+import { ESKI_SURUM_ILETISI, eskiyseYenile } from './yazma.ts';
 
-interface Degerler extends KosulDegerleri {
-  // Talep satırlarıyla aynı sırada; her satıra bir birim fiyat.
-  fiyatlar: string[];
-}
+// `fiyatlar` talep satırlarıyla aynı sıradadır; her satıra bir birim fiyat.
+type Degerler = FiyatDegerleri;
 
 // Önceki sürümün değerleri doldurulur (prototip: "Önceki sürümün değerleri dolduruldu").
 function ilkDegerler(t: TeklifAyrintiCevabi, odemeListeleri: OdemeListeleri): Degerler {
@@ -34,7 +34,8 @@ type TalepSatiri = TeklifAyrintiCevabi['satirlar'][number];
 // 4341: satış birimli kalemde miktar ve fiyat satış birimindedir; yanında kalemin birimindeki karşılık yazılır.
 const girilenMiktar = (s: TalepSatiri): string => s.siparisBirimi?.miktar ?? s.miktar;
 const fiyatEtiketi = (s: TalepSatiri, pb: string): string => `${s.tanim} birim fiyat (${pb}${s.siparisBirimi === null ? '' : ` / ${satisBirimiKisa(s.siparisBirimi.ad)}`})`;
-const tutarMetni = (t: string | null, pb: string): string => (t === null ? '—' : paraMetni(t, pb));
+// Kalem listesinin bütününe verilen reddin kutusu yoktur; genel hata olarak yazar.
+const alanEsle = (alan: string): string | null => (alan.startsWith('fiyatlar') && !/^fiyatlar\.\d+\.birimFiyat$/.test(alan) ? null : kosulAlaniEsle(alan));
 
 function dogrula(odemeListeleri: OdemeListeleri) {
   return (d: Degerler): AlanHatalari => {
@@ -67,7 +68,7 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
   const form = useForm<Degerler, TeklifAyrintiCevabi>({
     ilk: ilkDegerler(teklif, odemeListeleri),
     dogrula: dogrula(odemeListeleri),
-    alanEsle: kosulAlaniEsle,
+    alanEsle,
     hataIletisi: 'Sürüm verilemedi.',
     kaydet: (d) => api.post<TeklifAyrintiCevabi>(`/siparisler/teklifler/${teklif.id}/surum-ver`, {
       surum: teklif.surum,
@@ -85,24 +86,42 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
     },
     hatada: (hata) => eskiyseYenile(istemci, anahtarlar.teklif(teklif.id), hata),
   });
+  // Kayıt form açıkken yenilenir (başkası sürüm verdi, talep kaydedildi): form yeniden kurulmaz, yazılan yeni kayda taşınır.
+  // Boyanmadan önce: arada fiyat başka kalemin kutusunda görünürdü.
+  const taban = useRef({ teklif, ilk: form.degerler });
+  const [yenilenme, yenilenmeYaz] = useState<string | null>(null);
+  // Alınmayan fiyat yalnız bu notta yazar; telefonda ekran dışında kalmasın.
+  const yenilenmeNotuKutusu = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (yenilenme !== null) yenilenmeNotuKutusu.current?.scrollIntoView?.({ block: 'center' }); }, [yenilenme]);
+  useLayoutEffect(() => {
+    const eski = taban.current;
+    if (eski.teklif.surum === teklif.surum) return;
+    const yeni = { teklif, ilk: ilkDegerler(teklif, odemeListeleri) };
+    const { degerler, tasinmayan } = yazilaniTasi(form.degerler, eski, yeni);
+    taban.current = yeni;
+    yenilenmeYaz(yenilenmeNotu(eski.teklif, teklif, tasinmayan, form.eskiSurum));
+    form.sifirla(degerler);
+  }, [teklif]);
   const d = form.degerler;
-  const kok = useRef<HTMLFormElement>(null);
-  useHataOdagi(form.hataNo, kok);
 
   const kalemler = teklif.satirlar.map((s, i) => ({ miktar: girdiMetni(girilenMiktar(s)), birimFiyat: d.fiyatlar[i] ?? '', katsayi: s.siparisBirimi?.katsayi }));
   // Belirsiz sayı ("10.500") fiyatsız sayılmaz: gönderim açık kalır, alanın kendi iletisi yazar.
   const fiyatsiz = d.fiyatlar.filter((f) => sayiGirdisi(f) === '' || Number.isNaN(Number(sayiGirdisi(f)))).length;
   const { toplam, iskontolu, kdvDahil } = teklifOzeti(kalemler, d.iskontoOrani, d.kdvOrani);
-  const kdv = kdvDahil === null ? null : miktarMetni(sayiGirdisi(d.kdvOrani));
-  // Fiyatsız kalem ya da kaydedilmemiş talep varken sürüm verilmez; neden alt çubukta yazar.
+  // Fiyatsız kalem ya da kaydedilmemiş talep varken sürüm verilmez; neden özette yazar.
   const gecilmez = fiyatsiz > 0 ? `${String(fiyatsiz)} kalemin birim fiyatı yok; fiyat girilince teklif verilir.`
     : talepKirli ? 'Önce talebi kaydedin; sürüm kayıtlı kalemlere verilir.' : null;
 
   return (
-    <form ref={kok} className="tc-sp-form tc-sp-form-yogun" onSubmit={form.gonder} noValidate aria-label="Fiyat ve koşullar">
-      <section id="teklif-fiyat" className="tc-sp-bolum" aria-label="Fiyat ve termin">
-        <Kart baslik="Fiyat ve koşullar">
-          <p className="tc-sp-ipucu">{ilk ? 'Her kaleme birim fiyat girin.' : 'Önceki sürümün değerleri dolduruldu; değiştirip yeni sürüm olarak verin.'}</p>
+    <OzetliForm
+      sayfada ozet={surumFormuOzeti({ iskontoOrani: d.iskontoOrani, kdvOrani: d.kdvOrani, hatalar: kosulHatalari(d, d.fiyatlar, odemeListeleri), tutar: { toplam, iskontolu, kdvDahil }, paraBirimi: pb, gecilmez })}
+      gonder={() => { form.gonder(); }} suruyor={form.gonderiliyor} kapali={gecilmez !== null} hataNo={form.hataNo}
+      kaydetAdi={ilk ? 'Teklifi ver' : `Sürüm ${String((teklif.sonSurumNo ?? 0) + 1)} olarak ver`}
+    >
+      <div className="tc-sp-form tc-sp-form-yogun">
+        <KayitHatasi ileti={form.eskiSurum ? ESKI_SURUM_ILETISI : form.genelHata} />
+        {yenilenme !== null && <p ref={yenilenmeNotuKutusu} className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">{yenilenme}</p>}
+        <OzetliBolum ozetli id="teklif-fiyat" simge="tag" baslik="Fiyat ve termin" {...(ilk ? {} : { not: 'Önceki sürümün değerleri dolduruldu; değiştirip yeni sürüm olarak verin.' })}>
           <ol className="tc-sp-kalemler">
             {teklif.satirlar.map((s, i) => (
               <li key={s.id} className="tc-sp-kalem" aria-label={`Kalem ${i + 1}`}>
@@ -123,30 +142,13 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
               </li>
             ))}
           </ol>
-          <div id="teklif-kosullar" className="tc-sp-izgara tc-sp-kosullar" role="group" aria-label="Koşullar">
+        </OzetliBolum>
+        <OzetliBolum ozetli id="teklif-kosullar" simge="edit" baslik="Koşullar">
+          <div className="tc-sp-izgara tc-sp-kosullar" data-git="kosullar">
             <KosulAlanlari form={form} kdvOranlari={teklif.kdvSecenekleri.oranlar} istenenTarih={teklif.istenenTarih} fiyatlar={d.fiyatlar} odemeListeleri={odemeListeleri} />
           </div>
-          {/* Dar ekranda çubuktan çıkan tutar ve iskontolu tutar burada da yazar. */}
-          <dl className="tc-sp-tutar-ozet" aria-label="Tutar özeti">
-            <div><dt>Teklif tutarı</dt><dd>{tutarMetni(toplam, pb)}</dd></div>
-            <div><dt>{`İskontolu (%${miktarMetni(sayiGirdisi(d.iskontoOrani) || '0')})`}</dt><dd>{tutarMetni(iskontolu, pb)}</dd></div>
-          </dl>
-        </Kart>
-      </section>
-
-      <GonderimHatasi form={form} cubuklu etiket={(yol) => { const i = /^fiyatlar\.(\d+)\./.exec(yol)?.[1]; return i === undefined ? null : (teklif.satirlar[Number(i)]?.tanim ?? null); }} />
-      <div className="tc-sp-kademe-cubuk">
-        <CubukHatasi form={form} />
-        {gecilmez !== null && <p className="tc-sp-ipucu" role="status">{gecilmez}</p>}
-        <div className="tc-sp-alt-cubuk">
-          <dl className="tc-sp-cubuk-tutar" aria-label="Tutar">
-            <div className="tc-sp-cubuk-ek"><dt>Teklif tutarı</dt><dd>{tutarMetni(toplam, pb)}</dd></div>
-            <div className="tc-sp-cubuk-ek"><dt>{`İskontolu (%${miktarMetni(sayiGirdisi(d.iskontoOrani) || '0')})`}</dt><dd>{tutarMetni(iskontolu, pb)}</dd></div>
-            <div><dt>{kdv === null ? 'KDV dahil' : `KDV dahil (%${kdv})`}</dt><dd>{tutarMetni(kdvDahil, pb)}</dd></div>
-          </dl>
-          <Dugme tur="birincil" type="submit" simge="check" yukleniyor={form.gonderiliyor} disabled={gecilmez !== null}>{ilk ? 'Teklifi ver' : `Sürüm ${(teklif.sonSurumNo ?? 0) + 1} olarak ver`}</Dugme>
-        </div>
+        </OzetliBolum>
       </div>
-    </form>
+    </OzetliForm>
   );
 }

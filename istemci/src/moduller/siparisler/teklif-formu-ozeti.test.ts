@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { teklifFormuOzeti } from './teklif-formu-ozeti.ts';
+import { surumFormuOzeti, teklifFormuOzeti } from './teklif-formu-ozeti.ts';
 
 const D = { firma: { ad: 'Örnek Makina Sanayi ve Ticaret Ltd. Şti.' }, baslik: 'Örnek braket', iskontoOrani: '10' };
 const kur = (p: Partial<Parameters<typeof teklifFormuOzeti>[0]> = {}) => teklifFormuOzeti({
@@ -33,5 +33,27 @@ describe('5502 teklif formunun özeti', () => {
     const o = kur({ fiyatsiz: 1, duzenleme: { surumNo: '1', degisen: ['1 kalem eklendi', 'koşullar değişti'] } });
     expect(o.not).toContain('1 kalem eklendi, koşullar değişti.');
     expect(o.not).toContain('fiyat girilince sürüm verilir');
+  });
+
+  it('kayıtlı talep "yeni" diye adlandırılmaz', () => {
+    expect([kur({ fiyatli: false }).baslik, kur({ fiyatli: false, kayitli: true }).baslik]).toEqual(['Yeni teklif talebi', 'Teklif talebi']);
+  });
+});
+
+describe('5502 var olan teklife sürümün özeti', () => {
+  const surum = (p: Partial<Parameters<typeof surumFormuOzeti>[0]> = {}) => surumFormuOzeti({
+    iskontoOrani: '10', kdvOrani: '20', hatalar: {}, tutar: { toplam: '100', iskontolu: '90', kdvDahil: '108' }, paraBirimi: 'TRY', gecilmez: null, ...p,
+  });
+
+  it('iskontolu tutar, iskontosuz ve KDV dahil tutar adıyla yazar', () => {
+    const o = surum();
+    expect(o).toMatchObject({ sonuc: '90,00 TRY', not: '%10 iskontolu, KDV hariç. KDV dahil 108,00 TRY.' });
+    expect(o.satirlar.map((x) => [x.ad, x.deger])).toEqual([['İskontosuz tutar', '100,00 TRY'], ['KDV dahil (%20)', '108,00 TRY']]);
+  });
+
+  it('verilememe nedeni önce yazar; olmayan tutar uydurulmaz; eksik koşul kendi adıyla yazar', () => {
+    const o = surum({ gecilmez: '1 kalemin birim fiyatı yok.', hatalar: { 'fiyatlar.0.birimFiyat': 'x', kdvOrani: 'x' }, tutar: { toplam: null, iskontolu: null, kdvDahil: null } });
+    expect(o).toMatchObject({ sonuc: 'Tutar yok', not: '1 kalemin birim fiyatı yok.' });
+    expect(o.satirlar.map((x) => [x.ad, x.deger])).toEqual([['KDV', null]]);
   });
 });

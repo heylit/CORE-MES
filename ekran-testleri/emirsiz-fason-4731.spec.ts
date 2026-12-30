@@ -35,7 +35,7 @@ test('emirsiz parça fasona gider, dönüşü listede bekler ve kabul edilir; el
   const pencere = page.getByRole('dialog', { name: 'Emirsiz fasona gönder' });
   await pencere.getByRole('combobox', { name: /Malzeme/ }).fill(String(g.malzemeId));
   await pencere.getByLabel(/Nereden/).selectOption(`${String(g.yer.konumId)}:${g.yer.partiId === null ? 'yok' : String(g.yer.partiId)}`);
-  await pencere.getByLabel(/Gidecek miktar/).fill('2');
+  await pencere.getByLabel(/^Miktar/).fill('2');
   await pencere.getByRole('button', { name: 'Firma', exact: true }).click();
   await page.getByRole('option', { name: g.firma, exact: true }).click();
   await pencere.getByLabel(/Yapılacak işlem/).fill(islem);

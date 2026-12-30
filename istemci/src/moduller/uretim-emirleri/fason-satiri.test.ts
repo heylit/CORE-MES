@@ -14,6 +14,7 @@ describe('Üretim akışı fason satırı (4560)', () => {
     expect(fasonAdetleri(d('5', '', ''))).toEqual({ giden: 5, saglam: 0, hurda: 0 });
     expect(fasonSatiriHatalari(d('2,5', '', '-1'), F)).toEqual({ giden: 'Tam sayı girin', hurda: 'Tam sayı girin' });
     expect(fasonSatiriHatalari(d('', '', ''), F)).toEqual({ giden: 'Giden ya da dönen girin' });
+    expect(fasonSatiriHatalari(d('', '', ''), F, false), 'kapalı kutuya imleç gidemez').toEqual({ saglam: 'Dönen adedi girin' });
   });
   it('gönderilebilir aşımı ve firmada kalandan çok dönen sağlam hata değil (sunucu sorar); hurda firmada kalan + bu satırda gideni aşamaz', () => {
     expect(fasonSatiriHatalari(d('30', '38', ''), F)).toEqual({});

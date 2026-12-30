@@ -42,8 +42,11 @@ export interface TabloSatiri {
   yedek: ReactNode;
   // Bu satırın önüne ek adım girebilir mi (başlamamış adım); yer önceki adımın op numarasıdır (emrin başı 0).
   ekle: { yer: number; baslik: string } | null;
-  // Satırın kendi yuvası (başlamamış ek adımı kaldır) ve ayrıntıya eklenecek süre özeti.
-  kaldir?: ReactNode;
+  // Başlamamış ek adımı kaldırır (sorusu sahibindedir); öteki adımda yoktur. `alt`: ayrıntıya eklenecek süre özeti.
+  kaldir?: (() => void) | undefined;
+  // Adımın plana yerleşmeme nedeni ve canlı planda olmayan adımın önerilen saati; yoksa null.
+  planNotu?: string | null;
+  oneri?: string | null;
   alt?: ReactNode;
 }
 // Ek adım kipi: "Adım ekle" ile etiketli yerler belirir; seçilen yer iş açma penceresini o yerle açar.
@@ -230,7 +233,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
         title={kapali ? k.is ?? undefined : 'İş emrini düzenle'} onClick={() => { duzenOpYaz(s.opNo); }} />
     );
   };
-  const islemVar = duzenlenir || satirlar.some((s) => s.kaldir != null || menuAl(s.opNo).length > 0);
+  const islemVar = duzenlenir || satirlar.some((s) => s.kaldir !== undefined || menuAl(s.opNo).length > 0);
   // İş emrinin değerleri emri okuyana görünür; üst kayıt üretmez, sayısı partilerdedir.
   const ayrintili = eki.adimliOkur && !ustKayit;
   const isSutunu = (anahtar: string, baslik: string, hucre: (i: IsEmri) => ReactNode, csv: (i: IsEmri) => string | number | null, ek: Partial<Sutun<AdimSatiri>> = {}): Sutun<AdimSatiri> => ({
@@ -273,7 +276,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
       const menu = menuAl(s.opNo);
       const kaldir = ekler.get(s.opNo)?.kaldir;
       // Boş hücre çizgi yazmasın diye satırda işlem yoksa da kap çizilir.
-      return <span className="tc-at-yuvalar">{kaldir}{kalem(s)}{menu.length > 0 && <Menu etiket={`OP ${String(s.opNo)} ${s.adMetni} işlemleri`} ogeler={menu} />}</span>;
+      return <span className="tc-at-yuvalar">{kaldir !== undefined && <Dugme simge="trash" aria-label={`OP ${String(s.opNo)} ek adımını kaldır`} onClick={kaldir} />}{kalem(s)}{menu.length > 0 && <Menu etiket={`OP ${String(s.opNo)} ${s.adMetni} işlemleri`} ogeler={menu} />}</span>;
     } }] : []),
   ];
   const izgara = useIzgaraListesi<AdimSatiri>({

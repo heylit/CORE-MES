@@ -118,8 +118,8 @@ describe('3296-1 emir açılışında rota ve tür', () => {
     yeniEmirAc();
     const form = await formAc();
     fireEvent.change(within(form).getByRole('combobox', { name: 'Emir türü' }), { target: { value: 'numune' } });
-    const not = await within(form).findByRole('status');
-    expect(not.textContent).toBe('Numune türünün rotası yok. Emir Standart rotasıyla (Rota A) açılır; emir ayrıntısında bu not kalır.');
+    const not = await within(form).findByText(/türünün rotası yok/);
+    expect(not.closest('[role="status"]')?.textContent).toBe('Numune türünün rotası yok. Emir Standart rotasıyla (Rota A) açılır; emir ayrıntısında bu not kalır.');
     expect((within(form).getByRole('combobox', { name: 'Rota' }) as HTMLSelectElement).value).toBe('1');
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
     await waitFor(() => expect(kopya(istekler)).toBeDefined());
@@ -172,8 +172,8 @@ describe('3296-1 emir açılışında rota ve tür', () => {
     });
     yeniEmirAc();
     const p = await screen.findByRole('dialog', { name: 'Yeni üretim emri' });
-    const rota = await within(p).findByRole('textbox', { name: 'Rota' }) as HTMLInputElement;
-    expect([rota.value, rota.readOnly]).toEqual(['Standart · Rota A', true]);
+    const rota = () => within(p).getByRole('textbox', { name: 'Rota' }) as HTMLInputElement;
+    await waitFor(() => { expect([rota().value, rota().readOnly]).toEqual(['Standart · Rota A', true]); });
     expect(within(p).queryByRole('combobox', { name: 'Rota' })).toBeNull();
   });
 });

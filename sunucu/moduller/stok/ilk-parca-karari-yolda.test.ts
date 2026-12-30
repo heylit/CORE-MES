@@ -255,7 +255,7 @@ describe('İlk parça kararı yoldaki parçaya', () => {
   test('kararın ucu: yolda çevrilemeyen uyarıyla döner; aynı anda alma, iptal ve ret kilitlenme cevabı vermez, karar bir kez yazılır', async () => {
     const ucla = async (e: Emir) => istek<{ adet: number; uyari?: string }>('yonetici', 'POST', `/kalite-merkezi/ilk-parca/${String(e.id)}/karar`, { karar: 'ret', isEmriId: await isEmriNo(e.id, 10), gerekce: 'ORN gerekçe' });
     const adsiz = await ucuYolda({ uretimEmriId: null });
-    assert.deepEqual((await olur(ucla(adsiz.a))), { adet: 8, uyari: yoldaKararsizIletisi('3') });
+    assert.partialDeepStrictEqual((await olur(ucla(adsiz.a))), { adet: 8, uyari: yoldaKararsizIletisi('3') });
     for (const [yol, ek] of [['teslim-al', { alinan: '3' }], ['iptal-et', {}], ['reddet', { neden: 'ORN neden' }]] as const) {
       for (const once of [true, false]) {
         const { a, t } = await ucuYolda();

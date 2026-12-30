@@ -16,29 +16,8 @@ export const sonDurumUcu = (emirId: number, isEmriId: number | null = null) => (
   ? `/uretim-emirleri/${String(emirId)}/son-durum` : `/adimli-emirler/${String(emirId)}/is-emirleri/${String(isEmriId)}/son-durum`);
 
 const sonDurumAnahtari = (emirId: number, isEmriId: number | null = null) => ['uretim-emirleri', 'son-durum', emirId, isEmriId] as const;
-const useSonDurumGecmisi = (emirId: number, isEmriId: number | null = null) =>
+export const useSonDurumGecmisi = (emirId: number, isEmriId: number | null = null) =>
   useQuery({ queryKey: sonDurumAnahtari(emirId, isEmriId), queryFn: () => api.get<SonDurumGecmisiCevabi>(sonDurumUcu(emirId, isEmriId)) });
-
-// Emir sayfasının özet kutusu: güncel not geçmişin ilk kaydıdır (metinsizse temizlenmiştir).
-export function SonDurumOzeti({ emirId, emirNo, yazabilir }: { emirId: number; emirNo: string; yazabilir: boolean }) {
-  const [acik, acikYaz] = useState(false);
-  const gecmis = useSonDurumGecmisi(emirId);
-  const son = gecmis.data?.kayitlar[0] ?? null;
-  const notVar = son !== null && son.metin !== null;
-  return (
-    <div className="tc-emir-ozet tc-am-sd-kutu">
-      <span className="tc-emir-ozet-baslik"><Simge ad="edit" boyut="k" /> Son durum</span>
-      <b className="tc-emir-ozet-deger">
-        {gecmis.isPending ? '…' : gecmis.isError ? 'Okunamadı' : notVar ? son.metin : 'Not yok'}
-      </b>
-      {notVar && <small className="tc-emir-ozet-alt">{son.etiket !== null && `${STATU[son.etiket].ad} · `}{son.kisiAdi ?? 'kişi'} · {zamanMetni(son.zaman)}</small>}
-      {gecmis.data && (yazabilir || gecmis.data.kayitlar.length > 0) && (
-        <Dugme simge={yazabilir ? 'edit' : 'next'} onClick={() => { acikYaz(true); }}>{yazabilir ? (notVar ? 'Değiştir' : 'Not yaz') : 'Geçmiş'}</Dugme>
-      )}
-      {acik && <SonDurumPenceresi emirId={emirId} emirNo={emirNo} sonDurum={son} yazabilir={yazabilir} kapat={() => { acikYaz(false); }} />}
-    </div>
-  );
-}
 
 // kisa: tablo hücresi; sütun başlığı ne yazılacağını zaten söyler.
 export function SonDurumSatiri({ sonDurum, yazabilir, kisa = false }: { sonDurum: SonDurum | null | undefined; yazabilir: boolean; kisa?: boolean }) {

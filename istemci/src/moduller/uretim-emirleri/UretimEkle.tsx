@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
 import { ELLE_ENGEL_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import type { AcikSiparisSatirlariCevabi, AsimOnayi, FasonFazlasiKalemi, FasonIsleriCevabi, FasonMalzemeCevabi, FasonMalzemeKalemi, KabulAsimi, MalKabulCevabi, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import type { FasonHareketiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  Dugme, FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiSonucu, fasonFazlasiniOnayla, fasonMalzemesiBilgisi, FasonMalzemesiPenceresi, fasonMalzemesiniYanitla, Rozet, Secim, useBildirim,
+  Dugme, FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiSonucu, fasonFazlasiniOnayla, fasonMalzemesiBilgisi, FasonMalzemesiPenceresi, fasonMalzemesiniYanitla, Rozet, Secim, useBildirim, type FormOzetSatiri,
 } from '../../ortak/arayuz/index.ts';
 import { sayiYaz } from '../../ortak/arayuz/durum.ts';
 import { KabulAsimiPenceresi, kabulAsimiBilgisi } from '../../ortak/arayuz/KabulAsimi.tsx';
@@ -22,6 +22,7 @@ import {
 } from './uretim-akisi-giris.ts';
 import { UretimAkisiAdimIsi, adimSayilmaz, fasonYetkileri } from './UretimAkisiAdimIsi.tsx';
 import { UretimEkleFormu, type EkSoru } from './UretimEkleFormu.tsx';
+import { uretimEkleOzeti } from './uretim-ekle-ozeti.ts';
 
 // 5425: "Üretim ekle" formunun durumu ve yazması; alanları UretimEkleFormu.tsx çizer. Normal giriş terminal komutlarından geçer (4248 E1),
 // fason adımında gidiş ve dönüş yazılır (4560), dış kontrol adımı yazılmaz (4394 D3).
@@ -55,9 +56,19 @@ const LISTEDE_YOK = 'Listede yok; listeden seçin';
 const makineBasligi = (m: { kod: string; ad: string }) => (m.ad === m.kod ? m.kod : `${m.kod} ${m.ad}`);
 const turEki = (a: ElleAdimi) => (a.tur === 'fason' ? ' · fason' : a.muayene === true ? ' · kaynağında muayene' : a.tur === 'dis-kontrol' ? ' · dış kontrol' : '');
 
+// Firma yalnız gidişte gerekir; yazılı firma formda değişmez.
+function firmaSatiri(f: NonNullable<ElleAdimi['fasonFirma']>, secim: FasonFirmaSecimi | null | undefined, hata: string | undefined): FormOzetSatiri {
+  if (f.id !== null) return { ad: 'Firma', deger: f.ad ?? `#${String(f.id)}`, varsayilan: 'operasyondan', git: 'firma' };
+  if (secim === undefined || secim === null) return { ad: 'Firma', deger: null, zorunlu: hata !== undefined, git: 'firma' };
+  if (hata !== undefined) return { ad: 'Firma', deger: secim.ad, varsayilan: 'onay gerekir', git: 'firma' };
+  return { ad: 'Firma', deger: secim.ad, git: 'firma', ...(secim.id === String(f.siparis?.firmaId ?? '') ? { varsayilan: 'siparişten' } : {}) };
+}
+
 export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: () => void }) {
   const [t, setT] = useState<Taslak>(() => yeniTaslak(on));
   const [kaydediliyor, setKaydediliyor] = useState(false);
+  // Durum yeniden çizimle gelir; aynı anda iki basış (Ctrl+Enter ve düğme) onu göremez.
+  const mesgul = useRef(false);
   // Soruların onayı, basılan düğmenin ("Kaydet" ya da "Kaydet ve yeni") işini sürdürür.
   const [sonraYeni, setSonraYeni] = useState(false);
   // verilen: sorulan istekte zaten verilmiş onay; iki soru art arda gelirse ikincinin cevabı ilkini düşürmez.
@@ -69,7 +80,8 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
   const yetki = useYetki();
   const bildirim = useBildirim();
   const istemci = useQueryClient();
-  const sec = useElleSecenekleri(true).data;
+  const secenekler = useElleSecenekleri(true);
+  const sec = secenekler.data;
 
   const emirBul = (id: string) => sec?.emirler.find((e) => String(e.id) === id);
   const adimBul = (emirId: string, adimId: string) => emirBul(emirId)?.adimlar.find((a) => String(a.id) === adimId);
@@ -112,11 +124,13 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
   };
 
   const hatalar = (): Partial<Record<GirisAlani, string>> => {
-    if (fason) return fasonSatiriHatalari(t.d, adim.fason ?? { gonderilebilir: 0, gonderilen: 0, donen: 0 });
+    if (fason) return fasonSatiriHatalari(t.d, adim.fason ?? { gonderilebilir: 0, gonderilen: 0, donen: 0 }, fasonYetkisi.gidis && !t.fason.gidisYazildi);
     if (sayilmaz) return {};
     const h = taslakHatalari(t.d, new Date());
+    // Listeden "ekle" ile açılan form emri seçili getirir; seçenekler gelmeden operasyonun türü bilinmez, yanlış komut giderdi.
+    if (sec === undefined && t.d.emir !== '') h.emir = secenekler.isError ? 'Emir listesi okunamadı' : 'Emir listesi okunuyor';
     // Emir ya da operasyon form açıkken bitip listeden düşebilir.
-    if (sec !== undefined && t.d.emir !== '' && emir === undefined) h.emir = LISTEDE_YOK;
+    else if (sec !== undefined && t.d.emir !== '' && emir === undefined) h.emir = LISTEDE_YOK;
     else if (emir !== undefined && t.d.adim !== '' && adim === undefined) h.adim = LISTEDE_YOK;
     return h;
   };
@@ -175,7 +189,8 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
   };
 
   const kaydet = async (yeni: boolean, onay: { engel?: boolean; donus?: DonusOnayi } = {}): Promise<void> => {
-    if (kaydediliyor || sayilmaz) return;
+    if (mesgul.current || sayilmaz) return;
+    mesgul.current = true;
     setSonraYeni(yeni);
     setKaydediliyor(true);
     try {
@@ -207,6 +222,7 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
       setT((o) => ({ ...o, ret, engeller: elleEngelleri(h), kimlik: hatadanSonraKimlik(h, o.kimlik) }));
       return;
     } finally {
+      mesgul.current = false;
       setKaydediliyor(false);
     }
     if (yeni) {
@@ -229,14 +245,16 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
   const fasonFirma = fason ? adim.fasonFirma ?? null : null;
   if (fasonFirma !== null) {
     ekSorular.push({
-      anahtar: 'firma', hata: firmaHatasi, ciz: (hata) => (
+      anahtar: 'firma', hata: firmaHatasi, ozet: firmaSatiri(fasonFirma, t.fason.firma, firmaHatasi), ciz: (hata) => (
         <FasonFirmaAlani etiket="Firma" f={fasonFirma} secim={t.fason.firma} yazabilir={yetki.var('uretim-emirleri.duzenle')} hata={hata}
           sec={(x) => { setT((o) => ({ ...o, fason: { ...o.fason, firma: x } })); }} />
       ),
     });
   }
   if (hizmetler.length > 1) {
+    const secili = hizmetler.find((x) => String(x.id) === t.fason.hizmet);
     ekSorular.push({
+      ozet: { ad: 'Hizmet siparişi', deger: secili?.siparisNo ?? null, zorunlu: hizmetHatasi !== undefined, git: 'hizmet' },
       anahtar: 'hizmet', hata: hizmetHatasi, ciz: (hata) => (
         <Secim etiket="Dönüşün hizmet sipariş satırı" value={t.fason.hizmet} bosSecenek="Seçin" hata={hata}
           secenekler={hizmetler.map((x) => ({ deger: String(x.id), baslik: `${x.siparisNo} · ${x.tedarikciAdi} · kalan ${x.kalanMiktar} ${x.birim}` }))}
@@ -246,16 +264,27 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
   }
   // Siparişten gelen öneri kişinin yazdığı bilgi sayılmaz; seçtiği firma ve hizmet satırı sayılır.
   const firmaSecildi = t.fason.firma != null && t.fason.firma.id !== String(fasonFirma?.siparis?.firmaId ?? '');
+  const adimlar = (emir?.adimlar ?? []).map((a) => ({ deger: String(a.id), baslik: `${adimBasligi(a)}${turEki(a)}` }));
+  const makineler = (adim?.makineler ?? []).map((m) => ({ deger: String(m.id), baslik: makineBasligi(m) }));
+  const nedenler = (sec?.hurdaNedenleri ?? []).map((n) => ({ deger: String(n.id), baslik: n.ad }));
+  const tur = fason ? 'fason' : sayilmaz ? 'sayilmaz' : 'uretim';
+  const alanHatalari = hatalar(), adaylar = uretenler(t.d.emir, t.d.adim), atananMakine = String(adim?.makineId ?? '');
+  const fasonGidis = fasonYetkisi.gidis && !t.fason.gidisYazildi;
+  // Onay beklerken yazmanın tek yolu kutudaki "Onaylayıp yaz"dır; bir alan değişirse engel kalkar ve Kaydet açılır.
+  const kapaliNedeni = sayilmaz ? 'Karar Kalite Merkezi\'nde girilir.' : t.engeller !== null ? 'Onay bekliyor.' : fason && !fasonGidis && !fasonYetkisi.donus ? 'Fason hareketi yazma yetkiniz yok.' : null;
   const gidisNotu = t.fason.gidisYazildi ? 'Gidiş yazıldı.' : undefined;
   return (
     <>
       <UretimEkleFormu
-        d={t.d} hatalar={hatalar()} ekSorular={ekSorular} yaz={yaz} kayitNo={kayitNo} kaydediliyor={kaydediliyor} ret={t.engeller === null ? t.ret : null}
+        d={t.d} hatalar={alanHatalari} ekSorular={ekSorular} yaz={yaz} kayitNo={kayitNo} kaydediliyor={kaydediliyor} ret={t.engeller === null ? t.ret : null}
         emirler={emirler.map((e) => ({ deger: String(e.id), baslik: emirSecenekBasligi(e) }))} emirAra={setAranan}
-        adimlar={(emir?.adimlar ?? []).map((a) => ({ deger: String(a.id), baslik: `${adimBasligi(a)}${turEki(a)}` }))}
-        uretenler={uretenler(t.d.emir, t.d.adim)} makineler={(adim?.makineler ?? []).map((m) => ({ deger: String(m.id), baslik: makineBasligi(m) }))}
-        nedenler={(sec?.hurdaNedenleri ?? []).map((n) => ({ deger: String(n.id), baslik: n.ad }))} atananMakine={String(adim?.makineId ?? '')}
-        tur={fason ? 'fason' : sayilmaz ? 'sayilmaz' : 'uretim'} fasonGidis={fasonYetkisi.gidis && !t.fason.gidisYazildi} fasonDonus={fasonYetkisi.donus} ekDolu={firmaSecildi || t.fason.hizmet !== ''}
+        adimlar={adimlar} uretenler={adaylar} makineler={makineler} nedenler={nedenler} atananMakine={atananMakine}
+        tur={tur} fasonGidis={fasonGidis} fasonDonus={fasonYetkisi.donus} ekDolu={firmaSecildi || t.fason.hizmet !== ''} kapali={kapaliNedeni !== null}
+        ozet={uretimEkleOzeti({
+          d: t.d, hatalar: alanHatalari, tur, liste: sec !== undefined ? 'hazir' : secenekler.isError ? 'okunamadi' : 'okunuyor', emirNo: emir?.no ?? null,
+          adimlar, uretenler: adaylar, makineler, nedenler, atananMakine, kalan: kalan?.kalan ?? null, gidisYazildi: t.fason.gidisYazildi, fasonGidis,
+          ekSatirlar: ekSorular.map((x) => x.ozet), kapaliNedeni, simdi: new Date(),
+        })}
         bilgi={emir === undefined || adim === undefined ? null : (
           <>
             {kalan !== null && (
