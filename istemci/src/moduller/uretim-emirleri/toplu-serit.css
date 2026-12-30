@@ -2,6 +2,8 @@
 .tc-ts { display: grid; gap: var(--b-2); }
 .tc-ts-satir { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2) var(--b-3); min-inline-size: 0; }
 .tc-ts-satir > .tc-alan { flex: 0 1 calc(var(--b-6) * 6); min-inline-size: 0; }
+/* Hazırlık maddesinin adı durumdan uzundur; seçiliyken kesilmeden sığar. */
+.tc-ts[data-madde] .tc-ts-satir + .tc-ts-satir > .tc-alan:first-child { flex-basis: calc(var(--b-6) * 9); }
 .tc-ts-satir:first-child { position: relative; align-items: center; }
 /* "OP seç" ne olduğunu söyler; etiketi yalnız ekran okuyucu içindir, satır tek sıra kalır. */
 .tc-ts-satir:first-child .tc-alan-etiket { position: absolute; inline-size: var(--cizgi-ince); block-size: var(--cizgi-ince); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

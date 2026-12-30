@@ -18,7 +18,7 @@ export const json = (durum: number, govde: unknown) => new Response(JSON.stringi
 export interface Istek { yontem: string; yol: string; govde: unknown; kimlik?: string }
 
 // Yol → cevap; bilinmeyen yol 404. Gelen istekler sırasıyla kaydedilir.
-export function sunucuKur(kullanici: Kullanici, yollar: Record<string, (govde: unknown) => Response>) {
+export function sunucuKur(kullanici: Kullanici, yollar: Record<string, (govde: unknown, sorgu: URLSearchParams) => Response>) {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -29,7 +29,7 @@ export function sunucuKur(kullanici: Kullanici, yollar: Record<string, (govde: u
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     const anahtar = `${yontem} ${yol.split('?')[0]}`;
     const isle = yollar[anahtar] ?? yollar[`${yontem} ${yol}`];
-    return isle ? isle(govde) : json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
+    return isle ? isle(govde, new URLSearchParams(yol.split('?')[1])) : json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return istekler;
 }

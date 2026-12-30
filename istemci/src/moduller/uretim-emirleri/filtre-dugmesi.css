@@ -13,8 +13,7 @@
 /* "Adım" başlığı görene yeter; alanın etiketi yalnız ekran okuyucu içindir. */
 .tc-ef-adim > .tc-alan .tc-alan-etiket { position: absolute; inline-size: var(--cizgi-ince); block-size: var(--cizgi-ince); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tc-ef-alt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--b-2); }
-@media (max-width: 767px) {
-  .tc-ef { position: static; }
-  .tc-tablo-arac:has(.tc-ef-panel) { position: relative; }
-  .tc-ef-panel { inline-size: 100%; inset-block-start: calc(var(--dokunma) + var(--b-1)); }
-}
+@media (max-width: 767px) { .tc-ef-panel { inset-block-start: calc(var(--dokunma) + var(--b-1)); } }
+/* 5658: Kayıtlar'ın süzgeci: zaman ve kaynak yan yana; tarih hatası kendi alanının altında. */
+.tc-kf-zaman > .tc-alan { flex: 1 1 calc(var(--b-6) * 5); min-inline-size: 0; }
+.tc-kf-sorunlu { color: var(--stop); }
