@@ -53,8 +53,8 @@ test('4687: verilmiş teklif "Düzenle"den kalem ve fiyatıyla yeni sürüm olur
   await page.getByRole('button', { name: /: diğer işlemler$/ }).click();
   await expect(page.getByRole('menuitem', { name: 'Yeni sürüm ver' })).toHaveCount(0);
   await page.getByRole('menuitem', { name: 'Düzenle' }).click();
-  const form = page.getByRole('form', { name: 'Teklif' });
-  await expect(form.getByText('Sürüm 1 ile aynı.')).toBeVisible();
+  const form = page.locator('form.tc-ozf');
+  await expect(form.getByText(/Sürüm 1 ile aynı\./)).toBeVisible();
   await form.getByLabel(/^Kalem 1 miktar/).fill('60');
   await form.getByRole('button', { name: 'Kalem ekle' }).click();
   await form.getByLabel(/^Kalem 2 tanım/).fill('ORN Kama');
@@ -134,7 +134,7 @@ test('Yeni teklif (3301, 3829, 4423, 4457): Teklifler sayfasında tek form; fiya
   await expect(page.getByRole('region', { name: 'Yeni teklif' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Teklif bölümleri' })).toHaveCount(0);
   await expect(page.getByRole('tab')).toHaveCount(0);
-  const talep = page.getByRole('form', { name: 'Teklif' });
+  const talep = page.locator('form.tc-ozf');
   await expect(talep.getByLabel(/^Konu/)).toBeVisible();
   await expect(talep.getByRole('button', { name: 'Teklifi kaydet' })).toBeVisible();
   await expect(talep.getByRole('button', { name: 'Kaydet, fiyata geç' })).toHaveCount(0);

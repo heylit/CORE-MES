@@ -2734,11 +2734,11 @@ describe('Teklifler', () => {
     expect(screen.getByText('Logo: KG')).toBeTruthy();
     // 3400-3: kartsız kalemde yerlilik elle girilir; aralık dışı reddedilir.
     fireEvent.change(screen.getByLabelText(/^Kalem 1 yerlilik/), { target: { value: '120' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi aç' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi aç/ }));
     expect((await screen.findAllByText(/Yerlilik oranı 0 ile 100 arasında/)).length).toBeGreaterThan(0);
     expect(yazmalar(istekler)).toHaveLength(0);
     fireEvent.change(screen.getByLabelText(/^Kalem 1 yerlilik/), { target: { value: '40,5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi aç' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi aç/ }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     const istek = yazmalar(istekler)[0]!;
     expect(istek.yol).toBe('/siparisler/teklifler/ekle');
@@ -2768,7 +2768,7 @@ describe('Teklifler', () => {
     await dene(hata(400, { kod: 'GECERSIZ', mesaj: 'Deneme sunucu reddi.' }), 'Deneme sunucu reddi.');
   });
 
-  it('3301-2: yeni teklif talebinde eksik alan düğmenin üstündeki listede kalem numarasıyla yazar', async () => {
+  it('3301-2, 5502: yeni teklif talebinde eksik alan kendi kutusunda ve özette yazar, imleç oraya gider', async () => {
     const istekler = sunucuKur(YAZAR);
     ac('/siparisler/teklifler/yeni');
     await musteriSec();
@@ -2777,12 +2777,12 @@ describe('Teklifler', () => {
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '40' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kalem ekle' }));
     fireEvent.change(await screen.findByLabelText(/^Kalem 2 tanım/), { target: { value: 'Deneme Flans' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi aç' }));
-    const ozet = (await screen.findByText('Kalem 2: Miktar zorunlu.')).closest('[role="alert"]')!;
-    // Sayı yalnız çubukta yazar; aynı bilgi iki kez okunmaz (4935).
-    expect(screen.getByText('1 alanda eksik')).toBeTruthy();
-    expect(screen.queryByText(/^Kaydedilmedi:/)).toBeNull();
-    expect(within(ozet as HTMLElement).queryByText(/^Kalem 1:/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi aç/ }));
+    expect(await screen.findAllByText('Miktar zorunlu.')).toHaveLength(1);
+    const miktar = screen.getByLabelText(/^Kalem 2 miktar/);
+    expect([miktar.getAttribute('aria-invalid'), document.activeElement]).toEqual(['true', miktar]);
+    expect(screen.getByText('Kalemler (1/2 tamam)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Talebi aç (1 eksik)' })).toBeTruthy();
     expect(yazmalar(istekler)).toHaveLength(0);
   });
 
@@ -2806,23 +2806,24 @@ describe('Teklifler', () => {
     const istekler = yeniTeklifKur();
     ac('/siparisler/teklifler/yeni');
     const bolge = await screen.findByRole('region', { name: 'Yeni teklif' });
-    await within(bolge).findByRole('button', { name: 'Teklifi kaydet' });
+    await within(bolge).findByRole('button', { name: /^Teklifi kaydet/ });
     expect(screen.queryByRole('button', { name: 'Kaydet, fiyata geç' })).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Teklif bölümleri' })).toBeNull();
     expect(screen.getByText('Birim fiyat (TRY)')).toBeTruthy();
     expect(screen.getByLabelText('İskonto (%)')).toBeTruthy();
     expect(screen.getByLabelText('Teslim süresi (gün)')).toBeTruthy();
     expect(screen.getByLabelText('Geçerlilik tarihi')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
-    expect(await screen.findAllByText('Firma seçin.')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: /^Teklifi kaydet/ }));
+    expect(await screen.findAllByText('Firma seçin.')).toHaveLength(1);
     expect(yazmalar(istekler)).toHaveLength(0);
     cleanup();
     yeniTeklifKur();
     await yeniTeklifDoldur('10');
     fireEvent.change(screen.getByLabelText('İskonto (%)'), { target: { value: '10' } });
-    const tutar = screen.getByLabelText('Tutar');
-    expect(within(tutar).getByText('400,00 TRY')).toBeTruthy();
-    expect(within(tutar).getByText('360,00 TRY')).toBeTruthy();
+    const ozet = within(screen.getByRole('complementary', { name: 'Özet' }));
+    expect(ozet.getByText('Teklif tutarı').nextElementSibling?.textContent).toBe('360,00 TRY');
+    expect(ozet.getByText('%10 iskontolu, KDV hariç.')).toBeTruthy();
+    expect(ozet.getByText('400,00 TRY')).toBeTruthy();
   });
 
   it('4457: bütün kalemler fiyatlıysa "Teklifi kaydet" talebi açar ve aynı sırayla ilk sürümü verir; teklifin sayfasına gider', async () => {
@@ -2888,8 +2889,10 @@ describe('Teklifler', () => {
   it('4457: geçersiz fiyat istek göndermeden kalemin altında yazar', async () => {
     const istekler = yeniTeklifKur();
     await yeniTeklifDoldur('1.234');
-    fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
-    expect((await screen.findAllByText(/Kalem 1:/)).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /^Teklifi kaydet/ }));
+    const fiyat = screen.getByLabelText(/^Kalem 1 birim fiyat/);
+    await waitFor(() => expect([fiyat.getAttribute('aria-invalid'), document.activeElement]).toEqual(['true', fiyat]));
+    expect(screen.getByText(/^Noktanın binlik mi ondalık mı olduğu belli değil/)).toBeTruthy();
     expect(yazmalar(istekler)).toHaveLength(0);
   });
 
@@ -2916,12 +2919,12 @@ describe('Teklifler', () => {
     expect(yazmalar(istekler)[1]?.govde).toMatchObject({ fiyatlar: [{ satirId: 11, birimFiyat: '10' }, { satirId: 12, birimFiyat: '20' }] });
   });
 
-  it('4457: kalemlerden biri fiyatsızken çubuktaki teklif tutarı boş ("—"); hepsi fiyatlıyken toplam', async () => {
+  it('4457: kalemlerden biri fiyatsızken özetteki teklif tutarı yok; hepsi fiyatlıyken toplam', async () => {
     yeniTeklifKur();
     await yeniTeklifDoldur('10');
     await ikinciKalem('');
-    const teklifTutari = () => within(screen.getByLabelText('Tutar')).getByText('Teklif tutarı').nextElementSibling?.textContent;
-    expect(teklifTutari()).toBe('—');
+    const teklifTutari = () => screen.getByText('Teklif tutarı').nextElementSibling?.textContent;
+    expect(teklifTutari()).toBe('Tutar yok');
     fireEvent.change(screen.getByLabelText(/^Kalem 2 birim fiyat/), { target: { value: '20' } });
     expect(teklifTutari()).toBe('500,00 TRY');
   });
@@ -2930,12 +2933,12 @@ describe('Teklifler', () => {
     const istekler = yeniTeklifKur();
     await yeniTeklifDoldur('10');
     fireEvent.change(screen.getByLabelText('Teslim süresi (gün)'), { target: { value: '2,5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Teklifi kaydet/ }));
     expect((await screen.findAllByText('Teslim süresi gün olarak tam sayı yazılır.')).length).toBeGreaterThan(0);
     expect(yazmalar(istekler)).toHaveLength(0);
     fireEvent.change(screen.getByLabelText('Teslim süresi (gün)'), { target: { value: '14' } });
     fireEvent.change(screen.getByLabelText('İskonto (%)'), { target: { value: '1.234' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Teklifi kaydet/ }));
     await waitFor(() => expect(screen.queryAllByText('Teslim süresi gün olarak tam sayı yazılır.')).toHaveLength(0));
     expect((await screen.findAllByText(/^Noktanın binlik mi ondalık mı olduğu belli değil/)).length).toBeGreaterThan(0);
     expect(yazmalar(istekler)).toHaveLength(0);
@@ -3015,11 +3018,11 @@ describe('Teklifler', () => {
     ac('/siparisler/teklifler/yeni');
     await musteriSec();
     // Fiyat yetkisi olmayanın talebi "Talebi aç" ile biter; fiyat alanı yoktur (3829).
-    expect(screen.getByRole('button', { name: 'Talebi aç' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Talebi aç/ })).toBeTruthy();
     expect(screen.queryByLabelText('İskonto (%)')).toBeNull();
     fireEvent.change(screen.getByLabelText(/^Konu/), { target: { value: 'Deneme braket ihtiyacı' } });
     fireEvent.change(await screen.findByLabelText(/^Kalem 1 miktar/), { target: { value: '40' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi aç' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi aç/ }));
     expect((await screen.findAllByText('Malzeme seçin ya da tanımı yazın.')).length).toBeGreaterThan(0);
     expect(yazmalar(istekler)).toHaveLength(0);
     const kutu = screen.getByLabelText(/^Kalem 1 tanım/);
@@ -3029,7 +3032,7 @@ describe('Teklifler', () => {
     const tanim = screen.getByLabelText(/^Kalem 1 tanım \(isteğe bağlı\)/) as HTMLInputElement;
     expect(tanim.required).toBe(false);
     fireEvent.change(tanim, { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi aç' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi aç/ }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({ satirlar: [{ malzemeNo: 31, tanim: 'Deneme Braket', miktar: '40' }] });
   });
@@ -3096,7 +3099,7 @@ describe('Teklifler', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(kutu.value).toBe('Deneme Musteri');
     fireEvent.change(screen.getByLabelText(/^Konu/), { target: { value: 'Deneme braket ihtiyacı' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi aç' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi aç/ }));
     expect((await screen.findAllByText('Firma seçin.')).length).toBeGreaterThan(0);
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/musteri-tedarikci/firmalar/secim') && i.yol.includes('ara=Deneme') && i.yol.includes('tur=musteri'))).toBe(true));
   });

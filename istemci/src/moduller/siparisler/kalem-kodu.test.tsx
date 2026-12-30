@@ -26,13 +26,13 @@ const FIRMALAR = { firmalar: [{ id: 7, kod: 'ORN-7', ad: 'ORN Musteri', tur: 'mu
 const YANIT = (kod: number, govde: unknown) => new Response(JSON.stringify(govde), { status: kod });
 const YAZAR: Islem[] = ['sayfa.siparisler', 'siparisler.oku', 'siparisler.yaz', 'siparisler.fiyat-oku', 'siparisler.rfq-yaz'];
 
-interface Ayar { beklet?: Record<string, Promise<void>>; hatali?: Set<string>; islemler?: Islem[] }
-function kur({ beklet = {}, hatali = new Set(), islemler = YAZAR }: Ayar = {}) {
+interface Ayar { beklet?: Record<string, Promise<void>>; hatali?: Set<string>; islemler?: Islem[]; ret?: { kod: string; mesaj: string; alan: string } }
+function kur({ beklet = {}, hatali = new Set(), islemler = YAZAR, ret }: Ayar = {}) {
   const yazmalar: { yol: string; govde: { satirlar: Record<string, unknown>[] } }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, s?: RequestInit) => {
     const yol = adres.replace('/api', '');
     if (yol === '/oturum') return YANIT(200, { kullanici: { id: 3, ad: 'ORN Yazar', islemler } });
-    if (s?.method === 'POST') { yazmalar.push({ yol, govde: JSON.parse(String(s.body)) as never }); return YANIT(409, { kod: 'CAKISMA', mesaj: 'deneme' }); }
+    if (s?.method === 'POST') { yazmalar.push({ yol, govde: JSON.parse(String(s.body)) as never }); return ret === undefined ? YANIT(409, { kod: 'CAKISMA', mesaj: 'deneme' }) : YANIT(400, { ...ret, alanlar: [{ alan: ret.alan, mesaj: ret.mesaj }] }); }
     if (yol.startsWith('/musteri-tedarikci/firmalar/secim')) return YANIT(200, FIRMALAR);
     if (yol.startsWith('/siparisler/rfq?')) return YANIT(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 });
     if (yol === '/siparisler/birim-secenekleri') return YANIT(200, { birimler: [{ kod: 'adet', logo: 'ADET' }, { kod: 'kg', logo: 'KG' }] } satisfies BirimSecenekleriCevabi);
@@ -172,6 +172,18 @@ describe('5044 sipariş kaleminde malzeme kodu', () => {
     yaz(alan(/^Termin( \*)?$/), '2099-12-31');
     yaz(alan(/^Kalem 1 miktar/), '2');
   };
+
+  it('5502: kalem listesinin bütününe verilen ret siparişin başında yazar, girilenler durur', async () => {
+    const yazmalar = kur({ ret: { kod: 'DOGRULAMA', mesaj: 'ORN liste reddi', alan: 'satirlar' } });
+    await formAc();
+    kodGir(1, 'ORN-A100');
+    await waitFor(() => expect(alan(/^Kalem 1 malzeme adı/).value).toBe('Ad ORN-A100'));
+    await siparisiDoldur();
+    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    await waitFor(() => expect(yazmalar).toHaveLength(1));
+    expect(await screen.findByText('ORN liste reddi')).toBeTruthy();
+    expect(kutu(1).value).toBe('ORN-A100');
+  });
 
   it('T10, T23: eski kart seçiliyken yazılan yeni kod çözülmeden kayıt gitmez; çözülünce yeni kart gider, soluk kart açıklaması gitmez', async () => {
     const k = kapi();
@@ -368,12 +380,12 @@ describe('5044 teklif ve RFQ kaleminde malzeme kodu', () => {
     kodGir(1, 'ORN-A100');
     await waitFor(() => expect(alan(/^Kalem 1 tanım/).value).toBe('Ad ORN-A100'));
     odakla(kutu(1)); yaz(kutu(1), 'ORN-YOK'); tabla(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Teklifi kaydet/ }));
     await ses();
     expect(yazmalar).toHaveLength(0);
     odakla(kutu(1)); yaz(kutu(1), ''); tabla(1);
     expect([kutu(1).value, alan(/^Kalem 1 tanım/).value]).toEqual(['', 'Ad ORN-A100']);
-    fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Teklifi kaydet/ }));
     await waitFor(() => expect(yazmalar).toHaveLength(1));
     expect(yazmalar[0]?.govde.satirlar[0]).toMatchObject({ malzemeNo: null, tanim: 'Ad ORN-A100', miktar: '3', birim: 'adet' });
   });
@@ -434,7 +446,15 @@ describe('5044 D3: teklif kaleminin açıklaması ve müşteri kodu', () => {
     yaz(alan(/^Kalem 1 miktar/), '3');
     return yazmalar;
   };
-  const kaydet = async () => { fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' })); await ses(); };
+  const kaydet = async () => { fireEvent.click(screen.getByRole('button', { name: /^Teklifi kaydet/ })); await ses(); };
+
+  it('5502: kalem listesinin bütününe verilen ret teklifin başında yazar, girilenler durur', async () => {
+    const yazmalar = await teklifAc({ ret: { kod: 'DOGRULAMA', mesaj: 'ORN liste reddi', alan: 'satirlar' } });
+    await kaydet();
+    await waitFor(() => expect(yazmalar).toHaveLength(1));
+    expect(await screen.findByText('ORN liste reddi')).toBeTruthy();
+    expect(alan(/^Kalem 1 tanım/).value).toBe('ORN ozel parca');
+  });
 
   it('kartı bulunmayan kod, arama bitince müşteri kodu olarak kaydedilir ve bu kalemin altında yazar; yazılan açıklama gider', async () => {
     const yazmalar = await teklifAc();
