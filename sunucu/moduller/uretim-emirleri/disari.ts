@@ -1396,6 +1396,8 @@ export {
   parcaninUgramadigiAdimlar,
   parcayiBirakanEmirler,
   parcayiUsttenAlanKollar,
+  type AdetOlayi,
+  adetOlaylari,
   planlamaKollari,
   planlamaKoluVar,
   planlamaKollarininUstleri,

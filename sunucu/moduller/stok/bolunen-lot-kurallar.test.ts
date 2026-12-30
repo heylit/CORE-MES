@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { bolunebilenler, enEskiden, kirmiziylaPaylar, type LotSatiri, partiPaylari, secimTutuyor } from './bolunen-lot-kurallar.ts';
+import { bolunebilenler, enEskiden, kirmizisiDusulenler, kirmiziylaPaylar, type LotSatiri, partiPaylari, secimTutuyor } from './bolunen-lot-kurallar.ts';
 
 describe('partiPaylari', () => {
   const p = (kalan: number, adet: number) => ({ kalan: BigInt(kalan), adet });
@@ -43,6 +43,14 @@ describe('kirmiziylaPaylar: reddedilmiş lot bölünmüştür', () => {
   test('kabul edilen, edenin payından çoksa artanı ötekilerindir', () => { assert.deepEqual(pay(5, 0, [3, 2], { parti: 0, adet: 5 }, true), [3, 2]); });
   test('kırmızı partilerin payından azsa aradaki fark ayrılır', () => { assert.deepEqual(pay(7, 1, [3]), [2]); });
   test('kırmızı yoksa partiPaylari ile aynıdır', () => { assert.deepEqual(pay(8, 0, [3]), [3]); assert.deepEqual(pay(9, 0, [5, 4], null, true), [5, 4]); });
+});
+
+test('iş yeniden bölünürken önceki partinin eksiği önce karar bekleyen kırmızıdan düşer; yeni partininki düşmez', () => {
+  const kalan = (kirmizi: bigint, ...p: [bigint, boolean][]) => kirmizisiDusulenler(p.map(([k, eski]) => ({ kalan: k, eski })), kirmizi).map((x) => x.kalan);
+  assert.deepEqual(kalan(5n, [5n, true], [1n, false]), [0n, 1n]);
+  assert.deepEqual(kalan(4n, [3n, true], [2n, true], [1n, false]), [0n, 1n, 1n]);
+  assert.deepEqual(kalan(0n, [5n, true]), [5n]);
+  assert.deepEqual(kalan(5n, [-2n, true], [3n, true]), [-2n, 0n]);
 });
 
 describe('bolunebilenler', () => {

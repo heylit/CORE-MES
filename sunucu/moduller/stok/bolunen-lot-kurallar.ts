@@ -30,6 +30,15 @@ export function kirmiziylaPaylar(
   const paylar = partiPaylari(g.kirmizi > 0n && enCok < kalan ? enCok : kalan, oteki, g);
   return paylar.map((n, i) => (i === g.kabul?.parti ? n + ilk : n));
 }
+// İş yeniden bölünürken önceki partilerin lotta karar bekleyen kırmızısı kendi paylarıdır; kabul edilen parçadan ancak artan eksikleri kadar alırlar.
+export function kirmizisiDusulenler<T extends { kalan: bigint; eski: boolean }>(partiler: readonly T[], kirmizi: bigint): T[] {
+  let bekleyen = sifirdan(kirmizi);
+  return partiler.map((p) => {
+    const n = !p.eski || p.kalan <= 0n ? 0n : p.kalan < bekleyen ? p.kalan : bekleyen;
+    bekleyen -= n;
+    return { ...p, kalan: p.kalan - n };
+  });
+}
 function tamParcalar(bosta: bigint, kalanlar: readonly bigint[], adetler: readonly number[], yetmiyor: boolean, parca: BolunmezParca): bigint[] {
   const kac = (m: bigint): number => Math.floor((Number(m) * parca.adet) / Number(parca.miktar) + 0.1);
   const istenenler = kalanlar.map(kac), agirliklar = istenenler.some((n) => n > 0) ? istenenler : adetler;

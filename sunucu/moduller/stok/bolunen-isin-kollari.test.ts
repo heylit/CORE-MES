@@ -1,0 +1,63 @@
+// 5708, 5709: planlamanın böldüğü işte yeşil ve kırmızı parçanın payı. Veriler uydurmadır (ORN-).
+import { describe, test } from 'node:test';
+import { type AyaraGore, ayiklamaOrtami } from './ayiklanan-lot-ortak.test.ts';
+
+// Beklenen: serbest/şartlı/kırmızı ve lot kabullerinin bıraktığı. İşaretli dizi yalnız üretim lotu akışı açıkken denenir: kapalıyken yeşilden
+// ayrılıp reddedilen parça bölünmemiş işte de serbest kalır. Akış açıkken bölmede yeşil parça kolun lotuna geçer ve onun sayılır; kapalıyken yeşil
+// önce bölünen işte kalır. Bu yüzden aynı dizi iki ayarda ayrı sonuç verir.
+type Satir = readonly [string, string | AyaraGore, true?];
+
+describe('bölünen işin kollarında yeşil ve kırmızı pay (gerçek PostgreSQL)', { timeout: 580_000 }, () => {
+  const { olcul } = ayiklamaOrtami('stok_bolunen_kollar', { adimlar: 4 });
+  const dene = async (lotlu: boolean, diziler: readonly Satir[]): Promise<void> => { for (const [dizi, beklenen, yalnizAcik] of diziler) if (lotlu || yalnizAcik !== true) await olcul(lotlu, [dizi, beklenen]); };
+  // Kol, bölünen işten artan yeşili devralır; bölmenin iptali ve birleştirme payı geri verir.
+  for (const lotlu of [true, false]) test(`5708: kol bölme anındaki yeşilini taşır (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
+    await dene(lotlu, [
+      ['J8 R8 K8 M4 mM2 M3 @2 mR2 mK2', '8/0/0 8,2'],
+      ['J8 R8 M3 K5 mK1 MI M3 mR3', { acik: '3/0/5 5,1', kapali: '5/0/3 5,1' }],
+      ['J8 R8 M3 K5 MB R8 K8', '8/0/0 5,8'],
+      ['J8 R8 K8 D5 mR5', '3/0/5 8'],
+      ['J8 R8 M5 K3 M1 M1 mR1', '2/0/6 3'],
+      ['J8 R8 K8 D5 mM3 mR3 mK3', '8/0/0 8,3'],
+      ['J8 R8 K5 M5 mK5', { acik: '5/0/3 5,0', kapali: '8/0/0 5,3' }],
+      ['J8 R8 K3 M5 K3', { acik: '6/0/2 3,3', kapali: '3/0/5 3,0' }],
+      ['J8 M5 mR5 mM3 mK3 @1 mK2', '8/0/0 3,2'],
+      ['J8 R8 M5 K3 M1 mR1', '2/0/6 3'],
+      ['J8 R8 M3 mK2 MI K8', '8/0/0 2,6'],
+      ['J8 R8 M3 K5 mK1 MI M3 mR3 mK3', { acik: '6/0/2 5,1,3', kapali: '8/0/0 5,1,3' }],
+      ['J8 R8 K8 D5 mR5 mK5', '8/0/0 8,5'],
+      ['J8 R8 M5 K3 M1 M1 mR1 mK1', '3/0/5 3,1'],
+      ['J8 R8 K5 M5', '5/0/3 5'],
+      ['J8 R8 K5 M5 mR5', { acik: '0/0/8 5', kapali: '3/0/5 5' }],
+      ['J8 R8 K8 M5 MI R8 K8', '8/0/0 8,8'],
+      ['J8 R8 K8 M5 mM4 mR4 mY4', '8/0/0 8,4'],
+      ['J8 R8 K8 M5 mM4 mR4 mK4', '8/0/0 8,4'],
+      ['J8 R8 M5 K3 M1 mR1 mK1', '3/0/5 3,1'],
+      ['J8 R8 M3 K5 MI R8 K8', '8/0/0 5,8'],
+      ['J8 R8 M3 mK2 MB K8', '8/0/0 2,6'],
+      ['J8 R8 K4 M4 M1 M1 mR1', { acik: '4/0/4 4', kapali: '3/0/5 4' }],
+      ['J8 R8 K5 M5 K3', { acik: '8/0/0 5,3', kapali: '5/0/3 5,0' }],
+      ['J8 R8 K5 M5 mR5 mK5', { acik: '5/0/3 5,5', kapali: '8/0/0 5,5' }],
+      ['J8 R8 M5 K3 M1 M1 mK1', '3/0/5 3,0'],
+      ['J8 R8 M3 K2 M1 mR1', { acik: '1/0/7 2', kapali: '2/0/6 2' }],
+      ['J8 R8 K4 M4 K4', { acik: '8/0/0 4,4', kapali: '4/0/4 4,0' }],
+      ['J8 R8 K4 M4 K4 mR4', { acik: '4/0/4 4,4', kapali: '4/0/4 4,0' }],
+      ['J8 R8 K4 M4 mK4', { acik: '4/0/4 4,0', kapali: '8/0/0 4,4' }],
+      ['J8 R8 K6 M4 K2 mR4', { acik: '4/0/4 6,2', kapali: '4/0/4 6,0' }],
+      ['J8 R8 M3 K2 M1 @1 mK3', '5/0/3 2,3'],
+    ]);
+  });
+  // Hatalı parçanın lotu planlamanın böldüğü bütün üstlerde aranır; yeniden işleme lotu, bölmeden sonra doğmuşsa hiçbir kuşakta aranmaz.
+  for (const lotlu of [true, false]) test(`5709: kolun kolunda ayrılan parça reddedilince kırmızıya geçer (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
+    await dene(lotlu, [
+      ['J8 M2 mM1 mH1 dR', '7/0/1', true],
+      ['J8 D5 mM3 mH1 dS', '7/1/0'],
+      ['J8 D5 mM3 mH1 dR', '7/0/1', true],
+      ['J8 M5 H2 dW mM2 mH1 dR', '7/0/1', true],
+      ['J8 D5 mM3 mH1 dK', '8/0/0'],
+      ['J8 M5 mM2 @1 mH2 dW @2 mH1 dR', '7/0/1', true],
+      ['J8 D5 mM3 mH1 dW', '8/0/0'],
+      ['J8 D5 mM3 mH1 dK mR3 mK3', '8/0/0 3'],
+    ]);
+  });
+});
