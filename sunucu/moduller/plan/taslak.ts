@@ -94,7 +94,7 @@ function kayitliSatirlar(x: unknown): KayitliSatir[] {
 }
 // Cevapta dizmenin planı, tabanı ve satırın oynatma alanları gösterilmez.
 const disKomut = (k: SatirKomutu): TaslakSatirKomutu => (k.tur === 'diz' ? { tur: 'diz', isler: k.isler } : k);
-const disSatir = (s: Satir, hata: string | null): { komut: TaslakSatirKomutu; ne: string; t: number; hata: string | null } => ({ komut: disKomut(s.komut), ne: s.ne, t: s.t, hata });
+const disSatir = (s: Satir, hata: string | null): { komut: TaslakSatirKomutu; ne: string; t: number; hata: string | null; kalkti?: true } => ({ komut: disKomut(s.komut), ne: s.ne, t: s.t, hata, ...(s.kayip === undefined ? {} : { kalkti: true as const }) });
 // Taslak satırını sunucu yazar; sınırı istemcinin gönderdiği kaydınkinden (1 MB) ayrıdır. 1500 işlik planda 30 dizme 4 MB tutar.
 const TASLAK_AZAMI_BAYT = 4 * 1024 * 1024;
 const taslakBuyukMu = (l: readonly KayitliSatir[]): boolean => Buffer.byteLength(JSON.stringify(l)) > TASLAK_AZAMI_BAYT;

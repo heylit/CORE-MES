@@ -76,7 +76,7 @@ describe('Kokpit (gerçek PostgreSQL): rota güncellenince kişinin taslağı ve
     const yeni = await komut({ tur: 'tasi', isId: son, tezgah: o.makineA(), baslangic: e.S + 40 }, {}, taslak!.surum);
     assert.equal(yeni.statusCode, 200, yeni.body);
     const x = await gorunumu();
-    assert.deepEqual(x.satirlar.map((q) => q.hata), [neden, null]);
+    assert.deepEqual(x.satirlar.map((q) => [q.hata, q.kalkti]), [[neden, true], [null, undefined]]);
     assert.equal(kilitler(x.C, e.emir)[e.opler[2]!], e.S + 40);
     let t: TaslakCevabi = await taslagim();
     while (t.taslak !== null) {

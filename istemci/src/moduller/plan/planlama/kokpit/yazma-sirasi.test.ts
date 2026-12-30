@@ -4,7 +4,7 @@ import { AgHatasi, ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { OK_BEKLEME_MS, SONUC_BILINMIYOR, YazmaSirasi, type Hareket, type SiraDurumu, type SiraUcu } from './yazma-sirasi.ts';
 
 // Sunucunun sahtesi: taslağın satırlarını ve sürümünü tutar; hesap testin elindedir (bitir), isteklerin sırası `olay`da kalır.
-type Satir = { komut: { tur: string } & Record<string, unknown> };
+type Satir = { kalkti?: true; komut: { tur: string } & Record<string, unknown> };
 const tasi = (isId: string, S: number): Hareket => ({ komut: { tur: 'tasi', isId, tezgah: 'M1', baslangic: S }, ad: isId });
 const hata = (durum: number, mesaj: string): ApiHatasi => new ApiHatasi(durum, { kod: 'CAKISMA', mesaj } as never);
 const tik = async (): Promise<void> => { for (let i = 0; i < 300; i++) await Promise.resolve(); };
@@ -104,6 +104,24 @@ describe('YazmaSirasi (5518 hemen taşıma)', () => {
       void k.sira.ileriAl(); await tik();
       expect(k.s.rotalar.at(-1)).toBe('ilk');
       expect(k.s.rotalar).toHaveLength(4);
+    });
+    it('operasyonu rotadan çıkan satır geri alınınca İleri ile yazılamaz; çevrilen satır yeni anahtarıyla yazılır', async () => {
+      void k.git(tasi('B', 1)); await tik();
+      void k.git(X); await tik();
+      k.s.op = 'yeni'; k.s.satirlar[1] = { komut: { ...k.s.satirlar[1]!.komut }, kalkti: true };
+      void k.sira.yenile(); await tik();
+      void k.sira.geriAl(); await tik();
+      expect(k.isler()).toEqual(['B']);
+      expect(k.d().ileriAdim).toBe(0);
+      void k.sira.ileriAl(); await tik();
+      expect(k.s.rotalar).toHaveLength(2);
+      void k.git(X); await tik();
+      k.s.satirlar[1] = { komut: { ...k.s.satirlar[1]!.komut, isId: 'A.20' } };
+      void k.sira.yenile(); await tik();
+      void k.sira.geriAl(); await tik();
+      expect(k.d().ileriAdim).toBe(1);
+      void k.sira.ileriAl(); await tik();
+      expect([k.isler().at(-1), k.s.rotalar.at(-1)]).toEqual(['A.20', 'yeni']);
     });
   });
 

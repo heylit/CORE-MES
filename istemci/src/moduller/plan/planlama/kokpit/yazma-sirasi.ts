@@ -262,7 +262,8 @@ export class YazmaSirasi {
       if (dizMi(s)) continue;
       const k = s.komut as TaslakKomutu, dusur = (l: Hareket[]): Hareket[] => (icerir(k, l.at(-1)?.komut) ? l.slice(0, -1) : l);
       if (this.bekleyenler.length > 0) this.bekleyenler = dusur(this.bekleyenler); else this.hesaplananlar = dusur(this.hesaplananlar);
-      this.ileri = ileriye ? [...this.ileri, { k, rota, h: null, sira }].sort((a, b) => a.sira - b.sira) : this.ileri.filter((y) => y.sira > sira);
+      // Kalkan satırın anahtarı eski rotanındır; bugünkü rotayla yeniden yazılsa başka operasyona giderdi.
+      this.ileri = ileriye && s.kalkti !== true ? [...this.ileri, { k, rota, h: null, sira }].sort((a, b) => a.sira - b.sira) : this.ileri.filter((y) => y.sira > sira);
       return;
     }
   }

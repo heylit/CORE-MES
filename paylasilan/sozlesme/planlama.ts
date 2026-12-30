@@ -597,8 +597,9 @@ export const taslakDizGovdesi = z.object({ taslakSurumu: z.number().int(), is: z
 // Satırdaki komut: kişinin gönderdikleri ve sunucunun yazdığı dizme (planı satırda gösterilmez).
 export const taslakSatirKomutu = z.union([taslakKomutu, z.object({ tur: z.literal('diz'), isler: z.array(z.string()) }).strict()]);
 // Komut satırı: sunucunun yazdığı ad ve zamanla. hata: güncel ortak çalışmaya artık uygulanamıyorsa nedeni (başladı, emir kalktı, plan
-// yeniden dizilmeli...). uyari: komut uygulandı, bir bölümü yapılmadı.
-export const taslakSatiri = z.object({ komut: taslakSatirKomutu, ne: z.string(), t: z.number(), hata: z.string().nullable(), uyari: z.string().optional() });
+// yeniden dizilmeli...). uyari: komut uygulandı, bir bölümü yapılmadı. kalkti (5557): komutun operasyonu bugünkü rotada yok; anahtarları eski
+// rotanındır, geri alınınca yeniden yazılamaz.
+export const taslakSatiri = z.object({ komut: taslakSatirKomutu, ne: z.string(), t: z.number(), hata: z.string().nullable(), uyari: z.string().optional(), kalkti: z.literal(true).optional() });
 export const taslakCevabi = z.object({
   taslak: z.object({ surum: z.number().int(), tabanSurum: z.number().int(), satirlar: z.array(taslakSatiri) }).nullable(),
   // Taslağın uygulanmış görünümü; taslak yoksa ortak çalışma. surum ortak çalışmanın sürümüdür.
