@@ -53,7 +53,7 @@ export const AKIS = {
   toplam: { hammadde: null, bekleme: 1115, hazirlik: 45, isleme: 1911, duraklama: 55, durus: null, fason: 2900, sevk: null },
 };
 const say = (toplam: number) => ({ toplam, sorunlu: 0 });
-export async function refakatBesle(page: Page): Promise<void> {
+export async function refakatBesle(page: Page, parcaAd = PARCA.ad): Promise<void> {
   // Süzmeyi sunucu yapar; sahte uç aramayı ve aşamayı onun gibi satırın yazılarında uygular.
   await page.route('**/api/akis/uretim-akisi/csv?*', (r) => {
     const q = new URL(r.request().url()).searchParams;
@@ -63,6 +63,8 @@ export async function refakatBesle(page: Page): Promise<void> {
   });
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: { satirlar: SATIRLAR, sayfa: 1, sayfaBoyu: 50, toplam: SATIRLAR.length, asamalar: {
     emir: say(1), hazirlik: say(0), gonderim: say(0), malzeme: say(1), uretim: say(12), kalite: say(0), fason: say(2), stok: say(2), kapanis: say(0) } } }));
-  await page.route('**/api/uretim-emirleri/7', (r) => r.fulfill({ json: AYRINTI }));
+  await page.route('**/api/uretim-emirleri/7', (r) => r.fulfill({ json: { ...AYRINTI, emir: { ...AYRINTI.emir, parcaAd } } }));
+  // Örnek verinin 7 numaralı emri seçicide uydurma emrin adını ezmesin.
+  await page.route('**/api/uretim-emirleri?istasyonsuz=1', (r) => r.fulfill({ json: { emirler: [] } }));
   await page.route('**/api/akis/emirler/7', (r) => r.fulfill({ json: AKIS }));
 }

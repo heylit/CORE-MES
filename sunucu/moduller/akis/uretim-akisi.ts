@@ -593,7 +593,7 @@ function kartArayici(db: Db): (tampon: readonly Kurulan[]) => Promise<void> {
   return async (tampon) => {
     const dolu = tampon.filter((x) => x.satir !== null);
     const satirlar = dolu.map((x) => x.satir!);
-    const yeni = satirlar.filter((x) => x.asama === 'uretim' && x.bitis !== null && x.emir !== null && !okunan.has(x.emir.id));
+    const yeni = satirlar.filter((x) => URETIM_OLAYI.test(x.id) && x.bitis !== null && x.emir !== null && !okunan.has(x.emir.id));
     if (yeni.length > 0) for (const [id, sure] of (await sureleriDoldur(db, yeni)).sureler) sureler.set(id, sure);
     for (const x of yeni) okunan.add(x.emir!.id);
     const kartli = await kartlariDoldur(db, satirlar, sureler);

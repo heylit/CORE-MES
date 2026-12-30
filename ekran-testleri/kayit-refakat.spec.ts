@@ -70,12 +70,13 @@ test('Refakat: arama ve Filtre operasyonları daraltır, uyan hareketler açık 
 });
 
 test('Kayıtlar: araç satırı üç görünümde aynı yerde ve en üsttedir; yazarken çıkan not arama kutusunu oynatmaz', async ({ page, ac }) => {
-  await refakatBesle(page);
+  await refakatBesle(page, 'ORN Bağlantı flanşı Ø80 uzun boyunlu, dört delikli, kaplamalı ve taşlanmış');
   await ac('/uretim-emirleri/kayitlar?gorunum=refakat&emir=7');
   const ust = async (ad: string) => (await page.getByRole('button', { name: ad, exact: true }).boundingBox())!.y;
   const arama = page.getByRole('searchbox', { name: 'Kayıtlarda ara' });
   const kutular = page.locator('.tc-kr-toplam');
   await expect(kutular).toBeVisible();
+  await expect(page.locator('.tc-kr-emir')).toContainText('kaplamalı ve taşlanmış');
   const [dugme, kutu] = [await ust('Refakat'), (await arama.boundingBox())!.y];
   expect((await kutular.boundingBox())!.y, 'kutular araç satırının altında').toBeGreaterThan(kutu);
   await arama.fill('takım');

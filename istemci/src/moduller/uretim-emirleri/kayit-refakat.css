@@ -33,7 +33,7 @@
 .tc-kr-cip { padding: var(--pay-ince) var(--b-2); border-radius: var(--nokta); background: var(--panel2); color: var(--muted); font-size: var(--yazi-xs); white-space: normal; overflow-wrap: anywhere; }
 .tc-kr-cip b { color: var(--ink); font-weight: 500; }
 /* Emir seçimi araç satırındadır; adı seçilen emirde yazar, etiketi ekran okuyucu içindir. */
-.tc-kr-emir { flex: 0 1 calc(var(--b-6) * 11); min-width: 0; }
+.tc-kr-emir { flex: 0 1 calc(var(--b-6) * 14); min-width: 0; }
 .tc-kr-emir .tc-ksecici-metin { white-space: normal; overflow-wrap: anywhere; }
 .tc-kr-emir .tc-alan-etiket { position: absolute; inline-size: var(--cizgi-ince); block-size: var(--cizgi-ince); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 1100px) { .tc-kr-toplam { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
