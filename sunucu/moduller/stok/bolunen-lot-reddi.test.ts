@@ -37,6 +37,18 @@ describe('bölünen lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () 
       ['J8 R8 K8 T5', 'serbest 3, serbest 5'], ['J8 R8 K8 M3 T5 mT3', 'serbest 8'],
     ] as const) assert.deepEqual((await kos(lotlu, d)).lotlar.split(', ').map((x) => x.slice(x.indexOf(' ') + 1)).sort().join(', '), beklenen, d);
   });
+  // Kolda ayrılan hatalı parça da kolun reddindendir: kararını beklerken kırmızısı ana işin sayımına girmez; bırakan karar verilince ana işin sayımı
+  // yalnız onu alır, kolun kalanını almaz.
+  for (const lotlu of [true, false]) test(`5641: kolda hatalı parça ayrılınca da sayım kolun kırmızısını almaz${lotlu ? '' : ' (üretim lotu akışı kapalı)'}`, async () => {
+    for (const [d, beklenen, ayrilan] of [
+      ['J8 R8 M3 mH1 K5 T5', '5/0/3', 'ana 5'], ['J8 R8 M3 mH1 dK K5 T5', '6/0/2', 'ana 6'], ['J8 R8 M3 K5 mH1 dK T5', '6/0/2', 'ana 6'], ['J8 R8 M3 mH1 dS K5 T5', '5/1/2', 'ana 6'],
+      ['J8 R8 M3 mH1 dW K5 T5', '6/0/2', 'ana 5, kol 1'], ['J8 R8 M3 mH2 mK1 K5 T5', '6/0/2', 'ana 5, kol 1'], ['J8 R8 M3 mH1 K5 T5 dR mK2 mT2', '7/0/1', 'ana 5, kol 2'],
+      ['J8 R8 M3 mH1 K5 T5 dK mK2 mY2', '8/0/0', 'ana 6, kol 2'], ['J8 R8 M3 mH1 mH1 dK K5 T5 dR', '6/0/2', 'ana 6'], ['J8 R8 M3 M2 mH1 K3 T3', '3/0/5', 'ana 3'],
+    ] as const) {
+      const r = await kos(lotlu, d);
+      assert.deepEqual([[r.serbest, r.sartli, r.red].join('/'), r.ayrilan], [beklenen, ayrilan], `${d}: ${r.lotlar}`);
+    }
+  });
   // Ayrılan, başka işe "boşta" görünen parçayı da belirler: kırmızı, kimin payıysa onun ayrılanından düşer. Sayılanın ayrılanı sonraki operasyondadır.
   for (const lotlu of [true, false]) test(`5641: reddedilen lot bölününce ayrılan, kırmızı kimin payıysa ondan düşer${lotlu ? '' : ' (üretim lotu akışı kapalı)'}`, async () => {
     const olan: Record<string, string> = {}, beklenen: Record<string, string> = {

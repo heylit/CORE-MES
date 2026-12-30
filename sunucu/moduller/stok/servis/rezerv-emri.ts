@@ -7,6 +7,7 @@ import {
   emirlerinAdimIstasyonlari,
   emirlerinBirlesmisKollari,
   bekleyenHataliKollari,
+  birakilanHataliKollari,
   hataliKolKokleri,
   planlamaKollarininUstleri,
 } from '../../uretim-emirleri/disari.ts';
@@ -95,7 +96,7 @@ export async function kullanilabilirRezervler<T extends Rezerv>(db: Db, rezervle
     return [r, m > 0n ? m : 0n] as const;
   }));
   await kolunReddiniTasi(db, statulu, kalan, kollar, kapaliAdet);
-  await bolunenKolunReddiniTasi(db, statulu, kalan, kapaliAdet);
+  await bolunenKolunReddiniTasi(db, statulu, kalan, kollar, kapaliAdet);
   await hataliKollariDus(db, statulu, kalan, kokler, kapaliAdet);
   return rezervler.flatMap((r) => {
     const m = kalan.get(r)!;
@@ -200,21 +201,35 @@ async function kolunReddiniTasi<T extends Rezerv>(
 }
 // 5641: iş, lotu reddedildikten sonra bölündüyse kolun parçası da üst işin adıyla reddedilmiştir. Üst iş kendi payını kabul edince kalan red kolundur:
 // üstten değil, kolun ayrılanından düşer. Yoksa kabul edilen parçayı kolun ayrılanı tutar, üst işin sayımı kolun reddedilmiş parçasını alır.
-// Kolun kendi kararıyla kalkan, henüz saymadığı kadar, reddinden düşülür.
-async function bolunenKolunReddiniTasi<T extends Rezerv>(db: Db, rezervler: readonly T[], kalan: Map<T, bigint>, kapali: Map<string, bigint>): Promise<void> {
-  const ustler = await planlamaKollarininUstleri(db, [...new Set(rezervler.map((r) => r.uretimEmriId))]);
+// Kolun kendi kararıyla kalkan, henüz saymadığı kadar, reddinden düşülür. Kolda ayrılıp karar bekleyen parça da kolun payındandır ve kolun
+// kırmızısından ayrılır: red önce onun ayrılanından düşer.
+async function bolunenKolunReddiniTasi<T extends Rezerv>(
+  db: Db, rezervler: readonly T[], kalan: Map<T, bigint>, kollar: readonly { emirId: number; kokEmirId: number; bekleyen: string | null }[], kapali: Map<string, bigint>,
+): Promise<void> {
+  const ustler = await planlamaKollarininUstleri(db, [...new Set([...rezervler.map((r) => r.uretimEmriId), ...kollar.map((k) => k.kokEmirId)])]);
   if (ustler.length === 0) return;
   const tasinan = new Map<string, bigint>();
   for (const x of await sorgular.planlamaKollarininReddi(db, [...new Set(rezervler.map((r) => r.malzemeId))], ustler)) {
-    const r = rezervler.find((y) => rezervAnahtari(y) === rezervAnahtari({ ...x, uretimEmriId: x.emirId })), a = rezervAnahtari({ ...x, uretimEmriId: x.ustEmirId });
-    if (r === undefined || x.statuId === null || (kapali.get(a) ?? 0n) <= 0n) continue;
-    const kalkan = binde(x.kalkan) === 0n ? 0n : binde(x.kalkan) - binde(await sorgular.emrinStatudenIlerlettigi(db, x.emirId, x.malzemeId, x.statuId));
-    const once = tasinan.get(a) ?? 0n;
-    const m = [kalan.get(r)!, binde(r.miktar) - (kalkan > 0n ? kalkan : 0n), binde(x.miktar) - once, kapali.get(a)!].reduce((p, y) => (y < p ? y : p));
-    if (m <= 0n) continue;
-    tasinan.set(a, once + m);
-    kapali.set(a, kapali.get(a)! - m);
-    kalan.set(r, kalan.get(r)! - m);
+    const a = rezervAnahtari({ ...x, uretimEmriId: x.ustEmirId });
+    const hatalilar = kollar.filter((k) => k.kokEmirId === x.emirId), ayrilan = (karari: boolean): number[] => hatalilar.filter((k) => (k.bekleyen === null) === karari).map((k) => k.emirId);
+    const payi = [...ayrilan(false), x.emirId, ...ayrilan(true)]
+      .flatMap((e) => rezervler.find((y) => rezervAnahtari(y) === rezervAnahtari({ ...x, uretimEmriId: e })) ?? []);
+    if (payi.length === 0 || x.statuId === null || (kapali.get(a) ?? 0n) <= 0n) continue;
+    let kirmizi = payi.reduce((t, r) => t + binde(r.miktar), 0n);
+    if (binde(x.kalkan) > 0n) {
+      let sayilmamis = binde(x.kalkan);
+      for (const e of [x.emirId, ...(await birakilanHataliKollari(db, x.emirId)).map((k) => k.emirId)]) sayilmamis -= binde(await sorgular.emrinStatudenIlerlettigi(db, e, x.malzemeId, x.statuId));
+      if (sayilmamis > 0n) kirmizi -= sayilmamis;
+    }
+    for (const r of payi) {
+      const once = tasinan.get(a) ?? 0n;
+      const m = [kalan.get(r)!, kirmizi, binde(x.miktar) - once, kapali.get(a)!].reduce((p, y) => (y < p ? y : p));
+      if (m <= 0n) continue;
+      kirmizi -= m;
+      tasinan.set(a, once + m);
+      kapali.set(a, kapali.get(a)! - m);
+      kalan.set(r, kalan.get(r)! - m);
+    }
   }
   tasinaninKalani(rezervler, kalan, kapali, tasinan);
 }

@@ -1376,6 +1376,7 @@ export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
 export const emirlerinFiresizIhtiyaci = isEmri.emirlerinFiresizIhtiyaci;
 // 4722: hatalı parça kolunda malzemesi parçanın kendisi olan adım; depo o adıma yeniden malzeme vermez.
 export {
+  birakilanHataliKollari,
   type UsttenAlanKol,
   adimKokleri,
   adimdaAyrilanHatalilar,
