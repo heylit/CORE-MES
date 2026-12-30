@@ -5,6 +5,7 @@ import { Bant, Dugme, Kart, Menu, OnayPenceresi, useBildirim, type MenuOgesi } f
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
+import { varsayilanAql } from '../aql.ts';
 import { useBelgeYukleme } from '../belgeler/index.tsx';
 import { BelgeGoruntule } from '../Ekler.tsx';
 import { useFormIsleri } from '../formlar/isler.tsx';
@@ -86,7 +87,7 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
     const don = () => { sayfadaYaz(false); void istemci.invalidateQueries({ queryKey: OZET_ANAHTARI }); };
     return (
       <div className="tc-km-gkk">
-        {kaynak.tur === 'giris' ? <GkkFormu id={kaynak.r.malKabulSatirId} sablonlar={veri.tpl} kapat={don} /> : <HataliFormu id={kaynak.r.id} veri={veri} yetki={yetki} git={git} sira={null} kapat={don} />}
+        {kaynak.tur === 'giris' ? <GkkFormu id={kaynak.r.malKabulSatirId} sablonlar={veri.tpl} cihazlar={veri.dev} aql={varsayilanAql(veri.ayarlar)} kapat={don} /> : <HataliFormu id={kaynak.r.id} veri={veri} yetki={yetki} git={git} sira={null} kapat={don} />}
       </div>
     );
   }
