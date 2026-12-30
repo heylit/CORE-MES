@@ -52,14 +52,15 @@ export const reddiBozulanKayitlar = async (db: Db, kayitIdler: readonly number[]
     `SELECT r.hatali_kaydi_id::int AS id FROM stok_refakat_partisi r WHERE r.hatali_kaydi_id = ANY($1::int[]) AND r.kalite_karari = 'red' AND ${REDDI_BOZULDU}`, [[...kayitIdler]])).map((x) => x.id));
 
 // 5678: bu işlemin (kararın) kalitesini değiştirdiği dolu satırlar ve bir kısmı karardan geçen satırda karar bekleyen kalan: kâğıdındaki adet
-// eskidi. Hareketi işlemine fişi bağlar.
+// eskidi. Hatalı denen parça karar beklerken ayrılır, kalitesi değişmez; kalanı yine sayılır. Hareketi işlemine fişi bağlar.
 export const islemdeKalitesiDegisenler = (db: Db): Promise<Omit<EtiketKaliteDegisimi, 'degisim' | 'malzemeId'>[]> => db.sorgu(
   `WITH h AS (
      SELECT h.* FROM stok_hareket_fisi f JOIN stok_hareket_fisi_satiri s ON s.fis_id = f.id JOIN stok_hareketi h ON h.id = s.hareket_id
       WHERE f.islem_kimligi = pg_current_xact_id() AND h.kaynak_konum_id IS NOT NULL AND h.hedef_konum_id IS NOT NULL
-        AND coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest')),
+        AND (coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest') OR h.kaynak_kalite_durumu = 'karar_bekliyor')),
    y AS (
      SELECT coalesce(h.hedef_parti_id, h.parti_id) AS parti, h.hedef_konum_id AS konum, h.hedef_statu_id AS statu, coalesce(h.hedef_kalite_durumu, 'serbest') AS kalite, 0 AS sira FROM h
+      WHERE coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest')
      UNION ALL SELECT h.parti_id, h.kaynak_konum_id, h.kaynak_statu_id, 'karar_bekliyor', 1 FROM h WHERE h.kaynak_kalite_durumu = 'karar_bekliyor')
    SELECT b.id::int AS "bakiyeId", p.lot_no AS "lotNo", k.kod AS "konumKod", b.miktar::text AS miktar, b.kalite_durumu AS "kaliteDurumu",
           (SELECT r.hatali_kaydi_id::int FROM stok_refakat_partisi r WHERE r.id = p.refakat_partisi_id AND ${REDDI_DURUYOR}) AS "reddedilenKayitId"

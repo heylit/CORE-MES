@@ -424,6 +424,25 @@ describe('5678: karardan sonra etiket kendiliğinden basılır; yazıcıya giden
     expect(baskilar(s)).toEqual([{ tur: 'kalite-durum', idler: [501] }, { tur: 'kalite-durum', idler: [501] }]);
   });
 
+  it('bildirimde: çıktığı bilinmeyen baskıya "Yeniden bas" konmaz; basma izni olmayana etiketten söz edilmez', async () => {
+    yaziciSec('kalite-durum');
+    const listeden = async (yazici: () => Response, islem: string[]) => {
+      const s = ac({ emirler: [EMIR], yazici, kararOncesi: (d) => { d.emirler = []; return json(200, { adet: 6, etiketler: ETIKETLER.slice(0, 1) }); } }, islem);
+      await satirdanAc('ORN-UE-0006 · Op 20', 'Onayla');
+      return s;
+    };
+    const s = await listeden(() => { throw new TypeError('ag yok'); }, ['etiket-merkezi.bas']);
+    const kutu = (await screen.findByText(/çıktı mı bilinmiyor, yazıcıya bakın/)).closest<HTMLElement>('.tc-bildirim')!;
+    expect(within(kutu).queryByRole('button', { name: 'Yeniden bas' })).toBeNull();
+    expect(baskilar(s)).toHaveLength(1);
+    cleanup();
+    const t = await listeden(gitti, []);
+    await waitFor(() => { expect(adresler(t)).toEqual(['ilk-parca/6/karar']); });
+    expect(await screen.findByText(/onaylandı/)).toBeTruthy();
+    expect(screen.queryByText(/[Ee]tiket/)).toBeNull();
+    expect(baskilar(t)).toEqual([]);
+  });
+
   it('T5: kurula giden kararda basılmaz; tamamı kabul edilip yola çıkan parçanın teslim etiketi basılır, "yapıştırın" denmez', async () => {
     yaziciSec('hatali-parca', 'teslim');
     const kabul = async (cevap: (k: KmHataliSatiri) => unknown) => {
