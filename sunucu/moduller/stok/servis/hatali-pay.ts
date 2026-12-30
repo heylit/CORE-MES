@@ -153,16 +153,21 @@ export async function payGeriKoy(db: Db, kisiId: number, hataliId: number, kayna
   const duran = await duranPay(db, hataliId);
   if (duran.length === 0) return [];
   const kokenler = await sorgular.hataliPayiKokeni(db, hataliId);
-  const kirmizilar = await sorgular.hataliPayininKirmizisi(db, hataliId);
+  const haller = await sorgular.hataliPayininHalleri(db, hataliId);
   const donusler = duran.flatMap((t) => {
     const kokeni = kokenler.filter((k) => k.malzemeId === t.malzemeId && k.statuId === t.statuId), [koken] = kokeni;
     const donus = (miktar: bigint, hedefKalite: KaliteDurumu) => ({ ...t, miktar, hedefKonumId: konumId ?? koken?.konumId ?? t.konumId, hedefKalite });
-    const oteki = kokeni.find((k) => k.kalite !== 'red'), kirmizi = kirmizilar.find((k) => k.malzemeId === t.malzemeId && k.statuId === t.statuId);
-    if (oteki === undefined || kirmizi === undefined || !kokeni.some((k) => k.kalite === 'red')) return [donus(t.miktar, koken?.kalite ?? 'serbest')];
-    // 5686: pay iki kaliteden ayrılmış; önce kırmızısı döner, aynı parçanın öteki satırı ve öteki lotu kalanını alır.
-    const kalan = binde(kirmizi.miktar), red = kalan <= 0n ? 0n : kalan < t.miktar ? kalan : t.miktar;
-    kirmizi.miktar = bindenMetin(kalan - red);
-    return [donus(red, 'red'), donus(t.miktar - red, oteki.kalite)].filter((d) => d.miktar > 0n);
+    if (new Set(kokeni.map((k) => k.kalite)).size < 2) return [donus(t.miktar, koken?.kalite ?? 'serbest')];
+    // Pay birden çok kaliteden ayrılmış (5686, 5733): önce kırmızısı, sonra şartlısı döner, aynı parçanın öteki satırı ve öteki lotu kalanını alır.
+    let artan = t.miktar;
+    const parcalar = (['red', 'sartli'] as const).flatMap((kalite) => {
+      const hal = haller.find((k) => k.malzemeId === t.malzemeId && k.statuId === t.statuId && k.kalite === kalite);
+      const kalan = hal === undefined ? 0n : binde(hal.miktar), al = kalan <= 0n ? 0n : kalan < artan ? kalan : artan;
+      if (hal !== undefined) hal.miktar = bindenMetin(kalan - al);
+      artan -= al;
+      return [donus(al, kalite)];
+    });
+    return [...parcalar, donus(artan, kokeni.find((k) => k.kalite !== 'red' && k.kalite !== 'sartli')?.kalite ?? (kokeni.some((k) => k.kalite === 'sartli') ? 'sartli' : 'red'))].filter((d) => d.miktar > 0n);
   });
   await siraliKilitle(db, ...duran.map((t) => ({ malzemeId: t.malzemeId, konumId: t.konumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kalite })));
   const donen: PayKalemi[] = [];
