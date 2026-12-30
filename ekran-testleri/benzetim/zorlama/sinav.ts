@@ -61,7 +61,7 @@ const anahtar = (i: Ihlal): string => `${i.kural} | ${i.yer}`;
 interface Deneme { ad: string; tohum: number; tur: KesintiTuru | null; dizi: KayitliDizi | null; dunya: DunyaAdi }
 // Önce bu bozma için kurulmuş dizi, sonra tohumlar.
 export const denemeler = (b: Bozma, kayitli: readonly KayitliDizi[] = kayitliDiziler()): Deneme[] => [
-  ...kayitli.filter((d) => d.sinar === b.no).map((d) => ({ ad: `dizi ${d.ad}`, tohum: d.tohum, tur: d.ayniAnda ? 'ayni-anda' as const : null, dizi: d, dunya: d.dunya })),
+  ...kayitli.filter((d) => d.sinar === b.no).map((d) => ({ ad: `dizi ${d.ad}`, tohum: d.tohum, tur: d.ayniAnda ? 'ayni-anda' as const : b.yol === 'kesinti' ? 'cevap-kayboldu' as const : null, dizi: d, dunya: d.dunya })),
   ...sinavTohumlari(b.kural).flatMap((tohum) => (b.yol === 'dizi' ? [null] : SINAV_KESINTILERI).map((tur) => ({ ad: `${b.dunya === undefined ? '' : `${b.dunya} `}tohum ${String(tohum)}${tur === null ? '' : ` ${tur}`}`, tohum, tur, dizi: null, dunya: b.dunya ?? 'uretim' }))),
 ];
 
