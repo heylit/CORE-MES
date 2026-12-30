@@ -100,17 +100,30 @@ aile AS (
          COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'karar_bekliyor'), 0) AS bekleyen
     FROM aile a JOIN v_adim i ON i.uretim_emri_id = a.emir JOIN v_sayim s ON s.is_emri_id = i.id
    WHERE i.tur IN ('rota', 'ek') GROUP BY 1, 2, 3
-), giris AS (
-  -- Sayımın stokta yazdığı hâl hangi adımındır: adım numarası sayım hareketinin açıklamasındadır (chr(183): orta nokta).
-  SELECT a.kok, h.uretim_emri_id AS emir, h.malzeme_id AS malzeme, h.hedef_statu_id AS statu, max(substring(h.aciklama FROM chr(183) || ' OP ([0-9]{1,6})')::int) AS op_no,
-         sum(h.miktar) AS giren
+), islem AS (
+  -- Sayımın stokta yazdıkları. op: sayılan adım, hareketin açıklamasındadır (chr(183): orta nokta). yazan: hâli yazılan adım; hatalı parçanın kararında
+  -- parçayı işlemiş olan adımdır.
+  SELECT a.kok, h.uretim_emri_id AS emir, h.malzeme_id AS malzeme, h.tur, h.kaynak_statu_id AS kaynak, h.hedef_statu_id AS hedef, h.miktar,
+         substring(h.aciklama FROM chr(183) || ' OP ([0-9]{1,6})')::int AS op,
+         COALESCE(substring(h.aciklama FROM 'hatal' || chr(305) || ' ad' || chr(305) || 'm OP ([0-9]{1,6})'), substring(h.aciklama FROM chr(183) || ' OP ([0-9]{1,6})'))::int AS yazan
     FROM stok_hareketi h JOIN aile a ON a.emir = h.uretim_emri_id
    WHERE h.aciklama ~ (chr(183) || ' OP [0-9]+') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
      AND ((h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id) OR (h.tur = 'giris' AND h.giris_kaynagi = 'uretim'))
-   GROUP BY 1, 2, 3, 4
+), hal_adimi AS (
+  -- Azaltılan sayım parçayı önceki hâline kendi adımının adıyla döndürür: bir hâl, onu yazan en küçük adımındır.
+  SELECT kok, malzeme, hedef AS statu, min(yazan) AS op_no FROM islem WHERE hedef IS NOT NULL GROUP BY 1, 2, 3
+), yon AS (
+  SELECT i.*, CASE WHEN i.tur = 'transfer' AND i.yazan IS DISTINCT FROM d.op_no AND (i.kaynak IS NULL OR i.yazan <= k.op_no) THEN -1 ELSE 1 END AS yon, d.op_no AS hedef_op
+    FROM islem i LEFT JOIN hal_adimi k ON k.kok = i.kok AND k.malzeme = i.malzeme AND k.statu = i.kaynak LEFT JOIN hal_adimi d ON d.kok = i.kok AND d.malzeme = i.malzeme AND d.statu = i.hedef
+), giris AS (
+  -- İşin parçasının durduğu hâl hangi adımın çıkışıdır.
+  SELECT kok, emir, malzeme, hedef AS statu, COALESCE(hedef_op, max(yazan)) AS op_no FROM yon WHERE hedef IS NOT NULL OR yon = 1 GROUP BY kok, emir, malzeme, hedef, hedef_op
+), giren AS (
+  -- Adımın sayımının stoğa yazdığı net miktar: geri alınıp yeniden sayılan bir kez sayılır.
+  SELECT kok, op AS op_no, sum(miktar * yon) AS giren FROM yon GROUP BY 1, 2
 ), islenen AS (
   -- Ret kararıyla stokta kırmızıya geçirilmiş miktar ("Kalite kararı: ret" ve "Sınır dışı ölçüm" başlıkları).
-  SELECT g.kok, g.op_no, sum(g.giren) AS giren, sum((SELECT COALESCE(sum(h.miktar), 0) FROM stok_hareketi h
+  SELECT g.kok, g.op_no, sum((SELECT COALESCE(sum(h.miktar), 0) FROM stok_hareketi h
             WHERE h.uretim_emri_id = g.emir AND h.malzeme_id = g.malzeme AND h.kaynak_statu_id IS NOT DISTINCT FROM g.statu AND h.tur = 'transfer'
               AND h.kaynak_kalite_durumu = 'karar_bekliyor' AND h.hedef_kalite_durumu = 'red'
               AND (starts_with(h.aciklama, 'Kalite karar' || chr(305) || ': ret') OR starts_with(h.aciklama, 'S' || chr(305) || 'n' || chr(305) || 'r d'))
@@ -138,10 +151,9 @@ aile AS (
     FROM sayim s JOIN hal h ON h.kok = s.kok AND h.net < 0 AND h.cikaran > s.op_no
    WHERE s.red > 0 AND NOT EXISTS (SELECT 1 FROM giris g WHERE g.kok = h.kok AND g.malzeme = h.malzeme AND g.statu = h.statu AND g.op_no <= s.op_no) GROUP BY 1, 2
 ), adim AS (
-  SELECT s.*, COALESCE((s.saglam + s.red + s.bekleyen) / NULLIF(i.giren, 0), 1) AS oran,
-         LEAST(s.red, s.red - COALESCE(round(i.ret * (s.saglam + s.red + s.bekleyen) / NULLIF(i.giren, 0)), 0)
-                      + COALESCE(ceil((COALESCE(x.miktar, 0) + COALESCE(t.miktar, 0)) * (s.saglam + s.red + s.bekleyen) / NULLIF(i.giren, 0)), 0)) AS islenmemis
-    FROM sayim s LEFT JOIN islenen i ON i.kok = s.kok AND i.op_no = s.op_no LEFT JOIN eksik x ON x.kok = s.kok AND x.op_no = s.op_no
+  SELECT s.*, LEAST(s.red, s.red - COALESCE(round(i.ret * s.oran), 0) + COALESCE(ceil((COALESCE(x.miktar, 0) + COALESCE(t.miktar, 0)) * s.oran), 0)) AS islenmemis
+    FROM (SELECT y.*, COALESCE(NULLIF(y.saglam + y.red + y.bekleyen, 0) / NULLIF(GREATEST(n.giren, 0), 0), 1) AS oran FROM sayim y LEFT JOIN giren n ON n.kok = y.kok AND n.op_no = y.op_no) s
+    LEFT JOIN islenen i ON i.kok = s.kok AND i.op_no = s.op_no LEFT JOIN eksik x ON x.kok = s.kok AND x.op_no = s.op_no
     LEFT JOIN atlanan t ON t.kok = s.kok AND t.op_no = s.op_no
 ), onde AS (
   -- Sayıldığı ana göre fazla: ret verildikten sonra sağlam üretilince toplamlar yeniden eşitlenir ve geçeni saklar.
