@@ -3,6 +3,7 @@ import { KURULLAR_ANAHTARI, KurulGeriCek, KurulKutusu, KurulPaneli, useHatalinin
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { hataliKaydinEtiketi } from '#paylasilan/etiket-sabitleri.ts';
 import { sayilmayanMetni } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import type { HataliKokNedeni, KmHataliIncelemeCevabi, KmHataliIncelemeGovdesi, KmHataliKararCevabi, KmHataliKararGovdesi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import {
@@ -20,11 +21,12 @@ import { yeniKimlik } from '../veri.ts';
 import { yerCumlesi } from './yer.ts';
 import { Bilgi, OlcumTablosu, olcumSonucu, type OlcumSatiri } from '../giris/KontrolBolumleri.tsx';
 import { olcumSinirHatasi } from '../giris/ortak.ts';
+import { useKararEtiketi } from '../karar-etiketi.tsx';
 import { EtiketDugmesi } from './EtiketDugmesi.tsx';
 import { BOS_IS, GeriVermeNotu, OnerilenIsAlanlari, OneriEylemleri, onerilenIsMetni } from './ReworkOnerisi.tsx';
 import {
   CIDDIYETLER, HATALI_KOKU, KARAR_ADI, KARAR_TONU, KOK_NEDEN_ADI, adsizOlcumVar, eksikBirakir, gecmis, hataliKayitAnahtari, hataliPdfAdresi, imzaBekler, incelemeBos, incelemeGovdesi, kararEtkisi,
-  kararIletisi, kararSecenekleri, kararZamani, kurulAciklamasi, kurulBilgisi, sokmeUyarisi, makineMetni, olcumSatirlari, onerildiMi, sayilmayanNedeni, type Ciddiyet, type HataliKarari,
+  kararIletisi, kararSecenekleri, kararinEtiketleri, kararZamani, kurulAciklamasi, kurulBilgisi, sokmeUyarisi, makineMetni, olcumSatirlari, onerildiMi, sayilmayanNedeni, type Ciddiyet, type HataliKarari,
 } from './ortak.ts';
 
 // Sözleşmedeki KM_GKK_OLCUM_SINIRI (istemci paylaşılan sözleşmeyi yalnız tip olarak ithal eder).
@@ -69,6 +71,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const { bildir } = useBildirim();
   const bitisiBildir = useBitisiBildir();
   const gezin = useNavigate();
+  const etiket = useKararEtiketi();
   // 4322 a: hurda ve red eksik adet bırakır; emir açabilen kişiye telafi açılışı bildirimde önerilir (pencere emir sayfasınındır).
   const telafiAcar = ((useOturum().data?.islemler ?? []) as readonly string[]).includes(TELAFI_YETKISI);
   // Son kurul kayıtta kalır: geri çekilen ya da reddedilen karardan sonra kayıt yeniden karar bekler.
@@ -119,6 +122,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
     mutationFn: (g: KmHataliKararGovdesi) => gonder<KmHataliKararCevabi, KmHataliKararGovdesi>('karar', g),
     onSuccess: (cevap, g) => {
       onayYaz(false);
+      etiket.bildirimle(kararinEtiketleri(k, cevap));
       const bekler = imzaBekler(cevap);
       bildir('tamam', [kararIletisi(g.karar, cevap), bekler ? null : sokmeUyarisi(g.karar), cevap.uyari].filter(Boolean).join('. '),
         eksikBirakir(g.karar) && !bekler && telafiAcar ? { eylem: { etiket: 'Telafi emri aç', yap: () => { void gezin(telafiAdresi(k.uretimEmri.id)); } } } : undefined);
@@ -158,6 +162,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const ayril = (git: () => void) => { if (degisti) cikisYaz(() => git); else git(); };
 
   const lotNo = k.lot?.karantina ?? null;
+  const etiketi = hataliKaydinEtiketi(k);
   const sayilmayan = k.sayilmayan ?? null;
   const disi = olcumler.filter((x) => olcumSonucu(x) === 'uygun_degil').length;
   const olculen = olcumler.filter((x) => x.olculen.trim() !== '').length;
@@ -187,7 +192,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
           >
             <Simge ad="file" />{acik ? 'Formu yazdır' : 'İnceleme formu (PDF)'}
           </a>
-          {lotNo !== null && <EtiketDugmesi idler={[k.id]} metin="Etiketi bas" />}
+          {etiketi !== null && <EtiketDugmesi etiket={etiketi} />}
           {sira !== null && sira.toplam > 1 && (
             <Dugme tur="ikincil" simge="chev-right" disabled={sira.sonraki === null} onClick={() => { if (sira.sonraki) ayril(sira.sonraki); }}>Sıradaki ({sira.no}/{sira.toplam})</Dugme>
           )}

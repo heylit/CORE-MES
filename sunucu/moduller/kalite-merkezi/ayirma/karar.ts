@@ -77,7 +77,8 @@ export async function ayirmaKarari(db: Db, kullanici: Kullanici, ayirmaId: numbe
   if (hataliYolu(okuma) === 'hatali') {
     const h = await ayrilaniHataliKaydet(db, kullanici, { uretimEmriId, isEmriId, makineId, ayirmaId, hurdaNedeniKodu: neden.kod, aciklama: g.gerekce ?? null, satirlar: secilen });
     await yaz({ karar: 'hatali', adet: g.adet, hataliKaydiId: h.kayitId });
-    return { ...cevap, karar: 'hatali', acik: acik - g.adet, uyari: h.uyari, hedefEmir: h.hedefEmir };
+    return { ...cevap, karar: 'hatali', acik: acik - g.adet, uyari: h.uyari, hedefEmir: h.hedefEmir,
+      etiketler: [{ tur: 'hatali-parca', id: h.kayitId, ad: h.karantinaLotu?.lotNo ?? h.hedefEmir.emirNo }] };
   }
   const parca = await parcaKalitesiniCevir(db, { ...kalite, kaynak: 'karar_bekliyor', hedef: 'red', aciklama: `${OLCUM_KARARI} (balon ${String(a.balonNo)}): kalite reddetti` });
   // Adet kilitten sonra yeniden okunur; bu arada giden parça reddedilmez.

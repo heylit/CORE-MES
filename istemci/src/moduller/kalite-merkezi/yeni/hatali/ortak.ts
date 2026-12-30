@@ -2,6 +2,7 @@ import type {
   HataliKokNedeni, KmFormOlcumu, KmHataliIncelemeCevabi, KmHataliIncelemeGovdesi, KmHataliKararCevabi, KmHataliKararGovdesi, KmHataliSatiri,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { HATALI_KURUL_BIRIM_ADLARI, HATALI_KURULLARI, type KurulKipi } from '#paylasilan/sozlesme/hatali-kurul-sabitleri.ts';
+import { hataliKaydinEtiketi, type KararEtiketi } from '#paylasilan/etiket-sabitleri.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { olcumSonucu, type OlcumSatiri } from '../giris/KontrolBolumleri.tsx';
 
@@ -43,6 +44,13 @@ export const onerildiMi = (k: Pick<Kayit, 'karar' | 'oneri'>): boolean => k.kara
 // Kalitenin yazacağı karar kalmış mı: kurul imzasındaki ve planlama onayındaki kayıt başkasını bekler.
 export const kararBekler = (k: Pick<Kayit, 'karar' | 'kurul' | 'oneri'>): boolean => k.karar === null && k.kurul == null && !onerildiMi(k);
 export const imzaBekler = (c: Pick<KmHataliKararCevabi, 'ncrNo'>): boolean => c.ncrNo === null;
+// Karardan sonra parçaya yapışacak etiketler. Bölünen partide ayrılanın da kalanın da adedi değişir, karar kurula gitse bile ikisi yeni etiket ister;
+// bölünmeyen parçanın kâğıdı karar uygulanınca değişir.
+export function kararinEtiketleri(oncesi: KmHataliSatiri, c: Pick<KmHataliKararCevabi, 'kayit' | 'ncrNo' | 'kalan'>): KararEtiketi[] {
+  if (!c.kalan && imzaBekler(c)) return [];
+  const kendi = hataliKaydinEtiketi(c.kayit);
+  return [...(kendi ? [kendi] : []), ...(c.kalan ? [{ tur: 'hatali-parca' as const, id: c.kalan.kayitId, ad: oncesi.lot?.karantina ?? oncesi.uretimEmri.emirNo }] : [])];
+}
 export function kararIletisi(karar: HataliKarari, c: Pick<KmHataliKararCevabi, 'kayit' | 'ncrNo' | 'kurul' | 'oneri'>): string {
   const bas = `${c.kayit.uretimEmri.emirNo}: ${String(c.kayit.adet)} adet`;
   if (c.oneri?.durum === 'bekliyor') return `${bas} için rework önerildi, planlama onayını bekliyor`;

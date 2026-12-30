@@ -42,7 +42,7 @@ describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', (
         assert.equal(c.uyari, `lot ${t!.lotNo} kartı basılsın`);
         const kalite = k === 'kabul' || !statulu ? 'serbest' : 'sartli';
         assert.equal(await lotStogu(x, await lotBul(t!.lotNo)), `karantina/hm1/${hal(statulu)}/${kalite}=1`);
-        assert.deepEqual(c.kayit.sonraki, { durum: 'yolda', yer: await alanAdi(alanlar[0]!), hedef: await adi(x.ist[1]!), teslimNo: t!.no });
+        assert.deepEqual(c.kayit.sonraki, { durum: 'yolda', yer: await alanAdi(alanlar[0]!), hedef: await adi(x.ist[1]!), teslimNo: t!.no, teslimId: t!.id });
         // Parçanın yolda olması lotun kalanını durdurmaz.
         const lot = await bugunku(h.lot.id);
         await say(x.e, 9, lot.id);
@@ -224,7 +224,7 @@ describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', (
     assert.deepEqual(await sonraki(h.kayit), { durum: 'gonderilebilir', yer, hedef, teslimNo: null });
     const [a, b] = await Promise.all([reworke(h.kayit), reworke(h.kayit)]);
     assert.deepEqual(a.teslimler.map((t) => t.id), b.teslimler.map((t) => t.id));
-    assert.deepEqual(a.sonraki, { durum: 'yolda', yer, hedef, teslimNo: a.teslimler[0]!.no });
+    assert.deepEqual(a.sonraki, { durum: 'yolda', yer, hedef, teslimNo: a.teslimler[0]!.no, teslimId: a.teslimler[0]!.id });
     await tamam(istek('operator', 'POST', `/stok/teslimler/${a.teslimler[0]!.id}/iptal-et`, { surum: a.teslimler[0]!.surum }));
     assert.equal((await sonraki(h.kayit))?.durum, 'gonderilebilir');
     const c = await reworke(h.kayit);

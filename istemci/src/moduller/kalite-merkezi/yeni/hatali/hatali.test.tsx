@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmHataliIncelemeCevabi, KmHataliSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { reworkGonderDugmesiniKur, type ReworkParcasi } from '../../../../ortak/arayuz/rework-gonder-yuvasi.tsx';
 import { kirliAdlar } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
 import type { ReworkOnerisi } from '#paylasilan/sozlesme/rework-onerisi.ts';
+import { cihazYazicisiKaydet } from '../../../etiket-merkezi/disari.ts';
 import { kmAc, kmAdresi, MUAYENECI, MUHENDIS, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
 import { yerCumlesi, yerMetni } from './yer.ts';
 import { adsizOlcumVar, incelemeGovdesi, olcumSatirlari } from './ortak.ts';
@@ -468,5 +469,63 @@ describe('ölçüm satırları', () => {
     expect(incelemeGovdesi({ olcumler: l, kokNeden: null, bulgu: ' ' })).toMatchObject({ bulgu: null, olcumler: [{ ad: 'Çap' }, { ad: 'Salgı' }] });
     const adsiz = { ...l[2]!, ad: ' ' };
     expect([adsizOlcumVar(l), adsizOlcumVar([adsiz]), adsizOlcumVar([{ ...adsiz, olculen: '', sonuc: 'bakilmadi' }])]).toEqual([false, true, false]);
+  });
+});
+
+describe('5678: kararı verilen parçanın etiketi tabloda ve formda', () => {
+  const izinli = (...ek: TestKullanicisi['kullanici']['islemler']): TestKullanicisi => ({ ...MUHENDIS, kullanici: { ...MUHENDIS.kullanici, islemler: [...MUHENDIS.kullanici.islemler, ...ek] } });
+  const kayit = (id: number, ek: Partial<KmHataliSatiri>): KmHataliSatiri => ({ ...KARARLI, id, uretimEmri: { ...KARARLI.uretimEmri, emirNo: `ORN-UE-${String(id)}` }, lot: { karantina: `ORN-UL-${String(id)}`, dogan: null, kaynak: null }, ...ek });
+  const YER_SONRA = { yer: 'Karantina 1', hedef: null, teslimNo: null };
+  const VERILENLER = [
+    kayit(21, { karar: 'hurda' }), kayit(22, { karar: 'red' }), kayit(23, { karar: 'rework' }),
+    kayit(24, { karar: 'kabul', sonraki: { ...YER_SONRA, durum: 'yolda', teslimId: 77 } }),
+    // Etiketi kalmayan üç hâl: yerine ulaşan kabul, reddi sonradan bozulan ve bölünmemiş kabul.
+    kayit(25, { karar: 'kabul', sonraki: { ...YER_SONRA, durum: 'ulasti' } }), kayit(26, { karar: 'red', sonraki: { ...YER_SONRA, durum: 'ulasti', reddiBozuldu: true } }), kayit(27, { karar: 'sartli_kabul' }),
+    kayit(28, { karar: 'kabul', bolunenKayitId: 5 }),
+    kayit(29, { karar: 'red', sonraki: { ...YER_SONRA, durum: 'yolda', teslimId: 78, reddiBozuldu: true } }),
+  ];
+  const baglanti = async (emirNo: string) => within(await satir(emirNo)).queryByRole('link', { name: /etiketini bas$/ })?.getAttribute('href') ?? null;
+
+  it('karar bekleyen ve kararı verilen satırda yazıcı simgesi parçanın bugünkü etiketini açar; etiketi olmayanda yoktur', async () => {
+    ac(izinli('sayfa.etiket-merkezi'), { kararlilar: VERILENLER });
+    expect(await baglanti('UE-0007')).toBe('/etiket-merkezi?tur=hatali-parca&id=5');
+    expect(within(await satir('UE-0007')).getByRole('link', { name: 'UL-2600001-H etiketini bas' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Karar verilen/ }));
+    const hepsi: (string | null)[] = [];
+    for (const k of VERILENLER) hepsi.push(await baglanti(k.uretimEmri.emirNo));
+    const hatali = (id: number) => `/etiket-merkezi?tur=hatali-parca&id=${String(id)}`;
+    expect(hepsi).toEqual([hatali(21), hatali(22), hatali(23), '/etiket-merkezi?tur=teslim&id=77', null, null, null, hatali(28), '/etiket-merkezi?tur=teslim&id=78']);
+  });
+
+  it('Etiket Merkezi izni olmayan kişi simgeyi görmez', async () => {
+    ac(MUHENDIS, { kararlilar: VERILENLER });
+    await satir('UE-0007');
+    expect(screen.queryByRole('link', { name: /etiketini bas$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /etiketini bas$/ })).toBeNull();
+  });
+
+  const ETIKETCI = izinli('sayfa.etiket-merkezi', 'etiket-merkezi.bas');
+  const yaziciSec = () => { cihazYazicisiKaydet('hatali-parca', { yaziciId: 3, yaziciAd: 'ORN-YAZICI-1', sablonAnahtar: 'hatali-parca-100x50', sablonAd: 'Hatalı parça' }); };
+  const baskilar = (s: ReturnType<typeof ac>) => s.yazmalar.filter((y) => y.yol.endsWith('/bas')).map((y) => (y.govde as { kayit: unknown }).kayit);
+
+  it('yazıcı seçiliyse simge sayfa değiştirmeden basar; çift dokunuş tek etikettir, satır açılmaz', async () => {
+    yaziciSec();
+    const s = ac(ETIKETCI);
+    const simge = within(await satir('UE-0007')).getByRole('button', { name: 'UL-2600001-H etiketini bas' });
+    act(() => { simge.click(); simge.click(); });
+    await waitFor(() => { expect(baskilar(s)).toHaveLength(1); });
+    expect(baskilar(s)).toEqual([{ tur: 'hatali-parca', idler: [5] }]);
+    expect(screen.queryByRole('heading', { name: 'Hatalı Parça İnceleme Formu' })).toBeNull();
+  });
+
+  it('formdan yazılan kararın etiketi kendiliğinden, bir kez basılır; sonuç bildirimdedir', async () => {
+    yaziciSec();
+    const s = ac(ETIKETCI);
+    await formuAc();
+    kararSec(/^Hurda/);
+    sec(/^Ciddiyet/, 'Minör');
+    await kararYaz();
+    expect(await screen.findByText('Etiket basıldı, eskisinin üstüne yapıştırın: UL-2600001-H')).toBeTruthy();
+    expect(baskilar(s)).toEqual([{ tur: 'hatali-parca', idler: [5] }]);
   });
 });

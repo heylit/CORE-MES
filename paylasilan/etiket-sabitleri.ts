@@ -5,10 +5,32 @@ export const REFAKAT_KOPYA_SAYISI = 2;
 
 // Etiket Merkezi adresi en çok bu kadar kimlik kabul eder (sözleşmedeki EN_COK_KAYIT); fazlası parça parça açılır.
 export const ETIKET_MERKEZI_SINIRI = 200;
-export type EtiketKaynagi = 'konum' | 'lot' | 'mal-kabul' | 'malzeme';
+export type EtiketKaynagi = 'konum' | 'lot' | 'mal-kabul' | 'malzeme' | 'hatali-parca' | 'kalite-durum' | 'teslim';
 // Stok, atölye ve ortak arayüz Etiket Merkezi'ni aynı adresle açar: kayıtlar adresle gider, ekran kendi seçimini kurar.
 export const etiketMerkeziAdresi = (tur: EtiketKaynagi, idler: readonly number[]): string =>
   `/etiket-merkezi?tur=${tur}&id=${[...new Set(idler)].slice(0, ETIKET_MERKEZI_SINIRI).join(',')}`;
+
+// Hatalı parça etiketi isteyen kayıt: kararı bekleyen, rework, hurda ve red. Tamamı kabul edilen parça hattına döner, etiketi sökülür; bir kısmı
+// kabul edildiyse eski etiketteki adet geçersizdir, ayrılan da etiket alır (4877).
+const HATALI_ETIKETLI_KARAR: ReadonlySet<string> = new Set(['rework', 'hurda', 'red']);
+export const etiketliHataliKarari = (karar: string | null, bolunenKayitId?: number | null): boolean => karar === null || bolunenKayitId != null || HATALI_ETIKETLI_KARAR.has(karar);
+
+// 5678: kararla durumu değişen parçanın basılacak etiketi. tur ve id Etiket Merkezi'nin kayıt türü ve kimliğidir; ad ekranda parçayı ayırır.
+export const KARAR_ETIKETI_TURLERI = ['hatali-parca', 'kalite-durum', 'teslim'] as const;
+export interface KararEtiketi { tur: (typeof KARAR_ETIKETI_TURLERI)[number]; id: number; ad: string }
+
+interface EtiketliHatali {
+  id: number; karar: string | null; bolunenKayitId?: number | null | undefined; uretimEmri: { emirNo: string };
+  lot?: { karantina: string | null } | undefined; sonraki?: { teslimId?: number | undefined; reddiBozuldu?: boolean | undefined } | null | undefined;
+}
+// Hatalı kaydın bugünkü kâğıdı. Tamamı kabul edilen parça lotuna döner: yoldaysa kâğıdı teslim etiketidir, ulaştıysa sağlamlarınkidir (null).
+// Reddi sonradan bozulan kaydın kâğıdı stok satırının kalite etiketidir; yoldaysa yine teslim etiketi.
+export function hataliKaydinEtiketi(k: EtiketliHatali): KararEtiketi | null {
+  const ad = k.lot?.karantina ?? k.uretimEmri.emirNo;
+  if (!k.sonraki?.reddiBozuldu && etiketliHataliKarari(k.karar, k.bolunenKayitId)) return { tur: 'hatali-parca', id: k.id, ad };
+  const teslimId = k.sonraki?.teslimId;
+  return teslimId === undefined ? null : { tur: 'teslim', id: teslimId, ad };
+}
 
 // 3011 a: standart dışı rulonun ölçü sınırı (mm). Ekran girişte, sözleşme sunucuda aynı sınırla denetler.
 export const OZEL_OLCU_SINIRI = { enAz: 10, enCokEn: 110, enCokBoy: 300 } as const;

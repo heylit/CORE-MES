@@ -80,7 +80,7 @@ for (const buyuk of [false, true]) {
     await page.keyboard.press('Enter');
 
     await expect(panel.getByText(/2 adet hurdaya ayrıldı.*3 adet karar bekliyor/)).toBeInViewport({ ratio: 1 });
-    await expect(panel.getByText(/^Etiketler Basılacaklar'da/)).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByText(/^Etiket Basılacaklar'da \(yazıcı seçili değil\)/)).toBeInViewport({ ratio: 1 });
     await expect(adet).toHaveValue('3');
     expect((await tasmaOlc(page)).belge).toBe(0);
     await panel.getByRole('button', { name: /^Rework/ }).click();

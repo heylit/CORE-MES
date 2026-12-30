@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kararEtiketi } from './karar-etiketi.ts';
 import { KM_NITEL_SONUCLAR } from './kalite-merkezi-studyo.ts';
 
 // 4877 D3c: sınır dışı ölçümün "doğru" denmesiyle kalite kararına ayrılan parça. Ayrılamayan parça yeriyle ve nedeniyle görünür.
@@ -79,6 +80,7 @@ export const kmAyirmaKarariGovdesi = z.discriminatedUnion('karar', [
 export const kmAyirmaKarariCevabi = z.object({
   karar: z.enum(KM_AYIRMA_KARARLARI), acik: SAYI, uyari: z.string().nullable(),
   ncr: z.object({ kimlik: z.string(), no: z.string() }).nullable(), hedefEmir: z.object({ id: KIMLIK, emirNo: z.string() }).nullable(),
+  etiketler: z.array(kararEtiketi).optional(),
 });
 
 export type KmAyirmaKalani = z.output<typeof kmAyirmaKalani>;

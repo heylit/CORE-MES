@@ -18,7 +18,7 @@ import { bolumAdlari, gozler, raflar } from '../atolye/disari.ts';
 import { malzemeOzellikleri, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { istasyonAdlari } from '../istasyonlar/disari.ts';
-import { acilisEtiketleri, emirLotAkisinda, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketteMusteriMali, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, hataliParcaLotuMu, malzemeKartiEngelleri, malzemeKartiHalleri, malzemeKartlari, uretimLotlarininEtiketleri, malzemeEtiketleri, refakatPartisi, sevkKalemlerininLotlari, type MalzemeEtiketi, type MalzemeKartiHali } from '../stok/disari.ts';
+import { acilisEtiketleri, emirLotAkisinda, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketteMusteriMali, reddiBozulanKayitlar, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, hataliParcaLotuMu, malzemeKartiEngelleri, malzemeKartiHalleri, malzemeKartlari, uretimLotlarininEtiketleri, malzemeEtiketleri, refakatPartisi, sevkKalemlerininLotlari, type MalzemeEtiketi, type MalzemeKartiHali } from '../stok/disari.ts';
 import { koliKalemleri } from '../sevkiyat/disari.ts';
 import { emirlerinParcaRevizyonlari, emirNolari, hataliKaydi, hataliKayitlari, refakatKarti } from '../uretim-emirleri/disari.ts';
 import { yaziciAgiOku } from './ag.ts';
@@ -661,6 +661,12 @@ export async function etiketler(db: Db): Promise<EtiketlerCevabi> {
   };
 }
 
+// 5678: reddi sonradan bozulan hatalı kaydın etiketi eski kararı ve eski adedi yazar; istenmez.
+async function reddiDuranlar<T extends Pick<HataliKaydiOzeti, 'id' | 'karar'>>(db: Db, kayitlar: readonly T[]): Promise<T[]> {
+  const bozulan = await reddiBozulanKayitlar(db, kayitlar.filter((k) => k.karar === 'red').map((k) => k.id));
+  return kayitlar.filter((k) => !bozulan.has(k.id));
+}
+
 // 2223-1 a: görevden doğan etiketler kaynak kayıtlardan türetilir. Mal kabulün lotları lot olarak, kalite durumu bakiye satırı
 // olarak deftere yazılır (basilanKayitlar); bekleyen, o kayıt açıldıktan ya da durumu değiştikten sonra basılmamış olandır.
 // Kaynaklar sırayla okunur (aynı istemciye eşzamanlı sorgu verilmez). Hatalı parça Üretim Emirleri'nin son kayıt listesinden
@@ -679,7 +685,7 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
   const refakatPartiBasimlari = await sonBasimlar(db, 'refakat-partisi', verilisler.map((v) => v.refakatPartisiId));
   const nolar = await emirNolari(db, emirIdler);
   const adlar = await malzemeOzetleri(db, [...new Set([...degisimler.map((d) => d.malzemeId), ...verilisler.map((v) => v.malzemeId)])]);
-  const hatalilar = await hataliKayitlari(db, { acik: false, emirId: null });
+  const hatalilar = await reddiDuranlar(db, await hataliKayitlari(db, { acik: false, emirId: null }));
   const hataliBasimlari = await sonBasimlar(db, 'hatali-parca', hatalilar.map((h) => h.id));
   const kabulAtlamalari = await sonAtlamalar(db, 'mal-kabul', kabuller.map((k) => k.malKabulId));
   const kaliteAtlamalari = await sonAtlamalar(db, 'kalite-durum', degisimler.map((d) => d.bakiyeId));
@@ -712,7 +718,7 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
     gun: BEKLEYEN_GUN,
     bekleyenler: [
       ...malKabulBekleyenleri(kabuller, lotBasimlari, kabulAtlamalari),
-      ...kaliteBekleyenleri(degisimler.map((d) => ({ ...d, malzemeAd: adlar.get(d.malzemeId)?.ad ?? null })), kaliteBasimlari, kaliteAtlamalari),
+      ...kaliteBekleyenleri(degisimler.map((d) => ({ ...d, malzemeAd: adlar.get(d.malzemeId)?.ad ?? null })), kaliteBasimlari, kaliteAtlamalari, new Set(hatalilar.map((h) => h.id))),
       ...refakatBekleyenleri(verilisSatirlari.filter((v) => refakatKagidi && v.uretimLotNo === null), refakatBasimlari, refakatAtlamalari, refakatPartiBasimlari),
       // 4706: üretim lotunun kâğıdı malzeme kartıdır; refakat kartı ayarından bağımsız bekler.
       ...kartBekleyen.filter((b) => kartHalleri.get(b.id) === 'basilir'),
@@ -769,8 +775,9 @@ export async function emirlerinMalzemeKartlari(db: Db, emirIdler: readonly numbe
 
 // 5346 D5: hatalı kayıtların etiket hali; kural ve gün sınırı Basılacaklar'ınkidir. Yetki denetlemez.
 export async function hataliParcaEtiketHalleri(db: Db, kayitlar: readonly HataliKaydiOzeti[], simdi: Date = new Date()): Promise<Map<number, HataliEtiketHali>> {
-  const idler = kayitlar.map((k) => k.id);
-  return hataliEtiketHalleri(kayitlar, bekleyenBaslangici(simdi), await sonBasimlar(db, 'hatali-parca', idler), await sonAtlamalar(db, 'hatali-parca', idler));
+  const duran = await reddiDuranlar(db, kayitlar);
+  const idler = duran.map((k) => k.id);
+  return hataliEtiketHalleri(duran, bekleyenBaslangici(simdi), await sonBasimlar(db, 'hatali-parca', idler), await sonAtlamalar(db, 'hatali-parca', idler));
 }
 
 // 4706: üretim lotlarından kâğıdı en az bir kez basılmış olanlar: malzeme kartı ya da isteyenin bastığı refakat kartı (stok kablolamayla okur).

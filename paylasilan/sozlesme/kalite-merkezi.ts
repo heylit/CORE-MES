@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { kararEtiketi } from './karar-etiketi.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { dosyaOzeti } from './dosya.ts';
@@ -145,7 +146,8 @@ export const kmIlkParcaGovdesi = z.object({
 export const KM_ILK_PARCA_OLCU_DURUMLARI = ['tam', 'eksik', 'sinirDisi', 'plansiz'] as const;
 export type KmIlkParcaOlcuDurumu = (typeof KM_ILK_PARCA_OLCU_DURUMLARI)[number];
 // uyari: karar yazıldı ama parçalar başka bir kararı bekliyor.
-export const kmIlkParcaCevabi = z.object({ adet: z.number().int().nonnegative(), uyari: z.string().optional() });
+// 5678: etiketler: kararla durumu değişen parçanın basılacak etiketleri.
+export const kmIlkParcaCevabi = z.object({ adet: z.number().int().nonnegative(), uyari: z.string().optional(), etiketler: z.array(kararEtiketi).optional() });
 
 // 325 a: ilk parça kararı bekleyen açık emirler (karar bekleyen sayımı olanlar), 744 a ile adım başına. Karar yukarıdaki karar ucuyla verilir.
 export const kmIlkParcaBekleyenCevabi = z.object({
@@ -502,7 +504,7 @@ export const kmFasonGkkKararGovdesi = z.object({
   not: z.string().trim().max(500, 'Not en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
 }).strict().refine((g) => g.serbest + g.sartli + g.red > 0, { message: 'Karar adedi sıfırdan büyük olmalı.', path: ['serbest'] });
 export type KmFasonGkkKararGovdesi = z.input<typeof kmFasonGkkKararGovdesi>;
-export const kmFasonGkkKararCevabi = z.object({ bekleyenAdet: z.number().int(), adimKapandi: z.boolean(), acikKaldi: z.string().nullable() });
+export const kmFasonGkkKararCevabi = z.object({ bekleyenAdet: z.number().int(), adimKapandi: z.boolean(), acikKaldi: z.string().nullable(), etiketler: z.array(kararEtiketi).optional() });
 export type KmFasonGkkKararCevabi = z.output<typeof kmFasonGkkKararCevabi>;
 // 4477: emir sayfasında fason adımının GKK özeti: karar bekleyen, serbest, şartlı, red adet ve son kararın kişisi ve zamanı. Adet başına
 // miktar bulunamazsa adetler null (uydurulmaz).

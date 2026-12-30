@@ -212,8 +212,9 @@ export async function hataliSonrakiYerleri(db: Db, kayitlar: readonly HataliKayd
     const yer = ad(r.istasyonId, r.konumAd);
     const hedef = ad(r.hedefIstasyonId, r.hedefAd);
     const islenecek = x.karar === 'rework' && x.rework !== null && x.rework.istasyonId !== null && x.rework.istasyonId === r.istasyonId && x.rework.durum !== 'tamam' && x.rework.durum !== 'iptal' ? { islenecekIstasyonId: r.istasyonId } : {};
-    if (r.teslimDurumu === 'yolda') sonuc.set(x.kayitId, { durum: 'yolda', yer: ad(r.kaynakIstasyonId, r.kaynakAd), hedef, teslimNo: r.teslimNo });
-    else if (x.karar === 'red') { if (yer !== null) sonuc.set(x.kayitId, { durum: 'red', yer, hedef: null, teslimNo: null }); }
+    const bozuldu = x.karar === 'red' && r.reddiBozuldu ? { reddiBozuldu: true } : {};
+    if (r.teslimDurumu === 'yolda') sonuc.set(x.kayitId, { durum: 'yolda', yer: ad(r.kaynakIstasyonId, r.kaynakAd), hedef, teslimNo: r.teslimNo, ...(r.teslimId === null ? {} : { teslimId: r.teslimId }), ...bozuldu });
+    else if (x.karar === 'red') { if (yer !== null) sonuc.set(x.kayitId, { durum: 'red', yer, hedef: null, teslimNo: null, ...bozuldu }); }
     else if (r.teslimDurumu === 'teslim') sonuc.set(x.kayitId, { durum: 'ulasti', yer: null, hedef, teslimNo: r.teslimNo, ...islenecek });
     else if (x.karar === 'rework' && x.rework !== null && yer !== null && x.rework.durum !== 'tamam' && x.rework.durum !== 'iptal') {
       const { istasyonId, fason } = x.rework;
