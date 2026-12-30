@@ -232,10 +232,11 @@ async function kurulCevabi(
   db: Db, kullanici: Kullanici, k: KurulKaydi, h: HataliKaydiOzeti, satirlar: readonly HataliKurulBirimDurumu[], imzalar: readonly KurulImzasi[], ad: (id: number) => string,
   haklar: Pick<KmHataliKurulu, 'hakkim' | 'redKabulEdebilir'>,
 ): Promise<KmHataliKurulu> {
+  const gorur = BUTUN_KURULLARI_GORENLER.some((i) => islemVarMi(kullanici, i));
   const inceleme = await sorgular.kurulIncelemesi(db, (await incelemeKaynaklari(db, [h]))[0]!, k.yazildi);
   return {
-    id: k.id, hataliId: h.id, hal: k.hal, kip: k.kip, emirNo: h.uretimEmri.emirNo, opNo: h.isEmri.opNo, opAd: h.isEmri.ad, parcaNo: h.uretimEmri.parcaNo, parcaAd: h.uretimEmri.parcaAd,
-    adet: h.adet, neden: h.hurdaNedeni.ad, lot: BUTUN_KURULLARI_GORENLER.some((i) => islemVarMi(kullanici, i)) ? h.lot?.karantina ?? null : null,
+    id: k.id, hataliId: h.id, ...(gorur ? { ncrKimlik: k.ncrKimlik } : {}), hal: k.hal, kip: k.kip, emirNo: h.uretimEmri.emirNo, opNo: h.isEmri.opNo, opAd: h.isEmri.ad, parcaNo: h.uretimEmri.parcaNo, parcaAd: h.uretimEmri.parcaAd,
+    adet: h.adet, neden: h.hurdaNedeni.ad, lot: gorur ? h.lot?.karantina ?? null : null,
     inceleme: inceleme === null ? null : [inceleme.kokNeden === null ? null : HATALI_KOK_NEDEN_ADLARI[inceleme.kokNeden], inceleme.bulgu].filter((x) => x !== null).join(': ') || null,
     dosyalar: await sorgular.kurulDosyalari(db, kanitKayitlari(h), k.yazildi),
     karar: k.karar, ciddiyet: k.ciddiyet, gerekce: k.not, yazan: ad(k.yazanKisiId), zaman: k.yazildi,

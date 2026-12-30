@@ -75,7 +75,11 @@ export const kmOnaylaGovdesi = kmYazGovdesi.extend({
 const karantinaPartisi = z.object({
   partiId: z.number().int(), lotNo: z.string().nullable(), redMiktar: z.string(), sayimdaBulunan: z.string().nullable(), onerilen: z.string().optional(), notlar: z.array(z.string()).optional(),
 });
-export const kmKarantinaPartileriCevabi = z.object({ partiler: z.array(karantinaPartisi) });
+// kalan: bırakan ya da yeniden işleyen kararla kapanmış kaydın lotlarında kırmızı kalan parça ve nedeni, lot başına cümle.
+export const kmKarantinaPartileriCevabi = z.object({ partiler: z.array(karantinaPartisi), kalan: z.array(z.string()).optional() });
+// Aynı kararlarla kapanmış uygunsuzluklardan, kendi ayırdığı parçası hâlâ kırmızı duranlar.
+export const kmKirmiziKalanlarCevabi = z.object({ kalanlar: z.array(z.object({ kimlik: z.string(), miktar: z.string() })) });
+export type KmKirmiziKalanlarCevabi = z.output<typeof kmKirmiziKalanlarCevabi>;
 // 5380: bırakılacak bir partinin miktarı bildirilmediyse ya da pencere açıkken değiştiyse kapanış yazılmaz, 409 ONAY_GEREKLI bu ayrıntıyla döner; kişi
 // miktarları yazınca aynı istek `serbestMiktarlar` ile yinelenir. Liste boşsa bırakılacak parça kalmamıştır.
 export const kmKarantinaSorusu = z.object({ karantinaPartileri: z.array(karantinaPartisi) });

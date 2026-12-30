@@ -258,6 +258,8 @@ export const lotlarinKapanmisNcrleri = (db: Db, lotNolari: readonly string[], ka
   `SELECT kimlik, btrim(govde->>'lot') AS "lotNo", govde FROM kalite_merkezi_belge
     WHERE koleksiyon = 'ncr' AND govde IS NOT NULL AND btrim(govde->>'lot') = ANY($1::text[]) AND btrim(coalesce(govde->>'durum', '')) = $2 ORDER BY surum`, [[...lotNolari], kapali]);
 
+export const kapaliNcrler = (db: Db, kapali: string): Promise<{ kimlik: string; govde: Record<string, unknown> }[]> => db.sorgu(
+  `SELECT kimlik, jsonb_build_object('mrb', govde->'mrb') AS govde FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND govde IS NOT NULL AND btrim(coalesce(govde->>'durum', '')) = $1`, [kapali]);
 // Lot numarası yazılmış, silinmemiş uygunsuzluklar; yeniden eskiye.
 export const lotluUygunsuzluklar = (db: Db): Promise<{ kimlik: string; no: string; lot: string; durum: string; mrb: string }[]> => db.sorgu(
   `SELECT kimlik, COALESCE(NULLIF(btrim(govde->>'no'), ''), kimlik) AS no, upper(btrim(govde->>'lot')) AS lot, btrim(COALESCE(govde->>'durum', '')) AS durum, btrim(COALESCE(govde->>'mrb', '')) AS mrb

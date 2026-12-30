@@ -18,7 +18,7 @@ import type { KmDofKapatGovdesi, KmEmirKaynagi, KmGirisKarari, KmEmirKaynaklariC
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import type { Siparis } from '#paylasilan/sozlesme/siparisler.ts';
-import type { KmDegisiklikCevabi, KmOlcuAletleriCevabi, KmDosyaCevabi, KmGecmisCevabi, KmIlkParcaBekleyenCevabi, KmIlkParcaCevabi, KmKarantinaPartileriCevabi, KmKarantinaSorusu, KmKimlikCevabi, KmOnaylaCevabi, KmOnaylaGovdesi, KmOzetCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmDegisiklikCevabi, KmOlcuAletleriCevabi, KmDosyaCevabi, KmGecmisCevabi, KmIlkParcaBekleyenCevabi, KmIlkParcaCevabi, KmKarantinaPartileriCevabi, KmKirmiziKalanlarCevabi, KmKarantinaSorusu, KmKimlikCevabi, KmOnaylaCevabi, KmOnaylaGovdesi, KmOzetCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { aletlerVeKayitlari } from '../kalibrasyon/disari.ts';
@@ -40,7 +40,7 @@ import { projeKodAdlari } from '../projeler/disari.ts';
 import { reworkSecenekleri } from '../rota/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
-  ayrilanBekleyenPartiMi, birakilacakHaller, firmadakiniRedYap, firmadakiRediBirak, serbestKalanAdet, fasonAcikKaldi, fasonDonusunuIsle, GIRIS_KONTROLU, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, lotlarinGkkSatirlari, lotlarinRedPaylari, type LotunRedi, type RedPayi, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, iadeSatirlari, partilerinIadeSatirlari, uygunsuzlukLotlariniKilitle, uygunsuzluktanBirak,
+  ayrilanBekleyenPartiMi, birakilacakHaller, firmadakiniRedYap, firmadakiRediBirak, serbestKalanAdet, fasonAcikKaldi, fasonDonusunuIsle, GIRIS_KONTROLU, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, kirmizisiDuranLotlar, lotlarinGkkSatirlari, lotlarinRedPaylari, type LotunRedi, type RedPayi, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, iadeSatirlari, partilerinIadeSatirlari, uygunsuzlukLotlariniKilitle, uygunsuzluktanBirak,
   benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, lottanDoganlar, sonStokHareketi, urunuBekleyenIsler, ustIstekiKirmizilar, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
 } from '../stok/disari.ts';
 import {
@@ -849,8 +849,20 @@ async function birakilmamisUyarisi(db: Db, kimlik: string, govde: Govde): Promis
 export async function karantinaPartileri(db: Db, kimlik: string): Promise<KmKarantinaPartileriCevabi> {
   const govde = await sorgular.kayitGovdesi(db, UYGUNSUZLUK_KOLEKSIYONU, kimlik);
   if (govde === null) return { partiler: [] };
-  const { lotlar, adi } = await kapanisiOku(db, kimlik, govde);
-  return { partiler: sorulacakLotlar(lotlar, adi) };
+  const { lotlar, adi, uyarilar } = await kapanisiOku(db, kimlik, govde);
+  const kapandi = kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, govde) && (serbestBirakanMrb(govde) !== null || yenidenIsleMi(govde));
+  return { partiler: sorulacakLotlar(lotlar, adi), ...(kapandi ? { kalan: [...uyarilar, ...lotlar.flatMap((lot) => kapanisUyarilari(lot, adi, []))] } : {}) };
+}
+// Kapanan kayıt işin bittiğini söyler; bırakılmayan parçası olan listede görünsün diye.
+export async function kirmiziKalanlar(db: Db): Promise<KmKirmiziKalanlarCevabi> {
+  const kapananlar = (await sorgular.kapaliNcrler(db, UYGUNSUZLUK_KAPALI)).filter((n) => serbestBirakanMrb(n.govde) !== null || yenidenIsleMi(n.govde));
+  const defterler = await sorgular.karantinaDefterleri(db, kapananlar.map((n) => n.kimlik));
+  const lotlar = await kirmizisiDuranLotlar(db, [...new Set((await hareketPartileri(db, defterler.map((d) => d.hareketId))).values())]);
+  const kalan = new Map(kapananlar.map((n) => [n.kimlik, 0n]));
+  for (const { paylar } of (await lotlarinRedPaylari(db, lotlar)).values()) {
+    for (const p of paylar) if (p.tur === 'uygunsuzluk' && p.sahip !== null && kalan.has(p.sahip)) kalan.set(p.sahip, kalan.get(p.sahip)! + p.miktar);
+  }
+  return { kalanlar: [...kalan].filter(([, m]) => m > 0n).map(([kimlik, m]) => ({ kimlik, miktar: bindeMetni(m) })) };
 }
 
 export const metinAlani = (d: unknown): string | null => (typeof d === 'string' && d.trim() !== '' ? d.trim() : null);

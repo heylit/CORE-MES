@@ -139,7 +139,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
   // Açılış değerleri pencere açıkken sabittir: kirlilik ve taslak silme buna göre.
   const [acilis] = useState(() => {
     // Sürüm formun değil kaydındır: iki kayıt yazan formda ilk yazımdan sonra ilerler, buradaki kopyası eskirdi.
-    const { _surum, _degisti, ...o } = ilkDegerler(alanlar, ilk);
+    const { _surum, _degisti, _iz, ...o } = ilkDegerler(alanlar, ilk);
     if (adimlar?.some((s) => s.maddeler?.length)) {
       o.liste = { ...((o.liste as object | undefined) ?? {}) };
       o.listeNot = { ...((o.listeNot as object | undefined) ?? {}) };

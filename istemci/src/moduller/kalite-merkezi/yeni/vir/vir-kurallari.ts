@@ -116,16 +116,23 @@ const MRB_KARSILIGI: Readonly<Record<string, string>> = {
   'Reddedildi (hurda)': 'Hurda',
 };
 
+export const musteriMrb = (v: VirAlanlari): string | null => MRB_KARSILIGI[String(v.musteriKarari ?? '')] ?? null;
+
+// Müşteri cevabının yazdığı uygunsuzluk; o an yazılı kararın üzerine yazar.
+export function kararYazilmis(n: Ncr, v: VirAlanlari, mrb: string): Ncr {
+  const mrbGerekce = [`VIR ${v.no ?? ''}`.trim(), bos(v.ozelSartlar) ? '' : `Şart: ${String(v.ozelSartlar)}`].filter(Boolean).join('. ');
+  return { ...n, mrb, mrbGerekce, durum: n.durum === 'Açık' || !n.durum ? 'MRB değerlendirmesinde' : n.durum };
+}
+
 // Bağlı NCR'ye yazılacak hâl; NCR kapalıysa, kararı yoksa ya da NCR'de başka bir MRB kararı zaten varsa null (üzerine yazılmaz).
 export function ncrKarari(n: Ncr | undefined, v: VirAlanlari): Ncr | null {
-  if (!n || n.durum === KAPALI || bos(v.musteriKarari)) return null;
-  const mrb = MRB_KARSILIGI[String(v.musteriKarari)];
-  if (!mrb) return null;
+  if (!n || n.durum === KAPALI) return null;
+  const mrb = musteriMrb(v);
+  if (mrb === null) return null;
   const mevcut = n.mrb ?? '';
   if (mevcut !== '' && mevcut !== MRB_KARAR_BEKLIYOR && mevcut !== mrb) return null;
-  const referans = [`VIR ${v.no ?? ''}`.trim(), bos(v.ozelSartlar) ? '' : `Şart: ${String(v.ozelSartlar)}`].filter(Boolean).join('. ');
-  if (mevcut === mrb && n.mrbGerekce === referans) return null;
-  return { ...n, mrb, mrbGerekce: referans, durum: n.durum === 'Açık' || !n.durum ? 'MRB değerlendirmesinde' : n.durum };
+  const yeni = kararYazilmis(n, v, mrb);
+  return mevcut === mrb && n.mrbGerekce === yeni.mrbGerekce ? null : yeni;
 }
 
 export function durumTonu(durum: string | undefined): KmTon {

@@ -1,3 +1,4 @@
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import type { KaliteMerkeziKoleksiyonu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 
 // Kayıt gövdesi uygulamanın JSON nesnesidir ve sunucuda şeması yoktur (Arkon kalıbı, 204 a): alan adları uygulamanındır, hepsi
@@ -10,6 +11,8 @@ export interface KmKayit {
   _surum?: number | undefined;
   // Son yazılışı (sunucunun saati); gövdeye girmez. Bu oturumda yazılan kayıtta akış yenilenene kadar yoktur.
   _degisti?: string | undefined;
+  // Açan ve son düzenleyen; gövdeye girmez.
+  _iz?: KayitIzi | undefined;
   guncelleme?: string;
   // Eski "Arşive al" işlemi; yeni yazan yok, kapalı kayıtta Arşiv süzgeci okur.
   arsiv?: boolean;
