@@ -1340,7 +1340,7 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
   const adet = await lottaki();
   const stok = { ...await lotunStogu(db, kimlik, emirId, isEmriId, istasyon.id, payNo, adet), kisiId: kullanici.id, lotNo: kayit.no };
   if (kayit.karar === 'Ret') {
-    const redde = await istasyonLotKarari(db, { ...stok, karar: 'ret' });
+    const redde = await istasyonLotKarari(db, { ...stok, karar: 'ret', redler });
     const duran = await sunulanAdet(db, kimlik, emirId, isEmriId, payNo, adet);
     // Yeniden sunulan lotun parçası önceki retle, kolunki üst işin reddiyle zaten reddedir.
     const onceden = kol && yeniden === undefined ? await yenidenKabulDurumu(db, { ...stok, redler: [kayit.no], sunulan: duran }) : KALKACAK_YOK;
