@@ -1017,7 +1017,7 @@ export function sonucuYukle(klasor: string): VtSonuc | null {
 // ---- 5102 (D41): stoğa dokunan dilimin sunucu testleri GitHub'da koşar (.github/workflows/yazar-testi.yml); deneme kanıtı oradan okur ----
 
 export const BULUT_AKISI = '.github/workflows/yazar-testi.yml';
-export const BULUT_PARCA = 12;
+export const BULUT_PARCA = 8;
 export const BULUT_TEST_ADIMI = 'Sunucu testleri';
 const STOK_ADIMI = 'test:modul stok (sunucu)';
 // Koşuyu dalın kendi dosyaları yönetir: bunlardan birini değiştiren dilim kendi denetimini gevşetebilirdi.
