@@ -481,6 +481,15 @@ export const hataliKolKokleri = (db: Db, emirIdleri: readonly number[]): Promise
         WHERE h.iptal_zamani IS NULL AND (h.karar IS NULL OR h.karar = 'rework') AND z.derinlik < 20)
      SELECT DISTINCT ON (emir) emir AS "emirId", kok AS "kokEmirId", bekleyen::text AS bekleyen FROM z WHERE derinlik > 0 ORDER BY emir, derinlik DESC`, [[...emirIdleri]]);
 
+// 5641: emirden hatalı ayrılıp bırakan kararı verilmiş parçaların kolları; kolda yine ayrılanınki de.
+export const birakilanHataliKollari = (db: Db, emirId: number): Promise<{ emirId: number }[]> => db.sorgu(
+  `WITH RECURSIVE z(emir) AS (
+     SELECT $1::int
+     UNION
+     SELECT h.hedef_emir_id FROM z JOIN uretim_emirleri_hatali_kaydi h ON h.uretim_emri_id = z.emir AND h.hedef_emir_id <> h.uretim_emri_id
+      WHERE h.iptal_zamani IS NULL AND h.karar <> 'red')
+   SELECT emir AS "emirId" FROM z WHERE emir <> $1`, [emirId]);
+
 // 5349: kararı bekleyen hatalı kayıtlarının kolu; bütün işi ayıran kayıtta kol yoktur, gelmez.
 export const bekleyenHataliKollari = (db: Db, kayitIdleri: readonly number[]): Promise<{ kayitId: number; kolEmirId: number }[]> =>
   kayitIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
