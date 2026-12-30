@@ -54,13 +54,15 @@ export function mevzuatSatiri(k: DisKaynakSatiri, bolumAdi: (id: number) => stri
 }
 
 const BOLUM_ADI: Readonly<Record<SistemFormu['bolum'], string>> = { kalite: 'Kalite', 'satin-alma': 'Satın Alma', satis: 'Satış' };
+// Bölümü açılmamış sistem formu da solda bulunur; eksi numara kayıtlı bir bölümle karışmaz.
+const ACILMAMIS: Readonly<Record<SistemFormu['bolum'], number>> = { kalite: -1, 'satin-alma': -2, satis: -3 };
 // Sistem formu, ekranını açabilen kişiye görünür. Şirketin dosyası bağlanmışsa o satır ikisini birden gösterir; dosya kaldırılınca form yeniden kendi satırıyla çıkar.
 export function sistemSatirlari(belgeler: readonly YonetimBelgesiSatiri[], bolumler: readonly { id: number; ad: string }[], yetkili: (i: Islem) => boolean): Satir[] {
   const bagli = new Set(belgeler.filter((b) => b.durum !== 'kaldirildi').map((b) => b.sistemFormu));
   return SISTEM_FORMLARI.filter((f) => !bagli.has(f.anahtar) && yetkili(f.islem)).map((f): Satir => {
     const bolum = bolumler.find((b) => sadelestir(b.ad).startsWith(sadelestir(BOLUM_ADI[f.bolum])));
     return {
-      anahtar: `s${f.anahtar}`, no: f.kod ?? '', ad: f.ad, bolumler: bolum === undefined ? [] : [bolum.id], bolum: bolum?.ad ?? BOLUM_ADI[f.bolum], rev: null, revTarihi: null, tur: 'form', durum: { ad: 'Yürürlükte', ton: 'tamam' },
+      anahtar: `s${f.anahtar}`, no: f.kod ?? '', ad: f.ad, bolumler: [bolum?.id ?? ACILMAMIS[f.bolum]], bolum: bolum?.ad ?? BOLUM_ADI[f.bolum], rev: null, revTarihi: null, tur: 'form', durum: { ad: 'Yürürlükte', ton: 'tamam' },
       suzgec: ['yayinda'], kullanim: ['sistem'], yer: f.yer, bosForm: yetkili('kalite-merkezi.oku') ? bosFormYolu(f) : null, notlar: [], gecti: false, yol: f.yol, form: null, belge: null,
     };
   });

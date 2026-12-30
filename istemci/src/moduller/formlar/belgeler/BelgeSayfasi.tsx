@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { SISTEM_FORMLARI } from '#paylasilan/sistem-formlari.ts';
+import { SISTEM_FORMLARI, bosFormYolu } from '#paylasilan/sistem-formlari.ts';
 import type { YonetimBelgesiAyrintisi, YonetimSurumu } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import { YONETIM_BELGESI_TUR_ADLARI, YONETIM_DOSYA_TUR_ADLARI } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
 import { Bant, BilgiListesi, CokSatir, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, SayfaBasligi, useBildirim, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { ikiliOku } from '../../../ortak/veri/dosya-aktarimi.ts';
+import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { anahtarlar } from '../anahtarlar.ts';
 import { tarihMetni, zamanMetni } from '../gorunum.ts';
 import { useBelge, useTelefonProfili } from '../veri.ts';
@@ -31,6 +32,7 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
   const git = useNavigate();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  const kisiYetkisi = useYetki();
   const { belge: b, surumler } = veri;
   const salt = useTelefonProfili();
   const yetki = salt ? { hazirlar: false, yayimlar: false } : veri.yetki;
@@ -65,6 +67,7 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
       : yetki.hazirlar && yururlukte !== null && acik === null ? { etiket: 'Yeni sürüm', simge: 'plus' as const, yap: () => islemYaz('surum') } : null;
   const durum = belgeDurumu(b);
   const sistem = SISTEM_FORMLARI.find((f) => f.anahtar === b.sistemFormu) ?? null;
+  const bosForm = sistem === null || salt || !kisiYetkisi.var('kalite-merkezi.oku') ? null : bosFormYolu(sistem);
   return (
     <div className="tc-frm-sayfa">
       <SayfaBasligi baslik={b.ad} simge="book" geri={{ etiket: 'Formlar Merkezi', yap: () => { void git('/formlar'); } }} alt={`${b.numara} · ${YONETIM_BELGESI_TUR_ADLARI[b.tur]} · ${b.bolum}`}
@@ -85,6 +88,7 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
               ['Yürürlükteki sürüm', yururlukte === null ? null : `${surumAdi(yururlukte)} · ${tarihMetni(yururlukte.revTarihi)}`],
               ...(b.kagittan ? [['Kaynak', 'Kâğıttan alındı, onaydan geçmedi'] as const] : []),
               ...(sistem === null ? [] : [['Doldurulduğu yer', <Link key="s" to={sistem.yol}>{sistem.yer}</Link>] as const]),
+              ...(bosForm === null ? [] : [['Sistemdeki hâli', <Link key="bf" to={bosForm}>Boş form</Link>] as const]),
               ['Gözden geçirme', b.gozdenGecirme === null ? null : tarihMetni(b.gozdenGecirme)],
               ...(veri.gizlilik === null ? [] : [['Gizlilik', veri.gizlilik] as const]),
               ...(b.kisitli ? [['Kim görür', 'Yalnız seçilen roller'] as const] : []),
@@ -154,7 +158,7 @@ function SurumGoruntusu({ belge: { belge: b, surumler }, s }: { belge: YonetimBe
         {s.dosya === null ? <DurumKutusu durum="bos" mesaj="Dosyası henüz eklenmedi." />
           : s.dosya.tur === 'pdf' ? <PdfGoruntusu key={s.dosya.ozet} yol={surumDosyaYolu(b.id, s.id, false)} baslik={`${b.numara} ${surumAdi(s)}`} />
             : <DurumKutusu durum="bos" mesaj={`${YONETIM_DOSYA_TUR_ADLARI[s.dosya.tur]} dosyası burada açılmaz; indirip açın.`} />}
-        {dosyalar.length > 0 && <span className="tc-frm-satir"><span>İndir:</span><DosyaCipleri belgeId={b.id} surumId={s.id} dosyalar={dosyalar} /></span>}
+        {dosyalar.length > 0 && <DosyaCipleri belgeId={b.id} surumId={s.id} dosyalar={dosyalar} dugme />}
       </div>
     </Kart>
   );

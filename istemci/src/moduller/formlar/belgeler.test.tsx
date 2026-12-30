@@ -164,6 +164,28 @@ describe('sistemde doldurulan formlar ve dosyalar', () => {
     expect(within(await tablo()).getByText('KF-08')).toBeTruthy();
   });
 
+  it('bölümü açılmamış sistem formu solda kendi bölümüyle bulunur, seçilince yalnız o bölüm kalır', async () => {
+    yetki.liste = [...HAZIRLAR, 'sayfa.siparisler'];
+    kur('/formlar', [belge(1)]);
+    const t = await tablo();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Bölümler' })).getByRole('button', { name: /^Satış\s*1$/ }));
+    await waitFor(() => expect(within(t).queryByText('ORN-Prosedür 1')).toBeNull());
+    expect(within(t).getByText('Satış teklifi')).toBeTruthy();
+  });
+
+  it('şirketin dosyası bağlanan sistem formunun boş hâline belgenin sayfasından gidilir', async () => {
+    const bagli = () => json(200, ayrinti({ belge: belge(1, { tur: 'form', sistemFormu: 'KF-08' }) }));
+    const ac = () => { kur('/formlar/belge/1', [], (a) => (a === '/yonetim-belgeleri/1' ? bagli() : undefined)); };
+    yetki.liste = KALITE;
+    ac();
+    expect((await screen.findByRole('link', { name: 'Boş form' })).getAttribute('href')).toBe('/kalite-merkezi/formlar?form-ara=KF-08');
+    cleanup();
+    yetki.liste = [...OKUR];
+    ac();
+    expect(await screen.findByRole('link', { name: 'Kalite Merkezi, Formlar' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Boş form' })).toBeNull();
+  });
+
   it('kullanım süzgeci sistemdekini, yalnız dosyayı ve kâğıttan alınanı ayırır', async () => {
     yetki.liste = [...HAZIRLAR, 'kalite-merkezi.oku'];
     kur('/formlar', [belge(1), belge(2, { kagittan: true }), belge(3, { sistemFormu: 'KF-09' })]);

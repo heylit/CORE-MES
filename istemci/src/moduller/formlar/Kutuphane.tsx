@@ -108,7 +108,7 @@ export function FormListesi() {
   const fihrist: { id: number | null; ad: string }[] = [
     { id: null, ad: 'Bütün bölümler' },
     // Sunucu okuyana yalnız tasarlanan formu olan bölümü verir; gördüğü belgenin bölümü de eklenir.
-    ...[...new Map([...(bolumler.data?.kategoriler ?? []).map((k) => [k.id, k.ad] as const), ...tumu.flatMap((s) => (s.belge === null ? [] : [[s.belge.bolumId, s.belge.bolum] as const]))])]
+    ...[...new Map([...(bolumler.data?.kategoriler ?? []).map((k) => [k.id, k.ad] as const), ...tumu.flatMap((s) => { const id = s.bolumler[0]; return id !== undefined && (s.belge !== null || id < 0) ? [[id, s.bolum] as const] : []; })])]
       .map(([id, ad]) => ({ id, ad })).toSorted((a, b) => a.ad.localeCompare(b.ad, 'tr')),
   ];
   const varOlanTurler = new Set(tumu.map((s) => s.tur));
@@ -145,7 +145,8 @@ export function FormListesi() {
     ...(belgeHazirlar && belgeSayisi > 0 ? [{ anahtar: 'belge-gonder', baslik: 'Belgeleri onaya gönder', simge: 'file' as const, yap: (l: readonly Satir[]) => pencereYaz({ kip: 'gonder', belgeler: secilenBelgeler(l) }) }, { anahtar: 'belge-kim-gorur', baslik: 'Belgeleri kim görür', simge: 'user' as const, yap: (l: readonly Satir[]) => pencereYaz({ kip: 'kim-gorur', belgeler: secilenBelgeler(l) }) }] : []),
     ...(belgeYayimlar && belgeSayisi > 0 ? [{ anahtar: 'belge-yayimla', baslik: 'Belgeleri yayımla', simge: 'check' as const, yap: (l: readonly Satir[]) => pencereYaz({ kip: 'yayimla', belgeler: secilenBelgeler(l) }) }] : []),
   ];
-  const yeniForm = () => { void git(`/formlar/yeni${bolum === null ? '' : `?bolum=${String(bolum)}`}`); };
+  const kayitliBolum = bolum !== null && bolum > 0 ? bolum : null;
+  const yeniForm = () => { void git(`/formlar/yeni${kayitliBolum === null ? '' : `?bolum=${String(kayitliBolum)}`}`); };
   const birincil = yukler ? { etiket: 'Dosya yükle', simge: 'upload' as const, yap: () => { void git('/formlar/yukle'); } }
     : yazar ? { etiket: 'Form tasarla', simge: 'plus' as const, yap: yeniForm } : belgeHazirlar ? { etiket: 'Tek belge ekle', simge: 'plus' as const, yap: () => pencereYaz('yeni-belge') } : null;
   const eylemler = [
@@ -199,8 +200,8 @@ export function FormListesi() {
         </div>
       </div>
       {pencere === 'al' && <TopluAl sablonlar={sablonlar} kapat={() => pencereYaz(null)} />}
-      {pencere === 'yeni-mevzuat' && <YeniMevzuat bolumId={bolum} sonra={(id) => { void git(`/formlar/mevzuat/${String(id)}`); }} kapat={() => pencereYaz(null)} />}
-      {pencere === 'yeni-belge' && <YeniBelge bolumId={bolum} sonra={(id) => { void git(`/formlar/belge/${String(id)}`); }} kapat={() => pencereYaz(null)} />}
+      {pencere === 'yeni-mevzuat' && <YeniMevzuat bolumId={kayitliBolum} sonra={(id) => { void git(`/formlar/mevzuat/${String(id)}`); }} kapat={() => pencereYaz(null)} />}
+      {pencere === 'yeni-belge' && <YeniBelge bolumId={kayitliBolum} sonra={(id) => { void git(`/formlar/belge/${String(id)}`); }} kapat={() => pencereYaz(null)} />}
       {pencere !== null && typeof pencere === 'object' && ('formlar' in pencere
         ? <TopluYayin secilen={pencere.formlar} kapat={() => pencereYaz(null)} />
         : <BelgeTopluIs kip={pencere.kip} secilen={pencere.belgeler} kapat={() => pencereYaz(null)} />)}

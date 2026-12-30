@@ -239,7 +239,7 @@ export function YuklemeTablosu({ kayitlar, formKodlari, secenekler, secilen, bol
             {say('taslak') > 0 && <li><b>{say('taslak')} taslak.</b> Revizyonu, tarihi ya da dosyası eksik ya da bakılması gerekiyor; yalnız hazırlayan ve yayımlayan görür.</li>}
             {say('ayni') + say('eski') > 0 && <li><b>{say('ayni') + say('eski')} satır</b> kaydedilmez: zaten var ya da eski revizyon.</li>}
             {bekleyen.length > 0 && <li><b>{bekleyen.length} satır</b> düzeltme bekliyor; tabloda kalır.</li>}
-            {yazilacak.some((y) => y.x.hedef === null) && <li><b>Kim görür:</b> {kisitli === 0 ? 'yürürlüğe giren yenileri herkes görür.' : `${String(kisitli)} yeni kaydı yalnız seçtiğiniz roller, ötekileri herkes görür.`}</li>}
+            {kisitli > 0 ? <li><b>{kisitli} yeni kaydı</b> yalnız seçtiğiniz roller, ötekileri herkes görür.</li> : yeniYururluk > 0 && <li><b>Yeni formları</b> herkes görür.</li>}
           </ul>
           {rolIster && <RolSecimi etiket='"Seçili roller" yazan satırları kim görsün' secili={gorenRoller} yaz={gorenRollerYaz} roller={roller.filter((r) => !r.hepGorur)} aciklama="Hazırlayan ve yayımlayan roller seçilmese de görür. Rol seçmezseniz yalnız onlar görür." />}
         </Pencere>
