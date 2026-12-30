@@ -11,6 +11,7 @@ import { EMIR_DURUMLARI, type HataliLotSecimi } from '#paylasilan/sozlesme/ureti
 import { payKalemleri } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin, iptalKartIletisi, istekListeEngeli, lotlariSec, planaSayilirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { ayrilaniBeklet, ayrilaniBirak } from './ayrilan-birak.ts';
 import { besleyeninPartisiMi, uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
@@ -494,9 +495,16 @@ export interface KarantinaIstegi {
   lotSorulur?: boolean;
   hedefEmirId?: number;
 }
+type KarantinaAyirmasi = { lot: LotOzeti | null; saglam: LotOzeti | null; uyari: string | null };
+export async function karantinaAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaAyirmasi> {
+  const r = await karantinaLotuAyir(db, g);
+  // Payı hatalı lotuna geçen parça orada bekler; lotsuz işte ve paysız doğan lotta durduğu yerde.
+  if (g.hataliKaydiId !== undefined && (r.lot === null || (await duranPay(db, r.lot.id)).length === 0)) await ayrilaniBeklet(db, { kisiId: g.kisiId, uretimEmriId: g.uretimEmriId, kayitId: g.hataliKaydiId });
+  return r;
+}
 const parcadakiMalzemeler = async (db: Db, g: KarantinaIstegi): Promise<number[]> =>
   (await adimdakiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet) ?? await reworktekiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet) ?? []).filter((x) => x.miktar > 0n).map((x) => x.malzemeId);
-export async function karantinaAyir(db: Db, g: KarantinaIstegi): Promise<{ lot: LotOzeti | null; saglam: LotOzeti | null; uyari: string | null }> {
+async function karantinaLotuAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaAyirmasi> {
   const yok = { lot: null, saglam: null, uyari: null };
   // Aday: işin ve ona katılmış partilerin lotu; payı bekleyen partide bütün üst işlerin lotu da.
   const kendi = [g.uretimEmriId, ...await emrinBirlesmisKollari(db, g.uretimEmriId)];
@@ -720,6 +728,8 @@ export interface KarantinaKarariIstegi {
   tekrarIsEmriId?: number | null;
   // 4823: parçanın hatalı bulunduğu adım ve istasyonu; kabul, şartlı kabul ve rework oradaki lot reddini kaldırır.
   parcaninAdimi?: { isEmriId: number; istasyonId: number | null };
+  // Kısmi kararda bölünen kaydın geldiği ilk kayıt: hatalı lotuna geçmemiş parça onun adıyla bekler.
+  ilkKayitId?: number;
 }
 // Payı ayrılmış parçanın karar anındaki yeri: karar sayımı parçayı istasyonunda yazar, sonra parça yerler'e döner. once, sayımdan önceki lot.
 export interface KararParcasi { kaynakId: number; istasyonKonumId: number; yerler: { konumId: number; adet: number }[]; donen: DonenPay[]; once: ReadonlyMap<string, bigint> }
@@ -744,6 +754,7 @@ export async function karantinaKarari(db: Db, g: KarantinaKarariIstegi): Promise
       : await lotReddiniKaldir(db, { uretimEmriId: g.uretimEmriId, ...g.parcaninAdimi, kisiId: g.kisiId, hataliKaydiId: g.hataliKaydiId, hedef });
   };
   const r = await karantinaLotuKarari(db, g, redKalkar);
+  if (g.karar !== 'red' && g.parcaninAdimi !== undefined) await ayrilaniBirak(db, { kisiId: g.kisiId, uretimEmriId: g.uretimEmriId, isEmriId: g.parcaninAdimi.isEmriId, adet: g.adet, kayitId: g.ilkKayitId ?? g.hataliKaydiId });
   await redKalkar();
   // Lot reddi kalkınca kaynak lotun satırları değişir; sayımın farkı bundan sonraki hâle göre ölçülür.
   const parca = r.parca === null || g.karar === 'rework' ? r.parca : { ...r.parca, once: await istasyondakiler(db, r.parca) };

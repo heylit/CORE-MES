@@ -59,6 +59,8 @@ export interface KarantinaKarariIstegi {
   tekrarIsEmriId: number | null;
   // 4823: parçanın hatalı bulunduğu adım ve istasyonu; kabul, şartlı kabul ve rework oradaki lot reddini stokta kaldırır.
   parcaninAdimi: { isEmriId: number; istasyonId: number | null };
+  // Kısmi kararda bölünen kaydın geldiği ilk kayıt; bölünmemişse kendisi.
+  ilkKayitId: number;
 }
 type LotOzeti = { id: number; lotNo: string };
 // kaynak: -K'nin ayrıldığı lot (hatalı parçanın lotu); hurda kararında hammadde ondan düşer.
@@ -490,6 +492,12 @@ async function kararIstasyonu(db: Db, { kayit, kalite }: KilitliHatali): Promise
   return { parcaIstasyonu, istasyonId: kalite.istasyonId ?? parcaIstasyonu };
 }
 
+async function ilkKayit(db: Db, kayit: HataliKaydiSatiri): Promise<number> {
+  let k = kayit;
+  while (k.bolunenKayitId !== null) k = (await s.hataliKaydiBul(db, k.bolunenKayitId))!;
+  return k.id;
+}
+
 async function kararUygula(
   db: Db, kisiId: number, kilitli: KilitliHatali, g: Pick<HataliKararYazimi, 'karar' | 'not' | 'ncrKimlik'>,
 ): Promise<Omit<HataliKararSonucu, 'kalan'>> {
@@ -504,7 +512,7 @@ async function kararUygula(
     hataliKaydiId: kayit.id, uretimEmriId: kayit.uretimEmriId, ustEmirId: (await s.ustEmirBul(db, kayit.uretimEmriId))?.ustEmirId ?? null,
     adet: kayit.adet, zaman: kayit.zaman, karar: g.karar, kisiId, hedefEmirId: hedef.id,
     tekrarIsEmriId: g.karar !== 'rework' ? null : await tekrarAdimi(db, kayit, hedef.id),
-    parcaninAdimi: { isEmriId: kayit.isEmriId, istasyonId: parcaIstasyonu },
+    parcaninAdimi: { isEmriId: kayit.isEmriId, istasyonId: parcaIstasyonu }, ilkKayitId: await ilkKayit(db, kayit),
   });
   await s.isEmriBaslat(db, kalite.id, an);
   let uyari: string | null = null;

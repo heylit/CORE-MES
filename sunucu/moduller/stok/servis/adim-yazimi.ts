@@ -38,6 +38,7 @@ import { beklerDonenler, type DonenKalite, donenMiktari, kirmiziDonenler, kusurl
 import { kullanilabilirMi } from '../alis-sirasi-kurallar.ts';
 import type { OndekiKarar } from '../bas-operasyon-kurallar.ts';
 import { KARARINI_BEKLER } from '../red-paylari-kurallar.ts';
+import { AYRILAN_DONDU } from '../olcum-ayirmasi-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { altParcayiLotaGecir } from './alt-parca.ts';
 import { uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
@@ -517,14 +518,15 @@ async function cevirmeyiGeriAl(db: Db, y: UretimYazimi, c: Cevirme & { miktar: b
     const kapatan = h === null || fazla === null ? 0n : enAzi(eksiden, fazla[h]);
     if (h !== null && fazla !== null) fazla[h] -= kapatan;
     // Adımda bekleyen parça bu adımın kararını da öncekininkini de bekliyor olabilir; önceki adıma hangisinin bekler döneceğini hesap söyler.
-    const kalan = serbestiAyir(yazilan, kapatan), kaliteler: DonenKalite[] = [{ kalite: 'serbest', miktar: kapatan }, ...(h === 'bekleyen' && bekleyenler !== null ? bekleyenler(kalan) : h === 'red' && kirmizilar !== null ? kirmizilar(kalan) : kalan)];
+    const ayrilan = y.olcumleAyrilan === true && h === 'bekleyen';
+    const kalan = serbestiAyir(yazilan, kapatan), kaliteler: DonenKalite[] = [{ kalite: 'serbest', miktar: kapatan }, ...(ayrilan ? [{ kalite: 'serbest' as const, miktar: a.miktar - kapatan }] : h === 'bekleyen' && bekleyenler !== null ? bekleyenler(kalan) : h === 'red' && kirmizilar !== null ? kirmizilar(kalan) : kalan)];
     for (const k of kaliteler.filter((x) => x.miktar > 0n)) {
       const yazilanKalite = k.onaylanan === true ? 'karar_bekliyor' : k.kalite, onceki = { malzemeId: c.malzemeId, statuId: c.kaynakStatuId };
       // 5622: kararını bu adımda bekleyen şartlı parça, önceki adımın kararı verildiği için serbest değil şartlı döner.
       const isleri = yazilanKalite !== k.kalite && k.kalite === 'serbest' ? [y.uretimEmriId, ...kollar] : null, bekleyen = isleri === null ? 0n : await bekleyenSartli(db, onceki, isleri);
       await statuTasi(db, y.kisiId, {
         malzemeId: c.malzemeId, partiId: a.partiId, kaynakKonumId: y.konumId, hedefKonumId: y.konumId, kaynakStatuId: c.hedefStatuId, hedefStatuId: c.kaynakStatuId,
-        kaynakKalite: a.kaliteDurumu, hedefKalite: yazilanKalite, miktar: k.miktar, aciklama: y.aciklama, uretimEmriId: y.uretimEmriId,
+        kaynakKalite: a.kaliteDurumu, hedefKalite: yazilanKalite, miktar: k.miktar, aciklama: ayrilan ? `${y.aciklama.slice(0, 200 - AYRILAN_DONDU.length)}${AYRILAN_DONDU}` : y.aciklama, uretimEmriId: y.uretimEmriId,
       });
       if (yazilanKalite === k.kalite) continue;
       const sartli = isleri === null ? 0n : enAzi(k.miktar, sifirdan(await bekleyenSartli(db, onceki, isleri) - bekleyen));

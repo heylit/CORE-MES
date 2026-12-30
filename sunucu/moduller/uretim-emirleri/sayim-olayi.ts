@@ -35,6 +35,8 @@ export interface SaglamSayimOlayi {
   parcaninAdimi?: ParcaninAdimi;
   // 4883: uzlaştırma (adım bitişi, fason dönüşü, kontrol) sayıyı düşüren bir istek değildir; istasyondan ayrılmış parça onu durdurmaz, uyarır.
   ayrilanDurdurmaz?: true;
+  // Azalan parça sınır dışı ölçümle sağlamdan ayrılmış, hatalı kararı almıştır.
+  olcumleAyrilan?: true;
 }
 
 // Dinleyici sayımı reddetmeden operatörü yönlendirebilir (kart #157): dönen uyarı sayım cevabına başlat cevabındaki gibi tek

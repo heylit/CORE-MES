@@ -180,6 +180,8 @@ export interface UretimYazimi {
   azalma?: { azalis: AzalisIstegi; tavan?: (kalite: KaliteDurumu, istenen: bigint) => bigint };
   // Azaltmada geri dönen parçanın bugünkü kararı; karar beklerken ilerlemiş parça geri alınırken okunur. Verilmezse parça yazıldığı gibi döner.
   donenHali?: DonenHali;
+  // Azalan, ölçümle ayrılmış parçadır: ayrılmadan önceki hâliyle serbest döner, kararını hatalı kaydıyla bekler (ayrilan-birak.ts).
+  olcumleAyrilan?: true;
   azaltmaDonusu?: AzaltmaDonusu;
   // 5533: ürünü azaltılan sayımın geri alınan çıkışından şartlı dönecek kadarı; null: çıkış sırası geçerlidir.
   sartliDonen?: (malzemeId: number, cikislar: readonly sorgular.GeriAlinacakCikis[], miktar: bigint) => Promise<SartliDonus | null>;
