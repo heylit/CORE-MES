@@ -96,7 +96,7 @@ describe('bölünen lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () 
     ],
     'kolda ya da ana lotta ayrılan hatalı parça yalnız kendi kararıyla kalkar': [
       ['J8 R8 M3 mH1 dR1 K5 Y5 mK2', '7/0/1 5,yok,2'], ['J8 R8 M3 mH1 dK1 mK2 K5', '8/0/0 2,5'], ['J8 R8 H2 M3 K3 Y3 dK2 mK3', '8/0/0 3,yok,3'],
-      ['J8 R6 M3 H2 dK2 mK3 K3', '8/0/0 1,3'], ['J8 R5 H2 M3 mK3 dR2 K3', '6/0/2 0,3'], ['J8 R8 M3 K5 H2 dK2', '5/0/3 5'], ['J8 R8 M3 K5 H2 dK2 mK3', '8/0/0 5,3'],
+      ['J8 R6 M3 H2 dK2 mK3 K3', '8/0/0 1,3'], ['J8 R5 H2 M3 mK3 dR2 K3', { acik: '6/0/2 2,3', kapali: '6/0/2 0,3' }], ['J8 R8 M3 K5 H2 dK2', '5/0/3 5'], ['J8 R8 M3 K5 H2 dK2 mK3', '8/0/0 5,3'],
       // Ayrılan parça işin kendi kırmızısındandır, öteki lotun kabul edilmişinden değil; miktarı çok olan satır seçilmez.
       ['J8 R8 M3 K5 mH1 dK mK2', '8/0/0 5,2'], ['J8 R8 M3 K5 mH1 dR mK2', '7/0/1 5,2'], ['J8 R8 M3 mK3 H1 dK K4', '8/0/0 3,4'],
       // Önce ayrılan parça sonrakinin payından bir kez düşülür: kolun yeni reddi eksik kalmaz.
