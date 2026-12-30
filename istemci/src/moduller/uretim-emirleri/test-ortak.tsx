@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ComponentType } from 'react';
@@ -49,4 +49,10 @@ export function ac(ekranlar: { yol: string; ekran: ComponentType }[], adres: str
     </QueryClientProvider>,
   );
   return istemci;
+}
+
+// 5655: listenin süzgeçleri "Filtre" düğmesinin panelindedir; panel seçimden sonra açık kalır.
+export function filtrePaneli(): HTMLElement {
+  if (screen.queryByRole('group', { name: 'Filtre' }) === null) fireEvent.click(screen.getByRole('button', { name: /^Filtre( \(\d+\))?$/ }));
+  return screen.getByRole('group', { name: 'Filtre' });
 }

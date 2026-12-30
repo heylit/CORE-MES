@@ -28,7 +28,8 @@ describe('Durum hücresi (5656)', () => {
     const { satir, posts } = kur(<StatuHucresi {...EMIR} />, { 'POST /uretim-emirleri/1/elle-statu': () => json(200, CEVAP({ elle: ELLE })) });
     fireEvent.click(await dugme(/^UE-1: durum Planlı, değiştir$/));
     const pencere = await screen.findByRole('dialog', { name: 'UE-1 · Durum' });
-    expect((within(pencere).getByRole('button', { name: 'Otomatiğe dön' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(pencere).queryByRole('button', { name: 'Otomatiğe dön' }), 'emir zaten otomatikte').toBeNull();
     sec('Malzeme bekliyor');
     fireEvent.change(within(pencere).getByRole('textbox'), { target: { value: ' Kütük gelmedi ' } });
     const kaydet = within(pencere).getByRole('button', { name: 'Kaydet' });

@@ -4,7 +4,7 @@ import type { BitenEmirlerCevabi, Emir, EmirlerCevabi, IzlemeEmri, IzlemeListeCe
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
-import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, ac, filtrePaneli, json, sunucuKur } from './test-ortak.tsx';
 
 // 4070: üretim emirleri listesi Malzeme kataloğu gibi ızgaradır; her değer kendi sütunundadır, sıralama ve sütun süzgeci bütün listeye uyar.
 const TEMEL = {
@@ -26,7 +26,7 @@ const BITMIS = {
 const ekran = [{ yol: '/uretim-emirleri', ekran: UretimEmirleri }];
 const emirSirasi = () => within(screen.getByRole('table', { name: 'Üretim emirleri' })).getAllByRole('row').slice(1)
   .map((r) => r.querySelector('td[data-baslik="Emir / iş emri no"]')?.textContent).filter(Boolean);
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); tabloTercihleriniSifirla(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); tabloTercihleriniSifirla(); });
 
 describe('4070 Üretim emirleri ızgarası', () => {
   it('her değer kendi sütunundadır: malzeme no, adı, adetler, açan, açılma ve gerçekleşen üretim zamanları', async () => {
@@ -34,13 +34,15 @@ describe('4070 Üretim emirleri ızgarası', () => {
     sunucuKur(OKUYUCU, {
       'GET /uretim-emirleri': () => json(200, { emirler: [EKIM, KASIM] } satisfies EmirlerCevabi),
       'GET /smartes/emir-durumlari': () => json(200, { emirler: [] } satisfies SmartesEmirDurumlariCevabi),
+      'GET /adimli-emirler/adim-matrisi': () => json(200, { yazabilir: false, emirler: [] }),
     });
+    vi.setSystemTime(new Date('2026-11-05T09:00:00+03:00'));
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('UE-1');
     await waitFor(() => { expect(screen.queryByText('Okunamadı')).toBeNull(); });
     const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
     const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(basliklar).toEqual(['Ayrıntı', 'Emir / iş emri no', 'Malzeme / operasyon', 'Durum', 'Son durum', 'Planlanan makine / kişi', 'Seçilen makine / kişi', 'Rota', 'Parça rev.', 'Planlanan başlangıç', 'Planlanan bitiş', 'Termin', 'Emir adedi', 'Biten adet', 'Hurda', 'Hatalı', 'Bekleyen', 'Şu an', 'Adım durumu', 'İstasyon', 'SmartES', 'Açan / düzenleyen', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi', 'Süre (ayar + adet)']);
+    expect(basliklar).toEqual(['Ayrıntı', 'Emir / iş emri no', 'Malzeme / operasyon', 'Durum', 'Son durum', 'Adımlar', 'Planlanan makine / kişi', 'Seçilen makine / kişi', 'Hazırlık', 'Rota', 'Parça rev.', 'Planlanan başlangıç', 'Planlanan bitiş', 'Termin', 'Emir adedi', 'Biten adet', 'Hurda', 'Hatalı', 'Bekleyen', 'Şu an', 'İstasyon', 'SmartES', 'Son güncelleme', 'Açan / düzenleyen', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi', 'Süre (ayar + adet)']);
     const satir = screen.getByText('UE-2').closest('tr')!;
     const h = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.textContent;
     expect([h('Malzeme / operasyon'), h('Emir adedi'), h('Biten adet'), h('Hurda')]).toEqual(['ORN-100ORN mil', '10', '3', '1']);
@@ -57,7 +59,8 @@ describe('4070 Üretim emirleri ızgarası', () => {
     expect(basliklar).not.toContain('Kapanış');
   });
 
-  it('4702: Termin hücresi günün sipariş termini olup olmadığını yazar; farklıysa sipariş terminini de; siparişsiz emirde yalnız gün', async () => {
+  it('4702: Termin hücresi günün sipariş termini olup olmadığını yazar; farklıysa sipariş terminini de; siparişsiz emirde yalnız gün; geçmiş termin "Gecikti"', async () => {
+    vi.setSystemTime(new Date('2026-11-10T09:00:00+03:00'));
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [
       { ...KASIM, musteriTermini: '2026-11-10' }, { ...KASIM, id: 4, emirNo: 'UE-4', musteriTermini: '2026-11-25' }, { ...KASIM, id: 5, emirNo: 'UE-5', musteriTermini: null },
     ] } satisfies IzlemeListeCevabi) });
@@ -65,6 +68,10 @@ describe('4070 Üretim emirleri ızgarası', () => {
     await screen.findByText('UE-2');
     expect(['UE-2', 'UE-4', 'UE-5'].map((no) => screen.getByText(no).closest('tr')!.querySelector('td[data-baslik="Termin"]')?.textContent))
       .toEqual(['10.11.2026Sipariş termini', '10.11.2026Sipariş termini 25.11.2026', '10.11.2026']);
+    cleanup();
+    vi.setSystemTime(new Date('2026-11-11T09:00:00+03:00'));
+    ac(ekran, '/uretim-emirleri');
+    expect((await screen.findByText('UE-5')).closest('tr')!.querySelector('td[data-baslik="Termin"]')?.textContent).toBe('10.11.2026 Gecikti');
   });
 
   it('4081: kapanışı tamamlanmış emir varsa Kapanış sütunu çizilir', async () => {
@@ -151,9 +158,9 @@ describe('4070 Üretim emirleri ızgarası', () => {
     await screen.findByText('UE-1');
     // 4133: ayrı "Süzgeç satırı" düğmesi yoktur; süzgeç sütunun 3 nokta menüsündedir.
     expect(screen.queryByRole('button', { name: 'Süzgeç satırı' })).toBeNull();
-    // 4133 B: durum çipleri ve açık emir sayısı tablonun araç çubuğundadır; tablo üstünde ayrı satır kalmaz.
+    // 4133 B, 5655: Filtre düğmesi ve açık emir sayısı tablonun araç çubuğundadır; tablo üstünde ayrı satır kalmaz.
     const arac = document.querySelector('.tc-tablo-arac');
-    expect(arac?.contains(screen.getByRole('group', { name: 'Duruma göre süz' }))).toBe(true);
+    expect(arac?.contains(screen.getByRole('button', { name: 'Filtre' }))).toBe(true);
     expect(arac?.contains(screen.getByRole('status'))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Malzeme / operasyon sütunu' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Malzeme / operasyon süzgeci' }), { target: { value: 'orn-1' } });
@@ -197,7 +204,7 @@ describe('4070 Üretim emirleri ızgarası', () => {
     ac(ekran, '/uretim-emirleri?gorunum=bitenler');
     await screen.findByText('UE-3');
     const tablo = screen.getByRole('table', { name: 'Biten üretim emirleri' });
-    expect([...tablo.querySelectorAll('.tc-tablo-sirala')].map((d) => d.textContent)).toEqual(['Emir no', 'Malzeme', 'Termin', 'Emir adedi', 'Biten adet']);
+    expect([...tablo.querySelectorAll('.tc-tablo-sirala')].map((d) => d.textContent)).toEqual(['Emir / iş emri no', 'Malzeme / operasyon', 'Termin', 'Emir adedi', 'Biten adet']);
     expect(screen.queryByRole('button', { name: 'Süzgeç satırı' })).toBeNull();
     const satir = screen.getByText('UE-3').closest('tr')!;
     expect(satir.querySelector('td[data-baslik="Biten adet"]')?.textContent).toBe('9');
@@ -250,7 +257,7 @@ describe('4284 Üretim emirleri süzgeç ve arama', () => {
     await vi.waitFor(() => { expect(istekler.some((i) => i.yol.includes('sayfa=2'))).toBe(true); });
     fireEvent.change(screen.getByRole('searchbox', { name: 'Bitenlerde ara' }), { target: { value: 'UE-3' } });
     await vi.waitFor(() => { expect(istekler.some((i) => i.yol === '/uretim-emirleri/bitenler?istasyonsuz=1&sayfa=1&ara=UE-3')).toBe(true); });
-    fireEvent.click(screen.getByRole('tab', { name: /Açık emirler/ }));
+    fireEvent.click(within(filtrePaneli()).getByRole('button', { name: /^Açık/ }));
     expect((await screen.findByRole('searchbox', { name: 'Emirlerde ara' }) as HTMLInputElement).value).toBe('UE-3');
     expect(await screen.findByRole('button', { name: 'Bitenlerde ara' }), 'açıkta yok: Bitenlerde ara').toBeTruthy();
   });
@@ -260,7 +267,7 @@ describe('4284 Üretim emirleri süzgeç ve arama', () => {
     ac(ekran, '/uretim-emirleri');
     expect(await screen.findByText('Açık emir yok')).toBeTruthy();
     expect(screen.getByRole('searchbox', { name: 'Emirlerde ara' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Duruma göre süz' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filtre' })).toBeTruthy();
   });
 
   it('yetkiye bağlı SmartES ve Şu an sütunları süzülmez ve aranmaz (T16, Risk r2)', async () => {

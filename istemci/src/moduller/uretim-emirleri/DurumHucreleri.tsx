@@ -64,6 +64,7 @@ export function StatuHucresi(o: StatuHucresiOzellikleri) {
           <Rozet ton={STATU[elle.statu].ton}>{STATU[elle.statu].kisa}</Rozet>
           <small className="tc-dh-alt tc-dh-elle">elle · {elle.kisiAdi ?? 'kişi'}</small>
           <small className="tc-dh-alt">Otomatik: {otomatikKisa}</small>
+          {elle.not !== null && <small className="tc-dh-alt tc-dh-notu">{elle.not}</small>}
           {o.uyarilar}
         </>
       )}
@@ -141,7 +142,7 @@ function StatuPenceresi({ o, elle, otomatik, yazilmaz, kapat }: { o: StatuHucres
       alt={(
         <>
           <Dugme disabled={mesgul} onClick={kapat}>Vazgeç</Dugme>
-          <Dugme tur="birincil" yukleniyor={mesgul} disabled={mesgul || !degisti} onClick={() => { void kaydet(); }}>{secim === '' ? 'Otomatiğe dön' : calisiyor ? 'Yine de yaz' : 'Kaydet'}</Dugme>
+          <Dugme tur="birincil" yukleniyor={mesgul} disabled={mesgul || !degisti} onClick={() => { void kaydet(); }}>{secim === '' && gecerli !== null ? 'Otomatiğe dön' : calisiyor ? 'Yine de yaz' : 'Kaydet'}</Dugme>
         </>
       )}>
       <div className="tc-dh-form">
@@ -185,7 +186,7 @@ export function SonDurumHucresi({ emirId, emirNo, isEmriId, sonDurum, yazilir, b
 }) {
   const [acik, acikYaz] = useState(false);
   const ad = baslik ?? emirNo;
-  if (!yazilir && (sonDurum == null || sonDurum.metin === null)) return null;
+  if (!yazilir && (sonDurum == null || sonDurum.metin === null)) return <span className="tc-dh-alt">—</span>;
   return (
     <Yalitik>
       <button type="button" className="tc-dh-dugme tc-dh-not" aria-haspopup="dialog" aria-label={`${ad}: son durum ${sonDurum?.metin ?? 'yok'}, ${yazilir ? 'yaz' : 'geçmişi gör'}`} onClick={() => { acikYaz(true); }}>

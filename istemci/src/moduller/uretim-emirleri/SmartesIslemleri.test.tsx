@@ -8,7 +8,7 @@ import type { SmartesKapatmaDurumu, SmartesKapatmaOnizlemesi } from '#paylasilan
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { SmartesIslemMenusu, useSmartesPlanBildirimi } from './SmartesIslemleri.tsx';
-import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, ac, filtrePaneli, json, sunucuKur } from './test-ortak.tsx';
 
 // 5099: SmartES rozeti menü açar; gönderme yetkisi olmayan rozeti düğmesiz görür. Veriler uydurmadır.
 const GONDEREN = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'uretim-emirleri.emir-ac' as const] };
@@ -57,6 +57,8 @@ const gonderilen = (istekler: ReturnType<typeof sunucuKur>) => istekler.filter((
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
+const gitmeyeneSuz = async () => { await screen.findByText('EM-1'); fireEvent.click(await within(filtrePaneli()).findByRole('button', { name: "SmartES'e gitmeyen 2" })); };
+
 describe('5099 SmartES rozetinden gönderme', () => {
   it('rozet menü açar; pencere neyin değiştiğini eski ve yeni değerle gösterir, yalnız seçilen adımlar gider', async () => {
     const istekler = kur();
@@ -102,13 +104,13 @@ describe('5099 SmartES rozetinden gönderme', () => {
     await menuAc('EM-1');
     expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([expect.stringMatching(/Üretim sayılarını göster/)]);
     expect(within(hucre('EM-4')).queryByRole('button')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'SmartES\'e gitmeyen 2' }));
+    await gitmeyeneSuz();
     expect(screen.queryByRole('button', { name: 'SmartES\'e gönder' })).toBeNull();
   });
 
   it('"SmartES\'e gitmeyen" süzgeci bekleyen adımı olan emirleri sayar; toplu gönderim yalnız o adımları yollar', async () => {
     const istekler = kur();
-    fireEvent.click(await screen.findByRole('button', { name: 'SmartES\'e gitmeyen 2' }));
+    await gitmeyeneSuz();
     expect(screen.queryByText('EM-3')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'SmartES\'e gönder' }));
     const pencere = await screen.findByRole('dialog', { name: 'SmartES\'e gitmeyen emirler' });
@@ -119,7 +121,7 @@ describe('5099 SmartES rozetinden gönderme', () => {
 
   it('toplu gönderimde işareti kaldırılan emir gitmez; gitmeyen adım varsa ileti uyarıdır', async () => {
     const istekler = kur(GONDEREN, {}, { istenen: 1, atlanan: [{ isEmriId: 22, opNo: 20, emirNo: 'EM-2', neden: 'Emir kapalı' }] });
-    fireEvent.click(await screen.findByRole('button', { name: 'SmartES\'e gitmeyen 2' }));
+    await gitmeyeneSuz();
     fireEvent.click(screen.getByRole('button', { name: 'SmartES\'e gönder' }));
     const pencere = await screen.findByRole('dialog', { name: 'SmartES\'e gitmeyen emirler' });
     fireEvent.click(within(pencere).getByRole('checkbox', { name: 'EM-1' }));

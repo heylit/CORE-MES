@@ -1,29 +1,34 @@
 import type { Page } from '@playwright/test';
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { ayrintilariAc, expect, tasmaOlc, test } from './ortak.ts';
 
-// Hücre panelinde "Bu OP'ye özel" (3741): şablon dışı madde ekle/kaldır adim-durumu-yaz ister, şablon maddesini bu OP'de değiştirmek ayrıca
-// projeler.sablon-yaz ister; salt okuyan yalnız listeyi görür. Hücre etiketi "şablondan N fark" sayar. Akış yazdığını geri alır.
+// Adım penceresinde "Bu OP'ye özel" (3741): şablon dışı madde ekle/kaldır adim-durumu-yaz ister, şablon maddesini bu OP'de değiştirmek ayrıca
+// projeler.sablon-yaz ister; salt okuyan yalnız listeyi görür. Listedeki adımın adı "şablondan N fark" sayar. Akış yazdığını geri alır.
 // Projeler aynı veritabanında paralel koşar: her proje kendi hücresine yazar, salt okuyan testi hücrenin içeriğine bağlanmaz.
-const HUCRE = /^\S+, OP \d+ .*: hazırlık/;
+const HUCRE = /^\S+, OP \d+ .+: (?!hazırlık)/;
 // Örnek veride açık iki emir var: 3 (OP 10, OP 20) ve 2 (OP 10 bitti, biten adımın listesi değişmez; OP 20 çalışıyor; OP 30-40).
 // Emirler yeniden eskiye sıralanır ve paralel koşan başka testlerin açtığı emirler tabloya üstten girer. Hücre bu yüzden baştan
-// sayılan sırayla değil, sondan sayılan emir satırı ve OP numarasıyla seçilir, sonra kendi anahtarına (data-am-k) bağlanır.
+// sayılan sırayla değil, sondan sayılan emir satırı ve OP numarasıyla seçilir, sonra kendi adına bağlanır.
 const HUCRE_YERI: Record<string, { sondanSatir: number; op: number }> = { g360: { sondanSatir: 2, op: 10 }, g768: { sondanSatir: 2, op: 20 }, g1280: { sondanSatir: 1, op: 20 } };
 const hucreSec = async (page: Page, proje: string) => {
-  const tablo = page.getByRole('table');
+  const tablo = page.getByRole('table', { name: 'Üretim emirleri' });
   const yer = HUCRE_YERI[proje] ?? { sondanSatir: 2, op: 10 };
   const satir = tablo.getByRole('row').filter({ has: page.getByRole('button', { name: HUCRE }) }).nth(-yer.sondanSatir);
-  const anahtar = await satir.getByRole('button', { name: new RegExp(`^\\S+, OP ${String(yer.op)} .*: hazırlık`) }).getAttribute('data-am-k');
-  expect(anahtar).not.toBeNull();
-  return tablo.locator(`button[data-am-k="${anahtar ?? ''}"]`);
+  // Adın durumdan önceki kısmı ("ORN-1, OP 10 Tornalama") adımın kendisidir; fark sayısı değişince bozulmaz.
+  const ad = await satir.getByRole('button', { name: new RegExp(`^\\S+, OP ${String(yer.op)} .+: (?!hazırlık)`) }).getAttribute('aria-label');
+  const adim = /^\S+, OP \d+ [^:]+:/.exec(ad ?? '')?.[0];
+  expect(adim).toBeDefined();
+  return tablo.locator(`button.tc-as-adim[aria-label^="${adim ?? ''}"]`);
 };
 const bolumAc = async (page: Page, ac: (yol: string) => Promise<void>, proje: string) => {
-  await ac('/adim-durumu?mercek=hazirlik');
+  await ac('/uretim-emirleri');
+  const liste = page.getByRole('table', { name: 'Üretim emirleri' });
+  await expect(liste).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) < 768) await ayrintilariAc(liste);
   const hucre = await hucreSec(page, proje);
   // Soldaki sabit emir sütunu ve alttaki yapışık şerit hücreyi örtebilir; hücre dikeyde ortaya, yatayda sağ kenara getirilir.
   await hucre.evaluate((e) => { e.scrollIntoView({ block: 'center', inline: 'end' }); });
   await hucre.click();
-  const bolum = page.getByRole('complementary', { name: 'Adım ayrıntısı' }).getByRole('region', { name: "Bu OP'ye özel" });
+  const bolum = page.getByRole('dialog', { name: /· OP \d+ / }).getByRole('region', { name: "Bu OP'ye özel" });
   await expect(bolum).toBeVisible({ timeout: 15_000 });
   await expect(bolum.getByText('Yükleniyor…')).toHaveCount(0);
   return { bolum, hucre };
@@ -66,7 +71,6 @@ test.describe('planlama', () => {
     await maddeler.getByText(/^Gerekmeyen \d+ madde$/).click();
     await expect(maddeler.getByRole('list', { name: 'Gerekmeyen maddeler' }).getByText("Bu OP'de gerekmiyor").first()).toBeVisible();
     await expect(fark.getByLabel('Şablon maddesi').locator('option', { hasText: maddeAdi })).toHaveCount(0);
-    await expect(page.getByRole('list', { name: 'Hazırlık kareleri' })).toContainText('şablondan N fark');
     await farklar.scrollIntoViewIfNeeded();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 

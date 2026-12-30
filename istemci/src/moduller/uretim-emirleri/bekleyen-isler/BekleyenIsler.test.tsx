@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { BekleyenIs } from '#paylasilan/sozlesme/bekleyen-isler.ts';
+import type { BekleyenIs, BekleyenIslerCevabi } from '#paylasilan/sozlesme/bekleyen-isler.ts';
 import type { IsAcmaYuvalari } from '../is-acma/ortak.tsx';
 import { isAcmaCevabiYap } from '../is-acma/test-ortak.ts';
-import { ac, json, OKUYUCU, sunucuKur, YAZAR } from '../test-ortak.tsx';
+import { ac, filtrePaneli, json, OKUYUCU, sunucuKur, YAZAR } from '../test-ortak.tsx';
 import { UretimEmirleri } from '../UretimEmirleri.tsx';
 import { bekleyenIsYap, telafiIsiYap } from './test-ortak.ts';
 
@@ -17,25 +17,32 @@ const YUVALAR: IsAcmaYuvalari = {
 const sayfa = (isAcma: IsAcmaYuvalari) => () => (
   <UretimEmirleri emirAcma={{ acabilir: false, ustDugmeler: null, sar: (icerik) => icerik, yeniEmir: () => null, isAcma }} />
 );
+// Sunucu işi olan emirlerin liste satırını da verir; bitmiş emir açık listede olmadığı hâlde burada görünür.
+const cevap = (isler: BekleyenIs[]) => ({ isler, emirler: isler.map(({ emir: e }) => ({
+  id: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd, adet: e.adet, durum: e.bitti ? 'bitti' : 'basladi', istasyon: null, acan: { id: 7, ad: 'ORN Planlamaci' },
+  acilma: '2030-01-01T08:00:00+00:00', baslama: null, bitis: null, iptal: null, saglamAdet: null,
+})) }) satisfies BekleyenIslerCevabi;
 function kur(isler: BekleyenIs[], { kisi = YAZAR, isAcma = YUVALAR, adres = '/uretim-emirleri?gorunum=bekleyen', uclar = {} }: {
   kisi?: Kullanici; isAcma?: IsAcmaYuvalari; adres?: string; uclar?: Parameters<typeof sunucuKur>[1];
 } = {}) {
   const istekler = sunucuKur(kisi, {
-    'GET /uretim-emirleri': () => json(200, { emirler: [] }), 'GET /adimli-emirler/bekleyen-isler': () => json(200, { isler }), ...uclar,
+    'GET /uretim-emirleri': () => json(200, { emirler: [] }), 'GET /adimli-emirler/bekleyen-isler': () => json(200, cevap(isler)), ...uclar,
   });
   ac([{ yol: '/uretim-emirleri', ekran: sayfa(isAcma) }], adres);
   return istekler;
 }
-const tablo = () => screen.findByRole('table', { name: 'Bekleyen işler' });
+const tablo = () => screen.findByRole('table', { name: 'Üretim emirleri' });
 const satir = async (emirNo: string) => within((await screen.findByRole('link', { name: emirNo })).closest('tr')!);
 const doldur = bekleyenIsYap({ tur: 'doldur', emir: { ...bekleyenIsYap().emir, id: 3, emirNo: 'ORN-3' }, rework: { ...bekleyenIsYap().rework!, hataliKaydiId: 6, oneri: null } });
 
 describe('5453 bekleyen işler', () => {
-  it('sekme sayıyı yazar; sıra sunucununkidir, geciken ve müşterisi bekleyen işaretlidir', async () => {
+  it('Filtre > Bekleyen işi olan yalnız o emirleri gösterir, iş sayısını yazar; sıra sunucununkidir, geciken ve müşterisi bekleyen işaretlidir', async () => {
     kur([bekleyenIsYap({ gecikti: true, musteriTermini: '2030-02-01' }), telafiIsiYap(), doldur]);
     await tablo();
-    expect((await screen.findByRole('tab', { name: /Bekleyen işler/ })).textContent).toContain('3');
+    expect(screen.getByRole('status').textContent).toBe('3 bekleyen işi olan emir');
+    expect(within(filtrePaneli()).getByRole('button', { name: 'Bekleyen işi olan 3' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(await tablo()).getAllByRole('link').map((a) => a.textContent)).toEqual(['ORN-1', 'ORN-2', 'ORN-3']);
+    expect(within(await tablo()).getAllByRole('columnheader').map((h) => h.textContent).filter((h) => h !== '').at(3), 'düğmeler kaydırmadan görünür').toMatch(/^Bekleyen iş/);
     const ilk = await satir('ORN-1');
     for (const yazi of ['Rework önerisi', 'Ölçü dışı', 'OP 10 Tornalama, öneri: Çapı düşür', 'Gecikti', 'Müşteri termini 01.02.2030']) expect(ilk.getByText(yazi)).toBeTruthy();
     expect((await satir('ORN-2')).getByText('Hurda 3, red 1, telafi edilen 1')).toBeTruthy();
@@ -84,17 +91,28 @@ describe('5453 bekleyen işler', () => {
 
   it('boş ve okunamayan liste ne olduğunu söyler', async () => {
     kur([]);
-    expect(await screen.findByText('Bekleyen rework ya da telafi yok')).toBeTruthy();
+    expect(await screen.findByText('Bekleyen iş yok')).toBeTruthy();
     cleanup();
     kur([], { uclar: { 'GET /adimli-emirler/bekleyen-isler': () => json(500, { kod: 'SUNUCU', mesaj: 'Liste okunamadı.' }) } });
     expect(await screen.findByRole('button', { name: /Yeniden dene|Yenile/ })).toBeTruthy();
-    expect(screen.queryByRole('table', { name: 'Bekleyen işler' })).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Üretim emirleri' })).toBeNull();
   });
 
-  it('yapacak işi olmayan sekmeyi görmez, adresten de açılmaz; Reçete ve Rota yetkisi olmayan nedenini okur', async () => {
+  it('açık listede "Bekleyen iş n" düğmesi bekleyenlere süzer, iş kısa yazar, ayrıntısı ipucundadır', async () => {
+    const acik = cevap([bekleyenIsYap()]).emirler;
+    kur([bekleyenIsYap(), telafiIsiYap()], { adres: '/uretim-emirleri', uclar: { 'GET /uretim-emirleri': () => json(200, { emirler: acik }) } });
+    const ilk = await satir('ORN-1');
+    expect((await ilk.findByText('Rework önerisi')).closest('.tc-emir-bekleyen-is')?.getAttribute('title')).toContain('Ölçü dışı');
+    expect(ilk.queryByText('Ölçü dışı')).toBeNull();
+    expect(ilk.getByRole('button', { name: 'İncele ve onayla' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Bekleyen iş 2' }));
+    expect((await satir('ORN-2')).getByText('Hurda 3, red 1, telafi edilen 1')).toBeTruthy();
+  });
+
+  it('yapacak işi olmayan süzgeci görmez, adresten de açılmaz; Reçete ve Rota yetkisi olmayan nedenini okur', async () => {
     const istekler = kur([bekleyenIsYap()], { kisi: OKUYUCU });
     expect(await screen.findByText('Açık emir yok')).toBeTruthy();
-    expect(screen.queryByRole('tab', { name: /Bekleyen işler/ })).toBeNull();
+    expect(within(filtrePaneli()).queryByRole('button', { name: /Bekleyen işi olan/ })).toBeNull();
     expect(istekler.some((i) => i.yol.includes('bekleyen-isler'))).toBe(false);
     cleanup();
     kur([bekleyenIsYap()], { isAcma: {} });

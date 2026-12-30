@@ -123,14 +123,13 @@ test('sabit işlem sütununun solan kenarı sona kaydırılınca kalkar', async 
   await expect.poll(solma).toBe(true);
 });
 
-test('Üretim Emirleri: bilgisayarda düğme sekme satırındadır; tablet ve telefonda başlık yerindedir', async ({ page, ac }) => {
+test('Üretim Emirleri: bilgisayarda düğme listenin üstündedir; tablet ve telefonda başlık yerindedir', async ({ page, ac }) => {
   await ac('/uretim-emirleri');
   const dugme = page.getByRole('button', { name: 'Yeni üretim emri' });
   await expect(dugme).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Üretim Emirleri', level: 2 })).toHaveCount(genisMi(page) ? 0 : 1);
-  if (!genisMi(page)) return;
-  const [d, s] = await Promise.all([dugme.boundingBox(), page.getByRole('tab', { name: /Açık emirler/ }).boundingBox()]);
-  expect(Math.abs((d!.y + d!.height / 2) - (s!.y + s!.height / 2)), 'aynı satır').toBeLessThan(12);
+  const [d, s] = await Promise.all([dugme.boundingBox(), page.getByRole('button', { name: 'Filtre', exact: true }).boundingBox()]);
+  expect(d!.y + d!.height, 'düğme süzgeç satırının üstünde').toBeLessThanOrEqual(s!.y);
 });
 
 test('Müşteriler ve Tedarikçiler: bilgisayar ve tablette tablo satırı; telefonda kısa kayıt', async ({ page, ac }) => {
