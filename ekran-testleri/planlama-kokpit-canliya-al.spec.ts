@@ -200,6 +200,7 @@ test('Kokpit 5518: 500 değişen işte pencere hızlı açılır, uzun gruplar 8
 
 // Şerit yerine otururken basılırsa Playwright düğmeyi ekranın altına kaydırıp yeniden dener; orada "Özeti aç" çubuğu üstüne gelir, basış boşa gider.
 async function listeyeDon(geri: Locator): Promise<void> {
+  await expect(geri).toBeInViewport();
   let once = -1;
   await expect.poll(async () => { const y = (await geri.boundingBox())?.y ?? -1, durdu = y === once; once = y; return durdu; }, { intervals: [500] }).toBe(true);
   await geri.click();
