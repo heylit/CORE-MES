@@ -1,5 +1,6 @@
 import { Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
-import { awardOrders, iadeBekleyenler, orderDue, siparisKalemFiyati, siparisKalemTutari, type IadeBekleyen } from '../merkez/calc.ts';
+import { awardOrders, iadeBekleyenler, kalemKapanisi, orderDue, siparisKalemFiyati, siparisKalemTutari, type IadeBekleyen } from '../merkez/calc.ts';
+import type { SiparisKapanisi } from '#paylasilan/siparis-kapanisi.ts';
 import { S } from '../merkez/store.ts';
 import { IadeBekliyor } from './SiparisFazlasi.tsx';
 import type { ExcessLine, RequestItem } from '../merkez/tipler.ts';
@@ -11,7 +12,7 @@ const miktarYaz = (qty: number | null | undefined, birim: string | undefined) =>
 interface SiparisKalemi { it: RequestItem; qty: number | null; birim: string; fiyat: number | null; gelen: number | null; termin: string }
 
 /** 4438: Siparişler listesinde kalem satırları ana tablonun sütunlarında; para birimi siparişinki. */
-export interface KalemBilgisi { sira: number; ad: string; miktar: number | null; birim: string; fiyat: number | null; /** İskontolu, KDV hariç satır tutarı. */ tutar: number | null; para: string; gelen: number | null; termin: string; fazla: ExcessLine | null; iade: IadeBekleyen | null; iadeBekleme: string | null }
+export interface KalemBilgisi { sira: number; ad: string; miktar: number | null; birim: string; fiyat: number | null; /** İskontolu, KDV hariç satır tutarı. */ tutar: number | null; para: string; gelen: number | null; termin: string; fazla: ExcessLine | null; iade: IadeBekleyen | null; iadeBekleme: string | null; kapanis: SiparisKapanisi | null }
 export function siparisKalemBilgileri(talepId: string, anahtar: string): KalemBilgisi[] {
   const r = S.requests[talepId];
   const qid = anahtar.slice(talepId.length + 1);
@@ -22,7 +23,7 @@ export function siparisKalemBilgileri(talepId: string, anahtar: string): KalemBi
   return o.items.map((it, i) => {
     const h = hatlar.find((l) => l.itemId === it.id);
     return { sira: i + 1, ad: it.name, miktar: h?.qty ?? it.qty, birim: h?.unit ?? it.unit, fiyat: siparisKalemFiyati(r, o, it).fiyat, tutar: siparisKalemTutari(r, o, it), para: o.q.currency, gelen: h?.received ?? (o.deliveredDate ? null : 0), termin: h?.expectedDate || orderDue(o), fazla: o.excess.find((f) => f.satirId === h?.id) ?? null,
-      iade: iadeler.find((x) => x.itemId === it.id) ?? null, iadeBekleme: h?.iadeBekleme ?? null };
+      iade: iadeler.find((x) => x.itemId === it.id) ?? null, iadeBekleme: h?.iadeBekleme ?? null, kapanis: kalemKapanisi(o, h) };
   });
 }
 

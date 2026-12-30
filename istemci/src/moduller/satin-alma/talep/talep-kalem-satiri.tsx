@@ -9,7 +9,7 @@ import '../ekran/siparis-grubu.css';
 
 // Talepler tablosunda (5449) talebin kalemleri aynı sütunlarda alt satırdır; talebe ait bilgi üst satırda kalır, burada boştur.
 export interface TalepKalemi { k: Kalem; sira: number }
-const TON: Record<NeredeGrubu, RozetTonu> = { sizde: 'uyari', satin: 'bilgi', yolda: 'bilgi', geldi: 'tamam', iptal: 'pasif' };
+const TON: Record<NeredeGrubu, RozetTonu> = { sizde: 'uyari', satin: 'bilgi', yolda: 'bilgi', geldi: 'tamam', kapandi: 'pasif', iptal: 'pasif' };
 
 // Gelmiş kalemin gecikmesi geçmiş bilgisidir, kırmızı durmaz.
 function GecRozeti({ gun, metin, geldi }: { gun: number; metin: string; geldi: boolean }) {

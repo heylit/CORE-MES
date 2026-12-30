@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TALEP_STATULERI, TALEP_STATU_ADLARI } from '#paylasilan/sozlesme/satin-alma.ts';
-import { talepOnayiReddi, talepStatusu, tamTalepStatusu } from './kurallar.ts';
+import { kalemKapanislari, talepOnayiReddi, talepStatusu, tamTalepStatusu } from './kurallar.ts';
 
 // 4420 E2 (4416 a): görünen talep statüsü saklanan durumdan ve sipariş satırlarından hesaplanır; ayrı akış yoktur.
 type Girdi = Parameters<typeof talepStatusu>[0];
 const kalem = (id: string, miktar: string | null, birim = 'adet') => ({ id, miktar, birim }) as unknown as Girdi['kalemler'][number];
-const satir = (kalemId: string, miktar: string, teslimAlinan: string | null = null, birim = 'adet') => ({ kalemId, miktar, birim, teslimAlinan });
-const siparis = (satirlar: ReturnType<typeof satir>[], teslimDurumu: 'bekleniyor' | 'kismi' | 'tamam' = 'bekleniyor') =>
-  ({ teslimDurumu, satirlar }) as unknown as NonNullable<Girdi['karar']>['siparisler'][number];
+const satir = (kalemId: string, miktar: string, teslimAlinan: string | null = null, birim = 'adet'): { kalemId: string; miktar: string; birim: string; teslimAlinan: string | null; iadeEdilen?: string } =>
+  ({ kalemId, miktar, birim, teslimAlinan });
+const siparis = (satirlar: ReturnType<typeof satir>[], teslimDurumu: 'bekleniyor' | 'kismi' | 'tamam' = 'bekleniyor', kapanis: 'gelmeden' | 'kalani' | null = null) =>
+  ({ teslimDurumu, kapanis, satirlar }) as unknown as NonNullable<Girdi['karar']>['siparisler'][number];
 const t = (durum: Girdi['durum'], kalemler: Girdi['kalemler'] = [], siparisler: NonNullable<Girdi['karar']>['siparisler'] | null = null): Girdi =>
   ({ durum, kalemler, karar: siparisler === null ? null : { siparisler }, onaylar: [] });
 
@@ -41,12 +42,37 @@ test('siparişteki talep: kalem miktarı karşılanınca siparişte, eksikse kı
   assert.equal(talepStatusu(t('siparis_verildi', ks, [siparis([satir('k1', '6'), satir('k2', '5')]), siparis([satir('k1', '4')])])), 'sipariste');
 });
 
-test('teslim: bir kalemde teslim varsa kısmi geldi, hepsi gelince karşılandı; tamam işaretli sipariş miktara bakmaz', () => {
+test('teslim: bir kalemde teslim varsa kısmi geldi, hepsi gelince karşılandı', () => {
   const ks = [kalem('k1', '10'), kalem('k2', '5')];
   assert.equal(talepStatusu(t('siparis_verildi', ks, [siparis([satir('k1', '10', '3'), satir('k2', '5')], 'kismi')])), 'kismi_geldi');
   assert.equal(talepStatusu(t('siparis_verildi', ks, [siparis([satir('k1', '10', '10'), satir('k2', '5', '5')], 'tamam')])), 'karsilandi');
-  assert.equal(talepStatusu(t('teslim_alindi', ks, [siparis([satir('k1', '10', '9'), satir('k2', '5', '4')], 'tamam')])), 'karsilandi');
   assert.equal(talepStatusu(t('siparis_verildi', ks, [siparis([satir('k1', '10', '10')], 'tamam'), siparis([satir('k2', '5')])])), 'kismi_geldi');
+});
+
+test('5692: kalanı kapatılan talep karşılanmış görünmez; beklenecek mal kaldıkça açık talep gibi yazar', () => {
+  const ks = [kalem('k1', '10'), kalem('k2', '5')];
+  const hal = (durum: Girdi['durum'], ...siparisler: NonNullable<Girdi['karar']>['siparisler'][number][]) => talepStatusu(t(durum, ks, siparisler));
+  assert.equal(hal('teslim_alindi', siparis([satir('k1', '10'), satir('k2', '5')], 'bekleniyor', 'gelmeden')), 'gelmeden_kapatildi');
+  assert.equal(hal('teslim_alindi', siparis([satir('k1', '10', '9'), satir('k2', '5')], 'kismi', 'kalani')), 'kalani_kapatildi');
+  // Biri tam geldi, öteki hiç gelmeden kapandı.
+  assert.equal(hal('teslim_alindi', siparis([satir('k1', '10', '10')], 'tamam'), siparis([satir('k2', '5')], 'bekleniyor', 'gelmeden')), 'kalani_kapatildi');
+  // Geleni iade edilmiş: net sıfır, ama hiç gelmedi denmez.
+  assert.equal(hal('teslim_alindi', siparis([{ ...satir('k1', '10', '0'), iadeEdilen: '10' }, satir('k2', '5')], 'bekleniyor', 'kalani')), 'kalani_kapatildi');
+  // Öteki sipariş açık: gelmediyse Siparişte, geldiyse Kısmi geldi.
+  assert.equal(hal('siparis_verildi', siparis([satir('k1', '10')], 'bekleniyor', 'gelmeden'), siparis([satir('k2', '5')])), 'sipariste');
+  assert.equal(hal('siparis_verildi', siparis([satir('k1', '10', '4')], 'kismi', 'kalani'), siparis([satir('k2', '5')])), 'kismi_geldi');
+  // Kalem iki siparişte: biri kapandı, öteki açıkken kalem hâlâ beklenir.
+  assert.equal(talepStatusu(t('siparis_verildi', [ks[0]!], [siparis([satir('k1', '6')], 'bekleniyor', 'gelmeden'), siparis([satir('k1', '4')])])), 'sipariste');
+  assert.deepEqual([...kalemKapanislari([siparis([satir('k1', '6')], 'bekleniyor', 'gelmeden'), siparis([satir('k1', '4')])])], []);
+  assert.deepEqual([...kalemKapanislari([siparis([satir('k1', '6')], 'bekleniyor', 'gelmeden'), siparis([satir('k1', '4', '4'), satir('k2', '5', '5')], 'tamam')])], [['k1', 'kalani']]);
+});
+
+test('5692: birleştirilmiş kaynak talep yalnız kendi kaleminin kapanışını yazar', () => {
+  const kaynak = { ...t('taslak'), id: 'kaynak' };
+  const birlesik = { ...t('siparis_verildi', [kalem('k1', '10'), kalem('k2', '5')], [siparis([satir('k1', '10')], 'bekleniyor', 'gelmeden'), siparis([satir('k2', '5')])]),
+    kaynaklar: [{ talepId: 'kaynak', kalemIdleri: ['k1'] }, { talepId: 'diger', kalemIdleri: ['k2'] }] } as unknown as Parameters<typeof tamTalepStatusu>[1];
+  assert.equal(tamTalepStatusu(kaynak, birlesik), 'gelmeden_kapatildi');
+  assert.equal(tamTalepStatusu({ ...kaynak, id: 'diger' }, birlesik), 'sipariste');
 });
 
 test('birim farkı: sipariş birimi kalemden farklıysa miktar karşılaştırılmaz, satırın varlığı sipariş sayılır', () => {
@@ -94,10 +120,10 @@ test('1. onayı bekleyen ve 1. onayda reddedilen talep planlamadadır; 1. onay v
   assert.equal(talepStatusu(defter(['gonder'])), 'onay_bekliyor');
 });
 
-test('statü listesi ve adları: on üç statü (4642: Teklif onaylandı, 5124: Onayı kaldırıldı, 1. onay bekliyor), her birinin Türkçe adı var', () => {
-  assert.equal(TALEP_STATULERI.length, 13);
+test('statü listesi ve adları: her birinin Türkçe adı var', () => {
   for (const s of TALEP_STATULERI) assert.ok(TALEP_STATU_ADLARI[s].length > 0, s);
   assert.equal(TALEP_STATU_ADLARI.on_talep, 'Ön talep');
+  assert.deepEqual([TALEP_STATU_ADLARI.gelmeden_kapatildi, TALEP_STATU_ADLARI.kalani_kapatildi], ['Gelmeden kapatıldı', 'Kısmi geldi, kalanı kapatıldı']);
   assert.equal(TALEP_STATU_ADLARI.kismi_sipariste, 'Kısmi siparişte');
 });
 

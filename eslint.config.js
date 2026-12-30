@@ -75,6 +75,7 @@ const ZODSUZ = [
   'sevk-duragi',
   'sevk-yuku',
   'sevkiyat-is',
+  'siparis-kapanisi',
   'sistem-formlari',
   'smartes-alim-eksikleri',
   'sorun-degerleri',
