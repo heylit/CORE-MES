@@ -37,7 +37,7 @@ import type { AkisKaynakSatiri, AsamaKaynakSatiri, EkHareketSatiri, KatilimAkisS
 import { bekletmeSureleri, kayitSureleri, sureyiYaz } from './kayit-sureleri.ts';
 import type { SatirSuresi } from './kayit-sureleri.ts';
 import {
-  adimYerleri, akisSatiri, akisSayaci, asamaAkisSatiri, ekHareketSatiri, gonderimAkisSatiri, kartAkisSatiri, katilimAkisSatiri, konumYeri, kuralGecisiAkisSatiri, sevkAkisSatiri, smartesAkisSatiri, smartesSayimAkisSatiri, stokAkisSatiri, stokDuzeltmesi,
+  adimYerleri, akisSatiri, akisSayaci, akisiSirala, asamaAkisSatiri, ekHareketSatiri, gonderimAkisSatiri, kartAkisSatiri, katilimAkisSatiri, konumYeri, kuralGecisiAkisSatiri, sevkAkisSatiri, smartesAkisSatiri, smartesSayimAkisSatiri, stokAkisSatiri, stokDuzeltmesi,
   uygunsuzlukAkisSatiri, yansimaAkisSatiri,
 } from './uretim-akisi-kurallar.ts';
 import type { AdliKimlik } from './uretim-akisi-kurallar.ts';
@@ -69,7 +69,7 @@ function yansimalariOku(db: Db, kullanici: Kullanici, p: UretimAkisiPenceresi): 
 
 // 4276 (Risk k1-k9): her kaynak en yeniden geriye parti parti okunur (imleç: an, kimlik metni); partiler kaynaklar arasında ana göre
 // birleştirilir (eşit anda kaynak sırası: üretim, aşılan engel, stok, aşama, kalite, terminal, SmartES), her satır kurulur ve aynı süzgeçten geçer
-// (akisSayaci, tek eşleme). Bellekte yalnız istenen sayfanın satırları ve sayılar kalır. Eşleşen satır SAYIM_SINIRI'nı aşınca okuma durur;
+// (akisSayaci, tek eşleme). Bellekte yalnız istenen sayfanın satırları ve sayılar kalır (sütun sırası istenmişse eşleşenler, en çok SAYIM_SINIRI). Eşleşen satır SAYIM_SINIRI'nı aşınca okuma durur;
 // kaynak başına KAYNAK_BUTCESI satır ya da SURE_BUTCESI ms aşılınca da durur (seçici süzgeçle Tümü'de bütün tablo okunmasın). İki durumda
 // toplam okunanın sayısıdır ve cevap `toplamSinirli` der. Okuma ucu tek görüntüde (REPEATABLE READ, db.ts) koşar: partiler birbirini tutar;
 // her ifadenin süre sınırı okuma transaction'ınındır (k4).
@@ -193,6 +193,9 @@ async function akisOku(
       ? [okuyucu(pencere, ayar.parti, (p) => uretimAkisiPaketYayinlari(db, p), (x) => gonderimSatirlari(db, x))] : []),
   ];
   const sayac = akisSayaci(sorgu);
+  // En yeni üstte okuma sırasıdır. Başka sıra bütün eşleşenleri ister: sayım sınırına kadar tutulur, sonra sayfa kesilir.
+  const siralanan = sorgu.sirala === undefined || (sorgu.sirala === 'zaman' && sorgu.yon === 'azalan') ? null : sorgu.sirala;
+  const hepsi: UretimAkisiSatiri[] = [];
   const sayfa: UretimAkisiSatiri[] = [];
   // Taşan sayfa (daralan süzgeç) son sayfaya çekilir (sayfaliListe ile aynı): son tam ya da yarım sayfa ayrıca tutulur.
   let sonSayfa: UretimAkisiSatiri[] = [];
@@ -217,9 +220,15 @@ async function akisOku(
     if (s === null || !sayac.ekle(s)) continue;
     eslesen += 1;
     if (eslesen > ayar.sayimSiniri) { sinirli = true; break; }
+    if (siralanan !== null) { hepsi.push(s); continue; }
     if (eslesen > atla && eslesen <= atla + sayfaBoyu) sayfa.push(s);
     if ((eslesen - 1) % sayfaBoyu === 0) sonSayfa = [];
     sonSayfa.push(s);
+  }
+  if (siralanan !== null) {
+    const sirali = akisiSirala(hepsi, siralanan, sorgu.yon);
+    const son = Math.max(0, Math.ceil(sirali.length / sayfaBoyu) - 1) * sayfaBoyu;
+    return { sayfa: sirali.slice(atla, atla + sayfaBoyu), sonSayfa: sirali.slice(son), eslesen, sinirli, asamalar: sayac.asamalar };
   }
   return { sayfa, sonSayfa, eslesen, sinirli, asamalar: sayac.asamalar };
 }
