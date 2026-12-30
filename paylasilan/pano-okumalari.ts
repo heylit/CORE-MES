@@ -64,6 +64,11 @@ export const PANO_OKUMALARI: Readonly<Record<string, PanoOkumasi>> = {
   'uretim-emirleri-durus-olcu': { goren: ADIMLI_OKUMA_ISLEMLERI, uclar: ['GET /uretim-emirleri/durus-dagilimi'] },
   'vardiya-vardiyasiz-is': { goren: ['vardiya.yaz'], uclar: ['GET /vardiya-personeli'] },
   'mini-satin-alma': { goren: ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'], uclar: ['GET /satin-alma/ozet'] },
+  'mini-planlama': { goren: ['plan.oku', 'plan.yaz'], uclar: ['GET /plan'] },
+  // Pano plana alınacak emri yalnız bunlardan biri olana okur.
+  'mini-planlama-emir': { goren: ADIMLI_OKUMA_ISLEMLERI, uclar: ['GET /uretim-emirleri/ozet'] },
+  'mini-uretim': { goren: ADIMLI_OKUMA_ISLEMLERI, uclar: ['GET /uretim-emirleri/gunluk-uretim', 'GET /uretim-emirleri/ozet'] },
+  'mini-uretim-terminali': { goren: ['sayfa.uretim-terminali'], uclar: ['GET /arkon/islerim'] },
   'mini-stok': { goren: ['sayfa.stok', 'stok.giris', 'stok.cikis', 'stok.transfer', 'stok.sayim', 'stok.toplama'], uclar: ['GET /stok/is-kutusu'] },
   // Pano sevk listesini yalnız bu ikisinden biri olana okur.
   'mini-stok-sevk': { goren: ['stok.cikis', 'stok.giris'], uclar: ['GET /stok/depo-sevk'] },

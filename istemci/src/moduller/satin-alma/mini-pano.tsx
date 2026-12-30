@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { MiniPanoIzgarasi, MiniPanoKutucugu } from '../../ortak/arayuz/MiniPano.tsx';
+import { MiniPanoIzgarasi, MiniPanoKutucugu, MiniPanoSeridi } from '../../ortak/arayuz/MiniPano.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import type { MiniPano } from '../../ortak/rota/mini-pano.ts';
 import { SURE, anahtarlar, cagri } from './talep/ortak.ts';
@@ -19,12 +19,16 @@ function enEski(veri: object | undefined, ad: string, metin: string): string {
   return typeof gun === 'number' ? `${metin} · en eskisi ${gun.toLocaleString('tr-TR')} gün` : metin;
 }
 
-function SatinAlmaMiniPanosu() {
+function useOzetVerisi(): object | undefined {
   const o = useQuery({
     queryKey: anahtarlar.ozet,
     queryFn: () => cagri.get('/satin-alma/ozet', SURE),
   });
-  const d = o.isError ? {} : o.data;
+  return o.isError ? {} : o.data;
+}
+
+function SatinAlmaMiniPanosu() {
+  const d = useOzetVerisi();
   // Teslim sayıları sipariş sayar, herkese Siparişler'i açar; talep sayıları talep listesini göremeyeni (yalnız okuyan) Siparişler'e götürür.
   const talepGorur = useOturum().data?.islemler.includes('satin-alma.talep-ac') ?? false;
   const liste = talepGorur ? '/satin-alma/talepler' : '/satin-alma/siparisler';
@@ -40,8 +44,12 @@ function SatinAlmaMiniPanosu() {
   );
 }
 
+function SatinAlmaSeridi() {
+  return <MiniPanoSeridi sayi={alan(useOzetVerisi(), 'gecikenTeslim')} birim="geciken" ton="dikkat" />;
+}
+
 export const miniPanolar: readonly MiniPano[] = [{
   anahtar: 'satin-alma', sira: 100, baslik: 'Satın alma', simge: 'cart',
   islem: 'satin-alma.oku', veya: ['satin-alma.yaz', 'satin-alma.onayla'],
-  masaustu: 'evet', ekran: SatinAlmaMiniPanosu,
+  masaustu: 'evet', ekran: SatinAlmaMiniPanosu, serit: SatinAlmaSeridi,
 }];

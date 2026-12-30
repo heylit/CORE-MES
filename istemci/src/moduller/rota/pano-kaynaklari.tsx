@@ -10,7 +10,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
 // Rol panosu kaynakları (kart 1585, 4594 D2 planlama). Pano kartlarıyla aynı uçlar ve sorgu anahtarları: canlı plan ve revizyon özeti tek istek.
-const useCanliPlan = () => useQuery({ queryKey: ['rotalar', 'plan', 'canli'], queryFn: () => api.get<PlanCevabi>('/plan') });
+export const useCanliPlan = () => useQuery({ queryKey: ['rotalar', 'plan', 'canli'], queryFn: () => api.get<PlanCevabi>('/plan') });
 const useRevizyonOzeti = () => useQuery({ queryKey: [...anahtarlar.liste, 'ozet'], queryFn: () => api.get<RevizyonOzetiCevabi>('/rota/revizyon-ozeti') });
 const sayi = (n: number): string => n.toLocaleString('tr-TR');
 const PLAN_YOLU = '/recete-rota/plan';

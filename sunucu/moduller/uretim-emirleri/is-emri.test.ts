@@ -2256,6 +2256,17 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const once = (await gunluk()).find((g) => g.gun === gBugun) ?? { biten: 0, hurda: 0 };
 
     assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
+    // 5645 T20: widget kutucuğunun sayısı, basınca açılan çipin satır sayısıdır (adımsız eski emir özette sayılmaz).
+    const cipler = async () => {
+      const c = await istek<{ emirler: { malzemeNo: number | null; durum: string; canli: { calisma: string | null } | null }[] }>('planlama_proje', 'GET', '/uretim-emirleri?istasyonsuz=1');
+      const l = c.govde.emirler.filter((e) => e.malzemeNo !== null);
+      return {
+        planli: l.filter((e) => e.durum === 'planli').length, basladi: l.filter((e) => e.durum === 'basladi').length,
+        duran: l.filter((e) => e.durum === 'basladi' && (e.canli?.calisma === 'durakli' || e.canli?.calisma === 'durdu')).length,
+      };
+    };
+    const kutucuklar = async () => { const x = await asama(); return { planli: x.planda, basladi: x.uretimde + x.duraklatilmis, duran: x.duraklatilmis }; };
+    assert.deepEqual(await kutucuklar(), await cipler());
     let a = await asama();
     assert.deepEqual([a.planda, a.uretimde], [a0.planda, a0.uretimde + 1]);
     assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 4 })).durum, 200);
@@ -2265,6 +2276,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.equal((await terminal(`/${id}/durdur`, { durusNedeniId: neden })).durum, 200);
     a = await asama();
     assert.deepEqual([a.uretimde, a.duraklatilmis], [a0.uretimde, a0.duraklatilmis + 1], 'durmuş iş duraklatılmış sayılır');
+    assert.deepEqual(await kutucuklar(), await cipler());
     const suren = (await dagilim(14)).find((n) => n.neden.id === neden);
     assert.deepEqual([suren?.neden.ad, suren?.adet], ['Panel duruşu', 1], 'süren duruş şimdiye kadar sayılır');
     assert.equal((await terminal(`/${id}/devam`)).durum, 200);

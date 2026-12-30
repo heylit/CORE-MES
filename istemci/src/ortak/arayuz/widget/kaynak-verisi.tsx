@@ -27,9 +27,9 @@ export function KaynakYeri({ kaynak, kip, bildir }: { kaynak: AnaSayfaKaynagi; k
   );
 }
 
-export function MiniPanoYeri({ tanim }: { tanim: WidgetTanimi }) {
-  const istemci = useWidgetIstemcisi(useQueryClient(), tanim.anahtar, false);
-  const Ekran = tanim.mini?.ekran;
+export function MiniPanoYeri({ tanim, kip }: { tanim: WidgetTanimi; kip: GrafikKipi }) {
+  const istemci = useWidgetIstemcisi(useQueryClient(), tanim.anahtar, tanim.mini?.seyrek === true);
+  const Ekran = kip === 'serit' ? tanim.mini?.serit : tanim.mini?.ekran;
   return Ekran === undefined ? null : <QueryClientContext.Provider value={istemci}><Ekran /></QueryClientContext.Provider>;
 }
 

@@ -20,6 +20,8 @@ export interface RolGorunumu {
   kaynaklar?: readonly string[];
   // Widget panelinin hazır dizilimi (kart 5371): kaynak anahtarları sırayla. Boş liste: panel bu rolde hiç çizilmez. Verilmezse rolün kaynaklarından kurulur.
   widgetlar?: readonly string[];
+  // Bütün rolleri böyle olan kişi hazır dizilimin dışında widget seçemez.
+  yalnizHazirWidget?: true;
   // Pratik tuşların komut anahtarları: ilk dördü hazır, kalanı eklenebilir; yetkisi olmayanın yerine sıradaki gelir.
   tuslar?: readonly string[];
 }
@@ -31,7 +33,9 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     sayfalar: ['/uretim-terminali', KISISEL, '/idari-isler'],
     kartlar: ['arkon-ozetim', 'uretim-emirleri-kuyrugum', 'vardiya-vardiyam', 'istasyonlar-duran-makine'],
     kaynaklar: ['uretim-emirleri-kuyrugum-is', 'istasyonlar-duran-is', 'arkon-gunum-olcu'],
-    widgetlar: [],
+    widgetlar: ['mini-uretim-terminali'],
+    yalnizHazirWidget: true,
+    tuslar: [],
   },
   vardiya_sorumlusu: {
     // 4626: Adım Durumu Üretim Emirleri'nin sekmesidir; Üretim Emirleri işlemi olmayan vardiya sorumlusunda satır görünmez, bu görünümü alan üretim müdüründe çizilir.
@@ -44,7 +48,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
       'uretim-emirleri-kuyrugum-is', 'istasyonlar-duran-is', 'vardiya-vardiyasiz-is', 'istasyonlar-makine-olcu', 'uretim-emirleri-uretim-olcu',
       'oee-olcu', 'uretim-emirleri-durus-olcu', 'uretim-emirleri-uretim-grafik', 'istasyonlar-makine-grafik', 'uretim-emirleri-durus-grafik',
     ],
-    widgetlar: ['istasyonlar-makine-grafik', 'bugun-dikkat', 'uretim-emirleri-uretim-olcu', 'oee-olcu', 'uretim-emirleri-durus-olcu'],
+    widgetlar: ['istasyonlar-makine-grafik', 'bugun-dikkat', 'mini-uretim', 'oee-olcu', 'uretim-emirleri-durus-olcu'],
     tuslar: ['arkon-makineye-ver', 'arkon-hazirlik-bekleyen', 'vardiya-fazla-mesai-yaz', 'vardiya-planli-durus-yaz', 'satin-alma-talep-ac'],
   },
   planlama_proje: {
@@ -60,7 +64,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
       'plan-doluluk-olcu', 'uretim-emirleri-uretim-olcu', 'istasyonlar-makine-olcu', 'siparisler-aylik-olcu',
       'plan-doluluk-grafik', 'siparisler-termin-grafik', 'uretim-emirleri-uretim-grafik', 'istasyonlar-makine-grafik',
     ],
-    widgetlar: ['bugun-dikkat', 'plan-doluluk-olcu', 'uretim-emirleri-uretim-olcu', 'siparisler-termin-grafik', 'istasyonlar-makine-grafik'],
+    widgetlar: ['bugun-dikkat', 'mini-planlama', 'plan-doluluk-olcu', 'siparisler-termin-grafik', 'istasyonlar-makine-grafik'],
     tuslar: ['recete-rota-yeni-emir', 'plan-sirasi', 'plan-siparisler', 'plan-malzeme', 'plan-kapasite', 'recete-rota-yeni-rota', 'satin-alma-talep-ac'],
   },
   kalite: {
@@ -113,7 +117,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
       'satin-alma-is', 'satin-alma-onay-is', 'stok-dusuk-is', 'stok-eksik-emir-is', 'malzemeler-onay-is',
       'satin-alma-olcu', 'stok-kritik-olcu', 'satin-alma-akis-grafik', 'stok-hareket-grafik',
     ],
-    widgetlar: ['bugun-dikkat', 'satin-alma-akis-grafik', 'stok-kritik-olcu', 'stok-hareket-olcu'],
+    widgetlar: ['bugun-dikkat', 'mini-satin-alma', 'satin-alma-akis-grafik', 'stok-kritik-olcu', 'stok-hareket-olcu'],
     tuslar: ['satin-alma-talep-ac', 'satin-alma-siparis-ver', 'satin-alma-geciken-teslim', 'satin-alma-teklifler', 'satin-alma-fason', 'tedarikci-yeni'],
   },
   muhasebe_finans: {

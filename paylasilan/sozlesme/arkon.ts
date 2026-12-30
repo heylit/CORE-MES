@@ -609,6 +609,10 @@ export const islerimCevabi = z.object({
   isler: z.array(z.object({
     emirId: z.number().int(), emirNo: z.string(), isEmriId: z.number().int().nullable(), opNo: z.number().int().nullable(),
     istasyon: z.string(), istasyonAd: z.string(), mc: z.string().nullable(), makineAd: z.string().nullable(), giris: zamanSemasi,
+    // Satırın kendi operasyonunun işleyeceği ve sayılan adedi; makinelere bölünmüş işte operasyonun bütünüdür (terminal payı gösterir). Operasyonu bilinmeyen işte null.
+    hedef: z.number().int().nullable().optional(), yapilan: z.number().int().nullable().optional(),
+    // İş planda makinelere bölünmüş: hedef ve yapılan bütün payların toplamıdır, ekran bunu yazar.
+    bolunmus: z.boolean().optional(),
   })),
 });
 export type IslerimCevabi = z.infer<typeof islerimCevabi>;
