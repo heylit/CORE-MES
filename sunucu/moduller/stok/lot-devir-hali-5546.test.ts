@@ -435,6 +435,23 @@ describe('numaralı lot yalnız hâlini bekleyen işe verilir (5546)', { timeout
     await t.o().sahip.sorgu('DELETE FROM stok_rezerve WHERE uretim_emri_id = $1', [p2]);
     assert.deepEqual([await verileni(k, p1), await verileni(k, p2)], [[45, 18], [0, 0]]);
   });
+  test('5663: ayrı işlerden lot almış iş sayısı artınca okumanın sorgu sayısı artmaz', async () => {
+    const hedefler: number[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const { lot, isler } = await gecmisLot(IKINCILI, [['Yeni', 9]], [9]);
+      await bagla(lot, isler[0]!);
+      hedefler.push(isler[0]!);
+    }
+    const say = (l: readonly number[]) => t.tx(async (db) => {
+      let n = 0;
+      await ihtiyacaVerilen(new Proxy(db, { get: (h, ad, al) => {
+        const d = Reflect.get(h, ad, al) as unknown;
+        return typeof d !== 'function' ? d : (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
+      } }), l);
+      return n;
+    });
+    assert.equal(await say(hedefler), await say(hedefler.slice(0, 1)));
+  });
   test('5647: parçayı çıkaran operasyonun numarası farklı olan işe lot sayılmaz, ham maddesi tam istenir', async () => {
     const { ham } = await arayaGiren({ sayim: 2, yeniIs: true });
     assert.equal(ham.lotlar.length, 0, JSON.stringify(ham));
