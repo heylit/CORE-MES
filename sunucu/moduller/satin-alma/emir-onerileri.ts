@@ -7,8 +7,8 @@ import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts'
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kisininMalzemeCizimleri } from '../belge-merkezi/disari.ts';
 import { malzemeOzetleri, musterininKartlari } from '../malzemeler/disari.ts';
-import { bilesenIkameleri, emirDurumlari, emirlerinIsEmriIdleri, emrinParcaRevizyonu, isEmriOzetleri, uretimEmriOzeti, ustKayitAtalari } from '../uretim-emirleri/disari.ts';
-import { bekleyenPaylari, emirOnerisi, planinIlkGunu, type AcikAlim, type EmirIhtiyaciGirdisi } from './emir-onerisi-kurallar.ts';
+import { bilesenIkameleri, emirDurumlari, emirlerinIsEmriIdleri, emirNolari, emrinParcaRevizyonu, ihtiyaciBitenEmirler, isEmriOzetleri, uretimEmriOzeti, ustKayitAtalari } from '../uretim-emirleri/disari.ts';
+import { alimEmriHali, bekleyenPaylari, emirOnerisi, planinIlkGunu, type AcikAlim, type EmirIhtiyaciGirdisi } from './emir-onerisi-kurallar.ts';
 import { emirAcikMi, ILETILER, onTalepGorur } from './kurallar.ts';
 import { canliYerlesimler, fasonOnTalepleri } from './servis.ts';
 import { acikAlimlar, giristeBekleyenAlimlar } from './sorgular.ts';
@@ -32,7 +32,7 @@ async function bekleyenAlimlar(db: Db, kartlar: ReadonlySet<number>, emirler: Re
   return bekleyenPaylari(await giristeBekleyenAlimlar(db, [...bekleyen.keys()]), bekleyen)
     .filter((x) => (x.kartNo !== null && kartlar.has(x.kartNo)) || (x.emirId !== null && emirler.has(x.emirId)))
     // Stok miktarı kartın stok birimindedir.
-    .map((x) => ({ tur: 'kalite', no: x.no, kartNo: x.kartNo, istenenKartNo: x.istenenKartNo, birim: (x.kartNo === null ? null : birimler.get(x.kartNo)) ?? '', emirId: x.emirId, miktar: x.miktar }));
+    .map((x) => ({ tur: 'kalite', no: x.no, kartNo: x.kartNo, istenenKartNo: x.istenenKartNo, birim: (x.kartNo === null ? null : birimler.get(x.kartNo)) ?? '', emirId: x.emirId, miktar: x.miktar, termin: null }));
 }
 
 async function ilkGun(db: Db, emirId: number): Promise<string | null> {
@@ -66,13 +66,18 @@ async function malzemeOnerisi(db: Db, k: Kullanici, emirId: number): Promise<Emi
   const musterinin = await musterininKartlari(db, istenen);
   const beklenen = oneri.malzemeler.filter((x) => musterinin.has(x.malzemeNo) && x.miktar > 0).map((x) => `${ozetler.get(x.malzemeNo)?.kod ?? String(x.malzemeNo)} müşterinin göndereceği malzeme; satın alınmaz.`);
   const stokGorur = okur(k, STOK_OKUMA);
+  const alimEmirleri = [...new Set(oneri.malzemeler.flatMap((x) => x.baskaAlimlar.map((a) => a.emirId)))];
+  const [alimEmriNolari, ihtiyaciBitenler] = [await emirNolari(db, alimEmirleri), await ihtiyaciBitenEmirler(db, alimEmirleri)];
   return {
     durum: 'hesaplandi', gerekenTarih: await ilkGun(db, emirId), uyarilar: [...kendi.uyarilar, ...beklenen], kartsiz: oneri.kartsiz,
-    satirlar: oneri.malzemeler.filter((x) => !musterinin.has(x.malzemeNo)).map(({ malzemeNo, gereken, verilen, stoktan, ...x }) => {
+    satirlar: oneri.malzemeler.filter((x) => !musterinin.has(x.malzemeNo)).map(({ malzemeNo, gereken, verilen, stoktan, baskaAlimlar, dusulen, ...x }) => {
       const m = ozetler.get(malzemeNo);
       return {
         malzeme: { no: malzemeNo, kod: m?.kod ?? String(malzemeNo), ad: m?.ad ?? '' }, birim: m?.birim ?? '', ...x,
         ...(stokGorur ? { hesap: { gereken, verilen, stoktan } } : {}),
+        ...(baskaAlimlar.length === 0 ? {} : { baskaAlimlar: { dusulen, satirlar: baskaAlimlar.map(({ emirId: id, ...a }) => ({
+          ...a, emirNo: alimEmriNolari.get(id) ?? `#${String(id)}`, emirHali: alimEmriHali(durumlar.get(id), ihtiyaciBitenler.has(id)),
+        })) } }),
       };
     }),
     // Hizmet kartı emrin malzeme listesinde zaten olmaz.

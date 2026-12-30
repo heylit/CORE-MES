@@ -69,7 +69,7 @@ export function HazirlikAdimlari() {
           bosMesaj={liste.isError ? 'Talimat şablonları alınamadı' : 'Emre kendiliğinden gelen talimat şablonu yok'}
         />
         <p className="tc-prj-soluk">
-          Emir açılırken, operasyon tipi tutan adıma (kendi talimatı yoksa) bu şablonun hazırlık adımları gelir ve Adım Durumu&apos;nda
+          Emir açılırken, operasyon tipi tutan adıma (kendi talimatı yoksa) bu şablonun hazırlık adımları gelir ve üretim emrinin adımında
           işaretlenir. "Talimatta düzenle" şablonu Şartname ve talimatlar sayfasında açar; yeni sürüm açık emirleri değiştirmez.
           Parçaya özel adımlar rotadadır.
         </p>

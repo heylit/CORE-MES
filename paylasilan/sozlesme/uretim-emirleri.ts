@@ -384,9 +384,12 @@ export const izlemeEmirSemasi = emirSemasi.extend({
     id: KIMLIK, emirNo: z.string(), hurda: z.number().int().optional(), ayrilan: z.enum(['hurda', 'red']).nullable().optional(),
   }).nullable().optional(),
   // 4081: listenin planlanan ve kapanış alanları. Hepsi isteğe bağlı: izleme okumaları yazar, bu alanlardan önce yazılmış istemci verisi geçerli kalır.
-  // Planlanan: emrin adımlarının güncel canlı plandaki ilk başlangıcı ve son bitişi; canlı planda adımı yoksa null.
+  // Planlanan: emrin adımlarının güncel canlı plandaki ilk başlangıcı ve Kokpit'in hesabıyla emrin bitişi; bilinmiyorsa null.
   planBaslangic: zaman.nullable().optional(),
   planBitis: zaman.nullable().optional(),
+  // 5657: bitiş null ise nedeni: planda yeri olmayan adım sayısı, sondaki dış işin dönüşünün bilinmemesi.
+  planEksikAdim: z.number().int().nonnegative().optional(),
+  planDonusuBilinmiyor: z.boolean().optional(),
   // Emrin teslim (termin) günü; girilmemişse null.
   termin: tarihSemasi.nullable().optional(),
   // 4702: bağlı sipariş kaleminin güncel termini, siparişten okunur (emre yazılmaz); siparişsiz emirde ve iptal siparişte null.
@@ -1044,7 +1047,14 @@ export const isEmriSemasi = z.object({
   // 4659: canlı plandaki yerleşimin makinesi ya da kişisi (salt okunur); null plana yerleşmemiş. Alan yoksa plan okunamadı.
   planlanan: isEmriKaynagi.nullable().optional(),
   // 4669: planda bölünmüş işin payları (en az iki; salt okunur, düzenleme planda). Alan yoksa iş bölünmemiş ya da plan okunamadı.
-  planPaylari: z.array(z.object({ kaynak: isEmriKaynagi, adet: z.number().int().positive() })).min(2).optional(),
+  // 5657: payların kendi saatleri; bu alanlardan önce yazılmış cevapta yoktur.
+  planPaylari: z.array(z.object({
+    kaynak: isEmriKaynagi, adet: z.number().int().positive(), baslangic: zamanSemasi.optional(), bitis: zamanSemasi.optional(),
+  })).min(2).optional(),
+  // 5657: canlı plandaki başlangıç ve bitiş (salt okunur; bölünmüş işte payların ilki ve sonu); null plana yerleşmemiş, alan yoksa plan okunamadı.
+  // Plana yazılmayan dış işte (fason, dış kontrol) başlangıç planlanan gidiş, bitiş yalnız emrin sonundaki dış işin dönüşüdür; bilinmiyorsa null.
+  planBaslangic: zamanSemasi.nullable().optional(),
+  planBitis: zamanSemasi.nullable().optional(),
   // Yalnız fason iş emrinde; gidiş ve dönüşler sırayla.
   fason: z.object({
     gonderilen: z.number().int().nonnegative(),
@@ -2045,9 +2055,10 @@ export const adimDurumuTerminalCevabi = z.object({
 });
 // Adım Durumu matrisi (3604): açık emirlerin adımları tek okumada, hafif (hazırlık ayrıntısı ve liste yok). Elle statü ve yazılabilirlik adım başınadır;
 // "yazilabilir" yalnız göstergedir, yazımda karar sunucudadır (kalem başına, adim-matrisi-kurali.ts).
+export const ADIM_MATRISI_EN_COK_EMIR = 500;
 export const adimMatrisiSorgusu = z.object({
-  // '1': son biten emirler de gelir (kilitli satır); ekranda "Biteni göster".
-  biten: z.enum(['0', '1']).optional().transform((b) => b === '1'),
+  // Verilirse yalnız bu emirler gelir, bitmiş ve iptal olanlar dahil (biten liste sayfa sayfa sorar); verilmezse bütün açık emirler.
+  emirler: z.string().max(6000).regex(/^\d{1,9}(,\d{1,9})*$/).transform((m) => [...new Set(m.split(',').map(Number))]).pipe(z.array(KIMLIK).max(ADIM_MATRISI_EN_COK_EMIR)).optional(),
 });
 export const adimMatrisiCevabi = z.object({
   emirler: z.array(z.object({

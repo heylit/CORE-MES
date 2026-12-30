@@ -675,7 +675,16 @@ export interface AkisKalemi {
 // Sevki ölçülen kalem: üretilen ya da emirsiz yolu seçilmiş kalem.
 export const sevkiOlculur = (k: Pick<AkisKalemi, 'uretilir' | 'karsilama'>): boolean => k.uretilir || k.karsilama === 'stok' || k.karsilama === 'satin-al';
 
-// SPA-5: plan bitişi en geç bitiştir (emirde iş emirlerinin, kalemde emirlerinin); bitiş yoksa null.
+// SPA-5: kalemin plan bitişi açık emirlerinin en geçidir, biri bilinmiyorsa null; açık emir kalmadıysa bitenlerin en geçi. Dağıtılmış ana emir
+// sayılmaz: işi partilerindedir, onlar da kalemin emirleridir.
+export interface KalemBitisi { bitis: string | null; enAz: string | null; eksikAdim: number; donusBilinmiyor: boolean }
+export function kalemPlanBitisi(emirler: readonly { durum: string; ustKayit: boolean; plan: KalemBitisi | undefined }[]): KalemBitisi {
+  const isli = emirler.filter((e) => !e.ustKayit && e.durum !== 'iptal'), acik = isli.filter((e) => e.durum !== 'bitti'), l = acik.length > 0 ? acik : isli;
+  return {
+    bitis: acik.some((e) => (e.plan?.bitis ?? null) === null) ? null : enGecBitis(l.map((e) => e.plan?.bitis)), enAz: enGecBitis(l.map((e) => e.plan?.enAz)),
+    eksikAdim: l.reduce((t, e) => t + (e.plan?.eksikAdim ?? 0), 0), donusBilinmiyor: l.some((e) => e.plan?.donusBilinmiyor === true),
+  };
+}
 export function enGecBitis(bitisler: readonly (string | null | undefined)[]): string | null {
   let son: string | null = null;
   for (const b of bitisler) if (b != null && (son === null || Date.parse(b) > Date.parse(son))) son = b;
@@ -683,7 +692,7 @@ export function enGecBitis(bitisler: readonly (string | null | undefined)[]): st
 }
 
 // SPA-6 (3429-2 D): termin riski. Teslimi bitmemiş üretilen kalemin planlanan bitişi (tesis günü) termin gününden sonraysa aradaki gün
-// sayısı; plan yoksa, kalem üretilmiyorsa ya da teslim tamamsa null. Sipariş riski kalemlerin en büyüğüdür, yalnız onaylı siparişte.
+// sayısı; plan yoksa, kalem üretilmiyorsa ya da teslim tamamsa null. Bitiş bilinmiyorsa çağıran yeri olan adımların en geçini verir (enAz). Sipariş riski kalemlerin en büyüğüdür, yalnız onaylı siparişte.
 export function kalemTerminRiski(k: { uretilir: boolean; planBitis: string | null; termin: string | null; sevkEdilen: number; miktar: number }): number | null {
   if (!k.uretilir || k.planBitis === null || k.termin === null || k.sevkEdilen >= k.miktar) return null;
   const gun = Math.round((Date.parse(`${tesisGunu(Date.parse(k.planBitis))}T00:00:00Z`) - Date.parse(`${k.termin}T00:00:00Z`)) / 86_400_000);
@@ -739,6 +748,7 @@ export function siparisAsamasi(durum: string, kalemler: readonly AkisKalemi[], f
   const tum = emirler.flat();
   if (hepsindeEmir && tum.every((e) => e.durum === 'bitti')) return 'uretildi';
   if (tum.some((e) => e.durum === 'basladi' || e.durum === 'bitti')) return 'uretimde';
+  // Taslak emir ancak bütün işi plandaysa planlanmış sayılır.
   if (hepsindeEmir && tum.every((e) => e.durum === 'planli' || e.planBitis !== null)) return 'planlandi';
   return tum.length > 0 ? 'emir-acildi' : 'emir-bekliyor';
 }

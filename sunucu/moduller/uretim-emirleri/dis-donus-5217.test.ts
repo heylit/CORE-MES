@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { disDonus, sondakiDisAdimlar, type DisZincirAdimi } from './kurallar.ts';
+import { disDonus, planlananGidis, sondakiDisAdimlar, type DisZincirAdimi } from './kurallar.ts';
 
 // 5217: kayıtlı dönüşü olmayan son dış adım (ilk canlıya almaya dek hepsi) gün sayısından hesaplanır.
 const SAAT = 3_600_000, GUN = 24 * SAAT, SIMDI = Date.parse('2030-01-10T09:00:00+03:00');
@@ -40,5 +40,24 @@ describe('5217: kayıtsız dış dönüş', () => {
     const son = (l: DisZincirAdimi[]) => sondakiDisAdimlar(l).map((x) => x.id);
     assert.deepEqual([son([ic, fason(), adim(3)]), son([ic, fason({ durum: 'tamam' })]), son([ic, fason(), adim(3, { durum: 'tamam' })])], [[], [], [2]]);
     assert.deepEqual(son([ic, fason({ onculler: [{ id: 1 }] } as Partial<DisZincirAdimi>), adim(3, { fasonFirmaId: 6, onculler: [{ id: 1 }] } as Partial<DisZincirAdimi>)]), [2, 3]);
+  });
+});
+
+describe('5657: dış işin planlanan gidişi', () => {
+  // Bağ türü verilmeyen adım bekleyendir; dallı rotada öncüller açık yazılır.
+  const d = (id: number, x: Partial<DisZincirAdimi> = {}, onculler: number[] | null = null) =>
+    ({ ...adim(id, x), bagimlilik: 'bekleyen' as const, devirAdedi: null, onculler: onculler?.map((o) => ({ id: o, tur: 'bekleyen' as const, devirAdedi: null })) ?? null });
+  const g = (adimlar: ReturnType<typeof d>[], id: number, yerler: Record<number, string>) => planlananGidis(adimlar, adimlar.find((x) => x.id === id)!, (n) => yerler[n] ?? null);
+  const [E, G] = ['2030-01-11T08:00:00.000Z', '2030-01-12T08:00:00.000Z'];
+  test('E14: iki öncüllüde en geçi, biri yersizse boş; art arda ikincide ve öncülsüzde boş', () => {
+    const dalli = [d(1), d(2, {}, []), d(3, { fasonFirmaId: 5 }, [1, 2])];
+    assert.equal(g(dalli, 3, { 1: G, 2: E }), G);
+    assert.equal(g(dalli, 3, { 1: G }), null);
+    assert.equal(g([d(1), d(2, { fasonFirmaId: 5 }), d(3, { fasonFirmaId: 6 })], 3, { 1: E }), null);
+    assert.equal(g([d(1, { fasonFirmaId: 5 }), d(2)], 1, { 2: E }), null);
+  });
+  test('iptal edilen öncülün yerine onun öncülü sorulur; biten öncülün planı durur', () => {
+    assert.equal(g([d(1), d(2, { durum: 'iptal' }), d(3, { fasonFirmaId: 5 })], 3, { 1: E, 2: G }), E);
+    assert.equal(g([d(1, { durum: 'tamam' }), d(2, { fasonFirmaId: 5 })], 2, { 1: E }), E);
   });
 });

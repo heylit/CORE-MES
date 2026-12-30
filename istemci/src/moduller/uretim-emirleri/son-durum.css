@@ -1,4 +1,4 @@
-/* 4293: son durum penceresi. Adım Durumu ve emir sayfası birlikte kullanır; matris hücresinin kuralları adim-matrisi.css'tedir. */
+/* 4293: son durum penceresi; emir listesi ve emir sayfası birlikte kullanır. */
 .tc-am-sd-not { display: flex; align-items: center; gap: var(--b-1); margin: 0; }
 .tc-am-sd-hata { display: flex; gap: var(--b-2); align-items: flex-start; margin: 0; color: var(--ink); }
 .tc-am-sd-hata > .tc-simge { flex: none; color: var(--hold); }

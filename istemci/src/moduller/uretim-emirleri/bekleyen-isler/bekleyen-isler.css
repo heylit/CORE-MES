@@ -1,2 +1,12 @@
-.tc-emir-bekleyen-islem { display: grid; gap: var(--b-1); min-width: 0; }
-.tc-emir-bekleyen-rozet { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); min-width: 0; }
+.tc-emir-bekleyen { display: grid; gap: var(--b-2); min-width: 0; max-inline-size: calc(var(--yazi-s) * 22); white-space: normal; cursor: auto; }
+.tc-emir-bekleyen-is { display: grid; gap: var(--b-1); justify-items: start; min-width: 0; overflow-wrap: anywhere; }
+.tc-emir-bekleyen-is + .tc-emir-bekleyen-is { padding-block-start: var(--b-2); border-block-start: thin solid var(--edge); }
+.tc-emir-bekleyen-islem { display: flex; flex-wrap: wrap; gap: var(--b-1); min-width: 0; }
+.tc-emir-bekleyen-rozet { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); min-width: 0; }
+[data-kip="kart"] .tc-emir-bekleyen { max-inline-size: none; }
+/* Yalnız bekleyen işler gösterilirken işin düğmesi tablette ve büyük yazıda da kaydırmadan basılabilsin diye malzeme adı satıra iner. */
+@media (max-width: 1023px) {
+  .tc-tablo-kap:not([data-kip="kart"]):has(.tc-emir-bekleyen[data-tam]) .tc-emir-parca { max-width: calc(var(--b-5) * 7 + var(--b-1)); overflow-wrap: anywhere; }
+  .tc-tablo-kap:not([data-kip="kart"]) .tc-emir-bekleyen[data-tam] { max-inline-size: calc(var(--b-5) * 7); }
+  .tc-tablo-kap:not([data-kip="kart"]) .tc-emir-bekleyen[data-tam] :is(.tc-dugme, .tc-rozet) { max-inline-size: 100%; white-space: normal; text-align: start; }
+}

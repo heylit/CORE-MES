@@ -23,7 +23,9 @@ test('emir sayfası: "Telafi emri aç" önerilen adetle açar, fazlası onay ist
     await r.fulfill({ json: telafiAcCevabi.parse({ uretimEmriId: 900001, emirNo: 'MM-ORN-TELAFI' }) });
   });
   await ac('/uretim-emirleri');
-  await page.getByRole('group', { name: 'Duruma göre süz' }).getByRole('button', { name: /^Planlı \d+$/ }).click();
+  await page.getByRole('button', { name: 'Filtre', exact: true }).click();
+  await page.getByRole('group', { name: 'Filtre', exact: true }).getByRole('button', { name: /^Planlı \d+$/ }).click();
+  await page.keyboard.press('Escape');
   await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-/ }).first().click();
   await expect(page.getByRole('group', { name: 'Emrin özeti' })).toBeVisible();
   await page.locator('.tc-emir-ust-sag').first().getByRole('button', { name: /işlemleri$/ }).click();

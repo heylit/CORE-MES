@@ -19,14 +19,14 @@ const parca = (html: string) => <div dangerouslySetInnerHTML={{ __html: html }} 
 /** Onaylayanın karar sayfası: üstte ne alınıyor ve kaça, altında satın almanınkiyle aynı karşılaştırma tablosu ve karar çubuğu. */
 export function OnaySayfasi({ r }: { r: PurchaseRequest }) {
   const telefon = useTelefon(), kilit = fiyatKilitli(), firmalar = teklifSatiri(r, todayStr(), !kilit, firmaKartAdi)?.firmalar ?? [];
-  // Telefonda başlık ve ön tablo merkezinkidir; geniş ekranda başlığı ve sipariş tablosunu bu sayfa çizer. Teklifsiz kararda tablo yoktur.
-  const genis = !telefon && firmalar.length > 0, { ust, isaretler, bilgi, olcut } = viewApproval(r, genis);
+  // Teklifi olan kararın başlığını bu sayfa çizer; telefonda ön tablo merkezinkidir. Teklifsiz kararda karşılaştırma tablosu yoktur.
+  const genis = !telefon && firmalar.length > 0, { ust, isaretler, bilgi, olcut } = viewApproval(r, genis, firmalar.length > 0);
   const bekliyor = r.status === 'approval' && approvalState(r).state === 'pending' && canWrite() && onaylayabilir() && !kilit;
   const ayrintilar = genis ? <><AcilirBolum baslik="Onay bilgisi" simge="check" ilkAcik>{parca(bilgi)}</AcilirBolum><AcilirBolum baslik="Puan ve ölçüt tablosu" simge="flag" className="sa-oi-olcut">{parca(olcut)}</AcilirBolum></> : null;
   return (
     <div className="sa-ekran sa-onay-sayfasi">
-      {genis && <KararBasligi r={r} geri={{ etiket: 'Onay bekleyenlere dön', yap: ayrintidanDon }} ek={<>
-        <Rozet ton={bekliyor ? 'uyari' : approvalState(r).state === 'approved' ? 'tamam' : 'bilgi'}>{bekliyor ? 'Onayınızı bekliyor' : durumEtiketi(r)}</Rozet>
+      {firmalar.length > 0 && <KararBasligi r={r} telefon={telefon} geri={{ etiket: 'Onay bekleyenlere dön', yap: ayrintidanDon }} ek={<>
+        <Rozet ton={bekliyor ? 'uyari' : approvalState(r).state === 'approved' ? 'tamam' : 'bilgi'}>{bekliyor ? telefon ? 'Onay bekliyor' : 'Onayınızı bekliyor' : durumEtiketi(r)}</Rozet>
         {COMMITTED.includes(r.status) && <Dugme simge="edit" onClick={() => { eylemCalistir('order-change'); }}>Siparişi değiştir</Dugme>}
         <Dugme simge="file" onClick={() => { eylemCalistir('approval-form'); }}>Onay formu</Dugme></>} />}
       {ust !== '' && parca(ust)}

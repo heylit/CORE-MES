@@ -50,7 +50,9 @@ test.describe('3708 fason ekranları', () => {
     // Arkadaki depo işleri listesinde başka siparişin "Kabul et"i olabilir; penceredeki aranır.
     const kabulEt = page.getByLabel('Mal kabul', { exact: true }).getByRole('button', { name: 'Kabul et' });
     await hasar.fill('99');
-    await expect(page.getByText('Hasarlı adet kabul edilen adetten büyük olamaz.')).toBeVisible();
+    // Neden alanın altında ve düğmenin yanında yazar.
+    await expect(page.getByText('Hasarlı adet kabul edilen adetten büyük olamaz.')).toHaveCount(2);
+    await expect(page.getByRole('complementary', { name: 'Özet' }).getByText('Hasarlı adet kabul edilen adetten büyük olamaz.')).toBeInViewport({ ratio: 1 });
     await expect(kabulEt).toBeDisabled();
     await hasar.fill('2');
     await expect(kabulEt).toBeEnabled();
@@ -109,9 +111,9 @@ test.describe('3708 fason ekranları', () => {
     await cek(page, 'dis-operasyonlar', bilgi);
   });
 
-  // Belge kapısı: Adım Durumu'nda kaynağında muayene adımının açılımında belgeler. Örnek veride muayene adımı yok: ilk adım muayene
+  // Belge kapısı: emir sayfasında kaynağında muayene adımının açılımında belgeler. Örnek veride muayene adımı yok: ilk adım muayene
   // diye işaretlenir, belge listesi sabit cevapla gelir; yükleme ve kaldırma çağrılmaz.
-  test('Adım Durumu: muayene adımının açılımında eksik zorunlu belgeler ve yükleme alanı görünür', async ({ page, ac, ag }, bilgi) => {
+  test('Emir sayfası: muayene adımının açılımında eksik zorunlu belgeler ve yükleme alanı görünür', async ({ page, ac, ag }, bilgi) => {
     let muayeneId = 0;
     await page.route(/\/api\/adimli-emirler\/\d+\/adim-durumu$/, async (r) => {
       const c = await r.fetch();
@@ -123,11 +125,9 @@ test.describe('3708 fason ekranları', () => {
       zorunlu: ['Malzeme sertifikası', 'Test raporu'], eksik: ['Test raporu'],
       belgeler: [{ ozet: 'a'.repeat(64), ad: 'ORN-sertifika.pdf', boyut: 2000, tur: 'pdf', belgeTuru: 'Malzeme sertifikası', ekleyenId: 1, zaman: '2026-11-25T10:00:00Z' }],
     })));
-    // Emre matristeki hücre panelinin "Emri aç" bağlantısıyla girilir.
-    await ac('/adim-durumu');
-    await page.getByRole('table').getByRole('button', { name: /^\S+, OP \d+/ }).first().click();
-    await page.getByRole('complementary', { name: 'Adım ayrıntısı' }).getByRole('link', { name: 'Emri aç' }).click();
-    await expect(page).toHaveURL(/emir=\d+/);
+    await ac('/uretim-emirleri');
+    await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-/ }).first().click();
+    await expect(page).toHaveURL(/\/uretim-emirleri\/\d+/);
     const ac1 = page.getByRole('table').getByRole('button', { name: /^(Aç|Kapat): OP \d+$/ }).first();
     await ac1.click();
     const bolum = page.getByRole('region', { name: /muayene belgeleri$/ });

@@ -16,7 +16,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { baslatmaDenetle } from './baslatma-denetimi.ts';
 import { emirBittiBildir, isEmirleriDegistiBildir, kolGeriAlindiBildir, sayilmisAyrildiBildir } from './emir-olaylari.ts';
 import {
-  adimAciklari, adimaGiren, adimlariKoy, bekleyeniSil, birlesmeyiKararaKaydir, bolmeDurumu, fasonOzeti, fasonaGidenleKoru, gkkHesabi, hataliDurdu, hataliKolAyir, hataliZinciriKilitle, kararBeklerkenDenetle, katilacagiYeriDuzelt, kilitliEmriBol, kolSonuysaKatil, kolYerleriniTasi, siradakiIstasyonuYaz, ustuOnceKilitle,
+  adimAciklari, adimaGiren, adimlariKoy, bekleyeniSil, birlesmeyiKararaKaydir, bolmeDurumu, fasonOzeti, fasonaGidenleKoru, gkkHesabi, hataliDurdu, hataliKolAyir, hataliZinciriKilitle, kararBeklerkenDenetle, katilacagiYeriDuzelt, kilitliEmriBol, kolSonuysaKatil, kolYerleriniTasi, parcasizKoluKes, siradakiIstasyonuYaz, ustuOnceKilitle,
 } from './is-emri-servis.ts';
 import type { EklenenAdim } from './is-emri-servis.ts';
 import type { KararOncesiIslem } from './kurallar.ts';
@@ -651,6 +651,7 @@ async function ayrilaniKapat(db: Db, kayit: HataliKaydiSatiri, hedefId: number, 
     ? adimlar.filter((i) => i.durum === 'bekliyor' && !kalanlar.has(i.id)).map((i) => i.id)
     : [kayit.reworkIsEmriId, kayit.tekrarIsEmriId].filter((id): id is number => id !== null);
   for (const id of kalkan) await bekleyeniSil(db, id);
+  if (!kolda && durur) await parcasizKoluKes(db, hedefId);
   const kalan = await s.isEmirleriGetir(db, [hedefId]);
   for (const [n, i] of [...kalan].sort((a, b) => a.sira - b.sira).entries()) if (i.sira !== n + 1) await s.isEmriSirasiYaz(db, i.id, n + 1);
   await kolYerleriniTasi(db, hedefId, hepsi);

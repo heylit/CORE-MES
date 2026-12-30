@@ -330,4 +330,17 @@ describe('arkon eksik iş olayları (gerçek PostgreSQL)', () => {
     assert.equal(pano.durum, 200, 'kaynaksız olay listede çökmez');
     assert.equal(eksikIslerCevabi.safeParse(pano.govde).success, true, JSON.stringify(pano.govde));
   });
+
+  test('5657: emrin plan bitişi bilinmese de yerleşmiş adımı teslimi geçen emir plana göre gecikendir', async () => {
+    // Önceki testler ileri anda kapattı; olay kapanışından geriye açılmaz.
+    const e = await emirKur(1, 5), gunSonra = (n: number) => simdi + n * 24 * SAAT;
+    await o().sahip.sorgu('UPDATE uretim_emri SET teslim = $2::date WHERE id = $1', [e.emirId, gunEkle(tesisGunu(simdi), 2)]);
+    await yerlestir(e.adim, gunSonra(4), gunSonra(5));
+    await yenile(simdi + 6 * SAAT);
+    const x = await acik('geciken-emir', e.emirId);
+    assert.deepEqual([x?.deger, x?.planaGore], [3, true]);
+    await yerlestir(e.ikinci!, gunSonra(6), gunSonra(7));
+    await yenile(simdi + 6 * SAAT);
+    assert.equal((await acik('geciken-emir', e.emirId))?.deger, 5, 'bitiş bilinince emrin planlanan bitişi');
+  });
 });

@@ -786,6 +786,8 @@ export const talepSemasi = z.object({
   siparisIptalUyarisi: z.string().nullable().optional(),
   // 4898: süren talepte üretim emri iptal edilen kalemler; yoksa alan gelmez. Yalnız çıkışta.
   iptalEmirler: z.array(z.object({ kalemId: uuid, emirNo: z.string() })).optional(),
+  // İptal emirli talepte emre bağlı bütün kalemler ("1/3 kalem" sayısının paydası). Yalnız çıkışta.
+  emirliKalemler: z.array(uuid).optional(),
   teklifler: z.array(teklifCikisSemasi).max(30),
   talepOnaylari: z.array(talepOnayiSemasi).max(500).optional(),
   // 4420 E2: hesaplanan statü (TALEP_STATULERI). Yalnız çıkışta.
@@ -1152,6 +1154,9 @@ export type SiparisBelgeleriCevabi = z.output<typeof siparisBelgeleriCevabi>;
 export const TEKLIF_EKI_AZAMI_BAYT = 25 * 1024 * 1024;
 export const teklifEkiParametresi = z.object({ id: uuid, teklifId: uuid });
 export const teklifEkiDosyaParametresi = z.object({ id: uuid, teklifId: uuid, ozet: dosyaOzeti });
+// 5675: teklifi henüz girilmemiş tedarikçinin proforması (kayıt "teklif:<talep>:firma-<firma>"); teklif yazılınca teklifin eki olur.
+export const tedarikciEkiParametresi = z.object({ id: uuid, firmaId: z.coerce.number<number>().int().positive().max(2147483647) });
+export const tedarikciEkiDosyaParametresi = tedarikciEkiParametresi.extend({ ozet: dosyaOzeti });
 export const teklifEkiGovdesi = z.object({ ozet: dosyaOzeti, dosyaAdi: z.string().trim().min(1, 'Dosya adı zorunlu.').max(120) }).strict();
 export const teklifEkiSemasi = z.object({ ozet: dosyaOzeti, ad: z.string(), boyut: z.number().int().positive(), zaman: z.string() });
 export const teklifEkleriCevabi = z.object({ ekler: z.array(teklifEkiSemasi) });
@@ -1452,6 +1457,8 @@ export const talebimSemasi = z.object({
     emreRezerve: z.boolean().optional(),
     // 4898: kalemin iptal edilen emri (birleşen kaynağın ya da fason adımın emri olabilir); emri sürüyorsa gelmez.
     iptalEmirNo: z.string().optional(),
+    // Emri iptal edilen kalemin siparişte gelmemiş kalanı ve beklendiği gün; kapatılan ya da iptal edilen siparişinki sayılmaz.
+    iptalBekleyen: z.array(z.object({ no: z.string().nullable(), miktar: z.string(), birim: z.string(), termin: z.string().nullable() })).optional(),
     // Siparişi verilmiş kalemin geçerli teslim günü (satırın kendi tarihi, yoksa siparişin; bölünmüş kalemde en geç pay); siparişi yoksa null. Fiyat taşımaz.
     siparisTermini: z.string().nullable().optional(),
     // 4414: kalemin mal kabulde gelen net miktarı (bütün sipariş satırlarının toplamı); siparişsizde null.
@@ -1624,6 +1631,15 @@ const emirMalzemeOnerisiSemasi = z.object({
   // Bu emre bağlı açık alım; kalite: gelmiş, girişte karar bekliyor.
   acik: z.array(z.object({ tur: z.enum(['talep', 'siparis', 'kalite']), no: z.string(), miktar: z.number() })),
   baskaEmir: z.number(),
+  // Öneriyi sınırlayan başka emir alımları tek tek (toplamı `baskaEmir`). Emrin hâli: 'iptal' ihtiyacı biten, 'suruyor' ihtiyacı başka emirde
+  // süren iptaldir. `dusulen` öneriden gerçekten düşülen miktar. Tedarikçi ve fiyat taşımaz; sınırlayan alım yoksa alan gelmez.
+  baskaAlimlar: z.object({
+    dusulen: z.number(),
+    satirlar: z.array(z.object({
+      tur: z.enum(['talep', 'siparis', 'kalite']), no: z.string(), emirNo: z.string(), emirHali: z.enum(['acik', 'bitti', 'iptal', 'suruyor']),
+      miktar: z.number(), termin: z.string().nullable(),
+    })),
+  }).optional(),
   anaIs: z.number(),
   bagsiz: z.number(),
   baskaBirim: z.array(z.object({ miktar: z.number(), birim: z.string() })),
@@ -1781,6 +1797,8 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-siparis-satirlari/:id/belgeler/:belgeId/kaldir': { cevap: SiparisBelgeleriCevabi };
   'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler': { cevap: TeklifEkleriCevabi };
   'POST /satin-alma-talepleri/:id/teklifler/:teklifId/ek-bagla': { govde: z.input<typeof teklifEkiGovdesi>; cevap: TeklifEkleriCevabi };
+  'GET /satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler': { cevap: TeklifEkleriCevabi };
+  'POST /satin-alma-talepleri/:id/tedarikciler/:firmaId/ek-bagla': { govde: z.input<typeof teklifEkiGovdesi>; cevap: TeklifEkleriCevabi };
   'GET /satin-alma-siparis-emri-sartnamesi': { cevap: SartnameEkiCevabi };
   'POST /satin-alma-siparis-emri-sartnamesi/bagla': { govde: z.input<typeof teklifEkiGovdesi>; cevap: SartnameEkiCevabi };
   'POST /satin-alma-siparis-emri-sartnamesi/:ozet/kaldir': { cevap: SartnameEkiCevabi };

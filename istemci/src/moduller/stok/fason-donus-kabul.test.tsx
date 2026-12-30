@@ -165,7 +165,8 @@ describe('5526 firmada muayeneli dönüş', () => {
     const ret = screen.getByLabelText<HTMLInputElement>(/Ret adedi/);
     expect(ret.value).toBe('2');
     fireEvent.change(adet, { target: { value: '1' } });
-    expect(screen.getByText('Ret adedi dönen adetten büyük olamaz.')).toBeTruthy();
+    expect(screen.getAllByText('Ret adedi dönen adetten büyük olamaz.')).toHaveLength(2);
+    expect(screen.getByRole('complementary', { name: 'Özet' }).textContent).toContain('Ret adedi dönen adetten büyük olamaz.');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Kabul et' }).disabled).toBe(true);
     fireEvent.change(adet, { target: { value: '6' } });
     fireEvent.change(ret, { target: { value: '1' } });

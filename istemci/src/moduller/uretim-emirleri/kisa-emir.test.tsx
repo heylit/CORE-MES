@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AdimMatrisiCevabi, AdimStatusu, IzlemeEmri, IzlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
@@ -6,7 +6,8 @@ import { ekranOlsun, kisaKayitFarki } from '../../ortak/arayuz/kisa-kayit-test-o
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+beforeEach(() => { vi.setSystemTime(new Date('2026-12-01T09:00:00+03:00')); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const TEMEL = {
   adet: 60, istasyon: { id: 3, ad: 'ORN Tezgah' }, acan: { id: 7, ad: 'ORN Planlamaci' }, acilma: '2026-10-06T08:00:00+00:00', baslama: null, bitis: null, iptal: null, saglamAdet: null,
@@ -56,7 +57,7 @@ const sayfa = async (smartes: SmartesEmirDurumlariCevabi = SMARTES) => {
   });
   ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
   await screen.findByRole('table', { name: 'Üretim emirleri' });
-  await screen.findAllByText('Program');
+  await screen.findAllByText(/Program/);
   await waitFor(() => { expect(screen.queryAllByText(/Durdu$|^OP 40/).length).toBeGreaterThan(0); });
 };
 const satir = (id: number) => document.querySelector<HTMLElement>(`tr[data-satir="${String(id)}"]`)!;
@@ -76,7 +77,7 @@ describe('Üretim emirleri, telefonda kısa kayıt (5238)', () => {
     const KARTTA_OLMAYAN = ['planBaslangic', 'hurda', 'hatali', 'istasyon', 'acan', 'acilma', 'baslama', 'bitis', 'bekleyen', 'sure'];
     // Yazılamayan sayımın "+1 adım" sözü telefonda açılınca o adımların kendisidir (aşağıda denenir); başka hiçbir şey kaybolmaz.
     expect(f.yazmayan.filter((s) => !KARTTA_OLMAYAN.includes(s))).toEqual(['yazilamayan']);
-    expect([f.gizliUyari, f.eksikEylem, f.kaybolan]).toEqual([[], [], ['+1']]);
+    expect([f.gizliUyari, f.eksikEylem, f.kaybolan]).toEqual([[], [], ['+1', 'adım']]);
   });
 
   it('kapalı kayıt: parça, durum, numara, kaç bitti, termin ve şu anki iş; sorunsuz adım ve SmartES yazmaz', async () => {
@@ -85,7 +86,7 @@ describe('Üretim emirleri, telefonda kısa kayıt (5238)', () => {
     expect(oku(2)).toEqual({ baslik: 'ORN parça 2', alt: 'ORN-UE-2Başladı · Çalışıyor', satirlar: ['12 / 60 adet bitti · Termin 09.12.2026', 'OP 20 Frezeleme20 sağlam · ORN Tezgah'], sag: undefined });
     expect(oku(5)).toMatchObject({ satirlar: ['60 adet · Termin 20.12.2026'], sag: undefined });
     // Kısa kayıtta yazanlar (numara, durum, termin, adet, şu anki iş) "Ayrıntı"da yinelenmez.
-    expect(acilan(2)).toEqual(['parca', 'sonDurum', 'planlanan', 'secilen', 'rota', 'parcaRev', 'planBitis', 'adimDurumu', 'smartes', 'yazilamayan']);
+    expect(acilan(2)).toEqual(['parca', 'sonDurum', 'adimDurumu', 'planlanan', 'secilen', 'hazirlik', 'rota', 'parcaRev', 'planBitis', 'smartes', 'yazilamayan']);
   });
 
   it('biten adedi bilinmeyen emirde yalnız adet yazar; sıfır uydurulmaz, boş "Biten adet" etiketi "Ayrıntı"da durmaz', async () => {

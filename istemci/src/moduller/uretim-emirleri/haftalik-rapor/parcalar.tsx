@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { planBitisiNedeni } from '../../../ortak/veri/plan-bitisi.ts';
 import type { HaftalikHedef, HaftalikRaporCevabi } from '#paylasilan/sozlesme/uretim-emirleri-haftalik.ts';
 import { FiltreCipleri, Kart, OzetSeridi, Rozet, SayiKarti, Simge } from '../../../ortak/arayuz/index.ts';
 import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
@@ -215,6 +216,18 @@ export function TermineGore({ r }: { r: HaftalikRaporCevabi }) {
   );
 }
 
+type GelecekEmir = HaftalikRaporCevabi['gelecek'][number];
+// Uyarı emrin kendi bitişinden değilse (bitişi bilinmiyor ya da partisi geç) tarihin yanında yalan söylemesin.
+const kendisiGec = (e: GelecekEmir): boolean => e.planBitis !== null && e.planBitis > e.termin;
+
+// Bitişi bilinmeyen emirde neden yazar; planda yeri olan adımları termini geçiyorsa uyarı yine görünür.
+export function PlanBitisiHucresi({ s }: { s: GelecekEmir }) {
+  const metin = s.planBitis === null ? planBitisiNedeni(s) : tarihMetni(s.planBitis);
+  if (!s.risk) return metin;
+  const uyari = s.planBitis === null || kendisiGec(s) ? 'termin sonrası' : 'partisi termin sonrası';
+  return <Rozet ton="uyari">{metin === null ? 'Termin sonrası' : `${metin} · ${uyari}`}</Rozet>;
+}
+
 export function GelecekHafta({ r }: { r: HaftalikRaporCevabi }) {
   const gunler = [...new Set(r.gelecek.map((e) => e.termin))];
   const riskli = r.gelecek.filter((e) => e.risk).length;
@@ -223,7 +236,7 @@ export function GelecekHafta({ r }: { r: HaftalikRaporCevabi }) {
       {gunler.length === 0 ? <p className="tc-hr-bos">Gelecek hafta termini olan açık emir yok.</p> : (
         <ul className="tc-hr-gelecek">
           {gunler.map((t) => <li key={t}><span className="tc-hr-gelecek-gun">{GUN[(new Date(`${t}T00:00:00Z`).getUTCDay() + 6) % 7]} <b>{gunNo(t)}</b></span>
-            <span>{r.gelecek.filter((e) => e.termin === t).map((e) => <Link key={e.emirId} to={`/uretim-emirleri/${String(e.emirId)}`} title={e.parca ?? ''}><b>{e.emirNo}</b><small>{`${String(e.kalanAdim)} adım kaldı`}</small>{e.risk && e.planBitis !== null && <Rozet ton="uyari">{`Plan ${tarihMetni(e.planBitis)}`}</Rozet>}</Link>)}</span></li>)}
+            <span>{r.gelecek.filter((e) => e.termin === t).map((e) => <Link key={e.emirId} to={`/uretim-emirleri/${String(e.emirId)}`} title={e.parca ?? ''}><b>{e.emirNo}</b><small>{`${String(e.kalanAdim)} adım kaldı`}</small>{e.risk && <Rozet ton="uyari">{kendisiGec(e) ? `Plan ${tarihMetni(e.planBitis!)}` : 'Planı termin sonrası'}</Rozet>}</Link>)}</span></li>)}
         </ul>
       )}
     </Kart>

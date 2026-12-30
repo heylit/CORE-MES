@@ -21,14 +21,17 @@ import { RotaEkrani } from './ortak/rota/rota-ekrani.tsx';
 import { rolSeritleri, ustSeritler } from './ortak/rota/ust-seritler.ts';
 import { hataIletisi } from './ortak/veri/api.ts';
 import { baglantiDonusunuSeyrekDinle } from './ortak/veri/baglanti.ts';
-import { useBostaCikis } from './ortak/veri/bosta-cikis.ts';
-import { useKartlaKisiDegistir } from './ortak/veri/kart-degistir.ts';
+import { dokunmaPaylas, useBostaCikis } from './ortak/veri/bosta-cikis.ts';
+import { anaSayfayaDon, useKartlaKisiDegistir } from './ortak/veri/kart-degistir.ts';
 import { useGorunum, useHareketUygula } from './ortak/veri/gorunum.ts';
 import { useIsAkislari } from './ortak/veri/is-akislari.ts';
 import { useKapaliSayfalar } from './ortak/veri/kapali-sayfalar.ts';
 import { useKurumLogosu } from './ortak/veri/kurum-logosu.ts';
 import { gorunurSayfalar, useCikis, useOturum } from './ortak/veri/oturum.ts';
+import { useOturumDuyurulari } from './ortak/veri/pencereler.ts';
 import { sorguIstemcisi } from './ortak/veri/sorgu-istemcisi.ts';
+import { Baslangic } from './Baslangic.tsx';
+import { BASLANGIC_YOLU, ProgramKoprusu } from './ortak/rota/program-penceresi.tsx';
 import { Giris } from './moduller/oturum/Giris.tsx';
 import { YapimAsamasinda } from './moduller/YapimAsamasinda.tsx';
 import './app.css';
@@ -92,6 +95,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
   useHareketUygula(gorunum.data?.hareket, gorunum.data?.gecisHizi);
   useBostaCikis(oturum.data?.cihazProfili === 'istasyon', () => { cikis.mutate(); });
   useKartlaKisiDegistir(oturum.data?.cihazProfili === 'istasyon');
+  useOturumDuyurulari(anaSayfayaDon);
 
   if (oturum.isPending) return <div className="tc-acilis"><DurumKutusu durum="yukleniyor" /></div>;
   // Oturum bir kez okunduysa yeniden okumanın hatası (güncelleme, bağlantı kopması) ekranı kapatmaz: kullanıcı çalışmaya
@@ -123,6 +127,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
   return (
     <BrowserRouter useTransitions={false}>
       <BildirimSayfaIzleyici />
+      <ProgramKoprusu />
       <EkranAcilisIzleyici />
       <AcilisYonlendirmesi hedef={acilis} />
       <Karsilama kisiId={kullanici.id} ad={kullanici.ad} />
@@ -178,11 +183,13 @@ export function App({ rotalar = modulRotalari, kartlar = anaSayfaKartlari }: {
 }) {
   const [istemci] = useState(sorguIstemcisi);
   useEffect(() => baglantiDonusunuSeyrekDinle(() => { void istemci.invalidateQueries(); }), [istemci]);
+  useEffect(() => dokunmaPaylas(window), []);
+  // Başlangıç penceresi kabuksuzdur ve bir sayfa değildir: programın içinden oraya gidilmez.
+  const baslangicta = window.location.pathname === BASLANGIC_YOLU;
   return (
     <QueryClientProvider client={istemci}>
       <BildirimSaglayici>
-        <Icerik rotalar={rotalar} kartlar={kartlar} />
-        <AcilisGosterisi />
+        {baslangicta ? <Baslangic /> : <><Icerik rotalar={rotalar} kartlar={kartlar} /><AcilisGosterisi /></>}
       </BildirimSaglayici>
     </QueryClientProvider>
   );

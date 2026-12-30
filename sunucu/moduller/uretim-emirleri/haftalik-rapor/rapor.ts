@@ -7,7 +7,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denemeIsaretliKimlikler } from '../../ayarlar/disari.ts';
 import { gecikmeOzeti } from '../../bildirim/disari.ts';
 import { istasyonAdlari } from '../../istasyonlar/disari.ts';
-import { planBitisleri } from '../servis.ts';
+import { planBitisleri } from '../plan-bitisi.ts';
 import { haftaninUretimHedefi, hedefOkuyabilir } from './hedef.ts';
 import { gecenHafta, gununHaftasi, haftaAraligi, haftaHurdasi, haftaPenceresi, komsuHaftalar, oncekiHafta, ozetle, planBitisGunu, planRiski, sapmaGunu, sonrakiHafta, suruyorMu, type HaftaAraligi } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -40,7 +40,7 @@ export async function haftalikRapor(
   const adimlar = await s.bitenAdimlar(db, bas, son, gizli);
   const sonraki = sonrakiHafta(aralik);
   const gelecek = await s.gelecek(db, sonraki.baslangic, sonraki.bitis, gizli);
-  const bitisler = await planBitisleri(db, gelecek.flatMap((e) => e.isEmirleri));
+  const bitisler = await planBitisleri(db, gelecek.flatMap((e) => [e.id, ...e.emirler]));
   const adlar = await istasyonAdlari(db, adimlar.flatMap((a) => (a.istasyonId === null ? [] : [a.istasyonId])));
   const gecikme = okuyan === null ? null : await gecikmeOzeti(db, okuyan, { an: son, enCok: GECIKEN_EN_COK });
   const gunVar = aralik.hafta === gecenHafta(simdi).hafta || aralik.hafta === gununHaftasi(tesisGunu(simdi)).hafta;
@@ -62,8 +62,10 @@ export async function haftalikRapor(
       neden: g.kokNeden === null ? null : GECIKME_NEDENI_ADLARI[g.kokNeden],
     })),
     gelecek: gelecek.map((e) => {
-      const planBitis = planBitisGunu(e.isEmirleri.map((i) => bitisler.get(i)));
-      return { emirId: e.id, emirNo: e.emirNo, parca: e.parca, termin: e.termin, kalanAdim: e.isEmirleri.length, planBitis, risk: planRiski(planBitis, e.termin) };
+      const p = bitisler.get(e.id), planBitis = planBitisGunu([p?.bitis]);
+      return { emirId: e.id, emirNo: e.emirNo, parca: e.parca, termin: e.termin, kalanAdim: e.isEmirleri.length, planBitis,
+        ...(p === undefined ? {} : { planEksikAdim: p.eksikAdim, planDonusuBilinmiyor: p.donusBilinmiyor }),
+        risk: planRiski(planBitisGunu([e.id, ...e.emirler].map((id) => bitisler.get(id)?.enAz)), e.termin) };
     }),
     istasyonlar: adimlar.map((a) => ({ ad: a.istasyonId === null ? 'İstasyonsuz adım' : adlar.get(a.istasyonId) ?? `İstasyon ${String(a.istasyonId)}`, adim: a.adim })),
   };

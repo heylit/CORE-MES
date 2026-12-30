@@ -15,10 +15,12 @@ import { useLogoDegisinceYenile } from './logo-satiri.tsx';
 import { siparisKapaliMi } from './Siparisler.tsx';
 import { siparisSekmesi, type SiparisSekmesi } from '../merkez/siparis-sayfasi.ts';
 import { onaysizDurumAdi, onaysizYazan } from '../merkez/onaysiz-tedarikci.ts';
+import { degisiklikTaslagiKur } from '../merkez/siparis-degistir.ts';
 import { siparisDuzenleAc } from '../merkez/siparis-penceresi.ts';
 import { belgeEpostasiVar, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { IadeBekliyor, KalemFazlasi, SiparisFazlasi } from './SiparisFazlasi.tsx';
+import { EmirIptaliBandi } from '../talep/EmirIptali.tsx';
 import { TalepCizimleri } from '../talep/Cizimler.tsx';
 import { SIPARIS_SEBEBI_ADI } from '../talep/TalepListesi.tsx';
 import { gidisFazlasiMetni } from '#paylasilan/fazla-miktari.ts';
@@ -55,6 +57,21 @@ function siparisIslemleri(r: PurchaseRequest, o: OrderInfo): MenuOgesi[] {
 const kalanGun = (g: number): string => (g <= 0 ? 'Bugün' : g === 1 ? 'Yarın' : `${String(g)} gün kaldı`);
 const siparisBasligi = (r: PurchaseRequest, qid: string) => (r.award?.mode === 'split' ? r.award.orders?.[qid] : r.award);
 const teslimYeri = (r: PurchaseRequest, qid: string): string | null => siparisBasligi(r, qid)?.teslimYeri || null;
+
+// Bant yalnız bu siparişte gerçekten yapılabilen işi önerir: "Kalanı kapat" bütün kalanı kapatır ve yalnız Logo'daki siparişte vardır; Logo'da
+// irsaliyeli siparişin satırı kilitlidir; siparişin bütün satırları iptal edilemez, sipariş talebiyle birlikte kalkar.
+function iptalOnerisi(r: PurchaseRequest, qid: string, s: SiparisSatiri, yazar: boolean): string {
+  if (!yazar) return 'Malzeme gerekmiyorsa satın almaya haber verin.';
+  if (s.logo?.logodanAlindi) return "Malzeme gerekmiyorsa siparişi Logo'da değiştirin.";
+  if (s.logo?.kayitNo && s.emirIptali?.baskaBekleyen === false) return 'Malzeme gerekmiyorsa kalanı kapatın.';
+  const t = degisiklikTaslagiKur(r, qid);
+  if (t !== null && !t.irsaliyeli) {
+    const bosalir = s.emirIptali?.baskaBekleyen === false && t.satirlar.every((x) => x.received <= 0 && !x.iade);
+    if (!bosalir) return 'Malzeme gerekmiyorsa siparişi düzenleyip miktarı düşürün ya da satırı iptal edin.';
+    if (r.award?.mode !== 'split') return 'Malzeme gerekmiyorsa talebi iptal edin; sipariş de kalkar.';
+  }
+  return 'Malzeme gerekmiyorsa tedarikçiyle görüşün.';
+}
 
 export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri }) {
   // 3442-2: yazan çizim ekler.
@@ -108,6 +125,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
         {fiyatGorur && <SayiKarti baslik="Tutar" simge="lira" {...(s.tutar === null ? { sayi: null } : { metin: money(s.tutar, 'TRY', 0) })} altMetin="KDV hariç" />}
         <SayiKarti baslik="Ödeme" simge="clock" {...(d ? { metin: vade === 'peşin' ? 'Peşin' : vade, altMetin: `${vade === 'peşin' ? 'Teslimde' : 'Vade'}, ${d.o.q.advancePct ? `%${String(d.o.q.advancePct)} avans` : 'avanssız'}` } : { sayi: null })} />
       </OzetSeridi>
+      {s.emirIptali !== null && !s.onaylandi && <EmirIptaliBandi emirler={s.emirIptali.emirler} siparisVerildi bekleyenler={s.emirIptali.bekleyenler} siparis={{ oneri: iptalOnerisi(r, qid, s, yazar) }} />}
       <div className="sa-ts-bilgi">
         <BilgiListesi satirlar={[
           ['Talep', <button key="r" type="button" className="sa-sp-talep mono" onClick={() => { go('request', r.id, 'items'); }}>{r.no}</button>],

@@ -4,23 +4,13 @@ import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { hedefKomutu, geriKomutu, GEREKCE_EN_AZ, type ElleKaynagi, type Komut } from './adim-tablosu.ts';
 import { MADDE, halGorunumu } from './hazirlik-bilgisi.ts';
 
-// Adım Durumu matrisi ve toplu tablo (3604): saf kurallar. Sayım ve karar sunucuyla aynı dosyadan (adim-matrisi-kurali.ts) gelir; ekran
-// yalnız seçimi, süzgeci ve sıralamayı bilir. Sunucu yine kalem başına karar verir.
+// Emir listesinin adım okuması ve toplu yazma (3604, 5655): saf kurallar. Sayım ve karar sunucuyla aynı dosyadan (adim-matrisi-kurali.ts) gelir; ekran
+// yalnız seçimi ve süzgeci bilir. Sunucu yine kalem başına karar verir.
 export type MatrisEmri = AdimMatrisiCevabi['emirler'][number];
 export type MatrisAdimi = MatrisEmri['adimlar'][number];
 export type MatrisMaddesi = MatrisAdimi['maddeler'][number];
 export interface Kalem { anahtar: string; emir: MatrisEmri; adim: MatrisAdimi }
-// 3738: Adım Durumu'nda iki sekme vardır: Adımlar (tek matris) ve Hazırlık şablonu. Eski adreslerdeki `emir` ve `tablo` değeri Adımlar'a düşer.
-export type Gorunum = 'adimlar' | 'sablon';
-export const gorunumOku = (deger: string | null): Gorunum => (deger === 'sablon' ? 'sablon' : 'adimlar');
-// Matris mercekleri: Durum hücrede statüyü, Hazırlık hücrede hazırlık özetini, Tek madde seçili bir hazırlık maddesinin hâlini gösterir (3738).
-export type Mercek = 'durum' | 'hazirlik' | 'tek';
-export const MERCEKLER: readonly Mercek[] = ['durum', 'hazirlik', 'tek'];
-export const mercekOku = (deger: string | null): Mercek => (deger === 'hazirlik' || deger === 'tek' ? deger : 'durum');
-// Tek madde merceğinde bakılan madde adreste durur (`madde`); bilinmeyen değer varsayılana düşer.
 export const MADDELER = Object.keys(MADDE) as HazirlikMaddesi[];
-export const VARSAYILAN_MADDE: HazirlikMaddesi = 'cnc';
-export const maddeOku = (deger: string | null): HazirlikMaddesi => (MADDELER.find((m) => m === deger) ?? VARSAYILAN_MADDE);
 
 export const kalemAnahtari = (emirId: number, isEmriId: number): string => `${String(emirId)}:${String(isEmriId)}`;
 export const kalemKur = (emir: MatrisEmri, adim: MatrisAdimi): Kalem => ({ anahtar: kalemAnahtari(emir.emirId, adim.isEmriId), emir, adim });
@@ -38,21 +28,14 @@ export function opSutunlari(emirler: readonly MatrisEmri[]): { opNo: number; ad:
   return [...adlar].map(([opNo, ad]) => ({ opNo, ad })).sort((x, y) => x.opNo - y.opNo);
 }
 
-export interface Suzgec { arama: string; statu: AdimStatusu | ''; yalnizElle: boolean; yalnizSorunlu: boolean; yalnizHazirlikEksik: boolean }
-export const BOS_SUZGEC: Suzgec = { arama: '', statu: '', yalnizElle: false, yalnizSorunlu: false, yalnizHazirlikEksik: false };
+export interface Suzgec { statu: AdimStatusu | ''; yalnizElle: boolean; yalnizSorunlu: boolean; yalnizHazirlikEksik: boolean }
+export const BOS_SUZGEC: Suzgec = { statu: '', yalnizElle: false, yalnizSorunlu: false, yalnizHazirlikEksik: false };
 export const suzgecAcik = (s: Suzgec): boolean => s.statu !== '' || s.yalnizElle || s.yalnizSorunlu || s.yalnizHazirlikEksik;
 export function adimUyar(a: MatrisAdimi, s: Suzgec): boolean {
   if (s.statu !== '' && gorunenStatu(a) !== s.statu) return false;
   if (s.yalnizElle && a.elle === null) return false;
   if (s.yalnizSorunlu && !sorunlu(a)) return false;
   return !(s.yalnizHazirlikEksik && hazirlikOzeti(a).eksik === 0);
-}
-// Emir satırı: aramaya uyar ve (süzgeç açıksa) en az bir adımı süzgece uyar.
-export function emirleriSuz(emirler: readonly MatrisEmri[], s: Suzgec, bitenGoster: boolean): MatrisEmri[] {
-  const aranan = s.arama.trim().toLocaleLowerCase('tr');
-  return emirler.filter((e) => (bitenGoster || !emirKapali(e))
-    && (aranan === '' || `${e.emirNo} ${e.urun.kod} ${e.urun.ad}`.toLocaleLowerCase('tr').includes(aranan))
-    && (!suzgecAcik(s) || e.adimlar.some((a) => adimUyar(a, s))));
 }
 export const adimSayisi = (emirler: readonly MatrisEmri[]): number => emirler.reduce((t, e) => t + e.adimlar.length, 0);
 export const elleSayisi = (emirler: readonly MatrisEmri[]): number => emirler.reduce((t, e) => t + e.adimlar.filter((a) => a.elle !== null).length, 0);
@@ -150,8 +133,6 @@ export function maddeleriAyir(maddeler: readonly MatrisMaddesi[]): { gerekli: Ma
 // ----- 3738: hazırlık özeti ve madde işlemleri -----
 // Özet: gerekli maddelerin kaçı hazır. Gerekmeyen madde ve sistemin denetlemediği ("bilinmiyor", başlatmayı durdurmaz) madde sayılmaz;
 // muaf (müdür muafiyeti ve elle onay) hazırdır, çünkü iş başlar.
-export type KareTonu = 'tamam' | 'eksik' | 'muaf' | 'bos';
-export const kareTonu = (m: MatrisMaddesi): KareTonu => m.hal === 'tamam' ? 'tamam' : m.hal === 'eksik' ? 'eksik' : m.hal === 'muaf' ? 'muaf' : 'bos';
 export interface HazirlikOzeti { tamam: number; toplam: number; eksik: number; elle: number }
 export function hazirlikOzeti(a: MatrisAdimi): HazirlikOzeti {
   const o: HazirlikOzeti = { tamam: 0, toplam: 0, eksik: 0, elle: 0 };
@@ -197,12 +178,6 @@ export const maddeGeriAlKomutu = (a: MatrisAdimi, m: MatrisMaddesi): { ileri: Ko
   const ileri: Komut = { yol: 'hazirlik-onay-kaldir', isEmriId: a.isEmriId, govde: { madde: m.madde } };
   return { ileri, geri: geriKomutu(kaynak, m, ileri) };
 };
-
-// Telefonda rozet taşmasın diye kısa ad (panel durum rozeti); listede olmayan statü tam adıyla kalır.
-const KISA_STATU: Readonly<Partial<Record<AdimStatusu, string>>> = {
-  beklemede: 'Bekliyor', uretimde: 'Üretimde', baslayabilir: 'Başlayabilir', bitti: 'Bitti', durdu: 'Durdu', yayin: 'Term. yok',
-};
-export const statuKisaAdi = (s: AdimStatusu, tamAd: string): string => KISA_STATU[s] ?? tamAd;
 
 // ----- 3738 dilim 2: Tek madde merceği ve toplu madde işlemi -----
 export const adimMaddesi = (a: MatrisAdimi, madde: HazirlikMaddesi): MatrisMaddesi | null => a.maddeler.find((m) => m.madde === madde) ?? null;

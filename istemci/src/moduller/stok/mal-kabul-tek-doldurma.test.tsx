@@ -131,11 +131,12 @@ describe('4820 kendiliğinden doldurma form başına bir kez', () => {
     expect([g.tur, g.satirlar.map((s) => [s.siparisSatirId, s.sevkKalemiId, Number(s.miktar)])]).toEqual(['satin_alma', [[41, 32, 7], [42, 32, 3]]]);
   });
   it('sipariş satırları açık listede yoksa kalem siparişsiz dolmaz, nedeni yazar', async () => {
-    kur({ sevk: ALIM, siparisler: [] });
+    const istekler = kur({ sevk: ALIM, siparisler: [] });
     pencereAc(undefined, '/stok?sevkKalemi=32');
     await screen.findByText(/açık siparişlerde yok/);
     expect(kalemler()).toHaveLength(0);
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Kabul et' }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et (1 eksik)' }));
+    expect(gonderilen(istekler)).toHaveLength(0);
   });
   const RED = (): Response => json(400, { kod: 'DOGRULAMA', mesaj: 'Bu mal ORN-SIP-41 siparişiyle bekleniyor. Sipariş satırından kabul edin.', ayrinti: { alan: 'satirlar.0.sevkKalemiId', siparisSatirIdleri: [41, 42] } });
   // Siparişsiz açılmış eski form: kart 901, 47 sayıldı, döküm no yazıldı; kabul reddedildi.
@@ -218,7 +219,7 @@ describe('4820 kendiliğinden doldurma form başına bir kez', () => {
   });
 
   it('kişi sevk cevabından önce siparişi elle eklediyse ikinci satır açılmaz; satır sevk kalemine bağlanır, yazılan miktar kalır', async () => {
-    const istekler = kur({ sevkGecikmesi: 500 });
+    const istekler = kur({ sevkGecikmesi: 500, siparisler: [siparis({ malzemeId: 901 })] });
     pencereAc(undefined, '/stok?sevkKalemi=32');
     fireEvent.click(await screen.findByRole('button', { name: 'Ekle' }));
     await waitFor(() => expect(kalemler()).toHaveLength(1));

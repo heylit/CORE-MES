@@ -98,6 +98,48 @@ const ozet = (kok: HTMLElement) => [...kok.querySelectorAll('.sa-ekran-siparis .
 const bolum = (kok: HTMLElement) => kok.querySelector<HTMLElement>('[data-sp-bolum]')!;
 
 describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
+  // 5672: K1'in 10'undan 4'ü geldi, K2 hiç gelmedi; termin 20.10.2026.
+  const iptalBandi = async (kalemler: string[], g: { talep?: Talep; teklif?: string; siparis?: Partial<NonNullable<Talep['karar']>['siparisler'][number]>; okuyan?: boolean } = {}): Promise<string | null> => {
+    const taban = g.talep ?? TALEP;
+    const talep: Talep = { ...taban, iptalEmirler: kalemler.map((kalemId) => ({ kalemId, emirNo: `UE-ORN-${kalemId === K1 ? '1' : '2'}` })), emirliKalemler: [K1, K2],
+      karar: { ...taban.karar!, siparisler: taban.karar!.siparisler.map((x) => ({ ...x, ...g.siparis })) } };
+    testOturumuYaz(g.okuyan ? { ...YAZAN_OTURUM, islemler: ['satin-alma.oku'] } : YAZAN_OTURUM);
+    const { kok, kapat } = await siparisiAc({ talep, ...(g.teklif === undefined ? {} : { teklif: g.teklif }) });
+    const metin = [...kok.querySelectorAll('.sa-ekran-siparis .tc-bant')].map((b) => b.textContent ?? '').find((t) => t.includes('iptal edildi')) ?? null;
+    kapat();
+    return metin;
+  };
+  const LOGODA = { durum: 'gonderildi', kayitNo: 'ORN-L-1', hata: null, iptalDurumu: null, iptalHata: null, kapatmaDurumu: null, kapatmaHata: null, bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null, logodanAlindi: false } as never;
+  it('5672: emri iptal edilen siparişte bant emri, beklenen miktarı ve geçen termini yazar; önerilen iş siparişin hâline ve yetkiye göre', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-25T09:00:00+03:00'));
+    try {
+      const bas = 'Siparişin üretim emri iptal edildiUE-ORN-1 için 6 adet bekleniyor, termini 20.10.2026 tarihinde geçti. Malzeme gerekmiyorsa ';
+      const son = async (kalemler: string[], g?: Parameters<typeof iptalBandi>[1]): Promise<string> => /gerekmiyorsa (.*)$/.exec((await iptalBandi(kalemler, g))!)![1]!;
+      const satirlar = TALEP.karar!.siparisler[0]!.satirlar;
+      const gelmedi = { satirlar: satirlar.map((x) => ({ ...x, teslimAlinan: null })) };
+      const duzenle = 'siparişi düzenleyip miktarı düşürün ya da satırı iptal edin.';
+      expect(await iptalBandi([K1])).toBe(bas + duzenle);
+      expect(await iptalBandi([K1, K2], { siparis: { logo: LOGODA } })).toBe('Siparişin üretim emirleri iptal edildiUE-ORN-1, UE-ORN-2 için 6 adet bekleniyor, termini 20.10.2026 tarihinde geçti; 4 kg bekleniyor, termini 20.10.2026 tarihinde geçti. Malzeme gerekmiyorsa kalanı kapatın.');
+      // Kalanı kapatmak öteki emrin malını da keser; satır kilitli değilse düzenlenir, Logo'da irsaliyeliyse kilitlidir.
+      expect(await son([K1], { siparis: { logo: LOGODA, ...gelmedi } })).toBe(duzenle);
+      expect(await son([K1], { siparis: { logo: LOGODA } })).toBe('tedarikçiyle görüşün.');
+      // Hiç mal gelmemiş siparişin bütün satırları iptal edilemez.
+      expect(await son([K1, K2], { siparis: gelmedi })).toBe('talebi iptal edin; sipariş de kalkar.');
+      expect(await son([K2], { talep: BOLUNMUS, teklif: QB }), 'talep iptali öteki tedarikçinin siparişini de kaldırır').toBe('tedarikçiyle görüşün.');
+      expect(await son([K1], { siparis: { logo: { ...(LOGODA as object), logodanAlindi: true } as never } })).toBe("siparişi Logo'da değiştirin.");
+      expect(await son([K1], { okuyan: true })).toBe('satın almaya haber verin.');
+    } finally { vi.useRealTimers(); }
+  });
+  it('5672: bant yalnız emri iptal edilen kalemin siparişinde; tamamı gelen, kalanı kapatılan ve iptal edilen siparişte yok', async () => {
+    expect(await iptalBandi([])).toBeNull();
+    expect(await iptalBandi([K1], { talep: BOLUNMUS, teklif: QA })).toContain('UE-ORN-1 için 6 adet bekleniyor');
+    expect(await iptalBandi([K1], { talep: BOLUNMUS, teklif: QB })).toBeNull();
+    const satirlar = TALEP.karar!.siparisler[0]!.satirlar;
+    expect(await iptalBandi([K1], { siparis: { satirlar: [{ ...satirlar[0]!, teslimAlinan: '10' }, satirlar[1]!] } })).toBeNull();
+    // İade edilip yenisi beklenen malın günü iade günüdür (sunucudaki öneriyle aynı kural).
+    expect(await iptalBandi([K1], { siparis: { satirlar: [{ ...satirlar[0]!, iadeBekleme: '2999-01-05' }, satirlar[1]!] } })).toContain('6 adet bekleniyor. ');
+    for (const alan of ['kapatmaDurumu', 'iptalDurumu']) expect(await iptalBandi([K1], { siparis: { logo: { ...(LOGODA as object), [alan]: 'bekliyor' } as never } }), alan).toBeNull();
+  });
   it('4921: onaylı olmayan tedarikçiye verilen siparişte durum, gerekçe, yazan ve zaman; onaylıda satır yok; fiyat görmeyende gerekçe metni yok', async () => {
     const satir = (kok: HTMLElement) => [...kok.querySelectorAll('.sa-ekran-siparis .tc-bilgi-satir')].find((s) => s.querySelector('dt')?.textContent === 'Onaylı olmayan tedarikçi')?.querySelector('dd') ?? null;
     const ile = (gerekce: string | null): Talep => ({ ...TALEP, karar: { ...TALEP.karar!, siparisler: [{ ...TALEP.karar!.siparisler[0]!,

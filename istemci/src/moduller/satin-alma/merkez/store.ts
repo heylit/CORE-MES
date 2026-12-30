@@ -280,6 +280,9 @@ export interface Backend {
   kalemZarflari(talepId: string): Promise<KalemZarflariCevabi["kalemler"] | null>;
   /** 3404: yüklenmiş PDF teklife bağlanır; teklif sunucuya yazılmadan bağlanamaz, önce o talebin yazımı beklenir. */
   teklifEkiBagla(talepId: string, teklifId: string, kimlik: string, g: TeklifEkiYazimi): Promise<TeklifEki[] | null>;
+  /** 5675: teklifi girilmemiş tedarikçinin proforması; teklif kaydedilince teklifin eki olur. */
+  tedarikciEkleri(talepId: string, firmaId: number): Promise<TeklifEki[] | null>;
+  tedarikciEkiBagla(talepId: string, firmaId: number, kimlik: string, g: TeklifEkiYazimi): Promise<TeklifEki[] | null>;
   /** Hammadde sertifikası partidedir: malzemenin son tedarikçi partileri stoktan okunur. Başarısızsa ileti gösterilir, null döner. */
   malzemePartileri(malzemeNo: number): Promise<SonParti[] | null>;
   /** Kart #1124: siparişlerin ödeme planı ve bağlı faturaları. Başarısızsa ileti gösterilir, null döner. */

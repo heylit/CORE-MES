@@ -11,6 +11,7 @@ import { girisGosterisiBaslat } from '../../ortak/veri/gorunum.ts';
 import { kartTusu, OKUYUCU_BASI } from '../../ortak/veri/kart-degistir.ts';
 import { useGirisKurumAdi, useGirisSesi } from '../../ortak/veri/kurum.ts';
 import { GIRIS_LOGOSU_ADRESI } from '../../ortak/veri/kurum-logosu.ts';
+import { girisDuyur } from '../../ortak/veri/pencereler.ts';
 import { GIRIS_YONTEMI_ANAHTARI as YONTEM_ANAHTARI, girisiYenidenDene, girisYonteminiHatirla, oturumKapandiMi, oturumKapandiYaz } from '../../ortak/veri/oturum.ts';
 import { DERLEME, derlemeTarihi } from '../../ortak/veri/surum.ts';
 import { HARFLER, SVG_KUTUSU, svgYolu } from '../../ortak/arayuz/core-harfleri.ts';
@@ -180,7 +181,8 @@ function tuslarSakla(acik: boolean): void {
 
 const rakamlar = (metin: string): string => metin.replace(/\D/g, '').slice(0, PIN_HANE);
 
-export function Giris() {
+// kucuk: başlangıç penceresindeki hâli. Aynı alanlar, aynı uç; tanıtım ve açılış gösterisi programın kendi penceresindedir.
+export function Giris({ kucuk = false, girildi }: { kucuk?: boolean; girildi?: () => void }) {
   const istemci = useQueryClient();
   const kurumAdi = useGirisKurumAdi();
   const markaAdi = birlesikAd(kurumAdi);
@@ -201,20 +203,26 @@ export function Giris() {
     tuslarAcikYaz(!tuslarAcik);
   };
 
+  // Koyu bekleme anı yalnız sahneli giriş ekranınındır.
   useEffect(() => {
+    if (kucuk) return undefined;
     try { localStorage.setItem(ACILIS_ANAHTARI, '1'); } catch { /* depolama kapalı olabilir */ }
     return () => {
       try { localStorage.removeItem(ACILIS_ANAHTARI); } catch { /* depolama kapalı olabilir */ }
       delete document.documentElement.dataset['acilis'];
     };
-  }, []);
+  }, [kucuk]);
 
   // Açılış gösterisi oturum yazılmadan hemen önce kurulur: giriş anında oynar, kabuk arkasında hazırlanır.
   const oturumuYaz = (kullanici: Kullanici | null) => {
-    if (kullanici !== null) girisGosterisiBaslat(GIRIS_LOGOSU_ADRESI);
+    if (kullanici !== null) {
+      if (!kucuk) girisGosterisiBaslat(GIRIS_LOGOSU_ADRESI);
+      girildi?.();
+    }
     girisYonteminiHatirla(kullanici);
     oturumKapandiYaz(false);
     istemci.setQueryData(anahtarlar.oturum, kullanici);
+    if (kullanici !== null) girisDuyur(kullanici.id);
   };
 
   const giris = useMutation({
@@ -358,9 +366,9 @@ export function Giris() {
   );
 
   return (
-    <main className="tc-giris">
+    <main className={kucuk ? 'tc-giris tc-giris-kucuk' : 'tc-giris'}>
       {/* Sahne (ya da yedek çizimi) CORE yazar; firma adı formun üstünde küçük etiket olarak durur. */}
-      <section className="tc-giris-tanitim" aria-label={markaAdi} data-theme="dark">
+      {!kucuk && <section className="tc-giris-tanitim" aria-label={markaAdi} data-theme="dark">
         {/* Gövde kalan yükseklikte ortalanır; alt satır panelin dibinde durur (2184). */}
         <div className="tc-giris-govde">
           <GirisSahnesi />
@@ -381,7 +389,7 @@ export function Giris() {
           <Saat />
           <span className="tc-giris-surum mono">{/^0\.0\.0/.test(DERLEME.surum) ? 'geliştirme' : DERLEME.surum} · {derlemeTarihi(DERLEME.tarih)}</span>
         </p>
-      </section>
+      </section>}
 
       <form className="tc-giris-kart" onSubmit={gonder} aria-labelledby="tc-giris-baslik" noValidate>
         <img

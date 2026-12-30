@@ -91,13 +91,11 @@ export function yenidenHataliDenemeleri(sema: string, lotlu: boolean): void {
         await t.urun(x, { serbest: 7 });
       });
     }
-    test(`${ad(DALLI)}: dalın ilk operasyonunun 2 parçası yine hatalı, hurda; kol arşive alınınca iş biter`, async () => {
+    test(`${ad(DALLI)}: dalın ilk operasyonunun 2 parçası yine hatalı, hurda; iş kalanla biter`, async () => {
       const x = await t.isAc(DALLI, kanal);
       const [b] = await ayir(x, 2);
       await t.karar(await yine(b!, 2), 'hurda');
       assert.deepEqual(await gelen(x), {});
-      const c = await t.istek('yonetici', 'POST', `/adimli-emirler/${String(b!.kol)}/arsive-al`, { surum: await t.surum(b!.kol), onay: true });
-      assert.equal(c.durum, 200, JSON.stringify(c.govde));
       await t.kalaniSay(x.id, 7);
       await t.bitti(x, { serbest: 7 });
       assert.equal(await t.toplam(x.ikinci), 4);

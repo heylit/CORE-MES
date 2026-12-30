@@ -27,15 +27,15 @@ const cevap = (satirlar: typeof SATIRLAR) => ({
   asamalar: { emir: say(0, 0), hazirlik: say(0, 0), gonderim: say(0, 0), malzeme: say(0, 0), uretim: say(2, 1), kalite: say(0, 0), fason: say(0, 0), stok: say(0, 0), kapanis: say(1, 1) },
 });
 
-// 5425: telefonda zaman, kaynak ve "Yalnız sorunlu" düğmenin açtığı penceredir; geniş ekranda listenin üstünde durur.
-const telefonda = (page: Page): boolean => page.viewportSize()!.width < 768;
+// 5658: zaman, kaynak, aşama ve "Yalnız sorunlu" her genişlikte "Filtre" panelindedir.
 async function suzgeclerAc(page: Page): Promise<Locator> {
-  if (!telefonda(page)) return page.locator('.tc-ua-suzgec');
-  await page.getByRole('button', { name: /^Zaman ve kaynak/ }).click();
-  return page.locator('.tc-ua-suzgec-pencere');
+  await page.getByRole('button', { name: /^Filtre( \(\d+\))?$/ }).click();
+  return page.getByRole('group', { name: 'Filtre', exact: true });
 }
-async function suzgeclerKapat(page: Page): Promise<void> {
-  if (telefonda(page)) await page.getByRole('button', { name: 'Sonuçları göster' }).click();
+const suzgeclerKapat = (page: Page): Promise<void> => page.getByRole('group', { name: 'Filtre', exact: true }).getByRole('button', { name: 'Kapat' }).click();
+async function csvIste(page: Page): Promise<void> {
+  await page.locator('summary[aria-label="Tablo seçenekleri"]').click();
+  await page.getByRole('button', { name: 'CSV dışa aktar' }).click();
 }
 
 test('Kayıtlar: ret etiketi sahibi gösterir, yalnız sorunlu sunucuya gider, satır yan pencerede açılır; sayfa taşmaz', async ({ page, ac }) => {
@@ -53,8 +53,8 @@ test('Kayıtlar: ret etiketi sahibi gösterir, yalnız sorunlu sunucuya gider, s
   const telefon = page.viewportSize()!.width < 768;
   await expect(gorunen('Reddedildi · sahip SmartES')).toHaveCount(1);
   await expect(gorunen('Reddedildi')).toHaveCount(telefon ? 1 : 3);
-  await expect(page.getByRole('button', { name: 'Üretim 2, 1 sorunlu' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Kapanış 1, 1 sorunlu' })).toBeVisible();
+  // Sorunlu kayıt sayısı panel açılmadan görünür.
+  await expect(page.getByRole('button', { name: 'Sorunlu 2' })).toBeVisible();
   // Sonuç kaydırmadan görünür (geniş ekranda Hareket sütunu, telefonda kartın rozeti).
   const rozet = gorunen(telefon ? 'Reddedildi · sahip SmartES' : 'Reddedildi').first();
   const kap = await page.locator('.tc-tablo-kap').first().boundingBox();
@@ -63,7 +63,9 @@ test('Kayıtlar: ret etiketi sahibi gösterir, yalnız sorunlu sunucuya gider, s
   await sayfaTasmaz(page);
   await page.screenshot({ path: test.info().outputPath('uretim-akisi.png'), fullPage: true });
 
-  await suzgeclerAc(page);
+  const panel = await suzgeclerAc(page);
+  await expect(panel.getByRole('button', { name: 'Üretim 2, 1 sorunlu' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Kapanış 1, 1 sorunlu' })).toBeVisible();
   await page.getByLabel('Yalnız sorunlu (2)').check();
   await suzgeclerKapat(page);
   await expect.poll(() => istekler.at(-1)?.get('sorunlu')).toBe('1');
@@ -77,7 +79,7 @@ test('Kayıtlar: ret etiketi sahibi gösterir, yalnız sorunlu sunucuya gider, s
   await sayfaTasmaz(page);
   await page.screenshot({ path: test.info().outputPath('uretim-akisi-yan.png'), fullPage: true });
 
-  // Büyük yazıda (360 px'te %130) sahip bilgisi kırpılmaz ve sorunlu aşama çipi ekranda kalır (telefonda çipler sarar).
+  // Büyük yazıda (360 px'te %130) sahip bilgisi kırpılmaz, "Sorunlu" düğmesi ekranda kalır.
   await page.getByRole('button', { name: 'Kapat' }).click();
   await suzgeclerAc(page);
   await page.getByLabel('Yalnız sorunlu (2)').uncheck();
@@ -93,8 +95,8 @@ test('Kayıtlar: ret etiketi sahibi gösterir, yalnız sorunlu sunucuya gider, s
     }), `${metin} kırpılmaz`).toBeLessThanOrEqual(0);
   }
   const genislik = page.viewportSize()!.width;
-  const cip = await page.getByRole('button', { name: 'Kapanış 1, 1 sorunlu' }).boundingBox();
-  expect((cip?.x ?? 0) + (cip?.width ?? 0), 'sorunlu çip ekranda').toBeLessThanOrEqual(genislik);
+  const cip = await page.getByRole('button', { name: 'Sorunlu 2' }).boundingBox();
+  expect((cip?.x ?? 0) + (cip?.width ?? 0), 'sorunlu düğmesi ekranda').toBeLessThanOrEqual(genislik);
   await sayfaTasmaz(page);
 });
 
@@ -148,7 +150,7 @@ test('Kayıtlar 4276: saatsiz elle sayım yalnız tarihle; başlangıç ayrınt�
   const suren = tablo.getByRole('row').filter({ hasText: '40' });
   await expect(suren).toContainText('5 Ara 2026 12:00');
   // CSV ve ayrıntı da saatsiz satırı yalnız tarihle verir.
-  const [indirme] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV', exact: true }).click()]);
+  const [indirme] = await Promise.all([page.waitForEvent('download'), csvIste(page)]);
   const csv = readFileSync(await indirme.path(), 'utf8').split(/\r?\n/);
   expect(csv.find((l) => l.includes('"Elle"'))).toMatch(/^"5 Ara 2026";/);
   expect(csv.find((l) => l.includes('"Terminal"'))).toMatch(/^"5 Ara 2026 12:00";/);
@@ -245,22 +247,26 @@ test('Kayıtlar 4276-3: arama ve sütun süzgeci sunucuya gider; CSV bütün eş
     await page.keyboard.press('Escape');
     await expect(page.getByRole('group', { name: 'Etkin sütun süzgeçleri' }).getByRole('button', { name: /^Emir süzgecini kaldır/ })).toBeVisible();
     await page.getByRole('button', { name: 'Hareket sütunu' }).click();
-    await expect(page.getByRole('searchbox', { name: 'Hareket süzgeci' }), 'sunucunun süzmediği sütunda süzgeç yok').toHaveCount(0);
+    await page.getByRole('searchbox', { name: 'Hareket süzgeci' }).fill('sayım');
+    await expect.poll(() => istekler.at(-1)?.get('s_islem')).toBe('sayım');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Sağlam sütunu' }).click();
+    await expect(page.getByRole('searchbox', { name: 'Sağlam süzgeci' }), 'sunucunun süzmediği sütunda süzgeç yok').toHaveCount(0);
     await page.keyboard.press('Escape');
   } else if (g < 768) {
     // 4284: telefonda başlık yoktur; süzgeç araç satırındaki pencerededir ve aynı sunucu süzgecine gider.
-    await page.getByRole('button', { name: 'Süzgeç', exact: true }).click();
-    const pencere = page.getByRole('dialog', { name: 'Sütun süzgeçleri' });
+    await page.getByRole('button', { name: 'Sütunda süz', exact: true }).click();
+    const pencere = page.getByRole('dialog', { name: 'Sütunda süz' });
     await pencere.locator('summary > span:first-child', { hasText: /^Emir$/ }).click();
     await pencere.getByRole('searchbox', { name: 'Emir süzgeci' }).fill('ue-8');
     await expect.poll(() => istekler.at(-1)?.get('s_emir')).toBe('ue-8');
     await expect(pencere.getByRole('group', { name: 'Emir değerleri' })).toHaveCount(0);
     await pencere.getByRole('button', { name: 'Sonuçları göster' }).click();
-    await expect(page.getByRole('button', { name: 'Süzgeç (1)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sütunda süz (1)' })).toBeVisible();
     await expect(page.getByRole('group', { name: 'Etkin sütun süzgeçleri' }).getByRole('button', { name: /^Emir süzgecini kaldır/ })).toBeVisible();
   }
 
-  const [indirme] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV', exact: true }).click()]);
+  const [indirme] = await Promise.all([page.waitForEvent('download'), csvIste(page)]);
   const csv = readFileSync(await indirme.path(), 'utf8').split(/\r?\n/).filter((l) => l !== '');
   expect(csv.length, 'başlık + bütün eşleşen satırlar (sayfada 3)').toBe(1 + tumu.length);
   expect(csvIstekleri.at(-1)?.get('ara')).toBe('ORN-UE');
@@ -273,7 +279,7 @@ test('Kayıtlar 4276-3: arama ve sütun süzgeci sunucuya gider; CSV bütün eş
   expect(csv.some((l) => l.includes('Düzelt')), 'CSV\'de düğme metni yok').toBe(false);
 
   csvCok = true;
-  await page.getByRole('button', { name: 'CSV', exact: true }).click();
+  await csvIste(page);
   await expect(page.getByText('ORN çok kayıt; aralığı ya da süzgeci daraltın.')).toBeVisible();
   await sayfaTasmaz(page);
 });
@@ -617,7 +623,7 @@ test('Kayıtlar 4276-3b: arama sayfa 1e döner, üst arama tabloya geçer, Emre 
   expect(istekler.at(-1)?.get('sayfa'), 'arama değişince sayfa 1').toBe('1');
 
   await page.getByRole('button', { name: 'Emre göre' }).click();
-  const [indirme] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV', exact: true }).click()]);
+  const [indirme] = await Promise.all([page.waitForEvent('download'), csvIste(page)]);
   const csv = readFileSync(await indirme.path(), 'utf8').split(/\r?\n/).filter((l) => l !== '');
   const emirSutunu = csv[0]!.split(';').indexOf('"Emir"');
   expect(emirSutunu).toBeGreaterThan(-1);
@@ -627,7 +633,9 @@ test('Kayıtlar 4276-3b: arama sayfa 1e döner, üst arama tabloya geçer, Emre 
   bos = true;
   await arama.fill('ORN-YOK');
   await expect.poll(() => istekler.at(-1)?.get('ara')).toBe('ORN-YOK');
-  await expect(page.getByRole('button', { name: 'CSV', exact: true }), 'kayıt yokken CSV pasif').toBeDisabled();
+  await expect(page.getByText('Süzgece uyan kayıt yok')).toBeVisible();
+  await page.locator('summary[aria-label="Tablo seçenekleri"]').click();
+  await expect(page.getByRole('button', { name: 'CSV dışa aktar' }), 'kayıt yokken CSV pasif').toBeDisabled();
 });
 
 // 4248 E1b: satırdaki Düzelt. Yazılmış elle sayımında yan pencerede Düzelt; düzeltme taslağı aynı tabloya gelir (türündeki adet ve

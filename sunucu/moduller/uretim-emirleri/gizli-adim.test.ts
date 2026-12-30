@@ -83,6 +83,17 @@ describe('kalite kararı bekleyen rework adımı görünmez (gerçek PostgreSQL)
       assert.deepEqual(await toplam(), ilk);
     });
 
+    test(`5656 (${yol}): görünmeyen adıma not yazılmaz ve notu okunmaz; görünen adıma yazılır`, async () => {
+      const x = await kur(yol);
+      const yol2 = (a: number) => `/adimli-emirler/${String(x.hedef)}/is-emirleri/${String(a)}/son-durum`;
+      for (const g of x.gizli) {
+        assert.equal((await istek('bakan', 'POST', yol2(g), { metin: 'ORN not', oncekiId: null })).durum, 404);
+        assert.equal((await istek('bakan', 'GET', yol2(g))).durum, 404);
+      }
+      assert.equal((await istek('bakan', 'POST', yol2((await gorunum(x.hedef))[0]!.id), { metin: 'ORN not', oncekiId: null })).durum, 200);
+      assert.deepEqual((await o().sahip.sorgu<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_adim_son_durum WHERE is_emri_id = ANY($1::int[])', [x.gizli]))[0]?.n, 0);
+    });
+
     test(`K14 (${yol}): karar verilince adım görünür; hurda kararında iptal olan adım eskisi gibi kalır`, async () => {
       const x = await kur(yol);
       const c = await istek<{ oneri?: ReworkOnerisi }>('kalite', 'POST', `/kalite-merkezi/hatali/${x.kayitId}/karar`, { karar: 'rework', ncrKimlik: randomUUID(), ciddiyet: 'Minör', not: null });

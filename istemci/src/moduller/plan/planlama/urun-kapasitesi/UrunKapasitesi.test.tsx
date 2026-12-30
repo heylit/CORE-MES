@@ -199,6 +199,28 @@ describe('Ürün kapasite planı ekranı (5548)', () => {
     expect(yazilan).toHaveLength(2);
   });
 
+  it('5687: kayıt bitip yeni sayılar ekrana gelmeden yazılan ay son kaydın sürümü ve aylarıyla gider; yeni sayılar gelince dayanak onlardır', async () => {
+    let c = cevap([uc], [istasyon({ id: 1 })]), surum = 8;
+    kur(() => json(200, c));
+    await screen.findByRole('region', { name: 'Sonuç' });
+    yazma = () => { surum += 1; return json(200, { surum }); };
+    yaz(kutu('Ocak 2027'), '60');
+    await waitFor(() => { expect(yazilan).toHaveLength(1); });
+    await bitti();
+    // Yenilenen cevap hâlâ kayıttan önceki sayılardır: ekran kaydın gerisindedir.
+    yaz(kutu('Şubat 2027'), '70');
+    await waitFor(() => { expect(yazilan).toHaveLength(2); });
+    await bitti();
+    expect(yazilan.map((g) => [g.surum, g.aylar.map((a) => a.adet)])).toEqual([[null, [60, 100]], [9, [60, 70]]]);
+    // Başkası daha yeni bir plan yazdı ve ekrana geldi.
+    c = cevap([planli(uc, { 0: 10, 1: 20 }, { surum: 14 })], [istasyon({ id: 1 })]);
+    fireEvent.click(screen.getByRole('button', { name: '3 ay ileri' })); fireEvent.click(await screen.findByRole('button', { name: '3 ay geri' }));
+    await waitFor(() => { expect(kutu('Ocak 2027').value).toBe('10'); });
+    yaz(kutu('Ocak 2027'), '11');
+    await waitFor(() => { expect(yazilan).toHaveLength(3); });
+    expect([yazilan[2]!.surum, yazilan[2]!.aylar.map((a) => a.adet)]).toEqual([14, [11, 20]]);
+  });
+
   it('D2: sıradaki aylar reddedilince hepsi kutuda ve nedeniyle kalır; biri kaydolunca ötekinin uyarısı silinmez', async () => {
     goster(cevap([uc], [istasyon({ id: 1 })]));
     await screen.findByRole('region', { name: 'Sonuç' });

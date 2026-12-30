@@ -1,0 +1,27 @@
+/* 5655: emir satırında adım şeridi. Karenin boyu işaret kutusununkidir: farede dar, dokunmatikte 44 piksel. */
+.tc-as { display: grid; gap: var(--b-1); justify-items: start; min-inline-size: 0; }
+.tc-as-adimlar { display: flex; flex-wrap: wrap; gap: var(--cizgi-orta); max-inline-size: calc((var(--isaret-boy) + var(--cizgi-orta)) * 7); }
+.tc-as-adim {
+  --c: var(--done);
+  position: relative; display: inline-grid; place-items: center; inline-size: var(--isaret-boy); block-size: var(--isaret-boy); padding: 0; border: var(--cizgi-ince) solid transparent; border-radius: var(--yari-1);
+  color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); cursor: pointer;
+}
+.tc-as-adim[data-ton="tamam"] { --c: var(--run); }
+.tc-as-adim[data-ton="uyari"] { --c: var(--hold); }
+.tc-as-adim[data-ton="hata"] { --c: var(--stop); }
+.tc-as-adim[data-ton="pasif"] { --c: var(--idle); }
+.tc-as-adim[data-elle] { border-color: currentcolor; border-style: dashed; }
+.tc-as-adim:hover { background: color-mix(in srgb, var(--c) 26%, transparent); }
+.tc-as-adim:focus-visible { outline: var(--cizgi-orta) solid var(--hazard-ink); outline-offset: 0; }
+/* Toplu yazmada seçili adım çerçevesinden okunur. */
+.tc-as-adim[aria-pressed="true"] { outline: var(--cizgi) solid var(--ink); outline-offset: calc(-1 * var(--cizgi)); }
+.tc-tablo tr[data-tur~="secili"] > td { background: color-mix(in srgb, var(--run) 10%, transparent); }
+/* Hazırlık hücresi: basınca adımın penceresi açılır. */
+.tc-as-hazirlik { display: inline-flex; align-items: center; min-block-size: var(--dugme-boy); padding: 0; border: 0; border-radius: var(--yari-1); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.tc-as-hazirlik:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.tc-as-hazirlik:focus-visible { outline: var(--cizgi-orta) solid var(--hazard-ink); outline-offset: 0; }
+/* Toplu seçim kutusu emir ve iş emri numarasının önündedir. */
+.tc-as-sec { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-as-kutu { display: inline-grid; place-items: center; flex: none; inline-size: var(--isaret-boy); block-size: var(--isaret-boy); cursor: pointer; }
+.tc-as-kutu > input { inline-size: var(--isaret-kutu); block-size: var(--isaret-kutu); margin: 0; accent-color: var(--run); cursor: pointer; }
+.tc-as-uyan { color: var(--hazard-ink); font-size: var(--yazi-xs); font-weight: 600; }

@@ -5,6 +5,7 @@ import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle } from '../belge-merkezi/disari.ts';
 import { FOTO_KABUL, fotografHazirla } from '../../ortak/veri/foto-hazirla.ts';
+import './adim-durumu.css';
 
 // 3249-2 a: Adım Durumu'nun türlü kontrol adımları ve ofisten kanıt. Komutları AdimDurumu.tsx
 // gönderir (aynı kanca, aynı "Geri al"); bu dosya yalnız görünüm ve girdi tutar.
@@ -145,7 +146,7 @@ function OlcumGirisi({ m, k, mesgul, gonder, kapat }: {
           <span><b>Sınır dışı.</b> Değer sınırın {fark.startsWith('+') ? `${fark.slice(1)} üstünde` : `${fark.slice(1)} altında`}. Kaydedilir ve madde işaretlenir; satırda uyarıyla görünür.</span>
         </div>
       )}
-      <p className="tc-emir-not">Kayıt "Adım Durumu'ndan" notunu, adınızı ve zamanı taşır.</p>
+      <p className="tc-emir-not">Kayıt "Üretim Emirleri'nden" notunu, adınızı ve zamanı taşır.</p>
       <div className="tc-emir-ust">
         <Dugme tur="birincil" simge="check" disabled={deger === null || mesgul} onClick={kaydet}>Kaydet ve işaretle</Dugme>
         <Dugme onClick={kapat}>Vazgeç</Dugme>
@@ -161,7 +162,7 @@ function SecimGirisi({ m, secenekler, mesgul, gonder, kapat }: {
   return (
     <div className="tc-ad-hucre-pencere">
       <SecimDugmeleri m={m} secenekler={secenekler} secili={secili} yaz={!mesgul} sec={seciliYaz} />
-      <p className="tc-emir-not">Tek seçenek işaretlenir. Kayıt "Adım Durumu'ndan" notunu taşır.</p>
+      <p className="tc-emir-not">Tek seçenek işaretlenir. Kayıt "Üretim Emirleri'nden" notunu taşır.</p>
       <div className="tc-emir-ust">
         <Dugme tur="birincil" simge="check" disabled={secili === null || mesgul} onClick={() => { if (secili !== null) gonder({ secim: secili }); }}>Kaydet ve işaretle</Dugme>
         <Dugme onClick={kapat}>Vazgeç</Dugme>

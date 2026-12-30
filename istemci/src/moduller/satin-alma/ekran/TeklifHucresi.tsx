@@ -4,24 +4,34 @@ import { secilemezAlternatif } from '../merkez/alternatif.ts';
 import { basamakFiyati, itemLineCost, kiyaslanamaz, kurVar, odenecekTutar, vadeDusulmus, type EvalRow, type PriceEntry } from '../merkez/calc.ts';
 import { birimTL, fiyatSapmasi, kalemGecikmesi, type TeklifSutunu } from '../merkez/teklif-sutunlari.ts';
 import { gecerliKosul, istenmedi } from '../merkez/teklif-yazimi.ts';
+import { karsiTutar, kisaPara, type Karsilik } from '../merkez/karsilik.ts';
 import type { Currency, PurchaseRequest, Quote, RequestItem } from '../merkez/tipler.ts';
 import { money, numIn } from '../merkez/util.ts';
 
 export const yuzdeMetni = (n: number) => `${n > 0 ? '+' : '−'}%${Math.min(Math.abs(n), 999).toLocaleString('tr-TR', { maximumFractionDigits: 0 })}`;
-/** Karşılaştırma para birimi: TL tutar bu kura bölünür; kur yoksa çağıran TL'ye döner. */
-export interface HedefPara { birim: Currency; kur: number }
-export const hedefTutar = (tl: number, h: HedefPara) => money(tl / h.kur, h.birim, 0);
+/** Para tutarı kendi parasında, yanında parantezle öteki paradaki karşılığı. */
+export function ParaTutari({ tl, birim, kur, k, kisa = false }: { tl: number; birim: Currency; kur: number; k: Karsilik; kisa?: boolean }) {
+  const o = karsiTutar(tl, birim, k);
+  return <span className="tk-para"><b>{kisa ? kisaPara(tl / kur, birim) : money(tl / kur, birim)}</b>{o && <>{' '}<span className="tk-karsi" title={o.not}>{`(${o.metin})`}</span></>}</span>;
+}
 
 /** Esas sayı ödenecek tutardır; öneri vadeyi de saydığından vade düşülmüş karşılığı ipucunda yazar. */
-function Tutar({ x, it, hedef }: { x: EvalRow; it: RequestItem; hedef: HedefPara }) {
-  const o = odenecekTutar(x, it) ?? 0, v = vadeDusulmus(o, itemLineCost(x, it) ?? o, (tl) => hedefTutar(tl, hedef));
-  return <small className="tk-tutar" title={`Ödenecek tutar, KDV hariç${v ? `; ${v}` : ''}`}>{hedefTutar(o, hedef)}</small>;
+function Toplam({ x, it, k }: { x: EvalRow; it: RequestItem; k: Karsilik }) {
+  const o = odenecekTutar(x, it) ?? 0, v = vadeDusulmus(o, itemLineCost(x, it) ?? o);
+  return <span className="tk-toplam" title={`Toplam ${money(o / x.c.rate, x.q.currency)}: ödenecek tutar, KDV hariç${v ? `; ${v}` : ''}`}><small>Toplam</small><ParaTutari tl={o} birim={x.q.currency} kur={x.c.rate} k={k} kisa /></span>;
+}
+/** Bütün kalemlerde aynı olan teslim ve vade başlıkta bir kez yazar. Kalemden kaleme değişiyorsa başlıkta yazmaz, her kutu kendininkini yazar. */
+export function ortakKosul(q: Quote): { lead: number | null | undefined; pay: number | undefined } {
+  const l = Object.keys(q.prices).map((id) => gecerliKosul(q, id)), ilk = l[0];
+  return { lead: l.every((x) => x.lead === ilk?.lead) ? ilk?.lead : undefined, pay: l.every((x) => x.pay === ilk?.pay) ? ilk?.pay : undefined };
 }
 function KosulSatiri({ q, id, gecikme, genis = false }: { q: Quote; id: string; gecikme: number | null; genis?: boolean }) {
   const k = gecerliKosul(q, id), baska = k.term !== '' && k.term !== q.deliveryTerm;
   const aciklama = [k.lead === null ? 'Teslim süresi yok' : `Teslim ${String(k.lead)} gün`, k.pay ? `${String(k.pay)} gün vade` : 'peşin', k.term || 'teslimat türü yok', k.disc ? `satır iskontosu %${numIn(k.disc)}` : '', gecikme === null ? '' : `bugün sipariş verilirse ihtiyaç tarihini ${String(gecikme)} gün geçer`].filter(Boolean).join(', ');
   // Geniş kutuda gün sayısının neyin günü olduğu yazar; telefonda yer yoktur, ipucunda durur.
-  if (genis) return <small className="tk-kosul" title={aciklama}><span data-gec={gecikme === null ? undefined : ''}>{baska && <Simge ad="truck" />}{k.lead === null ? 'Termin yok' : `${String(k.lead)} gün${gecikme === null ? ' teslim' : `, ${String(gecikme)} geç`}`}</span>{' '}<span>{k.pay ? `${String(k.pay)} gün vade` : 'Peşin'}</span></small>;
+  const ortak = ortakKosul(q), terminYaz = k.lead !== ortak.lead || gecikme !== null || baska, vadeYaz = k.pay !== ortak.pay;
+  if (genis && !terminYaz && !vadeYaz) return null;
+  if (genis) return <small className="tk-kosul" title={aciklama}>{terminYaz && <span data-gec={gecikme === null ? undefined : ''}>{baska && <Simge ad="truck" />}{k.lead === null ? 'Termin yok' : `${String(k.lead)} gün${gecikme === null ? ' teslim' : `, ${String(gecikme)} geç`}`}</span>}{' '}{vadeYaz && <span>{k.pay ? `${String(k.pay)} gün vade` : 'Peşin'}</span>}</small>;
   return <small className="tk-kosul" title={aciklama}>{baska && <Simge ad="truck" />}{gecikme !== null && <Simge ad="alert" />}<span data-gec={gecikme === null ? undefined : ''}>{k.lead === null ? 'termin yok' : `${String(k.lead)} g`}</span><span>{`· ${k.pay ? `${String(k.pay)} g vade` : 'peşin'}`}</span></small>;
 }
 
@@ -37,7 +47,7 @@ function etiketler(q: Quote, it: RequestItem): { ad: string; aciklama: string }[
 }
 
 export interface HucreGirdisi {
-  r: PurchaseRequest; s: TeklifSutunu; x: EvalRow | undefined; it: RequestItem; hedef: HedefPara; son: PriceEntry | undefined;
+  r: PurchaseRequest; s: TeklifSutunu; x: EvalRow | undefined; it: RequestItem; k: Karsilik; son: PriceEntry | undefined;
   fiyatGorur: boolean; secili: boolean; oneri: boolean;
   /** Onaylayanın seçtiği teklifte kutuda yazan söz ("ORN Onaylayan seçti"); mor çerçeveyle gelir. */
   onaylayanin?: string | undefined;
@@ -53,7 +63,7 @@ export interface HucreGirdisi {
   adli?: boolean;
 }
 /** Kalem ile teklifin kesiştiği kutu. Gövdesi teklif formunu açar, sağındaki daire kalemi bu tedarikçiye verir. */
-export function TeklifHucresi({ r, s, x, it, hedef, son, fiyatGorur, secili, oneri, onaylayanin, eski = false, ac, sec, secilmez = null, birakma, adli = false }: HucreGirdisi) {
+export function TeklifHucresi({ r, s, x, it, k, son, fiyatGorur, secili, oneri, onaylayanin, eski = false, ac, sec, secilmez = null, birakma, adli = false }: HucreGirdisi) {
   const ad = adli ? <span className="tk-ad" title={s.ad}>{s.kisa}</span> : null, q = s.q, bos = (metin: ReactNode) => <span className="tk-hucre tk-duz tk-bos">{ad}<span>{metin}</span></span>;
   if (istenmedi(r, s.firmaId, it.id) && q?.prices[it.id] === undefined) return bos('istenmedi');
   if (!fiyatGorur) return q ? <span className="tk-hucre tk-duz">{ad}<span>Teklif verdi</span><KosulSatiri q={q} id={it.id} gecikme={kalemGecikmesi(r, q, it)} genis={!adli} /></span> : bos('teklif yok');
@@ -68,19 +78,17 @@ export function TeklifHucresi({ r, s, x, it, hedef, son, fiyatGorur, secili, one
   if (sapma !== null) notlar.unshift({ ad: 'Fiyatı kontrol edin', aciklama: sapma });
   const gecerli = basamakFiyati(q, it.id, it.qty ?? 0)?.unit ?? fiyat;
   const farkYazisi = fark !== null && Math.abs(fark) >= 0.5 && <small className="tk-fark" title="Son alışa göre" data-artis={fark > 0 ? '' : undefined}>{yuzdeMetni(fark)}</small>, birim = money(gecerli, q.currency);
-  // Yüz milyonluk tutar ile yüzde yan yana sığmaz; yüzde kutunun altına iner.
-  const tasar = !adli && kurlu && farkYazisi !== false && fark !== null && hedefTutar(odenecekTutar(x, it) ?? 0, hedef).length + yuzdeMetni(fark).length > 16;
+  const isaretler = !adli && (oneri || farkYazisi !== false) && <span className="tk-isaret">{oneri && <small className="tk-oneri" title="Sistemin önerisi: peşin değeri en uygun teklif">Öneri</small>}{farkYazisi}</span>;
   const govde = <>{ad}
-    <span className="tk-ust"><b>{birim}</b>{adli && farkYazisi}</span>
-    {kurlu ? <Tutar x={x} it={it} hedef={hedef} /> : <small className="tk-tutar">kur yok</small>}
-    {!adli && oneri && <small className="tk-oneri" title="Sistemin önerisi: peşin değeri en uygun teklif">Öneri</small>}{!adli && farkYazisi}
+    <span className="tk-ust"><span className="tk-fiyat"><b>{birim}</b>{!adli && it.unit && <small>{`/${it.unit}`}</small>}</span>{adli && farkYazisi}</span>{isaretler}
+    {kurlu ? <Toplam x={x} it={it} k={k} /> : <span className="tk-toplam"><small>Toplam</small><span>kur yok</span></span>}
     <KosulSatiri q={q} id={it.id} gecikme={gecikme} genis={!adli} />
     {notlar.length > 0 && <small className="tk-etiketler">{notlar.map((n) => <span key={n.ad} title={n.aciklama}>{n.ad}</span>)}</small>}
     {onaylayanin !== undefined && <small className="tk-secti" title={onaylayanin}>{onaylayanin}</small>}</>;
   const isaret = secili ? '' : undefined, oneriIsareti = oneri ? '' : undefined;
   const okunan = `${it.name}: ${s.ad}, ${money(gecerli, q.currency)}${oneri ? ', öneri' : ''}${secili ? ', seçili' : ''}${eski ? ', satın almanın seçimi' : ''}${onaylayanin === undefined ? '' : `, ${onaylayanin}`}${gecikme === null ? '' : `, ${String(gecikme)} gün geç`}${notlar.map((n) => `, ${n.ad}`).join('')}`;
   return (
-    <span className="tk-kutu" data-secili={isaret} data-eski={eski ? '' : undefined} data-onaylayanin={onaylayanin === undefined ? undefined : ''} data-oneri={oneriIsareti} data-genis={adli ? undefined : ''} data-uzun={!adli && birim.length > 10 ? '' : undefined} data-tasar={tasar ? '' : undefined}>
+    <span className="tk-kutu" data-secili={isaret} data-eski={eski ? '' : undefined} data-onaylayanin={onaylayanin === undefined ? undefined : ''} data-oneri={oneriIsareti} data-genis={adli ? undefined : ''} data-uzun={!adli && birim.length > 8 ? '' : undefined}>
       {ac ? <button type="button" className="tk-hucre" title="Teklifi aç" aria-label={`${okunan}, teklifi aç`} onClick={ac}>{govde}</button> : <span className="tk-hucre" aria-label={okunan} role="group">{govde}</span>}
       {sec ? <button type="button" className="tk-sec" aria-pressed={secili} disabled={secilmez !== null && !secili} title={secilmez !== null && !secili ? secilmez : secili ? birakma ?? 'Seçimi kaldır' : 'Bu tedarikçiyi seç'}
         aria-label={`${it.name}: ${s.ad} ${secilmez !== null && !secili ? `seçilemez, ${secilmez}` : 'seç'}${onaylayanin === undefined ? '' : `, ${onaylayanin}`}`} onClick={sec}>{adli && oneri && <small>Öneri</small>}<span><Simge ad={secilmez !== null && !secili ? 'lock' : 'check'} /></span></button>
@@ -90,10 +98,10 @@ export function TeklifHucresi({ r, s, x, it, hedef, son, fiyatGorur, secili, one
 }
 
 /** Aynı talepten ayrılmış parçanın hücresi: yalnız okunur. */
-export function GidenHucre({ q, x, it, hedef, fiyatGorur, secili, kurlu }: { q: Quote | null; x: EvalRow | undefined; it: RequestItem; hedef: HedefPara; fiyatGorur: boolean; secili: boolean; kurlu: boolean }) {
+export function GidenHucre({ q, x, it, k, fiyatGorur, secili, kurlu }: { q: Quote | null; x: EvalRow | undefined; it: RequestItem; k: Karsilik; fiyatGorur: boolean; secili: boolean; kurlu: boolean }) {
   const fiyat = q?.prices[it.id];
   if (!q || (fiyatGorur && fiyat === undefined)) return <span className="tk-hucre tk-duz tk-bos"><span>teklif yok</span></span>;
   return <span className="tk-hucre tk-duz" data-giden-secili={secili ? '' : undefined}>
-    {fiyatGorur && fiyat !== undefined ? <><span className="tk-ust"><b>{money(basamakFiyati(q, it.id, it.qty ?? 0)?.unit ?? fiyat, q.currency)}</b>{secili && <span className="tk-secili"><Simge ad="check" /></span>}</span>{kurlu && x ? <Tutar x={x} it={it} hedef={hedef} /> : <small>kur yok</small>}</> : <span>Teklif verdi</span>}
+    {fiyatGorur && fiyat !== undefined ? <><span className="tk-ust"><b>{money(basamakFiyati(q, it.id, it.qty ?? 0)?.unit ?? fiyat, q.currency)}</b>{secili && <span className="tk-secili"><Simge ad="check" /></span>}</span>{kurlu && x ? <Toplam x={x} it={it} k={k} /> : <small>kur yok</small>}</> : <span>Teklif verdi</span>}
     <KosulSatiri q={q} id={it.id} gecikme={null} genis /></span>;
 }

@@ -71,6 +71,18 @@ describe('haftalık rapor (4318)', () => {
     expect(screen.getByText(/1 işin nedeni girilmedi/)).toBeTruthy();
   });
 
+  it('5657: bitişi bilinmeyen emirde neden yazar, termin uyarısı kalır; partisi geç emirde tarih geç sayılmaz', async () => {
+    const e = { parca: null, termin: '2026-12-10', kalanAdim: 1 };
+    kur(() => ({ ...BOS, gelecek: [
+      { ...e, emirId: 2, emirNo: 'ORN-UE-2', planBitis: null, planEksikAdim: 1, risk: true }, { ...e, emirId: 3, emirNo: 'ORN-UE-3', planBitis: null, planEksikAdim: 2, risk: false },
+      { ...e, emirId: 4, emirNo: 'ORN-UE-4', planBitis: '2026-12-09', planEksikAdim: 0, risk: true },
+    ] }));
+    expect((await screen.findAllByText('1 adım planda değil · termin sonrası')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('2 adım planda değil').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('09.12.2026 · partisi termin sonrası').length).toBeGreaterThan(0);
+    for (const no of [2, 4]) expect(within(screen.getByRole('link', { name: new RegExp(`ORN-UE-${String(no)}.*kaldı`) })).getByText('Planı termin sonrası')).toBeTruthy();
+  });
+
   it('4924 hurda oranı: geçen haftayla fark aynı hesaptan; sayım yoksa boş, geçen hafta satırı yok', async () => {
     const once = { hafta: '2026-W48', tamamlanan: 3, zamaninda: null, saglam: 99, hurda: { hurda: 1, sayilan: 10, oran: 0.1 }, geciken: null, hedef: null, yapilan: null };
     kur((yol) => ({ ...BOS, hafta: yol.includes('W48') ? '2026-W48' : '2026-W49', oncekiOzet: once, ozet: { ...BOS.ozet, hurda: yol.includes('W48') ? BOS.ozet.hurda : { hurda: 1, sayilan: 8, oran: 0.125 } } }));

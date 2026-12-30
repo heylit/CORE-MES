@@ -9,12 +9,18 @@ import { expect, test } from './ortak.ts';
 // şeridi, ilerleme, durumuna göre tek ana düğme, sekmeler (İş emirleri, Malzeme, Stok ve kapanış, Kayıtlar, Emir bilgileri); emir Üretim Emirleri'nde yönetilir.
 test.use({ hesap: 'ornek.planlama' });
 
+// 5655: açık, bekleyen ve biten emirler ile süzgeçler tek düğmenin panelindedir.
+const filtreAc = async (page: Page) => {
+  const panel = page.getByRole('group', { name: 'Filtre', exact: true });
+  if (!await panel.isVisible()) await page.getByRole('button', { name: /^Filtre( \(\d+\))?$/ }).click();
+  await expect(panel).toBeVisible();
+  return panel;
+};
 const sayac = (page: Page) => page.getByRole('status').filter({ hasText: /\d+ açık emir/ });
 
-test('liste: açık emirler, sayılı durum çipleri, "Şu an" sütunu ve Bitenler sekmesi', async ({ page, ag, ac }) => {
+test('liste: tek tabloda açık emirler, sayılı Filtre paneli, "Şu an" sütunu; Biten aynı panelden seçilir', async ({ page, ag, ac }) => {
   await ac('/uretim-emirleri');
   const tablo = page.getByRole('table', { name: 'Üretim emirleri' });
-  await expect(page.getByRole('tab', { name: 'Açık emirler' })).toHaveAttribute('aria-selected', 'true');
   await expect(sayac(page)).toBeVisible();
   await expect(tablo.getByRole('link', { name: /^MM-ORN-/ }).first()).toBeVisible();
   // Telefonda satır kısa kayıttır (5238), sütun başlığı yoktur; emrin şu anki işi kapalı kaydın bilgi satırında görünür.
@@ -24,14 +30,9 @@ test('liste: açık emirler, sayılı durum çipleri, "Şu an" sütunu ve Bitenl
   const no = tablo.getByRole('link', { name: /^MM-ORN-/ }).first();
   const [nk, hk] = await Promise.all([no.boundingBox(), no.locator('xpath=ancestor::td[1]').boundingBox()]);
   expect(nk!.x + nk!.width).toBeLessThanOrEqual(hk!.x + hk!.width + 1);
-  // Telefonda durum çipleri tek satırdadır, sığmayan yana kayar (3051 b); geniş ekranda alt satıra geçebilir.
-  if ((page.viewportSize()?.width ?? 1280) < 768) {
-    const ustler = await page.getByRole('group', { name: 'Duruma göre süz' }).getByRole('button').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().top)));
-    expect(new Set(ustler).size, 'çipler tek satırda').toBe(1);
-  }
-  // Tablo üstü tek satırdır (4133 B): çipler, sayı ve "Tablo seçenekleri" aynı araç çubuğunda; ayrı Görünüm ya da CSV düğmesi yok.
+  // Tablo üstü tek satırdır (4133 B): Filtre, sayı ve "Tablo seçenekleri" aynı araç çubuğunda; ayrı Görünüm ya da CSV düğmesi yok.
   const arac = page.locator('.tc-tablo-arac').first();
-  await expect(arac.getByRole('group', { name: 'Duruma göre süz' })).toBeVisible();
+  await expect(arac.getByRole('button', { name: 'Filtre', exact: true })).toBeVisible();
   await expect(arac.getByRole('status').filter({ hasText: /\d+ açık emir/ })).toBeVisible();
   const secenek = arac.getByTitle('Tablo seçenekleri');
   await expect(secenek).toBeVisible();
@@ -47,14 +48,18 @@ test('liste: açık emirler, sayılı durum çipleri, "Şu an" sütunu ve Bitenl
   await page.keyboard.press('Escape');
   await expect(page.getByRole('group', { name: 'Tablo seçenekleri' })).toBeHidden();
 
-  // Çip sayısı süzülen satır sayısıdır; süzgeç istemcidedir, sunucuya yeni okuma gitmez.
-  const cipler = page.getByRole('group', { name: 'Duruma göre süz' });
+  // Düğmedeki sayı süzülen satır sayısıdır; süzgeç istemcidedir, sunucuya yeni okuma gitmez.
+  const cipler = await filtreAc(page);
+  // Panel ekrana sığar ve sayfayı taşırmaz.
+  const pk = (await cipler.boundingBox())!;
+  expect(pk.x).toBeGreaterThanOrEqual(0);
+  expect(pk.x + pk.width).toBeLessThanOrEqual((page.viewportSize()?.width ?? 0) + 1);
   await expect(cipler.getByRole('button', { name: /^Tümü \d+$/ })).toHaveAttribute('aria-pressed', 'true');
   const uretimde = cipler.getByRole('button', { name: /^Üretimde \d+$/ });
   const n = Number(/(\d+)$/.exec((await uretimde.innerText()).trim())?.[1]);
   await uretimde.click();
   await expect(uretimde).toHaveAttribute('aria-pressed', 'true');
-  await expect(sayac(page)).toHaveText(new RegExp(`^${String(n)} `));
+  await expect(sayac(page)).toHaveText(new RegExp(`^${String(n)} (/ \\d+ )?açık emir$`));
   const satirlar = tablo.getByRole('row').filter({ has: page.getByRole('link', { name: /^MM-ORN-/ }) });
   await expect(satirlar).toHaveCount(n);
   if (n > 0) {
@@ -62,10 +67,14 @@ test('liste: açık emirler, sayılı durum çipleri, "Şu an" sütunu ve Bitenl
     await expect(satirlar.first()).not.toContainText('basladi');
   }
 
-  await page.getByRole('tab', { name: 'Bitenler' }).click();
+  await filtreAc(page);
+  await cipler.getByRole('button', { name: /^Biten/ }).click();
   await expect(page).toHaveURL(/gorunum=bitenler/);
-  await expect(page.getByRole('tab', { name: 'Bitenler' })).toHaveAttribute('aria-selected', 'true');
-  await expect(cipler.getByRole('button')).toHaveText([/^Tümü/, /^Bitti/, /^İptal/]);
+  await expect(cipler.getByRole('button', { name: /^Biten/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(cipler.getByRole('group', { name: 'Durum' }).getByRole('button')).toHaveText([/^Tümü/, /^Bitti/, /^İptal/]);
+  await page.keyboard.press('Escape');
+  await expect(cipler).toBeHidden();
+  await expect(page.getByRole('table', { name: 'Biten üretim emirleri' })).toBeVisible();
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'liste yazmaz').toEqual([]);
 });
@@ -80,8 +89,8 @@ test('süzgeç: Durum değer listesinden seçim, çip ve "Emirlerde ara"; telefo
   let kapsam;
   if (telefon) {
     await expect(page.getByRole('button', { name: 'Durum sütunu', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Süzgeç ve sırala', exact: true }).click();
-    kapsam = page.getByRole('dialog', { name: 'Süzgeç ve sırala' });
+    await page.getByRole('button', { name: 'Sırala ve sütunlar', exact: true }).click();
+    kapsam = page.getByRole('dialog', { name: 'Sırala ve sütunlar' });
     await kapsam.locator('summary > span:first-child', { hasText: /^Durum$/ }).click();
   } else {
     await page.getByRole('button', { name: 'Durum sütunu', exact: true }).click();
@@ -94,7 +103,7 @@ test('süzgeç: Durum değer listesinden seçim, çip ve "Emirlerde ara"; telefo
   if (telefon) {
     await expect(kapsam.getByRole('button', { name: 'Tümünü temizle' })).toBeVisible();
     await kapsam.getByRole('button', { name: 'Sonuçları göster' }).click();
-    await expect(page.getByRole('button', { name: 'Süzgeç ve sırala (1)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sırala ve sütunlar (1)' })).toBeVisible();
   } else await page.keyboard.press('Escape');
   await expect(page.getByRole('status').filter({ hasText: /açık emir/ })).toHaveText(`${String(toplam - k)} / ${String(toplam)} açık emir`);
   const cip = page.getByRole('group', { name: 'Etkin sütun süzgeçleri' }).getByRole('button', { name: /^Durum süzgecini kaldır/ });
@@ -225,7 +234,7 @@ test.describe('yönetici', () => {
 });
 
 // 3050 a: bekletme durum değil işarettir. Sunucu cevabı yolda işaretlenir (ortak veritabanı değişmez): liste, emir sayfası ve pencere
-// üç genişlikte çalışır; telefonda "Beklemede" süzgeci öbür çiplerle tek satırda kalır.
+// üç genişlikte çalışır.
 const BEKLETME = { neden: 'musteri', not: 'Deneme notu', kisi: { id: 1, ad: 'Deneme Planlamaci' }, zaman: '2026-11-12T08:30:00.000Z' };
 // Sabit cevaplar: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836); sentetik emirler (ORN-) sözleşmeye karşı doğrulanır.
 const emirKaydi = (id: number, emirNo: string, durum: 'planli' | 'basladi', bekletme: typeof BEKLETME | null = null) => izlemeEmirSemasi.parse({
@@ -240,20 +249,16 @@ const emirAyrintisi = (id: number, bekletme: typeof BEKLETME | null) => emirAyri
 test.describe('bekletme (3050 a)', () => {
   test.use({ hesap: 'ornek.yonetici' });
 
-  test('liste: "Beklemede" ayrı süzgeç, rozet yanında işaret, "Şu an"da neden; telefonda çipler tek satırda', async ({ page, ag, ac }) => {
+  test('liste: "Beklemede" ayrı süzgeç, rozet yanında işaret, "Şu an"da neden', async ({ page, ag, ac }) => {
     // Açık liste: on ikisi planlı, on ikisi başladı (çip sayıları iki rakamlı); ilk planlı emir bekletmelidir.
     const isaretli = 'MM-ORN-0001';
     const emirler = Array.from({ length: 24 }, (_, i) => emirKaydi(i + 1, `MM-ORN-${String(i + 1).padStart(4, '0')}`, i < 12 ? 'planli' : 'basladi', i === 0 ? BEKLETME : null));
     await page.route(/\/api\/uretim-emirleri\?/, (r) => r.fulfill({ json: izlemeListeCevabi.parse({ emirler }) }));
     await ac('/uretim-emirleri');
-    const cipler = page.getByRole('group', { name: 'Duruma göre süz' });
-    const beklemede = cipler.getByRole('button', { name: 'Beklemede 1' });
-    await expect(beklemede).toBeVisible();
-    if ((page.viewportSize()?.width ?? 1280) < 768) {
-      const ustler = await cipler.getByRole('button').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().top)));
-      expect(new Set(ustler).size, 'çipler tek satırda').toBe(1);
-    }
-    await beklemede.click();
+    const panel = await filtreAc(page);
+    await panel.getByRole('button', { name: 'Beklemede 1' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Beklemede süzgecini kaldır' })).toBeVisible();
     const tablo = page.getByRole('table', { name: 'Üretim emirleri' });
     const satir = tablo.getByRole('row').filter({ has: page.getByRole('link', { name: isaretli }) });
     await expect(tablo.getByRole('row').filter({ has: page.getByRole('link', { name: /^MM-ORN-/ }) })).toHaveCount(1);
@@ -274,7 +279,8 @@ test.describe('bekletme (3050 a)', () => {
       await r.fulfill({ status: 200, json: emirAyrintisi(idOku(r), beklet === null ? null : BEKLETME) });
     });
     await ac('/uretim-emirleri');
-    await page.getByRole('group', { name: 'Duruma göre süz' }).getByRole('button', { name: /^Planlı \d+$/ }).click();
+    await (await filtreAc(page)).getByRole('button', { name: /^Planlı \d+$/ }).click();
+    await page.keyboard.press('Escape');
     await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-/ }).first().click();
     await expect(page.getByRole('group', { name: 'Emrin özeti' })).toBeVisible();
     await page.locator('.tc-emir-ust-sag').first().getByRole('button', { name: /işlemleri$/ }).click();

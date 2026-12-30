@@ -16,7 +16,7 @@ export const FASON_NCR_KALIBI = ' · fason dönüşünden · OP ([0-9]+)$';
 
 export interface FasonGkkAnahtari {
   uretimEmriId: number; opNo: number; malzemeId: number; konumId: number; partiId: number | null; statuId: number | null;
-  giren: string; kararlanan: string; kabullenen: string; bakiye: string; sonZaman: string; malKabulNo: string | null;
+  giren: string; kararlanan: string; kabullenen: string; bakiye: string; sonZaman: string; malKabulNo: string | null; irsaliyeNo: string | null;
 }
 
 const ANAHTARLAR = `
@@ -53,11 +53,12 @@ const ANAHTARLAR = `
                     WHERE b.malzeme_id = a.malzeme_id AND b.konum_id = a.konum_id AND b.parti_id IS NOT DISTINCT FROM a.parti_id
                       AND b.statu_id IS NOT DISTINCT FROM a.statu_id AND b.kalite_durumu = 'karar_bekliyor'), 0)::text AS bakiye,
          ${zamanMetni('a.son_zaman')} AS "sonZaman",
-         (SELECT m.no FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
+         mk.no AS "malKabulNo", mk.irsaliye_no AS "irsaliyeNo"
+    FROM anahtar a
+    LEFT JOIN LATERAL (SELECT m.no, m.irsaliye_no FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
            JOIN stok_hareketi sh ON sh.id = s.hareket_id
           WHERE sh.uretim_emri_id = a.uretim_emri_id AND sh.aciklama ~ (' · OP ' || a.op_no::text || '( · |$)') AND sh.aciklama LIKE '${FASON_DONUSU_ONEKI}%'
-          ORDER BY m.zaman DESC, s.id DESC LIMIT 1) AS "malKabulNo"
-    FROM anahtar a
+          ORDER BY m.zaman DESC, s.id DESC LIMIT 1) mk ON true
    WHERE a.giren > 0
    ORDER BY a.son_zaman, a.uretim_emri_id, a.op_no, a.malzeme_id, a.konum_id`;
 

@@ -286,6 +286,30 @@ describe('4898 iptal edilen emrin satın alma talebi (gerçek PostgreSQL)', () =
     assert.equal((await satir(t.id)).emirIptali, undefined);
   });
 
+  test('5672 K8, K9, K11: iptal emrin kaleminde beklenen mal siparişiyle gelir; gelen kısım düşer, kapatılan ve Logo\'da iptal edilen siparişten beklenmez', async () => {
+    const e = await ac(5, [await makine()]);
+    const [acik, kismi, kapanan, silinen, siparissiz] = [await talep('siparis_verildi', [{ emir: e.id }, {}]), await talep('siparis_verildi', [{ emir: e.id }], { gelen: '4' }),
+      await talep('siparis_verildi', [{ emir: e.id }]), await talep('siparis_verildi', [{ emir: e.id }]), await talep('taslak', [{ emir: e.id }])];
+    await iptal(e.id);
+    const s = o().sahip;
+    const logoda = (alan: string, id: string) => s.sorgu(`UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(), logo_kayit_no = no, ${alan} = 'bekliyor' WHERE talep_id = $1`, [id]);
+    await logoda('logo_kapatma_durumu', kapanan.id);
+    await logoda('logo_iptal_durumu', silinen.id);
+    const no = async (t: { id: string }) => (await s.tek<{ no: string }>('SELECT no FROM satin_alma_siparis WHERE talep_id = $1', [t.id]))!.no;
+    const bekleyen = async (miktar: string) => [{ no: await no(miktar === '10' ? acik : kismi), miktar, birim: 'adet', termin: '2099-03-01' }];
+    // Talebi açan da görür; satırda tedarikçi ve fiyat yoktur.
+    for (const ad of ['satinalma', 'talepci']) {
+      const x = (await satir(acik.id, ad)).kalemler;
+      assert.deepEqual([x[0]!.iptalBekleyen, 'iptalBekleyen' in x[1]!], [await bekleyen('10'), false], ad);
+      assert.deepEqual((await satir(kismi.id, ad)).kalemler[0]!.iptalBekleyen, await bekleyen('6'), ad);
+      for (const [adi, t] of Object.entries({ silinen, siparissiz })) assert.deepEqual((await satir(t.id, ad)).kalemler[0]!.iptalBekleyen, [], `${ad} ${adi}`);
+      const kapali = await satir(kapanan.id, ad);
+      assert.deepEqual([kapali.emirIptali, kapali.kalemler[0]!.iptalBekleyen], [undefined, undefined], 'bütün kalanı kapatılan talep bitmiştir');
+    }
+    const t = await tam(acik.id);
+    assert.deepEqual([t.iptalEmirler, t.emirliKalemler], [[{ kalemId: acik.kalemler[0], emirNo: await emirNo(e.id) }], [acik.kalemler[0]]], 'emirsiz kalem sayıma girmez');
+  });
+
   test('K-20: iptal eden satın almacı kendisi bildirim almaz', async () => {
     const e = await ac(5, [await makine()]);
     const t = await talep('taslak', [{ emir: e.id }]);

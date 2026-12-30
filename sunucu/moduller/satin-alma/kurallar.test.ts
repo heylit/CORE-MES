@@ -6,6 +6,7 @@ import {
   FIYAT_IZI_SINIRI, GECISLER, ISLEM, degisiklikReddi, degisiklikTuru, dortGozSonucu, fazlaTeslim, finanstanEklenenKurlar, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gkkKalitesi, gkkSonucu, gorunenDurum, izi,
   ILETILER, kayitsizFirmaReddi, firmaBaglamaReddi, askidakiTedarikciReddi, kaliteSiparisReddi, kartBirimiReddi, yeniSiparisFirmalari, gecikmeGunu, satinAlinabilirKartReddi, hizliBaslik, hizliKalemReddi, kararDegistiMi, kartsizSiparisReddi, talepKartiReddi, kararOnayliMi, talepFisiGiderMi, ondalikKiyas, ondalikTopla, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisReddi, terminsizSiparisReddi, terminDurumu, erkenGunu, ihtiyacKaymasi, terminTakibi, type TerminKalemi, talepEdenGorunumu, birlesikTalep, tamGorurMu, teklifKuru, teslimDurumu,
 } from './kurallar.ts';
+import { kalemBekleyenleri } from './kurallar.ts';
 import { birimFiyati, ondalikCarp, stokTutari, uygulananKgFiyati } from './kurallar.ts';
 import { bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikBol, sonAlisKgFiyati } from './kurallar.ts';
 import { fiyatsizAyar, incelemeDurumu, kalemTerminEmriTuret, onTalepBagiVar, onTalepGorur } from './kurallar.ts';
@@ -1297,4 +1298,13 @@ test('4947: fiyat görmeyene birim bütçesi, şirket geneli ve onay limiti gitm
   assert.deepEqual(fiyatsizAyar(a), {
     ...a, onayLimitleri: [], birimler: [{ ad: 'Deneme', yillikButce: null, departmanNo: 1, gecerliButce: null }], butceDurumu: { ...a.butceDurumu, sirketGeneli: null, birimsizDepartman: null },
   });
+});
+
+test('5672: kalemde beklenen mal: iade edilenin yenisi iade gününden beklenir, satırın günü siparişinkinden önce gelir; tamamı gelen satır yok', () => {
+  const satir = (kalemId: string, ek: object) => ({ kalemId, miktar: '10', birim: 'adet', teslimAlinan: '4', beklenenTeslim: null, ...ek });
+  const talep = { karar: { siparisler: [{ no: 'SP-ORN-1', siparisNo: '', beklenenTeslim: '2026-12-01', logo: null, satirlar: [
+    satir('a', {}), satir('b', { iadeBekleme: '2026-12-20' }), satir('c', { iadeBekleme: '2026-11-01' }), satir('d', { beklenenTeslim: '2026-12-15' }), satir('e', { teslimAlinan: '10' })] }] } };
+  const m = kalemBekleyenleri([talep as unknown as Parameters<typeof kalemBekleyenleri>[0] extends Iterable<infer T> ? T : never]);
+  assert.deepEqual([...m].map(([k, l]) => [k, l.map((x) => [x.no, x.miktar, x.termin])]), [
+    ['a', [['SP-ORN-1', '6', '2026-12-01']]], ['b', [['SP-ORN-1', '6', '2026-12-20']]], ['c', [['SP-ORN-1', '6', '2026-12-01']]], ['d', [['SP-ORN-1', '6', '2026-12-15']]]]);
 });

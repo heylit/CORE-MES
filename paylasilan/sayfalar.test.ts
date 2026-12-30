@@ -137,11 +137,11 @@ test('kapalı modülün sayfası ve ikinci menüsü listede yoktur; sayfa işlem
   assert.equal(SAYFALAR.length, TUM_SAYFALAR.length - KAPALI_MODULLER.length);
 });
 
-test('4292, 5425: Üretim Emirleri ikinci menüsünde Emirler\'den sonra Kayıtlar, sonra Hazırlık listesi; Hazırlık listesi Adım Durumu yetkisiyle görünür (ayrı sayfa yetkisi yok)', () => {
+test('4292, 5425, 5655: Üretim Emirleri ikinci menüsünde Emirler\'den sonra Üretim girişi, Kayıtlar ve Hazırlık listesi; Hazırlık listesi Adım Durumu yetkisiyle görünür (ayrı sayfa yetkisi yok)', () => {
   const menu = TUM_IKINCI_MENULER.find((m) => m.kok === '/uretim-emirleri');
   const maddeler = menu?.gruplar.flatMap((g) => g.maddeler) ?? [];
   const i = maddeler.findIndex((m) => m.yol === '/uretim-emirleri/hazirlik-listesi');
-  assert.deepEqual(maddeler.slice(0, i + 1).map((m) => m.yol), ['/uretim-emirleri', '/uretim-emirleri/kayitlar', '/uretim-emirleri/hazirlik-listesi']);
+  assert.deepEqual(maddeler.slice(0, i + 1).map((m) => m.yol), ['/uretim-emirleri', '/uretim-emirleri/giris', '/uretim-emirleri/kayitlar', '/uretim-emirleri/hazirlik-listesi']);
   assert.equal(maddeler[i]?.islem, 'sayfa.adim-durumu');
   assert.equal(SAYFA_YOLLARI.some((y) => y.includes('hazirlik-listesi')), false);
 });

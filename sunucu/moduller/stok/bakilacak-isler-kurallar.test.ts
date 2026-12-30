@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { BAKILACAK_IS_NEDENLERI } from '#paylasilan/sozlesme/stok.ts';
-import { donenKapanmayan, donenMalzemeSatiri, eksikDalSatiri, eksikTeslimSatiri, gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, karisanSatiri, onceMi, satirSirasi, yerMetni } from './bakilacak-isler-kurallar.ts';
+import { donenKapanmayan, donenMalzemeSatiri, eksikDalSatiri, eksikTeslimSatiri, gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, kararBekleyeniDus, karisanSatiri, onceMi, satirSirasi, yerMetni } from './bakilacak-isler-kurallar.ts';
 import type { DonusHareketi, GecenIs, GecenIsYeri } from './sorgular/bakilacak-isler/sorgular.ts';
 
 // 5515. Numaralar uydurmadır.
@@ -73,6 +73,22 @@ describe('bakılacak işlerin satırı (5515)', () => {
     assert.deepEqual([s.neden, s.emirId, s.opNo, s.miktar, s.elde, s.sevkEdildi], ['eksik-dal', 7, 27, '4', true, false]);
     assert.deepEqual(s.ayrinti, ['Sayılan 5, gereken 9', 'Ayrı ilerleyen parti: ORN-IS-7/1']);
     assert.deepEqual(eksikDalSatiri({ ...d, engel: 'Kapanış onaylı.' }).ayrinti, ['Sayılan 5, gereken 9', 'Ayrı ilerleyen parti: ORN-IS-7/1', 'Kapanış onaylı.']);
+  });
+
+  test('5654: kararı bekleyen hatalı parça takılı sayılmaz; önce kendi lotundan, sonra hatanın önceki operasyonundan düşülür', () => {
+    const y = (opNo: number | null, lot: string, adet: string): GecenIsYeri => ({ opNo, lot, yer: 'ORN-IST', isler: null, cikis: null, kalite: 'karar_bekliyor', adet });
+    const takili = (opNo: number | null, ...yerler: GecenIsYeri[]) => gecen({ neden: 'takili', opNo, adet: '0', yerler });
+    const h = (adet: number, opNo = 20, ...lotlar: string[]) => ({ kok: 7, opNo, adet, lotlar });
+    const kalan = (l: readonly GecenIs[], ...hatalilar: ReturnType<typeof h>[]) => kararBekleyeniDus(l, hatalilar).map((g) => [g.opNo, g.adet, g.yerler.map((x) => `${String(x.lot)}:${x.adet}`).join(' ')]);
+    assert.deepEqual(kalan([takili(10, y(10, 'A', '3.00'))], h(3)), [], 'hepsi kararını bekliyor');
+    assert.deepEqual(kalan([takili(10, y(10, 'A', '3.00'), y(10, 'H', '3.00'))], h(3, 20, 'H')), [[10, '3', 'A:3']], 'lotu bilinen kendi lotundan');
+    assert.deepEqual(kalan([takili(10, y(10, 'A', '2.00')), takili(null, y(null, 'U', '3.00')), takili(20, y(20, 'A', '1.00'))], h(3)), [[null, '3', 'U:3']], 'önceki operasyondan, sonra ilerlediği yerden; en son üründen');
+    // Lotu bilinmeyen kayıt önce gelse de ötekinin lotunu almaz.
+    assert.deepEqual(kalan([takili(10, y(10, 'H', '2.00'), y(10, 'A', '5.00'))], h(3), h(2, 20, 'H')), [[10, '2', 'A:2']]);
+    const oteki = [gecen({ neden: 'takili', kok: 2 }), gecen({ neden: 'gecmis' }), gecen({ neden: 'takili', kol: 'ORN-1/1' })];
+    assert.deepEqual(kararBekleyeniDus(oteki, [h(9)]), oteki, 'başka işin, başka nedenin ve katılmış kolun satırı değişmez');
+    assert.deepEqual(kararBekleyeniDus([takili(10, y(10, 'A', '5.00'))], [h(3)]).map((g) => gecenSatiri(g, NOLAR).ayrinti),
+      [['Fazladan karar bekliyor görünüyor', 'Bu işte hatalı ayrılan 3 adet kalite kararını bekliyor; önce o karar verilmeli', 'Üretimde, OP 10 sonrası: 2 adet karar bekliyor, lot A, ORN-IST']]);
   });
 
   test('önce bakılacaklar üsttedir, sonra iş ve operasyon sırası', () => {
