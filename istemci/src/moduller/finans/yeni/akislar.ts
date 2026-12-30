@@ -181,6 +181,11 @@ export function planOzeti(tutar: number, plan: ReturnType<typeof planAlloc>): st
   return `Toplam ${tl(tutar)}${parcalar.length ? `: ${parcalar.join(', ')}` : ''}.`;
 }
 
+// Belge biriminde kapanan tutarın ödeme birimindeki karşılığı, kuruş. Sunucunun tamsayı hesabıdır (dagitimHesapla): kayan nokta yarım kuruşta
+// ayrışır, dağıtım ödemeyi bir kuruş aşar ve kayıt reddedilirdi.
+const karsilikKurusu = (belgeTutari: string | number, kur: number): number =>
+  Number((BigInt(Math.round(Number(belgeTutari) * 100)) * BigInt(Math.round(kur * 1e8)) + 50_000_000n) / 100_000_000n);
+
 // Ödemenin belgelere dağıtımı (sunucu satırları): kuruş tamsayısıyla; farklı para biriminde çapraz kur zorunlu.
 export function dagitimPlani(V: HazirVeri, motor: FinansMotoru, side: 'gelir' | 'gider', firmaEt: string, tutar: number, seciliTxIdleri: readonly string[], odemePb: string, caprazKur: number):
   { satirlar: { belgeId: number; belgeTutari: number; caprazKur?: number }[] } | { hata: string } {
@@ -191,17 +196,22 @@ export function dagitimPlani(V: HazirVeri, motor: FinansMotoru, side: 'gelir' | 
     .filter((b, i, a): b is Belge => !!b && sayi(b.kalan) > 0 && a.findIndex((x) => x && x.id === b.id) === i)
     .sort((a, b) => (a.vade < b.vade ? -1 : a.vade > b.vade ? 1 : a.id - b.id));
   const satirlar: { belgeId: number; belgeTutari: number; caprazKur?: number }[] = [];
-  let kalan = Math.round(tutar * 100);
+  let kalan = Math.round(tutar * 100), kurlu: string | null = null;
   for (const b of belgeler) {
     if (kalan <= 0) break;
     const ayni = b.paraBirimi === odemePb;
     if (!ayni && !(caprazKur > 0)) return { hata: `${b.paraBirimi} belge için çapraz kur girin.` };
-    const ihtiyac = ayni ? Math.round(sayi(b.kalan) * 100) : Math.round(sayi(b.kalan) * caprazKur * 100);
+    const ihtiyac = ayni ? Math.round(sayi(b.kalan) * 100) : karsilikKurusu(b.kalan, caprazKur);
     const odenen = Math.min(kalan, ihtiyac);
-    const belgeTutari = ayni ? odenen / 100 : Math.floor(odenen / caprazKur) / 100;
-    if (belgeTutari <= 0) continue;
+    // Karşılığı tam ödenen belge bütünüyle kapanır: geri bölüp aşağı yuvarlamak bir kuruşunu açık bırakır.
+    const belgeTutari = odenen === ihtiyac ? sayi(b.kalan) : ayni ? odenen / 100 : Math.floor(odenen / caprazKur) / 100;
+    // Karşılığı bir kuruş etmeyen kalan yazılmaz (sunucu sıfır ödemeyi reddeder); yuvarlamadan artan kuruşlar ikinci birime ulaşmış sayılmaz.
+    if (ihtiyac <= 0 || belgeTutari <= 0) continue;
+    // Formda tek çapraz kur vardır; ikinci para birimindeki fatura öncekinin kuruyla yanlış tutara kapanırdı.
+    if (!ayni && kurlu !== null && kurlu !== b.paraBirimi) return { hata: `${kurlu} ve ${b.paraBirimi} faturaları tek kurla kapatılamaz. Faturaları işaretleyin, her para birimi için ayrı kayıt girin.` };
+    if (!ayni) kurlu = b.paraBirimi;
     satirlar.push({ belgeId: b.id, belgeTutari, ...(ayni ? {} : { caprazKur }) });
-    kalan -= ayni ? odenen : Math.round(belgeTutari * caprazKur * 100);
+    kalan -= ayni ? odenen : karsilikKurusu(belgeTutari, caprazKur);
   }
   return { satirlar };
 }
@@ -270,8 +280,11 @@ export function akisKomutu(tur: OlayTuru, d: AkisDegerleri, V: HazirVeri, motor:
     const caprazKur = sayi(d.capraz);
     let tutar = sayi(d.amount);
     if (!(tutar > 0)) {
-      tutar = d.secili.map((i) => islemBelgesi(V, motor, i)).filter((b): b is Belge => !!b)
-        .reduce((t, b) => t + (b.paraBirimi === odemePb ? sayi(b.kalan) : sayi(b.kalan) * caprazKur), 0);
+      const secili = d.secili.map((i) => islemBelgesi(V, motor, i)).filter((b): b is Belge => !!b);
+      // Kur boşken dövizli fatura toplama sıfır girer, seçildiği hâlde kapanmazdı.
+      const kursuz = caprazKur > 0 ? undefined : secili.find((b) => b.paraBirimi !== odemePb && sayi(b.kalan) > 0);
+      if (kursuz) return hata(`${kursuz.paraBirimi} belge için çapraz kur girin.`);
+      tutar = secili.reduce((t, b) => t + (b.paraBirimi === odemePb ? Math.round(sayi(b.kalan) * 100) : karsilikKurusu(b.kalan, caprazKur)), 0) / 100;
     }
     tutar = yuvarla(tutar);
     if (!(tutar > 0)) return hata('Tutar girin veya kapatılan faturaları işaretleyin.');
