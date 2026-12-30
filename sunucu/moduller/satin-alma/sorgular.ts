@@ -512,6 +512,10 @@ export async function teklifIstegiGonderildi(db: Db, talepId: string, firmaId: n
   await db.sorgu('UPDATE satin_alma_teklif_istegi_kalemi SET gonderim = $3 WHERE talep_id = $1 AND firma_id = $2 AND gonderim IS NULL', [talepId, firmaId, gun]);
 }
 
+export async function istekFirmalari(db: Db, talepId: string): Promise<number[]> {
+  return (await db.sorgu<{ firma_id: number }>('SELECT firma_id FROM satin_alma_teklif_istegi WHERE talep_id = $1', [talepId])).map((x) => x.firma_id);
+}
+
 // 4508 (Risk 1): satırı kalmayan seçimli istek "hepsi"ne dönmez; o firmanın teklifi yoksa istek kalkar, teklifi varsa kalır.
 export async function bosSecimliIstekleriSil(db: Db, talepId: string): Promise<void> {
   await db.sorgu(

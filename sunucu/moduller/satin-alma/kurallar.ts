@@ -821,6 +821,7 @@ export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] 
   kabul: [
     'GET /satin-alma-onay-butcesi', 'GET /satin-alma-onayli-liste', 'GET /satin-alma-acilis', 'GET /satin-alma-butce-kullanimi',
     'GET /satin-alma-talepleri/:id/degerlendirme', 'GET /satin-alma-talepleri/:id/kart-ayrintilari',
+    'GET /satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler', 'GET /satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler/:ozet/dosya',
     'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler', 'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/dosya',
     'GET /satin-alma-talepleri/:id/cizimler', 'GET /satin-alma-talepleri/:id/cizimler/:ozet/dosya',
     'POST /satin-alma-talepleri/:id/siparis-onerisi-karari', 'POST /satin-alma-talepleri/:id/talep-onayi',

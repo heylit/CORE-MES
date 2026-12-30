@@ -2577,7 +2577,7 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   await alternatifIkameleriniEsitle(db, k, id, eski.no, eski.durum, oncekiAlternatifler);
   await siparisRevizyonlariniYaz(db, id, oncekiSatirlar);
   await teklifEkleriniBirak(db, id, eski.teklifler.filter((q) => !yazilacak.teklifler.some((y) => y.id === q.id)).map((q) => q.id));
-  await tedarikciEkleriniEsitle(db, id, eski, yazilacak);
+  await tedarikciEkleriniEsitle(db, id, eski, yazilacak.teklifler);
   await s.siparisGuncellemesiniIsaretle(db, id, guncellenecek);
   const siparisteMi = (d: TalepDurumu) => d === 'siparis_verildi' || d === 'teslim_alindi';
   if (siparisteMi(yazilacak.durum) && !siparisteMi(eski.durum)) {
@@ -4478,12 +4478,14 @@ async function tedarikciEkleriniTasi(db: Db, eskiKayit: string, yeniKayit: strin
   if (yeniKayit !== null) for (const b of await teklifTutamagi.bagliDosyalar(db, eskiKayit)) await teklifTutamagi.kayittanKaydaBagla(db, eskiKayit, yeniKayit, b.ozet, b.ekleyenId);
   if (birak) await teklifTutamagi.bagKaldir(db, eskiKayit, null);
 }
-/** Talep kaydından sonra: teklifi yeni giren tedarikçinin dosyaları teklife geçer, talepten çıkanınki düşer. */
-async function tedarikciEkleriniEsitle(db: Db, talepId: string, eski: Pick<Talep, 'teklifler' | 'teklifIstekleri'>, yeni: Pick<TalepYazimi, 'teklifler' | 'teklifIstekleri'>): Promise<void> {
-  for (const { firmaId } of eski.teklifIstekleri) {
-    if (eski.teklifler.some((q) => q.firmaId === firmaId)) continue;
-    const q = yeni.teklifler.find((x) => x.firmaId === firmaId);
-    if (q || !yeni.teklifIstekleri.some((x) => x.firmaId === firmaId)) await tedarikciEkleriniTasi(db, tedarikciEkiKaydi(talepId, firmaId), q ? teklifEkiKaydi(talepId, q.id) : null, true);
+/** Talep yazıldıktan sonra: teklifi yeni giren tedarikçinin dosyaları teklife geçer, isteği kalkanınki düşer. İstek, son kalemi silinince kendiliğinden de kalkar; bu yüzden liste kayıttan okunur. */
+async function tedarikciEkleriniEsitle(db: Db, talepId: string, eski: Pick<Talep, 'teklifler' | 'teklifIstekleri'>, teklifler: readonly { id: string; firmaId: number | null }[]): Promise<void> {
+  const adaylar = eski.teklifIstekleri.filter((x) => !eski.teklifler.some((q) => q.firmaId === x.firmaId));
+  if (adaylar.length === 0) return;
+  const kalan = new Set(await s.istekFirmalari(db, talepId));
+  for (const { firmaId } of adaylar) {
+    const q = teklifler.find((x) => x.firmaId === firmaId);
+    if (q || !kalan.has(firmaId)) await tedarikciEkleriniTasi(db, tedarikciEkiKaydi(talepId, firmaId), q ? teklifEkiKaydi(talepId, q.id) : null, true);
   }
 }
 // 3442-2: talebin çizimi (PDF, 20 MB). Talep eden açarken ya da taslakta ekler; satın alma her adımda görür ve ekler (kurallar.cizimIzni).
@@ -5521,6 +5523,7 @@ export async function teklifFirmasiBagla(db: Db, k: Kullanici, id: string, tekli
   const onceki = eski.teklifler.find((q) => q.id === teklifId)!;
   await s.tedarikciEkle(db, { firmaId: firma!.id, puan: null, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null });
   if ((await s.teklifFirmasiniBagla(db, id, teklifId, firma!.id, firma!.ad)) === null) throw cakisma(ILETILER.firmaBaglanamaz);
+  await tedarikciEkleriniEsitle(db, id, eski, [{ id: teklifId, firmaId: firma!.id }]);
   await s.hareketEkle(db, id, randomUUID(), `${onceki.tedarikciAdi.trim() || 'Adsız tedarikçi'}, ${firma!.ad} firmasına bağlandı`.slice(0, 1000), k.id);
   if (eski.durum === 'siparis_verildi' && (eski.karar?.siparisler ?? []).some((x) => x.teklifId === teklifId)) {
     await s.kayitsizSiparisiLogoyaIsaretle(db, id, teklifId, ILETILER.logoKayitsizTedarikci);

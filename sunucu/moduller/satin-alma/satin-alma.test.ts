@@ -4475,6 +4475,30 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual(await baglar(x.id), []);
   });
 
+  test('5675: kayıtsız teklif kayıtlı firmaya bağlanınca firmanın proforması teklife geçer; seçimli isteğin son kalemi silinince proforma düşer, firma yeniden eklenince geri gelmez', async () => {
+    const baglar = async (id: string) => (await vt().tx((db) => db.sorgu<{ kayit: string }>("SELECT kayit FROM dosya_bagi WHERE modul = 'satin-alma' AND kayit LIKE $1 ORDER BY kayit", [`teklif:${id}:%`]))).map((x) => x.kayit.split(':')[2]!);
+    const { ozet } = await belgeYukle(c.sa), dosya = { ozet, dosyaAdi: 'ORN-proforma.pdf' };
+    const istekSatiri = (firmaId: number, kalemIdleri: string[] | null = null) => ({ firmaId, gonderim: null, sonTarih: null, kalemIdleri });
+    const ekle = async (t: Talep, f: number) => { tamam(await istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/tedarikciler/${String(f)}/ek-bagla`, dosya)); };
+    const acik = async () => tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', yeniTalep()));
+
+    const ilk = await acik(), q = teklif(firmaA, [[ilk.kalemler[0]!.id, '10']], { firmaId: null, tedarikciAdi: 'ORN Kayitsiz' });
+    const t = tamam<Talep>(await kaydet(c.sa, { ...govde(ilk), durum: 'teklif_isteniyor', teklifIstekleri: [istekSatiri(firmaA)], teklifler: [q] }));
+    await ekle(t, firmaA);
+    const bagli = tamam<Talep>(await istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/teklifler/${q.id}/firma-bagla`, { firmaId: firmaA, surum: t.surum }));
+    assert.deepEqual([bagli.teklifler[0]!.firmaId, await baglar(t.id)], [firmaA, [q.id]]);
+    assert.deepEqual(tamam<TeklifEkleriCevabi>(await istek(c.sa, 'GET', `/satin-alma-talepleri/${t.id}/teklifler/${q.id}/ekler`)).ekler.map((x) => x.ad), ['ORN-proforma.pdf']);
+
+    const iki = await acik(), [k1, k2] = iki.kalemler.map((x) => x.id) as [string, string];
+    const p = tamam<Talep>(await kaydet(c.sa, { ...govde(iki), durum: 'teklif_isteniyor', teklifIstekleri: [istekSatiri(firmaA, [k1]), istekSatiri(firmaB, [k2])] }));
+    await ekle(p, firmaA);
+    await ekle(p, firmaB);
+    const silinmis = tamam<Talep>(await kaydet(c.sa, { ...govde(p), kalemler: govde(p).kalemler.filter((x) => x.id !== k2), teklifIstekleri: p.teklifIstekleri }));
+    assert.deepEqual([silinmis.teklifIstekleri.map((x) => x.firmaId), await baglar(p.id)], [[firmaA], [`firma-${String(firmaA)}`]]);
+    const geri = tamam<Talep>(await kaydet(c.sa, { ...govde(silinmis), teklifIstekleri: [...silinmis.teklifIstekleri, istekSatiri(firmaB)] }));
+    assert.deepEqual([geri.teklifIstekleri.length, await baglar(p.id)], [2, [`firma-${String(firmaA)}`]]);
+  });
+
   test('3404: talep silinince tekliflerinin PDF ekleri düşer', async () => {
     const t = tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', yeniTalep()));
     const [k1, k2] = t.kalemler.map((k) => k.id) as [string, string];
