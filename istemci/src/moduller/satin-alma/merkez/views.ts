@@ -402,7 +402,7 @@ export interface SiparisSayfasiVerisi {
 // Kapatmanın günü ve gerekçesi talebin geçmişindedir (sunucu siparisKapat).
 function kapatmaHareketi(r: PurchaseRequest, o: OrderInfo): Hareket[] {
   const on = `Sipariş ${o.orderNo || o.poNo} kalanı kapatıldı`;
-  return (r.log ?? []).filter((l) => l.t.startsWith(on)).map((l) => ({ zaman: new Date(l.at).toISOString(), baslik: "Kalanı kapatıldı", ayrinti: l.t.slice(on.length).replace(/^: /, "") }));
+  return (r.log ?? []).filter((l) => l.t.startsWith(on)).map((l) => ({ zaman: new Date(l.at).toISOString(), baslik: KAPANIS_ADLARI[o.kapanis ?? "kalani"], ayrinti: l.t.slice(on.length).replace(/^: /, "") }));
 }
 export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSayfasiVerisi | null {
   const orders = awardOrders(r);
@@ -470,6 +470,7 @@ function viewRequest(): string {
 /** Talebin adım şeridi ve başlığı için: adımın kısa bilgisi (liste ve sekme ipucu). */
 export function adimBilgisi(r: PurchaseRequest): Record<string, string> {
   const nq = (r.quotes || []).length, nr = (r.rfqs || []).length;
+  const kapanis = statuKapanisi(r.statu);
   const tt = r.award ? awardTotals(r) : null;
   const aps = approvalState(r);
   const req = tt ? requiredApprover(tt.totalTRY) : null;
@@ -480,7 +481,7 @@ export function adimBilgisi(r: PurchaseRequest): Record<string, string> {
     compare: tt ? (tt.x ? supName(tt.x.q) : "kalem bazlı") : "bekliyor",
     approval: aps.state === "approved" || COMMITTED.includes(r.status) ? "onaylandı" : aps.state === "rejected" ? "reddedildi" : r.award ? `${req?.role || "onay"} bekliyor` : "",
     order: COMMITTED.includes(r.status) ? "verildi" : "",
-    delivery: r.status === "received" ? (statuKapanisi(r.statu) !== null ? "kalanı kapatıldı" : "alındı") : r.status === "ordered" ? "bekleniyor" : "",
+    delivery: r.status === "received" ? (kapanis !== null ? KAPANIS_ADLARI[kapanis].toLocaleLowerCase("tr-TR") : "alındı") : r.status === "ordered" ? "bekleniyor" : "",
   };
 }
 export { ADIMLAR, kimde };
@@ -648,7 +649,7 @@ export function logoDurumu(l: SiparisLogo | null | undefined): LogoDurumu | null
   if (l.iptalDurumu === "gonderildi") return r("mute", `Logo: iptal edildi${l.kayitNo ? ` (${l.kayitNo})` : ""}`);
   if (l.iptalDurumu === "bekliyor") return r("warn", "Logo: iptal bekliyor");
   if (l.iptalDurumu === "hata") return r("bad", "Logo: iptal hatası", l.iptalHata ?? "");
-  if (l.kapatmaDurumu === "gonderildi") return r("mute", `Logo: kalanı kapatıldı${l.kayitNo ? ` (${l.kayitNo})` : ""}`);
+  if (l.kapatmaDurumu === "gonderildi") return r("mute", `Logo: kapatıldı${l.kayitNo ? ` (${l.kayitNo})` : ""}`);
   if (l.kapatmaDurumu === "bekliyor") return r("warn", "Kapatma Logo'ya gidiyor");
   if (l.kapatmaDurumu === "hata") return r("bad", "Logo: kapatma hatası", l.kapatmaHata ?? "");
   const bekletme = logoBekletmeDurumu(l, r);

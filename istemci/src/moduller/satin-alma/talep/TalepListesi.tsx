@@ -4,7 +4,7 @@
 import { emirIptaliMetni } from './EmirIptali.tsx';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { statuKapanisi } from '#paylasilan/siparis-kapanisi.ts';
+import { KAPANIS_ADLARI, statuKapanisi } from '#paylasilan/siparis-kapanisi.ts';
 import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type { FasonOnTalep, MusteridenBeklenen, OnTalep, PlanOnTalep, Talebim, TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Dugme, FiltreCipleri, KaynakSuzgeci, kaynakSutunu, LOGO_DURUM_ADI, LogoRozetHucresi, Pencere, Rozet, Simge, Tablo, kayitIziSutunu, useBildirim, useIzgaraListesi, useLogoRozetleri, useTelefon, type FiltreCipi, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
@@ -58,6 +58,8 @@ const LOGO_DURUMLARI: readonly (readonly [LogoDurumu, string])[] = [['logo-eksik
 const ACIK_HALLER: ReadonlySet<LogoBekleyenHali> = new Set(['eksik', 'oneri', 'cift-sayim', 'okunamadi']);
 // Sizi bekliyor: kendi talebinde onayınızı bekleyen şartlı alternatif (bugünkü kalem grubu talep satırına taşındı).
 export const bekleyenIzin = (t: Talebim): number => (t.benim ? t.kalemler.reduce((n, k) => n + (k.sartliAlternatifler ?? []).filter((a) => a.izin === null).length, 0) : 0);
+// Rozet dar sütunda üç satıra inmesin diye listede kısa ad yazar; "Kısmi geldi" talebin sayfasındadır.
+const listeStatusu = (t: Talebim) => { const k = statuKapanisi(t.statu); return k === null ? statuMetni(t) : KAPANIS_ADLARI[k]; };
 const durumGrubu = (t: Talebim): Exclude<TalepDurumSuzgeci, 'on' | 'acik' | 'hepsi'> => (bekleyenIzin(t) > 0 ? 'sizde' : t.durum === 'iptal' ? 'iptal' : t.durum === 'teslim_alindi' ? (statuKapanisi(t.statu) === null ? 'geldi' : 'kapandi') : t.durum === 'siparis_verildi' ? 'yolda' : t.durum === 'talep_onayda' ? 'talep-onayi' : 'satin');
 const DURUM_ADI: Record<Exclude<TalepDurumSuzgeci, 'hepsi'>, string> = { on: 'Ön talep', sizde: 'Sizi bekliyor', acik: 'Açık', 'talep-onayi': 'Talep onayında', satin: 'Satın almada', yolda: 'Siparişte', geldi: 'Geldi', kapandi: 'Kapatıldı', iptal: 'İptal' };
 
@@ -187,9 +189,9 @@ function talepIslemi(t: Talebim, islemler: readonly string[], git: (adres: strin
   return [{ etiket: e.etiket, simge: e.simge, yap: () => { git(e.adres); } }];
 }
 
-export function TalepDurumu({ t }: { t: Talebim }) {
+export function TalepDurumu({ t, kisa = false }: { t: Talebim; kisa?: boolean }) {
   const i = incelemeRozeti(t);
-  if (!i) return <Rozet ton={t.statu === 'teklif_onaylandi' ? 'tamam' : statuKapanisi(t.statu) !== null ? 'pasif' : DURUM[t.durum].ton}>{statuMetni(t)}</Rozet>;
+  if (!i) return <Rozet ton={t.statu === 'teklif_onaylandi' ? 'tamam' : statuKapanisi(t.statu) !== null ? 'pasif' : DURUM[t.durum].ton}>{kisa ? listeStatusu(t) : statuMetni(t)}</Rozet>;
   return <span className="sa-tl-durum" title={beklemeIpucu(i)}><Rozet ton={i.ton}>{i.metin}</Rozet>{i.bekleyenGun !== null && <span className="sa-talep-not">{beklemeMetni(i.bekleyenGun)}</span>}</span>;
 }
 
@@ -203,7 +205,7 @@ const SAYFA_PAYI = 50;
 export interface SayfaYeri { imza: string; sayfa: number }
 export const ILK_SAYFA: SayfaYeri = { imza: '', sayfa: 1 };
 
-const talepteYazan = (t: Talebim) => [statuMetni(t), incelemeRozeti(t)?.metin, t.oncelik ? ONCELIK[t.oncelik].metin : null, SEBEP_ADI[talepSebebi(t)], emirIptaliMetni(t.emirIptali)];
+const talepteYazan = (t: Talebim) => [listeStatusu(t), incelemeRozeti(t)?.metin, t.oncelik ? ONCELIK[t.oncelik].metin : null, SEBEP_ADI[talepSebebi(t)], emirIptaliMetni(t.emirIptali)];
 // Satırın aranan metni kayıt değişmedikçe bir kez kurulur: binlerce eski talepte her harfte yeniden kurmak yazmayı yavaşlatır.
 const aramaMetinleri = new WeakMap<object, AramaAlani>();
 function aranan(x: TalepSatiri): AramaAlani {
@@ -315,9 +317,9 @@ export function TalepListesi({ talepler, onTalepler, musteriden = BEKLENEN_YOK, 
     // 4507 (madde 6), 4665: taslak talep İşlemde; onayda bekleyen talep süre dolunca İşleme alınmadı ve bekleme günü (CSV'de aynı metin).
     { anahtar: 'durum', baslik: 'Durum', sirala: true, kirilmaz: true, kartRozet: true, csv: talepteCsv((t) => {
       const i = incelemeRozeti(t);
-      return i === null ? statuMetni(t) : i.bekleyenGun === null ? i.metin : `${i.metin} (${beklemeMetni(i.bekleyenGun)})`;
+      return i === null ? listeStatusu(t) : i.bekleyenGun === null ? i.metin : `${i.metin} (${beklemeMetni(i.bekleyenGun)})`;
     }, () => 'Ön talep', 'durum'),
-      hucre: talepte((t) => <TalepDurumu t={t} />, () => <Rozet ton="pasif" gorunum="cizgi">Ön talep</Rozet>, 'durum') },
+      hucre: talepte((t) => <TalepDurumu t={t} kisa />, () => <Rozet ton="pasif" gorunum="cizgi">Ön talep</Rozet>, 'durum') },
     // Eksiği olanların süzgecinde aranan bilgi budur, Durum'un yanındadır.
     ...(durum === 'logo-eksik' ? [eksikSutunu] : []),
     { anahtar: 'ihtiyac', baslik: 'İhtiyaç tarihi', sirala: true, kirilmaz: true, kartta: true, csv: talepteCsv((t) => t.ihtiyacTarihi ?? null, (o) => o.gerekenTarih ?? null, 'beklenen'),

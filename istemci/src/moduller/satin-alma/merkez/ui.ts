@@ -1525,6 +1525,11 @@ ACTIONS["order-close"] = (el, r) => {
     <p><b>Bu işlem geri alınamaz.</b> Kalan Logo'da da kapatılır; bu siparişe bundan sonra mal kabul yazılamaz.</p>
     <label class="f"><span>Gerekçe</span><input type="text" id="cl-reason" maxlength="500" placeholder="Örn. tedarikçi kalanı gönderemiyor"></label></div>
     <div class="mf"><button class="btn primary" id="cl-kapat" data-act="order-close-save">${esc(kapatmaBasligi(o))}</button><button class="btn ghost" data-act="close">Vazgeç</button></div>`, false, true);
+  // Gerekçe'ye odaklanınca dar ekranda pencere altından açılıyor, kapanacak kalemler görünmüyordu.
+  const baslik = $("#modal-root .mh h2");
+  baslik.tabIndex = -1;
+  baslik.focus();
+  $("#modal-root .mb").scrollTop = 0;
 };
 // Sipariş seçimi değişince başlık, kalemler ve düğme o siparişindir; yazılan gerekçe durur.
 function kapatmaSiparisiDegisti(r: PurchaseRequest, qid: string): void {

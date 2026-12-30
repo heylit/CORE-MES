@@ -64,7 +64,8 @@ describe('5692 talep edenin gördüğü', () => {
     expect(nolar().sort()).toEqual(['ST-ORN-1', 'ST-ORN-2']);
     const metin = screen.getByRole('table', { name: 'Talepler' }).textContent ?? '';
     expect(metin).toContain('Gelmeden kapatıldı');
-    expect(metin).toContain('Kısmi geldi, kalanı kapatıldı');
+    expect(metin).toContain('Kalanı kapatıldı');
+    expect(metin).not.toContain('Kısmi geldi');
     expect(metin).not.toMatch(/Teslim alındı|Karşılandı|Bekleniyor|gün geç/);
     fireEvent.click(durumlar().getByRole('button', { name: /^Geldi/ }));
     expect(nolar()).toEqual(['ST-ORN-3']);
@@ -76,10 +77,12 @@ describe('5692 talep edenin gördüğü', () => {
     fireEvent.click(screen.getByText('ST-ORN-2'));
     const serit = await screen.findByRole('list', { name: 'ST-ORN-2 adımları' });
     expect(within(serit).getAllByRole('listitem').at(-1)!.textContent).toBe('TeslimKalanı kapatıldı');
+    expect(screen.getByText('Kısmi geldi, kalanı kapatıldı')).toBeTruthy();
     expect(screen.getByText(/ST-ORN-1 gelmeden kapatıldı/)).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: /Siparişler/ }));
     const t = await screen.findByRole('table', { name: 'ST-ORN-2 siparişleri' });
     expect([...t.querySelectorAll('td[data-baslik="Teslim"]')].map((x) => x.textContent)).toEqual(['Kalanı kapatıldı', 'Geldi', 'Gelmeden kapatıldı']);
+    expect([...t.querySelectorAll('td[data-baslik="Kalan"]')].map((x) => x.textContent)).toEqual(['5 adet, kapatıldı', '0 adet', '3 adet, kapatıldı']);
     expect(document.body.textContent).not.toMatch(/Teslim alındı|Bekleniyor|₺|TRY/);
   });
   it('hiç gelmeden kapatılan talebin süreci Teslim adımında durur, bitmiş çizilmez', async () => {

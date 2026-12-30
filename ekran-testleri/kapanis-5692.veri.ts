@@ -27,6 +27,15 @@ function acik(): Kayit {
 }
 export const ACIK_TALEP = String(acik()['id']);
 export const KISMI_TALEP = String(TALEPLER[1]!['id']);
+// Açık talebin ikinci kalemi ayrı siparişte: pencerede sipariş seçilir. Kalanı kapatılan 0106'nın değerlendirmesi de beklenir.
+export const IKINCI_SIPARIS = 'SP-ORN-0111';
+export function ikiSiparisliAcilis() {
+  const a = acilis(), t = a.talepler.find((x) => x.id === ACIK_TALEP)!, k = t.karar!, ilk = k.siparisler[0]!, [q1, q2] = t.teklifler.map((q) => q.id), [k1, k2] = t.kalemler.map((x) => x.id);
+  Object.assign(k, { mod: 'bolunmus', teklifId: null, bolunme: [{ kalemId: k1, teklifId: q1 }, { kalemId: k2, teklifId: q2 }],
+    siparisler: [{ ...ilk, satirlar: ilk.satirlar.slice(0, 1) }, { ...ilk, no: IKINCI_SIPARIS, teklifId: q2, teslimDurumu: 'bekleniyor', logo: { ...ilk.logo, kayitNo: 'ORN-511' }, satirlar: ilk.satirlar.slice(1) }] });
+  Object.assign(a.talepler.find((x) => x.id === KISMI_TALEP)!.karar!.siparisler[0]!, { degerlendirme: { bekliyor: true, kayit: null, oneri: { termin: null, kalite: null } } });
+  return acilisCevabi.parse(a);
+}
 export const acilis = () => acilisCevabi.parse({
   kullanici: { id: 2, ad: 'Örnek Kullanıcı' }, talepler: [kapat(0, 'gelmeden', 'bekliyor', null, null), kapat(1, 'kalani', 'hata', 'ORN Logo cevap vermedi', '5'), kopya(2), acik()],
   tedarikciler: TEDARIKCILER, firmaKartlari: [], katalog: [], ayarlar: AYARLAR,

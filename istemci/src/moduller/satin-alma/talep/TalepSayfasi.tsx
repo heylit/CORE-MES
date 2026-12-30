@@ -48,7 +48,7 @@ const sayi = (m: string | null | undefined) => (m === null || m === undefined ? 
 const zamanYaz = (z: string) => (z.length <= 10 ? gunYaz(z) : new Date(z).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
 const tutarYaz = (t: string | null, pb: string | null) => (t === null ? null : `${Number(t).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${pb ?? ''}`.trim());
 const miktar = (m: string | null, birim: string) => (m === null ? null : `${miktarMetni(m)} ${birim}`);
-const kalanMetni = (m: string | null, g: string | null | undefined, birim: string) => (m === null ? null : `${miktarMetni(String(Math.max(0, sayi(m) - sayi(g))))} ${birim}`);
+const kalanMetni = (m: string | null, g: string | null | undefined, birim: string, kapandi = false) => (m === null ? null : `${miktarMetni(String(Math.max(0, sayi(m) - sayi(g))))} ${birim}${kapandi && sayi(m) > sayi(g) ? ', kapatıldı' : ''}`);
 // Teslim durumu satır satırdır: siparişin bir kalemi gelmiş, öteki beklenebilir.
 const satirTeslimi = (r: { miktar: string; gelen: string | null }): Surec['siparisler'][number]['teslimDurumu'] =>
   (sayi(r.gelen) <= 0 ? 'bekleniyor' : sayi(r.gelen) >= sayi(r.miktar) ? 'tamam' : 'kismi');
@@ -105,7 +105,7 @@ function Kalemler({ t, r, satinAlma, cizimEkler, cizimNotu }: { t: Talebim; r: P
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => miktar(k.miktar, k.birim) },
     KARSILIK_SUTUNU,
     { anahtar: 'gelen', baslik: 'Gelen', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => miktar(k.gelenMiktar ?? null, k.birim) },
-    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => (k.gelenMiktar == null ? null : kalanMetni(k.miktar, k.gelenMiktar, k.birim)) },
+    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => (k.gelenMiktar == null ? null : kalanMetni(k.miktar, k.gelenMiktar, k.birim, !!k.kapanis)) },
     { anahtar: 'istenen', baslik: 'İhtiyaç tarihi', kirilmaz: true, kartta: true, hucre: (k) => gunYaz(k.ihtiyacTarihi ?? t.ihtiyacTarihi) },
     { anahtar: 'musteri', baslik: 'Sipariş termini', kartta: true, bossaGizle: true, csv: (k) => (k.musteriTermini === undefined ? null : gunYaz(k.musteriTermini)),
       hucre: (k) => (k.musteriTermini === undefined ? null : <MusteriTermini termin={k.musteriTermini} ihtiyac={k.ihtiyacTarihi ?? t.ihtiyacTarihi} />) },
@@ -159,7 +159,7 @@ function Siparisler({ t, s, satinAlma }: { t: Talebim; s: Surec; satinAlma: bool
     { anahtar: 'kalem', baslik: 'Kalem', kes: true, kartta: true, hucre: (r) => r.kalem },
     { anahtar: 'miktar', baslik: 'Sipariş', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (r) => miktar(r.miktar, r.birim) },
     { anahtar: 'gelen', baslik: 'Gelen', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (r) => miktar(r.gelen, r.birim) },
-    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (r) => kalanMetni(r.miktar, r.gelen, r.birim) },
+    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (r) => kalanMetni(r.miktar, r.gelen, r.birim, !!r.siparis.kapanis) },
     { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, kartta: true, hucre: (r) => gunYaz(r.termin ?? r.siparis.termin) },
     { anahtar: 'durum', baslik: 'Teslim', kirilmaz: true, kartRozet: true, hucre: (r) => <SatirTeslimi r={r} /> },
     { anahtar: 'tedarikci', baslik: 'Tedarikçi', kes: true, kartta: true, bossaGizle: true, hucre: (r) => r.siparis.tedarikci },

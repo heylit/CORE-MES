@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, V, bump } from '../merkez/store.ts';
 import { durumAdi, panoSayilari, siparisListesi } from '../merkez/calc.ts';
 import { bildirimYoluKur, eylemCalistir } from '../merkez/ui.ts';
-import { render } from '../merkez/views.ts';
+import { logoDurumu, render, siparisSayfasiVerisi } from '../merkez/views.ts';
 import { ekranCiz, ekranKaldir, talepSatiri, testOturumuYaz, YAZAN_OTURUM } from '../merkez/test-ekrani.ts';
 import { addDays, todayStr } from '../merkez/util.ts';
 import { tabloTercihleriniSifirla } from '../../../ortak/veri/tablo-tercihi.ts';
@@ -52,7 +52,8 @@ describe('5692 kalanı kapatılan sipariş', () => {
     const k = liste('hepsi');
     expect(['gelmedi:q1', 'kismi:q1', 'geldi:q1', 'bolunmus:qa', 'bolunmus:qb'].map((id) => hucre(k, id, 'Durum'))).toEqual(['Gelmeden kapatıldı', 'Kalanı kapatıldı5 / 10 geldi', 'Geldi', 'Gelmeden kapatıldı', 'Bekleniyor']);
     expect(['gelmedi:q1', 'kismi:q1'].map((id) => hucre(k, id, 'Logo'))).toEqual([expect.stringContaining("Kapatma Logo'ya gidiyor"), expect.stringContaining('Kapatma hatası')]);
-    expect(['gelmedi:q1', 'kismi:q1', 'bolunmus:qb'].map((id) => hucre(k, id, 'Kalan'))).toEqual(['0 adet', '0 adet', '10 adet']);
+    expect(['gelmedi:q1', 'kismi:q1', 'geldi:q1', 'bolunmus:qb'].map((id) => hucre(k, id, 'Kalan'))).toEqual(['10 adet, kapatıldı', '5 adet, kapatıldı', '0 adet', '10 adet']);
+    expect(hucre(k, 'bolunmus:qa', 'Logo')).toContain("Logo'da kapatıldı");
     fireEvent.click(talepSatiri(k, 'kismi:q1')!.querySelector('.sa-sp-logo-dugme')!);
     expect(within(document.body).getByRole('dialog').textContent).toContain('ORN Logo kapalı');
   });
@@ -96,6 +97,17 @@ describe('5692 kalanı kapatılan sipariş', () => {
     ekranKaldir();
     expect(serit('gelmedi').slice(1)).toEqual(['TeslimGelmeden kapatıldı|durdu', 'KaliteYapılmadı|bekliyor', 'FaturaYapılmadı|bekliyor']);
   });
+  it('hareket satırı ve Logo rozeti kapanışın türünü yanlış söylemez', () => {
+    kur();
+    const r = S.requests['gelmedi']!;
+    r.log = [{ id: 'l1', at: Date.parse(`${gun(-1)}T09:00:00Z`), by: 'ORN', t: 'Sipariş SP-ORN-1 kalanı kapatıldı: ORN gerekçe' }] as never;
+    r.award!.logo = KAPALI('gonderildi');
+    const hareketler = (id: string) => siparisSayfasiVerisi(S.requests[id]!, 'q1')!.bolumler.find((b) => b.anahtar === 'hareketler')!.icerik;
+    expect(hareketler('gelmedi')).toContain('Gelmeden kapatıldı');
+    expect(hareketler('gelmedi')).not.toContain('Kalanı kapatıldı');
+    expect(hareketler('kismi')).toContain('Kalanı kapatıldı');
+    expect(logoDurumu(r.award!.logo)?.metin).toBe('Logo: kapatıldı (900)');
+  });
   it('talebin merkezdeki durum adı kapanışı yazar; tam gelen ve açık talep değişmez', () => {
     kur();
     expect(['gelmedi', 'kismi', 'geldi', 'bolunmus'].map((id) => durumAdi(S.requests[id]!))).toEqual(['Gelmeden kapatıldı', 'Kısmi geldi, kalanı kapatıldı', 'Teslim alındı', 'Sipariş verildi']);
@@ -115,6 +127,7 @@ describe('5692 kapatma penceresi', () => {
     const oku = () => [pencere()!.querySelector('h2')!.textContent, [...pencere()!.querySelectorAll('tbody tr')].map((x) => x.children[1]!.textContent), pencere()!.querySelector('#cl-kapat')!.textContent, pencere()!.querySelector('.sa-kapat-uyari')?.textContent ?? null];
     expect(oku()).toEqual(['SP-ORN-5 kalanını kapat', ['ORN k2'], 'SP-ORN-5 kalanını kapat', 'ORN-UE-7 için 10 adet gelmeyecek; yeniden alınması gerekir.']);
     expect(pencere()!.textContent).toContain('Bu işlem geri alınamaz.');
+    expect(document.activeElement).toBe(pencere()!.querySelector('h2'));
     pencere()!.querySelector<HTMLInputElement>('#cl-reason')!.value = 'ORN gerekçe';
     const secim = pencere()!.querySelector<HTMLSelectElement>('#cl-order')!;
     secim.value = 'qa';

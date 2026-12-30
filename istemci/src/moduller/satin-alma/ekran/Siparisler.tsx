@@ -102,7 +102,7 @@ function logoDurumu(s: SiparisSatiri): [RozetTonu, string, string] | null {
   if (l.iptalDurumu === 'hata') return ['hata', 'İptal hatası', l.iptalHata ?? ''];
   if (l.kapatmaDurumu === 'bekliyor') return ['uyari', "Kapatma Logo'ya gidiyor", ''];
   if (l.kapatmaDurumu === 'hata') return ['hata', 'Kapatma hatası', l.kapatmaHata ?? ''];
-  if (l.kapatmaDurumu === 'gonderildi') return ['pasif', 'Kalanı kapatıldı', l.kayitNo ?? ''];
+  if (l.kapatmaDurumu === 'gonderildi') return ['pasif', "Logo'da kapatıldı", l.kayitNo ?? ''];
   if (l.bekletmeDurumu === 'hata') return ['hata', l.bekletmeIstegi === 'beklet' ? 'Bekletme hatası' : 'Serbest bırakma hatası', l.bekletmeHata ?? ''];
   if (l.bekletmeIstegi === 'beklet' && l.bekletmeDurumu === 'gonderildi') return ['uyari', "Logo'da bekletiliyor", l.kayitNo ?? ''];
   // 3344: temel üç durum ortak Logo rozetinin ad ve tonuyla (öteki belgelerle aynı görünür).
@@ -121,8 +121,9 @@ function grupLogoDurumu(s: SiparisSatiri): [RozetTonu, string, string] | null {
 // 2449 kalıbı: üstte gelen / sipariş, altta kalan; tek kalemde miktarla, çok kalemde kalem sayısıyla.
 const gelenYaz = (n: number | null) => (n === null ? '—' : nfm.format(n));
 const gelenUst = (s: SiparisSatiri) => (s.tek ? `${gelenYaz(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${s.gelenKalem} / ${s.kalem} kalem`);
-const kalanSayi = (s: SiparisSatiri) => (siparisBitti(s) ? 0 : s.tek ? Math.max(0, s.tek.miktar - (s.tek.gelen ?? 0)) : s.kalem - s.gelenKalem);
+const kalanSayi = (s: SiparisSatiri) => (s.teslim !== '' ? 0 : s.tek ? Math.max(0, s.tek.miktar - (s.tek.gelen ?? 0)) : s.kalem - s.gelenKalem);
 const gelenMetni = (s: SiparisSatiri) => `${gelenUst(s)}, ${nfm.format(kalanSayi(s))} kalan`;
+const kalanKapandi = (s: SiparisSatiri) => (s.kapanis && kalanSayi(s) > 0 ? ', kapatıldı' : '');
 // 3384 a: Logo rozetinin altında Logo'daki irsaliye ve fatura özeti; okunmayan taraf yazılmaz.
 function LogoOzeti({ o, okuma }: { o: SiparisLogoOzeti | undefined; okuma: LogoOzetiOkumasi | undefined }) {
   if (!o || !okuma) return null;
@@ -392,7 +393,7 @@ function SiparisListesi() {
         </span>
       ),
     },
-    { anahtar: 'kalan', baslik: 'Kalan', sirala: true, hizala: 'sag', kirilmaz: true, csv: (s) => (s.onaylandi ? '' : nfm.format(kalanSayi(s))), hucre: (s) => (s.onaylandi || (!s.tek && !s.kalem) ? null : s.tek ? `${nfm.format(kalanSayi(s))} ${s.tek.birim}` : `${nfm.format(kalanSayi(s))} kalem`) },
+    { anahtar: 'kalan', baslik: 'Kalan', sirala: true, hizala: 'sag', kirilmaz: true, csv: (s) => (s.onaylandi ? '' : `${nfm.format(kalanSayi(s))}${kalanKapandi(s)}`), hucre: (s) => (s.onaylandi || (!s.tek && !s.kalem) ? null : `${nfm.format(kalanSayi(s))} ${s.tek?.birim ?? 'kalem'}${kalanKapandi(s)}`) },
     // 4921 (4872 madde 17 a): denetimde listelenen kayıt; yalnız listede onaylı olmayan tedarikçiye verilmiş sipariş varken çizilir.
     { anahtar: 'onaysiz', baslik: 'Onaylı olmayan tedarikçi', sirala: true, kirilmaz: true, kartta: true, bossaGizle: true,
       csv: (s) => (s.onaysizTedarikci ? onaysizMetni(s.onaysizTedarikci) : ''),
