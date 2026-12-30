@@ -596,6 +596,32 @@ describe('adımdan geçiş: rastgele diziler (5401)', () => {
       }
     }
   });
+  // 5624: stokta duran, hesaptakinden farklıdır; adımın hurdasına başka işin parçası çıkmış sayılabilir.
+  test('stokla uzlaşan hesap hiçbir dizide durmaz: karar verilir, sayım ve hurda geri alınır, adet eksiye düşmez', () => {
+    const rotalar: GecisAdimi[][] = [
+      duz(10, 20, 30), duz(10, 20, 30, 40), [{ id: 10, onculler: [] }, { id: 20, onculler: [oncul(10, { oran: 2 })] }, { id: 30, onculler: [oncul(20)] }],
+      [{ id: 10, onculler: [] }, { id: 20, onculler: [oncul(10)] }, { id: 30, onculler: [oncul(10)] }, { id: 40, onculler: [oncul(20), oncul(30)] }],
+    ];
+    for (const [sira, rota] of rotalar.entries()) for (let tohum = 1; tohum <= 1500; tohum += 1) {
+      const r = ureteci(tohum * 31 + sira), adimlar = rota.map((a) => a.id), satirlar: GecisSayimi[] = [], cikan = new Map<number, number>();
+      for (let i = 0, n = 4 + r(8); i < n; i += 1) {
+        const tur = r(7), adim = adimlar[r(adimlar.length)]!, m = 1 + r(4);
+        if (tur > 4) cikan.set(adim, m);
+        satirlar.push(satir(adim, tur < 3 ? 'saglam' : tur < 5 ? 'karar_bekliyor' : 'hurda', m));
+      }
+      const son = adimlar[r(adimlar.length)]!, geri = cikan.has(son) ? 'hurda' : satirlar.some((s) => s.isEmriId === son && s.tur === 'saglam') ? 'saglam' : null;
+      if (geri !== null) satirlar.push(satir(son, geri, -1));
+      const stok = adimlar.map((a) => { const serbest = r(5), bekleyen = r(5); return { adimlar: [a], serbest, bekleyen, red: r(4) === 0 ? 1 : 0, eksi: r(5) === 0 ? 1 : 0, tekKalitede: 0, net: serbest + bekleyen - r(3), atlananNet: 0 }; });
+      const ileti = `rota ${String(sira)}, tohum ${String(tohum)}: ${satirlar.map((s) => `${String(s.isEmriId)}:${s.tur}${String(s.adet)}`).join(' ')}`;
+      assert.doesNotThrow(() => {
+        const g = new AdimGecisi(rota, satirlar, geri !== null);
+        g.uzlastir(stok);
+        const donen = geri === null ? [] : [...g.yerineKonan(son, 1), ...g.azaltmadanDonen(son, null)];
+        g.kararVer(adimlar[r(adimlar.length)]!, true);
+        assert.ok([...donen, ...g.yerler()].every((y) => y.adet >= 0 && adimlar.includes(y.adim)));
+      }, ileti);
+    }
+  });
   test('sıra dışı girilen sayımlarda adet ve bekleyen korunur: ret, adımın bekleyen sayısı kadar parçayı kırmızı yapar', () => {
     for (let tohum = 1; tohum <= 400; tohum += 1) {
       const r = ureteci(tohum), adimlar = [10, 20, 30, 40].slice(0, 2 + r(3)), rota = duz(...adimlar), satirlar: GecisSayimi[] = [], yazi: string[] = [];
