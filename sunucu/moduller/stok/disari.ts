@@ -897,6 +897,9 @@ export {
   teslimEtiketleri,
   uretimEtiketleri,
 } from './servis/teslim-etiketi.ts';
+// 5702: etikette yazan ham madde lotları (Etiket Merkezi basar). Yetki denetlemez.
+export { etiketHammaddeleri, type EtiketParcasi } from './servis/etiket-hammadde.ts';
+export { hammaddeHali, type EtiketHammaddesi, type HammaddeHali, type HammaddeLotu } from './etiket-hammadde-kurallar.ts';
 export { hataliParcaLotuMu } from './malzeme-karti-kurallar.ts';
 // 5346 D5: terminaldeki hatalı parçanın etiketi basıldı mı (Etiket Merkezi).
 export { hataliEtiketHaliCozucusuKaydet as hataliEtiketHaliCozucusu, type HataliEtiketHaliCozucusu } from './servis/hatali-parcalar.ts';
