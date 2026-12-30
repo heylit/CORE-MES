@@ -22,9 +22,12 @@ describe('hatalı parçanın payı', () => {
     assert.equal(sec(2, [satir('red', 9), satir('karar_bekliyor', 2)]), 'karar_bekliyor@1=2');
     assert.equal(sec(2, [satir('serbest', 3), satir('serbest', 6, 7)]), 'serbest@7=2');
   });
-  test('tek satıra sığmayan pay yalnız geri gelen satırlardan toplanır', () => {
+  test('tek satıra sığmayan pay önce geri gelen satırlardan, kalanı aynı yerdeki ötekilerden toplanır; başka yerden ve bekleyenden alınmaz', () => {
     assert.equal(sec(4, [satir('red', 2), satir('serbest', 3), satir('karar_bekliyor', 2)], [satir('serbest', 3), satir('karar_bekliyor', 1)]), 'serbest@1=3 karar_bekliyor@1=1');
     assert.equal(sec(4, [satir('serbest', 3), satir('karar_bekliyor', 2)], [satir('serbest', 3)]), 'eksik');
     assert.equal(sec(4, [satir('serbest', 3), satir('serbest', 3, 7)]), 'eksik');
+    assert.equal(sec(8, [satir('red', 1), satir('serbest', 7)]), 'serbest@1=7 red@1=1');
+    assert.equal(sec(8, [satir('red', 3), satir('sartli', 2), satir('serbest', 4)], [satir('sartli', 2)]), 'sartli@1=2 serbest@1=4 red@1=2');
+    assert.equal(sec(9, [satir('red', 1), satir('serbest', 7)]), 'eksik');
   });
 });

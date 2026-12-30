@@ -22,6 +22,14 @@ describe('ayıklanan parçanın kararı ve uygunsuzluğun kapanışı (gerçek P
     ],
     'reddedilen lottan iki kez ayrılan parça': [['R6 H4 H4 dK4 dK4', '8/0/0'], ['R5 H4 dS4 K4', '4/4/0 1'], ['R5 H3 dS3 K5', { acik: '5/3/0 5', kapali: '5/3/0 2' }]],
   };
+  // Lotun bir kısmı kırmızıyken hepsi birden ayrılır: pay iki satırdan dolar, her parça kendi hâline ya da kararına gider (yalnız açık ayar: kapalıda 5694).
+  test('5722: bir kısmı reddedilmiş lotun bütün parçası bir kerede ayrılır', async () => {
+    for (const d of [
+      ['J8 R1 H8 dR', '0/0/8'], ['J8 R1 H8 dK', '8/0/0'], ['J8 R1 H8 dS', '0/8/0'], ['J8 R1 H1 H7 dR dR', '0/0/8'], ['J8 R1 H1 H7 dK dR', '1/0/7'], ['J8 M4 mR1 MB H8 dR', '0/0/8'],
+      ['J8 R3 H6 dR', '0/0/8'], ['J8 R3 H6 dK K3', '8/0/0 2'], ['J8 R3 H6 dR3k dK3', '3/0/5'], ['J8 R3 H6 dK3k dR3', '3/0/5'], ['J8 R3 H6 dI', '5/0/3'],
+      ['B2 R3 H8 dR', '0/0/8'], ['B2 R3 H8 dK', '6/0/2', /dışında bir nedenle red/],
+    ] as const) await olcul(true, d);
+  });
   // Başka nedenle kırmızının adedi hatalı ayırmayla azalmaz da çoğalmaz da; iki ayarda sonuç aynıdır, uyarı farklı olabilir.
   for (const lotlu of [true, false]) test(`başka nedenle kırmızı parçası da ayrılan lot (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
     for (const [dizi, beklenen] of [
