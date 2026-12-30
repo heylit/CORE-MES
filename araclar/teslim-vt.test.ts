@@ -10,6 +10,8 @@ import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
   anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, doluKapilar, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, siralamaDerle, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
   ekranDilimiMi, ekranDilimiTestleri, ekraniOkuyanTestler, okuyanTestAdimi,
+  BULUT_AKISI, BULUT_TEST_ADIMI, bulutBekle, bulutKaniti, bulutListesi, bulutRetNedeni, dususAciklanir, dusmusDosyalar, type GhCagrisi, githubBulutKaynagi, kosuBasligi, Okunamadi, parcaGunlugu, parcaHatalari, yalinIcerik,
+  type BulutIsi, type BulutKaynagi, type BulutKosusu,
   ESKI_SONUC_DOSYASI, klondaKalanlariDurdur, sonucuKaydet, SONUC_DOSYASI, sureKarari, yarimSonucu, vtDenemesi,
 } from './teslim-vt.ts';
 import { araAc, araAdimiMi, araMetni } from './teslim-ara.ts';
@@ -611,4 +613,229 @@ test('vtDenemesi (D42): ekran dilimi satırı düz denemede, --tam ve sunucuya d
   assert.match(await kos(modul) ?? '', /: sunucu testi koşmaz \(CI'da koşar\)/);
   assert.equal(await kos(ekran, { tam: true }), null);
   assert.equal(await kos(ekran, { dayanaklar: [{ ad: 'alt', klasor, yamalar: [{ ad: 'a.patch', sha256: 'y', dosyalar: ['sunucu/moduller/stok/servis.ts'] }] }] }), null);
+});
+
+// ---- 5102 (D41): --bulut ----
+const [T1, T2] = ['sunucu/moduller/stok/a.test.ts', 'sunucu/moduller/stok/b.test.ts'];
+const stokPlani = [{ ad: 'test:modul stok (sunucu)', argv: ['node', '--test', 'sunucu/moduller/stok/**/*.test.ts'] }];
+const gunluk = (planli: readonly string[], biten: readonly string[], ek = ''): string =>
+  [...planli.map((d) => `2026-12-30T10:00:00.1234567Z PLAN: ${d}`), ...biten.map((d) => `2026-12-30T10:01:00.1234567Z \u001b[32mbitti: ${d} (12 sn)\u001b[39m`), ek].join('\r\n');
+const is = (planli: readonly string[], biten: readonly string[], yesil = true, ad = 'sunucu (1)'): BulutIsi => ({ ad, basladi: true, yesil, kayit: parcaGunlugu(gunluk(planli, biten)) });
+const beklenen = { kart: '5102', dal: 'claude/dilim', taban: 't'.repeat(40), agac: 'agac1', liste: [T1, T2], testKaynaklari: new Map([[T1, "import { x } from './ortak.test-yardimci.ts';"], [T2, '']]) };
+const kosu = (ek: Partial<BulutKosusu> = {}): BulutKosusu => ({ id: 1, url: 'u1', akis: BULUT_AKISI, olay: 'workflow_dispatch', durum: 'completed', sonuc: 'success', deneme: 1, dal: 'claude/dilim', commit: 'c1', agac: 'agac1', baslik: kosuBasligi('5102', 't'.repeat(40)), acilis: '2026-12-30T10:00:00Z', bitis: '2026-12-30T10:20:00Z', ...ek });
+const kaynak = (ek: { kosu?: BulutKosusu; isler?: BulutIsi[]; eski?: BulutKosusu[]; eskiIsler?: BulutIsi[]; degisen?: string[] } = {}): BulutKaynagi => ({
+  kosu: () => ek.kosu ?? kosu(),
+  gecmis: () => [ek.kosu ?? kosu(), ...(ek.eski ?? [])],
+  isler: (id) => (id === 1 ? ek.isler ?? [is([T1], [T1]), is([T2], [T2], true, 'sunucu (2)')] : ek.eskiIsler ?? []),
+  degisenler: () => ek.degisen ?? [],
+});
+
+test('--bulut: yalnız stok sunucu testi koşturan, koşuyu yöneten dosyaya dokunmayan dilim', () => {
+  const g = { dosyalar: ['sunucu/moduller/stok/kurallar.ts'], plan: stokPlani, kart: '5102', dal: 'claude/dilim' };
+  assert.equal(bulutRetNedeni(g), null);
+  for (const f of ['.github/workflows/yazar-testi.yml', 'araclar/goc-riski.ts', 'sunucu/cekirdek/test-vt.ts', 'package.json', 'package-lock.json']) {
+    assert.match(bulutRetNedeni({ ...g, dosyalar: [...g.dosyalar, f] }) ?? '', /koşuyu yöneten/, f);
+  }
+  assert.match(bulutRetNedeni({ ...g, plan: [] }) ?? '', /stok/);
+  assert.match(bulutRetNedeni({ ...g, kart: null }) ?? '', /kart/);
+  assert.match(bulutRetNedeni({ ...g, dal: null }) ?? '', /dal/);
+});
+
+test('bulutListesi: yalnız sunucu adımlarının dosyaları, bir kez; günlük renk, saat ve satır sonuyla okunur', () => {
+  const plan = [...stokPlani, { ad: 'eş', argv: ['node', '--import', './x.ts', '--test', '--test-reporter=tap', T1] }, { ad: 'css', argv: ['node', 'stylelint', 'x.css'] }];
+  assert.deepEqual(bulutListesi(plan, (d) => (d.includes('*') ? [T2, T1] : [d])), [T1, T2]);
+  assert.deepEqual(parcaGunlugu(gunluk([T1, T2], [T1], '2026-12-30T10:02:00Z ﹣ ağır (lot) (0.88ms) # SKIP')), { planli: [T1, T2], biten: [T1], atlanan: ['ağır (lot)'] });
+  assert.deepEqual(parcaGunlugu(`DÜŞTÜ: ${T1} (4 sn)`).biten, []);
+});
+
+test('parcaHatalari: eksik, çift, liste dışı ve atlanan test; boş liste geçmez', () => {
+  const p = (biten: string[], atlanan: string[] = []) => ({ planli: [], biten, atlanan });
+  assert.deepEqual(parcaHatalari([T1, T2], [p([T1]), p([T2])]), []);
+  assert.deepEqual(parcaHatalari([T1, T2], [p([T1]), p([T1, 'z.test.ts'], ['ağır'])]), [`bitmedi: ${T2}`, `2 kez koştu: ${T1}`, 'listede yok: z.test.ts', 'atlandı: ağır']);
+  assert.deepEqual(parcaHatalari([], []), ['liste boş']);
+});
+
+test('bulutKaniti: yalnız bu dilimin, bu tabanın, ilk denemesi yeşil koşusu geçer', () => {
+  const temiz = bulutKaniti(kaynak(), 1, beklenen);
+  assert.deepEqual(temiz.hatalar, []);
+  assert.match(temiz.satirlar.join('\n'), /u1 · ağaç agac1 · 2 dosya · istekten sonuca 20 dk/);
+  const bozuk: [Partial<BulutKosusu>, RegExp][] = [
+    [{ akis: '.github/workflows/kontrol.yml' }, /başka iş akışı/], [{ olay: 'push' }, /başka olay/], [{ baslik: kosuBasligi('5103', 't'.repeat(40)) }, /kart ya da taban/],
+    [{ baslik: kosuBasligi('5102', 'e'.repeat(40)) }, /kart ya da taban/], [{ dal: 'claude/baska' }, /dal farklı/], [{ agac: 'agac2' }, /yamayla aynı değil/],
+    [{ deneme: 2 }, /ilk deneme/], [{ sonuc: 'failure' }, /yeşil bitmemiş/], [{ sonuc: null }, /yeşil bitmemiş/],
+  ];
+  for (const [ek, beklenti] of bozuk) assert.match(bulutKaniti(kaynak({ kosu: kosu(ek) }), 1, beklenen).hatalar.join('\n'), beklenti);
+  assert.match(bulutKaniti(kaynak({ isler: [is([T1, T2], [T1])] }), 1, beklenen).hatalar.join('\n'), /bitmedi/);
+  assert.throws(() => bulutKaniti(kaynak({ kosu: kosu({ durum: 'in_progress', sonuc: null }) }), 1, beklenen), Okunamadi);
+});
+
+test('bulutKaniti: önceki kırmızı, düşen dosyayı açıklayan değişiklik yoksa kanıtı düşürür; her durumda adıyla yazılır', () => {
+  const eski = [kosu({ id: 2, url: 'u2', sonuc: 'failure', agac: 'agac0', commit: 'c0' })];
+  const eskiIsler = [is([T1, T2], [T2], false)];
+  const kos = (degisen: string[], ek: Partial<BulutKosusu> = {}, isler = eskiIsler) => bulutKaniti(kaynak({ eski: [{ ...eski[0]!, ...ek }], eskiIsler: isler, degisen }), 1, beklenen);
+  for (const degisen of [[], [T2], ['belgeler/x.md']]) assert.match(kos(degisen).hatalar.join(), /a\.test\.ts önce düştü \(u2\)/, degisen.join());
+  for (const degisen of [[T1], ['sunucu/moduller/stok/ortak.test-yardimci.ts'], ['sunucu/moduller/stok/kurallar.ts']]) {
+    assert.deepEqual(kos(degisen).hatalar, []);
+    assert.match(kos(degisen).satirlar.join('\n'), /Önce kırmızıydı: sunucu\/moduller\/stok\/a\.test\.ts \(u2\)/);
+  }
+  // İptal ve süre dolması da düşmedir; testi hiç başlamayan koşu sayılmaz ama yazılır; süren koşu yazılır.
+  assert.equal(kos([], { sonuc: 'cancelled' }).hatalar.length, 1);
+  const makine = kos([], {}, [{ ad: 'sunucu (1)', basladi: false, yesil: false, kayit: null }]);
+  assert.deepEqual([makine.hatalar, makine.satirlar.at(-1)], [[], 'Testi başlamadan düşen koşu, sayılmadı: u2']);
+  assert.match(kos([], { durum: 'queued', sonuc: null }).satirlar.join('\n'), /Süren başka koşu: u2/);
+  // Yeniden koşularak yeşile dönen eski koşunun kırmızısı da görünür.
+  assert.equal(kos([], { sonuc: 'success', deneme: 2 }).hatalar.length, 1);
+  assert.throws(() => kos([], {}, [{ ad: 'sunucu (1)', basladi: true, yesil: false, kayit: parcaGunlugu('') }]), Okunamadi);
+});
+
+test('dususAciklanir, dusmusDosyalar, yalinIcerik: yorum değişikliği değişiklik sayılmaz', () => {
+  assert.equal(yalinIcerik('a.ts', 'const a = 1; // eski\n/* x */\n'), yalinIcerik('a.ts', '// yeni\nconst  a = 1;'));
+  assert.equal(yalinIcerik('g.sql', 'SELECT 1; -- eski'), yalinIcerik('g.sql', 'SELECT 1;'));
+  assert.notEqual(yalinIcerik('a.ts', 'const a = 1;'), yalinIcerik('a.ts', 'const a = 2;'));
+  assert.equal(dususAciklanir(T1, ['sunucu/moduller/satis/x.test.ts'], beklenen.testKaynaklari), false);
+  assert.equal(dususAciklanir(T1, ['sunucu/gocler/0001.sql'], beklenen.testKaynaklari), true);
+  assert.deepEqual(dusmusDosyalar([is([T1], [T1]), is([T2], [], false)]), [T2]);
+  assert.equal(dusmusDosyalar([]), null);
+});
+
+test('yazar-testi.yml: aracın aradığı adlar ve sıra ayarı yerinde', () => {
+  const y = readFileSync(join(import.meta.dirname, '..', BULUT_AKISI), 'utf8').replaceAll('\r\n', '\n');
+  assert.ok(y.includes(`run-name: ${kosuBasligi('${{ inputs.kart }}', '${{ inputs.taban }}')}\n`));
+  assert.ok(y.includes(`- name: ${BULUT_TEST_ADIMI}\n`));
+  assert.match(y, /^ {2}sunucu:$/m);
+  assert.match(y, /^concurrency:\n {2}group: yazar-testi\n {2}queue: max\n {2}cancel-in-progress: false$/m);
+  assert.doesNotMatch(y, /continue-on-error|contents: write/);
+  // Ortam kontrol.yml'dekiyle aynı: eksik bir değişken bütün testleri düşürür.
+  const ortam = (m: string): string[] => (/^env:\n((?: {2}.*\n|\n)+)/m.exec(m)?.[1] ?? '').split('\n').filter((x) => /^ {2}\w/.test(x));
+  const asil = ortam(readFileSync(join(import.meta.dirname, '../.github/workflows/kontrol.yml'), 'utf8').replaceAll('\r\n', '\n'));
+  assert.ok(asil.length > 10);
+  assert.deepEqual(ortam(y), asil);
+});
+
+test('bulut-plan: listeyi parçalara böler, stok değişmeyen dalı reddeder', (t) => {
+  const kok = mkdtempSync(join(tmpdir(), 'tmiv2-bulut-'));
+  t.after(() => { rmSync(kok, { recursive: true, force: true }); });
+  const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=deneme', '-c', 'user.email=deneme@yerel', ...a], { cwd: kok, encoding: 'utf8', stdio: 'pipe' }).trim();
+  git('init', '-q', '-b', 'ana');
+  mkdirSync(join(kok, 'sunucu/moduller/stok'), { recursive: true });
+  for (const f of [T1, T2]) writeFileSync(join(kok, f), '');
+  git('add', '.'); git('commit', '-q', '-m', 'ilk');
+  const taban = git('rev-parse', 'HEAD');
+  const kos = () => spawnSync(process.execPath, [join(import.meta.dirname, 'teslim-vt.ts'), 'bulut-plan', taban, 'plan'], { cwd: kok, encoding: 'utf8' });
+  assert.notEqual(kos().status, 0);
+  writeFileSync(join(kok, 'sunucu/moduller/stok/kurallar.ts'), 'export const a = 1;\n');
+  git('add', '.'); git('commit', '-q', '-m', 'dilim');
+  const plan = kos();
+  assert.equal(plan.status, 0, plan.stderr);
+  assert.equal(plan.stdout.trim(), 'matris=[1,2]');
+  assert.deepEqual([1, 2].map((n) => readFileSync(join(kok, `plan/sunucu-${String(n)}.txt`), 'utf8').trim()).sort(), [T1, T2]);
+});
+
+test('bulutBekle: ardışık dört okunamayan cevap yutulur, beşincisi ve dolan süre "okunamadı"dır', async () => {
+  const kur = (cevaplar: string[]) => ({ kosu: () => { const c = cevaplar.shift() ?? 'hata'; if (c === 'hata') throw new Okunamadi('502'); return kosu({ durum: c }); } });
+  const bekle = async (): Promise<void> => { await Promise.resolve(); };
+  const dort = ['hata', 'hata', 'hata', 'hata'];
+  await bulutBekle(kur([...dort, 'queued', ...dort, 'completed']), 1, undefined, bekle);
+  await assert.rejects(bulutBekle(kur([...dort, 'hata', 'completed']), 1, undefined, bekle), /502/);
+  await assert.rejects(bulutBekle(kur(['in_progress', 'completed']), 1, Date.now() - 1, bekle), /süresi doldu/);
+  await assert.rejects(bulutBekle({ kosu: () => { throw new TypeError('başka'); } }, 1, undefined, bekle), TypeError);
+});
+
+test('vtDenemesi --bulut: kırmızı kanıt denemeyi düşürür, yanlış koşu ve eski iş akışı baştan reddedilir, sunucu testi yerelde koşmaz', async (t) => {
+  const kok = mkdtempSync(join(tmpdir(), 'tmiv2-bulutvt-'));
+  t.after(() => { rmSync(kok, { recursive: true, force: true }); });
+  const [depo, klasor, kilitKlasoru] = ['depo', 'teslim', 'kilit'].map((a) => join(kok, a)) as [string, string, string];
+  for (const k of [depo, klasor, kilitKlasoru]) mkdirSync(k);
+  const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=deneme', '-c', 'user.email=deneme@yerel', ...a], { cwd: depo, encoding: 'utf8', stdio: 'pipe' }).trim();
+  const EKRAN = 'istemci/src/moduller/stok/A.tsx';
+  // Sunucu testi yerelde koşsaydı düşerdi. Yalnız ekran dosyası silinir: küme, istemci testi ve tip denetimi gerekmez.
+  const dosyalar = { 'package.json': '{}', 'araclar/koruma-denetimi.ts': '', [BULUT_AKISI]: 'yeni', [T1]: 'throw new Error();', [EKRAN]: 'x', 'istemci/kalan.txt': '', '.gitignore': 'node_modules\n' };
+  git('init', '-q', '-b', 'ana');
+  mkdirSync(join(depo, 'node_modules'));
+  for (const [f, m] of Object.entries(dosyalar)) { mkdirSync(join(depo, f, '..'), { recursive: true }); writeFileSync(join(depo, f), m); }
+  git('add', '.'); git('commit', '-q', '-m', 'ilk');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const taban = git('rev-parse', 'HEAD');
+  git('rm', '-q', EKRAN); git('commit', '-q', '-m', 'dilim');
+  git('format-patch', '-q', '-1', '-o', klasor);
+  const agac = git('rev-parse', 'HEAD^{tree}');
+  git('reset', '-q', '--keep', taban);
+  let bekleme = 0;
+  const kos = async (ek: Partial<BulutKosusu> = {}, biten: string[] = [T1], surer = 0) => {
+    bekleme = 0;
+    const son = kosu({ baslik: kosuBasligi('5102', taban), agac, ...ek });
+    const { sonuc, satirlar } = await vtDenemesi({
+      kok: depo, klasor, dal: 'ana', yamalar: [{ ad: '0001-dilim.patch', sha256: 'x', dosyalar: [EKRAN] }], kilitKlasoru,
+      bulut: {
+        kosu: 1, kart: '5102', dal: 'claude/dilim', bekle: async () => { bekleme += 1; await Promise.resolve(); },
+        kaynak: { kosu: () => (bekleme < surer ? { ...son, durum: 'in_progress', sonuc: null } : son), gecmis: () => [son], isler: () => [is([T1], biten)], degisenler: () => [] },
+      },
+    });
+    return { gecti: sonuc.gecti, metin: satirlar.join('\n') };
+  };
+  const yesil = await kos({}, [T1], 2);
+  assert.equal(yesil.gecti, true, yesil.metin);
+  assert.match(yesil.metin, /GEÇTİ {3}test:modul stok \(sunucu\) · GitHub'da/);
+  assert.doesNotMatch(yesil.metin, /test:modul stok \(sunucu\)$/m);
+  assert.equal(bekleme, 2);
+  const eksik = await kos({}, []);
+  assert.equal(eksik.gecti, false);
+  assert.match(eksik.metin, /KIRMIZI GitHub koşusu: bitmedi: sunucu\/moduller\/stok\/a\.test\.ts/);
+  const yanlis = await kos({ agac: 'baska' });
+  assert.equal(yanlis.gecti, false);
+  assert.match(yanlis.metin, /yamayla aynı değil/);
+  assert.doesNotMatch(yanlis.metin, /koruma denetimi/);
+  // Ana daldaki iş akışı sonradan değişti; yazarın klasörü yeni hâlde olsa da yama eski tabandadır.
+  writeFileSync(join(depo, BULUT_AKISI), 'daha yeni');
+  git('commit', '-qam', 'akis');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git('branch', 'eski', taban);
+  const eski = await vtDenemesi({ kok: depo, klasor, dal: 'eski', yamalar: [{ ad: '0001-dilim.patch', sha256: 'x', dosyalar: [EKRAN] }], kilitKlasoru, bulut: { kosu: 1, kart: '5102', dal: 'claude/dilim', kaynak: kaynak() } });
+  assert.equal(eski.sonuc.gecti, false);
+  assert.match(eski.satirlar.join('\n'), /ana daldakiyle aynı değil/);
+});
+
+test('githubBulutKaynagi: süzgeç, sayfalar, önceki denemelerin işleri, okunamayan cevap, yorum değişikliği', (t) => {
+  const depo = mkdtempSync(join(tmpdir(), 'tmiv2-gh-'));
+  t.after(() => { rmSync(depo, { recursive: true, force: true }); });
+  const ham = (id: number, ek: object = {}) => ({ id, html_url: `u${String(id)}`, path: BULUT_AKISI, event: 'workflow_dispatch', status: 'completed', conclusion: 'success', run_attempt: 1, head_branch: 'baska', head_sha: 'c', display_title: 'Yazar testi 9 x', created_at: '', updated_at: '', head_commit: { tree_id: 'a' }, repository: { id: 1 }, head_repository: { id: 1 }, ...ek });
+  const istenen: string[] = [];
+  const cagir = (cevap: (yol: string) => unknown): GhCagrisi => (yol) => {
+    istenen.push(yol);
+    const c = cevap(yol);
+    return c === null ? { status: 1, stdout: '', stderr: 'HTTP 502' } : { status: 0, stdout: typeof c === 'string' ? c : JSON.stringify(c), stderr: '' };
+  };
+  const kur = (cevap: (yol: string) => unknown) => githubBulutKaynagi(depo, depo, 'o/d', cagir(cevap));
+
+  // Aranan iki koşu ikinci sayfada: biri dalıyla, öteki kartıyla bulunur; 51020 kartı 5102 sanılmaz.
+  const ikinci = [ham(201, { head_branch: 'claude/dilim' }), ham(202, { display_title: 'Yazar testi 5102 x' }), ham(203, { display_title: 'Yazar testi 51020 x' })];
+  const gecmis = kur((y) => ({ workflow_runs: y.includes('&page=1') ? Array.from({ length: 100 }, (_, i) => ham(i + 1)) : ikinci })).gecmis('5102', 'claude/dilim');
+  assert.deepEqual(gecmis.map((k) => k.id), [201, 202]);
+
+  const adim = (conclusion: string | null, status = 'completed') => [{ name: BULUT_TEST_ADIMI, status, conclusion }];
+  const isler = kur((y) => (y.endsWith('/logs') ? gunluk([T1], [T1]) : { jobs: [
+    { id: 1, name: 'plan', conclusion: 'success', steps: [] }, { id: 2, name: 'sunucu (1)', conclusion: 'failure', steps: adim('failure') },
+    { id: 3, name: 'sunucu (2)', conclusion: 'cancelled', steps: adim('skipped') }, { id: 4, name: 'sunucu (3)', conclusion: 'cancelled', steps: [] }, { id: 5, name: 'sunucu (4)', conclusion: 'cancelled', steps: adim(null, 'queued') }] })).isler(7);
+  assert.deepEqual(isler.map((i) => [i.ad, i.basladi, i.yesil, i.kayit?.biten.length]), [['sunucu (1)', true, false, 1], ['sunucu (2)', false, false, 0], ['sunucu (3)', false, false, 0], ['sunucu (4)', false, false, 0]]);
+  assert.ok(istenen.some((y) => y.startsWith('repos/o/d/actions/runs/7/jobs?filter=all&')));
+  assert.throws(() => kur((y) => (y.endsWith('/logs') ? null : { jobs: [{ id: 2, name: 'sunucu (1)', conclusion: 'success', steps: adim('success') }] })).isler(7), Okunamadi);
+
+  // Üç deneme sonunda okunamayan cevap ve bozuk metin "okunamadı"dır; arada düzelen cevap geçer.
+  istenen.length = 0;
+  assert.throws(() => kur(() => null).kosu(1), Okunamadi);
+  assert.equal(istenen.length, 3);
+  assert.equal(kur(() => (istenen.length < 5 ? null : ham(1))).kosu(1).id, 1);
+  assert.throws(() => kur(() => '<html>').kosu(1), Okunamadi);
+  assert.throws(() => kur(() => ham(1, { head_repository: { id: 2 } })).kosu(1), /başka depodan/);
+  assert.throws(() => kur(() => ({ workflow_runs: Array.from({ length: 100 }, () => ham(1)) })).gecmis('5102', 'd'), /tamamı okunamadı/);
+
+  const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=deneme', '-c', 'user.email=deneme@yerel', ...a], { cwd: depo, encoding: 'utf8', stdio: 'pipe' }).trim();
+  git('init', '-q');
+  for (const f of ['yorum.ts', 'kod.ts']) writeFileSync(join(depo, f), 'const a = 1;\n');
+  git('add', '.'); git('commit', '-q', '-m', 'once');
+  const once = git('rev-parse', 'HEAD');
+  writeFileSync(join(depo, 'yorum.ts'), '// yeni\nconst a = 1;\n'); writeFileSync(join(depo, 'kod.ts'), 'const a = 2;\n');
+  git('commit', '-qam', 'sonra');
+  assert.deepEqual(kur(() => null).degisenler(once), ['kod.ts']);
+  assert.throws(() => kur(() => null).degisenler('f'.repeat(40)), Okunamadi);
 });

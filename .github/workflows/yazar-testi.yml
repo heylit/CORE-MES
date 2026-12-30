@@ -1,0 +1,145 @@
+name: yazar-testi
+# Stoğa dokunan dilimin sunucu testleri (5102 D41). Yazar dalını iter, bu akışı kendi dalında başlatır; `npm run teslim-denetle -- --vt
+# --bulut <koşu no>` parçaların günlüğünü okur (araclar/teslim-vt.ts); yeşil koşu tek başına kanıt değildir, dosyaları araç sayar. Koşunun adı, işlerin adı ve "Sunucu testleri" adımı orada aranır.
+run-name: Yazar testi ${{ inputs.kart }} ${{ inputs.taban }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      taban:
+        description: Yamanın üstüne kurulduğu ana dal commit'i (40 hane)
+        required: true
+      kart:
+        description: Kart numarası (yalnız rakam)
+        required: true
+
+# Bütün yazarlar tek sıradadır: paketin testiyle aynı koşucuları (en çok 40 iş) paylaşır. `queue: max` olmadan bekleyen koşuyu yeni
+# gelen iptal eder.
+concurrency:
+  group: yazar-testi
+  queue: max
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TMIV2_ORTAM: test
+  TMIV2_PORT: 4100
+  TMIV2_PG_HOST: 127.0.0.1
+  TMIV2_PG_PORT: 5432
+  TMIV2_PG_USER: tmiv2_uygulama
+  TMIV2_PG_PASSWORD: tmiv2-uygulama
+  TMIV2_PG_GOC_USER: tmiv2_goc
+  TMIV2_PG_GOC_PASSWORD: tmiv2-goc
+  # Testler yalnız test veritabanına bağlanır; asıl veritabanı adı ondan farklı olmak zorundadır.
+  TMIV2_PG_DATABASE: tmiv2
+  TMIV2_PG_TEST_DATABASE: tmiv2_test
+  TMIV2_PG_BAGLANTI_SURE_MS: 5000
+  TMIV2_PG_SORGU_SURE_MS: 10000
+  TMIV2_PG_OKUMA_SURE_MS: 5000
+  TMIV2_PG_HAVUZ: 10
+  TMIV2_PG_KILIT_SURE_MS: 5000
+  TMIV2_PG_BOS_TX_SURE_MS: 30000
+  # Ölçüm (#25): 3 dosyada 201 sn, 8 dosyada 154 sn. Yerel koşu varsayılanda kalır.
+  TMIV2_TEST_ESZAMANLI: 8
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matris: ${{ steps.plan.outputs.matris }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ci-sureler
+          key: ci-sureler-${{ github.run_id }}
+          restore-keys: ci-sureler-
+      - id: plan
+        shell: bash
+        env:
+          TABAN: ${{ inputs.taban }}
+          KART: ${{ inputs.kart }}
+        run: |
+          [[ "$TABAN" =~ ^[0-9a-f]{40}$ && "$KART" =~ ^[0-9]+$ ]] || { echo '::error::taban 40 haneli commit, kart yalnız rakam olmalı'; exit 1; }
+          git fetch -q --no-tags --depth=1 origin "$TABAN"
+          node araclar/teslim-vt.ts bulut-plan "$TABAN" yazar-plan .ci-sureler/sureler.json | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yazar-plan
+          path: yazar-plan
+          if-no-files-found: error
+          retention-days: 7
+
+  sunucu:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        parca: ${{ fromJSON(needs.plan.outputs.matris) }}
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tmiv2_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TMIV2_TEST_DOSYALARI: yazar-plan/sunucu-${{ matrix.parca }}.txt
+      TMIV2_TEST_SABLON_KULLANICI: tmiv2_test_kurucu
+      TMIV2_TEST_SABLON_PAROLA: tmiv2-kurucu
+    steps:
+      - uses: actions/checkout@v4
+      - id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - id: paketler
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.cache
+            !node_modules/.vite
+          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.paketler.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Test sunucusunun ayarı ve rolleri
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET max_wal_size = '4GB'" \
+            -c "SELECT pg_reload_conf()"
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
+            -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "CREATE ROLE $TMIV2_TEST_SABLON_KULLANICI LOGIN CREATEDB PASSWORD '$TMIV2_TEST_SABLON_PAROLA'" \
+            -c "GRANT pg_signal_backend TO $TMIV2_TEST_SABLON_KULLANICI"
+      - uses: actions/download-artifact@v4
+        with:
+          name: yazar-plan
+          path: yazar-plan
+      # Önce koşacak dosyalar yazılır: parça kesilse de hangi dosyanın bitmediği günlükten okunur.
+      - name: Sunucu testleri
+        shell: bash
+        run: |
+          sed 's/^/PLAN: /' "$TMIV2_TEST_DOSYALARI"
+          npm run test:sunucu
