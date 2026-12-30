@@ -11,6 +11,8 @@ export interface IsSatiri extends SiralananIs {
   // `alt` konunun altında yazar; `ayrinti` yalnız aramada, ipucunda ve CSV'dedir.
   alt: string | null; ayrinti: string | null;
   parcaNo: string | null; parcaAd: string | null; emir: string | null; lot: string | null; miktar: string | null; kimde: string | null;
+  // Beklemenin saati bilinmiyor, yalnız günü: gün içinde saat yazılmaz.
+  yalnizGun?: true;
   // Yalnız giriş kontrolünde: satın almadan gelen üç bilgi.
   gelis: { firma: string | null; siparis: string | null; sertifika: 'Var' | 'Yok' | 'Eksik' | null } | null;
 }
@@ -18,10 +20,11 @@ export interface IsSatiri extends SiralananIs {
 const turu = (i: IsSatiri): string => KATEGORILER[i.kategori].ad;
 const parcaMetni = (i: IsSatiri): string => [i.parcaNo, i.parcaAd].filter(Boolean).join(' ');
 const isaret = (i: IsSatiri, simdi: string): string => (i.durduran ? 'Üretimi durduruyor' : gecikti(i, simdi) ? 'Gecikti' : '');
-function sure(ms: number | null): string {
-  if (ms === null) return '';
-  const saat = Math.floor(ms / 3_600_000);
-  return saat < 1 ? `${String(Math.floor(ms / 60_000))} dk` : saat < 24 ? `${String(saat)} saat` : `${String(Math.floor(saat / 24))} gün`;
+function sure({ beklemeMs, yalnizGun }: IsSatiri): string {
+  if (beklemeMs === null) return '';
+  const saat = Math.floor(beklemeMs / 3_600_000);
+  if (yalnizGun && saat < 24) return 'bugün';
+  return saat < 1 ? `${String(Math.floor(beklemeMs / 60_000))} dk` : saat < 24 ? `${String(saat)} saat` : `${String(Math.floor(saat / 24))} gün`;
 }
 const aramaMetni = (i: IsSatiri): string => sadelestir([turu(i), i.konu, i.alt, i.ayrinti, parcaMetni(i), i.emir, i.lot, i.miktar, i.kimde, i.gelis?.firma, i.gelis?.siparis].filter(Boolean).join(' '));
 
@@ -32,7 +35,7 @@ function sutunlariKur(simdi: string): { is: Sutun<IsSatiri>[]; giris: Sutun<IsSa
   };
   const konuCsv = (i: IsSatiri) => [i.konu, isaret(i, simdi), i.alt, i.ayrinti].filter(Boolean).join(', ');
   const parca: Sutun<IsSatiri> = { anahtar: 'parca', baslik: 'Parça', csv: parcaMetni, hucre: (i) => (i.parcaNo ? <span className="tc-km-u-parca" title={i.parcaAd ?? undefined}><Iki ust={<span className="mono">{i.parcaNo}</span>} alt={i.parcaAd} /></span> : null) };
-  const bekliyor: Sutun<IsSatiri> = { anahtar: 'bekliyor', baslik: 'Bekliyor', kirilmaz: true, hizala: 'sag', siraDegeri: (i) => i.beklemeMs, suzgecMetni: (i) => sure(i.beklemeMs), csv: (i) => sure(i.beklemeMs), hucre: (i) => (i.beklemeMs === null ? null : <span className={i.termin === null && gecikti(i, simdi) ? 'tc-km-u-gec' : undefined}>{sure(i.beklemeMs)}</span>) };
+  const bekliyor: Sutun<IsSatiri> = { anahtar: 'bekliyor', baslik: 'Bekliyor', kirilmaz: true, hizala: 'sag', siraDegeri: (i) => i.beklemeMs, suzgecMetni: (i) => sure(i), csv: (i) => sure(i), hucre: (i) => (i.beklemeMs === null ? null : <span className={i.termin === null && gecikti(i, simdi) ? 'tc-km-u-gec' : undefined}>{sure(i)}</span>) };
   const kimde: Sutun<IsSatiri> = { anahtar: 'kimde', baslik: 'Kimde', csv: (i) => i.kimde, hucre: (i) => (i.kimde ? <span className="tc-km-u-kisi">{i.kimde}</span> : null) };
   const termin: Sutun<IsSatiri> = { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, siraDegeri: (i) => i.termin, suzgecMetni: (i) => (i.termin ? trd(i.termin) : ''), csv: (i) => i.termin, hucre: (i) => (i.termin ? <span className={i.termin < simdi ? 'tc-km-u-gec' : undefined}>{trd(i.termin)}</span> : null) };
   const emir: Sutun<IsSatiri> = { anahtar: 'emir', baslik: 'İş emri / lot', kirilmaz: true, csv: (i) => [i.emir, i.lot].filter(Boolean).join(' '), hucre: (i) => (i.emir || i.lot ? <Iki ust={<span className="mono">{i.emir ?? i.lot}</span>} alt={i.emir ? i.lot : null} /> : null) };
@@ -40,7 +43,7 @@ function sutunlariKur(simdi: string): { is: Sutun<IsSatiri>[]; giris: Sutun<IsSa
   return {
     is: [
       { anahtar: 'tur', baslik: 'İş', kirilmaz: true, csv: turu, hucre: (i) => <Rozet ton={KATEGORILER[i.kategori].ton}>{turu(i)}</Rozet> },
-      { anahtar: 'konu', baslik: 'Konu', csv: konuCsv, hucre: konu }, parca, bekliyor, kimde, termin, emir, miktar,
+      { anahtar: 'konu', baslik: 'Konu', csv: konuCsv, hucre: konu }, emir, parca, bekliyor, kimde, termin, miktar,
     ],
     giris: [
       { anahtar: 'konu', baslik: 'Gelen', csv: konuCsv, hucre: konu }, parca,
@@ -58,7 +61,7 @@ const kisaKur = (simdi: string): KisaTarif<IsSatiri> => (i) => {
     alt: [parcaMetni(i) ? kisaParca(parcaMetni(i), 'parca') : null, i.emir || i.lot ? kisaParca([i.emir, i.lot].filter(Boolean).join(' / '), 'emir') : null],
     satirlar: [
       [m === 'Gecikti' ? kisaParca(<b className="tc-km-u-gec">{m}</b>, 'konu') : null, i.alt ? kisaParca(i.alt, 'konu') : null],
-      [i.miktar ? kisaParca(i.miktar, 'miktar') : null, i.beklemeMs === null ? null : kisaParca(`${sure(i.beklemeMs)} bekliyor`, 'bekliyor'), i.termin ? kisaParca(`Termin ${trd(i.termin)}`, 'termin') : null, i.kimde ? kisaParca(i.kimde, 'kimde') : null],
+      [i.miktar ? kisaParca(i.miktar, 'miktar') : null, i.beklemeMs === null ? null : kisaParca(sure(i) === 'bugün' ? 'Bugün açıldı' : `${sure(i)} bekliyor`, 'bekliyor'), i.termin ? kisaParca(`Termin ${trd(i.termin)}`, 'termin') : null, i.kimde ? kisaParca(i.kimde, 'kimde') : null],
     ],
   };
 };

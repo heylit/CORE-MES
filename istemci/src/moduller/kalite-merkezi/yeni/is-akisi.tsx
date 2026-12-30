@@ -91,7 +91,7 @@ export function SonIs({ yazildi }: { yazildi: boolean }) {
       {sira.toplam > 1 && !sira.dustu && (
         <span className="tc-km1-gezinti">
           <Dugme simge="chev-left" aria-label="Önceki iş" disabled={sira.yer <= 1} onClick={() => { git(() => { sira.git(-1); }); }} />
-          <span>{sira.yer} / {sira.toplam}</span>
+          <span>Burada biten işler: {sira.yer} / {sira.toplam}</span>
           <Dugme simge="chev-right" aria-label="Sonraki iş" disabled={sira.yer >= sira.toplam} onClick={() => { git(() => { sira.git(1); }); }} />
         </span>
       )}

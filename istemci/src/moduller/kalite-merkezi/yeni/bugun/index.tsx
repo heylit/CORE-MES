@@ -57,6 +57,7 @@ export const BugunSayaci: KmSayaci = (veri) => {
 interface Is extends IsSatiri { panel?: (a: PanelAkisi) => ReactNode; yerinde?: (kapat: () => void) => ReactNode; kendiSoyler?: true }
 const BOS: Omit<IsSatiri, 'anahtar' | 'kategori' | 'konu'> = { alt: null, ayrinti: null, parcaNo: null, parcaAd: null, emir: null, lot: null, miktar: null, kimde: null, termin: null, beklemeMs: null, durduran: false, gelis: null };
 const gecen = (zaman: string | null | undefined): number | null => (zaman ? Math.max(0, Date.now() - Date.parse(zaman)) : null);
+const gunden = (gun: string | null): number | null => (gun ? Math.max(0, Math.round((Date.parse(bugunGunu()) - Date.parse(gun.slice(0, 10))) / GUN_MS)) * GUN_MS : null);
 const birlestir = (...m: readonly (string | false | null | undefined)[]): string | null => m.filter(Boolean).join(' · ') || null;
 const bos = (v: string | null | undefined): string | null => (v === undefined || v === null || v.trim() === '' ? null : v);
 // "Kimde" işi bitirecek olanı yazar; ölçen, bildiren ya da isteyen kişi ayrıntıdadır.
@@ -154,18 +155,18 @@ export function Bugun({ veri, yetki, git }: EkranOzellikleri) {
     })),
     ...kalemler.muayeneler.map((m): Is => ({
       ...BOS, anahtar: `muayene:${String(m.isEmriId)}`, kategori: 'gkk', konu: `Op ${String(m.opNo)} kaynağında muayene`, alt: isAdi(m, bugunGunu()), ayrinti: birlestir(MUAYENE_YAPAN_ADLARI[m.yapan], m.randevu?.an && `Randevu ${randevuMetni(m.randevu.an)}`),
-      emir: m.emirNo, parcaNo: m.parcaNo, parcaAd: bos(m.parcaAd), miktar: adet(m.bekleyen), kimde: m.randevu?.gelecek ?? null, beklemeMs: gecen(m.haberTarihi),
+      emir: m.emirNo, parcaNo: m.parcaNo, parcaAd: bos(m.parcaAd), miktar: adet(m.bekleyen), kimde: m.randevu?.gelecek ?? null, beklemeMs: gunden(m.haberTarihi), yalnizGun: true,
       panel: (a) => <MuayenePenceresi isEmriId={m.isEmriId} ilk={siradakiIs(m, bugunGunu())} {...a} />,
     })),
     ...kalemler.aletler.map((e): Is => ({
-      ...BOS, anahtar: `alet:${String(e.kayitId)}`, kategori: 'kalibrasyon', konu: `${aletMetni(e)}: uygunsuz çıktı`, alt: etkiOzeti(e), ayrinti: `Ölçüm aralığı: ${etkiAraligi(e)}`, beklemeMs: gecen(e.tarih),
+      ...BOS, anahtar: `alet:${String(e.kayitId)}`, kategori: 'kalibrasyon', konu: `${aletMetni(e)}: uygunsuz çıktı`, alt: etkiOzeti(e), ayrinti: `Ölçüm aralığı: ${etkiAraligi(e)}`, beklemeMs: gunden(e.tarih), yalnizGun: true,
       panel: (a) => <AletEtkisiPaneli etki={e} kapatabilir={yetki.onayla} {...a} />,
     })),
     ...gorevler.map((g): Is => {
       const e = g.eylem;
       return {
         ...BOS, anahtar: `g:${g.kimlik}`, kategori: g.kategori, konu: g.konu, alt: g.olay === undefined ? null : bos(g.kayit), ayrinti: bos(`${g.kayit ?? ''} ${g.alt}`), parcaNo: bos(g.parca), parcaAd: bos(g.parcaAd), lot: bos(g.lot), miktar: bos(g.miktar), kimde: bos(g.kisi),
-        termin: g.termin ?? null, beklemeMs: g.bekleyenGun === undefined ? null : g.bekleyenGun * GUN_MS,
+        termin: g.termin ?? null, beklemeMs: g.bekleyenGun === undefined ? null : g.bekleyenGun * GUN_MS, yalnizGun: true,
         ...(e.tur === 'formOnayi' ? { panel: (a) => <FormOnayi kayit={e.kayit} formuAc={() => { git('formlar', { ac: e.kayit._id }); }} {...a} /> }
           : { yerinde: (kapat) => (g.olay === undefined ? <GorevPaneli gorev={g} yap={() => { uygula(e); }} kapat={kapat} /> : olayPenceresi(g.olay, kapat)) }),
       };

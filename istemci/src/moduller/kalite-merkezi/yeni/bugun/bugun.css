@@ -1,5 +1,6 @@
 /* Kalite işleri ve işlerin panelleri. */
 .tc-km1-bugun { display: grid; gap: var(--b-4); min-width: 0; }
+.tc-km1-bugun > .tc-kart .tc-bant { margin-block-end: var(--b-3); }
 .tc-km1-soluk { color: var(--muted); font-weight: normal; }
 
 /* 3755: emrin çizim revizyonu kalitedeki resimden farklıysa uyarı satırı; ölçüm durmaz. */

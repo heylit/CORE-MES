@@ -113,6 +113,14 @@ describe('Kalite işleri listesi (5365)', () => {
     expect(cipler()).toEqual(['Tümü 1', 'Giriş kontrolü 1', 'Geciken 1']);
   });
 
+  it('iş emri konunun hemen ardındadır; saati bilinmeyen işte bekleme "bugün" yazar, saati bilinende süre', async () => {
+    ac(false, { ncr: NCR });
+    expect(within(await screen.findByRole('table', { name: 'Kalite işleri' })).getAllByRole('columnheader').map((x) => x.textContent?.trim()).slice(0, 4)).toEqual(['İş', 'Konu', 'İş emri / lot', 'Parça']);
+    expect((await isSatiri('NCR-1')).textContent).toMatch(/bugün/);
+    expect((await isSatiri('ORN-UE-0007')).textContent).toMatch(/1 gün/);
+    expect(screen.queryByText('0 dk')).toBeNull();
+  });
+
   it('satırda düğme yoktur; satıra basınca işin penceresi açılır, başka sayfada biten iş yerini söyler', async () => {
     ac();
     const satir = await isSatiri('ORN-UE-0007');

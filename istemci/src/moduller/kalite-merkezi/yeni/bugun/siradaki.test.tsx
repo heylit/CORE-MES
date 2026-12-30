@@ -719,7 +719,7 @@ describe('sıra ve komşu iş (5365)', () => {
     ucu();
     await isAc('ORN-UE-0002');
     const p = await panel('Hatalı parça · ORN-UE-0002 · Op 20');
-    expect(within(p).getByText('2 / 3')).toBeTruthy();
+    expect(within(p).getByText('Burada biten işler: 2 / 3')).toBeTruthy();
     fireEvent.change(within(p).getByLabelText('Gerekçe'), { target: { value: 'Deneme' } });
     bas(p, 'Sonraki iş');
     bas(await panel('Karar yazılmadı'), 'Geri dön');
