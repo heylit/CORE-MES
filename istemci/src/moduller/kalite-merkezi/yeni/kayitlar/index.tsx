@@ -117,7 +117,8 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
     kapat();
     if (x.tur === 'lot') {
       const { parcaNo, parcaAdi, tedarikci, lotNo, emir: e, siparis, N, seviye, kr, mj, mn } = x.r;
-      formYaz({ tur: 'lot', on: { parcaNo, parcaAdi, tedarikci, lotNo, emir: e, siparis, N, seviye, kr, mj, mn } as Partial<Lot> });
+      // Aynı lotun düzeltilen kararı muayene sıkılığına ikinci kez sayılmaz.
+      formYaz({ tur: 'lot', on: { parcaNo, parcaAdi, tedarikci, lotNo, emir: e, siparis, N, seviye, kr, mj, mn, yenidenSunum: true } as Partial<Lot> });
       return;
     }
     const bag = emirKaydi(veri, x.r.emir ?? '');

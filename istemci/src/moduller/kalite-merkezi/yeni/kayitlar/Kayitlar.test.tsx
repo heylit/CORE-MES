@@ -143,6 +143,8 @@ describe('kayıt penceresi', () => {
     const form = within(await screen.findByRole('dialog'));
     expect(form.getByLabelText<HTMLInputElement>(/^Parça no/).value).toBe('ORN-P2');
     expect(form.getByLabelText<HTMLInputElement>(/^(Kayıt|Lot kabul|Kabul) no/).value).not.toBe('LOT-2026-0001');
+    // Aynı lot muayene sıkılığına iki kez sayılmasın.
+    expect(document.querySelector<HTMLInputElement>('input[name="yenidenSunum"]')?.checked).toBe(true);
     expect(kayitYazmalari(e.yazmalar)).toEqual([]);
   });
 
