@@ -5137,21 +5137,26 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
   test('4816: reddedilen lot ayıklanınca yeniden karara girer; adet ve ret kaydı tutmazsa, yetkisiz ve kapalı adımda yazılmaz; kabulde kalan serbesttir', async () => {
     const sahip = ortam!.sahip;
     // islenmis: kalite adımının girdisi önceki operasyondan geçmiş parçadır; verilmezse işlenmemiş malzeme.
-    const kur = async (paylar: readonly number[] = [], islenmis = false, ucuncuIlkte = false) => {
-      const r = await rotaliEmirKur({ girdi: true, ucuncuIlkte });
+    // satinAlinan: parça satın alma lotundadır (işin lotu yok) ve iki operasyon aynı istasyondadır.
+    const kur = async (paylar: readonly number[] = [], islenmis = false, ucuncuIlkte = false, satinAlinan = false) => {
+      const r = await rotaliEmirKur({ girdi: true, ucuncuIlkte }), ilk = satinAlinan ? r.ikinci : r.ilk;
       const [ie1, ie2] = (await isEmriIdleri(r.emirId)) as unknown as [number, number];
       await sahip.sorgu("UPDATE istasyon SET tip = 'kalite' WHERE id = $1", [r.ikinciId]);
       await sahip.sorgu("UPDATE uretim_emirleri_is_emri SET operasyon_tipi_id = (SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'GKK') WHERE id = $1", [ie2]);
       const hm = (await sahip.tek<{ no: number }>("SELECT min(no)::int AS no FROM malzeme_katalog_karti WHERE tur = 'hammadde' AND no > $1", [r.kart]))!.no;
       const konum = (await sahip.tek<{ id: number }>('SELECT id FROM stok_konum WHERE istasyon_id = $1', [r.ikinciId])
         ?? await sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id) SELECT id, 'IST-' || $1::int, 'istasyon', $1::int FROM stok_depo WHERE kod = 'ANA' RETURNING id", [r.ikinciId]))!.id;
-      const parti = (await sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, lot_no, uretim_emri_id, acan_kisi_id) VALUES ($1, $2, $3, $4) RETURNING id', [hm, `ORN-4816-${r.emirId}`, r.emirId, yoneticiId]))!.id;
+      const parti = (await sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, lot_no, uretim_emri_id, acan_kisi_id) VALUES ($1, $2, $3, $4) RETURNING id', [hm, `ORN-4816-${r.emirId}`, satinAlinan ? null : r.emirId, yoneticiId]))!.id;
       await sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris) VALUES ($1, $2, $3, 20, now())", [hm, konum, parti]);
+      if (satinAlinan) {
+        await sahip.sorgu('UPDATE uretim_emirleri_is_emri a SET istasyon_id = b.istasyon_id, makine_id = b.makine_id FROM uretim_emirleri_is_emri b WHERE a.id = $1 AND b.id = $2', [ie1, ie2]);
+        await sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $1 WHERE id = $2', [r.ikinciId, r.emirId]);
+      }
       await yayinla(ieKimligi(ie1));
-      await terminaldenYaz(ieKimligi(ie1), r.ilk, 'events', { state: 'running' });
-      await terminaldenYaz(ieKimligi(ie1), r.ilk, 'counts', { kind: 'good', delta: 20 });
+      await terminaldenYaz(ieKimligi(ie1), ilk, 'events', { state: 'running' });
+      await terminaldenYaz(ieKimligi(ie1), ilk, 'counts', { kind: 'good', delta: 20 });
       await ilkParcaOnay(r.emirId);
-      await terminaldenYaz(ieKimligi(ie1), r.ilk, 'events', { state: 'done' });
+      await terminaldenYaz(ieKimligi(ie1), ilk, 'events', { state: 'done' });
       if (islenmis) await sahip.sorgu('UPDATE stok_bakiye SET statu_id = (SELECT max(statu_id) FROM stok_bakiye WHERE malzeme_id = $1) WHERE parti_id = $2', [hm, parti]);
       const kimlikler = paylar.length === 0 ? [ieKimligi(ie2)] : paylar.map((_, n) => `${ieKimligi(ie2)}-p${String(n + 1)}`);
       for (const [n, adet] of paylar.entries()) {
@@ -5306,8 +5311,8 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual([kapali.durum, /iş emri/i.test(kapali.govde.mesaj ?? ''), await kayitSayisi(kpk), await kp.stok()], [409, true, 2, 'red=20'], kapali.govde.mesaj);
 
     // 5625: reddedilen lot sonra bölündü. Her lot yalnız kendi adedini kaldırır: ana lotta kolun parçası için düğme çıkmaz, kolun parçasını kolun kararı kaldırır.
-    const bolunen = async (partiler = false) => {
-      const ana = await kur([], false, true), ak = ana.kimlikler[0]!;
+    const bolunen = async (partiler = false, satinAlinan = false) => {
+      const ana = await kur([], false, true, satinAlinan), ak = ana.kimlikler[0]!;
       assert.equal((await yaz(ak, ret())).durum, 200);
       const surum = Number((await sahip.tek<{ s: string }>('SELECT surum AS s FROM uretim_emri WHERE id = $1', [ana.r.emirId]))!.s);
       const c = await istek<{ altEmirId?: number; altEmirIdleri?: number[] }>(yonetici, 'POST', `/adimli-emirler/${ana.r.emirId}/${partiler ? 'partilere-dagit' : 'bol'}`,
@@ -5361,6 +5366,20 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual((await kabulden(krk))?.kabulden, { kalkacak: 8, engel: null });
     assert.equal((await yaz(krk, kabul({ yeniden: await no(krk), N: 8 }))).durum, 200);
     assert.equal(await kr.stok(), 'red=12 serbest=8');
+
+    // 5641: ana işin sayımı kabul edilen kendi parçasını alır, kolun reddedilmiş parçasını sonraki operasyona geçirmez.
+    for (const say of [12, 5]) {
+      const sy = await bolunen(false, true), syk = sy.kollar[0]!;
+      const yerler = async () => (await sahip.sorgu<{ s: string }>(
+        `SELECT CASE WHEN b.statu_id = (SELECT min(x.statu_id) FROM stok_bakiye x WHERE x.parti_id = b.parti_id) THEN 'burada ' ELSE 'sonraki ' END || b.kalite_durumu || '=' || b.miktar::float AS s
+           FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE p.lot_no = $1 AND b.miktar <> 0 ORDER BY 1`, [`ORN-4816-${sy.r.emirId}`])).map((x) => x.s);
+      assert.equal((await yaz(sy.ak, kabul({ yeniden: (await sunum(sy.ak))!.onceki, N: 12 }))).durum, 200);
+      await terminaldenYaz(sy.ak, sy.r.ikinci, 'counts', { kind: 'good', delta: say });
+      const kalan = say === 12 ? [] : ['burada serbest=7'];
+      assert.deepEqual(await yerler(), ['burada red=8', ...kalan, `sonraki serbest=${String(say)}`]);
+      assert.equal((await yaz(syk, kabul())).durum, 200);
+      assert.deepEqual([(await belge(syk)).lotKarari.kayit.serbest, await yerler()], ['8', [`burada serbest=${String(20 - say)}`, `sonraki serbest=${String(say)}`]]);
+    }
 
     // Partilere dağıtılan işte ana paket kalmaz: her parti kendi adedini kaldırır.
     const dag = await bolunen(true);
