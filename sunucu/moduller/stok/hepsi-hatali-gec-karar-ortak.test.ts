@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DALLI, DUZ as DORT, gecKararOrtami, ONCULLU as DORT_ONCULLU } from './gec-karar-ortak.test.ts';
+import { sayimLotuKendiliginden } from './servis/uretim-lotu.ts';
 import type { Is, Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
 
 // 5501, 5521: bir operasyonda gelen parçaların hepsi iki kayıtla hatalı ayrılır, iş sonra karar alan kayıtla ilerler. Öteki kayda geç gelen
@@ -95,6 +96,8 @@ export function hepsiHataliDenemeleri(sema: string, lotlu: boolean, kume: HepsiH
     await t.karar(a, 'kabul');
     while ((await t.o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'bekliyor' AND op_no < 30", [x.id]))!.n > 0) await t.say(x.id, undefined, 7);
     await t.kalaniSay(x.id, 9);
+    // Kabul edilen ve yeniden işlenen parça ayrı lotlardadır; kartsız sayım lotunu düz rotadaki gibi kendisi seçer ve söyler (5604).
+    assert.deepEqual([...new Set(t.uyarilar.splice(0).map((u) => u.replace(/UL-\d+/, 'UL')))], lotlu ? [sayimLotuKendiliginden('UL-A')] : []);
     await t.bitti(x, { serbest: 9 });
     assert.equal(await t.toplam(x.ikinci), 0);
   });
