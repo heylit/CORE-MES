@@ -131,9 +131,8 @@ describe('5401 malzemesi kararını bekleyen ve kola ayrılan parça (gerçek Po
       assert.deepEqual(await lotun(e.parti, 20), [8, 0, 4]);
       await defter();
     });
-    // Bilinen sınır: bekleyen parça kolda bekler kalır; üst emrin kararı ona işlemez (5386 ile).
-    test('OP 30 kola ayrılınca OP 10\'un kararını bekleyen parça kolda da bekler, serbest kalmaz', async () => {
-      for (const [ne, kalan] of [['onay', [2, 0, 0]], ['ret', [0, 0, 2]]] as const) {
+    test('OP 30 kola ayrılınca OP 10\'un kararını bekleyen parça kolda da bekler; üst emrin kararı onu kolda bulur', async () => {
+      for (const [ne, kalan, kolda] of [['onay', [2, 0, 0], [5, 0, 0]], ['ret', [0, 0, 2], [3, 0, 2]]] as const) {
         const e = await ac({ op30: await istasyon('talasli'), adimlar: 4 });
         await adimaSay(e, 10, 3);
         await adimaSay(e, 10, 4, true);
@@ -146,7 +145,7 @@ describe('5401 malzemesi kararını bekleyen ve kola ayrılan parça (gerçek Po
         await adimaSay(kol, 30, 5);
         assert.deepEqual([await lotun(e.parti, 20), await lotun(e.parti, 30)], [[0, 2, 0], [3, 2, 0]]);
         await kararVer(e, 10, ne);
-        assert.deepEqual([await lotun(e.parti, 20), await lotun(e.parti, 30)], [kalan, [3, 2, 0]], ne);
+        assert.deepEqual([await lotun(e.parti, 20), await lotun(e.parti, 30)], [kalan, kolda], ne);
         await defter();
       }
     });

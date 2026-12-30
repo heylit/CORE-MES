@@ -32,10 +32,13 @@ export async function uygunsuzlukAdaylari(db: Db, partiIdler: readonly number[])
 }
 
 // Üretimdeki parça hammaddesinin lotunda durur; emrin payı kadarı, emir başına ayrı satırdır. İşlenmemiş malzeme hangi ürüne gideceği belli olmadığından
-// gelmez. Emrin kendi lotundaki parça da gelmez: o, lottan bulunur.
+// gelmez. Emrin üretim lotundaki işlenmiş parça da gelir; bitmiş ürünün lotu kendi numarasıyla bulunur.
 export interface UretimdekiAday extends UygunsuzlukAdayi { uretimEmriId: number }
 export async function uretimdekiAdaylar(db: Db, emirIdler: readonly number[]): Promise<UretimdekiAday[]> {
-  const satirlar = [...(await emirYerleri(db, emirIdler)).values()].flat().filter((y) => y.emirsizLot && y.statuId !== null && !y.hataliPayi);
+  const islenmis = [...(await emirYerleri(db, emirIdler)).values()].flat().filter((y) => y.statuId !== null && !y.hataliPayi);
+  const isinLotlari = [...new Set(islenmis.flatMap((y) => (y.emirsizLot || y.partiId === null ? [] : [y.partiId])))];
+  const uretimLotu = new Map((isinLotlari.length === 0 ? [] : await sorgular.partilerinUretimLotlari(db, isinLotlari)).map((l) => [l.partiId, l.lotNo]));
+  const satirlar = islenmis.filter((y) => y.emirsizLot || (y.partiId !== null && y.lotNo !== null && uretimLotu.get(y.partiId) === y.lotNo));
   const adi = await statuAdlari(db, satirlar);
   return satirlar.flatMap((y) => (y.partiId === null ? [] : [{
     partiId: y.partiId, konumId: y.konumId, statuId: y.statuId, malzemeId: y.malzemeId, kalite: y.kalite, konum: y.yer, uretimEmriId: y.uretimEmriId,

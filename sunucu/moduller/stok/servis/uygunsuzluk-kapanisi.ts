@@ -1,10 +1,12 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { bekleyenKararlar, emirleriStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
+import { hesaplariyla, netleriTopla } from '../aile-payi-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import { ayniLot, type LotPayi, type RedPayi, type RedYeri } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasondanKirmizi, islereBol, retSonrasiCikan, stoktaBulunamayan } from '../uygunsuzluk-kapanisi-kurallar.ts';
+import { kokBulucu, type PaySahibi } from './aile-payi.ts';
 import { karantinadakiFasonPaylari } from './fason-gkk.ts';
 import { kaliteDegistir, karantinadanBirak } from './hareket.ts';
 import { haldekiKararlar } from './isin-halleri.ts';
@@ -79,13 +81,13 @@ export async function birakilacakHaller(
       }
     }
   }
-  const cikanlar = await hurdayaCikanlar(db, [...yapilan, ...yerine], redler, lotunIsi);
-  uretimde.push(...await kaynagiKararsizlar(db, yapilan, [...uretimde, ...yapilan], lotunIsi, girisKontrolu, cikanlar, sonuc));
+  const cikanlar = await hurdayaCikanlar(db, [...yapilan, ...yerine], redler, lotunIsi), koku = kokBulucu(db);
+  uretimde.push(...await kaynagiKararsizlar(db, koku, yapilan, [...uretimde, ...yapilan], lotunIsi, girisKontrolu, cikanlar, sonuc));
   // Sayım azaltılınca bekleyen parçanın girişi geri alınmış, lotta uygunsuzluğun serbestken aldığı kalmış olabilir: bekleyen adet eksik kalırsa ondan tamamlanır.
   uretimde.push(...yerine.sort((a, b) => Number(a.yerine === 'kendi') - Number(b.yerine === 'kendi')).map((p): BirakmaPayi => ({ ...p, hal: 'karar_bekliyor' })));
   const ayniParca = (a: BirakmaPayi, b: BirakmaPayi): boolean => a.malzemeId === b.malzemeId && a.statuId === b.statuId;
   for (const [i, p] of uretimde.entries()) {
-    if (uretimde.findIndex((x) => ayniParca(x, p)) === i) sonuc.push(...await uretimdeBekleyenler(db, p, uretimde.filter((x) => ayniParca(x, p)), lotunIsi, cikanlar));
+    if (uretimde.findIndex((x) => ayniParca(x, p)) === i) sonuc.push(...await uretimdeBekleyenler(db, koku, p, uretimde.filter((x) => ayniParca(x, p)), lotunIsi, cikanlar));
   }
   // Uygunsuz malzemeden yapılmış parçanın kararını beklediği girişinde yazmayabilir: işin sayımlarına hepsi sorulur, beklemeyen şartlısı şartlı döner.
   return sonuc.filter((p) => p.yerine !== 'baskasinin').map((p) => (p.yerine === 'kendi' && p.kararVerilemez ? { ...p, kararVerilemez: false } : p))
@@ -103,7 +105,7 @@ async function hurdayaCikanlar(db: Db, yapilan: readonly BirakmaPayi[], redler: 
 // 5398: malzemesinin geçtiği yerlerden birinde kararı verilmemiş ya da ret olan parça bırakılmaz (kalanlar'a yazılır). Dönen: ötekiler. Yerin kararı önce
 // orada duran parçanındır (duranlar), artanı ondan yapılmış olanın.
 async function kaynagiKararsizlar(
-  db: Db, yapilan: readonly BirakmaPayi[], duranlar: readonly BirakmaPayi[], lotunIsi: ReadonlyMap<number, number | null>, girisKontrolu: ReadonlyMap<number, 'bekliyor' | 'verildi'>, cikanlar: readonly CikanParca[], kalanlar: BirakmaPayi[],
+  db: Db, koku: PaySahibi['koku'], yapilan: readonly BirakmaPayi[], duranlar: readonly BirakmaPayi[], lotunIsi: ReadonlyMap<number, number | null>, girisKontrolu: ReadonlyMap<number, 'bekliyor' | 'verildi'>, cikanlar: readonly CikanParca[], kalanlar: BirakmaPayi[],
 ): Promise<BirakmaPayi[]> {
   const kararli = yapilan.map((p) => p.miktar);
   const yerler = new Map(yapilan.flatMap((p) => (p.bekleyenKaynaklar ?? []).map((k) => [JSON.stringify([k.partiId, k.konumId, k.statuId, k.uretimEmriId]), k] as const)));
@@ -122,7 +124,7 @@ async function kaynagiKararsizlar(
         ...buradan.map(({ p, sira }): BirakmaPayi & { sira: number } => ({ ...p, ...kaynakta, partiId: k.partiId, konumId: k.konumId, uretimEmriId: k.uretimEmriId, onceki: 'karar_bekliyor', hal: 'karar_bekliyor', sira })),
       ];
       // Bölünen pay verilen nesnenin kopyasıdır, sırası üstündedir.
-      for (const x of await uretimdeBekleyenler(db, kaynakta, paylar, new Map([...lotunIsi, [k.partiId, kaynak.uretimEmriId]]), cikanlar) as (BirakmaPayi & { sira: number })[]) {
+      for (const x of await uretimdeBekleyenler(db, koku, kaynakta, paylar, new Map([...lotunIsi, [k.partiId, kaynak.uretimEmriId]]), cikanlar) as (BirakmaPayi & { sira: number })[]) {
         if (x.hal === 'serbest' && !x.kararVerilemez) verilen.set(x.sira, (verilen.get(x.sira) ?? 0n) + x.miktar);
       }
     }
@@ -132,17 +134,18 @@ async function kaynagiKararsizlar(
   return yapilan.flatMap((p, i) => (kararli[i]! > 0n ? [{ ...p, miktar: kararli[i]! }] : []));
 }
 
-// İşlerin bu hâldeki parçasının kararları: beklenen ama bekler bulunmayan miktar (kapanmis: işi kapandığından karar verilemez) ve reddedilip
-// kırmızıya alınmamış miktar (verilenRetler: parçanın buraya kadar geçtiği adımlarda verilmiş retlerin hepsi).
+// Hesapların (isler: kökleri) bu hâldeki parçasının kararları: beklenen ama bekler bulunmayan miktar (kapanmis: işi kapandığından karar verilemez) ve
+// reddedilip kırmızıya alınmamış miktar (verilenRetler: parçanın buraya kadar geçtiği adımlarda verilmiş retlerin hepsi). beklenen: karar ve verileceği iş.
 interface IslerinKararlari {
-  acik: Map<number, bigint>; kapanmis: Map<number, bigint>; retler: Map<number, bigint>; verilenRetler: Map<number, { an: bigint; miktar: bigint }[]>; beklenen: Map<number, BeklenenKarar>; kirinti: bigint;
+  acik: Map<number, bigint>; kapanmis: Map<number, bigint>; retler: Map<number, bigint>; verilenRetler: Map<number, { an: bigint; miktar: bigint }[]>;
+  beklenen: Map<number, { karar: BeklenenKarar; is: number }>; kirinti: bigint;
 }
 async function islerinKararlari(db: Db, parca: Parca, { satirlar, netler, tasimalar }: BekleyenHal, isler: readonly number[], lottakiler: ReadonlySet<number>): Promise<IslerinKararlari> {
-  const acik = new Map<number, bigint>(), kapanmis = new Map<number, bigint>(), retler = new Map<number, bigint>(), verilenRetler: IslerinKararlari['verilenRetler'] = new Map(), beklenen = new Map<number, BeklenenKarar>();
+  const acik = new Map<number, bigint>(), kapanmis = new Map<number, bigint>(), retler = new Map<number, bigint>(), verilenRetler: IslerinKararlari['verilenRetler'] = new Map(), beklenen: IslerinKararlari['beklenen'] = new Map();
   let kirinti = 0n;
   const adimlar = await bekleyenKararlar(db, isler);
   for (const is of isler) {
-    const isin = adimlar.filter((a) => a.uretimEmriId === is);
+    const isin = adimlar.filter((a) => a.kok === is);
     if (!isin.some((a) => a.bekleyen > 0 || (a.ret > 0 && lottakiler.has(is)))) continue;
     const k = await haldekiKararlar(db, is, parca, isin.reduce((t, a) => t + a.ret, 0));
     if (k === null) continue;
@@ -152,8 +155,8 @@ async function islerinKararlari(db: Db, parca: Parca, { satirlar, netler, tasima
       retler.set(is, k.reddedilen);
       verilenRetler.set(is, isin.filter((a) => a.isEmriId !== null && k.adimlar.includes(a.isEmriId)).flatMap((a) => a.retler.map((r) => ({ an: BigInt(r.an), miktar: k.birim * BigInt(r.adet) }))));
     }
-    const kararlar = new Set(isin.filter((a) => a.isEmriId !== null && k.beklenen.includes(a.isEmriId)).map((a): BeklenenKarar => (a.ayrilan <= 0 ? 'ilk_parca' : a.ayrilan >= a.bekleyen ? 'olcum' : 'kalite')));
-    beklenen.set(is, kararlar.size === 1 ? [...kararlar][0]! : 'kalite');
+    const beklenenler = isin.filter((a) => a.isEmriId !== null && k.beklenen.includes(a.isEmriId)), kararlar = new Set(beklenenler.map((a): BeklenenKarar => (a.ayrilan <= 0 ? 'ilk_parca' : a.ayrilan >= a.bekleyen ? 'olcum' : 'kalite')));
+    beklenen.set(is, { karar: kararlar.size === 1 ? [...kararlar][0]! : 'kalite', is: beklenenler[0]?.uretimEmriId ?? is });
   }
   const bulunmayan = (m: ReadonlyMap<number, bigint>): Map<number, bigint> => new Map([...stoktaBulunamayan(satirlar, netler, tasimalar, m)].filter(([, miktar]) => miktar > kirinti));
   return { acik: bulunmayan(acik), kapanmis: bulunmayan(kapanmis), retler, verilenRetler, beklenen, kirinti };
@@ -163,27 +166,31 @@ async function islerinKararlari(db: Db, parca: Parca, { satirlar, netler, tasima
 // verilmiştir: kırmızıya alınmamış ret kadarı kırmızı kalır, gerisi onaylanmıştır. Parça kararını beklerken sonraki adıma ya da ürüne geçmişse
 // beklediği karar önceki adımındır; hangisi olduğunu ve kaçının burada durduğunu işin sayım hesabı bilir (5401).
 async function uretimdeBekleyenler(
-  db: Db, parca: Parca, paylar: readonly BirakmaPayi[], lotunIsi: ReadonlyMap<number, number | null>, cikanlar: readonly CikanParca[],
+  db: Db, kokler: PaySahibi['koku'], parca: Parca, paylar: readonly BirakmaPayi[], lotunIsiHam: ReadonlyMap<number, number | null>, cikanlar: readonly CikanParca[],
 ): Promise<BirakmaPayi[]> {
   const sonuc: BirakmaPayi[] = [];
-  const kendi = await uygunsuzluksuzOku(db, parca, [], null);
+  const { satirlar, ...ham } = await uygunsuzluksuzOku(db, parca, [], null);
+  // İşler hesaplarının köküyle okunur; yazılacak hareketin işi (payınki) olduğu gibi kalır.
+  const kokuBul = await kokler([...[...ham.netler, ...ham.tasimalar, ...paylar].map((x) => x.uretimEmriId), ...satirlar.map((s) => s.partiEmriId), ...lotunIsiHam.values(), ...cikanlar.map((c) => c.is)]);
+  const koku = (is: number | null): number | null => (is === null ? null : kokuBul(is)), lotunIsi = new Map([...lotunIsiHam].map(([parti, is]) => [parti, koku(is)]));
+  const kendi = hesaplariyla({ satirlar: satirlar.map((s) => ({ ...s, partiEmriId: koku(s.partiEmriId) })), ...ham }, kokuBul);
   const lottakiler = [...new Set([
     ...kendi.netler.filter((n) => paylar.some((p) => p.partiId === n.partiId)).map((n) => n.uretimEmriId),
-    ...paylar.flatMap((p) => [p.uretimEmriId, lotunIsi.get(p.partiId) ?? null]),
+    ...paylar.flatMap((p) => [koku(p.uretimEmriId), lotunIsi.get(p.partiId) ?? null]),
   ])].filter((is) => is !== null);
   const kararlar = await islerinKararlari(db, parca, kendi, [...new Set([...kendi.netler.map((n) => n.uretimEmriId), ...lottakiler])], new Set(lottakiler));
   // Reddedildikten sonra hurdaya çıkmış parçanın yerine lotta duran tutulmaz. Yalnız adedi hazır gelmeyen, yapılmış parçada.
   for (const [is, retler] of cikanlar.length > 0 && paylar.every((p) => p.turetilen !== undefined || p.yerine !== undefined) ? kararlar.verilenRetler : []) {
     const aranan = kararlar.retler.get(is) ?? 0n, islenmis = retler.reduce((t, r) => t + r.miktar, 0n) - aranan;
-    kararlar.retler.set(is, aranan - retSonrasiCikan(retler, islenmis, cikanlar.filter((c) => c.statuId === parca.statuId && c.is === is && paylar.some((p) => p.partiId === c.partiId))));
+    kararlar.retler.set(is, aranan - retSonrasiCikan(retler, islenmis, cikanlar.filter((c) => c.statuId === parca.statuId && koku(c.is) === is && paylar.some((p) => p.partiId === c.partiId))));
   }
   let kalan = [...paylar];
   const ver = (haklar: ReadonlyMap<number, bigint>, yeni: (is: number) => Partial<BirakmaPayi>): void => {
-    const bolunen = islereBol(kalan, haklar, kendi.netler, lotunIsi, kararlar.kirinti);
+    const bolunen = islereBol(kalan, haklar, kendi.netler, lotunIsi, kararlar.kirinti, kokuBul);
     sonuc.push(...bolunen.verilen.map((p) => ({ ...p, ...yeni(p.is) })));
     kalan = bolunen.kalan;
   };
-  ver(kararlar.acik, (is) => ({ karar: kararlar.beklenen.get(is) ?? null }));
+  ver(kararlar.acik, (is) => kararlar.beklenen.get(is)!);
   ver(kararlar.retler, () => ({ hal: 'reddedilmis' }));
   ver(kararlar.kapanmis, () => ({ hal: 'serbest', kararVerilemez: true }));
   return [...sonuc, ...kalan.map((p) => ({ ...p, hal: 'serbest' as const }))];
@@ -194,8 +201,8 @@ async function uretimdeBekleyenler(
 async function donenIs(db: Db, p: BirakmaPayi, konumId: number, miktar: bigint): Promise<number | null> {
   if (p.uretimEmriId !== null || p.hal !== 'karar_bekliyor') return p.uretimEmriId;
   const yer = { konumId, partiId: p.partiId };
-  const netler = await sorgular.kaliteNetleri(db, p.malzemeId, p.statuId, 'karar_bekliyor');
-  const net = netler.filter((n) => ayniLot(n, yer)).reduce((t, n) => t + (binde(n.net) > 0n ? binde(n.net) : 0n), 0n);
+  const ham = (await sorgular.kaliteNetleri(db, p.malzemeId, p.statuId, 'karar_bekliyor')).filter((n) => ayniLot(n, yer)), netler = netleriTopla(ham, await kokBulucu(db)(ham.map((n) => n.uretimEmriId)));
+  const net = netler.reduce((t, n) => t + (binde(n.net) > 0n ? binde(n.net) : 0n), 0n);
   const duran = (await sorgular.kaliteBakiyeleri(db, p.malzemeId, p.statuId, ['karar_bekliyor'], null)).find((s) => ayniLot(s, yer));
   return net - binde(duran?.serbest ?? '0') >= miktar ? null : p.is;
 }

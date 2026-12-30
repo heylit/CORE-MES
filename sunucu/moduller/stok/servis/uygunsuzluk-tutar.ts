@@ -14,4 +14,12 @@ export async function acikUygunsuzlukTutar(db: Db, bakiyeler: readonly { partiId
   return kirmiziCozucu === null || partiler.length === 0 ? uyan : new Set([...uyan, ...await kirmiziCozucu(db, partiler)]);
 }
 
+// 5565: bırakmayan bir kararla (Hurda gibi) kapanmış uygunsuzluğun, lot reddiyle zaten kırmızıyken saydığı parça. Yeniden sunulan lotun kabulü onu bırakmaz.
+// sahip: parça sayılırken onu tutan öteki uygunsuzluk; lot reddiyle kırmızıysa null.
+export interface KapaliKaydinSaydigi { partiId: number; konumId: number; statuId: number | null; miktar: bigint; sayildi: number; sahip: string | null }
+export type KapaliKaydinSaydigiCozucusu = (db: Db, partiIdler: readonly number[]) => Promise<readonly KapaliKaydinSaydigi[]>;
+let sayilanCozucu: KapaliKaydinSaydigiCozucusu | null = null;
+export function kapaliKaydinSaydigiCozucusuKaydet(c: KapaliKaydinSaydigiCozucusu | null): void { sayilanCozucu = c; }
+export const kapaliKaydinSaydigi: KapaliKaydinSaydigiCozucusu = async (db, partiIdler) => (sayilanCozucu === null || partiIdler.length === 0 ? [] : sayilanCozucu(db, partiIdler));
+
 export const sonStokHareketi = (db: Db): Promise<number> => sorgular.sonHareketKimligi(db);
