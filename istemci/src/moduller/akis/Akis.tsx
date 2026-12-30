@@ -8,7 +8,7 @@ import { Dugme, DurumKutusu, FiltreCipleri, Girdi, Kart, Rozet, Sayfalama, SayiK
 import { api, ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { ustKayitAdetMetni } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sorguMetni, useListeDurumu, useSayfaEsitle } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TARIHLER_TUTMUYOR, tarihMetni, tarihSaatMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { BOLUM_ADLARI, BOLUM_SIRASI, eksen, parcalar, sureMetni, yolculukDagilimi, yuzdeMetni } from './gorunum.ts';
@@ -63,7 +63,7 @@ export function AkisEmirleri() {
     queryFn: () => api.get<EmirListesiCevabi>(`/akis/emirler${sorguMetni(liste.sorgu)}`),
     placeholderData: keepPreviousData,
   });
-  useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
+  useSayfaEsitle(liste, l);
   const cubuk = liste.sayfalama(l.data);
   return (
     <div className="tc-akis-sayfa">

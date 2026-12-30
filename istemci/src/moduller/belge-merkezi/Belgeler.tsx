@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { GrupSayilariCevabi } from '#paylasilan/sozlesme/belge-listesi.ts';
@@ -8,7 +8,7 @@ import { Dugme, DurumKutusu, Kart, Secim, Tablo, tabloCsvSatirlari, useBildirim 
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { butunSayfalar, listeSayfasi } from '../../ortak/veri/butun-sayfalar.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
-import { sorguMetni, useListeDurumu, type SuzgecDegeri } from '../../ortak/veri/liste-durumu.ts';
+import { sorguMetni, useListeDurumu, useSayfaEsitle, type SuzgecDegeri } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { IZ_ANAHTARI, belgeKisaTarifi, belgeSutunlari, csvSutunlari, malzemeNo } from './belge-sutunlari.tsx';
 import { BOS_SUZGEC, useBelgeSuzgeci } from './belge-suzgeci.ts';
@@ -99,7 +99,7 @@ export function Belgeler() {
     queryFn: () => api.get<GrupSayilariCevabi>(`/cizimler/grup-sayilari${sorguMetni(suzgec)}`),
     placeholderData: keepPreviousData,
   }).data;
-  useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
+  useSayfaEsitle(liste, l);
   const satirlar = l.data?.satirlar ?? [];
   // Parça resimleri görünen sayfa için tek istekle okunur (Malzemeler ve Üretim emirleri gibi).
   const resimler = useKucukResimler('malzemeler', satirlar.flatMap((b) => malzemeNo(b) ?? []));

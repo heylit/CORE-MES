@@ -13,7 +13,7 @@ import { csvIndir } from '../../ortak/veri/csv.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoEksikleri, TopluMalzemePenceresi, eksikOzeti, logodaKalanSatir } from '../logo/disari.ts';
 import { LogoCipleri } from './LogoCipleri.tsx';
-import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu, useSayfaEsitle } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { SIPARIS_SEKMELERI, type SiparisSekmesi } from './gorunum.ts';
@@ -81,11 +81,11 @@ export function SiparisListesi() {
     queryFn: () => api.get<BirlesikSiparisCevabi>(`/siparisler/birlesik${sorguMetni(sorgu)}`),
   });
   const satirlar = (siparisler.data?.satirlar ?? []).map(satirYap);
+  useSayfaEsitle(liste, siparisler);
   // Çip sayıları yeni cevap gelene kadar durur; süzgeç değişirken çipler kaybolup yerleşimi oynatmasın.
   const [sayilar, sayilarYaz] = useState<Pick<BirlesikSiparisCevabi, 'kumeler' | 'senkronOncesi'>>({ kumeler: [], senkronOncesi: 0 });
   useEffect(() => {
     if (!siparisler.data) return;
-    liste.sayfaEsitle(siparisler.data.sayfa, liste.sorgu.sayfa);
     sayilarYaz({ kumeler: siparisler.data.kumeler, senkronOncesi: siparisler.data.senkronOncesi });
   }, [siparisler.data]);
   // 3344: Logo'ya gidiş rozeti, görünen satırlar için tek istek.

@@ -7,7 +7,7 @@ import { StokKontrol } from './StokKontrol.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { CSV_AZAMI_SATIR, tumSatirlar } from '../../ortak/veri/butun-sayfalar.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
-import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu, useSayfaEsitle } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { STOK_DURUMLARI } from './gorunum.ts';
 import { EtiketMerkeziDugmesi, etiketMerkeziAdresi, useEtiketMerkezi } from './Etiketler.tsx';
@@ -89,7 +89,7 @@ function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
   useEffect(() => { const t = setTimeout(() => { if (arama !== liste.suzgecler.metin) liste.suzgecDegistir({ metin: arama }); }, 300); return () => clearTimeout(t); }, [arama]);
   const l = useQuery({ enabled: ozel === null, queryKey: anahtarlar.liste('malzemeler', liste.sorgu), placeholderData: sayfaDegisirkenTut(anahtarlar.liste('malzemeler', liste.sorgu)), queryFn: () => api.get<MalzemelerCevabi>(`/stok/malzemeler${sorguMetni(liste.sorgu)}`) });
   const p = useQuery({ queryKey: [...anahtarlar.hepsi, 'panel'], queryFn: () => api.get<PanelCevabi>('/stok/panel') });
-  useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
+  useSayfaEsitle(liste, l);
   // Durum süzgeci görünüm sekmesidir (3911 b): seçim adreste kalır, sayısı paneldendir.
   const suzgecler = [
     { deger: '', ad: 'Tümü', sayi: p.data?.malzemeCesidi },
