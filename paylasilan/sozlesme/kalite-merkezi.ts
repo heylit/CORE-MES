@@ -399,6 +399,13 @@ export const kmGirisKaydi = z.object({
   talepEden: z.string().nullable().optional(),
   projeEmir: z.string().nullable().optional(),
   kartTuru: z.string().nullable().optional(),
+  // 5676: yalnız listede dolar. irsaliyeNo malı getirenin belge numarasıdır; parcaNo gelen parçanın, hammaddede iş emrinin yapacağı parçanın numarasıdır.
+  irsaliyeNo: z.string().nullable().optional(),
+  olcu: z.string().nullable().optional(),
+  parcaNo: z.string().nullable().optional(),
+  emirNo: z.string().nullable().optional(),
+  projeKodu: z.string().nullable().optional(),
+  musteriAdi: z.string().nullable().optional(),
   istenenSertifikalar: z.array(z.string()).optional(),
   sablonKodu: z.string().nullable().optional(),
   // 4829: karar bekleyen lotun siparişteki karşılığı (iadeSonucu bununla sorar); siparişsizde ve kapanmışta boş. yenisiBeklenir verilmiş
@@ -463,6 +470,11 @@ export const kmFasonGkkSatiri = z.object({
   gkkAdimi: z.boolean(),
   // 5455: dönen parçanın hangi operasyondan çıktığı.
   parcaHali: fasonParcaHaliSemasi.optional(),
+  // 5676: son dönüşün irsaliyesi, kartın ölçüsü, işin projesi ve müşterisi.
+  irsaliyeNo: z.string().nullable().optional(),
+  olcu: z.string().nullable().optional(),
+  projeKodu: z.string().nullable().optional(),
+  musteriAdi: z.string().nullable().optional(),
 });
 export type KmFasonGkkSatiri = z.output<typeof kmFasonGkkSatiri>;
 // 3809: kaynağında muayene görevi: fason adımı firmaya gitmiş, muayene bekleyen parçası var.
@@ -526,6 +538,11 @@ export const kmFasonGkkKarari = z.object({
   miktar: ondalikMetinSemasi,
   kisiAd: z.string().nullable(),
   zaman: zamanSemasi,
+  // 5676
+  parcaNo: z.string().nullable().optional(),
+  projeKodu: z.string().nullable().optional(),
+  musteriAdi: z.string().nullable().optional(),
+  firmaAdi: z.string().nullable().optional(),
 });
 export type KmFasonGkkKarari = z.output<typeof kmFasonGkkKarari>;
 export const kmGirisParametresi = z.object({ malKabulSatirId: z.coerce.number<number>().int().positive().max(2147483647) });

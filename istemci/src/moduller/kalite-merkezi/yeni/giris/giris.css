@@ -132,3 +132,21 @@
 .tc-km-mua-karar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-km-gkk-alanlar section > h4 { margin: 0 0 var(--b-2); font-size: var(--yazi-s); }
 .tc-km-gkk-kararlar summary { min-block-size: var(--dokunma); align-content: center; cursor: pointer; font-size: var(--yazi-s); }
+
+/* 5676: GKK listesi çok sütunludur; boşluk, yazı ve başlık eni küçülür ki aynı genişliğe daha çok sütun sığsın. Sütun ve bilgi eksilmez, telefon
+   kartı değişmez. Dokunmatikte basılan yerler 44 piksel kalır; fareyle sıralama oku üstüne gelince (sıralanan sütunda hep) görünür. */
+:root .tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) .tc-tablo > * > tr > :is(th, td) { padding-inline: var(--b-2); }
+:root .tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) .tc-tablo > tbody > tr > td { font-size: calc(var(--yazi-s) * .93); }
+.tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) .tc-tablo-sirala { max-inline-size: 10ch; white-space: normal; text-align: start; text-wrap: balance; line-height: 1.25; }
+.tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) .tc-tablo-sag .tc-tablo-sirala { text-align: end; }
+.tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) .tc-tablo-sag .tc-km-gkk-hucre small { justify-self: end; max-inline-size: 16ch; white-space: normal; }
+@media (pointer: fine) {
+  .tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) { --dokunma: var(--dokunma-yogun); }
+  .tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) thead .tc-tablo-sutun-menu .tc-dugme.tc-menu-dugme-simge { inline-size: var(--b-5); block-size: var(--b-5); padding: 0; }
+  .tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) thead .tc-tablo-sutun-menu .tc-simge { inline-size: var(--b-4); block-size: var(--b-4); }
+  .tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) tbody .tc-dugme { padding-inline: var(--b-2); }
+  .tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) thead .tc-tablo-sirala { position: relative; min-width: 0; min-height: var(--b-5); }
+  .tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) thead .tc-tablo-sirasiz { position: absolute; inset-block: 0; inset-inline-end: 0; margin-block: auto; block-size: fit-content; background: var(--panel2); opacity: 0; }
+  .tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) thead .tc-tablo-sag .tc-tablo-sirasiz { inset-inline: 0 auto; }
+  .tc-km-gkk > .tc-tablo-kap[data-kaydir]:not([data-kip]) thead th:is(:hover, :focus-within) .tc-tablo-sirasiz { opacity: 1; }
+}

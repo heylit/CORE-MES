@@ -5,7 +5,7 @@ import type {
   KmFasonGkkKarari, KmFasonGkkSatiri, KmGirisBekleyenCevabi, KmGirisKaydi, KmGirisKayitlariCevabi, KmKaynaktaMuayeneSatiri,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { DurumKutusu, Dugme, Girdi, Rozet, SayfaBasligi, Simge, Tablo, useIzgaraListesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Girdi, Rozet, SayfaBasligi, Simge, Tablo, kisaParca, useIzgaraListesi, type KisaTarif, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { YOK, zamanKisa } from '../bicim.ts';
@@ -40,20 +40,8 @@ const beklemeMetni = (zaman: string): string => { const g = beklemeGunu(zaman); 
 const listeMetni = (d: readonly string[] | undefined): string | null => (d === undefined || d.length === 0 ? null : d.join(', '));
 const yaziOrNull = (d: string | null | undefined): string | null => d ?? null;
 
-// Satın alma bağı ve kart özü sütunları (4589): iki satırlı hücreler (talep üstte, sipariş altta; talep eden üstte, proje/emir altta) ki
-// ayrıntı yatay kaydırmadan görünsün. Eski sunucuda boştur; bütün satırlarda boşsa sütun çizilmez.
-const ikiSatir = (ust: string | null | undefined, alt: string | null | undefined, mono = false) => (!ust && !alt ? null : (
-  <span className="tc-km-gkk-hucre"><b className={mono ? 'tc-km-gkk-mono' : undefined}>{ust ?? YOK}</b>{alt ? <small className={mono ? 'tc-km-gkk-mono' : undefined}>{alt}</small> : null}</span>
-));
-const lotHucresi = (lot: string | null, firma: string | null) => (
-  <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{lot ?? YOK}</b><small>{firma ?? YOK}</small></span>
-);
-const satinAlmaSutunlari = <S,>(k: (s: S) => KmGirisKaydi | null): Sutun<S>[] => [
-  { anahtar: 'talep', baslik: 'Talep / sipariş', kirilmaz: true, sirala: true, bossaGizle: true, kartta: true,
-    csv: (s) => [k(s)?.talepNo, k(s)?.siparisNo].filter(Boolean).join(' / ') || null, hucre: (s) => ikiSatir(k(s)?.talepNo, k(s)?.siparisNo, true) },
-  { anahtar: 'talepEden', baslik: 'Talep eden / proje', sirala: true, bossaGizle: true, kes: true,
-    csv: (s) => [k(s)?.talepEden, k(s)?.projeEmir].filter(Boolean).join(' / ') || null, hucre: (s) => ikiSatir(k(s)?.talepEden, k(s)?.projeEmir) },
-];
+// Sütunların sırası ve kaynağı üç listede (Bekleyen, Karar bekleyen, Yapılan) aynıdır (5676): önce kontrolün kendisi (tarih, yapan,
+// adetler), sonra gelen mal ve işi, sonra belge numaraları. Kaydı olmayan bilgi çizgidir; adetler birbirinden hesaplanmaz.
 const sertifikaHucresi = (k: KmGirisKaydi) => (
   <span className="tc-km-gkk-hucre">
     {k.sertifikaVar ? <Rozet ton="tamam">Var</Rozet> : <Rozet ton="uyari">Yok</Rozet>}
@@ -65,63 +53,128 @@ const malzemeHucresi = (k: KmGirisKaydi) => (
   <span className="tc-km-gkk-hucre"><b>{k.malzemeKod ?? `#${String(k.malzemeId)}`}</b><small>{[k.malzemeAd, k.kartTuru].filter(Boolean).join(' · ')}</small></span>
 );
 const malzemeCsv = (k: KmGirisKaydi): string => `${k.malzemeKod ?? ''} ${k.malzemeAd ?? ''}`.trim();
-const ORTAK_SUTUNLAR: Sutun<KmGirisKaydi>[] = [
-  {
-    anahtar: 'malKabul', baslik: 'Mal kabul', kirilmaz: true, sirala: true,
-    hucre: (k) => <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{k.malKabulNo}</b><small>{zamanKisa(k.zaman)}</small></span>,
-    csv: (k) => k.malKabulNo,
-  },
-  ...satinAlmaSutunlari<KmGirisKaydi>((k) => k),
-  { anahtar: 'malzeme', baslik: 'Malzeme', kartta: true, sirala: true, kes: true, hucre: malzemeHucresi, csv: malzemeCsv },
-  {
-    anahtar: 'lot', baslik: 'Lot / tedarikçi', sirala: true, kartta: true, kes: true, hucre: (k) => lotHucresi(k.partiEtiketi, k.tedarikciAdi),
-    csv: (k) => [k.partiEtiketi, k.tedarikciAdi].filter(Boolean).join(' / ') || null,
-  },
-  { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, hucre: (k) => `${miktarMetni(k.miktar)} ${k.birim ?? ''}`.trim() },
-];
-// 3809: Bekleyen iki kaynağı tek tabloda gösterir. Fason satırının kimliği emir ve OP'dir; lotu ve sertifikası yoktur, miktarı
-// "bekleyen / gelen" adettir. Fason dönüşü karantinada karar bekliyor olsa da hatalı lot kararı değildir: yalnız burada görünür.
-const fasonMiktari = (f: KmFasonGkkSatiri): string =>
-  f.bekleyenAdet === null ? `${miktarMetni(f.bekleyen)} ${f.birim ?? ''}`.trim() : `${String(f.bekleyenAdet)} / ${String(f.gelenAdet ?? 0)} adet`;
-const satirMiktari = (s: BekleyenSatir): string => (s.tur === 'fason' ? fasonMiktari(s.f) : `${miktarMetni(s.k.miktar)} ${s.k.birim ?? ''}`.trim());
+const sayili = (ust: string, alt: string | null) => (alt === null ? ust : <span className="tc-km-gkk-hucre"><span>{ust}</span><small>{alt}</small></span>);
+const sayi = (m: string | null): number | null => (m === null ? null : Number(m));
+const birimli = (m: string, birim: string | null): string => `${miktarMetni(m)} ${birim ?? ''}`.trim();
+const tarihSutunu = <S,>(baslik: string, zaman: (s: S) => string | null): Sutun<S> => ({
+  anahtar: 'tarih', baslik, kirilmaz: true, sirala: true, siraDegeri: zaman, hucre: (s) => zamanKisa(zaman(s)), csv: (s) => (zaman(s) === null ? '' : zamanKisa(zaman(s))),
+});
+const yapanSutunu = <S,>(kisi: (s: S) => string | null): Sutun<S> => ({ anahtar: 'gkk', baslik: 'GKK yapan', sirala: true, kes: true, hucre: (s) => kisi(s) ?? YOK, csv: (s) => kisi(s) ?? '' });
+const yazi = <S,>(anahtar: string, baslik: string, oku: (s: S) => string | null | undefined, ek: Partial<Sutun<S>> = {}): Sutun<S> => ({
+  anahtar, baslik, sirala: true, hucre: (s) => oku(s) ?? YOK, csv: (s) => oku(s) ?? '', ...ek,
+});
+
+// 3809: Bekleyen iki kaynağı tek tabloda gösterir. Fason satırının kimliği emir ve OP'dir; lotu ve sertifikası yoktur. Fason dönüşü
+// karantinada karar bekliyor olsa da hatalı lot kararı değildir: yalnız burada görünür.
 // 4825: red dönen adet gelene ve bekleyene girmez.
-const redDonusMetni = (s: BekleyenSatir): string | null => (s.tur === 'fason' && (s.f.redDonenAdet ?? 0) > 0 ? `ayrıca ${String(s.f.redDonenAdet)} adet red döndü` : null);
+function fasonNotu(f: KmFasonGkkSatiri): string | null {
+  const kalan = f.bekleyenAdet === null
+    ? (Number(f.bekleyen) === Number(f.gelen) ? null : `${birimli(f.bekleyen, f.birim)} bekliyor`)
+    : (f.bekleyenAdet === f.gelenAdet ? null : `${String(f.bekleyenAdet)} adet bekliyor`);
+  return [kalan, (f.redDonenAdet ?? 0) > 0 ? `ayrıca ${String(f.redDonenAdet)} adet red döndü` : null].filter(Boolean).join(', ') || null;
+}
+const fasonGeleni = (f: KmFasonGkkSatiri): string => (f.bekleyenAdet === null || f.gelenAdet === null ? birimli(f.gelen, f.birim) : `${String(f.gelenAdet)} adet`);
+// Kontrolden önce lotun bir kısmı başka yere gittiyse uygun ve uygunsuz gelen adedi tutmaz; ne kadarının kontrol edildiği yazılır.
+function kontrolNotu(k: KmGirisKaydi): string | null {
+  if (k.kabulMiktar === null || k.hataliMiktar === null) return null;
+  const kontrol = Math.round((Number(k.kabulMiktar) + Number(k.hataliMiktar)) * 1000) / 1000;
+  return kontrol === Number(k.miktar) ? null : `${birimli(String(kontrol), k.birim)} kontrol edildi`;
+}
+interface Mal { parcaNo: string | null; olcu: string | null; emirNo: string | null; musteriAdi: string | null; projeKodu: string | null; firmaAdi: string | null; irsaliyeNo: string | null }
+const kaydinMali = (k: KmGirisKaydi): Mal => ({
+  parcaNo: k.parcaNo ?? null, olcu: k.olcu ?? null, emirNo: k.emirNo ?? null, musteriAdi: k.musteriAdi ?? null, projeKodu: k.projeKodu ?? null, firmaAdi: k.tedarikciAdi, irsaliyeNo: k.irsaliyeNo ?? null,
+});
+const fasonunMali = (f: KmFasonGkkSatiri): Mal => ({
+  parcaNo: f.parcaNo, olcu: f.olcu ?? null, emirNo: f.emirNo, musteriAdi: f.musteriAdi ?? null, projeKodu: f.projeKodu ?? null, firmaAdi: f.firmaAdi, irsaliyeNo: f.irsaliyeNo ?? null,
+});
+const parcaVeIsSutunlari = <S,>(m: (s: S) => Pick<Mal, 'parcaNo' | 'emirNo' | 'musteriAdi' | 'projeKodu' | 'firmaAdi'>, olcu: Sutun<S>[] = []): Sutun<S>[] => [
+  yazi('parca', 'Parça numarası', (s) => m(s).parcaNo, { mono: true, kirilmaz: true }),
+  ...olcu,
+  yazi('emir', 'İş emri', (s) => m(s).emirNo, { mono: true, kirilmaz: true }),
+  yazi('musteri', 'Müşteri', (s) => m(s).musteriAdi, { kes: true }),
+  yazi('proje', 'Proje', (s) => m(s).projeKodu, { mono: true, kirilmaz: true }),
+  yazi('firma', 'Tedarikçi firma', (s) => m(s).firmaAdi, { kes: true }),
+];
+const malSutunlari = <S,>(m: (s: S) => Mal, k: (s: S) => KmGirisKaydi | null): Sutun<S>[] => [
+  ...parcaVeIsSutunlari(m, [yazi('olcu', 'Stok ölçüleri', (s) => m(s).olcu, { kirilmaz: true })]),
+  yazi('irsaliye', 'İrsaliye numarası', (s) => m(s).irsaliyeNo, { mono: true, kirilmaz: true }),
+  {
+    anahtar: 'sertifika', baslik: 'Sertifika durumu', sirala: true,
+    hucre: (s) => { const x = k(s); return x === null ? YOK : sertifikaHucresi(x); }, csv: (s) => { const x = k(s); return x === null ? '' : sertifikaCsv(x); },
+  },
+];
+// Satın alma bağı eski sunucuda boştur; bütün satırlarda boşsa sütun çizilmez.
+const talepSutunlari = <S,>(k: (s: S) => KmGirisKaydi | null): Sutun<S>[] => [
+  { anahtar: 'talep', baslik: 'Talep / sipariş', kirilmaz: true, sirala: true, bossaGizle: true, csv: (s) => [k(s)?.talepNo, k(s)?.siparisNo].filter(Boolean).join(' / ') || null,
+    hucre: (s) => { const x = k(s); return !x?.talepNo && !x?.siparisNo ? null : <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{x.talepNo ?? YOK}</b>{x.siparisNo && <small className="tc-km-gkk-mono">{x.siparisNo}</small>}</span>; } },
+  yazi('talepEden', 'Talep eden', (s) => k(s)?.talepEden, { bossaGizle: true, kes: true, hucre: (s) => k(s)?.talepEden ?? null }),
+];
+const KAYIT_SUTUNLARI: Sutun<KmGirisKaydi>[] = [
+  tarihSutunu('Tarih', (k) => k.gkkZaman),
+  yapanSutunu((k) => k.gkkKisiAd),
+  { anahtar: 'miktar', baslik: 'Gelen adet', hizala: 'sag', sirala: true, siraDegeri: (k) => Number(k.miktar), hucre: (k) => sayili(birimli(k.miktar, k.birim), kontrolNotu(k)), csv: (k) => [birimli(k.miktar, k.birim), kontrolNotu(k)].filter(Boolean).join(', ') },
+  { anahtar: 'kabul', baslik: 'Uygun adet', hizala: 'sag', kirilmaz: true, sirala: true, siraDegeri: (k) => sayi(k.kabulMiktar), hucre: (k) => miktarMetni(k.kabulMiktar) },
+  { anahtar: 'hatali', baslik: 'Uygunsuz adet', hizala: 'sag', kirilmaz: true, sirala: true, siraDegeri: (k) => sayi(k.hataliMiktar), hucre: (k) => miktarMetni(k.hataliMiktar) },
+  ...malSutunlari<KmGirisKaydi>(kaydinMali, (k) => k),
+  {
+    anahtar: 'gkkNo', baslik: 'GKK no', kirilmaz: true, sirala: true, csv: (k) => k.gkkNo ?? '',
+    hucre: (k) => <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{k.gkkNo ?? YOK}</b><small>{GKK_TURU_ADI[k.gkkTuru]}</small></span>,
+  },
+  { anahtar: 'malzeme', baslik: 'Malzeme', sirala: true, kes: true, hucre: malzemeHucresi, csv: malzemeCsv },
+  yazi('lot', 'Lot', (k) => k.partiEtiketi, { mono: true, kirilmaz: true }),
+  {
+    anahtar: 'malKabul', baslik: 'Mal kabul', kirilmaz: true, sirala: true, siraDegeri: (k) => k.zaman, csv: (k) => k.malKabulNo,
+    hucre: (k) => <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{k.malKabulNo}</b><small>{zamanKisa(k.zaman)}</small></span>,
+  },
+  ...talepSutunlari<KmGirisKaydi>((k) => k),
+  { anahtar: 'form', baslik: 'Form', mono: true, kirilmaz: true, sirala: true, bossaGizle: true, hucre: (k) => yaziOrNull(k.sablonKodu) },
+];
+const SONUC_TONU = { kabul: 'tamam', kismi: 'uyari', sartli: 'uyari', ret: 'hata' } as const;
+const YAPILAN_SUTUNLARI: Sutun<KmGirisKaydi>[] = [
+  ...KAYIT_SUTUNLARI,
+  { anahtar: 'sonuc', baslik: 'Sonuç', sirala: true, hucre: (k) => <Rozet ton={SONUC_TONU[gkkSonucu(k) ?? 'kabul']}>{sonucMetni(k)}</Rozet>, csv: (k) => sonucMetni(k) },
+  { anahtar: 'ncr', baslik: 'NCR', mono: true, kirilmaz: true, sirala: true, bossaGizle: true, hucre: (k) => k.ncrNo ?? null },
+];
+
 // 4477: siparişsiz ("diğer") giriş de GKK'ya gelir; satın alma diye gösterilmez.
 const girisKaynagi = (k: KmGirisKaydi): string => (k.iade === true ? 'Müşteri iadesi' : k.siparisNo === null ? 'Siparişsiz giriş' : 'Satın alma');
 const bekleyenZamani = (s: BekleyenSatir): string => (s.tur === 'fason' ? s.f.sonZaman : s.k.zaman);
+const bekleyenKaydi = (s: BekleyenSatir): KmGirisKaydi | null => (s.tur === 'fason' ? null : s.k);
+const bekleyenGeleni = (s: BekleyenSatir): string => (s.tur === 'fason' ? fasonGeleni(s.f) : birimli(s.k.miktar, s.k.birim));
+const bekleyenNotu = (s: BekleyenSatir): string | null => (s.tur === 'fason' ? fasonNotu(s.f) : null);
+// Kontrolü yapılmamış malda yapan, uygun ve uygunsuz adet henüz yoktur; sütunlar öteki listelerle aynı yerde durur, hücresi çizgidir.
 const BEKLEYEN_SUTUNLARI: Sutun<BekleyenSatir>[] = [
+  tarihSutunu('Geliş tarihi', bekleyenZamani),
+  yapanSutunu(() => null),
+  {
+    anahtar: 'miktar', baslik: 'Gelen adet', hizala: 'sag', sirala: true, siraDegeri: (s) => Number(s.tur === 'fason' ? s.f.gelenAdet ?? s.f.gelen : s.k.miktar),
+    hucre: (s) => sayili(bekleyenGeleni(s), bekleyenNotu(s)), csv: (s) => [bekleyenGeleni(s), bekleyenNotu(s)].filter(Boolean).join(', '),
+  },
+  { anahtar: 'kabul', baslik: 'Uygun adet', hizala: 'sag', hucre: () => YOK, csv: () => '' },
+  { anahtar: 'hatali', baslik: 'Uygunsuz adet', hizala: 'sag', hucre: () => YOK, csv: () => '' },
+  ...malSutunlari<BekleyenSatir>((s) => (s.tur === 'fason' ? fasonunMali(s.f) : kaydinMali(s.k)), bekleyenKaydi),
   {
     anahtar: 'kimlik', baslik: 'Kayıt', kirilmaz: true, sirala: true,
     hucre: (s) => (s.tur === 'fason'
-      ? <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{s.f.emirNo} · OP {s.f.opNo}</b><small>{s.f.malKabulNo ?? ''} {zamanKisa(s.f.sonZaman)}</small></span>
-      : <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{s.k.malKabulNo}</b><small>{zamanKisa(s.k.zaman)}</small>{s.k.yenidenGiris && <Rozet ton="uyari">Yeniden girildi</Rozet>}</span>),
+      ? <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{s.f.emirNo} · OP {s.f.opNo}</b>{s.f.malKabulNo && <small>{s.f.malKabulNo}</small>}</span>
+      : <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{s.k.malKabulNo}</b>{s.k.yenidenGiris && <Rozet ton="uyari">Yeniden girildi</Rozet>}</span>),
     csv: (s) => (s.tur === 'fason' ? `${s.f.emirNo} OP ${String(s.f.opNo)}` : s.k.yenidenGiris ? `${s.k.malKabulNo} (yeniden girildi)` : s.k.malKabulNo),
   },
-  ...satinAlmaSutunlari<BekleyenSatir>((s) => (s.tur === 'fason' ? null : s.k)),
   {
-    anahtar: 'malzeme', baslik: 'Malzeme', kartta: true, sirala: true, kes: true,
+    anahtar: 'malzeme', baslik: 'Malzeme', sirala: true, kes: true,
     hucre: (s) => (s.tur === 'fason'
-      ? <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-kod">{s.f.parcaNo}</b><small>{s.f.parcaAd}</small>{s.f.parcaHali && <small>{parcaStatusuMetni(s.f.parcaHali)}</small>}</span>
+      ? <span className="tc-km-gkk-hucre"><b>{s.f.parcaAd}</b>{s.f.parcaHali && <small>{parcaStatusuMetni(s.f.parcaHali)}</small>}</span>
       : malzemeHucresi(s.k)),
     csv: (s) => (s.tur === 'fason' ? [s.f.parcaNo, s.f.parcaAd, s.f.parcaHali && parcaStatusuMetni(s.f.parcaHali)].filter(Boolean).join(' ') : malzemeCsv(s.k)),
   },
+  yazi('lot', 'Lot', (s) => bekleyenKaydi(s)?.partiEtiketi, { mono: true, kirilmaz: true }),
+  ...talepSutunlari<BekleyenSatir>(bekleyenKaydi),
   {
-    anahtar: 'lot', baslik: 'Lot / tedarikçi', sirala: true, kes: true,
-    hucre: (s) => lotHucresi(s.tur === 'fason' ? null : s.k.partiEtiketi, s.tur === 'fason' ? s.f.firmaAdi : s.k.tedarikciAdi),
-    csv: (s) => [s.tur === 'fason' ? null : s.k.partiEtiketi, s.tur === 'fason' ? s.f.firmaAdi : s.k.tedarikciAdi].filter(Boolean).join(' / ') || null,
-  },
-  {
-    anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, kartta: true, sirala: true,
-    hucre: (s) => (redDonusMetni(s) === null ? satirMiktari(s) : <span className="tc-km-gkk-hucre"><span>{satirMiktari(s)}</span><small>{redDonusMetni(s)}</small></span>),
-    csv: (s) => [satirMiktari(s), redDonusMetni(s)].filter(Boolean).join(', '),
-  },
-  { anahtar: 'sertifika', baslik: 'Sertifika', sirala: true, hucre: (s) => (s.tur === 'fason' ? YOK : sertifikaHucresi(s.k)), csv: (s) => (s.tur === 'fason' ? '' : sertifikaCsv(s.k)) },
-  {
-    anahtar: 'bekleme', baslik: 'Bekleme', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true,
+    anahtar: 'bekleme', baslik: 'Bekleme', hizala: 'sag', kirilmaz: true, sirala: true, siraDegeri: (s) => beklemeGunu(bekleyenZamani(s)),
     hucre: (s) => <time dateTime={bekleyenZamani(s)}>{beklemeMetni(bekleyenZamani(s))}</time>, csv: (s) => beklemeGunu(bekleyenZamani(s)),
   },
   {
-    anahtar: 'durum', baslik: 'Kaynak', sirala: true, kartRozet: true,
+    anahtar: 'durum', baslik: 'Kaynak', sirala: true,
     hucre: (s) => (s.tur === 'fason' ? <Rozet ton="bilgi">Fason dönüşü</Rozet> : <Rozet>{girisKaynagi(s.k)}</Rozet>),
     csv: (s) => (s.tur === 'fason' ? 'Fason dönüşü' : girisKaynagi(s.k)),
   },
@@ -129,45 +182,37 @@ const BEKLEYEN_SUTUNLARI: Sutun<BekleyenSatir>[] = [
 const FASON_SONUC: Record<KmFasonGkkKarari['sonuc'], { ad: string; ton: 'tamam' | 'uyari' | 'hata' }> = {
   serbest: { ad: 'Serbest', ton: 'tamam' }, sartli: { ad: 'Şartlı', ton: 'uyari' }, red: { ad: 'Red', ton: 'hata' },
 };
+// Karar satırı dönüşün tamamı değil tek sonucun adedidir; gelen, uygun ve uygunsuz diye bölünmez.
 const FASON_YAPILAN_SUTUNLARI: Sutun<KmFasonGkkKarari>[] = [
-  { anahtar: 'emir', baslik: 'Emir', mono: true, kirilmaz: true, hucre: (k) => `${k.emirNo ?? YOK} · OP ${String(k.opNo)}` },
+  tarihSutunu('Tarih', (k) => k.zaman),
+  yapanSutunu((k) => k.kisiAd),
   { anahtar: 'durum', baslik: 'Sonuç', hucre: (k) => <Rozet ton={FASON_SONUC[k.sonuc].ton}>{FASON_SONUC[k.sonuc].ad}</Rozet>, csv: (k) => FASON_SONUC[k.sonuc].ad },
-  { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, kartta: true, hucre: (k) => miktarMetni(k.miktar) },
-  { anahtar: 'kisi', baslik: 'GKK', kartta: true, hucre: (k) => <span className="tc-km-gkk-hucre"><span>{k.kisiAd ?? YOK}</span><small>{zamanKisa(k.zaman)}</small></span>, csv: (k) => k.kisiAd ?? '' },
+  { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (k) => miktarMetni(k.miktar) },
+  ...parcaVeIsSutunlari<KmFasonGkkKarari>((k) => ({ parcaNo: k.parcaNo ?? null, emirNo: `${k.emirNo ?? YOK} · OP ${String(k.opNo)}`, musteriAdi: k.musteriAdi ?? null, projeKodu: k.projeKodu ?? null, firmaAdi: k.firmaAdi ?? null })),
 ];
-const GKK_NO_SUTUNU: Sutun<KmGirisKaydi> = {
-  anahtar: 'gkkNo', baslik: 'GKK no', kirilmaz: true, sirala: true,
-  hucre: (k) => <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{k.gkkNo ?? YOK}</b><small>{GKK_TURU_ADI[k.gkkTuru]}</small></span>,
-  csv: (k) => k.gkkNo ?? '',
-};
-const FORM_SUTUNU: Sutun<KmGirisKaydi> = { anahtar: 'form', baslik: 'Form', mono: true, kirilmaz: true, sirala: true, bossaGizle: true, hucre: (k) => yaziOrNull(k.sablonKodu) };
-const GKK_KISI_SUTUNU: Sutun<KmGirisKaydi> = {
-  anahtar: 'gkk', baslik: 'GKK yapan', sirala: true,
-  hucre: (k) => <span className="tc-km-gkk-hucre"><span>{k.gkkKisiAd ?? YOK}</span><small>{zamanKisa(k.gkkZaman)}</small></span>, csv: (k) => k.gkkKisiAd ?? '',
-};
-const KARAR_SUTUNLARI: Sutun<KmGirisKaydi>[] = [
-  GKK_NO_SUTUNU,
-  ...ORTAK_SUTUNLAR,
-  FORM_SUTUNU,
-  { anahtar: 'hatali', baslik: 'Hatalı', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, hucre: (k) => miktarMetni(k.hataliMiktar) },
-  GKK_KISI_SUTUNU,
-];
-const SONUC_TONU = { kabul: 'tamam', kismi: 'uyari', sartli: 'uyari', ret: 'hata' } as const;
-const YAPILAN_SUTUNLARI: Sutun<KmGirisKaydi>[] = [
-  GKK_NO_SUTUNU,
-  ...ORTAK_SUTUNLAR,
-  FORM_SUTUNU,
-  { anahtar: 'sonuc', baslik: 'Sonuç', sirala: true, kartRozet: true, hucre: (k) => <Rozet ton={SONUC_TONU[gkkSonucu(k) ?? 'kabul']}>{sonucMetni(k)}</Rozet>, csv: (k) => sonucMetni(k) },
-  { anahtar: 'ncr', baslik: 'NCR', mono: true, kirilmaz: true, sirala: true, bossaGizle: true, hucre: (k) => k.ncrNo ?? null },
-  GKK_KISI_SUTUNU,
-];
-const SIRA_DEGERI = {
-  malKabul: (k: KmGirisKaydi) => k.zaman, gkk: (k: KmGirisKaydi) => k.gkkZaman, miktar: (k: KmGirisKaydi) => Number(k.miktar), hatali: (k: KmGirisKaydi) => Number(k.hataliMiktar ?? 0),
-};
-const BEKLEYEN_SIRA_DEGERI = {
-  kimlik: bekleyenZamani, bekleme: (s: BekleyenSatir) => beklemeGunu(bekleyenZamani(s)),
-  miktar: (s: BekleyenSatir) => Number(s.tur === 'fason' ? s.f.bekleyen : s.k.miktar),
-};
+
+// Telefonda kısa kayıt: ne geldi, ne kadar, kimden, ne zaman; kalan sütunlar "Ayrıntı"dadır.
+const kisaKaydi: KisaTarif<KmGirisKaydi> = (k, s) => ({
+  baslik: s('malKabul'),
+  rozet: s('sonuc'),
+  alt: [s('gkkNo')],
+  satirlar: [
+    [kisaParca([k.malzemeKod ?? `#${String(k.malzemeId)}`, k.malzemeAd].filter(Boolean).join(' ')), s('lot')],
+    [kisaParca(`Gelen ${birimli(k.miktar, k.birim)}`, ...(kontrolNotu(k) === null ? ['miktar'] : [])), kisaParca(`uygun ${miktarMetni(k.kabulMiktar)}`, 'kabul'), kisaParca(`uygunsuz ${miktarMetni(k.hataliMiktar)}`, 'hatali')],
+    [s('firma')],
+    [s('tarih'), s('gkk')],
+  ],
+});
+const kisaBekleyen: KisaTarif<BekleyenSatir> = (x, s) => ({
+  baslik: s('kimlik'),
+  rozet: s('durum'),
+  satirlar: [
+    [x.tur === 'fason' ? kisaParca(`${x.f.parcaNo} ${x.f.parcaAd}`, 'parca') : kisaParca([x.k.malzemeKod ?? `#${String(x.k.malzemeId)}`, x.k.malzemeAd].filter(Boolean).join(' ')), s('lot')],
+    [kisaParca(`Gelen ${bekleyenGeleni(x)}`, 'miktar'), kisaParca(bekleyenNotu(x), 'miktar')],
+    [s('firma')],
+    [s('tarih'), kisaParca(`Bekleme: ${beklemeMetni(bekleyenZamani(x))}`, 'bekleme')],
+  ],
+});
 
 // 4589: satırın işlem düğmeleri tek yerde (ortak tablo ilkesi 4547): tek yazılı düğme (GKK, Karar ver ya da Aç), öbürleri simge.
 function KayitIslemi({ k, ac }: { k: KmGirisKaydi; ac: (id: number) => void }) {
@@ -226,7 +271,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
     ...gkkBekleyen.map((k) => ({ tur: 'satin_alma' as const, k })),
   ], [bekleyenler.data]);
   const kayitSatirlari = sekme === 'karar' ? kararBekleyen : (yapilanlar.data?.kayitlar ?? []);
-  const kayitSutunlari = useMemo(() => [...(sekme === 'karar' ? KARAR_SUTUNLARI : YAPILAN_SUTUNLARI), {
+  const kayitSutunlari = useMemo(() => [...(sekme === 'karar' ? KAYIT_SUTUNLARI : YAPILAN_SUTUNLARI), {
     anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, hucre: (k: KmGirisKaydi) => <KayitIslemi k={k} ac={acikYaz} />,
   }], [sekme]);
   const bekleyenSutunlari = useMemo(() => [...BEKLEYEN_SUTUNLARI, {
@@ -238,7 +283,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
   const kaynaktaSutunlari = useMemo(() => [...MUAYENE_SUTUNLARI, muayeneIslemi(muayeneAc)], []);
   const [ara, araYaz] = useAdresAramasi();
   const bekleyenIzgara = useIzgaraListesi<BekleyenSatir>({
-    anahtar: 'km-gkk-bekleyen', sutunlar: bekleyenSutunlari, satirlar: bekleyenSatirlari, degerListesi: true, siraDegeri: BEKLEYEN_SIRA_DEGERI,
+    anahtar: 'km-gkk-bekleyen-2', sutunlar: bekleyenSutunlari, satirlar: bekleyenSatirlari, degerListesi: true,
     arama: { deger: ara, degistir: araYaz, yerTutucu: 'Mal kabul, emir, malzeme, lot, tedarikçi, talep, sipariş' },
   });
   const [kaynakAra, kaynakAraYaz] = useAdresAramasi('kaynak-ara');
@@ -247,7 +292,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
   });
   const [gkkAra, gkkAraYaz] = useAdresAramasi('gkk-ara');
   const kayitIzgara = useIzgaraListesi<KmGirisKaydi>({
-    anahtar: sekme === 'karar' ? 'km-gkk-karar' : 'km-gkk-yapilan', sutunlar: kayitSutunlari, satirlar: kayitSatirlari, degerListesi: true, siraDegeri: SIRA_DEGERI,
+    anahtar: sekme === 'karar' ? 'km-gkk-karar-2' : 'km-gkk-yapilan-2', sutunlar: kayitSutunlari, satirlar: kayitSatirlari, degerListesi: true,
     arama: { deger: gkkAra, degistir: gkkAraYaz, yerTutucu: 'GKK no, mal kabul, malzeme, lot, tedarikçi, talep, sipariş' },
   });
 
@@ -308,7 +353,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
         : sekme === 'bekleyen'
           ? (
             <Tablo
-              etiket="Bekleyen GKK" kip="kayit" sutunlar={bekleyenSutunlari} satirlar={bekleyenIzgara.satirlar} satirAnahtari={bekleyenAnahtari}
+              etiket="Bekleyen GKK" kip="kayit" kisa={kisaBekleyen} sutunlar={bekleyenSutunlari} satirlar={bekleyenIzgara.satirlar} satirAnahtari={bekleyenAnahtari}
               izgara={bekleyenIzgara.izgara} siralama={bekleyenIzgara.siralama} siralamaDegistir={bekleyenIzgara.siralamaDegistir}
               satirSec={(x) => { if (x.tur === 'fason') fasonAcikYaz(x.f); else acikYaz(x.k.malKabulSatirId); }}
               yukleniyor={yukleniyor} bosMesaj={bosMesaj(bekleyenIzgara.suzuluyor, 'Bekleyen GKK yok')}
@@ -328,7 +373,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
             )
             : (
               <Tablo
-                etiket={sekme === 'karar' ? 'Karar bekleyen' : 'Yapılan GKK'} kip="kayit"
+                etiket={sekme === 'karar' ? 'Karar bekleyen' : 'Yapılan GKK'} kip="kayit" kisa={kisaKaydi}
                 sutunlar={kayitSutunlari} satirlar={kayitIzgara.satirlar} satirAnahtari={(k) => k.malKabulSatirId}
                 izgara={kayitIzgara.izgara} siralama={kayitIzgara.siralama} siralamaDegistir={kayitIzgara.siralamaDegistir}
                 satirSec={(k) => { acikYaz(k.malKabulSatirId); }}

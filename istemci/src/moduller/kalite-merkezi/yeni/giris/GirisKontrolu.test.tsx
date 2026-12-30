@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { KmGirisAyrintisi, KmGirisBekleyenCevabi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { cihazYazicisiKaydet } from '../../../etiket-merkezi/disari.ts';
 import { kmAc, kmAdresi, MUAYENECI, MUHENDIS, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
+import { huc } from './test-hucre.ts';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
@@ -621,15 +622,48 @@ const TALEP: NonNullable<KmGirisAyrintisi['talep']> = {
 };
 
 describe('GKK talep, sipariş ve kart föyü (4589, 4590)', () => {
-  it('bekleyen listede talep/sipariş, talep eden/proje, lot/tedarikçi ve istenen sertifika görünür; son sütun İşlem', async () => {
+  it('bekleyen listede talep/sipariş, talep eden, lot, tedarikçi ve istenen sertifika görünür; son sütun İşlem', async () => {
     ac(MUHENDIS, 'giris-kontrolu', [TALEPLI]);
     const tablo = await screen.findByRole('table', { name: 'Bekleyen GKK' });
     const satir = within(tablo).getByText('MK-0001').closest('tr')!;
-    for (const m of ['ST-0001', 'SA-0001', 'Deneme Planlamacı', 'PRJ-1 · UE-0001', 'LT-000123', 'Deneme Tedarikçi']) expect(within(satir).getByText(m)).toBeTruthy();
+    for (const m of ['ST-0001', 'SA-0001', 'Deneme Planlamacı', 'LT-000123', 'Deneme Tedarikçi']) expect(within(satir).getByText(m)).toBeTruthy();
     expect(within(satir).getByText(/İstenen: EN 10204 3.1/)).toBeTruthy();
     const basliklar = within(tablo).getAllByRole('columnheader').map((h) => h.textContent ?? '');
     expect(basliklar.at(-1)).toMatch(/İşlem/);
-    expect(basliklar.findIndex((b) => b.includes('Talep / sipariş'))).toBeLessThan(basliklar.findIndex((b) => b.includes('Malzeme')));
+  });
+
+  // 5676: kullanıcının istediği sıra; üç listede aynıdır, kaydı olmayan bilgi çizgidir.
+  const ISTENEN = ['GKK yapan', 'Gelen adet', 'Uygun adet', 'Uygunsuz adet', 'Parça numarası', 'Stok ölçüleri', 'İş emri', 'Müşteri', 'Proje', 'Tedarikçi firma', 'İrsaliye numarası', 'Sertifika durumu'];
+  const KUNYELI: Partial<Kayit> = { parcaNo: 'ORN-P-9', olcu: 'Ø40×3000 mm', emirNo: 'ORN-UE-9', musteriAdi: 'ORN Müşteri', projeKodu: 'ORN.P9', irsaliyeNo: 'ORN-IRS-9' };
+  const liste = async (sekme: RegExp | null, ad: string, kayit: Kayit) => {
+    cleanup();
+    const s = ac(MUHENDIS, 'giris-kontrolu', [kayit]);
+    const asil = s.fetch.getMockImplementation()!;
+    s.fetch.mockImplementation(async (adres: string, istek?: RequestInit) => (adres.includes('/giris/kayitlar?') ? json(200, { kayitlar: [kayit], sinirda: false }) : asil(adres, istek)));
+    if (sekme !== null) fireEvent.click(await screen.findByRole('button', { name: sekme }));
+    const tablo = await screen.findByRole('table', { name: ad });
+    await within(tablo).findByText(kayit.malKabulNo);
+    return tablo;
+  };
+  const ilkSutunlar = (tablo: HTMLElement) => within(tablo).getAllByRole('columnheader').slice(0, 13).map((h) => h.textContent?.trim());
+
+  it('5676: üç listede tarih ve GKK yapan başta ayrı sütun, ardından istenen sütunlar aynı sırada; adetler kaydın kendi sayıları', async () => {
+    const yapilan = await liste(/^Yapılan/, 'Yapılan GKK', { ...KAPALI, ...KUNYELI });
+    expect(ilkSutunlar(yapilan)).toEqual(['Tarih', ...ISTENEN]);
+    expect(['Tarih', ...ISTENEN].map((b) => huc(yapilan, b))).toEqual([
+      expect.stringMatching(/^30\.10\.2026 /), 'Deneme Kişi', '10 kg', '7', '3', 'ORN-P-9', 'Ø40×3000 mm', 'ORN-UE-9', 'ORN Müşteri', 'ORN.P9', 'Deneme Tedarikçi', 'ORN-IRS-9', 'Var',
+    ]);
+    const karar = await liste(/^Karar bekleyen/, 'Karar bekleyen', { ...KARAR, ...KUNYELI });
+    expect(ilkSutunlar(karar)).toEqual(['Tarih', ...ISTENEN]);
+    const bekleyen = await liste(null, 'Bekleyen GKK', { ...GKK, ...KUNYELI });
+    expect(ilkSutunlar(bekleyen)).toEqual(['Geliş tarihi', ...ISTENEN]);
+    expect(['GKK yapan', 'Gelen adet', 'Uygun adet', 'Uygunsuz adet', 'İrsaliye numarası'].map((b) => huc(bekleyen, b))).toEqual(['—', '10 kg', '—', '—', 'ORN-IRS-9']);
+  });
+
+  it('5676: bağı olmayan malda iş bilgisi çizgidir; kontrol edilen gelenden azsa ne kadarının kontrol edildiği yazar', async () => {
+    const tablo = await liste(/^Yapılan/, 'Yapılan GKK', { ...KAPALI, tedarikciAdi: null, siparisNo: null, kabulMiktar: '5.000', hataliMiktar: '3.000' });
+    expect(['Parça numarası', 'Stok ölçüleri', 'İş emri', 'Müşteri', 'Proje', 'Tedarikçi firma', 'İrsaliye numarası'].map((b) => huc(tablo, b))).toEqual(Array(7).fill('—'));
+    expect(['Gelen adet', 'Uygun adet', 'Uygunsuz adet'].map((b) => huc(tablo, b))).toEqual(['10 kg8 kg kontrol edildi', '5', '3']);
   });
 
   it('formun giriş bölümünde Talep ve sipariş ile kart föyü açılır alan olarak; kart siparişten sonra değiştiyse uyarı; daraltma yoksa kartın sınırı yazar', async () => {
