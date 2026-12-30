@@ -1468,12 +1468,12 @@ export function sonAdimDegisimi(
 }
 
 // Başka işten bu işe verilmiş parça, adımın çıktısı olarak bekler; adım başlamamıştır ama parça onun hâlindedir. Adım rotadan çıkarsa ya da son adım
-// olursa parçayı bekleyen kalmaz.
-export function verilmisParcaIhlali(adimlar: readonly { opNo: number; cikar: boolean; son: boolean }[]): string | null {
+// olursa parçayı bekleyen kalmaz. Numaralı lotla gelen parça geri alınamaz, tek çıkış emri bitirmektir.
+export function verilmisParcaIhlali(adimlar: readonly { opNo: number; cikar: boolean; son: boolean; lotla: boolean }[]): string | null {
   const a = adimlar.find((x) => x.cikar || x.son);
   if (a === undefined) return null;
   const op = `OP ${String(a.opNo)}`;
-  return `${op}: başka işten bu operasyondan çıkmış parça verildi; ${a.cikar ? `${op} bu emirden çıkarılamaz` : `${op} son adım olamaz`}. Önce verilen parçayı geri alın ya da emri bu rotayla bitirin.`;
+  return `${op}: başka işten bu operasyondan çıkmış parça verildi; ${a.cikar ? `${op} bu emirden çıkarılamaz` : `${op} son adım olamaz`}. ${a.lotla ? 'Emri' : 'Önce verilen parçayı geri alın ya da emri'} bu rotayla bitirin.`;
 }
 
 // Katılmış kolun parçası, emrin aynı operasyonundan sonraki adımda beklenir. Yeni rota o adımı değiştirirse ya da araya adım koyarsa kolun parçası

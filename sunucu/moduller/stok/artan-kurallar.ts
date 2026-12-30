@@ -122,8 +122,13 @@ export function durandanArtan(ayrilmamis: bigint, paylar: readonly ArtanPayi[]):
 export interface DevirIsi { emirNo: string; acik: boolean; ustKayit: boolean; malzemeNo: number | null; rotaRevizyonuId: number | null; revizyon: string | null }
 export const CIZIMSIZ = 'cizimsiz';
 // Verilecek parça. bekliyor: yeni iş bu hâldeki parçayı bekliyor; hâl rota revizyonunu da taşır, o yüzden iki işin revizyonu karşılaştırılmaz.
-// lotRevizyonu: yalnız numaralı üretim lotunda; lot başka işe, doğduğu revizyon işinkiyle aynıysa bağlanır (hedefDevirEngeli).
-export interface VerilecekHal { bekliyor: boolean; lotRevizyonu?: number | null }
+// lot: yalnız numaralı üretim lotunda. Lotun son operasyonu numarasıyla okunur ve numara rota revizyonundan bağımsızdır: araya operasyon giren rota
+// güncellenen işte 10, 40, 20, yeni açılan işte 10, 20, 30 numaralıdır. Parçayı çıkaran operasyonun numarası iki işte aynı olmalıdır (hedefDevirEngeli).
+export interface VerilecekHal { bekliyor: boolean; lot?: { revizyon: number | null; ayniNumara: boolean } }
+export const BASKA_NUMARA = 'Parçayı çıkaran operasyonun numarası bu işte farklı.';
+// null: kolun önündeki operasyon işte yoktur, numarası aranmaz. undefined: iş bu hâli tanımıyor; bilinmeyen numara eşit sayılmaz.
+export const ayniNumara = (eski: number | null | undefined, yeni: number | null | undefined): boolean =>
+  eski !== undefined && yeni !== undefined && (eski === null || yeni === null || eski === yeni);
 export const beklemiyorIletisi = (emirNo: string): string => `${emirNo} bu operasyondan çıkan parçayı beklemiyor.`;
 // Bilinmeyen revizyon eşit sayılmaz. Çizimi hiç olmayan üründe ayrılacak revizyon yoktur. hal null: parçanın hâlini bildirmeyen eski istemci.
 export function artanDevirEngeli(eski: DevirIsi, yeni: DevirIsi, hal: VerilecekHal | null): string | null {
@@ -131,10 +136,10 @@ export function artanDevirEngeli(eski: DevirIsi, yeni: DevirIsi, hal: VerilecekH
   if (yeni.ustKayit) return `${yeni.emirNo} partilere bölünmüş; partisini seçin.`;
   if (yeni.malzemeNo === null || yeni.malzemeNo !== eski.malzemeNo) return `${yeni.emirNo} başka ürünün işi.`;
   if (yeni.rotaRevizyonuId === null || eski.rotaRevizyonuId === null) return 'Rota revizyonu bilinmiyor.';
-  const kaynakRevizyonu = hal === null ? eski.rotaRevizyonuId : hal.lotRevizyonu;
-  if (kaynakRevizyonu === null) return 'Lotun rota revizyonu bilinmiyor.';
-  if (kaynakRevizyonu !== undefined && kaynakRevizyonu !== yeni.rotaRevizyonuId) return 'Rota revizyonu farklı.';
+  if (hal?.lot?.revizyon === null) return 'Lotun rota revizyonu bilinmiyor.';
+  if (hal === null && eski.rotaRevizyonuId !== yeni.rotaRevizyonuId) return 'Rota revizyonu farklı.';
   if (hal?.bekliyor === false) return beklemiyorIletisi(yeni.emirNo);
+  if (hal?.lot?.ayniNumara === false) return BASKA_NUMARA;
   if (yeni.revizyon === null || eski.revizyon === null) return `${eski.revizyon === null ? eski.emirNo : yeni.emirNo} işinin çizim revizyonu bilinmiyor.`;
   if (yeni.revizyon !== eski.revizyon) return 'Çizim revizyonu farklı.';
   return null;

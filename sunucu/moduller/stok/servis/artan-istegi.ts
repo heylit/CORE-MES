@@ -5,10 +5,10 @@ import type { ArtanOnayiIsteGovdesi, IsMalzemeleriCevabi } from '#paylasilan/soz
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { bildirimGonder, bildirimKapat } from '../../bildirim/disari.ts';
 import { emirlerinBaskiRevizyonlari, emirlerinParcaRevizyonlari, uretimEmriOzetleri, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
-import { artanDevirEngeli, artanYeriEngeli, CIZIMSIZ, type DevirIsi } from '../artan-kurallar.ts';
+import { artanDevirEngeli, artanYeriEngeli, CIZIMSIZ, type DevirIsi, type VerilecekHal } from '../artan-kurallar.ts';
 import { bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { beklenenHaller } from './beklenen-hal.ts';
+import { beklenenHaller, type BeklenenHaller, haldeAyniNumara } from './beklenen-hal.ts';
 import { dokumunEksileri, type ArtanDokumleri } from './artan-defteri.ts';
 import { verilecekArtanlariOku } from './artan-kapisi.ts';
 import { istasyonEksileri } from './lotsuz-eksi.ts';
@@ -32,18 +32,22 @@ export async function devirIsleri(db: Db, emirler: readonly number[]): Promise<M
 
 // İşlerin beklediği parçayı bitmiş işlerden artanın ne kadarı karşılayabilir: yalnız Planlama'nın o işe verebileceği satırlar sayılır.
 export interface ArtanBeklentisi { uretimEmriId: number; malzemeId: number; statuId: number }
-// Numaralı üretim lotunun satırında lotun kendi revizyonu da aranır.
-export const satirRevizyonu = (s: { partiEmriId: number | null; lotRevizyonu: number | null }): { lotRevizyonu?: number | null } => (s.partiEmriId === null ? {} : { lotRevizyonu: s.lotRevizyonu });
+// Numaralı üretim lotunun satırında lotun kendi revizyonu ve operasyonun numarası da aranır.
+export const lotHali = (s: { partiEmriId: number | null; lotRevizyonu: number | null } | null, ayni: () => boolean): Pick<VerilecekHal, 'lot'> =>
+  (s === null || s.partiEmriId === null ? {} : { lot: { revizyon: s.lotRevizyonu, ayniNumara: ayni() } });
 async function verilebilenler(db: Db, istenen: readonly ArtanBeklentisi[], bekliyor: (x: ArtanBeklentisi) => boolean, okunan?: ArtanDokumleri): Promise<{ adetler: bigint[]; dokum: ArtanDokumleri }> {
   if (istenen.length === 0) return { adetler: [], dokum: new Map() };
   const { satirlar: hepsi, dokum } = await verilecekArtanlariOku(db, [...new Set(istenen.map((x) => x.malzemeId))], okunan);
   const satirlar = hepsi.filter((s) => s.artanlar.length > 0 && satirEngeli(s) === null);
   if (satirlar.length === 0) return { adetler: istenen.map(() => 0n), dokum };
   const isler = await devirIsleri(db, [...new Set([...satirlar.flatMap((s) => s.artanlar.map((a) => a.emirId)), ...istenen.map((x) => x.uretimEmriId)])]);
+  const lotlular = satirlar.filter((s) => s.partiEmriId !== null && s.lotRevizyonu !== null);
+  const lotAlan = istenen.filter((x) => lotlular.some((s) => s.malzemeId === x.malzemeId && s.statuId === x.statuId));
+  const haller: ReadonlyMap<number, BeklenenHaller> = lotAlan.length === 0 ? new Map() : await beklenenHaller(db, [...new Set([...lotAlan.map((x) => x.uretimEmriId), ...lotlular.flatMap((s) => s.artanlar.map((a) => a.emirId))])]);
   const adetler = istenen.map((x) => satirlar.filter((s) => s.malzemeId === x.malzemeId && s.statuId === x.statuId)
     .flatMap((s) => s.artanlar.filter((a) => {
       const [eski, yeni] = [isler.get(a.emirId), isler.get(x.uretimEmriId)];
-      return a.emirId !== x.uretimEmriId && eski !== undefined && yeni !== undefined && artanDevirEngeli(eski, yeni, { bekliyor: bekliyor(x), ...satirRevizyonu(s) }) === null;
+      return a.emirId !== x.uretimEmriId && eski !== undefined && yeni !== undefined && artanDevirEngeli(eski, yeni, { bekliyor: bekliyor(x), ...lotHali(s, () => haldeAyniNumara(haller, a.emirId, x.uretimEmriId, x.statuId)) }) === null;
     })).reduce((t, a) => t + a.miktar, 0n));
   return { adetler, dokum };
 }

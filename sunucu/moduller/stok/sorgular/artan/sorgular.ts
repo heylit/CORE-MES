@@ -91,14 +91,14 @@ export const sonArtanDevirleri = (db: Db, adet: number): Promise<DevirHam[]> => 
 
 // Başka işten verilmiş, geri alınmamış parçanın hâlleri: artan devri ve numaralı lotun bağlanması. Tüketilen de sayılır: sayımı geri alınırsa parça o
 // hâle döner.
-export const verilmisParcaHalleri = async (db: Db, uretimEmriId: number): Promise<number[]> => (await db.sorgu<{ s: number }>(
-  `SELECT v.statu_id AS s FROM stok_artan_devri v
+export const verilmisParcaHalleri = async (db: Db, uretimEmriId: number): Promise<{ statuId: number; lotla: boolean }[]> => db.sorgu<{ statuId: number; lotla: boolean }>(
+  `SELECT v.statu_id AS "statuId", false AS lotla FROM stok_artan_devri v
     WHERE v.yeni_emir_id = $1 AND v.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_artan_devri g WHERE g.geri_alinan_id = v.id)
    UNION
-   SELECT h.hedef_statu_id FROM stok_parti q JOIN stok_uretim_lotu_soyu y ON y.alt_refakat_partisi_id = q.refakat_partisi_id AND y.tur = 'devir'
+   SELECT h.hedef_statu_id, true FROM stok_parti q JOIN stok_uretim_lotu_soyu y ON y.alt_refakat_partisi_id = q.refakat_partisi_id AND y.tur = 'devir'
      JOIN stok_parti p ON p.refakat_partisi_id = y.ust_refakat_partisi_id JOIN stok_hareketi h ON h.parti_id = p.id AND h.hedef_parti_id = q.id
     WHERE q.uretim_emri_id = $1 AND p.uretim_emri_id IS DISTINCT FROM $1 AND h.hedef_statu_id IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [uretimEmriId])).map((x) => x.s);
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [uretimEmriId]);
 
 // Onay isteği iş, malzeme ve operasyon başına bir kez açıktır; açık olan varsa null döner.
 export interface ArtanIstegiHam { id: number; uretimEmriId: number; malzemeId: number; statuId: number; zaman: string }

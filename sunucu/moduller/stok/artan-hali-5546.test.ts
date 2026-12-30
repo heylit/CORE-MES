@@ -227,4 +227,16 @@ describe('artan parça hâlini bekleyen işe verilir (5546)', { timeout: 280_000
     assert.equal((await t.uygula(hedef.id)).durum, 200);
     assert.equal(await istekAcik(id), true);
   });
+  for (const guncel of [false, true]) test(`K5: kol, önündeki operasyondan çıkmış parçayı alır (kaynak iş ${guncel ? 'güncellenmiş' : 'güncellenmemiş'})`, async () => {
+    const k = await t.kur({ stok: '45' });
+    const ust = await t.ikinciEmir(k);
+    await t.say(k.id, 9, 0, 10);
+    if (guncel) await t.guncelle(k, SURE);
+    await t.makineVer(ust.id, true);
+    const kol = await t.kolAyir(ust.id, 2, 4);
+    await kapa(k.id);
+    const [s] = await artani(k);
+    await verilir(s!, kol, '20');
+    assert.equal(await ayrilan(kol), 20);
+  });
 });

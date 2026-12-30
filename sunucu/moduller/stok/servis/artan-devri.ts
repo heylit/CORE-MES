@@ -9,10 +9,10 @@ import {
 import { artanDevirEngeli, devirdeAyrilacak } from '../artan-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { artanIstekleriniUzlastir, devirIsleri, satirEngeli, satirRevizyonu } from './artan-istegi.ts';
+import { artanIstekleriniUzlastir, devirIsleri, satirEngeli, lotHali } from './artan-istegi.ts';
 import { artanDokumuOku, dokumunEksileri } from './artan-defteri.ts';
 import { verilecekArtanlar } from './artan-kapisi.ts';
-import { beklenenHaller, rotasindaMi } from './beklenen-hal.ts';
+import { beklenenHaller, haldeAyniNumara, rotasindaMi } from './beklenen-hal.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { paylaraBol } from './kol-emri.ts';
 import { artaniSahibininIsineVer } from './musteri-mali.ts';
@@ -50,9 +50,9 @@ export async function artanHedefleri(db: Db, { eskiEmirId, statuId, partiId }: A
   if (adaylar.length === 0) return { isler: [] };
   const isler = await devirIsleri(db, [eskiEmirId, ...adaylar]);
   const ozetler = await uretimEmriOzetleri(db, adaylar);
-  const haller = statuId === undefined ? null : await beklenenHaller(db, adaylar);
-  const lot = statuId === undefined || partiId === undefined ? {} : satirRevizyonu(await sorgular.partininLotu(db, partiId));
-  return { isler: adaylar.map((id) => ({ uretimEmriId: id, emirNo: ozetler.get(id)!.emirNo, adet: ozetler.get(id)!.adet, engel: artanDevirEngeli(isler.get(eskiEmirId)!, isler.get(id)!, haller === null ? null : { bekliyor: haller.get(id)!.has(statuId!), ...lot }) })) };
+  const haller = statuId === undefined ? null : await beklenenHaller(db, [eskiEmirId, ...adaylar]);
+  const lot = statuId === undefined || partiId === undefined ? null : await sorgular.partininLotu(db, partiId);
+  return { isler: adaylar.map((id) => ({ uretimEmriId: id, emirNo: ozetler.get(id)!.emirNo, adet: ozetler.get(id)!.adet, engel: artanDevirEngeli(isler.get(eskiEmirId)!, isler.get(id)!, haller === null ? null : { bekliyor: haller.get(id)!.has(statuId!), ...lotHali(lot, () => haldeAyniNumara(haller, eskiEmirId, id, statuId!)) }) })) };
 }
 
 const ayrilani = async (db: Db, y: { malzemeId: number; statuId: number }, emir: number): Promise<bigint> =>
