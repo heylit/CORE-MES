@@ -426,6 +426,10 @@ export const araAdimKokleri = (db: Db, emirIdleri: readonly number[]): Promise<{
        JOIN uretim_emirleri_hatali_kaydi h ON asli.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id)
       WHERE k.uretim_emri_id = ANY($1::int[]) AND h.iptal_zamani IS NULL ORDER BY 1, 2`, [[...emirIdleri]]);
 
+// 5625: emirden planlamanın böldüğü, iptal edilmemiş ve geri katılmamış kol var mı. Hatalı parçanın kolu sayılmaz: onun parçası ayrı izlenir.
+export const planlamaKoluVar = async (db: Db, emirId: number): Promise<boolean> =>
+  (await db.tek(`SELECT 1 FROM uretim_emri k WHERE k.ust_emir_id = $1 AND k.durum <> 'iptal' AND k.birlestigi_emir_id IS NULL AND NOT ${HATALI_KOLU('k')} LIMIT 1`, [emirId])) !== null;
+
 // 4823: verilen kollar ve onlardan ayrılanlar: kolun kolu ya da kolda yine hatalı çıkanın kolu (son adımda kardeş açılır, üstü kol değildir).
 export const kollarVeAltlari = async (db: Db, kollar: readonly number[]): Promise<number[]> =>
   kollar.length === 0 ? [] : (await db.sorgu<{ id: number }>(

@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
-import { adimdaAyrilanHatalilar, emriStoktanOnceKilitle, kollarVeAltlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { adimdaAyrilanHatalilar, emriStoktanOnceKilitle, kollarVeAltlari, planlamaKoluVar, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, birikimliMiktar, lotReddiAdedi, lotReddiDagit, lotReddindenDus, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { type LotPayi, RET_KALKINCA_VERILDI } from '../red-paylari-kurallar.ts';
@@ -136,7 +136,7 @@ export async function lotStoktaIzleniyorMu(db: Db, g: Omit<IstasyonLotKarari, 'k
 // kızarttığı ve hâlâ red duran parça; ayıklanan (hatalı ayrılan) parça kendi kararını bekler, red kalır. Yoldaki, başka nedenle red ve açık
 // uygunsuzluğu olan parça dönmez. Döner: serbeste geçen adet, uygunsuzluk yüzünden red kalan varsa uyarısı.
 // kabulden (5572): lot daha önce kabul edilmiş, parçası kırmızı kalmıştır; redler lotun bütün kararlarıdır, sunulan bugün sunulan adet. Bölünmüş işte öteki
-// payın reddettiği kalkmaz; reddine karar verilen hatalı parçaya da dokunulmaz (kapalı ayarda lotun numarasındadır).
+// payın reddettiği, reddedildikten sonra bölünmüş işte kolun parçası (5625) kalkmaz; reddine karar verilen hatalı parçaya da dokunulmaz (kapalı ayarda lotun numarasındadır).
 export interface YenidenKabul extends Omit<IstasyonLotKarari, 'karar'> { redler: readonly string[]; kabulden?: boolean; sunulan?: number }
 // Kabulle birlikte sayılan parça kırmızı duruyorsa adımın girdisinden çıktısına (sonraki operasyona ya da ürüne) kırmızı geçmiştir; ikisi birlikte
 // aranır. Girdi işlenmemiş malzemeyse kırmızısı sayımda kullanılmaz. Ürüne geçiş yalnız tek girdili, bire bir adımda izlenir.
@@ -154,7 +154,7 @@ const kalkmaBasligi = (lotNo: string): string => `${sorgular.LOT_REDDI_KALKTI} �
 async function kabulPayi(db: Db, g: Omit<YenidenKabul, 'kisiId' | 'lotNo'>, { konum, malzemeNo, malzemeler, emirler, yerler, cikti }: LotYerleri) {
   const ayrilanlar = g.isEmriId === null ? [] : await ayrilanHatalilar(db, malzemeNo, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, konum, emirler }, g.kabulden);
   const havuz = g.kabulden ? sayilaninHavuzu(yerler, cikti) : [], urunlu = new Set(havuz.map((h) => h.malzemeId)).size > 1;
-  const kalkan = g.kabulden ? await sorgular.lotunKalkani(db, konum, malzemeler, emirler, g.redler.map(lotAciklamasi), g.redler.map(kalkmaBasligi)) : null;
+  const kalkan = g.kabulden ? await sorgular.lotunKalkani(db, konum, malzemeler, emirler, g.redler.map(lotAciklamasi), g.redler.map(kalkmaBasligi), await planlamaKoluVar(db, g.uretimEmriId)) : null;
   const sunulan = g.sunulan === undefined ? binde(g.adet) : enAz(BigInt(g.sunulan) * 1000n, binde(g.adet));
   const kalkmis = kalkan === null ? 0n : lotReddiAdedi(yerler.map((yer) => ({ yer, alinan: [{ alinan: toplam(kalkan, yer) }] })), cikti);
   return {
