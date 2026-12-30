@@ -1,102 +1,20 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
-import type { GoturulecekCevabi, MalzemeIstegiCevabi, SepetCevabi, SepetTeslimEtCevabi, TeslimLotlariCevabi, ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { GoturulecekCevabi, TeslimLotlariCevabi, ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { Dizi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
-import { type Cevap, kendiLotuYollari } from './kendi-lotu-ortak.test.ts';
+import { isinLotuYollari, YOLLAR, type Yol } from './isin-lotu-yollari-ortak.test.ts';
+import type { Cevap } from './kendi-lotu-ortak.test.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 import { lotSonAdimlari } from './servis/uretim-lotu.ts';
 import { sayimLotuSoyu } from './sorgular.ts';
 
 // 5594 kural 3: kapanmış işin depoda kalan ham maddesi başka işe sorusuz verilir. Y numaraları kabul maddeleridir. Veriler uydurmadır.
-type Mesajli<T> = T & { mesaj?: string };
-const YOLLAR = ['teslim', 'kart', 'istek', 'istek-kart', 'araba', 'araba-kart', 'kisi', 'okut', 'liste', 'karta-donustur'] as const;
-type Yol = typeof YOLLAR[number];
-
 describe('stok: kapanmış işin depodaki lotu (gerçek PostgreSQL)', { timeout: 600_000 }, () => {
   const t = hataliElleOrtami('stok_kapali_lot', { lotlu: true });
-  const { s, goz, gonder, bekleyenIs, dagit, ayrilan, yanlisAyir, partisi, oldu, teslimAl, depoda, kabul, eksi, firma, musterisi, musteriLotuDepoda } = kendiLotuYollari(t);
+  const { s, goz, gonder, bekleyenIs, dagit, ayrilan, yanlisAyir, partisi, oldu, teslimAl, depoda, kabul, eksi, firma, musterisi, musteriLotuDepoda, kapat, yenidenAc, kurulum, istasyonu, lotlari, isinkiler, soy, iste, listeAc, ver } = isinLotuYollari(t);
   before(() => t.kisiEkle('depocu', 'depo'));
-
-  const kapat = (e: number) => s().sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [e]);
-  const yenidenAc = (e: number) => s().sorgu("UPDATE uretim_emri SET durum = CASE WHEN baslama IS NULL THEN 'planli' ELSE 'basladi' END, iptal = NULL WHERE id = $1", [e]);
-  // A'nın 45'i depoda, A kapandı; B aynı malzemeyi bekliyor.
-  const kurulum = async (miktar = '45', acik = false): Promise<{ a: Dizi; b: Dizi }> => {
-    const a = await depoda(miktar);
-    if (!acik) await kapat(a.id);
-    return { a, b: await bekleyenIs(a.ham) };
-  };
-  const istasyonu = async (konum: number): Promise<number> => (await s().tek<{ id: number }>('SELECT istasyon_id AS id FROM stok_konum WHERE id = $1', [konum]))!.id;
-  const lotlari = (m: number) => s().sorgu<{ id: number; no: string; is: number; parti: number; tedarik: string | null; rota: number; adet: number | null; m: number; birlesti: boolean }>(
-    `SELECT r.id, r.lot_no AS no, r.uretim_emri_id AS is, p.id::int AS parti, r.parti_id::text AS tedarik, r.rota_revizyonu_id AS rota, r.adet, r.birlestigi_refakat_partisi_id IS NOT NULL AS birlesti,
-            COALESCE((SELECT sum(b.miktar) FROM stok_bakiye b WHERE b.parti_id = p.id), 0)::float8 AS m
-       FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id AND p.malzeme_id = r.malzeme_id WHERE r.malzeme_id = $1 AND r.lot_no IS NOT NULL ORDER BY r.id`, [m]);
-  const isinkiler = async (m: number, e: number): Promise<number[]> => (await lotlari(m)).filter((l) => l.is === e).map((l) => l.m);
-  const kart = async (a: Dizi): Promise<number> => (await lotlari(a.ham)).find((l) => l.is === a.id)!.id;
-  const soy = (m: number) => s().sorgu<{ ust: number; alt: number; tur: string; m: number }>(
-    `SELECT y.ust_refakat_partisi_id AS ust, y.alt_refakat_partisi_id AS alt, y.tur, y.miktar::float8 AS m FROM stok_uretim_lotu_soyu y JOIN stok_refakat_partisi r ON r.id = y.ust_refakat_partisi_id
-      WHERE r.malzeme_id = $1 AND y.tur <> 'tuketim' ORDER BY y.id`, [m]);
-  const iste = async (b: Dizi, miktar: string, istasyonlu = true): Promise<MalzemeIstegiCevabi['istek']> => {
-    const c = await t.istek<Mesajli<MalzemeIstegiCevabi>>('operator', 'POST', '/stok/malzeme-istekleri/ac',
-      { malzemeId: b.ham, miktar, istasyonId: istasyonlu ? await istasyonu(b.konum) : null, uretimEmriId: b.id, not: null, kaynakKimligi: randomUUID() });
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    return c.govde.istek;
-  };
-  const listeAc = async (b: Dizi, miktar: string): Promise<ToplamaAyrintiCevabi> => {
-    const hedef = (await s().tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'kabul' LIMIT 1"))!.id;
-    const c = await t.istek<Mesajli<ToplamaAyrintiCevabi>>('yonetici', 'POST', '/stok/toplamalar', { ad: 'ORN hazırlık', kalemler: [], istekIdler: [(await iste(b, miktar)).id], hedef: { konumId: hedef } });
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    return c.govde;
-  };
-  // Malzeme B'ye verilir; dönen: komutun durumu ve iletisi.
-  const ver = async (yol: Yol, a: Dizi, b: Dizi, miktar: string): Promise<{ durum: number; mesaj: string }> => {
-    const [konumId, istasyonId] = [await goz(), await istasyonu(b.konum)];
-    const partiId = await partisi(a.ham, konumId, a.id);
-    const cevir = (c: { durum: number; govde: { mesaj?: string } }) => ({ durum: c.durum, mesaj: c.govde.mesaj ?? '' });
-    const teslim = async (g: object): Promise<Cevap> => t.istek<Cevap['govde']>('yonetici', 'POST', '/stok/teslimler/gonder',
-      { malzemeId: a.ham, miktar, statuId: null, kaynak: { konumId }, hedef: { istasyonId }, kartOnayi: true, birak: false, not: null, kaynakKimligi: randomUUID(), ...g });
-    if (yol === 'teslim') return cevir(await teslim({ partiId, uretimEmriId: b.id }));
-    if (yol === 'kart') return cevir(await teslim({ refakatPartisiId: await kart(a), uretimEmriId: b.id }));
-    if (yol === 'istek') return cevir(await teslim({ partiId, istekId: (await iste(b, miktar)).id }));
-    if (yol === 'istek-kart') return cevir(await teslim({ refakatPartisiId: await kart(a), istekId: (await iste(b, miktar)).id }));
-    if (yol === 'araba' || yol === 'araba-kart' || yol === 'karta-donustur') {
-      const istekId = yol === 'karta-donustur' ? undefined : (await iste(b, miktar)).id;
-      const c = await t.istek<Mesajli<SepetCevabi>>('yonetici', 'POST', '/stok/sepet/satir-ekle',
-        { malzemeId: a.ham, kaynakKonumId: konumId, partiId, miktar, ...(istekId === undefined ? {} : { istekId }), ...(yol === 'araba-kart' ? { refakatPartisiId: await kart(a) } : {}) });
-      if (c.durum !== 200) return cevir(c);
-      const satirId = c.govde.satirlar.find((x) => x.malzemeId === a.ham)!.id;
-      if (yol === 'karta-donustur') {
-        const d = await t.istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: b.id, sepetSatirId: satirId });
-        if (d.durum !== 200) return cevir(d);
-      }
-      const g = await t.istek<Mesajli<SepetTeslimEtCevabi>>('yonetici', 'POST', '/stok/sepet/gonder', { satirlar: [{ satirId, hedef: { istasyonId } }], kaynakKimligi: randomUUID() });
-      if (g.durum !== 200) return cevir(g);
-      return g.govde.kalanlar.length === 0 ? { durum: 200, mesaj: '' } : { durum: 400, mesaj: g.govde.kalanlar[0]!.neden };
-    }
-    if (yol === 'kisi') {
-      const i = await iste(b, miktar, false);
-      return cevir(await t.istek<{ mesaj?: string }>('yonetici', 'POST', `/stok/malzeme-istekleri/${i.id}/teslim-et`, { surum: i.surum, karsilanan: miktar, kaynakKonumId: konumId, partiId, istasyonId }));
-    }
-    if (yol === 'okut') {
-      // Okutarak alma istasyondandır: lot tipi depo olan istasyonda durur.
-      const depoIst = (await t.kur({ stok: '0' })).konum;
-      await s().sorgu("UPDATE istasyon SET tip = 'depo' WHERE id = $1", [await istasyonu(depoIst)]);
-      await s().sorgu('UPDATE stok_bakiye SET konum_id = $2 WHERE parti_id = $1', [partiId, depoIst]);
-      const kod = `LOT:${(await s().tek<{ n: string }>('SELECT lot_no AS n FROM stok_parti WHERE id = $1', [partiId]))!.n}`;
-      const yerKodu = (await s().tek<{ k: string }>('SELECT kod AS k FROM stok_konum WHERE id = $1', [depoIst]))!.k;
-      return cevir(await t.istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/teslim-kutusu/okutarak-al', { kod, yerKodu, istasyonId, partiId, statuId: null, miktar, uretimEmriId: b.id, kaynakKimligi: randomUUID() }));
-    }
-    const l = await listeAc(b, miktar);
-    if (l.adimlar.length === 0) return { durum: 409, mesaj: 'Listede malzeme yok.' };
-    let surum = l.toplama.surum;
-    for (const x of l.adimlar) {
-      const c = await t.istek<Mesajli<ToplamaAyrintiCevabi>>('yonetici', 'POST', `/stok/toplamalar/${l.toplama.id}/adimlar/${x.id}/topla`, { surum });
-      if (c.durum !== 200) return cevir(c);
-      surum = c.govde.toplama.surum;
-    }
-    return cevir(await t.istek<{ mesaj?: string }>('yonetici', 'POST', `/stok/toplamalar/${l.toplama.id}/kapat`, { surum, durum: 'bitti' }));
-  };
 
   for (const yol of YOLLAR) {
     test(`Y12, Y14, Y17: ${yol}: bitmiş işin lotu sorusuz verilir, verilen kısım yeni işin lotudur`, async () => {
@@ -116,7 +34,7 @@ describe('stok: kapanmış işin depodaki lotu (gerçek PostgreSQL)', { timeout:
       }
     });
   }
-  test('Y13, Y18: iş sürüyorken lotu hiçbir yoldan başkasına gitmez, hazırlık listesine de girmez', async () => {
+  test('Y13, Y18: iş sürüyorken lotu sorusuz hiçbir yoldan gitmez, hazırlık listesine de girmez', async () => {
     for (const yol of YOLLAR) {
       const { a, b } = await kurulum('45', true);
       const c = await ver(yol, a, b, '45');
@@ -165,7 +83,7 @@ describe('stok: kapanmış işin depodaki lotu (gerçek PostgreSQL)', { timeout:
     const c = await ver('teslim', a, b, '45');
     assert.equal(c.durum, 200, c.mesaj);
   });
-  test('Kapanmış kolun kendi lotu, ana iş sürerken başkasına verilmez', async () => {
+  test('Kapanmış kolun kendi lotu, ana işin ona ihtiyacı varken sorulmadan başkasına verilmez', async () => {
     const a = await depoda();
     const kol: Dizi = { ...a, id: await t.kolAyir(a.id, 1, 4) };
     await kabul(a.ham, '60');
@@ -173,7 +91,12 @@ describe('stok: kapanmış işin depodaki lotu (gerçek PostgreSQL)', { timeout:
     oldu(await gonder(kol, { kaynak: a.konum, hedef: await goz(), miktar: '45', lotSahibi: kol.id }));
     const b = await bekleyenIs(a.ham);
     await kapat(kol.id);
-    for (const yol of ['teslim', 'kart', 'istek', 'araba'] as const) assert.notEqual((await ver(yol, kol, b, '45')).durum, 200, yol);
+    // Ana işin kendi lotu dursaydı kolunki ihtiyacın fazlası olurdu.
+    await s().sorgu('DELETE FROM stok_bakiye WHERE parti_id = $1', [await partisi(a.ham, await goz(), a.id)]);
+    for (const yol of ['teslim', 'kart', 'istek', 'araba'] as const) {
+      const c = await ver(yol, kol, b, '45');
+      assert.deepEqual([c.durum, c.soru?.map((x) => x.uretimEmriId)], [409, [kol.id]], `${yol}: ${c.mesaj}`);
+    }
     assert.deepEqual([await isinkiler(a.ham, kol.id), await isinkiler(a.ham, b.id)], [[45], []]);
     await kapat(a.id);
     const c = await ver('teslim', kol, b, '45');

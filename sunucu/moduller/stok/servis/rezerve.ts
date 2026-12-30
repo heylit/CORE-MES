@@ -50,7 +50,7 @@ import * as sorgular from '../sorgular.ts';
 import { sahibininEmirleri, sahibininIsineVer } from './musteri-mali.ts';
 import { biraktigiPay } from './birakilan-parca.ts';
 import { bostakiPayiAyir, isPayiniDevret } from './pay.ts';
-import { islerinAilesi, kapaliIsinHamLotu, kendiHamLotuMu, korunanHam, type KorunanHam } from './kendi-lotu.ts';
+import { islerinAilesi, verilenIsLotu, kendiHamLotuMu, korunanHam, type KorunanHam } from './kendi-lotu.ts';
 import { lotsuzAcik } from './eksi-kapat.ts';
 import { firmadakiHamlar } from './firmadaki-ham.ts';
 import { depoIstasyonlari } from './rafa.ts';
@@ -184,7 +184,7 @@ async function depoyaDoner(db: Db, t: { konumId: number; hedefKonumId: number },
 }
 // 5594: iş kendi lotunu alırken karşılığı kalmayan başka ayırmalar. Karşılıksız: bütün ayrılanlar ile açık işlerin korunan lotları serbest toplamı
 // aşıyorsa aşan kısım, en çok taşınan kadar. Firmadaki ve sevkiyat alanındaki parça ne toplamda ne ayrılanda sayılır.
-interface LotTasimasi { malzemeId: number; statuId: number | null; uretimEmriId: number | null; miktar: bigint; konumId: number; partiId: number | null; kalite: KaliteDurumu }
+interface LotTasimasi { malzemeId: number; statuId: number | null; uretimEmriId: number | null; miktar: bigint; konumId: number; partiId: number | null; kalite: KaliteDurumu; sorulur?: boolean }
 // Bir istasyondaki eksi toplamı düşürür ama başka işin ayrılanının karşılığını yok etmez (5059); eksik sayılmaz.
 async function karsiliksizAyirmalar(db: Db, t: LotTasimasi & { uretimEmriId: number }): Promise<{ uretimEmriId: number; miktar: bigint }[]> {
   const rezerveler = await acikRezerveler(db, t.malzemeId, null);
@@ -209,13 +209,13 @@ async function karsiliksizAyirmalar(db: Db, t: LotTasimasi & { uretimEmriId: num
   });
   return ayirmadanDus(baskalari.sort(ayirmaSirasi), eksik < t.miktar ? eksik : t.miktar, bizdenKarsilanan(k)).map(({ uretimEmriId, miktar }) => ({ uretimEmriId, miktar }));
 }
-// Ayrılanı düşecek işler ya da lotu verilen kapanmış iş, taşıyan işle birlikte, malzemenin ayırma kilidinden ve stok satırlarından önce kimlik sırasıyla kilitlenir; sayım da önce işi
+// Ayrılanı düşecek işler ya da lotu verilen iş, taşıyan işle birlikte, malzemenin ayırma kilidinden ve stok satırlarından önce kimlik sırasıyla kilitlenir; sayım da önce işi
 // kilitler. Kilitten sonra rezerveyiAsmasin yeniden okur.
 export async function lotTasimasiniKilitle(db: Db, t: LotTasimasi): Promise<void> {
   const { uretimEmriId } = t;
   if (uretimEmriId === null || t.statuId !== null || t.partiId === null) return;
-  const verilen = await kapaliIsinHamLotu(db, t);
-  if (verilen !== null) return emirleriStoktanOnceKilitle(db, [uretimEmriId, verilen.uretimEmriId]);
+  const verilen = await verilenIsLotu(db, t);
+  if (verilen !== null) return emirleriStoktanOnceKilitle(db, [uretimEmriId, ...verilen.aile]);
   const dusecekler = await karsiliksizAyirmalar(db, { ...t, uretimEmriId });
   if (dusecekler.length > 0 && await kendiHamLotuMu(db, { ...t, uretimEmriId })) await emirleriStoktanOnceKilitle(db, [uretimEmriId, ...dusecekler.map((d) => d.uretimEmriId)]);
 }

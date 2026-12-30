@@ -258,11 +258,11 @@ describe('stok: işin kendi lotu, lot akışı açık (gerçek PostgreSQL)', { t
       assert.deepEqual([await ayrilan(a.ham, b.id), await eksi(a.ham)], [[0], 0], `tur ${tur}`);
     }
   });
-  test('Y11b, Y25: işi yazılmadan ya da başka iş adına çıkış ve taşıma bugünkü gibidir', async () => {
+  test('Y11b, Y25: başka iş adına sarf onayla, işi yazılmadan çıkış sorulmadan geçer', async () => {
     const a = await depoda();
     const b = await bekleyenIs(a.ham);
     const cikis = async (is: number | null, miktar: string) => t.istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/cikis', {
-      malzemeId: a.ham, konumId: await goz(), partiId: await partisi(a.ham, await goz()), miktar, cikisNedeni: is === null ? 'diger' : 'uretime_sarf', ...(is === null ? { aciklama: 'ORN' } : { uretimEmriId: is }) });
+      malzemeId: a.ham, konumId: await goz(), partiId: await partisi(a.ham, await goz()), miktar, cikisNedeni: is === null ? 'diger' : 'uretime_sarf', ...(is === null ? { aciklama: 'ORN' } : { uretimEmriId: is, baskaIsOnayi: [{ uretimEmriId: a.id, miktar: '10' }] }) });
     const c = await cikis(b.id, '10');
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const d = await cikis(null, '5');

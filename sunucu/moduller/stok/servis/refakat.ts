@@ -2,7 +2,7 @@ import { sorguSuresiniUzat, vtSureDoldu, type Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import { sayiUyusmazliginiBildir } from '#cekirdek/sorun-bildirimi.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
-import type { DefterDenetimiCevabi, DefterFarklariCevabi, LotSayilari } from '#paylasilan/sozlesme/stok.ts';
+import type { DefterDenetimiCevabi, DefterFarklariCevabi, ElleVerisSayilari, LotSayilari } from '#paylasilan/sozlesme/stok.ts';
 import {
   REFAKAT_KARTLARI_SINIRI, type LotBekleyenKartlarCevabi, type RefakatKartlariCevabi, type RefakatCiktisi, type RefakatIziCevabi, type RefakatLotaBaglaCevabi, type RefakatPartileriCevabi,
   type RefakatPartisi, type RefakatPartisiCevabi, type RefakatPartisiKartiCevabi, type RefakatSevki,
@@ -361,7 +361,7 @@ export async function defterFarklari(db: Db, kararIzi = true): Promise<DefterFar
   const k = await sorgular.sonDefterKarsilastirmasi(db);
   return { kararIzleri: kararIzi ? await ilkParcaKararIzleri(db) : [], isler: await isStokKarsilastirmasi(db), parcaSahibi: await parcaSahibiKarsilastirmasi(db), karsilastirma: k, farklar: k === null ? [] : await sorgular.defterFarklari(db, k.id), stokSatiri: await sorgular.stokSatiriSay(db) };
 }
-export const defterFarklariSayfasi = async (db: Db): Promise<DefterFarklariCevabi> => ({ ...(await defterFarklari(db)), siparissizTeslimler: await siparissizTeslimler(db), lotSayilari: await lotSayilari(db), lotSayaclari: await lotSayaclari(db) });
+export const defterFarklariSayfasi = async (db: Db): Promise<DefterFarklariCevabi> => ({ ...(await defterFarklari(db)), siparissizTeslimler: await siparissizTeslimler(db), lotSayilari: await lotSayilari(db), lotSayaclari: await lotSayaclari(db), elleVeris: await elleVerisSayilari(db) });
 // 5512: yalnız sayı döner; ad ve numara yoktur.
 export const LOT_SAYISI_KABUL_GUNU = 30;
 async function lotSayilari(db: Db): Promise<LotSayilari> {
@@ -372,6 +372,10 @@ async function lotSayilari(db: Db): Promise<LotSayilari> {
     eksiSatir: { toplam: istasyonEksi, lotsuz: istasyonEksiLotsuz }, malKabul: { gun: LOT_SAYISI_KABUL_GUNU, toplam: kabul, lotsuz: kabulLotsuz },
   };
 }
+// 2522: elle vermenin ne sıklıkta yapıldığı; yalnız sayı döner.
+export const ELLE_VERIS_GUNU = 30;
+const elleVerisSayilari = async (db: Db): Promise<ElleVerisSayilari> =>
+  ({ gun: ELLE_VERIS_GUNU, ...await sorgular.elleVerisSayilari(db, (await acikEmirUstleri(db)).map((e) => e.id), ELLE_VERIS_GUNU) });
 
 // Sorunlar'daki stok uyuşmazlığının geliştirme paketi (5110): paket dışarı çıkabilir, dönen kayıtta ad ve numara yoktur.
 export const FARK_DOKUMU_EN_COK = 20;

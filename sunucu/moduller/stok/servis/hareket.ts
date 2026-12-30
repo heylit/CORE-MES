@@ -27,6 +27,7 @@ import type { RedYeri } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
 import { gkkRediHaric } from '../uygunsuzluk-kapanisi-kurallar.ts';
+import { baskaIsiSorarak, sarftaEksilen, sorulaninAyrilaniDus, type BaskaIsSorusu } from './baska-is-payi.ts';
 import { elleCikisDenetle } from './musteri-mali.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { iadeliSevkDenetle, karantinadakiIadeDenetle } from './musteri-iadesi.ts';
@@ -81,7 +82,9 @@ export function dusumDenetle(mevcut: string, miktar: string, eksiOnay: boolean):
   if (k.tur === 'onay-gerekli') throw onayGerekli(`Yetersiz stok. Mevcut: ${k.mevcut}. Yine de yazmak için onaylayın; bakiye eksiye düşer.`, { mevcut: k.mevcut });
   return k.onayliEksi;
 }
-export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu): Promise<HareketCevabi> {
+// Kişinin elle çıkışı; "Üretime sarf"ta süren işin depodaki lotu sorulur (5594). İçeriden yazılan çıkışlar sormaz.
+export const elleCikisYap = (db: Db, kisiId: number, g: CikisKomutu): Promise<HareketCevabi> => baskaIsiSorarak(db, g.baskaIsOnayi, 'ver', (soru) => cikisYap(db, kisiId, g, soru));
+export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu, soru: BaskaIsSorusu | null = null): Promise<HareketCevabi> {
   const malzemeId = Number(g.malzemeId);
   const konumId = Number(g.konumId);
   // Kalite engeli tür engelinden önce: karar bekleyen parça her türde aynı nedenle durur.
@@ -111,8 +114,12 @@ export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu): Promise<
     const onayliEksi = dusumDenetle(b?.miktar ?? '0', miktar, g.eksiOnay === true);
     const emir = g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId);
     // Karar bekleyen ve red parça rezerveye girmez (135): ayrılanı ne yer ne düşürür.
-    if (kalite === 'serbest') await rezerveyiAsmasin(db, malzemeId, null, emir, binde(miktar), { parti: p.partiId });
-    const not = [karar?.not ?? null, sktNotu].filter(Boolean).join(' · ') || null;
+    if (kalite === 'serbest') {
+      if (g.cikisNedeni === 'uretime_sarf') await sorulaninAyrilaniDus(db, soru, kisiId, { malzemeId, konumId, partiId: p.partiId, statuId, kalite, miktar: binde(miktar), uretimEmriId: emir });
+      await rezerveyiAsmasin(db, malzemeId, null, emir, binde(miktar), { parti: p.partiId });
+    }
+    const verilen = await sarftaEksilen(db, soru, { malzemeId, konumId, partiId: p.partiId, statuId, kaliteDurumu: kalite, miktar: binde(miktar), uretimEmriId: emir, cikisNedeni: g.cikisNedeni });
+    const not = [karar?.not ?? null, sktNotu, verilen].filter(Boolean).join(' · ') || null;
     const id = await sorgular.hareketYaz(db, hareket({
       tur: 'cikis', malzemeId, miktar, kisiId, partiId: p.partiId, partiSecimi: p.secim, kaynakKonumId: konumId, onayliEksi, kaynakStatuId: statuId, kaynakKaliteDurumu: kalite,
       cikisNedeni: g.cikisNedeni, uretimEmriId: emir, aciklama: not === null ? g.aciklama ?? null : [not, g.aciklama].filter(Boolean).join(' · ').slice(0, 200),

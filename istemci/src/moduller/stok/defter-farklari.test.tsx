@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import type { DefterFarklariCevabi, IsKutusuCevabi, IsStokFarki, IsStokKarsilastirmasi, LotSayaci, LotSayaclari, LotSayilari, ParcaSahibiKarsilastirmasi } from '#paylasilan/sozlesme/stok.ts';
+import type { DefterFarklariCevabi, ElleVerisSayilari, IsKutusuCevabi, IsStokFarki, IsStokKarsilastirmasi, LotSayaci, LotSayaclari, LotSayilari, ParcaSahibiKarsilastirmasi } from '#paylasilan/sozlesme/stok.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { ac, json, sunucuKur } from './test-ortak.tsx';
 import { isler } from './IsKutusu.tsx';
@@ -223,5 +223,25 @@ describe('Lot takibinin koptuğu yerler (5522)', () => {
     const k = await kart();
     expect(within(k).getByText(metin)).toBeTruthy();
     expect(k.textContent).not.toMatch(/: 0/);
+  });
+});
+
+// Elle verilen malzemenin sayıları (2522). Sayılar uydurmadır.
+describe('İşe elle verilen malzeme (2522)', () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+  const goster = (elleVeris?: ElleVerisSayilari) => { sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, { ...LISTE, elleVeris }) }); ac('/stok/defter-farklari'); };
+
+  it('dört sayıyı adıyla ve okunma zamanıyla gösterir; sıfır da yazılır, düğme yoktur', async () => {
+    goster({ zaman: '2026-12-30T10:15:00+03:00', gun: 30, kayit: 1240, is: 18, acikIs: 7, payAlanParti: 0 });
+    const kart = (await screen.findByText(/^İşe elle verilen malzeme · 30\.12\.2026 \d\d:15$/)).closest('section')!;
+    expect([...kart.querySelectorAll('.tc-bilgi-satir')].map((s) => [s.querySelector('dt')!.textContent, s.querySelector('dd')!.textContent])).toEqual([
+      ['Elle verilen malzeme, son 30 gün (kayıt)', '1.240'], ['Elle malzeme verilen iş, son 30 gün', '18'], ['Elle verilmiş malzemesi olan açık iş', '7'], ['Elle verilenden pay alan açık parti', '0'],
+    ]);
+    expect(within(kart).queryByRole('button')).toBeNull();
+  });
+  it('sayı gelmezse kart çizilmez', async () => {
+    goster();
+    await screen.findByRole('table', { name: 'Bakiye ve defter farkları' });
+    expect(screen.queryByText(/İşe elle verilen malzeme/)).toBeNull();
   });
 });
