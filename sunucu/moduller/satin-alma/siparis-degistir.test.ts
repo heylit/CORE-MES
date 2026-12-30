@@ -252,6 +252,19 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     assert.match(ayni.body, new RegExp(DEGISIKLIK_ILETILERI.degisiklikYok));
   });
 
+  test('5580: belgedeki tedarikçi adresi siparişle yazılır, onaysız ve izli değişir, boşaltılır; gönderilmezse kalır, 900 karakteri aşan reddedilir', async () => {
+    const { t, k1, k2, a } = await onayli();
+    const s = tamam<Talep>(await siparisVer(c.sa, t, [baslik(a, { tedarikciAdresi: 'ORN Cad. 5, 34000 ORN İlçe / ORN İl' })], [pay(k1, a, '10', '10'), pay(k2, a, '4', '5')]));
+    assert.equal(sip(s, a).tedarikciAdresi, 'ORN Cad. 5, 34000 ORN İlçe / ORN İl');
+    const notlu = tamam<Talep>(await degistir(c.sa, s, a, (r) => r, { tedarikciNotu: 'ORN yeni not' }));
+    assert.equal(sip(notlu, a).tedarikciAdresi, 'ORN Cad. 5, 34000 ORN İlçe / ORN İl', 'alanı göndermeyen ekran silmez');
+    const yeni = tamam<Talep>(await degistir(c.sa, notlu, a, (r) => r, { tedarikciAdresi: 'ORN Şube' }));
+    assert.equal(sip(yeni, a).tedarikciAdresi, 'ORN Şube');
+    assert.deepEqual(sip(yeni, a).degisiklikler?.[0]?.ozet.map((x) => [x.alan, x.once, x.sonra]), [['tedarikciAdresi', 'ORN Cad. 5, 34000 ORN İlçe / ORN İl', 'ORN Şube']]);
+    assert.equal(sip(tamam<Talep>(await degistir(c.sa, yeni, a, (r) => r, { tedarikciAdresi: '' })), a).tedarikciAdresi, '');
+    assert.equal((await degistir(c.sa, yeni, a, (r) => r, { tedarikciAdresi: 'x'.repeat(901) })).statusCode, 400);
+  });
+
   test('SAT-4811: teslim yöntemi ve şekli birlikte yazılır; onay beklerken ve ret sonrası ikisi de eski, onayla ikisi de yeni', async () => {
     const { t, k1, a } = await siparisli();
     const ikisi = (x: Talep) => [x.teslimYontemi, x.teklifler.find((y) => y.id === a)!.teslimSekli];
@@ -277,6 +290,7 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     const talep = { karar: { siparisler: [{ teklifId: 'ORN', no: 'SP-ORN', logo: { kayitNo: 'ORN-L1', logodanAlindi: true } }] } } as unknown as Parameters<typeof logodanAlinanSiparisReddi>[0];
     assert.equal(logodanAlinanSiparisReddi(talep, 'ORN', ['termin', 'teslimYontemi']), null);
     assert.equal(logodanAlinanSiparisReddi(talep, 'ORN', ['teslimYontemi', 'teslimSekli']), ILETILER.logodanAlinan(['SP-ORN']));
+    assert.equal(logodanAlinanSiparisReddi(talep, 'ORN', ['tedarikciAdresi']), ILETILER.logodanAlinan(['SP-ORN']));
   });
 
   test('SAT-3574-2a S1, R4: miktar artışı öneri olur, sipariş eski hâliyle kalır; bekleyen varken yeni değişiklik açılmaz; ikinci kişi onaylar', async () => {

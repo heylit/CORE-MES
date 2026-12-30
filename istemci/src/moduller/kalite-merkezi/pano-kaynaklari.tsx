@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import type { GidisatOlcusu, IsKalemi } from '#paylasilan/sozlesme/pano.ts';
 import type { KmGirisBekleyenCevabi, KmHataliBekleyenCevabi, KmIlkParcaBekleyenCevabi, KmOzetCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { satirIsMi } from '#paylasilan/kaynakta-muayene.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { useKaynakBildir } from '../../ortak/arayuz/pano-baglami.ts';
 import type { AnaSayfaKaynagi } from '../../ortak/rota/ana-sayfa.ts';
 import { api } from '../../ortak/veri/api.ts';
@@ -32,11 +34,13 @@ export function hataliKalemi(c: KmHataliBekleyenCevabi): IsKalemi[] {
     sonTarih: null, yol: '/kalite-merkezi/hatali-parcalar', eylem: 'Karar ver', neden: null, adet: c.kayitlar.length }];
 }
 
-// Giriş kontrolü: satın alma lotu, fason dönüşü ve kaynakta muayene birlikte sayılır.
+// Giriş kontrolü: satın alma lotu, fason dönüşü ve kaynağında muayene birlikte sayılır; tanımlı muayene yalnız işi gelince (5526).
+const girisSayisi = (c: KmGirisBekleyenCevabi): number =>
+  c.kayitlar.length + c.fason.length + c.kaynakta.length + (c.muayeneler ?? []).filter((m) => satirIsMi(m, tesisGunu(Date.now()))).length;
 export function girisKalemi(c: KmGirisBekleyenCevabi): IsKalemi[] {
-  const n = c.kayitlar.length + c.fason.length + c.kaynakta.length;
+  const n = girisSayisi(c);
   if (n === 0) return [];
-  return [{ anahtar: 'giris', baslik: `${sayi(n)} giriş kontrolü bekliyor`, ayrinti: 'Satın alma, fason dönüşü ve kaynakta muayene', aciliyet: 'bugun',
+  return [{ anahtar: 'giris', baslik: `${sayi(n)} giriş kontrolü bekliyor`, ayrinti: 'Satın alma, fason dönüşü ve kaynağında muayene', aciliyet: 'bugun',
     sonTarih: null, yol: BUGUN, eylem: 'Kontrol et', neden: 'Kontrolsüz malzeme karantinada kalır.', adet: n }];
 }
 
@@ -51,7 +55,7 @@ export const uygunsuzlukOlcusu = (o: KmOzetCevabi): GidisatOlcusu[] =>
 
 // Karar bekleyen toplamı üç listenin hepsi gelince yazılır; biri gelmezse değer bilinmez.
 export function kararOlcusu(i: KmIlkParcaBekleyenCevabi, h: KmHataliBekleyenCevabi, g: KmGirisBekleyenCevabi): GidisatOlcusu[] {
-  const toplam = i.emirler.length + h.kayitlar.length + g.kayitlar.length + g.fason.length + g.kaynakta.length;
+  const toplam = i.emirler.length + h.kayitlar.length + girisSayisi(g);
   return [{ anahtar: 'karar-bekleyen', ad: 'Karar bekleyen', deger: toplam, birim: 'kayıt', kiyas: null, plan: null, seri: [], dagilim: [] }];
 }
 

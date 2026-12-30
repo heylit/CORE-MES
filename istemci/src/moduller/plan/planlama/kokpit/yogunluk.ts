@@ -95,6 +95,10 @@ export function darOrtusu(l: readonly OrtuGirdisi[], kisa: number): Map<string, 
 // "N boş" ile açılır. Hiç grup bilgisi yoksa liste olduğu gibi kalır (başlık ve katlama yok). Grupsuz tezgâhlar "Diğer", fason "Dış atölye".
 export type IstasyonSatiri = { tur: 'baslik'; ad: string; sayi: number; bos: number; acik: boolean; idler: string[] } | { tur: 'tezgah'; id: string };
 export const GRUPSUZ = 'Diğer', DIS_ATOLYE = 'Dış atölye';
+const BASLIK = 'grup:';
+export const baslikKimligi = (ad: string): string => `${BASLIK}${ad}`;
+// Satır istasyon başlığıysa adı; tezgâh satırıysa null.
+export const baslikAdi = (kimlik: string): string | null => (kimlik.startsWith(BASLIK) ? kimlik.slice(BASLIK.length) : null);
 export function istasyonGruplari(l: readonly { id: string; grup: string | null; fason: boolean; bos: boolean }[], acik: ReadonlySet<string>): IstasyonSatiri[] {
   if (!l.some((t) => t.grup !== null)) return l.map((t) => ({ tur: 'tezgah', id: t.id }));
   const gruplar = new Map<string, typeof l[number][]>();

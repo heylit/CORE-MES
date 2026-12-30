@@ -110,7 +110,7 @@ export const bekleyenSiralar = (db: Db, isEmriIdleri: readonly number[]): Promis
 export async function calismaTaslagiYaz(db: Db, k: Kullanici, g: {
   ad: string; kuyruklar: unknown; calismaSurumu: number; planSurumu?: number; ekMesai?: readonly { makineId: number; gun: string; vardiyaId: number; personelId: number | null }[]; sabitler?: ReadonlySet<string>; kilitAnlari?: ReadonlyMap<string, number>; simdi?: number;
   cikarilan?: readonly CikarilanIs[];
-}): Promise<{ cikmayan: Cikmayan[]; taslak: { id: number; surum: number }; yazilan: number; atlanan: number; ekMesai: { yazilan: number; atlanan: number }; itilen?: KuyrukYazCevabi['itilen']; yerlesmeyen?: KuyrukYazCevabi['yerlesmeyen']; yakinsamadi?: KuyrukYazCevabi['yakinsamadi'] }> {
+}): Promise<{ cikmayan: Cikmayan[]; yazilmayanlar: Awaited<ReturnType<typeof kuyruklariYazIc>>['yazilmayanlar']; taslak: { id: number; surum: number }; yazilan: number; atlanan: number; ekMesai: { yazilan: number; atlanan: number }; itilen?: KuyrukYazCevabi['itilen']; yerlesmeyen?: KuyrukYazCevabi['yerlesmeyen']; yakinsamadi?: KuyrukYazCevabi['yakinsamadi'] }> {
   if (!islemVarMi(k, 'plan.studyo') || !islemVarMi(k, 'plan.yaz')) throw yetkiYok('Plan taslağı yazmak plan stüdyosu ve plan yazma yetkisi ister.');
   const ad = senaryoGovdesi.safeParse({ ad: g.ad });
   if (!ad.success) throw dogrulama(ad.error.issues[0]?.message ?? 'Geçersiz taslak adı.', 'ad');
@@ -119,9 +119,9 @@ export async function calismaTaslagiYaz(db: Db, k: Kullanici, g: {
   const govde = (bos ? sema.extend({ kuyruklar: kuyrukYazKuyrugu.array() }) : sema).safeParse({ kuyruklar: g.kuyruklar, planSurumu: g.planSurumu });
   if (!govde.success) throw dogrulama(govde.error.issues[0]?.message ?? 'Geçersiz kuyruk.', 'kuyruklar');
   const id = await taslakAc(db, ad.data.ad, null, k.id);
-  const { cevap: y, ekMesai, cikmayan } = await kuyruklariYazIc(db, k, { ...govde.data,  taslak: { id, surum: (await senaryo(db, id))!.surum }, ekMesai: [...(g.ekMesai ?? [])] }, true, g.sabitler, g.simdi, g.kilitAnlari, cikarilan);
+  const { cevap: y, ekMesai, cikmayan, yazilmayanlar } = await kuyruklariYazIc(db, k, { ...govde.data,  taslak: { id, surum: (await senaryo(db, id))!.surum }, ekMesai: [...(g.ekMesai ?? [])] }, true, g.sabitler, g.simdi, g.kilitAnlari, cikarilan);
   await calismaSurumuYaz(db, y.taslak, g.calismaSurumu);
-  return { taslak: { id: y.taslak, surum: (await senaryo(db, y.taslak))!.surum }, yazilan: y.yazilan, atlanan: y.atlanan, ekMesai, cikmayan, ...(y.itilen ? { itilen: y.itilen } : {}), ...(y.yerlesmeyen ? { yerlesmeyen: y.yerlesmeyen } : {}), ...(y.yakinsamadi ? { yakinsamadi: y.yakinsamadi } : {}) };
+  return { taslak: { id: y.taslak, surum: (await senaryo(db, y.taslak))!.surum }, yazilan: y.yazilan, atlanan: y.atlanan, ekMesai, cikmayan, yazilmayanlar, ...(y.itilen ? { itilen: y.itilen } : {}), ...(y.yerlesmeyen ? { yerlesmeyen: y.yerlesmeyen } : {}), ...(y.yakinsamadi ? { yakinsamadi: y.yakinsamadi } : {}) };
 }
 
 // 507 3 a: taslağın yerleşimleri ve kilitleri, Reçete ve Rota çalışmaya yazar. Taslağı okumak planı okuma yetkisi ister (GET /plan?taslak=
@@ -144,6 +144,7 @@ export { sunucuPlanCozucusu } from './plan-cozucusu.ts';
 export { teklifDene } from './planlama-servis.ts';
 export type { SatisTaslagiGirdisi, TeklifDenemeGirdisi, TeklifDenemeSonucu, TeklifIslemi, TeklifKalemiGirdisi, TeklifKalemiSonucu } from './planlama-servis.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
+export { malzemeKartiKullanimi } from './kart-kullanimi.ts';
 
 // 2319 (2311 S7): emir bitti ve fason dönüşü canlı planı "bayat" işaretler (yalnız işaret); bağ kablolama.ts'te. Okuma: son canlıya almadan
 // sonraki olaylar ve makine duruşları.

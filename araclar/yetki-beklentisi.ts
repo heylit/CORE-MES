@@ -3,6 +3,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import { AKIS } from './yetki-beklentisi/akis.ts';
 import { ARKON } from './yetki-beklentisi/arkon.ts';
 import { ATOLYE } from './yetki-beklentisi/atolye.ts';
+import { AYARLAR } from './yetki-beklentisi/ayarlar.ts';
 import { BELGE_MERKEZI } from './yetki-beklentisi/belge-merkezi.ts';
 import { BILDIRIM } from './yetki-beklentisi/bildirim.ts';
 import { CIZELGE } from './yetki-beklentisi/cizelge.ts';
@@ -75,6 +76,7 @@ export const ROL_PARCALARI: Readonly<Record<string, RolParcasi>> = {
   akis: AKIS,
   arkon: ARKON,
   atolye: ATOLYE,
+  ayarlar: AYARLAR,
   'belge-merkezi': BELGE_MERKEZI,
   bildirim: BILDIRIM,
   cizelge: CIZELGE,

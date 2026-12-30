@@ -130,4 +130,29 @@ describe('ilk operasyonu fason iş: malzemesi ana işin üretim lotunda duran ko
     assert.match(await gitti(kol, 4) ?? '', /20 kg/);
     assert.deepEqual(await lotlar(x), [[x.k.id, false, 'red', 25]]);
   });
+  // 5459: hem bizim hem müşterinin malı olabilen kart. Ana işin lotu müşterinin gönderdiğinden, rafta bizimki de var.
+  for (const kimin of ['kendi', 'başka'] as const) test(`ana işin lotu müşterinin malı, kolun işi ${kimin === 'kendi' ? 'o müşterinin: kol lottan gönderir, sahibi değişmez' : 'başka müşterinin: gönderim reddedilir, iz kalmaz'}`, async () => {
+    const { sahip } = o();
+    const x = await kur();
+    const firma = async (ad: string): Promise<number> => (await sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, 'musteri', $2) RETURNING id", [`ORN ${ad} ana lot ${kimin}`, t.yonetici()]))!.id;
+    const [a, b] = [await firma('Müşteri A'), await firma('Müşteri B')];
+    const p = (await sahip.tek<{ id: number }>('INSERT INTO projeler_proje (kod, ad, firma_id, olusturan_id) VALUES ($1, $1, $2, $3) RETURNING id', [`ORN.AL${String(x.k.id)}`, kimin === 'kendi' ? a : b, t.yonetici()]))!.id;
+    await sahip.sorgu('UPDATE uretim_emri SET proje_id = $2, siparis_satiri_id = NULL WHERE id = $1', [x.k.id, p]);
+    await sahip.sorgu(`UPDATE malzeme_katalog_karti SET kayit = jsonb_set(kayit, '{g}', COALESCE(kayit -> 'g', '{}'::jsonb) || '{"tedarik": ["Satın alma", "Müşteri malzemesi"]}'::jsonb) WHERE no = $1`, [x.k.ham]);
+    await sahip.sorgu('INSERT INTO stok_parti_sahibi (parti_id, sahip_firma_id, kisi_id) SELECT id, $2, $3 FROM stok_parti WHERE malzeme_id = $1', [x.k.ham, a, t.yonetici()]);
+    await t.koy(x.k.ham, await t.konumAc(`ANA-MUS-${kimin === 'kendi' ? '1' : '2'}`, 'raf_gozu'), '100');
+    const kol = await kismiFason(x, 4), once = await lotlar(x);
+    const c = await gonder(kol, 4);
+    if (kimin === 'başka') {
+      assert.equal(c.durum, 409, JSON.stringify(c.govde));
+      assert.doesNotMatch(c.govde.mesaj ?? '', /ORN Müşteri/);
+      assert.deepEqual(await lotlar(x), once);
+      return;
+    }
+    assert.deepEqual([c.durum, c.govde.uyari], [200, undefined], JSON.stringify(c.govde));
+    assert.deepEqual(await lotlar(x), [[x.k.id, false, 'serbest', 25], [x.k.id, true, 'serbest', 20], [null, false, 'serbest', 100]]);
+    assert.deepEqual(await sahip.sorgu(`SELECT DISTINCT s.sahip_firma_id AS f FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id AND k.firma_yeri LEFT JOIN stok_parti_sahibi s ON s.parti_id = b.parti_id
+      WHERE b.malzeme_id = $1 AND b.miktar > 0`, [x.k.ham]), [{ f: a }]);
+    assert.deepEqual(await t.don(kol, 4), []);
+  });
 });

@@ -360,6 +360,18 @@ describe('plan (gerçek PostgreSQL): ürün kapasite planı (5548)', () => {
     assert.ok(dolu.gun[1]! > 27);
     assert.equal(dolu.takvimDk[1], dolu.gun[1]! * (GUN_DK / 2) * 0.5);
 
+    // 5605: vardiyası sonraki ayın 16'sında başlayan kişi o günden önce çalışmaz; takvimin ayrı okunan önceki parçasında da.
+    await sahip().sorgu('DELETE FROM vardiya_kisi WHERE kisi_id = $1', [durum().operatorId]);
+    assert.equal((await bul()).neden, 'vardiya-yok');
+    const ileri = async (gun: string, vardiya: number | null) => sahip().sorgu("INSERT INTO vardiya_ileri_degisiklik (ilk_gun, tur, hedef_id, gun, deger, yazan_id) VALUES ($1, 'kisi', $2, NULL, $3, $4)", [gun, durum().operatorId, JSON.stringify(vardiya), yoneticiId]);
+    await ileri(gunu(1, 16), durum().tamGun[0]!);
+    const ayinGunu = (ay: number) => new Date(Date.UTC(Number(gunu(ay).slice(0, 4)), Number(gunu(ay).slice(5, 7)), 0)).getUTCDate();
+    const yari = await bul();
+    assert.equal(yari.neden, null);
+    assert.deepEqual(yari.takvimDk.slice(0, 3), [0, (ayinGunu(1) - 15) * (GUN_DK / 2) * 0.5, ayinGunu(2) * (GUN_DK / 2) * 0.5]);
+    await sahip().sorgu("DELETE FROM vardiya_ileri_degisiklik WHERE tur = 'kisi' AND hedef_id = $1", [durum().operatorId]);
+    await sahip().sorgu('INSERT INTO vardiya_kisi (kisi_id, vardiya_id) VALUES ($1, $2)', [durum().operatorId, durum().tamGun[0]]);
+
     // Kişileri okuyamayan kişi insanlı istasyonun saatini görmez; tezgâhlınınkini görür.
     const kisisiz = await vt().tx((db) => urunKapasitesi(db, { id: yoneticiId, ad: 'Deneme', islemler: ISLEMLER.filter((x) => !KAYNAK_OKUMA.kisi.includes(x)) }, {}, SIMDI));
     const gizli = kisisiz.istasyonlar.find((i) => i.id === ist)!;

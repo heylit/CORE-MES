@@ -8,10 +8,14 @@
   display: flex; flex-direction: column; gap: var(--b-3); min-width: 0;
 }
 .tc-pyq-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+/* Yerleşmeyen adımın nedeni ve düzeltme bağlantısı (5525); dar yerde bağlantı alta iner, uzun ad bölünür. */
+.tc-pyq-adim-nedeni { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); min-width: 0; font-size: var(--yazi-s); white-space: normal; }
+.tc-pyq-adim-nedeni > small { min-width: 0; color: var(--muted); font-size: inherit; overflow-wrap: anywhere; }
+/* Tablo sütunu cümle kadar genişlemez: 768'de bağlantı ekran dışında kalırdı. */
+td:not([colspan]) .tc-pyq-adim-nedeni { max-width: calc(var(--b-6) * 7); }
 
 /* --- üst çubuk --- */
 .tc-pyq-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
-.tc-pyq-sirada { display: inline-flex; align-items: center; min-height: var(--dokunma); padding: 0 var(--b-2); color: var(--muted); font-size: var(--yazi-xs); white-space: nowrap; }
 .tc-pyq-yakin { width: calc(var(--dokunma) * 2.5); min-height: var(--dokunma); margin: 0 var(--b-1); accent-color: var(--ink); cursor: pointer; }
 .tc-pyq-yakin:disabled { cursor: default; opacity: var(--saydam-45); }
 .tc-pyq-seg, .tc-pyq-suzgec, .tc-pyq-gi { display: inline-flex; gap: var(--pay-ince); padding: var(--pay-ince); border-radius: var(--yari-2); background: var(--panel2); }
@@ -348,6 +352,8 @@
 .tc-pyq-liste button[data-yanan] { border-color: var(--ink); }
 .tc-pyq-is[data-sabit] { background: repeating-linear-gradient(135deg, var(--panel-solid) 0 var(--b-2), var(--panel2) var(--b-2) var(--b-4)); }
 .tc-pyq-is[data-emir-secili] { box-shadow: inset var(--kayma) 0 0 var(--renk), 0 0 0 var(--cizgi) var(--ink); z-index: 1; }
+/* 5518: seçili iş parmakla sürüklenir; kural dokunuştan önce durmalı, seçili olmayandan dokununca sayfa kayar. */
+.tc-pyq-is[aria-pressed="true"], .tc-pyq-fis[aria-pressed="true"] { touch-action: none; user-select: none; -webkit-touch-callout: none; }
 .tc-pyq-is[aria-pressed="true"], .tc-pyq-is[data-secili], .tc-pyq-is[data-coklu] { box-shadow: inset var(--kayma) 0 0 var(--renk), 0 0 0 var(--cizgi-kalin) var(--hazard); z-index: 1; }
 .tc-pyq-is[data-tasinan] { opacity: var(--saydam-45); }
 /* Makine ve kişi: kişinin aynı saatte başka işi var ya da iş izinli gününe düşüyor. */
@@ -398,6 +404,9 @@
 .tc-pyq-aciklama i[data-t="malzeme"] { border: var(--cizgi-ince) dashed var(--d-risk); background: color-mix(in oklab, var(--d-risk) 12%, var(--panel-solid)); }
 .tc-pyq-aciklama i[data-t="kapali"] { background: repeating-linear-gradient(135deg, var(--edge) 0 var(--pay-ince), transparent var(--pay-ince) var(--b-1)); }
 .tc-pyq-bosyer:hover, .tc-pyq-bosyer:focus-visible { outline: var(--cizgi) solid var(--ink); outline-offset: var(--pay-ince); }
+/* 5518: sıraya bırakma. Çizgi işin gireceği kenardadır; yazı yanında durur. */
+.tc-pyq-hayalet[data-sira] { width: max-content; overflow: visible; border-style: solid; border-width: 0 0 0 var(--cizgi-kalin); border-radius: 0; background: color-mix(in oklab, var(--run) 30%, var(--panel-solid)); }
+.tc-pyq-hayalet[data-sira="once"] { transform: translateX(-100%); border-width: 0 var(--cizgi-kalin) 0 0; }
 .tc-pyq-hayalet[data-gecersiz] { border-color: var(--stop); background: color-mix(in oklab, var(--stop) 25%, transparent); }
 /* 3532: gelen değişikliğin işareti. Görünen 18 px, basılan alan 32 px (dokunmatikte 44 px); çubuğun sağ üst köşesinde, çubuğu örtmeden dışına taşar. */
 .tc-pyq-gelen {
@@ -915,6 +924,7 @@
   body:has(> .tc-pyq-pano[data-kip="kart"]) .tc-pyq-ozet-pano[data-daralt] { display: none; }
 }
 @media (min-width: 768px) and (max-width: 1099px) {
+  .tc-pyq-ayrinti { bottom: calc(var(--b-4) + var(--serit-ustu, 0px)); }
   /* Açıkken de sipariş numarası, gecikme ve iki düğme tek satıra sığar. */
   .tc-pyq-ayrinti.tc-pyq-ozet-pano { width: calc(var(--kuyruk-genis) + var(--b-6) * 2); }
   .tc-pyq-ayrinti.tc-pyq-ozet-pano[data-daralt] { width: max-content; max-width: calc(100% - var(--b-4) * 2); }
@@ -1676,3 +1686,6 @@ button.tc-pyq-agac-bos:focus-visible { outline: var(--cizgi) solid var(--ink); o
   .tc-pyq-ust-sade .tc-pyq-ara { flex-basis: calc(var(--b-6) * 3); min-width: calc(var(--b-6) * 3); }
   .tc-pyq .tc-pyq-ust-sade > .tc-pyq-geri-dugme > span:not(.tc-pyq-rozet) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+
+/* 5518: taşınan iş yeni yerinde bir süre çerçevelidir. */
+[data-tasindi] { outline: var(--cizgi-kalin) solid var(--run); outline-offset: calc(var(--cizgi-kalin) * -1); }

@@ -59,6 +59,25 @@ test.describe('5448 karşılaştırma: satın almacı', () => {
     expect(await gorunur(page, cubuk(page))).toBe(true);
   });
 
+  test('5581: tablette üç tedarikçi kaydırmadan sığar, son alış kalemin altındadır, uyarı kesilmez; 1280 genişlikte ayrı sütun durur', async ({ page, ac }) => {
+    test.skip(!genisMi(page), 'Tablo telefonda yoktur');
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await sunucuKur(page);
+    await ac5448(page, ac);
+    const tablo = page.getByRole('table', { name: 'Teklif karşılaştırma' }), sonSutunu = tablo.locator('td[data-sutun="son"]');
+    /** Kaydırma kabının içinde bütünüyle görünen tedarikçi sütunu. */
+    const sigan = () => tablo.evaluate((t) => { const sag = t.parentElement!.getBoundingClientRect().right + 1; return [...t.querySelectorAll('tr[data-tur="tk-firma"] > td[data-sutun^="t-"]')].filter((e) => e.getBoundingClientRect().right <= sag).length; });
+    for (const [width, height] of [[820, 1180], [1024, 768]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(sonSutunu).toHaveCount(0);
+      await expect(tablo.locator('td[data-sutun="kalem"]').getByRole('button', { name: new RegExp(`^${MIL}: son alış`) })).toBeVisible();
+      expect(await sigan(), `${String(width)} genişlikte sığan tedarikçi`).toBeGreaterThanOrEqual(3);
+      expect(await tablo.locator('.tk-firma > small').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)), 'kesilen yazı').toEqual([]);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(sonSutunu.first()).toBeAttached();
+  });
+
   test('T32 başkası seçili teklifi silince yalnız o seçim kalkar ve çubuk nedenini yazar; ötekiler durur', async ({ page, ac }) => {
     const s = await sunucuKur(page);
     await ac5448(page, ac);

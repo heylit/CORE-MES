@@ -38,7 +38,7 @@ describe('plan (gerçek PostgreSQL): hatalı parça kolu (1034, 1036 a)', () => 
     assert.equal(yerli(p, e.ana.op30), false, 'birleşme adımı kolu bekler (1036 a)');
     assert.equal(neden(p, e.ana.op30), 'Bağlı parti yerleşmedi.');
     assert.match(neden(p, e.kol.kalite) ?? '', /kalite kararı/);
-    assert.equal(neden(p, e.kol.rework), 'Ek adımın operasyonuna bağlı tezgâh yok ya da süresi yok; kaynak seçin.');
+    assert.equal(neden(p, e.kol.rework), 'Ek adımın işlem süresi girilmemiş.');
     assert.equal(yerli(p, e.kol.tekrar), false, 'tekrar adımı rework adımını bekler');
     assert.equal(neden(p, e.kol.tekrar), 'Önceki adım (OP 14) yerleşmedi.');
   });

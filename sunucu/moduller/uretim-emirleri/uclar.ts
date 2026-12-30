@@ -35,6 +35,7 @@ import { parcaRevizyonlariCevabi, parcaRevizyonlariSorgusu, parcaRevizyonuSecGov
 import { telafiAcCevabi, telafiAcGovdesi, telafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { telafiAc, telafiDurumu } from './telafi.ts';
 import { bekleyenIslerUclari } from './bekleyen-isler/uclar.ts';
+import { kaynaktaMuayeneUclari } from './kaynakta-muayene/uclar.ts';
 import { gecmisGeriAlGovdesi, gecmisGirisCevabi, gecmisGirisGovdesi, muayeneBelgeBaglaGovdesi, muayeneBelgeParametresi, muayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { siparisAcilisiCevabi, siparisAcilisiGovdesi, siparisAcilisiParametresi, siparisAcilisiSonucu } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import { bolmeCozuculeri, siparisAcilisiDurumu, siparisAcilisiYap } from './siparis-acilisi.ts';
@@ -63,7 +64,7 @@ import { hazirlikDagit, hazirlikMatrisi, hazirlikProjesiKur, hazirlikProjesiSece
 import { emirKapat, kapanis, kapanisGeriAc, kapanislar, kapanisMuafTut, kapanisOnayla, kapanisReddet } from './kapanis.ts';
 import {
   adimNotuYaz, adimTamamla, talimatAtlamaYaz, talimatOkunduKomutu, terminalSartnameleri, anaSayfaOzeti, asimlar, durusDagilimi, emirAyar, emirAyrintisi, emirBeklet, emirBekletmeKaldir, emirDuraklat, bitisiGeriAl, katil, katilimAyril, katilimDuraklat, katilimlar, makineDevral, baslatmaKartiniDenetle, sonOlaylar, adimPaylari, makineEkle,
-  izlemeListesi, yeniKapananlar, bitenEmirler, gunlukUretim, isEmriSureOzeti,
+  izlemeListesi, yeniKapananlar, bitenEmirler, gunlukUretim, isEmriSureOzeti, kararliMuayeneleriBitir,
 } from './servis.ts';
 
 const ADIMLI_OKUMA = { biri: ADIMLI_OKUMA_ISLEMLERI } as const;
@@ -983,6 +984,8 @@ const adimliUclar = [
     cevap: partiBolCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       const { altEmirId, ayriEmir } = await isEmri.partiyiBol(db, kullanici, parametre.id, govde, bolmeCozuculeri());
+      // 5526: bekleyen parçanın hepsi kola gittiyse ana işin muayenesinde karar verilecek parça kalmamıştır.
+      await kararliMuayeneleriBitir(db, kullanici.id, parametre.id);
       return { emir: await isEmri.adimliGorunum(db, parametre.id), altEmirId, ayriEmir: ayriEmir === true };
     },
   }),
@@ -1675,6 +1678,6 @@ const terminalKuraliUclari = [
 ];
 
 export const uclar = [
-  ...aramaUclari, ...isAcmaUclari, ...alternatifSecimiUclari, ...haftalikRaporUclari, ...emirUclari, ...adimliUclar, ...katilimUclari, ...adimKomutUclari, ...hataliUclari, ...reworkOnerisiUclari, ...bekleyenIslerUclari, ...kapanisUclari, ...disIslemEmriUclari,
+  ...aramaUclari, ...isAcmaUclari, ...alternatifSecimiUclari, ...haftalikRaporUclari, ...emirUclari, ...adimliUclar, ...katilimUclari, ...adimKomutUclari, ...hataliUclari, ...reworkOnerisiUclari, ...bekleyenIslerUclari, ...kaynaktaMuayeneUclari, ...kapanisUclari, ...disIslemEmriUclari,
   ...terminalKuraliUclari, ...ogrenilenUclari,
 ];

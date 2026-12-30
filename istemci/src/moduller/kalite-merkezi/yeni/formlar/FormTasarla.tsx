@@ -1,11 +1,14 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { ESKI_SURUM_ILETISI } from '#paylasilan/hata.ts';
 import { CokSatir, Girdi, IsaretKutusu, Secim } from '../../../../ortak/arayuz/Alan.tsx';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
+import { KayitHatasi } from '../../../../ortak/arayuz/KayitHatasi.tsx';
 import { OnayPenceresi } from '../../../../ortak/arayuz/OnayPenceresi.tsx';
 import { Pencere } from '../../../../ortak/arayuz/Pencere.tsx';
 import { useAyrilmaUyarisi } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { AcikKayit, type AcikKayitDegeri } from '../AcikKayit.tsx';
 import { Belge } from '../Belge.tsx';
 import { bugun } from '../kurallar.ts';
 import type { Sablon } from '../tipler.ts';
@@ -14,7 +17,7 @@ import type { KmYetkisi } from '../yetki.ts';
 import { dslCoz } from './dsl.ts';
 import { BolumBaskisi, GKK_YANIT_BASLIKLARI } from './FormBelgesi.tsx';
 import { GKK_KATEGORISI, GKK_TURU_ADLARI, GKK_TURU_SIRASI, type GkkAyari } from '#paylasilan/gkk-sablonlari.ts';
-import { FORM_KATEGORILERI, tasarimBaslangici, tasarimHatasi, type ListedekiForm, type SablonTaslagi } from './sablonlar.ts';
+import { FORM_KATEGORILERI, formBul, formListesi, tasarimBaslangici, tasarimHatasi, type ListedekiForm, type SablonTaslagi } from './sablonlar.ts';
 
 const BOS_GKK: GkkAyari = { turler: [], olcu: false, islem: false, seri: false };
 const GKK_BOLUMLERI = [['olcu', 'Ölçüler (karttaki ölçüler)'], ['islem', 'İşlemler (karttaki operasyonlar)'], ['seri', 'Seri numaraları']] as const;
@@ -24,7 +27,17 @@ const ADLAR: Partial<Record<keyof SablonTaslagi, string>> = { kod: 'Doküman no'
 
 // Form tasarımı (uygulamadaki openBuilder): başlık bilgileri, tasarım dili metni, canlı önizleme ve yazım kuralları.
 // Var olan formda içerik değişince revizyon artmalıdır; standart form düzenlenince aynı kodla kayıt olur ("özelleştirildi").
-export function FormTasarla({ veri, yetki, form, kapat }: { veri: KmVerisi; yetki: KmYetkisi; form: ListedekiForm | undefined; kapat: () => void }) {
+interface Ozellikler { veri: KmVerisi; yetki: KmYetkisi; form: ListedekiForm | undefined; kapat: () => void }
+
+export function FormTasarla(p: Ozellikler) {
+  return <AcikKayit veri={p.veri} kol="tpl" acilan={p.form?.kayit ?? null}>{(a) => <TasarimIcerigi {...p} acik={a} />}</AcikKayit>;
+}
+
+function TasarimIcerigi({ veri, yetki, form: acilanForm, acik, kapat }: Ozellikler & { acik: AcikKayitDegeri<Sablon> }) {
+  const { kayit, kimlik, yenile } = acik;
+  const [ayarlar] = useState(veri.ayarlar);
+  // Alanlar da açılıştaki kayıttan kurulur; "Kaydı yenile" formu güncel kayıttan başlatır.
+  const form = useMemo(() => (kayit?.kod === undefined ? acilanForm : formBul(formListesi([kayit], ayarlar), kayit.kod)), [kayit, ayarlar, acilanForm]);
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
   const [t, tYaz] = useState<SablonTaslagi>(() => tasarimBaslangici(form, veri.tpl, bugun()));
@@ -32,6 +45,7 @@ export function FormTasarla({ veri, yetki, form, kapat }: { veri: KmVerisi; yetk
   const [hatali, hataliYaz] = useState<ReadonlySet<string>>(new Set());
   const [soruyor, soruyorYaz] = useState(false);
   const [kaydediliyor, kaydediliyorYaz] = useState(false);
+  const [kayitHatasi, kayitHatasiYaz] = useState<string | null>(null);
   const yaz = <K extends keyof SablonTaslagi>(k: K, v: SablonTaslagi[K]) => tYaz((o) => ({ ...o, [k]: v }));
   const kirli = JSON.stringify(t) !== acilis;
   const kategoriYaz = (kat: string) => tYaz((o) => ({ ...o, kat, gkk: kat === GKK_KATEGORISI ? (o.gkk ?? BOS_GKK) : null }));
@@ -46,15 +60,16 @@ export function FormTasarla({ veri, yetki, form, kapat }: { veri: KmVerisi; yetk
       bildir('hata', eksik.length === 1 ? `"${ADLAR[eksik[0]!] ?? ''}" alanını doldurun.` : `${eksik.length} zorunlu alan boş.`);
       return;
     }
-    const hata = tasarimHatasi(t, form, veri.tpl);
+    const hata = tasarimHatasi(t, form, veri.tpl.filter((x) => x._id !== kimlik));
     if (hata) { bildir('hata', hata); return; }
     kaydediliyorYaz(true);
+    kayitHatasiYaz(null);
     try {
-      await komut.kaydet('tpl', { ...((form?.kayit ?? {}) as Partial<Sablon>), ...t });
+      await komut.kaydet('tpl', { ...(kayit ?? {}), ...t, _id: kimlik });
       bildir('tamam', `${t.kod} rev ${t.rev} kaydedildi`);
       kapat();
     } catch (e) {
-      bildir('hata', hataIletisi(e, 'Form kaydedilemedi.'));
+      kayitHatasiYaz(hataIletisi(e, 'Form kaydedilemedi.'));
     } finally {
       kaydediliyorYaz(false);
     }
@@ -68,6 +83,7 @@ export function FormTasarla({ veri, yetki, form, kapat }: { veri: KmVerisi; yetk
       <Pencere acik kapat={kapatmayiDene} yaziSorusu={false} baslik={form ? `${form.kod} formunu düzenle` : 'Yeni form tasarla'} tur="tam"
         alt={<><Dugme onClick={kapatmayiDene}>Vazgeç</Dugme><span className="tc-km-bosluk" /><Dugme tur="birincil" yukleniyor={kaydediliyor} onClick={() => void kaydet()}>Kaydet</Dugme></>}>
         <div className="tc-km-form">
+          <KayitHatasi ileti={kayitHatasi} yenile={kayitHatasi === ESKI_SURUM_ILETISI ? yenile : undefined} />
           <div className="tc-km-alanlar">
             <div className="tc-km-alan"><Girdi etiket="Doküman no" required hata={hataOf('kod')} value={t.kod} onChange={(o) => yaz('kod', o.target.value)} /></div>
             <div className="tc-km-alan"><Girdi etiket="Form adı" required hata={hataOf('ad')} value={t.ad} onChange={(o) => yaz('ad', o.target.value)} /></div>

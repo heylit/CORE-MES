@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   DegerlendirmeCevabi, DegerlendirmeIstegi, TaslakCevabi, TaslakKomutu,
 } from '#paylasilan/sozlesme/planlama.ts';
-import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
+import { api } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { calismaOku } from '../durum.ts';
 import { bekleyenListesi } from '../kayit.ts';
 import { degerlendirmeBekle } from '../siparis/degerlendirme.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
+import { YazmaSirasi, type Hareket, type SiraDurumu, type SiraSonu, type Zamanlayici } from './yazma-sirasi.ts';
 import { AYAR_ALANLARI, GENEL_KISITLAR, KAYNAK_KISITLARI, KIP_ANAHTARI, alanDegeri, ayarTaslagi, type AyarTaslagi } from '../ayarlar/alanlar.ts';
 
 // Kişinin taslağı (3282 1d-2b). Kokpit'te planlayanın kararları (taşı, plana al, ayar, emrin yönü) sunucudaki taslağa komut olarak yazılır;
@@ -63,12 +64,19 @@ export function taslakOzeti(t: TaslakCevabi['taslak']): { n: number; bozuk: { ne
 
 export interface TaslakYazici {
   cevap: TaslakCevabi | null;
-  // Sürüyor: komut yazılıyor ya da plan diziliyor; düğmeler bekler.
+  // Sürüyor: komut yazılıyor, plan diziliyor ya da okla taşıma bekletiliyor; düğmeler bekler. Taşıma, Geri al ve İleri beklemez (sıraya girer).
   mesgul: boolean;
   diziliyor: boolean;
   hata: string | null;
   // yazilinca: komutun yazıldığı cevap, dizmeden önce (neyin yapıldığı ve yapılmadığı oradan okunur).
   yaz: (k: TaslakKomutu, dizme?: boolean, yazilinca?: (r: TaslakCevabi) => void) => Promise<boolean>;
+  // 5518: hemen taşıma. Komut beklemeden yazılır, iş saati gelene kadar yeni yerinde çizilir; sonucu ve reddi şerit yazar.
+  tasi: (h: Hareket) => Promise<boolean>;
+  // Okla taşıma: son basıştan sonra tek komut; liste boşsa bekleyen düşer.
+  beklet: (anahtar: string, l: readonly Hareket[], basili?: () => boolean) => void;
+  bekletileniGonder: () => void;
+  sira: Pick<SiraDurumu, 'hareketler' | 'bekletilen' | 'gonderilmemis' | 'geriAliniyor' | 'ileriAliniyor' | 'hesapBasi' | 'hesapHatasi'> & { son: SiraSonu | null };
+  sonKapat: () => void;
   diz: () => Promise<boolean>;
   dizIsler: (isler: readonly string[]) => Promise<boolean>;
   degerlendir: (istek: DegerlendirmeIstegi) => Promise<{ is: string; cevap: DegerlendirmeCevabi }>;
@@ -84,117 +92,64 @@ export interface TaslakYazici {
   yenile: () => void;
 }
 
+const SAAT: Zamanlayici = { simdi: () => Date.now(), sonra: (ms, f) => { const t = setTimeout(f, ms); return () => { clearTimeout(t); }; } };
+
 // Kokpit'in taslağı. yazabilir değilse taslak okunmaz (uçlar plan.yaz ister). Hatalar bildir'e gider, düğme false döner.
-export function useTaslak(yazabilir: boolean, bildir: (ileti: string) => void, u: TaslakUcu = UC): TaslakYazici {
-  const [cevap, setCevap] = useState<TaslakCevabi | null>(null);
-  const [mesgul, setMesgul] = useState(false);
-  const [diziliyor, setDiziliyor] = useState(false);
-  const [hata, setHata] = useState<string | null>(null);
-  const son = useRef<TaslakCevabi | null>(null);
-  // Geri alınan değişiklikler, en son alınan sonda. Komut satırdaki haliyle yeniden gönderilir; sunucu yeniden denetler.
-  const ileri = useRef<TaslakKomutu[]>([]);
-  const [ileriAdim, setIleriAdim] = useState(0);
-  const ileriKur = useCallback((l: TaslakKomutu[]) => { ileri.current = l; setIleriAdim(l.length); }, []);
-  const koy = useCallback((c: TaslakCevabi) => { son.current = c; setCevap(c); }, []);
-  const surum = (): number | null => son.current?.taslak?.surum ?? null;
-
-  const oku = useCallback(() => {
-    if (!yazabilir) return;
-    u.get<TaslakCevabi>(YOL).then(koy, (h: unknown) => { setHata(hataIletisi(h, 'Değişiklikleriniz okunamadı.')); });
-  }, [yazabilir, u, koy]);
-  useEffect(oku, [oku]);
-
-  const calis = useCallback(async <T>(f: () => Promise<T>, ne: string): Promise<T | null> => {
-    setMesgul(true);
-    try { return await f(); } catch (h) {
-      bildir(`${ne}: ${hataIletisi(h, 'sunucuya ulaşılamadı')}`);
-      oku();
-      return null;
-    } finally { setMesgul(false); }
-  }, [bildir, oku]);
-
-  const degerlendir = useCallback(async (istek: DegerlendirmeIstegi) => {
-    const s = surum();
-    if (s === null) throw new Error('Taslak yok.');
-    const { is, sureSn } = await u.post<{ is: string; sureSn?: number }>(`${YOL}/degerlendirme`, { taslakSurumu: s, istek });
-    return { is, cevap: await u.bekle(is, sureSn) };
-  }, [u]);
-
-  const dizmeyiYaz = useCallback(async (is: string): Promise<boolean> => {
-    const r = await calis(() => u.post<TaslakCevabi>(`${YOL}/diz`, { taslakSurumu: surum(), is }), 'Planlanamadı');
-    if (r !== null) koy(r);
-    return r !== null;
-  }, [calis, u, koy]);
-
-  // Verilen işler (sipariş kimlikleri; '*': hepsi) taslağın görünümünde yeniden dizilir. Plansız emirler her dizmede yer bulur.
-  const dizIsler = useCallback(async (isler: readonly string[]): Promise<boolean> => {
-    if (isler.length === 0 || surum() === null) return true;
-    setDiziliyor(true);
-    try {
-      const d = await calis(() => degerlendir({ tur: 'plan-uygula', isler: [...isler] }), 'Planlanamadı');
-      if (d === null) return false;
-      if (d.cevap.sonuc.tur !== 'plan-uygula') { bildir('Planlanamadı: veri bu arada değişti; Planla ile tekrar deneyin.'); return false; }
-      return dizmeyiYaz(d.is);
-    } finally { setDiziliyor(false); }
-  }, [calis, degerlendir, dizmeyiYaz, bildir]);
-  const diz = useCallback((): Promise<boolean> => dizIsler(dizmeIsleri(calismaOku(son.current?.calisma ?? null))), [dizIsler]);
-
-  const komutYaz = useCallback(async (k: TaslakKomutu, dizme: boolean, yazilinca?: (r: TaslakCevabi) => void): Promise<boolean> => {
-    const r = await calis(() => u.post<TaslakCevabi>(`${YOL}/komut`, { taslakSurumu: surum(), komut: k }), 'Değişiklik yazılamadı');
-    if (r === null) return false;
-    koy(r);
-    yazilinca?.(r);
-    if (dizme) await diz();
-    return true;
-  }, [calis, u, koy, diz]);
-  const yaz = useCallback(async (k: TaslakKomutu, dizme = true, yazilinca?: (r: TaslakCevabi) => void): Promise<boolean> => {
-    const tamam = await komutYaz(k, dizme, yazilinca);
-    if (tamam) ileriKur([]);
-    return tamam;
-  }, [komutYaz, ileriKur]);
-  const ileriAl = useCallback(async (): Promise<boolean> => {
-    const k = ileri.current.at(-1);
-    if (k === undefined) return false;
-    const tamam = await komutYaz(k, true);
-    if (tamam) ileriKur(ileri.current.slice(0, -1));
-    return tamam;
-  }, [komutYaz, ileriKur]);
-
-  // Son değişiklik ve ardından gelen dizmeler birlikte geri alınır; plan sonra yeniden dizilir.
-  const geriAl = useCallback(async (dizme = true, ileriye = true): Promise<boolean> => {
-    let alinan = null as TaslakKomutu | null;
-    const r = await calis(async () => {
-      let c = son.current;
-      for (;;) {
-        const l = c?.taslak?.satirlar ?? [];
-        if (l.length === 0) return c;
-        const sonSatir = l.at(-1)!;
-        c = await u.post<TaslakCevabi>(`${YOL}/geri-al`, { taslakSurumu: c!.taslak!.surum });
-        koy(c);
-        if (sonSatir.komut.tur !== 'diz') { alinan = sonSatir.komut; return c; }
-      }
-    }, 'Geri alınamadı');
-    if (r === null) return false;
-    if (alinan !== null) ileriKur(ileriye ? [...ileri.current, alinan] : []);
-    if (dizme) await diz();
-    return true;
-  }, [calis, u, koy, diz, ileriKur]);
-
-  const vazgec = useCallback(async (): Promise<boolean> => {
-    const r = await calis(() => u.post<TaslakCevabi>(`${YOL}/vazgec`, { taslakSurumu: surum() }), 'Değişikliklerden vazgeçilemedi');
-    if (r !== null) { koy(r); ileriKur([]); }
-    return r !== null;
-  }, [calis, u, koy, ileriKur]);
-
-  const secimYaz = useCallback(async (secimler: Record<string, 'benim' | 'onun'>, calismaSurumu: number): Promise<boolean> => {
-    const r = await calis(() => u.post<TaslakCevabi>(`${YOL}/secim`, { taslakSurumu: surum(), calismaSurumu, secimler }), 'Seçiminiz yazılamadı');
-    if (r === null) return false;
-    koy(r); ileriKur([]);
-    await diz();
-    return true;
-  }, [calis, u, koy, diz, ileriKur]);
-
-  return { cevap, mesgul, diziliyor, hata, yaz, diz, dizIsler, degerlendir, dizmeyiYaz, geriAl, ileriAl, ileriAdim, vazgec, secimYaz, yenile: oku };
+// ortak: taslak yokken sayfada görünen çalışma.
+export function useTaslak(yazabilir: boolean, bildir: (ileti: string) => void, u: TaslakUcu = UC, ortak: PlanlamaCalismasi | null = null): TaslakYazici {
+  const bildirRef = useRef(bildir);
+  bildirRef.current = bildir;
+  const ortakRef = useRef(ortak);
+  ortakRef.current = ortak;
+  const [s] = useState(() => {
+    const degerlendir = async (istek: DegerlendirmeIstegi, surum: number | null) => {
+      if (surum === null) throw new Error('Taslak yok.');
+      const { is, sureSn } = await u.post<{ is: string; sureSn?: number }>(`${YOL}/degerlendirme`, { taslakSurumu: surum, istek });
+      return { is, cevap: await u.bekle(is, sureSn) };
+    };
+    let duy: (d: SiraDurumu) => void = () => undefined;
+    const sira = new YazmaSirasi({
+      oku: () => u.get(YOL),
+      komut: (k, surum, rota) => u.post(`${YOL}/komut`, { taslakSurumu: surum, komut: k, ...(rota === undefined ? {} : { gorulenRota: rota }) }),
+      geriAl: (surum) => u.post(`${YOL}/geri-al`, { taslakSurumu: surum }),
+      hesapla: (isler, surum) => degerlendir({ tur: 'plan-uygula', isler: [...isler] }, surum),
+      diz: (is, surum) => u.post(`${YOL}/diz`, { taslakSurumu: surum, is }),
+      bekleyen: (c) => dizmeIsleri(calismaOku(c?.calisma ?? null)),
+      ortak: () => ortakRef.current,
+    }, SAAT, (ileti) => { bildirRef.current(ileti); }, (d) => { duy(d); });
+    // Yazıcı durumdan bağımsızdır: etkiler ve geri çağrılar her cevapta yeniden kurulmaz.
+    const isler = {
+      yaz: (k: TaslakKomutu, dizme = true, yazilinca?: (r: TaslakCevabi) => void) => sira.yaz(k, dizme, yazilinca ?? null),
+      tasi: (h: Hareket) => sira.yaz(h.komut, true, null, h),
+      beklet: (anahtar: string, l: readonly Hareket[], basili?: () => boolean) => { sira.beklet(anahtar, l, basili); },
+      bekletileniGonder: () => { sira.bekletileniGonder(); },
+      sonKapat: () => { sira.sonKapat(); },
+      diz: () => sira.diz(),
+      dizIsler: (l: readonly string[]) => (l.length === 0 ? Promise.resolve(true) : sira.diz(l)),
+      degerlendir: (istek: DegerlendirmeIstegi) => degerlendir(istek, sira.surum()),
+      dizmeyiYaz: (is: string) => sira.istek((surum) => u.post(`${YOL}/diz`, { taslakSurumu: surum, is }), 'Planlanamadı', false, 'kalsin'),
+      geriAl: (dizme = true, ileriye = true) => sira.geriAl(dizme, ileriye),
+      ileriAl: () => sira.ileriAl(),
+      vazgec: () => sira.istek((surum) => u.post(`${YOL}/vazgec`, { taslakSurumu: surum }), 'Değişikliklerden vazgeçilemedi', false),
+      // Araya giren değişikliğin seçimini taslağa yazar ve planı yeniden dizer; ortak plan değişmez.
+      secimYaz: (secimler: Record<string, 'benim' | 'onun'>, calismaSurumu: number) => sira.istek((surum) => u.post(`${YOL}/secim`, { taslakSurumu: surum, calismaSurumu, secimler }), 'Seçiminiz yazılamadı', true),
+      yenile: () => { void sira.yenile(); },
+    };
+    return { sira, isler, dinle: (f: (d: SiraDurumu) => void) => { duy = f; } };
+  });
+  const [d, setD] = useState(() => s.sira.durum());
+  useEffect(() => {
+    s.dinle(setD); s.sira.ac();
+    // Sekme kapanırken okla bekletilen taşıma beklenmeden gönderilir.
+    const git = (): void => { s.sira.bekletileniGonder(); };
+    window.addEventListener('pagehide', git); window.addEventListener('blur', git);
+    return () => { window.removeEventListener('pagehide', git); window.removeEventListener('blur', git); s.sira.kapat(); };
+  }, [s]);
+  useEffect(() => { if (yazabilir) void s.sira.yenile(); }, [yazabilir, s]);
+  return useMemo(() => ({
+    ...s.isler, cevap: d.cevap, hata: d.hata, mesgul: d.yaziliyor || d.hesapBasi !== null || d.bekletilen.length > 0, diziliyor: d.hesapBasi !== null, ileriAdim: d.ileriAdim,
+    sira: { hareketler: d.hareketler, bekletilen: d.bekletilen, gonderilmemis: d.gonderilmemis, geriAliniyor: d.geriAliniyor, ileriAliniyor: d.ileriAliniyor, hesapBasi: d.hesapBasi, hesapHatasi: d.hesapHatasi, son: d.son },
+  }), [s, d]);
 }
 
 // Son n değişikliği sırayla geri alır; plan yalnız sonuncudan sonra yeniden dizilir. Biri geri alınamazsa durur.

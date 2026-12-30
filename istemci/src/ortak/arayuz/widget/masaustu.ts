@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cikistaCalistir } from '../../veri/oturum.ts';
+import type { PencereBoyu } from './masaustu-boyu.ts';
 import { EN_COK_DENEME, niyetGecerliMi, niyetOku, niyetSil, niyetYaz } from './masaustu-niyeti.ts';
 
 // Chromium'un belge resim-içinde-resim penceresi (Chrome ve Edge 116+): sekme küçültülse de öteki programların üstünde durur, sekme
 // kapanınca ya da yenilenince kapanır, yalnız basışla açılır, tarayıcıda bir tanedir. Türleri TypeScript'in DOM kitaplığında henüz yok.
+// Tarayıcı son kapanan pencerenin yerini ve boyunu hatırlar, istenen ölçüyü yok sayar; preferInitialWindowPlacement bunu bir kez atlar.
 interface ResimIcindeResim {
-  requestWindow(secenek?: { width?: number; height?: number }): Promise<Window>;
+  requestWindow(secenek?: { width?: number; height?: number; preferInitialWindowPlacement?: boolean }): Promise<Window>;
   window: Window | null;
 }
 const rir = (): ResimIcindeResim | undefined =>
   (globalThis as unknown as { documentPictureInPicture?: ResimIcindeResim }).documentPictureInPicture;
 export const masaustuDestekli = (): boolean => rir() !== undefined;
 
-const GENISLIK = 372;
-const YUKSEKLIK = 560;
 // Kişi pencereyi kapattığında ana sayfa bu sürenin sonunda hâlâ yaşar; sayfa yenileniyorsa bu iş hiç koşmaz ve niyet kalır.
 // Paneli kalkmış kapanışın niyeti zaten silinmiştir: geç kalan iş, ondan sonra açılan panelin niyetine dokunmaz.
 const KAPANIS_BEKLEME_MS = 300;
@@ -42,18 +42,28 @@ export interface MasaustuPenceresi {
   kapat: () => void;
 }
 
-// geriAcilirMi: basış anında sorulur; tek işe ayrılmış ekranda pencere kendiliğinden açılmaz.
-export function useMasaustuPenceresi(kisiId: number, geriAcilirMi: () => boolean): MasaustuPenceresi {
+export interface AcilisBoyu extends PencereBoyu {
+  // Tarayıcının hatırladığı boy kullanılmasın: ilk açılış ya da küçükken kapanmış pencere.
+  bastan: boolean;
+}
+
+// geriAcilirMi: basış anında sorulur; tek işe ayrılmış ekranda pencere kendiliğinden açılmaz. boy: açılış anında sorulur; null: dizilim henüz okunmadı, pencere istenmez.
+export function useMasaustuPenceresi(kisiId: number, geriAcilirMi: () => boolean, boy: () => AcilisBoyu | null): MasaustuPenceresi {
   const [pencere, pencereYaz] = useState<Window | null>(null);
   const istek = useRef<Promise<boolean> | null>(null);
   const yasiyor = useRef(true);
+  const boyRef = useRef(boy);
+  boyRef.current = boy;
 
   const iste = useCallback(async (): Promise<boolean> => {
     const api = rir();
     if (api === undefined) return false;
     if (api.window !== null) { api.window.focus(); return true; }
+    const acilis = boyRef.current();
+    if (acilis === null) return false;
     try {
-      const yeni = await api.requestWindow({ width: GENISLIK, height: YUKSEKLIK });
+      const { en, boy: yukseklik, bastan } = acilis;
+      const yeni = await api.requestWindow({ width: en, height: yukseklik, preferInitialWindowPlacement: bastan });
       // Pencere gelene kadar oturum kapandıysa sahipsiz kalmasın.
       if (!yasiyor.current) { yeni.close(); return false; }
       belgeyiHazirla(yeni);

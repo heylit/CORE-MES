@@ -65,10 +65,8 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
   }, [gecis]);
 
   const adimIsaretle = async (c: DofKaydi, i: number) => {
-    const adim = adimDegistir(c, i);
-    if (adim === null) return;
     try {
-      await komut.kaydet('capa', { ...c, adim });
+      await komut.degistir('capa', c, (guncel) => { const adim = adimDegistir(guncel, i); return adim === null ? null : { adim }; });
     } catch (e) {
       bildir('hata', hataIletisi(e, 'Adım kaydedilemedi.'));
     }
@@ -77,7 +75,7 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
   const sil = async (c: DofKaydi) => {
     silinecekYaz(null);
     try {
-      await komut.sil('capa', c._id);
+      await komut.sil('capa', c);
       bildir('tamam', 'Kayıt silindi');
     } catch (e) {
       bildir('hata', hataIletisi(e, 'Kayıt silinemedi.'));

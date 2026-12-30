@@ -65,7 +65,7 @@ export function Uygunsuzluklar({ veri, yetki, gecis, gecisTamam, git }: EkranOze
   const sil = async (n: Ncr) => {
     silinecekYaz(null);
     try {
-      await komut.sil('ncr', n._id);
+      await komut.sil('ncr', n);
       bildir('tamam', 'Kayıt silindi');
     } catch (e) {
       bildir('hata', hataIletisi(e, 'Kayıt silinemedi.'));

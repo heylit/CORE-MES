@@ -144,20 +144,33 @@
   .tc-wg-bas { cursor: auto; touch-action: auto; }
 }
 
-/* Masaüstü penceresi ayrı belgedir ve işletim sistemi penceresi saydam olamaz: yüzey doludur. */
-.tc-wg-masa-govde { margin: 0; background: var(--panel-solid); color: var(--ink); font-family: var(--font-ana); }
-.tc-wg-masa { --muted: var(--ink); --faint: var(--ink); --hazard-ink: var(--ink); padding: var(--b-2); font-size: var(--yazi-s); }
+/* Masaüstü penceresi ayrı belgedir ve işletim sistemi penceresi saydam olamaz: yüzey doludur. Belge hiç kaymaz: kaydırma çubuğu
+   içeriği daraltır. Başlık ve alt satır yerinde durur, sığmayan widget sonraki sayfadadır. */
+.tc-wg-masa-govde { margin: 0; overflow: hidden; background: var(--panel-solid); color: var(--ink); font-family: var(--font-ana); }
+.tc-wg-masa { --muted: var(--ink); --faint: var(--ink); --hazard-ink: var(--ink); --dugme-boy: var(--dokunma-yogun); display: flex; flex-direction: column; gap: var(--b-2); block-size: 100dvh; box-sizing: border-box; padding: var(--b-2) var(--b-3); font-size: var(--yazi-s); }
 .tc-wg-masa .tc-wg-tuslar { grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr)); }
 .tc-wg-masa :focus-visible { outline: var(--cizgi) solid var(--hazard); outline-offset: 1px; }
-.tc-wg-masa-eski { position: sticky; inset-block-start: 0; z-index: 1; display: flex; align-items: center; gap: var(--b-1); margin: 0 0 var(--b-2); padding: var(--b-1) var(--b-2); border: 1px solid var(--hold); border-radius: var(--yari-1); background: var(--panel-solid); font-size: var(--yazi-xs); font-weight: 600; }
+.tc-wg-masa .tc-wg-arac[aria-disabled='true'] { opacity: .4; cursor: default; }
+.tc-wg-masa-bas { display: flex; align-items: center; gap: var(--b-1); flex: none; }
+.tc-wg-masa-bas h2 { margin: 0; font-size: var(--yazi-m); font-weight: 700; }
+.tc-wg-masa-bas > small { margin-inline: var(--b-1) auto; font-size: var(--yazi-xs); }
+.tc-wg-masa-kap { flex: 1; min-block-size: 0; overflow: hidden; }
+.tc-wg-masa-kap[data-duzen] { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.tc-wg-masa-ic { position: relative; }
+.tc-wg-masa-eski { display: flex; align-items: center; gap: var(--b-1); flex: none; margin: 0; padding: var(--b-1) var(--b-2); border: 1px solid var(--hold); border-radius: var(--yari-1); background: var(--panel-solid); font-size: var(--yazi-xs); font-weight: 600; }
 .tc-wg-masa-eski .tc-simge { flex: none; color: var(--hold); }
-.tc-wg-masa[data-tek-satir] .tc-wg-masa-eski { position: static; flex: none; margin: 0; }
-.tc-wg-masa-alt { display: flex; justify-content: space-between; gap: var(--b-2); margin: var(--b-2) 0 0; font-size: var(--yazi-xs); }
-.tc-wg-masa[data-tek-satir] { display: flex; align-items: center; gap: var(--b-2); block-size: 100dvh; padding-block: 0; overflow-x: auto; box-sizing: border-box; }
-.tc-wg-masa-oge { flex: 1 0 auto; padding: var(--b-1); border-radius: var(--yari-1); color: var(--ink); text-decoration: none; }
+.tc-wg-masa-alt { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); flex: none; min-block-size: var(--b-5); font-size: var(--yazi-xs); }
+.tc-wg-masa-sayfa { display: inline-flex; align-items: center; gap: var(--b-1); flex: none; }
+/* Küçük biçim: adıyla birlikte tek satır sayı. */
+.tc-wg-masa[data-kucuk] { flex-direction: row; align-items: center; gap: var(--b-1); padding-block: 0; }
+.tc-wg-masa[data-kucuk] .tc-wg-arac { margin-inline-start: auto; }
+.tc-wg-masa-oge { flex: 1 1 0; display: grid; gap: 2px; min-width: 0; padding: var(--b-1) var(--b-2); border-radius: var(--yari-1); color: var(--ink); text-decoration: none; }
+.tc-wg-masa-oge > small { overflow: hidden; font-size: var(--yazi-xs); text-overflow: ellipsis; white-space: nowrap; }
+.tc-wg-masa-oge + .tc-wg-masa-oge { border-inline-start: 1px solid var(--edge); border-start-start-radius: 0; border-end-start-radius: 0; }
 .tc-wg-masa-oge:hover { background: var(--panel2); }
 @media (pointer: fine) {
   .tc-wg-masa .tc-wg-ac { inline-size: 24px; block-size: 24px; margin: 0; }
+  .tc-wg-masa .tc-wg-arac { inline-size: var(--dokunma-yogun); block-size: var(--dokunma-yogun); }
 }
 @media (min-width: 620px) { .tc-wg-masa .tc-wg-izgara { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tc-wg-masa .tc-wg-kutu[data-genis] { grid-column: span 2; } }
 

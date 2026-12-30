@@ -9,7 +9,7 @@ import type {
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { Dugme, DurumKutusu, Kart, Rozet, SayfaBasligi, Secim, Tablo, kayitIziSutunu, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sorguMetni, useListeDurumu, useSayfaEsitle } from '../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { AKIS_ASAMALARI } from './akis.ts';
@@ -206,7 +206,7 @@ export function Degisiklikler() {
     queryFn: () => api.get<DegisiklikListeCevabi>(`${KOK}/degisiklikler${sorguMetni(liste.sorgu)}`),
     placeholderData: keepPreviousData,
   });
-  useEffect(() => { if (s.data) liste.sayfaEsitle(s.data.sayfa, liste.sorgu.sayfa); }, [s.data]);
+  useSayfaEsitle(liste, s);
   const secili = seciliOku(adres.get('sec'));
   const sec = (x: Secili | null) => {
     adresYaz((a) => { const y = new URLSearchParams(a); if (x) y.set('sec', seciliMetni(x)); else y.delete('sec'); return y; }, { replace: true });

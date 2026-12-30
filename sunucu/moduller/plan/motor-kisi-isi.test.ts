@@ -108,10 +108,12 @@ describe('plan (gerçek PostgreSQL): kişi işi motor yerleşiminde (1888 b)', (
     // 1891 A b: insanlı istasyon kapasite kaynağı "insan" olandır; kaynağı boş makinesiz istasyon makine sayılır ve adaysız kalır.
     // Terminal insanlı istasyonda işi istasyonda yetkin kişiye başlatır: aday kişiler yetkinlikten.
     await o.durum().ortam!.sahip.sorgu("UPDATE istasyon SET kapasite_kaynagi = 'insan' WHERE id = $1", [insanli]);
-    await o.durum().ortam!.sahip.sorgu("INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, i FROM kisi, unnest($1::int[]) i WHERE ad IN ('Deneme operator', 'Deneme planlama')", [[insanli, bos]]);
-    // 1959 a: insanlı istasyonun adayı yalnız kişi vardiyası olan yetkin kişidir; vardiya yalnız birine verilir (öteki vardiyasız kalır).
+    await o.durum().ortam!.sahip.sorgu("INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, i FROM kisi, unnest($1::int[]) i WHERE ad IN ('Deneme operator', 'Deneme planlama')", [[bos]]);
+    // 1959 a: insanlı istasyonun adayı yalnız kişi vardiyası olan yetkin kişidir; yetkinlerden biri vardiyasızdır. 5600: adıyla seçilen kişinin de vardiyası vardır.
+    await o.durum().ortam!.sahip.sorgu("INSERT INTO kisi (ad) VALUES ('Deneme vardiyasız')");
+    await o.durum().ortam!.sahip.sorgu("INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, $1 FROM kisi WHERE ad IN ('Deneme vardiyasız', 'Deneme planlama')", [insanli]);
     await o.durum().ortam!.sahip.sorgu(`INSERT INTO vardiya_kisi (kisi_id, vardiya_id) SELECT k.id, (SELECT min(vardiya_id) FROM vardiya_matrisi WHERE is_merkezi_id = $1)
-      FROM kisi k WHERE k.ad = 'Deneme planlama' ON CONFLICT (kisi_id) DO UPDATE SET vardiya_id = EXCLUDED.vardiya_id`, [merkezId]);
+      FROM kisi k WHERE k.ad IN ('Deneme operator', 'Deneme planlama') ON CONFLICT (kisi_id) DO UPDATE SET vardiya_id = EXCLUDED.vardiya_id`, [merkezId]);
     const [kisiIsi, elIsi, adaysiz] = await o.isEmirleriAc([
       o.yeniAdim({ kaynak: { tur: 'kisi', id: operatorId }, ayarSuresiDk: 10, birimSureDk: 1 }),
       o.yeniAdim({ kaynak: { tur: 'istasyon', id: insanli }, ayarSuresiDk: 0, birimSureDk: 2, bilesenler: [] }),
@@ -150,6 +152,6 @@ describe('plan (gerçek PostgreSQL): kişi işi motor yerleşiminde (1888 b)', (
     const m = await o.tamam<MotorYerlesimiCevabi>(o.c.planlama, 'GET', '/plan/motor-yerlesimi');
     assert.equal(m.yerlesimler.some((y) => y.isEmriId === elIsi), false, JSON.stringify(m.yerlesimler.find((y) => y.isEmriId === elIsi)));
     const y = m.yerlesmeyen.find((x) => x.isEmriId === elIsi);
-    assert.deepEqual([y?.neden, y?.nedenKodu, y?.hedef], ['Deneme RT-VS istasyonundaki yetkin kişilerin hiçbirinin vardiyası seçilmemiş.', 'kisi-vardiyasiz', { tur: 'istasyon', id: insanli, ad: 'Deneme RT-VS' }]);
+    assert.deepEqual([y?.neden, y?.nedenKodu, y?.hedef], ['Deneme RT-VS istasyonundaki yetkin kişinin vardiyası seçilmedi.', 'kisi-vardiyasiz', { tur: 'kisi', id: y?.hedef?.id, ad: 'Deneme operator' }]);
   });
 });

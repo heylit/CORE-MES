@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { HaftaCevabi, HaftaOgesi } from '#paylasilan/sozlesme/sevkiyat.ts';
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, masaustuDesteksiz, tasmaOlc, test } from './ortak.ts';
 
 // Hafta sayfası haftayla açılır (4316): yedi gün, her günde Gidecek/Gelecek sayısı, plan durumu ve kartlar; gün başlığı günün planını açar.
 // 899 px ve altında aynı günler alt alta açılır kapanır listedir; bugün açık gelir.
@@ -141,6 +141,7 @@ test.describe('Sevkiyat · Hafta', () => {
     test(`${String(en)}x${String(boy)}: sayfa kaymasa da her gün satırı widget şeridinin altından çıkarılabilir`, async ({ page, ac: git }, bilgi) => {
       test.skip(bilgi.project.name !== 'g768', 'gün listesi ile şerit yalnız 768 genişlikte bir arada');
       await page.setViewportSize({ width: en, height: boy });
+      await masaustuDesteksiz(page);
       await page.route('**/api/finans/oran-ozeti', (r) => r.fulfill({ json: { bugun: '2026-01-07', kurlar: [], faizler: [], sonGiris: null } }));
       await ac(page, git);
       const satirlar = page.locator('.tc-hf-gun > summary');
@@ -191,6 +192,7 @@ test.describe('Sevkiyat · Hafta', () => {
     test.skip(bilgi.project.name !== 'g768', 'gün listesi ile şerit yalnız 768 genişlikte bir arada');
     // Bu boyda kapalı satırların altında şeride yer vardır; pay ancak satır açılınca gerekir.
     await page.setViewportSize({ width: 800, height: 1064 });
+    await masaustuDesteksiz(page);
     await page.route('**/api/finans/oran-ozeti', (r) => r.fulfill({ json: { bugun: '2026-01-07', kurlar: [], faizler: [], sonGiris: null } }));
     await ac(page, git);
     const satirlar = page.locator('.tc-hf-gun > summary');

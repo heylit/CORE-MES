@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import type { EmirDurumu, EmirlerSorgusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { sayfaDegisirkenTut, sonrakiSiralama, sorguMetni, useListeDurumu, type ListeDurumu, type ListeDurumuSecenegi, type Siralama } from './liste-durumu.ts';
+import { sayfaDegisirkenTut, sonrakiSiralama, sorguMetni, useListeDurumu, useSayfaEsitle, type ListeDurumu, type ListeDurumuSecenegi, type Siralama } from './liste-durumu.ts';
 
 type Suzgec = { metin: string; durum: string; kaliteId: number | ''; arsiv: boolean | '' };
 type Ozellik = Partial<ListeDurumuSecenegi<Suzgec>> & { no?: string };
@@ -247,15 +247,16 @@ describe('useListeDurumu', () => {
 });
 
 // Cevapları testin elinde olan sayfalı liste; `firma` listenin durumunda olmayan süzgeçtir.
-let bekleyenler: { anahtar: string; coz: (toplam: number) => void }[] = [];
+let bekleyenler: { anahtar: string; coz: (toplam: number, sayfa?: number) => void }[] = [];
 function CubukSonda({ firma }: { firma?: number }) {
   const liste = useListeDurumu({ suzgecler: { metin: '' }, siralamaAlanlari: ['ad'], adres: true });
   const anahtar = ['liste', { ...liste.sorgu, firma }];
   const l = useQuery({
     queryKey: anahtar,
     placeholderData: sayfaDegisirkenTut(anahtar),
-    queryFn: () => new Promise<{ sayfaBoyu: number; toplam: number }>((coz) => { bekleyenler.push({ anahtar: JSON.stringify(anahtar), coz: (toplam) => { coz({ sayfaBoyu: 50, toplam }); } }); }),
+    queryFn: () => new Promise<{ sayfa: number; sayfaBoyu: number; toplam: number }>((coz) => { bekleyenler.push({ anahtar: JSON.stringify(anahtar), coz: (toplam, sayfa = liste.sayfa) => { coz({ sayfa, sayfaBoyu: 50, toplam }); } }); }),
   });
+  useSayfaEsitle(liste, l);
   const cubuk = liste.sayfalama(l.data);
   const git = useNavigate();
   return (
@@ -284,6 +285,25 @@ describe('sayfalama ve sayfaDegisirkenTut', () => {
     await waitFor(() => { expect(cubuk()).toBe('1/500'); });
     return (firma: number) => { rerender(sar(firma)); };
   };
+
+  it('onceki sayfanin cevabi basisla ayni anda gelince liste geri atmaz; sunucu son sayfaya cekince liste oraya gider', async () => {
+    await kur();
+    bas('sonraki');
+    expect(cubuk()).toBe('2/500');
+    const dugme = screen.getByRole('button', { name: 'sonraki' });
+    // İkinci sayfanın cevabı geldi ama daha çizilmedi; üçüncü sayfa bu arada istendi.
+    await act(async () => {
+      bekleyenler.splice(0)[0]!.coz(500);
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      fireEvent.click(dugme);
+    });
+    expect(cubuk()).toBe('3/500');
+    // Kayıt silinmiş: üçüncü sayfa artık yok, sunucu ikinciyi verir.
+    await act(async () => { bekleyenler.splice(0)[0]!.coz(80, 2); await Promise.resolve(); });
+    await waitFor(() => { expect(cubuk()).toBe('2/500'); });
+    await cevapla(80);
+    await waitFor(() => { expect(cubuk()).toBe('2/80'); });
+  });
 
   it('yeni sayfa yuklenirken cubuk ve dugmesi yerinde durur, istenen sayfayi yazar; ikinci basis bir sonraki sayfaya, geri tusu bir oncekine gider', async () => {
     await kur();

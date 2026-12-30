@@ -119,7 +119,7 @@ describe('Rota adımında şablondan gelen talimat (4472)', () => {
   const tipli = (emreGelir: boolean, aktif = true): TalimatSablonlariCevabi => ({
     sablonlar: [{ ...SABLONLAR.sablonlar[0]!, aktif, emreGelir, operasyonTipi: { id: 21, kod: 'TRN', ad: 'Tornalama' } }],
   });
-  type Secenek = { sablonlar: TalimatSablonlariCevabi; kendi?: boolean; adimlar?: ReturnType<typeof adimOrnegi>[]; ozet?: number[]; taslak?: boolean };
+  type Secenek = { sablonlar: TalimatSablonlariCevabi; kendi?: boolean; adimlar?: ReturnType<typeof adimOrnegi>[]; ozet?: number[]; taslak?: boolean; muayene?: boolean };
   function sablonluKur(kullanici: Kullanici, o: Secenek) {
     const taslak: TalimatlarCevabi['taslak'] = o.taslak
       ? { surum: 1, tabanSurum: null, yazan: kisi, yazma: '2026-10-29T08:00:00.000Z', adimlar: [{ ...yayin('Taslak madde'), sira: 1 }], koken: null } : null;
@@ -127,7 +127,7 @@ describe('Rota adımında şablondan gelen talimat (4472)', () => {
     const ozet = o.ozet ?? (o.kendi ? [10] : []);
     const yazilan: unknown[] = [];
     const istekler = sunucuKur(kullanici, {
-      durum: () => json(200, rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3, o.adimlar)])),
+      durum: () => { const d = rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3, o.adimlar)]); return json(200, o.muayene ? { ...d, opdefs: (d.opdefs ?? []).map((x) => ({ ...x, kaynaktaMuayene: true })) } : d); },
       yazmalar: {
         'GET /rota/sartnameler': () => json(200, { kategoriler: [], standartlar: [], sartnameler: [] }),
         'GET /rota/revizyonlar/71/sartnameler': () => json(200, { adimlar: [] }),
@@ -206,6 +206,16 @@ describe('Rota adımında şablondan gelen talimat (4472)', () => {
     expect(within(panel).queryByText(/Talimat yok: bu parçanın/)).toBeNull();
     expect(within(panel).queryByRole('button', { name: 'Bu parçaya özelleştir' })).toBeNull();
     expect(bolge.querySelector('.tc-rr1-hk-tl')).toBeNull();
+  });
+
+  it('5526: kaynağında muayene terminalde açılmaz; hat kartında talimat işareti çıkmaz', async () => {
+    for (const muayene of [false, true]) {
+      sablonluKur(YAZAN, { sablonlar: tipli(false), muayene });
+      await belgeler();
+      const isaret = screen.getByRole('region', { name: 'Ürün ve rotalar' }).querySelectorAll('.tc-rr1-hk-tl');
+      expect(isaret).toHaveLength(muayene ? 0 : 1);
+      cleanup();
+    }
   });
 
   it('hat kartında "Kendi talimatı" yalnız özette OP numarası olan adımda; öteki adım şablondan', async () => {

@@ -65,9 +65,9 @@ export function planFarki(canli: PlanCanliOzeti, yerlesim: EkranYerlesimi, adetl
   return { yok, farkli, emirdeYok: [...emirdeYok] };
 }
 
-// 4476: motorun yerleştiremediği adımın yeri yoksa (makineli istasyonda makine yok; insanlı istasyonda yetkin ya da vardiyalı kişi yok)
+// 4476: motorun yerleştiremediği adımın yeri yoksa (makineli istasyonda makine yok; insanlı istasyonda yetkin ya da vardiyalı kişi yok; iş merkezi kapalı)
 // uyarı olur. Makine eksikliği bugünkü metinle söylenir; kişi eksikliği motorun kendi neden cümlesiyle (yeni metin yazılmaz).
-const YERI_YOK_KISI = new Set(['yetkin-kisi-yok', 'kisi-vardiyasiz']);
+const YERI_YOK_KISI = new Set(['yetkin-kisi-yok', 'kisi-vardiyasiz', 'is-merkezi-kapali']);
 function yeriYokUyarilari(motor: PlanMotoru | null, planlanacak: ReadonlySet<string>): string[] {
   const makinesiz: string[] = [];
   const kisisiz = new Map<string, string[]>();

@@ -6,7 +6,7 @@ import {
   motorAyariGovdesi, motorAyarlariCevabi, motorKuraliGovdesi, planCevabi, planSistemAyariGovdesi, planSistemAyariParametresi, planSistemAyariSatiri, planSistemAyarlariCevabi, planSorgusu, planSurumCevabi,
   senaryoBilgiGovdesi, senaryoGovdesi, senaryoParametresi, senaryoSurumGovdesi, senaryolarCevabi, siparisCarpaniCevabi, siparisParametresi,
   siralaGovdesi, taslakGovdesi, grupSaatMaliyetleriCevabi, mesaiMaliyetiCevabi, mesaiMaliyetiSorgusu, mesaiSaatDegerleriCevabi, mesaiSaatDegerleriSorgusu, mesaiGrupSirasiCevabi, mesaiGrupSirasiSorgusu, tasiGovdesi, PLAN_ONAY_KOMUTLARI, mrpIhtiyaciCevabi, planSagligiCevabi, veriSagligiCevabi,
-  yerlestirGovdesi, planlanabilirlikCevabi, rotaPlanlanabilirlikCevabi,
+  yerlestirGovdesi, adimNedenleriCevabi, planlanabilirlikCevabi, rotaPlanlanabilirlikCevabi,
   zamanindaCevabi,
 } from '#paylasilan/sozlesme/plan.ts';
 import {
@@ -19,7 +19,7 @@ import { ISTASYON_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { takimOmurleriCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { planAnaliziCevabi } from '#paylasilan/sozlesme/plan-analiz.ts';
 import { dunkuPlanCevabi, dunkuPlanSorgusu } from '#paylasilan/sozlesme/plan-dunle.ts';
-import { urunKapasitesiCevabi, urunKapasitesiSorgusu } from '#paylasilan/sozlesme/urun-kapasitesi.ts';
+import { planAdediCevabi, planAdediGovdesi, urunKapasitesiCevabi, urunKapasitesiSorgusu } from '#paylasilan/sozlesme/urun-kapasitesi.ts';
 import { emirParametresi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
   atolyeKomutuCevabi, ekMesaiEkleGovdesi, isleriKaydirGovdesi, isTasiGovdesi, isTasiOnizlemeSorgusu, isTasiOnizlemesiCevabi, olayEkleGovdesi, planaAlGovdesi, planaAlOnizlemeSorgusu,
@@ -45,7 +45,7 @@ import { zamanindaOlcusu } from './olcu.ts';
 import { planSagligi } from './plan-sagligi.ts';
 import { projePlani } from './proje-plani.ts';
 import * as servis from './servis.ts';
-import { urunKapasitesi } from './urun-kapasitesi.ts';
+import { planAdediYaz, urunKapasitesi } from './urun-kapasitesi.ts';
 import { veriSagligi } from './veri-sagligi.ts';
 import { yillikCozBaslat, yillikCozDurumu } from './yillik-cozucu.ts';
 
@@ -105,6 +105,9 @@ export const uclar = [
   // 5548: ürün kapasite planı; yalnız okur. Kaynak yetkilerini servis sorar, görülemeyen kaynak adıyla döner.
   uc({ yontem: 'GET', yol: '/plan/urun-kapasitesi', yetki: PLANLAMA_OKUR, sorgu: urunKapasitesiSorgusu, cevap: urunKapasitesiCevabi,
     isle: ({ db, kullanici, sorgu }) => urunKapasitesi(db, kullanici, sorgu) }),
+  // 5548 D2: ürünün aylık plan adedi. Sipariş ve emirleri görme yetkisini servis ayrıca arar.
+  uc({ yontem: 'POST', yol: '/plan/urun-kapasitesi/plan-adedi', yetki: 'plan.yaz', tekrarKorumali: true, govde: planAdediGovdesi, cevap: planAdediCevabi,
+    isle: ({ db, kullanici, govde }) => planAdediYaz(db, kullanici, govde) }),
   // 1472 M1 (1522 a): açık emirlerin brüt ve net malzeme ihtiyacı; yalnız okur, yeni işlem açılmaz. Planlama sayfalarını gören okur;
   // stok ve satın alma miktarı okuyanın kendi yetkisiyle (1545 a).
   uc({ yontem: 'GET', yol: '/plan/mrp-ihtiyaci', yetki: PLANLAMA_OKUR, cevap: mrpIhtiyaciCevabi, isle: ({ db, kullanici }) => mrpIhtiyaci(db, kullanici) }),
@@ -231,6 +234,7 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/plan/planlama-kaynagi', yetki: KAYNAK_OKUR, cevap: durumCevabi, isle: ({ db, kullanici }) => planlama.planlamaKaynagi(db, kullanici) }),
   // 2779: planlanamayan emirler (Plan > Veri sağlığı bölümü, 4109 B); kaynak okuyan ya da planlamayı okuyan görür, hiçbir şey yazılmaz.
   uc({ yontem: 'GET', yol: '/plan/planlanabilirlik', yetki: PLANLANABILIRLIK_OKUR, cevap: planlanabilirlikCevabi, isle: ({ db, kullanici }) => servis.planlanabilirlik(db, kullanici) }),
+  uc({ yontem: 'GET', yol: '/plan/adim-nedenleri', yetki: PLANLANABILIRLIK_OKUR, cevap: adimNedenleriCevabi, isle: ({ db, kullanici }) => servis.adimNedenleri(db, kullanici) }),
   uc({ yontem: 'GET', yol: '/plan/planlanabilirlik/rotalar', yetki: PLANLANABILIRLIK_OKUR, cevap: rotaPlanlanabilirlikCevabi, isle: ({ db, kullanici }) => servis.rotaPlanlanabilirligi(db, kullanici) }),
   // Plan kapasitesi (kart #1324): izin, fazla mesai ve atama payı; köprü kaynak okumasında ister.
   uc({ yontem: 'GET', yol: '/plan/planlama-kapasitesi', yetki: KAYNAK_OKUR, cevap: kapasiteCevabi, isle: ({ db, kullanici }) => planlama.kapasite(db, kullanici) }),

@@ -3,7 +3,7 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { acikFasonSaglami, adimaGiren, emirdenGiren, emrinFasonYolu, fasonOzeti, topluGirenOkumasi } from './is-emri-servis.ts';
 import { gorunenIsEmirleri } from './gizli-adim.ts';
 import { katilacakKollar } from './katilacak-kollar.ts';
-import { adimOnculleri, adimTuketimi, fasonMu, grupla, kontrolAdimiMi } from './kurallar.ts';
+import { adimOnculleri, adimTuketimi, bizdeMuayeneMi, fasonMu, grupla, kontrolAdimiMi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { beklemedenBiter, donusKilitleri, katilacakBilgisi, toplamKilidi } from './toplam-kurallar.ts';
 import { adimSayimKayitlari, smartesBagliAdimIdleri, type AdimSayimKaydi } from './sorgular/uretim-girisi/sorgular.ts';
@@ -80,7 +80,7 @@ export async function uretimGirisiEmirleri(db: Db, yalniz: readonly number[] | n
         giden: f?.gonderilen ?? null, saglam: saglami(i),
         hurda: fasonMu(i) ? f?.donenHurda ?? null : x?.hurda ?? null,
         kilit: toplamKilidi({
-          fason: fasonMu(i), kontrol: kontrolAdimiMi(i), istasyonId: i.istasyonId, bag, kol: e.birlesmeOpNo !== null,
+          fason: fasonMu(i), kontrol: kontrolAdimiMi(i), muayene: bizdeMuayeneMi(i), istasyonId: i.istasyonId, bag, kol: e.birlesmeOpNo !== null,
           bitmis: i.durum === 'tamam',
         }),
         katilacak: kollar.length === 0 ? null : { adet: kollar.reduce((n, k) => n + k.adet, 0), metin: katilacakBilgisi(kollar, e.emirNo), planlama: !beklemedenBiter(kollar) },

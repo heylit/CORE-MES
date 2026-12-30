@@ -475,8 +475,16 @@ export const hizmetPuaniSemasi = z.object({
 });
 export type HizmetPuani = z.output<typeof hizmetPuaniSemasi>;
 
+// 5579: son 12 ayda giriş kontrolü biten, adetle gelen lotların hatalı parça oranı (milyonda). Kilo ya da metreyle gelen lot girmez; adetli
+// lot yoksa null. Bilgidir, karne puanına katılmaz.
+export const hataliParcaSemasi = z.object({
+  lot: z.number().int().positive(), gelen: z.number().positive(), hatali: z.number().nonnegative(), milyonda: z.number().int().nonnegative(),
+});
+export type HataliParca = z.output<typeof hataliParcaSemasi>;
+
 export const karneCevabi = z.object({
   karne: karneOzetiSemasi,
+  hataliParca: hataliParcaSemasi.nullable(),
   yillikKarneler: z.array(yillikKarneSemasi).max(YILLIK_KARNE_SINIRI),
   hizmetPuanlari: z.array(hizmetPuaniSemasi).max(HIZMET_PUANI_SINIRI),
 });
@@ -515,6 +523,7 @@ export const degerlendirmeSatiri = z.object({
   ad: z.string(),
   fason: z.boolean(),
   karne: karneOzetiSemasi,
+  hataliParca: hataliParcaSemasi.nullable(),
   oncekiPuan: yuzluk,
 });
 export type DegerlendirmeSatiri = z.output<typeof degerlendirmeSatiri>;

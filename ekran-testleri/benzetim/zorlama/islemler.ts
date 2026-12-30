@@ -386,10 +386,11 @@ export const ISLEMLER: readonly Islem[] = [
     },
   },
   {
+    // Gidecek parçayı depo aynı kayıtta teslim alır; depo işlemi olmayan kişininki reddedilir (5415 D8.7).
     ad: 'fasona-gonder', uc: 'POST /adimli-emirler/:id/is-emirleri/:isEmriId/fason-gidis', agirlik: 4,
     istek({ d }, s) {
       const x = kat(isler(d, (i, e) => i.fasonFirmaId !== null && i.durum !== 'tamam' && i.giden < e.adet && gonderilebilir(d, e, i) >= 1), eleman(s, 0));
-      return x === null ? null : { hesap: PLANLAMA, yontem: 'POST', yol: `/api/adimli-emirler/${metin(x.e.id)}/is-emirleri/${metin(x.i.id)}/fason-gidis`, govde: { adet: Math.min(gonderilebilir(d, x.e, x.i), adetSec(x.e.adet - x.i.giden, eleman(s, 1))), engelOnayi: true } };
+      return x === null ? null : { hesap: DEPO, yontem: 'POST', yol: `/api/adimli-emirler/${metin(x.e.id)}/is-emirleri/${metin(x.i.id)}/fason-gidis`, govde: { adet: Math.min(gonderilebilir(d, x.e, x.i), adetSec(x.e.adet - x.i.giden, eleman(s, 1))), engelOnayi: true } };
     },
   },
   {

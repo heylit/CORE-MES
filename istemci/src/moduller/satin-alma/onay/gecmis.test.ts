@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { kararVeren } from '../merkez/onaylayan.ts';
-import { SIPARIS_RET_ONEKI, gecmisSuz, onayGecmisi, siparisRetiCoz, type GecmisOrtami } from './gecmis.ts';
+import { SIPARIS_RET_ONEKI, beklemeMetni, gecmisSuz, kararSuresi, onayGecmisi, siparisRetiCoz, type GecmisOrtami } from './gecmis.ts';
 
 // Kişi ve talep adları uydurmadır.
 const T0 = Date.parse('2026-12-01T09:00:00');
@@ -159,5 +159,20 @@ describe('4661 D2: kendi kararını onaylama geçmişte işaretlenir', () => {
     expect(onayGecmisi([r], ortam()).map((x) => [x.kararVerenAdi, x.durum, x.kendi ?? false])).toEqual([
       ['ORN Müdür', 'onaylandi', false], ['ORN Alıcı', 'onaylandi', true], ['ORN Alıcı', 'reddedildi', false],
     ]);
+  });
+});
+
+describe('5590 B3: bekleme süresi takvim günüdür', () => {
+  const an = (t: string) => Date.parse(t);
+  it('yalnız günü bilinen gönderim aynı günün akşamında da "Bugün" yazar; gece yarısından sonra 1 gündür', () => {
+    const [bekleyen] = onayGecmisi([talep({ award: award([]) })], ortam({ kararBekliyor: () => true }));
+    expect(bekleyen!.gonderim).toBe(an('2026-12-01T00:00:00'));
+    expect(beklemeMetni(bekleyen!.gonderim!, an('2026-12-01T20:40:00'))).toBe('Bugün gönderildi, bekliyor');
+    expect(beklemeMetni(bekleyen!.gonderim!, an('2026-12-02T00:10:00'))).toBe('1 gündür bekliyor');
+    expect(beklemeMetni(an('2026-12-01T23:50:00'), an('2026-12-03T08:00:00'))).toBe('2 gündür bekliyor');
+  });
+  it('verilen kararın süresi de aynı hesaptır', () => {
+    expect(kararSuresi(an('2026-12-01T00:00:00'), an('2026-12-01T18:00:00'))).toBe('aynı gün');
+    expect(kararSuresi(an('2026-12-01T17:00:00'), an('2026-12-02T08:00:00'))).toBe('1 gün');
   });
 });

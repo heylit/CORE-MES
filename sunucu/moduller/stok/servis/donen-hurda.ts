@@ -3,7 +3,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { aralikAdetleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari, hataliKayitlari, isEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { art, depoPaylari, donenAilesiniKilitle, donenHavuzu, type DonenHavuzu, enAz, kabuldekiDonenler, lotlari } from './donen-parca.ts';
+import { art, depoPaylari, donenAilesiniKilitle, donenHavuzu, type DonenHavuzu, enAz, istasyonaGelenler, kabuldekiDonenler, lotlari } from './donen-parca.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
 import { emirAilesi } from './kol-emri.ts';
 import { bakiyeDegistir, hareket, kilitliOlan, siraliKilitle } from './ortak.ts';
@@ -97,13 +97,13 @@ export async function donenHurdayiDus(db: Db, h: DonenHurdasi, miktar: bigint, a
     const istasyonId = u.sonIsEmriId === null ? null : istasyonlar.get(u.sonIsEmriId)?.istasyonId ?? null;
     sonKonumlari.set(u.id, istasyonId === null ? null : await sorgular.istasyonKonumu(db, istasyonId));
   }
-  const cikan = new Map<number, { konumId: number; giden: string }[]>();
+  const cikan = new Map<number, { konumId: number; giden: bigint }[]>();
   for (const u of havuz.uyeler) {
     const konumId = sonKonumlari.get(u.id) ?? null;
-    if (konumId !== null) cikan.set(u.id, await sorgular.istasyonaGelenler(db, h.malzemeId, konumId, [u.id]));
+    if (konumId !== null) cikan.set(u.id, await istasyonaGelenler(db, h.malzemeId, konumId, [u.id]));
   }
   // 5564: istasyondan işin adıyla giden, onun saydığından fazlaysa aynı istasyonda sayan başka üyenin bitirdiğidir.
-  const gideni = (u: { id: number }): bigint => (cikan.get(u.id) ?? []).reduce((t, x) => t + binde(x.giden), 0n);
+  const gideni = (u: { id: number }): bigint => (cikan.get(u.id) ?? []).reduce((t, x) => t + x.giden, 0n);
   const sayanlar = (konumId: number): typeof havuz.uyeler => havuz.uyeler.filter((x) => sonKonumlari.get(x.id) === konumId);
   const sonKonumMu = (konumId: number): boolean => [...sonKonumlari.values()].includes(konumId);
   // Ailenin parçası istasyonda tek satırda durur: başkalarının oraya getirdiği (net) onlarındır, hurda ondan düşülmez.

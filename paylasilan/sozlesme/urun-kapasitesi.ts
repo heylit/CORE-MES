@@ -1,11 +1,15 @@
 import { z } from 'zod';
-import { ayMi } from '../urun-kapasitesi.ts';
+import { surumSemasi } from '../surum.ts';
+import { AZAMI_PLAN_ADEDI, ayMi } from '../urun-kapasitesi.ts';
+import { zamanSemasi } from '../zaman.ts';
 
 // 5548: ürün kapasite planı. Sunucu talebi, yükü ve takvimi verir; sonucu (açık, darboğaz) ekran `#paylasilan/urun-kapasitesi.ts` ile bulur.
 // Aylar bu aydan başlar, gösterilen on iki ayın sonuna kadar gelir. Bilinmeyen değer null'dır, sıfır uydurulmaz. Para ve müşteri taşımaz.
 export const URUN_KAPASITESI_AY = 12;
 export const URUN_KAPASITESI_EN_ILERI_AY = 24;
 export const URUN_KAPASITESI_EN_GERI_AY = 12;
+// Elle yazılan planın ve ona bağlanan siparişlerin en uzak ayı (bu ay dahil bu kadar ay).
+export const URUN_PLANI_AY = 120;
 
 const KIMLIK = z.number().int().positive().max(2_147_483_647);
 const SAYI = z.number().nonnegative();
@@ -30,12 +34,17 @@ const istasyon = z.object({
   // Ay başına çalışma günü ve etkinlik uygulanmamış takvim dakikası (vardiya, tatil, planlı duruş, fazla mesai dahil).
   gun: z.array(z.number().int().nonnegative().nullable()),
   takvimDk: z.array(SAYI.nullable()),
+  // Ay başına tezgâhların (kişide payıyla) çalıştığı günlerin toplamı ve tatil olmadığı hâlde çalışmadıkları Cumartesilerin toplamı.
+  tezgahGun: z.array(SAYI.nullable()),
+  bosCumartesi: z.array(SAYI.nullable()),
   // Etkinlik uygulanmış dakika (takvimDk x kullanılabilirlik).
   kapasiteDk: z.array(SAYI.nullable()),
   // İşleme dakikasının bölündüğü oran: hedefte istasyonun plan verimi, gerçekleşende performans x kalite.
   hizOrani: z.number().positive(),
   // Gerçekleşen istendiğinde ölçünün hâli; yetersizde ve kapsam dışında hedef oran kullanılmıştır. Hedefte null.
   olcum: z.enum(['olculdu', 'yetersiz', 'kapsam-disi']).nullable(),
+  // Ölçünün dayandığı çalışma saati; ölçü okunmadıysa null.
+  olcumSaat: SAYI.nullable(),
 });
 
 const operasyon = z.object({
@@ -59,17 +68,34 @@ const operasyon = z.object({
   suresizAdet: SAYI,
 });
 
+const planAyi = z.object({ ay, adet: SAYI, gelen: SAYI });
+const urunPlani = z.object({
+  surum: surumSemasi,
+  yazan: z.string().nullable(),
+  yazildi: zamanSemasi,
+  // Yazıldığı hâl (geçmiş aylar bu aya katlanmış); boşsa plan siparişten gelene döndürülmüştür.
+  aylar: z.array(planAyi),
+  // Siparişin tesliminden sonraya planlanan adet: gösterilen aylarda ve toplam.
+  gec: z.array(SAYI),
+  gecToplam: SAYI,
+  // Açık siparişi aşan yazılmış adet ve hiçbir aya planlanmamış sipariş.
+  tahmin: SAYI,
+  plansiz: SAYI,
+  // Plan yazıldıktan sonra teslim ayına eklenen sipariş (yeni sipariş ya da termin değişikliği).
+  eklenen: z.array(z.object({ ay, adet: SAYI })),
+});
+
 const urun = z.object({
   id: KIMLIK,
   kod: z.string().nullable(),
   ad: z.string().nullable(),
-  // Ay başına üretim emri açık adet ve emri açılmamış sipariş adedi; toplamı plan adedidir.
+  // Ay başına üretim emri açık adet ve emri açılmamış sipariş adedi (teslim ayında).
   emirli: z.array(SAYI),
   acilmamis: z.array(SAYI),
   // İlk aya giren, teslimi önceki aylarda kalmış adet.
   gecikmis: SAYI,
   terminsiz: SAYI,
-  // Teslimi son aydan sonra olan adet: hesapta yoktur.
+  // Son aydan sonraya kalan adet: hesapta yoktur.
   sonraki: SAYI,
   // Açılmamış adedin taslak emri duran kısmı.
   taslak: SAYI,
@@ -81,6 +107,10 @@ const urun = z.object({
   // Alt parçası olan ürünün emri açılmamış adedi: alt parçaların yükü hesapta yoktur.
   altParcali: SAYI,
   serbestStok: z.number().nullable(),
+  // Geçerli plan adedi ve siparişten gelen; adedi olan bütün aylar, gösterilen ayların sonrası dahil.
+  aylik: z.array(planAyi),
+  // Elle yazılmış plan; hiç yazılmadıysa ya da okuyan sipariş ve emirleri göremiyorsa null.
+  plan: urunPlani.nullable(),
   oplar: z.array(operasyon),
 });
 
@@ -96,10 +126,27 @@ export const urunKapasitesiCevabi = z.object({
   varsayilanOran: z.boolean(),
   gizli: z.array(z.enum(GIZLI_KAYNAKLAR)),
   stokGorunur: z.boolean(),
+  yazabilir: z.boolean(),
+  // Elle yazılmış plan var ama okuyan sipariş ve emirleri göremediği için uygulanmadı.
+  planGizli: z.boolean(),
   istasyonlar: z.array(istasyon),
   urunler: z.array(urun),
 });
 
+const adet = z.number().min(0, 'Adet eksi olamaz.').max(AZAMI_PLAN_ADEDI, `Adet en çok ${AZAMI_PLAN_ADEDI.toLocaleString('tr-TR')} olur.`);
+// Ürünün bütün planı tek seferde yazılır; boş liste siparişten gelene döndürür. `gelen` ekranın gösterdiği sipariş ve emir adedidir.
+export const planAdediGovdesi = z.object({
+  malzemeNo: KIMLIK,
+  // İlk yazmada null.
+  surum: surumSemasi.nullable(),
+  aylar: z.array(z.object({ ay, adet, gelen: adet })).max(URUN_PLANI_AY).refine((l) => new Set(l.map((a) => a.ay)).size === l.length, 'Aynı ay iki kez yazılmış.'),
+});
+export const planAdediCevabi = z.object({ surum: surumSemasi });
+
+export type PlanAdediGovdesi = z.input<typeof planAdediGovdesi>;
+export type PlanAdediGirdisi = z.output<typeof planAdediGovdesi>;
+export type PlanAdediCevabi = z.output<typeof planAdediCevabi>;
+export type PlanAyi = z.output<typeof planAyi>;
 export type UrunKapasitesiSorgusu = z.output<typeof urunKapasitesiSorgusu>;
 export type UrunKapasitesiCevabi = z.output<typeof urunKapasitesiCevabi>;
 export type KapasiteUrunu = z.output<typeof urun>;

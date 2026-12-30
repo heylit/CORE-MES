@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { Proje, ProjeDurumu, ProjeKategorisi, ProjeListesiCevabi, ProjeListesiSorgusu, StatuListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
@@ -7,7 +7,7 @@ import {
   Dugme, DurumKutusu, IsaretKutusu, KademeRozeti, Kart, LOGO_DURUM_ADI, LogoRozeti, Rozet, Secim, Sekmeler, Tablo, kayitIziSutunu, useListeKipi, useLogoRozetleri, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sorguMetni, useListeDurumu, useSayfaEsitle } from '../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { DURUMLAR, DURUM_METNI, DURUM_TONU, GOREV_ISLEMI, tarihMetni } from './gosterim.ts';
@@ -85,7 +85,7 @@ export function Projeler() {
     queryFn: () => api.get<ProjeListesiCevabi>(`/projeler${sorguMetni(sorgu)}`),
     placeholderData: keepPreviousData,
   });
-  useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
+  useSayfaEsitle(liste, l);
   // 3344: Logo'ya gidiş rozeti, görünen satırlar için tek istek.
   const logo = useLogoRozetleri('proje', (l.data?.satirlar ?? []).map((p) => p.id));
   // Proje listesi dokuz sütunla 1280'de sığmıyor: Logo durumu Durum hücresinde, "Logo: …" önekiyle proje durumunun altında.

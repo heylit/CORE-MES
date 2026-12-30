@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { RfqAyrintisi, RfqEkleGovdesi, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { CokSatir, Dugme, FormBolumu, FormHucre, FormIzgara, GitBaglantisi, Girdi, KalemTablosu, SayfaIciForm, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, FormHucre, FormIzgara, GitBaglantisi, Girdi, KalemTablosu, KayitHatasi, OzetliForm, SayfaIciForm, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
-import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
+import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
@@ -19,6 +19,8 @@ import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
+import { OzetliBolum } from './OzetliBolum.tsx';
+import { rfqFormuOzeti } from './rfq-formu-ozeti.ts';
 import { gecmisAsamaUyarisi } from './rfq-gorunum.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
 import { YerindeForm } from './YerindeForm.tsx';
@@ -83,7 +85,8 @@ function dogrula(d: Degerler): AlanHatalari {
   return hata;
 }
 
-const alanEsle = (alan: string): string => (alan === 'firmaId' ? 'firma' : alan.replace(/^(kalemler\.\d+)\.malzemeNo$/, '$1.kart'));
+// Listenin bütününe verilen reddin kutusu yoktur; formun başında yazar.
+const alanEsle = (alan: string): string | null => (alan === 'firmaId' ? 'firma' : alan === 'kalemler' ? null : alan.replace(/^(kalemler\.\d+)\.malzemeNo$/, '$1.kart'));
 const kalemAdi = (yol: string): string | null => { const i = /^kalemler\.(\d+)\./.exec(yol)?.[1]; return i === undefined ? null : `Kalem ${String(Number(i) + 1)}`; };
 
 function govdeKur(d: Degerler) {
@@ -164,10 +167,6 @@ export function RfqGirisi({ rfq: canli, kapat }: { rfq: RfqAyrintisi | null; kap
   const ayniRfqlar = useAyniRfqlar(d.firma?.id ?? null, d.musteriRfqNo, rfq?.id ?? null);
   // Kayıtlı RFQ'da tarih zamanla geçer; uyarı yalnız yeni yazılan tarihe çıkar.
   const gecmis = (alan: 'istenenTarih' | 'sonTarih') => (d[alan] !== '' && d[alan] < bugun() && d[alan] !== (rfq?.[alan] ?? '') ? { ipucu: GECMIS_TARIH } : {});
-  const kok = useRef<HTMLFormElement>(null);
-  useHataOdagi(form.hataNo, kok);
-  // Yapışkan çubukta yalnız sayı: hata listesi formun akışında durur, çubuk uzayıp alanları örtmez.
-  const hataSayisi = Object.keys(form.hatalar).length;
   const kalemDegistir = useSatirYamasi(d.kalemler, (kalemler) => form.degistir({ kalemler }));
   const kartSec = (i: number, kart: SecilenKart, koddan: boolean) => {
     const k = d.kalemler[i];
@@ -189,18 +188,17 @@ export function RfqGirisi({ rfq: canli, kapat }: { rfq: RfqAyrintisi | null; kap
     if (secili !== '' && !liste.some((b) => b.deger === secili)) liste.unshift({ deger: secili, baslik: secili });
     return liste;
   };
-  const geriYol = rfq === null ? '/siparisler/rfq' : `/siparisler/rfq/${String(rfq.id)}`;
 
   const kartlar = (
     <>
-        <FormBolumu baslik="Müşteri ve konu">
+        <OzetliBolum ozetli={rfq === null} simge="building" baslik="Müşteri ve konu">
           <FormIzgara>
-            <FormHucre genislik="yarim">
+            <FormHucre genislik="yarim" git="musteri">
               {rfq === null
                 ? <MusteriArama crm="rfq" deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />
                 : <Girdi etiket="Müşteri" value={d.firma?.ad ?? ''} readOnly ipucu="Açılmış RFQ'nun müşterisi değişmez; yanlışsa iptal edip yeniden açın." />}
             </FormHucre>
-            <FormHucre genislik="kisa"><Girdi etiket="Müşteri RFQ no" required maxLength={60} autoComplete="off" placeholder="Müşterideki numara" ipucu="Belge klasörünün adında da görünür." {...form.alan('musteriRfqNo')} /></FormHucre>
+            <FormHucre genislik="kisa" git="musteri-no"><Girdi etiket="Müşteri RFQ no" required maxLength={60} autoComplete="off" placeholder="Müşterideki numara" ipucu="Belge klasörünün adında da görünür." {...form.alan('musteriRfqNo')} /></FormHucre>
             {ayniRfqlar.length > 0 && (
               <FormHucre genislik="tam">
                 <div className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">
@@ -210,16 +208,17 @@ export function RfqGirisi({ rfq: canli, kapat }: { rfq: RfqAyrintisi | null; kap
               </FormHucre>
             )}
             <FormHucre genislik="kisa"><Secim etiket="Para birimi" required secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} /></FormHucre>
-            <FormHucre genislik="yarim"><Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: braket ailesi yıllık ihtiyaç" {...form.alan('konu')} /></FormHucre>
+            <FormHucre genislik="yarim" git="konu"><Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: braket ailesi yıllık ihtiyaç" {...form.alan('konu')} /></FormHucre>
             <FormHucre genislik="yarim"><Girdi etiket="İlgili kişi" autoComplete="off" placeholder="Müşteride RFQ'yu gönderen" {...form.alan('ilgiliKisi')} /></FormHucre>
-            <FormHucre genislik="kisa"><Girdi etiket="İstenen teslim tarihi" type="date" {...gecmis('istenenTarih')} {...form.alan('istenenTarih')} /></FormHucre>
-            <FormHucre genislik="kisa"><Girdi etiket="Teklif son tarihi" type="date" {...gecmis('sonTarih')} {...form.alan('sonTarih')} /></FormHucre>
+            <FormHucre genislik="kisa" git="istenen-tarih"><Girdi etiket="İstenen teslim tarihi" type="date" {...gecmis('istenenTarih')} {...form.alan('istenenTarih')} /></FormHucre>
+            <FormHucre genislik="kisa" git="son-tarih"><Girdi etiket="Teklif son tarihi" type="date" {...gecmis('sonTarih')} {...form.alan('sonTarih')} /></FormHucre>
             <FormHucre genislik="kisa"><FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={rfq !== null} {...(rfq === null ? {} : { ipucu: kayitliKodIpucu('RFQ', rfq.no, rfq.firmaKodu) })} /></FormHucre>
-            <FormHucre genislik="tam"><CokSatir etiket="Açıklama" rows={2} placeholder="Müşterinin teknik isterleri, revizyon, malzeme, kaplama" {...form.alan('aciklama')} /></FormHucre>
+            <FormHucre genislik="tam"><CokSatir etiket="Açıklama" rows={rfq === null ? 1 : 2} placeholder="Müşterinin teknik isterleri, revizyon, malzeme, kaplama" {...form.alan('aciklama')} /></FormHucre>
           </FormIzgara>
-        </FormBolumu>
-        <FormBolumu baslik={`Kalemler · ${String(d.kalemler.length)} kalem`}>
-          <div ref={klavye.kap} className="tc-spk tc-spk-tek" onKeyDown={klavye.tusa}>
+        </OzetliBolum>
+        <OzetliBolum ozetli={rfq === null} simge="list" baslik="Kalemler" not={`${String(d.kalemler.length)} kalem`}>
+          {/* Ctrl+Enter kaydeder, Shift+Enter öncekine döner; ikisi formun tuşudur. */}
+          <div ref={klavye.kap} className="tc-spk tc-spk-tek" data-git="kalemler" onKeyDown={(o) => { if (rfq !== null || (!o.ctrlKey && !o.metaKey && !o.shiftKey)) klavye.tusa(o); }}>
           <KalemTablosu
             etiket="Kalem"
             sutunlar={[
@@ -282,7 +281,7 @@ export function RfqGirisi({ rfq: canli, kapat }: { rfq: RfqAyrintisi | null; kap
           />
           <p className="tc-spk-ipucu">Excel'den satırları kod kutusuna yapıştırın: kod, miktar.</p>
           </div>
-        </FormBolumu>
+        </OzetliBolum>
     </>
   );
   if (kapat !== undefined && rfq !== null) {
@@ -296,23 +295,19 @@ export function RfqGirisi({ rfq: canli, kapat }: { rfq: RfqAyrintisi | null; kap
   const baslik = 'Yeni satış RFQ';
   const aciklama = 'Müşterinin teklif isteği: müşteri, müşterinin RFQ numarası, konu, tarihler ve kalemler. Kendi RFQ numaramız kayıtta verilir.';
   const govde = (
-      <form ref={kok} className="tc-sp-form" onSubmit={form.gonder} noValidate aria-label="RFQ">
-        {kartlar}
-        <GonderimHatasi form={form} etiket={kalemAdi} />
-        <div className="tc-sp-kademe-cubuk tc-sp-rfq-cubuk">
-          <div className="tc-sp-alt-cubuk">
-            {hataSayisi > 0 && <p className="tc-sp-rfq-cubuk-hata">{`${String(hataSayisi)} alanda eksik`}</p>}
-            {kapat !== undefined && <Dugme onClick={kapat} disabled={form.gonderiliyor}>Vazgeç</Dugme>}
-            <Dugme tur="birincil" type="submit" simge="check" yukleniyor={form.gonderiliyor}>{rfq === null ? "RFQ'yu aç" : 'Kaydet'}</Dugme>
-          </div>
-        </div>
-      </form>
+    <OzetliForm
+      sayfada ozet={rfqFormuOzeti({ d, kalemSayisi: d.kalemler.length, hatalar: dogrula(d) })} kaydetAdi="RFQ'yu aç"
+      gonder={() => { form.gonder(); }} {...(kapat === undefined ? {} : { vazgec: kapat })} suruyor={form.gonderiliyor} hataNo={form.hataNo}
+    >
+      <KayitHatasi ileti={form.genelHata} />
+      {kartlar}
+    </OzetliForm>
   );
   // 4423: yeni RFQ listenin sayfasında açılır (kapat verilir); eski adres listeye yönlenir.
   if (kapat !== undefined) return <SayfaIciForm baslik={baslik} alt={aciklama} kapat={kapat}>{govde}</SayfaIciForm>;
   return (
     <section className="tc-sp">
-      <SayfaBasligi baslik={baslik} alt={aciklama} geriYol={geriYol} geriMetni="RFQ listesine dön" />
+      <SayfaBasligi baslik={baslik} alt={aciklama} geriYol="/siparisler/rfq" geriMetni="RFQ listesine dön" />
       {govde}
     </section>
   );

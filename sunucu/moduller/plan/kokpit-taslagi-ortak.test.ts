@@ -6,7 +6,7 @@ import { planaAlmaHesabi } from './plana-al.ts';
 import { atolyeKur } from './rastgele-atolye-ortak.test.ts';
 import { tasimaHesabi } from './tasima.ts';
 import {
-  adimEkBitisi, dataVerOf, dizImzasi, eksenOf, elleBolAdimi, emirOf, hesaplayan, imza, kilitKaydi, komutUygula, oynat, planiDusur, sahaOf, tabanOf, tazele, uygulaKarari,
+  adimEkBitisi, dataVerOf, dizImzasi, eksenOf, elleBolAdimi, emirOf, hesaplayan, imza, kilitKaydi, komutUygula, oynat, planiDusur, sahaOf, tabanOf, tazele, uygulaKarari, yedegiKoy,
   type DizKomutu, type KomutHesabi, type SatirKomutu, type TaslakSatiri,
 } from './taslak-kurallar.ts';
 
@@ -100,16 +100,16 @@ export async function kokpit(tohum: number, s: Secenek = {}) {
     yaz: (komut: TaslakKomutu): { deger: Calisma } | string | null => {
       const o = oku();
       let hesap: KomutHesabi | undefined;
-      const r = komutUygula(o.deger, komut, KISI, hesaplayan(HESAP, (x) => { hesap = x; }));
+      const r = komutUygula(o.deger, komut, KISI, hesaplayan(HESAP, (x) => { hesap = x; }), undefined, false, undefined, o.kilitler);
       if ('hata' in r) return r.hata.ileti;
       if (!r.degisti) return null;
       const bitis0 = komut.tur === 'adim-uzadi' ? adimEkBitisi(r.deger, komut.isId) : undefined;
       ekle({ komut, ne: komut.tur, t: AN, eksen: eksenOf(c), ...(bitis0 === undefined ? {} : { bitis0 }), ...(s.eski || hesap === undefined ? {} : { hesap }) }, tazelenmis(l, o), o.dizilmemis);
       return { deger: r.deger as Calisma };
     },
-    sonuAl: (): SatirKomutu | undefined => { const k = l.at(-1)?.komut; l = l.slice(0, -1); tam = tam.slice(0, -1); return k; },
+    sonuAl: (): SatirKomutu | undefined => { const k = l.at(-1)?.komut; l = yedegiKoy(c, l.slice(0, -1), KISI, HESAP, biten); tam = tam.slice(0, -1); return k; },
     // Kokpit'in Geri'si: sondaki dizmeler ve son komut birlikte düşer; geri alınan komut İleri için döner.
-    geri: (): TaslakKomutu | null => { const n = l.findLastIndex((x) => x.komut.tur !== 'diz'); if (n < 0) return null; const k = l[n]!.komut; l = l.slice(0, n); tam = tam.slice(0, n); return k as TaslakKomutu; },
+    geri: (): TaslakKomutu | null => { const n = l.findLastIndex((x) => x.komut.tur !== 'diz'); if (n < 0) return null; const k = l[n]!.komut; l = yedegiKoy(c, l.slice(0, n), KISI, HESAP, biten); tam = tam.slice(0, n); return k as TaslakKomutu; },
   };
 }
 export type Kokpit = Awaited<ReturnType<typeof kokpit>>;
@@ -129,6 +129,7 @@ export const URET: Record<TaslakKomutu['tur'], Uretici> = {
   'sira': (v, x, r) => { const s = v.D.siparisler.map((y) => y.id).filter((y) => y !== x.job); s.splice(Math.floor(r() * 5), 0, x.job); return { tur: 'sira', sira: s.slice(0, 5), isler: s.slice(0, 5) }; },
   'istasyon-sira': (v, x, r) => { const s = isler(v).filter((y) => y.m === x.m && !y.id.includes('~')).sort((p, q) => p.S - q.S).map((y) => y.id).filter((y) => y !== x.id); s.splice(Math.floor(r() * (s.length + 1)), 0, x.id); return x.id.includes('~') ? null : { tur: 'istasyon-sira', tezgah: x.m, isId: x.id, sira: s.slice(0, s.indexOf(x.id) + 1) }; },
   'istasyon-sira-kaldir': (v) => { const m = Object.keys((v.w['istSira'] ?? {}) as Nesne); return m.length === 0 ? null : { tur: 'istasyon-sira-kaldir', tezgahlar: m.slice(0, 1) }; },
+  'sabitleme-coz': (v, _x, r) => { const id = sec(Object.keys(v.locks), r); return id === undefined ? null : { tur: 'sabitleme-coz', isId: id }; },
   'yeniden-planla': (_v, x, r) => { const z = r(); return { tur: 'yeniden-planla', isler: [x.job], ...(z < 0.4 ? { kilitKaldir: true } : z < 0.8 ? { baslamisDiz: true } : {}) }; },
   'durus': (_v, x) => ({ tur: 'durus', tezgah: x.m, bas: Math.ceil(x.S), bit: Math.ceil(x.S) + 3, neden: 'arıza' }),
   'durus-sil': (v) => { const d = v.down.find((y) => !y.oto); return d === undefined ? null : { tur: 'durus-sil', tezgah: d.m, bas: d.from, bit: d.to }; },

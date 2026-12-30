@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AdimliEmirAyrintisi, AdimliEmirCevabi, IsEmri, KismiFasonCevabi, KismiFasonGovdesi, UretimYeri, UretimYeriGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { FIRMADA_MUAYENE_ADI } from '#paylasilan/kaynakta-muayene.ts';
 import { FASON_TURU_ADLARI, donusGkkdaMetni } from '#paylasilan/fason-kontrol.ts';
 import type { KmFasonGkkOzetiCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { Dugme, DurumKutusu, Girdi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
@@ -16,7 +17,8 @@ import './uretim-emirleri.css';
 
 // Emrin adımları içeride ya da fasonda yapılır; rota varsayılanı verir, emirde başlamamış adım değiştirilir (rota değişmez). Sunucu aynı
 // kuralı uygular (UE-URY); buradaki engel yalnız düğmeyi kapatıp nedenini söylemek içindir.
-export function degisimEngeli(a: Pick<IsEmri, 'durum' | 'fason'> & Partial<Pick<IsEmri, 'kontrolDisi'>>): string | null {
+export function degisimEngeli(a: Pick<IsEmri, 'durum' | 'fason'> & Partial<Pick<IsEmri, 'kontrolDisi' | 'muayene'>>): string | null {
+  if (a.muayene != null) return 'Kaynağında muayene; yeri rotadan gelir.';
   if (a.kontrolDisi === true) return 'Dış kontrol; yeri rotadan gelir.';
   if (a.durum !== 'bekliyor') return a.durum === 'tamam' ? 'Bitti; değişmez.' : 'Başladı; değişmez.';
   return a.fason !== null && a.fason.gonderilen > 0 ? 'Fasona gönderildi; değişmez.' : null;
@@ -27,9 +29,10 @@ export const otomatikGkkMi = (a: Pick<IsEmri, 'tur' | 'ekAciklama'>): boolean =>
 // 3809: otomatik kontrol adımı (GKK ya da kaynağında muayene) terminalden yürümez; Kalite Merkezi'nin kararıyla kapanır.
 // 4298: rotadan gelen dış kontrol adımı da öyle; türü operasyon tipinin kodundan (GKK, KYM).
 // 4694: hatalı parçanın kalite kararı adımı da kalitededir; adım yerine makine değil kalite yazılır.
-type KontrolAdimi = Pick<IsEmri, 'tur' | 'ekAciklama'> & Partial<Pick<IsEmri, 'kontrolDisi' | 'tip' | 'ad' | 'durum'>>;
+type KontrolAdimi = Pick<IsEmri, 'tur' | 'ekAciklama'> & Partial<Pick<IsEmri, 'kontrolDisi' | 'muayene' | 'tip' | 'ad' | 'durum'>>;
 const KALITEDE_BEKLIYOR = 'Kalitede, karar bekliyor';
 export const otomatikKontrolEtiketi = (a: KontrolAdimi): string | null => {
+  if (a.muayene != null) return 'Kaynağında muayene';
   if (a.kontrolDisi === true) return a.tip?.kod === 'KYM' ? 'Dış kontrol · muayene' : a.tip?.kod === 'GKK' ? 'Dış kontrol · GKK' : 'Dış kontrol';
   if (a.tur === 'ek' && a.ad === 'Kalite kararı') return a.durum === 'tamam' || a.durum === 'iptal' ? null : KALITEDE_BEKLIYOR;
   return a.tur !== 'ek' ? null : a.ekAciklama === 'Otomatik GKK' ? 'Otomatik GKK' : a.ekAciklama === 'Otomatik kaynağında muayene' ? 'Otomatik muayene' : null;
@@ -54,7 +57,7 @@ export function saglamMetni(a: Pick<IsEmri, 'saglamAdet' | 'kararBekliyor'>): st
 export const fasonMu = (a: Pick<IsEmri, 'kaynak' | 'fasonFirmasiz'>): boolean => a.kaynak?.tur === 'fason' || a.fasonFirmasiz === true;
 // 4360: fason adımı türünü yazar (rotadan gelir; boş = dış üretim).
 export const yerMetni = (a: IsEmri): string => {
-  if (a.kontrolDisi === true) return 'Dış kontrol';
+  if (a.kontrolDisi === true) return a.muayene?.yer === 'firmada' ? FIRMADA_MUAYENE_ADI : 'Dış kontrol';
   const tur = FASON_TURU_ADLARI[a.fasonTuru ?? 'uretim'];
   if (a.fasonFirmasiz === true) return `${tur}: firma bekleniyor`;
   return a.kaynak?.tur === 'fason' ? `${tur}: ${a.kaynak.kod ? `${a.kaynak.kod} ` : ''}${a.kaynak.ad}` : 'İç üretim';

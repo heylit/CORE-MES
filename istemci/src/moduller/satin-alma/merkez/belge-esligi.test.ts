@@ -47,6 +47,18 @@ describe('basılan form ile e-posta belgesi eşliği (4425)', () => {
     expect(yalin).not.toContain('artname');
   });
 
+  it('5580: seçilen tedarikçi adresi ekrandaki kâğıtta da PDF\'te de Tedarikçi kutusundadır; seçilmeyende satır yok', () => {
+    const g = (adres: string) => ({
+      siparisNo: 'ORN-SP-1', siparisTarihi: '2026-12-12', rfqNo: null, talepNo: 'ORN-ST-1', tedarikci: { ad: 'ORN Tedarikçi', kod: 'T-1', adres, eposta: '' },
+      veren: { kurum: 'ORN Firma', birim: '', hazirlayan: '', eposta: '' }, odeme: 'Peşin', paraBirimi: 'TRY', teslimYeri: '', not: '', kalemler: [],
+      nakliye: null, digerMasraf: null, kdvOrani: 20, onaylayan: null,
+    });
+    const kutu = (adres: string) => siparisEmriKagidi(g(adres), BOS_SIPARIS_EMRI_AYARI, null).giris.flatMap((b) => (b.tur === 'kutular' ? b.kutular : [])).find((k) => k.baslik === 'Tedarikçi')!.ogeler;
+    expect(kutu('ORN Cad. 5')).toEqual([{ tur: 'ad', metin: 'ORN Tedarikçi' }, { tur: 'satir', metin: 'Cari kodu: T-1' }, { tur: 'satir', metin: 'ORN Cad. 5' }]);
+    expect(kutu('')).toHaveLength(2);
+    expect(siparisEmriHTML(g('ORN Cad. 5'), BOS_SIPARIS_EMRI_AYARI, null)).toContain('ORN Cad. 5');
+  });
+
   it('5314: Teklif Talep Formu ekrandaki kâğıtta ve PDF\'te aynı şartname metnini basar', () => {
     const icerik = { baslik: 'ORN FORM', giris: 'ORN giriş', istenenler: [], kapanis: '', imza1: '', imza2: '', alt: '' };
     const kurum = { unvan: 'ORN Kurum', adres: '', telefon: '', eposta: '', vergi: '' };

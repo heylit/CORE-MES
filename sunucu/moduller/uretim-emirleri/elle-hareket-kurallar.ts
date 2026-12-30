@@ -1,4 +1,5 @@
 // 4248 E1: web'den üretim girişinin saf kuralları. Giriş terminal komutlarından geçer; burada yalnız girişe özgü sınırlar.
+import { BIZDE_MUAYENE_TERMINALDE } from '#paylasilan/kaynakta-muayene.ts';
 import { tarihMetni } from '#paylasilan/etiket-kodu.ts';
 import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 
@@ -89,8 +90,9 @@ export function elleAdetIhlali(g: { saglam: number; hurda: number; hurdaNedeniId
   return null;
 }
 
-export function elleAdimIhlali(a: { durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; fason: boolean; istasyonId: number | null }): string | null {
+export function elleAdimIhlali(a: { durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; fason: boolean; istasyonId: number | null; muayene?: boolean }): string | null {
   if (a.fason) return ELLE_FASON;
+  if (a.muayene === true) return BIZDE_MUAYENE_TERMINALDE;
   if (a.istasyonId === null) return ELLE_ISTASYONSUZ;
   if (a.durum === 'tamam') return ELLE_BITMIS_ADIM;
   return null;
@@ -101,6 +103,7 @@ export function elleAdimIhlali(a: { durum: 'bekliyor' | 'calisiyor' | 'tamam' | 
 export const DUZELT_SAYIM_YOK = 'Düzeltilecek sayım bulunamadı.';
 export const DUZELT_TUR = 'Yalnız sağlam ve hurda sayımı düzeltilir.';
 export const DUZELT_DUZELTME = 'Düzeltme ve kalite kararı satırı düzeltilmez; asıl sayım satırını düzeltin.';
+export const DUZELT_MUAYENE = 'Kaynağında muayenede sayılan adet karardır; Kalite Merkezi\'nde kararı geri alıp yeniden yazın.';
 export const DUZELT_KALITE = 'Hatalı parça kararıyla yazılan sayım Kalite Merkezi\'nde düzeltilir.';
 export const DUZELT_SMARTES = 'SmartES sayımı SmartES üzerinden düzeltilir.';
 export const DUZELT_TELAFI = "SmartES'in saydığı operasyona CORE'dan yazılan adet Üretim girişi tablosunda değiştirilir.";

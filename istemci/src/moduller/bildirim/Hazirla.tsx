@@ -110,7 +110,7 @@ function Onizleme({ t, gorselAdi, kapat }: { t: Taslak; gorselAdi: string | null
       baslik="Ortada önizleme"
       ust={(
         <header className="tc-bildirim-orta-ust" data-ton={tur.ton}>
-          <span className={`tc-bildirim-simge tc-bildirim-${tur.ton}`}><Simge ad={t.simge} boyut="b" /></span>
+          <span className={`tc-bildirim-simge tc-bildirim-ton-${tur.ton}`}><Simge ad={t.simge} boyut="b" /></span>
           <div><span className="tc-bildirim-orta-tur">{tur.ad} · önizleme</span><h2>{t.baslik || 'Başlık'}</h2></div>
         </header>
       )}

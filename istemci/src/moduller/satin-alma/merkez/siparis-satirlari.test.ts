@@ -105,7 +105,7 @@ describe('sipariş satırları taslağı (3574-1)', () => {
   });
 
   it('onay bekleyen sipariş: öneren onaylayamaz, onaylayana düğmeler çizilir', () => {
-    const r = { ...talep(), siparisOnerisi: { onayliTutar: 120, yeniTutar: 130, yeniFirmalar: [], gerekce: 'ORN gerekçe', onerenId: 'u1', onerenAdi: 'ORN kişi', zaman: 1, paylar: [{ itemId: 'k1', quoteId: 'qb', qty: 10, price: 12, exp: '2026-12-01', note: 'ORN not' }, { itemId: 'k2', quoteId: 'qa', qty: 4, price: 5, exp: '', note: '' }], basliklar: [{ quoteId: 'qb', yeniFirmaId: null, currency: null, poNo: '', orderDate: '2026-11-22', expectedDate: '2026-12-05', teslimYeri: 'ORN Depo', tedarikciNotu: '', icNot: '' }] } } as PurchaseRequest;
+    const r = { ...talep(), siparisOnerisi: { onayliTutar: 120, yeniTutar: 130, yeniFirmalar: [], gerekce: 'ORN gerekçe', onerenId: 'u1', onerenAdi: 'ORN kişi', zaman: 1, paylar: [{ itemId: 'k1', quoteId: 'qb', qty: 10, price: 12, exp: '2026-12-01', note: 'ORN not' }, { itemId: 'k2', quoteId: 'qa', qty: 4, price: 5, exp: '', note: '' }], basliklar: [{ quoteId: 'qb', yeniFirmaId: null, currency: null, poNo: '', orderDate: '2026-11-22', expectedDate: '2026-12-05', teslimYeri: 'ORN Depo', tedarikciAdresi: '', tedarikciNotu: '', icNot: '' }] } } as PurchaseRequest;
     expect(siparisOnerisiHTML(r, true, false)).toContain('data-act="sp-oneri-onayla"');
     // Y1: onaylayan siparişin satırlarını görür (firma, miktar, fiyat, termin).
     document.body.innerHTML = siparisOnerisiHTML(r, true, false);

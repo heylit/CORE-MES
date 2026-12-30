@@ -160,7 +160,7 @@ describe('Hazırlık: malzeme istekleri', () => {
     await waitFor(() => expect((within(pencere).getByRole('combobox', { name: /Hangi konumdan/ }) as HTMLInputElement).value).toBe('KS-01-1-1'));
     const parti = await within(pencere).findByRole('combobox', { name: /Parti ve statü/ });
     expect((parti as HTMLSelectElement).value).toBe('');
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim et' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim et (1 eksik)' }));
     expect((await within(pencere).findAllByRole('alert')).map((a) => a.textContent)).toContain('Parti ve statüyü seçin.');
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
   });
@@ -245,7 +245,7 @@ describe('Hazırlık: malzeme istekleri', () => {
     expect(await within(pencere).findByText('Bu konumda verilebilir malzeme yok')).toBeTruthy();
     expect(within(pencere).queryByRole('combobox', { name: /Parti ve statü/ })).toBeNull();
     expect(verilemeyen(pencere)).toHaveLength(1);
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim et' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim et (1 eksik)' }));
     await new Promise((r) => { setTimeout(r, 30); });
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
   });
@@ -259,7 +259,7 @@ describe('Hazırlık: malzeme istekleri', () => {
     focusManager.setFocused(true);
     await waitFor(() => expect(verilemeyen(pencere)).toHaveLength(1));
     expect((within(pencere).getByRole('combobox', { name: /Parti ve statü/ }) as HTMLSelectElement).value).toBe('');
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim et' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim et (1 eksik)' }));
     expect((await within(pencere).findAllByRole('alert')).map((a) => a.textContent)).toContain('Parti ve statüyü seçin.');
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
     focusManager.setFocused(undefined);
@@ -287,7 +287,7 @@ describe('Hazırlık: malzeme istekleri', () => {
     expect(within(satir).getByText(/kişiye/)).toBeTruthy();
     fireEvent.click(within(satir).getByRole('button', { name: 'Teslim et' }));
     const pencere = await elleAc();
-    const dugme = within(pencere).getByRole('button', { name: 'Teslim edildi' });
+    const dugme = within(pencere).getByRole('button', { name: 'Teslim edildi (1 eksik)' });
     fireEvent.click(dugme);
     expect((await within(pencere).findAllByRole('alert')).map((a) => a.textContent)).toContain('Teslimin çıkacağı konumu seçin.');
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);

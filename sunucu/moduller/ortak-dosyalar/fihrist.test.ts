@@ -268,6 +268,11 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.deepEqual(sayfalar.map((s) => [s.dosyalar.length, s.toplam, s.sayfa]), [[50, 120, 1], [50, 120, 2], [20, 120, 3]], sira);
       assert.equal(new Set(sayfalar.flatMap((s) => s.dosyalar.map((d) => d.id))).size, 120, sira);
     }
+    // Sıra değeri eşitken ikinci anahtar kimliktir ve seçilen yönü izler; yoksa sayfa sınırı sorgu planına kalır.
+    for (const yon of ['artan', 'azalan']) {
+      const idler = (await liste(operator, { ...p, sira: 'tarih', yon })).dosyalar.map((d) => d.id);
+      assert.deepEqual(idler, [...idler].sort((x, y) => (yon === 'artan' ? x - y : y - x)), yon);
+    }
     const son = await liste(operator, { ...p, sayfa: '9' });
     assert.deepEqual([son.sayfa, son.dosyalar.length], [3, 20]);
   });

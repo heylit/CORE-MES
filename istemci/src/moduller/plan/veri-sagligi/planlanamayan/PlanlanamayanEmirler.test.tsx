@@ -15,7 +15,7 @@ beforeAll(async () => { await import('./index.tsx'); });
 // o sayfayı açabilene çıkar, açamayana sayfanın adı yazılır.
 const RAPOR: VeriSagligiCevabi = { calismaVar: true, malzemeKesildi: false, kategoriler: [] };
 const PLANCI = ['plan.planlama-oku'];
-const RR_VARDIYA = ['plan.planlama-oku', 'sayfa.recete-rota', 'sayfa.vardiya'];
+const RR_VARDIYA = ['plan.planlama-oku', 'sayfa.recete-rota', 'sayfa.vardiya', 'sayfa.istasyonlar'];
 
 function Adres() {
   const { pathname, search } = useLocation();
@@ -68,8 +68,8 @@ describe('Planlanamayan emirler (2779, 4109 B)', () => {
     expect(within(panel).getByText('Adımın süresi kalan ufku aşıyor.')).toBeTruthy();
     expect(within(panel).getByText('yaklaşık')).toBeTruthy();
     expect(within(panel).getAllByRole('img', { name: 'Eksik' })).toHaveLength(2);
-    fireEvent.click(await within(panel).findByRole('button', { name: /Vardiya başına personel/ }));
-    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/vardiya/personel'); });
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Personel' }));
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/istasyonlar/personel'); });
   });
 
   it('açılan adım paneli görünüme kaydırılır, kapanınca listeye dönülür (Arayüz 2)', async () => {
@@ -103,8 +103,8 @@ describe('Planlanamayan emirler (2779, 4109 B)', () => {
     ac(PLANCI);
     fireEvent.click(await screen.findByText('UE-0101'));
     const panel = screen.getByRole('region', { name: 'UE-0101 adımları' });
-    expect(within(panel).queryByRole('button', { name: /Vardiya başına personel/ })).toBeNull();
-    expect(within(panel).getByText('Vardiya başına personel')).toBeTruthy();
+    expect(within(panel).queryByRole('button', { name: 'Personel' })).toBeNull();
+    expect(within(panel).getByText('Personel')).toBeTruthy();
     cleanup();
     ac(PLANCI);
     fireEvent.click(await screen.findByText('UE-0102'));

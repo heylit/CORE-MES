@@ -1,5 +1,6 @@
 import type { BakilacakIs, BakilacakIsNedeni } from '#paylasilan/sozlesme/stok.ts';
-import type { GecenIs, GecenIsYeri, GirmeyenUrun, IslemeyenLot, KarisanIs } from './sorgular/bakilacak-isler/sorgular.ts';
+import type { EksikDal } from '../uretim-emirleri/disari.ts';
+import type { DonusAkisi, DonusHareketi, EksikTeslim, GecenIs, GecenIsYeri, GirmeyenUrun, IslemeyenLot, KarisanIs } from './sorgular/bakilacak-isler/sorgular.ts';
 
 // 5515: hesabın satırlarından ekranın satırları. Miktar her zaman "en çok"tur; bilinmiyorsa null kalır.
 type Satir = Omit<BakilacakIs, 'emirNo' | 'birim' | 'once'>;
@@ -51,6 +52,53 @@ export const islemeyenLotSatiri = (l: IslemeyenLot): Satir => ({
   ayrinti: [`Üretim lotu ${l.uretimLotu}`, `Alış lotu ${l.alisLotu}, uygunsuzluk ${l.uygunsuzluk}`],
 });
 
+const binde = (miktar: number): number => Math.round(miktar * 1000);
+export const eksikTeslimSatiri = (t: EksikTeslim): Satir => ({
+  anahtar: `eksik-teslim-${String(t.emirId)}-${t.lot}-${t.yer}`, neden: 'eksik-teslim', emirId: t.emirId, opNo: null, miktar: t.miktar, malzemeId: t.malzemeId, sevkEdildi: false, elde: true,
+  ayrinti: [
+    `Lot ${t.lot}, malzemenin durduğu yer ${t.yer} (stokta ${sade(t.orada)} görünüyor), gittiği sanılan yer ${t.hedef}`, `Teslim ${t.teslimler.join(', ')}`,
+    ...(Number(t.orada) === 0 ? ["Sayım listesinde çıkmaz: 'Sistemde olmayan malzeme ekle' ile girin"] : []),
+    ...(t.miktar === null ? ['Bu lot oraya sonradan geri de dönmüş: fark kendiliğinden yazılmaz, yerinde sayılır'] : [])],
+});
+
+// Dönen malzemeden kapanması gerekirken kapanmayan (5586): teslim alınırken, gönderilmeden önce açılmış eksi önce işin geri döndürdüğünden, sonra gelenden
+// kapanır. Dönenden kapansaydı istasyonda artacak malzeme (artan) sonraki sayımın eksisini de azaltırdı. O yer sayılınca fark sıfırlanır.
+export function donenKapanmayan(hareketler: readonly DonusHareketi[]): { miktar: number; teslimler: string[] } {
+  let [birakilan, artan, fark] = [0, 0, 0], teslimler: string[] = [];
+  const eksiler: { sira: number; miktar: number }[] = [];
+  const dus = (miktar: number, uygun: (sira: number) => boolean): number => {
+    let kalan = miktar;
+    for (const e of eksiler) if (uygun(e.sira)) { const m = Math.min(e.miktar, kalan); e.miktar -= m; kalan -= m; }
+    return miktar - kalan;
+  };
+  for (const h of hareketler) {
+    const [miktar, sira] = [binde(Number(h.miktar)), Number(h.sira)];
+    if (h.tur === 'don') birakilan += miktar;
+    else if (h.tur === 'cik') birakilan = Math.max(0, birakilan - miktar);
+    else if (h.tur === 'eksi') { const artandan = Math.min(artan, miktar); artan -= artandan; eksiler.push({ sira, miktar: miktar - artandan }); }
+    else if (h.tur === 'azalt') dus(miktar, () => true);
+    else if (h.tur === 'sayim') [fark, artan, teslimler] = [0, 0, []];
+    else if (h.tur === 'kapat') { fark -= miktar; artan = Math.max(0, artan - miktar); }
+    else {
+      birakilan = Math.max(0, birakilan - miktar);
+      const donenden = dus(birakilan, (s) => h.gonderim === null || s <= Number(h.gonderim));
+      birakilan -= donenden; fark += donenden; artan += donenden;
+      dus(miktar, () => true);
+      if (donenden > 0 && h.no !== null) teslimler.push(h.no);
+    }
+  }
+  return { miktar: fark / 1000, teslimler };
+}
+// yanlisDusulen: aynı işte, aynı yerlerde eksik teslimden yanlış düşülen (5576); dönenden kapanmış sayılmaz.
+export function donenMalzemeSatiri(d: DonusAkisi, yanlisDusulen: number): Satir | null {
+  const k = donenKapanmayan(d.hareketler), miktar = Math.min(k.miktar + yanlisDusulen, Number(d.orada));
+  if (miktar <= 0 || k.teslimler.length === 0) return null;
+  return {
+    anahtar: `donen-malzeme-${String(d.emirId)}-${d.lotlar[0] ?? ''}-${d.yer}-${d.hedef}`, neden: 'donen-malzeme', emirId: d.emirId, opNo: null, miktar: String(miktar), malzemeId: d.malzemeId, sevkEdildi: false, elde: true,
+    ayrinti: [`Dönen lot ${d.lotlar.join(', ')}, durduğu yer ${d.yer} (stokta ${sade(d.orada)} görünüyor), eksinin olduğu yer ${d.hedef}`, `Teslim ${k.teslimler.join(', ')}`, 'Fark yazılandan büyük olabilir; iki yer sayılınca kesinleşir'],
+  };
+}
+
 export function girmeyenSatiri(u: GirmeyenUrun): Satir {
   const eksik = u.sayilan === null ? null : u.sayilan - Number(u.giren);
   return {
@@ -58,6 +106,14 @@ export function girmeyenSatiri(u: GirmeyenUrun): Satir {
     ayrinti: [`Sayılan ${u.sayilan === null ? 'bilinmiyor' : String(u.sayilan)}, ürüne giren ${sade(u.giren)}`, `İstasyonda (${u.konumKod}) ${sade(u.kalan)} ham malzeme gibi duruyor`],
   };
 }
+
+export const eksikDalSatiri = (d: EksikDal & { engel: string | null }): Satir => ({
+  anahtar: `eksik-dal-${String(d.isEmriId)}`, neden: 'eksik-dal', emirId: d.emirId, opNo: d.opNo, miktar: String(d.eksik), malzemeId: null, sevkEdildi: false, elde: true,
+  ayrinti: [
+    `Sayılan ${String(d.sayilan)}, gereken ${String(d.gereken)}`, `Ayrı ilerleyen parti: ${d.partiler.join(', ')}`,
+    ...(d.engel === null ? [] : [d.engel]),
+  ],
+});
 
 export const satirSirasi = (a: BakilacakIs, b: BakilacakIs): number =>
   Number(b.once) - Number(a.once) || (a.emirNo ?? '').localeCompare(b.emirNo ?? '', 'tr') || (a.opNo ?? 0) - (b.opNo ?? 0) || a.anahtar.localeCompare(b.anahtar);

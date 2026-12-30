@@ -19,14 +19,18 @@ const NEDENLER: Readonly<Record<BakilacakIsNedeni, { ne: string; yap: string }>>
   kararda: { ne: 'Önceki operasyonu reddedilmiş, karar bekliyor', yap: 'Bu operasyon için de ret verin.' },
   takili: { ne: 'Parça karar bekler durumda takılı', yap: 'Sevk edilemez, düzeltme bekliyor.' },
   girmeyen: { ne: 'Biten parça ürün stoğuna girmemiş', yap: 'İstasyonda sayım yapıp farkı onaylayın.' },
+  'eksik-teslim': { ne: 'Yerinde kalan ham malzeme stoktan düşülmüş', yap: "Depo işleri > Sayım düzeltme ve onaylar'dan önce malzemenin durduğu yeri, sonra gittiği sanılan yeri sayın." },
+  'donen-malzeme': { ne: 'Geri dönen ham malzeme işin eksisini kapatmamış', yap: "Depo işleri > Sayım düzeltme ve onaylar'dan önce malzemenin durduğu yeri, sonra eksinin olduğu yeri sayın." },
+  'eksik-dal': { ne: 'Operasyon eksik adetle bitmiş', yap: 'Bilerek eksik kapatılmadıysa Üretim Terminali\'nde bu operasyonu açın, "Devam et" deyip eksik adedi sayın, bitirin. Sonraki operasyonlar da bittiyse sırayla aynısını yapın.' },
 };
+const HAM: readonly BakilacakIsNedeni[] = ['alis-lotu', 'eksik-teslim', 'donen-malzeme'];
 const yapilacak = (s: BakilacakIs): string => {
   const { yap } = NEDENLER[s.neden];
   if (!s.sevkEdildi) return yap;
   return s.elde ? `${yap} Sevk edileni kalite değerlendirsin.` : s.neden === 'erken' ? 'Önce bu operasyonun kararını verin. Karar ret ise sevk edileni kalite değerlendirsin.' : 'Sevk edileni kalite değerlendirsin.';
 };
 const isAdi = (s: BakilacakIs): string => s.emirNo ?? 'İşi bilinmiyor';
-const opAdi = (s: BakilacakIs): string => (s.opNo !== null ? `OP ${String(s.opNo)}` : s.neden === 'alis-lotu' ? 'Ham malzeme' : 'Son operasyon');
+const opAdi = (s: BakilacakIs): string => (s.opNo !== null ? `OP ${String(s.opNo)}` : HAM.includes(s.neden) ? 'Ham malzeme' : 'Son operasyon');
 const adet = (s: BakilacakIs): string => (s.miktar === null ? 'Bilinmiyor' : birimliMiktar(s.miktar, s.birim ?? 'adet'));
 
 const oncelik = (s: BakilacakIs): string => (s.once ? 'Önce bakın' : 'Bekleyebilir');

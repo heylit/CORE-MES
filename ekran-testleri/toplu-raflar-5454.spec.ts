@@ -1,11 +1,11 @@
-import { expect, test } from './ortak.ts';
+import { expect, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 5454: depo bütün raflarla açılır. Birim testinin göremediği yerleşim: hiçbir göz sayfadan taşmaz, fare kartı baktığı rafı
 // örtmez, dokununca açılan kart dokunulan gözün altında kalmaz, ayrıntıdan dönünce raf ekranda bırakıldığı yerdedir.
 test.use({ hesap: 'ornek.yonetici' });
 
-// Örnek veride üç raf vardır; uzun liste için raflar cevapta çoğaltılır. Biri telefona tek satırda sığmayan geniş raftır.
+// Örnek veride üç raf vardır; uzun liste için raflar cevapta çoğaltılır. Biri telefona tek satırda sığmayan geniş, biri uzun kodlu raftır.
 const RAF_SAYISI = 40;
 async function cokRaf(page: Page): Promise<void> {
   await page.route('**/api/atolye/fabrika', async (r) => {
@@ -13,7 +13,7 @@ async function cokRaf(page: Page): Promise<void> {
     const govde = await yanit.json() as { bolumler: { raflar: Record<string, unknown>[] }[] };
     const bolum = govde.bolumler.find((b) => b.raflar.length > 0)!;
     const ornek = bolum.raflar[0]!;
-    bolum.raflar = Array.from({ length: RAF_SAYISI }, (_, i) => (i === 0 ? { ...ornek, bolmeSayisi: 12, katSayisi: 5, gozSayisi: 3 } : { ...ornek, id: 9000 + i, kod: `ORN${String(i + 10)}`, ad: `ORN raf ${String(i)}` }));
+    bolum.raflar = Array.from({ length: RAF_SAYISI }, (_, i) => (i === 0 ? { ...ornek, bolmeSayisi: 12, katSayisi: 5, gozSayisi: 3 } : { ...ornek, id: 9000 + i, kod: i === 5 ? 'ORNUZUNRAFKODU123456' : `ORN${String(i + 10)}`, ad: `ORN raf ${String(i)}` }));
     await r.fulfill({ response: yanit, json: govde });
   });
   // Her rafın ilk gözünde sekiz malzeme: kart en uzun hâliyle ölçülür.
@@ -76,6 +76,25 @@ test('fareyle gözün üstüne gelince içi açılır, kart o rafı örtmez; tı
   await expect(kart).toHaveCount(0);
   await goz.click();
   await expect(page.locator('.tc-atolye-goz-paneli')).toBeVisible();
+});
+
+test('%130 yazıda fare kartı ekrandan taşmaz, sığmayan malzemeyi sayar; Tab ile gezilen rafın kartı sayfa kayınca kapanmaz', async ({ page, ac }) => {
+  test.skip(page.viewportSize()!.width < 1280, 'fare ölçüsü');
+  await yazi130(page);
+  await cokRaf(page);
+  await ac(YOLLAR[0]!);
+  const raflar = page.locator('.tc-atolye-toplu-raf'), kart = page.locator('.tc-atolye-ic');
+  await raflar.nth(8).locator('rect[data-hucre="1-1-1"]').hover();
+  await expect(kart.getByText(/^\+\d malzeme daha$/)).toBeVisible();
+  const k = (await kart.boundingBox())!;
+  expect(k.y).toBeGreaterThanOrEqual(0);
+  expect(k.y + k.height, 'kart ekranın altından taşıyor').toBeLessThanOrEqual(page.viewportSize()!.height);
+  await page.mouse.move(5, 5);
+  await raflar.first().getByRole('button').focus();
+  for (let i = 1; i < RAF_SAYISI; i += 1) {
+    await page.keyboard.press('Tab');
+    await expect(kart.locator('header b'), `${String(i + 1)}. rafın kartı`).toHaveText(await raflar.nth(i).locator('b').innerText());
+  }
 });
 
 test.describe('dokunmatik', () => {

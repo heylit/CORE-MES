@@ -176,6 +176,7 @@ describe('4946 kullanılan kartın stok birimi değişmez (gerçek PostgreSQL, g
     // Birim kilidi yalnız kart silinmesini engelleyen bağları sayar; öteki silme türündeki tablo miktar taşırsa kilitlenmez.
     const gerekce: Record<string, string> = {
       malzeme_logo_gecis_izi: 'Logo geçişinin izi; miktar tutmaz',
+      plan_urun_plani: 'planın sürümü ve yazanı; adetler plan_urun_aylik_adet satırlarında',
       takimhane_ozellik: 'takımın özellikleri; miktar tutmaz',
     };
     const oteki = await o().vt.sorgu<{ tablo: string }>(

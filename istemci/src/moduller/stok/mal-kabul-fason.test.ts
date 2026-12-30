@@ -10,6 +10,11 @@ describe('fason dönüşü önerilen adet (319)', () => {
     expect(fasonOnerilenAdet({ gonderilen: 10, donen: 8, hurda: 2 })).toBe('');
     expect(fasonOnerilenAdet({ gonderilen: 10, donen: 9, hurda: 3 })).toBe('');
   });
+  it('firmada muayenesi olan işte yalnız kararı verilen parça önerilir (5526)', () => {
+    const is = { gonderilen: 13, donen: 0, hurda: 0 };
+    expect(fasonOnerilenAdet({ ...is, muayene: { kabul: 9, ret: 2, bekleyen: 2 } })).toBe('11');
+    expect(fasonOnerilenAdet({ ...is, muayene: { kabul: 0, ret: 0, bekleyen: 13 } })).toBe('');
+  });
 });
 
 // 3712: hizmet siparişinde işlenen parça mal kabulde görünür; dönen kart varsayılan olarak odur, farklı kart ikinci onay ister.

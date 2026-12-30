@@ -127,7 +127,11 @@ describe('plan (gerçek PostgreSQL): eski rotalı emrin öteki hâlleri (5528)',
     for (const d of ['basa', 'ilk-cikti'] as const) {
       const guncel = (await r.sahip().tek<{ id: number }>("SELECT id FROM rota_revizyonu WHERE malzeme_id = $1 AND durum = 'yururlukte'", [urun]))!.id;
       await r.revizyonAc(urun, guncel, (e) => (d === 'basa' ? [{ ...r.adim('B', 30), opNo: null }, ...e.map((x) => ({ ...x, bilesenler: [] }))] : e.slice(1).map((x, n) => (n === 0 ? { ...x, bilesenler: r.adim('A', 6).bilesenler } : x))));
-      assert.deepEqual(await r.oku([emir]), once, d);
+      // Fason dönüşü takvim günüdür, ilk iş ise "şimdi" başlar: iki okuma arasında geçen dakika kadar aradaki uzaklık kısalır.
+      const sonra = await r.oku([emir]);
+      const kisalan = once.yerler[1]!.bas - (sonra.yerler[1]?.bas ?? 0);
+      assert.ok(kisalan >= 0 && kisalan <= 2, `${d}: ${r.kisa(sonra.yerler).join(' ')}`);
+      assert.deepEqual({ ...sonra, yerler: sonra.yerler.map((y, i) => (i === 1 ? { ...y, bas: y.bas + kisalan } : y)) }, once, d);
     }
   });
 

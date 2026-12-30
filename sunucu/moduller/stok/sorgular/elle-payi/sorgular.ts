@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { zamanMetni } from '#cekirdek/zaman.ts';
 import { FASON_GONDERIMI, type GeriAlinacakCikis } from '../uretim/sorgular.ts';
 
 // 5010: emre elle verilen malzemenin bölünen işe geçen payı (stok_elle_payi). Satır değişmez; geri dönüş ters satırdır (geri).
@@ -54,3 +55,16 @@ export const lotlarinGecen = (db: Db, a: { refakatIdler: readonly number[]; malz
                AND ((h.kaynak_statu_id IS NULL AND h.hedef_statu_id = $3) OR (h.kaynak_statu_id = $3 AND h.hedef_statu_id IS NULL))), 0)::text AS gecen
      FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id AND p.malzeme_id = $2
     WHERE r.id = ANY($1::int[]) AND r.lot_no IS NOT NULL ORDER BY r.id`, [[...a.refakatIdler], a.malzemeId, a.statuId]);
+// 2522: elle verişin sayıları. Payı geri dönen parti sayılmaz; ana işin geri aldığı kendi payı da pay almak değildir.
+const ELLE_CIKIS = `h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.uretim_emri_id IS NOT NULL AND h.is_emri_id IS NULL AND h.kaynak_statu_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`;
+export const elleVerisSayilari = async (db: Db, acikEmirler: readonly number[], gun: number): Promise<{ zaman: string; kayit: number; is: number; acikIs: number; payAlanParti: number }> => (await db.tek<{
+  zaman: string; kayit: number; is: number; acikIs: number; payAlanParti: number;
+}>(
+  `SELECT ${zamanMetni('now()')} AS zaman, s.*,
+          (SELECT count(DISTINCT h.uretim_emri_id) FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND ${ELLE_CIKIS})::int AS "acikIs",
+          (SELECT count(DISTINCT x.emir) FROM (
+             SELECT y.emir FROM stok_elle_payi p CROSS JOIN LATERAL (VALUES (p.hedef_emir_id, p.miktar), (p.kaynak_emir_id, -p.miktar)) AS y (emir, m)
+              WHERE (p.hedef_emir_id = ANY($1::int[]) OR p.kaynak_emir_id = ANY($1::int[])) AND y.emir = ANY($1::int[]) GROUP BY y.emir, p.malzeme_id, p.statu_id HAVING sum(y.m) > 0) x)::int AS "payAlanParti"
+     FROM (SELECT count(*)::int AS kayit, (count(DISTINCT h.uretim_emri_id))::int AS "is" FROM stok_hareketi h WHERE h.zaman > now() - make_interval(days => $2) AND ${ELLE_CIKIS}) s`,
+  [[...acikEmirler], gun]))!;

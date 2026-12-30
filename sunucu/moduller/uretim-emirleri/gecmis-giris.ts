@@ -12,8 +12,9 @@ import {
 import { siradakiIstasyonuYaz } from './is-emri-servis.ts';
 import { gecmisGirisKarariniDenetle } from './karar-bekleyen.ts';
 import { smartesSahibiAdimlar } from './smartes-sahibi.ts';
-import { EMIR_YOK, UST_KAYIT_ISLEM, fasonMu, hurdaNedeniIhlali } from './kurallar.ts';
+import { EMIR_YOK, UST_KAYIT_ISLEM, bizdeMuayeneMi, fasonMu, hurdaNedeniIhlali } from './kurallar.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
+import { vazgecisiHurdayaCek } from './telafi.ts';
 import * as s from './sorgular.ts';
 import { smartesEmriEngeli, yerineAcilaniSoyle } from './smartes-kaynagi.ts';
 import type { IsEmriSatiri, UstEmirSatiri } from './sorgular.ts';
@@ -40,7 +41,7 @@ async function emirDurumu(db: Db, e: UstEmirSatiri): Promise<{ emir: GecmisEmir;
     emir: { durum: e.durum, arsiv: e.arsiv, ustEmirId: e.ustEmirId, acikKolVar },
     adimlar,
     durumlar: adimlar.map((a) => ({
-      opNo: a.opNo, sira: a.sira, durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId, dalli: a.onculler !== null,
+      opNo: a.opNo, sira: a.sira, durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId, dalli: a.onculler !== null, muayene: bizdeMuayeneMi(a),
     })),
   };
 }
@@ -127,6 +128,7 @@ export async function gecmisGeriAl(db: Db, kullanici: Kullanici, id: number, sur
   const ortak = { emirId: id, isEmriId: adim.id, kisiId, istasyonId: adim.istasyonId };
   if (son.saglamAdet > 0) await g.gecmisSayimEkle(db, { ...ortak, tur: 'saglam', adet: -son.saglamAdet, hurdaNedeniId: null });
   if (son.hurdaAdet > 0) await g.gecmisSayimEkle(db, { ...ortak, tur: 'hurda', adet: -son.hurdaAdet, hurdaNedeniId: son.hurdaNedeniId });
+  if (son.hurdaAdet > 0) await vazgecisiHurdayaCek(db, kullanici.id, id);
   const uyarilar: string[] = [];
   if (son.stokYazildi) {
     const olay = { uretimEmriId: id, isEmriId: adim.id, istasyonId: adim.istasyonId, kisiId, refakatPartisiId: null };

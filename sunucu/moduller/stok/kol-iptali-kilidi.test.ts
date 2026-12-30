@@ -91,7 +91,7 @@ describe('stok: kolun iptali ile üstün sayımı aynı anda (gerçek PostgreSQL
       await denge();
     }
   });
-  test('son adımda hatalı ayrılan parçanın kolu iptal edilir, üst aynı anda sayılır', async () => {
+  test('son adımda hatalı ayrılan, karar bekleyen parçanın kolu iptal edilmez, aynı anda üst sayılır', async () => {
     for (const i of turlar) {
       await yeniFreze();
       const e = await emirAc(4);
@@ -102,9 +102,9 @@ describe('stok: kolun iptali ile üstün sayımı aynı anda (gerçek PostgreSQL
       await op30(e.id, 2);
       const k = await ayir(e.id, 1);
       assert.equal((await o().vt.tek<{ b: number | null }>('SELECT birlesme_op_no AS b FROM uretim_emri WHERE id = $1', [k.kol]))!.b, null);
-      const isler = [async () => olur(YOLLAR.tek(k.kol)), () => say(e.id, 1)];
+      const isler = [async () => { assert.equal((await YOLLAR.tek(k.kol)).durum, 409); }, () => say(e.id, 1)];
       await birlikte(i % 2 === 0 ? isler : isler.reverse());
-      assert.equal(await durumu(k.kol), 'iptal');
+      assert.notEqual(await durumu(k.kol), 'iptal');
       await denge();
     }
   });

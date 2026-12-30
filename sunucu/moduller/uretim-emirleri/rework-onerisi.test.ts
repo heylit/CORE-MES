@@ -174,7 +174,7 @@ describe('rework önerisi ve planlama onayı (gerçek PostgreSQL)', () => {
     assert.deepEqual([son.map((x) => [x.adet, x.karar]), son.reduce((n, x) => n + x.adet, 0)], [[[2, 'hurda'], [3, 'rework']], 5]);
   });
 
-  test('K10, K21: arşive alınan ya da kolu iptal edilen emirde öneri nedeniyle düşer, ön izleme söyler, parça başka karar alır', async () => {
+  test('K10, K21: arşive alınan emirde öneri nedeniyle düşer, ön izleme söyler, parça başka karar alır', async () => {
     const { id } = await ikinciAdimda();
     const h = await hatali(id, 2);
     const oneri = await oner(h.kayitId);
@@ -184,24 +184,20 @@ describe('rework önerisi ve planlama onayı (gerçek PostgreSQL)', () => {
     assert.equal(a.durum, 200, JSON.stringify(a.govde));
     assert.deepEqual(await oneriler(h.kayitId), [{ durum: 'dustu', neden: 'Emir arşivlendi.' }]);
     assert.deepEqual([(await onayla(oneri)).durum, (await karar(h.kayitId, 'hurda')).govde.kayit.karar], [409, 'hurda']);
-
-    const y = await ikinciAdimda();
-    const kol = await hatali(y.id, 2);
-    await oner(kol.kayitId);
-    const i = await istek('planlama_proje', 'POST', `/adimli-emirler/${kol.hedefEmir.id}/iptal`, { surum: await surum(kol.hedefEmir.id) });
-    assert.equal(i.durum, 200, JSON.stringify(i.govde));
-    assert.deepEqual(await oneriler(kol.kayitId), [{ durum: 'dustu', neden: 'Emir iptal edildi.' }]);
   });
 
-  test('K21: alt emirleriyle iptalde de öneri düşer, onay bildirimi kapanır', async () => {
+  test('5489: öneri bekleyen kol iptal edilmez, altlarıyla iptal de; öneri ve onay bildirimi durur, onay işler', async () => {
     const { id } = await ikinciAdimda();
     const h = await hatali(id, 2);
     const oneri = await oner(h.kayitId);
-    const c = await istek<Hata>('planlama_proje', 'POST', `/adimli-emirler/${h.hedefEmir.id}/iptal`, { surum: await surum(h.hedefEmir.id), altlariyla: true, altEmirIdleri: [] });
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.deepEqual(await oneriler(h.kayitId), [{ durum: 'dustu', neden: 'Emir iptal edildi.' }]);
+    for (const ek of [{}, { altlariyla: true, altEmirIdleri: [] }]) {
+      const c = await istek<Hata>('planlama_proje', 'POST', `/adimli-emirler/${h.hedefEmir.id}/iptal`, { surum: await surum(h.hedefEmir.id), ...ek });
+      assert.deepEqual([c.durum, /rework önerisi planlama onayını bekliyor/.test(c.govde.mesaj)], [409, true], JSON.stringify(c.govde));
+    }
+    assert.deepEqual(await oneriler(h.kayitId), [{ durum: 'bekliyor', neden: null }]);
     const acik = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'uretim-emirleri.rework-onay-bekliyor' AND yapildi IS NULL AND tekil_anahtar LIKE $1", [`%:${String(oneri.id)}%`]);
-    assert.equal(acik!.n, 0);
+    assert.ok(acik!.n > 0);
+    assert.equal((await onayla(oneri)).durum, 200);
   });
 
   test('K22, K23: öneri beklerken kayıt geri alınmaz ve başka karar yazılmaz; geri çekilince ikisi de açılır', async () => {

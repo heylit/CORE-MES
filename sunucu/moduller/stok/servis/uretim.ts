@@ -60,6 +60,7 @@ export {
   rezerveFisiAc,
   rezerveKaldir,
   rezerveListesi,
+  lotTasimasiniKilitle,
   rezerveyiAsmasin,
   sahipsizStatuluStoklar,
   statuTasi,
@@ -115,6 +116,7 @@ export {
   adimaGelenParcalar,
   hurdaSayimiYansit,
   reworktekiParcaninAdimi,
+  reworktekiParcaPayi,
 } from './hurda-yansimasi.ts';
 export {
   type UretimSayimiYansimasi,

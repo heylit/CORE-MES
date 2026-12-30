@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BirimSecenekleriCevabi, SiparisBirimi, SiparisBirimleriCevabi, TeklifAyrintiCevabi, TeklifDuzenleGovdesi, TeklifEkleGovdesi, TeklifProjeSecenegi, TeklifProjeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { CokSatir, Dugme, FormBolumu, FormHucre, FormIzgara, Girdi, KalemTablosu, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, FormHucre, FormIzgara, Girdi, KalemTablosu, KayitHatasi, OzetliForm, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
@@ -10,7 +10,7 @@ import { girilenFiyat, satisBirimiKisa } from './satis-birimi.ts';
 import { fiyatGirdisi, sonSurumKosullari } from './surum-kosullari.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { CubukHatasi, GonderimHatasi } from './GonderimHatasi.tsx';
-import { bosYap, girdiMetni, miktarMetni, paraBirimiSecenekleri, paraMetni, sayiGirdisi, sayiHatasi, tutarMetni } from './gorunum.ts';
+import { bosYap, girdiMetni, miktarMetni, paraBirimiSecenekleri, sayiGirdisi, sayiHatasi, tutarMetni } from './gorunum.ts';
 import { useKalemKlavyesi, useSatirYamasi } from './kalem-klavye.ts';
 import { KalemEki } from './KalemEki.tsx';
 import { YAPISTIRMA_IPUCU, fiyatHatasi, useKalemYapistirma } from './kalem-yapistir.ts';
@@ -18,10 +18,12 @@ import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
+import { OzetliBolum } from './OzetliBolum.tsx';
 import { kalemTutari, teklifOzeti } from './siparis-ozeti.ts';
 import { odemeSecimi, type OdemeListeleri } from './odeme-kosulu.ts';
+import { teklifFormuOzeti } from './teklif-formu-ozeti.ts';
 import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari, type KosulDegerleri } from './TeklifKosullari.tsx';
-import { eskiyseYenile, useKorumaliGonderim, yazmaIletisi } from './yazma.ts';
+import { ESKI_SURUM_ILETISI, eskiyseYenile, useKorumaliGonderim, yazmaIletisi } from './yazma.ts';
 
 interface SatirDegeri {
   anahtar: number;
@@ -175,7 +177,8 @@ const yerlilikGecerli = (v: string): boolean => /^(100(\.0{1,2})?|\d{1,2}(\.\d{1
 // Kartın oranı geçerliyse kalem oranı gönderilmez (sunucu kartınkini yazar).
 const karttanOran = (s: SatirDegeri): boolean => s.kart !== null && s.kart.yerlilikOrani !== null;
 
-const alanEsle = (alan: string): string => (alan === 'firmaId' ? 'firma'
+// Listenin bütününe verilen reddin kutusu yoktur; genel hata olarak yazar.
+const alanEsle = (alan: string): string | null => (alan === 'firmaId' ? 'firma' : alan === 'satirlar' ? null
   : alan.startsWith('kosullar.') ? kosulAlaniEsle(alan.slice('kosullar.'.length))
     : alan.replace(/^(satirlar\.\d+)\.(malzemeNo|musteriKodu)$/, '$1.kart'));
 const kalemAdi = (yol: string): string | null => { const i = /^satirlar\.(\d+)\./.exec(yol)?.[1]; return i === undefined ? null : `Kalem ${String(Number(i) + 1)}`; };
@@ -377,19 +380,15 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
   const pb = d.paraBirimi.trim().toUpperCase();
   const degisen = verilmis ? degisenler(ilk, d) : [];
   const sonNo = String(teklif?.sonSurumNo ?? '');
-  const degisenMetni = degisen.length === 0 ? `Sürüm ${sonNo} ile aynı.` : `${degisen.join(', ')}. Sürüm ${sonNo} kalemleri ve tutarıyla aynen kalır.`;
-  // Fark penceresi KDV dahil toplamı yazar; düzenlemede çubuktaki tutarın hangisi olduğu okunmazsa iki sayı çelişiyor görünür.
-  const kdvEki = verilmis ? ', KDV hariç' : '';
 
-  return (
-    <form ref={kok} className={yogun ? 'tc-sp-form tc-sp-form-yogun' : 'tc-sp-form'} onSubmit={form.gonder} noValidate aria-label={fiyatli ? 'Teklif' : 'Talep'}>
-      <section id="teklif-musteri" className="tc-sp-bolum" aria-label="Müşteri ve konu">
-        <FormBolumu baslik="Müşteri ve konu">
+  const alanlar = (
+    <>
+        <OzetliBolum ozetli={yogun} id="teklif-musteri" simge="building" baslik="Müşteri ve konu">
           <FormIzgara>
-            <FormHucre genislik={yogun ? 'orta' : 'yarim'}>{verilmis ? <Girdi etiket="Müşteri" readOnly value={d.firma?.ad ?? ''} /> : <MusteriArama crm="teklif" deger={d.firma} degistir={firmaSec} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />}</FormHucre>
-            <FormHucre genislik={yogun ? 'orta' : 'yarim'}>{verilmis ? <Girdi etiket="Konu" readOnly value={d.baslik} /> : <Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: 2027 yılı braket ihtiyacı" {...form.alan('baslik')} />}</FormHucre>
+            <FormHucre genislik={yogun ? 'orta' : 'yarim'} git="firma">{verilmis ? <Girdi etiket="Müşteri" readOnly value={d.firma?.ad ?? ''} /> : <MusteriArama crm="teklif" deger={d.firma} degistir={firmaSec} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />}</FormHucre>
+            <FormHucre genislik={yogun ? 'orta' : 'yarim'} git="konu">{verilmis ? <Girdi etiket="Konu" readOnly value={d.baslik} /> : <Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: 2027 yılı braket ihtiyacı" {...form.alan('baslik')} />}</FormHucre>
             <FormHucre genislik="kisa"><Girdi etiket="İstenen teslim tarihi" type="date" {...form.alan('istenenTarih')} /></FormHucre>
-            <FormHucre genislik="kisa">{verilmis ? <Girdi etiket="Para birimi" readOnly value={d.paraBirimi} /> : <Secim etiket="Para birimi" required secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} />}</FormHucre>
+            <FormHucre genislik="kisa" git="para-birimi">{verilmis ? <Girdi etiket="Para birimi" readOnly value={d.paraBirimi} /> : <Secim etiket="Para birimi" required secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} />}</FormHucre>
             {firmaKodlari.length > 0 && <FormHucre genislik="kisa"><FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={teklif !== null} {...(teklif === null ? {} : { ipucu: kayitliKodIpucu('Teklif', teklif.no, teklif.firmaKodu) })} /></FormHucre>}
             {verilmis ? (
               <FormHucre genislik="orta"><Girdi etiket="Proje" readOnly value={teklif.proje === null || teklif.proje === undefined ? '—' : projeMetni(teklif.proje)} ipucu={`Teklifte "Projeyi değiştir"den değişir.`} /></FormHucre>
@@ -406,14 +405,13 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
                 <FormHucre genislik={yogun ? 'orta' : 'yarim'}><Girdi etiket="Proje adı" autoComplete="off" placeholder={d.proje === '' ? 'Boşsa konu yazılır' : 'Boşsa ad değişmez'} {...form.alan('projeAdi')} /></FormHucre>
               </>
             )}
-            <FormHucre genislik="tam"><CokSatir etiket="Açıklama" rows={yogun ? 1 : 2} placeholder="Teknik resim revizyonu, malzeme, kaplama, teslim yeri" {...form.alan('aciklama')} /></FormHucre>
+            <FormHucre genislik={yogun ? 'orta' : 'tam'} git="aciklama"><CokSatir etiket="Açıklama" rows={yogun ? 1 : 2} placeholder={yogun ? 'Revizyon, malzeme, kaplama, teslim yeri' : 'Teknik resim revizyonu, malzeme, kaplama, teslim yeri'} {...form.alan('aciklama')} /></FormHucre>
           </FormIzgara>
-        </FormBolumu>
-      </section>
+        </OzetliBolum>
 
-      <section id="teklif-kalemler" className="tc-sp-bolum" aria-label="Kalemler">
-        <FormBolumu baslik={`Kalemler · ${String(d.satirlar.length)} kalem`}>
-          <div ref={klavye.kap} className="tc-spk tc-spk-tek" onKeyDown={klavye.tusa}>
+        <OzetliBolum ozetli={yogun} id="teklif-kalemler" simge="list" baslik="Kalemler" not={`${String(d.satirlar.length)} kalem`}>
+          {/* Özetli formda Ctrl+Enter kaydeder, Shift+Enter öncekine döner; ikisi formun tuşudur. */}
+          <div ref={klavye.kap} className="tc-spk tc-spk-tek" data-git="kalemler" onKeyDown={(o) => { if (!yogun || (!o.ctrlKey && !o.metaKey && !o.shiftKey)) klavye.tusa(o); }}>
           <KalemTablosu
             etiket="Kalem"
             sutunlar={[
@@ -546,34 +544,41 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
           />
           <p className="tc-spk-ipucu">{`${YAPISTIRMA_IPUCU} Kalem açıklaması müşteri belgesine ve siparişe geçer.`}</p>
           </div>
-        </FormBolumu>
-      </section>
+        </OzetliBolum>
 
       {fiyatli && odemeListeleri !== undefined && (
-        <section id="teklif-kosullar" className="tc-sp-bolum" aria-label="Koşullar">
-          <FormBolumu baslik="Koşullar">
-            <div className="tc-sp-izgara tc-sp-kosullar">
+          <OzetliBolum ozetli={yogun} simge="edit" baslik="Koşullar">
+            <div className="tc-sp-izgara tc-sp-kosullar" data-git="kosullar">
               <KosulAlanlari form={form} kdvOranlari={teklif?.kdvSecenekleri.oranlar ?? []} istenenTarih={d.istenenTarih === '' ? null : d.istenenTarih} fiyatlar={kalemFiyatlari(d)} odemeListeleri={odemeListeleri} />
             </div>
-          </FormBolumu>
-        </section>
+          </OzetliBolum>
       )}
+    </>
+  );
+  if (yogun) {
+    return (
+      <OzetliForm
+        sayfada ozet={teklifFormuOzeti({ d, kalemSayisi: d.satirlar.length, fiyatsiz, hatalar: dogrula(d, fiyatli, odemeListeleri), tutar: { toplam, iskontolu }, paraBirimi: pb, fiyatli, duzenleme: verilmis ? { surumNo: sonNo, degisen } : null })}
+        gonder={() => { form.gonder(); }} {...(vazgec === undefined ? {} : { vazgec })} suruyor={form.gonderiliyor} kapali={verilmis && fiyatsiz > 0} hataNo={form.hataNo} kaydetAdi={birincil}
+      >
+        <div className="tc-sp-form tc-sp-form-yogun">
+          <KayitHatasi ileti={form.eskiSurum ? ESKI_SURUM_ILETISI : form.genelHata} />
+          {alanlar}
+        </div>
+      </OzetliForm>
+    );
+  }
+
+  return (
+    <form ref={kok} className="tc-sp-form" onSubmit={form.gonder} noValidate aria-label="Talep">
+      {alanlar}
 
       <GonderimHatasi form={form} cubuklu etiket={kalemAdi} />
-      <div className={`tc-sp-kademe-cubuk${altindaFiyat ? ' tc-sp-cubuk-yerinde' : ''}${fiyatli ? ' tc-sp-cubuk-iki' : ''}${verilmis ? ' tc-sp-cubuk-duzenle' : ''}`}>
+      <div className={`tc-sp-kademe-cubuk${altindaFiyat ? ' tc-sp-cubuk-yerinde' : ''}`}>
         <CubukHatasi form={form} />
-        {verilmis && <p className="tc-sp-ipucu tc-sp-degisen" role="status" title={degisenMetni}>{degisenMetni}</p>}
-        {kirli && !verilmis && <p className="tc-sp-ipucu" role="status">Talepte kaydedilmemiş değişiklik var; sürüm kayıtlı talep üstüne verilir.</p>}
-        {fiyatsiz > 0 && <p className="tc-sp-ipucu" role="status">{verilmis ? `${String(fiyatsiz)} kalemin birim fiyatı yok; fiyat girilince sürüm verilir.` : `${String(fiyatsiz)} kalem fiyatsız: yalnız talep açılır.`}</p>}
+        {kirli && <p className="tc-sp-ipucu" role="status">Talepte kaydedilmemiş değişiklik var; sürüm kayıtlı talep üstüne verilir.</p>}
         <div className="tc-sp-alt-cubuk">
-          {fiyatli && (
-            <dl className="tc-sp-cubuk-tutar" aria-label="Tutar">
-              <div className="tc-sp-cubuk-ek"><dt>{`Teklif tutarı${kdvEki}`}</dt><dd>{toplam === null ? '—' : paraMetni(toplam, pb)}</dd></div>
-              <div><dt>{`İskontolu (%${miktarMetni(sayiGirdisi(d.iskontoOrani) || '0')}${kdvEki})`}</dt><dd>{iskontolu === null ? '—' : paraMetni(iskontolu, pb)}</dd></div>
-            </dl>
-          )}
-          {vazgec !== undefined && <Dugme onClick={vazgec} disabled={form.gonderiliyor}>Vazgeç</Dugme>}
-          <Dugme tur={altindaFiyat ? 'ikincil' : 'birincil'} type="submit" simge="check" yukleniyor={form.gonderiliyor} disabled={verilmis && fiyatsiz > 0}>{birincil}</Dugme>
+          <Dugme tur={altindaFiyat ? 'ikincil' : 'birincil'} type="submit" simge="check" yukleniyor={form.gonderiliyor}>{birincil}</Dugme>
         </div>
       </div>
     </form>

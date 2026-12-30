@@ -58,8 +58,33 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await p.getByRole('button', { name: 'Tedarikçi ara' }).click();
     await expect(page.getByRole('listbox', { name: 'Tedarikçi ara' }).getByRole('option', { name: /^ORN Takım Sanayi/ })).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(p.getByLabel(/Son cevap tarihi/)).toBeVisible();
+    await expect(p.locator('input[type=date]')).toBeVisible();
     await tasmaYok(page);
+  });
+
+  // Yükseklik sınırları özetli düzenden önceki pencerenin aynı içerikle ölçülen boyudur.
+  test('5502 Yeni RFQ özetli: ekleme düğmesi hep ekranda, eksikler adıyla yazar, eksik gönderimde imleç talepte; pencere eskisinden uzun değil', async ({ page, ac, ag }) => {
+    await teklifleriAc(page, ac, [...TALEPLER, TASLAK]);
+    await page.getByRole('button', { name: 'Yeni RFQ' }).click();
+    const p = page.getByRole('dialog', { name: 'Yeni RFQ' });
+    const ozet = p.getByRole('complementary', { name: 'Özet' });
+    await expect(ozet.getByText('Eksik: talep, tedarikçi')).toBeInViewport({ ratio: 1 });
+    await p.getByRole('button', { name: 'Tedarikçileri ekle (2 eksik)' }).click();
+    const talep = p.getByRole('combobox', { name: /Talep/ });
+    await expect(talep).toBeFocused();
+    await talep.selectOption(TASLAK.id);
+    for (let i = 0; i < 3; i++) {
+      await p.getByRole('button', { name: 'Tedarikçi ara' }).click();
+      await page.getByRole('listbox', { name: 'Tedarikçi ara' }).getByRole('option').first().click();
+    }
+    await expect(ozet.getByText('3 tedarikçi', { exact: true })).toBeVisible();
+    await p.getByRole('row').last().scrollIntoViewIfNeeded();
+    await expect(p.getByRole('button', { name: 'Tedarikçileri ekle', exact: true })).toBeInViewport({ ratio: 1 });
+    const boy = await p.locator('.tc-ozf-ana').evaluate((e) => e.lastElementChild!.getBoundingClientRect().bottom - e.firstElementChild!.getBoundingClientRect().top);
+    const genislik = page.viewportSize()?.width ?? 1280;
+    expect(boy).toBeLessThanOrEqual(genislik >= 1280 ? 558 : genislik >= 768 ? 712 : 1084);
+    await tasmaYok(page);
+    expect(ag.yazmalar).toEqual([]);
   });
 
   test('D8 tek teklif formu (menüde "Kademe ve alternatif"): formun üstü ortak ızgarada, tarih ve para birimi aynı satırda; taşma yok', async ({ page, ac }) => {

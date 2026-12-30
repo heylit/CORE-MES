@@ -61,13 +61,13 @@ describe('5401 hatalı lot ve ilk parça bekleyenler aynı uygunsuzlukta (gerçe
       assert.equal(await lotStogu(x, lot), sonra);
       await defterTutar(x);
     });
-    test(`hatalı parça uygunsuzluktayken verilen karar (${karar}) yalnız bekleyen parçaya işler, cevabı uygunsuzluk yokmuş gibidir`, async () => {
+    test(`hatalı parça uygunsuzluktayken verilen karar (${karar}) yalnız bekleyen parçaya işler; stoktan elle düşülmüş parçayı söyler, uygunsuzluğu söylemez`, async () => {
       const { x, lot, hLot, op10 } = await hataliVeBekleyen(0);
       await isizCikar(o().vt, { malzemeId: x.hm, konumId: x.ist[0]!.konum, partiId: await partisi(x.hm, lot.id), statuId: x.statu(10)! }, 1, (await kisi('yonetici')).id, 'karar_bekliyor');
       await uygunsuzlukAc(`NCR-ORN-HATALI-${karar}`, await partisi(x.hm, hLot.id), null, '', hLot.lotNo);
       assert.deepEqual([await lotStogu(x, lot), await lotStogu(x, hLot)], ['A/hm1/10/karar_bekliyor=3 A/hm1/10/serbest=4', 'A/hm1/10/red=2']);
       const { uyari } = await tamam(istek<{ uyari?: string }>('yonetici', 'POST', `/kalite-merkezi/ilk-parca/${x.e}/karar`, { isEmriId: op10, karar, gerekce: 'ORN gerekçe' }));
-      assert.equal(uyari, undefined);
+      assert.equal(uyari, '1 adet stokta bulunamadı; karar o parçalara işlenmedi.');
       assert.deepEqual([await lotStogu(x, lot), await lotStogu(x, hLot)], [karar === 'ret' ? 'A/hm1/10/red=3 A/hm1/10/serbest=4' : 'A/hm1/10/serbest=7', 'A/hm1/10/red=2']);
       await defterTutar(x);
     });

@@ -32,7 +32,7 @@ export function PlanlamaAyarlari({ bolum, ...o }: PlanlamaEkranOzellikleri & { b
 function Taslakli({ o, bolum, ortak }: { o: PlanlamaEkranOzellikleri; bolum: BolumAnahtari; ortak: PlanlamaCalismasi }) {
   const { bildir } = useBildirim();
   const yazabilir = o.yetki.planYaz && o.komut !== null;
-  const tk = useTaslak(yazabilir, (ileti) => { bildir('hata', ileti); });
+  const tk = useTaslak(yazabilir, (ileti) => { bildir('hata', ileti); }, undefined, ortak);
   const ham = tk.cevap?.taslak ? tk.cevap.calisma : null;
   const gorunum = useMemo(() => (ham === null ? null : calismaOku(ham)), [ham]) ?? ortak;
   return <AyarlarGovdesi o={o} bolum={bolum} ortak={ortak} c={gorunum} taslak={yazabilir ? tk : null} />;

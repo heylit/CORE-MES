@@ -185,6 +185,7 @@ export const VADE_BASLANGICLARI = ['teslim', 'siparis'] as const;
 export type VadeBaslangici = (typeof VADE_BASLANGICLARI)[number];
 
 // İstemci yalnız satın almanın alanlarını yazar; teslim stok mal kabulünde yazılır (SAT-37, SAT-38, SH1 a); kalite GKK gelene kadar boş.
+export const TEDARIKCI_ADRESI_SINIRI = 900;
 export const siparisSemasi = z.object({
   teklifId: uuid,
   siparisNo: metin(40),
@@ -194,6 +195,8 @@ export const siparisSemasi = z.object({
   vadeBaslangici: z.enum(VADE_BASLANGICLARI).default('teslim'),
   // 3574-1: firma başlığının ayrıntıları. Gönderilmeyen alan saklanan değeri korur (bu alanları bilmeyen ekran silmez).
   teslimYeri: z.string().max(200).optional(),
+  // 5580: Sipariş Emri'nde yazan tedarikçi adresi (firmanın kayıtlı adresinin o günkü metni); boş: yazılmaz.
+  tedarikciAdresi: z.string().max(TEDARIKCI_ADRESI_SINIRI).optional(),
   // Tedarikçiye not sipariş metnine girer; iç not tedarikçiye gitmez.
   tedarikciNotu: z.string().max(2000).optional(),
   icNot: z.string().max(2000).optional(),
@@ -247,7 +250,7 @@ export const siparisLogoSemasi = z.object({
   logodanAlindi: z.boolean(),
 });
 // 3574-2a: sipariş değişikliği geçmişi (değişiklik öğesi ve satırı).
-export const SIPARIS_DEGISIKLIGI_ALANLARI = ['miktar', 'birim', 'birimFiyat', 'termin', 'not', 'iptal', 'vadeGun', 'kdvOrani', 'teslimYeri', 'teslimYontemi', 'teslimSekli', 'tedarikciNotu', 'icNot'] as const;
+export const SIPARIS_DEGISIKLIGI_ALANLARI = ['miktar', 'birim', 'birimFiyat', 'termin', 'not', 'iptal', 'vadeGun', 'kdvOrani', 'teslimYeri', 'tedarikciAdresi', 'teslimYontemi', 'teslimSekli', 'tedarikciNotu', 'icNot'] as const;
 export type SiparisDegisikligiAlani = (typeof SIPARIS_DEGISIKLIGI_ALANLARI)[number];
 // Değişikliğin bir alanı: önce ve sonra metin olarak (tarih ISO, sayı ondalık metin); kalem alanı satırın, başlık alanı siparişin.
 // `onayaDusurur`: bu alan değişikliği tek başına onay ister (S1 a, S2 a).
@@ -534,6 +537,7 @@ export const siparisVerGovdesi = z.object({
     beklenenTeslim: tarih,
     vadeBaslangici: z.enum(VADE_BASLANGICLARI).default('teslim'),
     teslimYeri: metin(200),
+    tedarikciAdresi: metin(TEDARIKCI_ADRESI_SINIRI),
     tedarikciNotu: metin(2000),
     icNot: metin(2000),
     // 4467 D3: sipariş verilirken seçilen KDV oranı (sipariş günündeki geçerli oranlardan); null: o günün genel oranı (bugünkü davranış).
@@ -586,6 +590,8 @@ export const siparisDegistirGovdesi = z.object({
     vadeGun: z.number().int().min(0).max(3650),
     kdvOrani: z.string().regex(KDV_ORANI_DESENI, 'KDV oranı geçersiz.').nullable(),
     teslimYeri: metin(200),
+    // 5580: gönderilmezse değişmez (alanı bilmeyen eski ekran ve bekleyen eski öneri).
+    tedarikciAdresi: z.string().trim().max(TEDARIKCI_ADRESI_SINIRI).optional(),
     // 4811: gönderilmezse şekil değişmez (alanı bilmeyen eski ekran ve bekleyen eski öneri).
     teslimSekli: z.string().trim().max(200).optional(),
     // Talebin teslim yöntemi: şekille aynı kayıtta yazılır ki onay beklerken ya da reddedilince ikisi ayrılmasın. Gönderilmezse değişmez.
@@ -808,7 +814,8 @@ export const talepSemasi = z.object({
   // 3593: kalemde talep edenin işaretlediği alternatif kartları (işaretlendiği hâliyle); işaretsiz kalem listede yoktur. Yalnız çıkışta.
   kalemAlternatifleri: z.array(z.object({ kalemId: uuid, kartlar: z.array(kalemAlternatifKartiSemasi) })).optional(),
   // 3121 (1105 a): sipariş satırında değerler siparişteki kart kopyasındandır; eski kopyada işlem ve ölçü kaydedilmemişse `kayitsiz`.
-  siparisOzellikleri: z.array(z.object({ kalemId: uuid, teklifId: uuid, ...malzemeOzelligiAlanlari, kayitsiz: z.boolean() })).optional(),
+  // 5637: kod ve ad sipariş anındaki karttandır (alternatifle verilen satırda alternatif kart); eski kopyada ikisi de yoktur.
+  siparisOzellikleri: z.array(z.object({ kalemId: uuid, teklifId: uuid, ...malzemeOzelligiAlanlari, ad: z.string().nullable().optional(), kayitsiz: z.boolean() })).optional(),
   // Yalnız talep edenin görünümünde (SAT-53 b): kararın seçtiği tedarikçiler; karar yoksa boş. Teklif ve fiyat taşımaz.
   secilenTedarikciler: z.array(z.object({ firmaId: z.number().int().nullable(), ad: z.string() })).optional(),
   karar: kararCikisSemasi.nullable(),
@@ -1371,6 +1378,8 @@ export const talebimSemasi = z.object({
   duzenleme: z.object({
     tur: z.enum(TALEP_TURLERI), birim: z.string().nullable(), talepEdenKisiId: z.number().int().nullable(), talepEdenDegisir: z.boolean(), uretimEmriId: z.number().int().nullable(),
     projeId: z.number().int().nullable(), teklifVar: z.boolean(), istekGitti: z.boolean(),
+    // 5591: adetten başka birimle alınan fason kalemin (kimliğiyle) işinin adedi; adetli karta dönülünce miktar budur. İşi kapanan kalem gelmez.
+    fasonAdetleri: z.record(z.string(), z.number().int()).optional(),
   }).optional(),
   ihtiyacTarihi: z.string().nullable(),
   olusturma: z.string(),

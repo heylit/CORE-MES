@@ -76,7 +76,7 @@ function ac(adres: string) {
 }
 const deger = (ad: RegExp | string): string => (screen.getByLabelText(ad) as HTMLInputElement).value;
 const yazVe = (ad: RegExp | string, value: string) => { fireEvent.change(screen.getByLabelText(ad), { target: { value } }); };
-const verDugmesi = () => screen.findByRole('button', { name: 'Sürüm 2 olarak ver' });
+const verDugmesi = () => screen.findByRole('button', { name: /^Sürüm 2 olarak ver/ });
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -85,7 +85,7 @@ describe('4687: verilmiş teklifi düzenleme formu', () => {
     const istekler = sunucuKur(FIYATCI, () => TEKLIF);
     ac(DUZENLE);
     await verDugmesi();
-    expect(screen.getByText('Sürüm 1 ile aynı.')).toBeTruthy();
+    expect(screen.getByText(/Sürüm 1 ile aynı\.$/)).toBeTruthy();
     expect([deger(/^Kalem 1 miktar/), deger(/^Kalem 1 birim fiyat/), deger(/^Kalem 2 tanım/), deger(/^Kalem 2 miktar/), deger(/^Kalem 2 birim fiyat/)]).toEqual(['40', '10', 'ORN Burc', '5', '20']);
     expect([deger(/^İskonto/), deger(/^KDV oranı/), deger('Teslim süresi (gün)'), deger('İstenen teslim tarihi'), deger('Açıklama')]).toEqual(['10', '20.00', '30', '2027-01-20', 'ORN aciklama']);
     for (const [ad, d] of [['Müşteri', 'ORN Musteri A'], ['Konu', 'ORN set talebi'], ['Para birimi', 'TRY'], ['Proje', '26-ORN-001 · ORN set']] as const) {
@@ -116,7 +116,7 @@ describe('4687: verilmiş teklifi düzenleme formu', () => {
     await verDugmesi();
     const kod = () => screen.getByRole('combobox', { name: /^Kalem 2 malzeme kodu/ }) as HTMLInputElement;
     expect([kod().value, deger(/^Kalem 2 açıklama/)]).toEqual(['ORN-MK-1', 'Sert eloksal']);
-    expect(screen.getByText('Sürüm 1 ile aynı.')).toBeTruthy();
+    expect(screen.getByText(/Sürüm 1 ile aynı\.$/)).toBeTruthy();
     fireEvent.focus(kod()); fireEvent.blur(kod());
     // Arama yazım durunca gider; gitmediği ancak o süre geçince söylenir.
     await act(() => new Promise((r) => { setTimeout(r, 600); }));
@@ -181,7 +181,7 @@ describe('4687: verilmiş teklifi düzenleme formu', () => {
     fireEvent.change(screen.getByRole('combobox', { name: /^Kalem 1 tanım/ }), { target: { value: 'ORN Mil uzun' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kalem 2 sil' }));
     yazVe('İstenen teslim tarihi', '2027-02-01');
-    expect(screen.getByText('1 kalem çıkarıldı, 1 kalemde bilgi değişti, istenen tarih değişti. Sürüm 1 kalemleri ve tutarıyla aynen kalır.')).toBeTruthy();
+    expect(screen.getByText(/1 kalem çıkarıldı, 1 kalemde bilgi değişti, istenen tarih değişti\.$/)).toBeTruthy();
     fireEvent.click(await verDugmesi());
     expect(await screen.findByText('Sürüm 2 onay bekliyor.')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -210,21 +210,22 @@ describe('4687: verilmiş teklifi düzenleme formu', () => {
     const dugme = await verDugmesi() as HTMLButtonElement;
     // Aynı sayının başka yazımı değişiklik sayılmaz.
     yazVe(/^Kalem 1 miktar/, '40,0');
-    expect(screen.getByText('Sürüm 1 ile aynı.')).toBeTruthy();
+    expect(screen.getByText(/Sürüm 1 ile aynı\.$/)).toBeTruthy();
     yazVe(/^Kalem 1 miktar/, '60');
     yazVe(/^Kalem 1 birim fiyat/, '9');
     yazVe(/^İskonto/, '0');
     yazVe('Açıklama', 'ORN yeni aciklama');
     fireEvent.click(screen.getByRole('button', { name: 'Kalem ekle' }));
-    expect(screen.getByText('1 kalem eklendi, 1 kalemde miktar değişti, 1 kalemde fiyat değişti, koşullar değişti, açıklama değişti. Sürüm 1 kalemleri ve tutarıyla aynen kalır.')).toBeTruthy();
-    expect(screen.getByText('1 kalemin birim fiyatı yok; fiyat girilince sürüm verilir.')).toBeTruthy();
-    expect(dugme.disabled).toBe(true);
+    const neden = screen.getByText('1 kalemin birim fiyatı yok; fiyat girilince sürüm verilir. 1 kalem eklendi, 1 kalemde miktar değişti, 1 kalemde fiyat değişti, koşullar değişti, açıklama değişti.');
+    expect([dugme.disabled, dugme.getAttribute('aria-describedby')]).toEqual([true, neden.id]);
     yazVe(/^Kalem 3 tanım/, 'ORN Pul');
     yazVe(/^Kalem 3 miktar/, '2');
     yazVe(/^Kalem 3 birim fiyat/, '30');
     // 60 x 9 + 5 x 20 + 2 x 30.
-    const tutar = screen.getByLabelText('Tutar');
-    expect([within(tutar).getByText('Teklif tutarı, KDV hariç').nextElementSibling?.textContent, dugme.disabled]).toEqual(['700,00 TRY', false]);
+    const tutar = screen.getByText('Teklif tutarı').parentElement!;
+    expect(within(tutar).getByText('700,00 TRY')).toBeTruthy();
+    expect(within(tutar).getByText(/^KDV hariç\./)).toBeTruthy();
+    expect(dugme.disabled).toBe(false);
     fireEvent.click(dugme);
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({ aciklama: 'ORN yeni aciklama', satirlar: [{ miktar: '60', birimFiyat: '9' }, {}, { malzemeNo: null, tanim: 'ORN Pul', miktar: '2', birimFiyat: '30' }] });

@@ -10,7 +10,7 @@ import { adimAdi, siparisRotasi, type PlanVerisi, type PlanlamaCalismasi } from 
 export interface KaynakEmirleri {
   orders: readonly {
     id: string; itemId?: string; status: string; besleme?: { ust: string } | undefined;
-    dugumler?: readonly { dugum: string; itemId: string; adimlar: readonly { kaynakOpNo: number; durum: string }[] }[] | undefined;
+    dugumler?: readonly { dugum: string; itemId: string; adimlar: readonly { opNo?: number; kaynakOpNo: number; durum: string }[] }[] | undefined;
   }[];
   opStatus: Readonly<Record<string, string>>;
 }

@@ -18,4 +18,5 @@ export * from './kurallar/fason-malzemesi.ts';
 export * from './kurallar/depo-isleri.ts';
 export * from './kurallar/emir-isleri.ts';
 export * from './kurallar/dis-firmalar.ts';
+export * from './kurallar/musteri-partisi.ts';
 export * from './kurallar/akis-duzelt.ts';

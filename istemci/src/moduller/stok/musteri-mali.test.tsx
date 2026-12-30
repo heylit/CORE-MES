@@ -13,8 +13,8 @@ const AYRINTI = {
   bakiyeler: [{ id: 31, malzemeId: 901, malzemeAd: 'ORN çubuk', konumId: 5, konumKod: 'KABUL', partiId: 8, partiEtiketi: 'ORN-L-8', miktar: '8.000', ilkGiris: '2026-10-01T08:00:00+03:00', ambalaj: null, statuId: null }],
   ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null }, sonHareketler: [], statuKirilimi: [], tanimliStatuler: [], rezerveler: [], bekleyenler: [],
 } satisfies MalzemeAyrintiCevabi;
-const kur = (mallar: MusteriMallariCevabi['mallar'], ek: Parameters<typeof sunucuKur>[1] = {}) => {
-  const istekler = sunucuKur(DEPOCU, { 'GET /stok/malzemeler/901': () => json(200, AYRINTI), 'GET /stok/musteri-mallari': () => json(200, { mallar }), ...ek });
+const kur = (mallar: MusteriMallariCevabi['mallar'], ek: Parameters<typeof sunucuKur>[1] = {}, partiler: MusteriMallariCevabi['partiler'] = []) => {
+  const istekler = sunucuKur(DEPOCU, { 'GET /stok/malzemeler/901': () => json(200, AYRINTI), 'GET /stok/musteri-mallari': () => json(200, { mallar, partiler }), ...ek });
   ac('/stok/malzemeler/901');
   return istekler;
 };
@@ -58,5 +58,22 @@ describe('5459 stok ekranında müşterinin malı', () => {
     cleanup();
     kur([]);
     expect(nedenler(await cikisAc())).not.toContain('Müşteriye iade');
+  });
+  it('birlikte seçilen kartta sahibi parti söyler: kırılım, "Kimin" sütunu ve iade yalnız müşterinin partisinde', async () => {
+    const bizim = AYRINTI.bakiyeler[0]!;
+    const ikili = { ...AYRINTI, bakiyeler: [{ ...bizim, miktar: '40.000' }, { ...bizim, id: 32, konumKod: 'ORN-A1', partiId: 9, partiEtiketi: 'ORN-L-9', miktar: '60.000' }] };
+    const partiler = [{ partiId: 9, malzemeId: 901, musteri: 'ORN Müşteri A' }];
+    kur([], { 'GET /stok/malzemeler/901': () => json(200, ikili) }, partiler);
+    expect(await screen.findByText(/Bizim 40 adet, ORN Müşteri A 60 adet/)).toBeTruthy();
+    const satir = (kod: string) => within(within(screen.getByRole('table', { name: 'Bakiye satırları' })).getByText(kod).closest('tr')!);
+    expect([satir('KABUL').getByText('Bizim'), satir('ORN-A1').getByText('ORN Müşteri A')]).toHaveLength(2);
+    fireEvent.click(satir('KABUL').getByRole('button', { name: 'Çıkış' }));
+    expect(nedenler(await screen.findByRole('dialog'))).not.toContain('Müşteriye iade');
+    cleanup();
+    kur([], { 'GET /stok/malzemeler/901': () => json(200, ikili) }, [{ ...partiler[0]!, musteri: null }]);
+    expect(await screen.findByText(/Bizim 40 adet, Müşterinin 60 adet/)).toBeTruthy();
+    fireEvent.click(satir('ORN-A1').getByRole('button', { name: 'Çıkış' }));
+    const p = await screen.findByRole('dialog');
+    expect([nedenler(p).includes('Müşteriye iade'), within(p).getByText('Müşterinin malı') !== null]).toEqual([true, true]);
   });
 });

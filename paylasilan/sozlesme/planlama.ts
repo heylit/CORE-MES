@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { HATA_KODLARI } from '../hata.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
-import { PLAN_KURALLARI, canliyaAlOnizlemesiCevabi, itilenPay, kapaliSaatKabul, planCanliOzeti, senaryolarCevabi } from './plan.ts';
+import { PLAN_KURALLARI, canliyaAlOnizlemesiCevabi, itilenPay, kapaliSaatKabul, planCanliOzeti, senaryolarCevabi, yazilmayanSatiri } from './plan.ts';
 import { PLANLAMA_ANAHTARI_BICIMI, receteRotaDurumCevabi, yazGovdesi } from './recete-rota.ts';
-import { isTasiGovdesi, planaAlGovdesi } from './planlama-atolye.ts';
+import { gorulenRota, isTasiGovdesi, planaAlGovdesi } from './planlama-atolye.ts';
 import { sonDurumSemasi } from './uretim-emirleri.ts';
 
 // Planlama sözleşmesi (658 b): planlama sayfası, çalışma kaydı ve plan motoru plan modülünün uçlarıdır (/plan/...). Reçete ve Rota yalnız
@@ -131,6 +131,8 @@ export const calismaTaslagiCevabi = z.object({
   uyarilar: z.array(z.string()).optional(),
   // 3793: öncülünün sunucudaki bitişinden önce kalan, arkasına itilen paylar.
   itilen: z.array(itilenPay).optional(),
+  // 5525: yazılmayan işler, kökleriyle (canlıya alma önizlemesindekiyle aynı).
+  yazilmayanlar: z.array(yazilmayanSatiri).optional(),
 });
 
 // 507 3 a (503'ün tersi): plan taslağının yerleşimleri ve kilitleri çalışmaya yazılır (eski "Çalışmaya aç"ın planı). Yalnız çalışmada
@@ -189,6 +191,8 @@ export const durumCevabi = receteRotaDurumCevabi.extend({
   calisanAdimlar: z.array(z.object({
     anahtar: z.string(), makineId: kimlikMetni.nullable(), baslangic: zamanSemasi.nullable(), sayimAni: zamanSemasi.nullable(),
     kalanVerimliDk: z.number(), saglam: z.number().int(), adet: z.number().int(),
+    // 5616: sayım bugünden önceyse kaynağın o günden bugüne kadarki çalışma aralıkları (kalan önce bunlardan, sonra bugünün 00:00'ından düşer); yoksa alan gelmez.
+    gecmisCalisma: z.object({ bugun: zamanSemasi, araliklar: z.array(z.object({ baslangic: zamanSemasi, bitis: zamanSemasi })) }).optional(),
     // 3681: bölünmüş adımın payı başına sayım (kişi payında kişinin, makine payında makinenin sağlamı); bölünmemiş adımda ve çözücü bağlı değilken yok.
     paylar: z.array(z.object({ makineId: kimlikMetni.nullable(), kisiId: kimlikMetni.nullable(), sayilan: z.number().int().nonnegative() })).optional(),
   })).nullable().optional(),
@@ -532,8 +536,8 @@ export const taslakAyarlari = z.object({
   kisitKipi: z.object({ aparat: z.enum(KAYNAK_KISIT_KIPLERI), olcu: z.enum(KAYNAK_KISIT_KIPLERI), takim: z.enum(KAYNAK_KISIT_KIPLERI) }).partial().strict().optional(),
 }).strict();
 export const taslakKomutu = z.discriminatedUnion('tur', [
-  isTasiGovdesi.omit({ calismaSurumu: true }).extend({ tur: z.literal('tasi') }).strict(),
-  planaAlGovdesi.omit({ calismaSurumu: true }).extend({ tur: z.literal('plana-al') }).strict(),
+  isTasiGovdesi.omit({ calismaSurumu: true, gorulenRota: true }).extend({ tur: z.literal('tasi') }).strict(),
+  planaAlGovdesi.omit({ calismaSurumu: true, gorulenRota: true }).extend({ tur: z.literal('plana-al') }).strict(),
   z.object({ tur: z.literal('ayar'), ayar: taslakAyarlari, ayrinti: z.string().trim().max(500) }).strict(),
   // 5388: emirler, kendileri geri konana kadar plan dışında kalır (alt emirleriyle); başlamış adım yerinde kalır.
   z.object({ tur: z.literal('plandan-cikar'), emirler: z.array(taslakKimlik).min(1).max(5000) }).strict(),
@@ -565,13 +569,16 @@ export const taslakKomutu = z.discriminatedUnion('tur', [
   // gününün 00:00'ı 0, çeyrek saat adımlı); şimdiden sonra ve ufuk içinde olduğunu sunucu denetler. Aynı adıma yeni bildirim öncekinin yerine geçer.
   z.object({ tur: z.literal('adim-bekler'), isId: taslakKimlik, kadar: durusSaati, neden: z.enum(['malzeme', 'kisi']) }).strict(),
   z.object({ tur: z.literal('adim-bekler-sil'), isId: taslakKimlik }).strict(),
+  // 5518: işin sabitlemesini çöz. Kişinin bu taslakta kendi sabitlediği iş yetki istemez; ortak canlı plandaki sabitlemeyi de çözer ve
+  // kilitleme yetkisi ister. Sabitlemek ayrı komut değildir: iş kendi saatine taşınır.
+  z.object({ tur: z.literal('sabitleme-coz'), isId: taslakKimlik, ortak: z.literal(true).optional() }).strict(),
   // 3488 c: adımı elle böl. isId adımın kimliğidir (emir.adım, pay eki yok); paylar 2-6 parça, her biri adet ve adımın uygun tezgâhı. Adet
   // toplamı adımın adedidir (sunucu denetler). Aynı adıma yeni bölme öncekinin yerine geçer; sil bölmeyi kaldırır, motor yine kendisi yerleştirir.
   z.object({ tur: z.literal('elle-bol'), isId: taslakKimlik, paylar: z.array(z.object({ adet: z.number().int().min(1).max(1_000_000), tezgah: taslakKimlik }).strict()).min(2).max(6) }).strict(),
   z.object({ tur: z.literal('elle-bol-sil'), isId: taslakKimlik }).strict(),
 ]);
 // taslakSurumu: sayfanın gördüğü taslak sürümü (taslak yoksa null); iki sekmede aynı kişinin yazması birbirini ezmez.
-export const taslakKomutGovdesi = z.object({ taslakSurumu: z.number().int().nullable(), komut: taslakKomutu }).strict();
+export const taslakKomutGovdesi = z.object({ taslakSurumu: z.number().int().nullable(), komut: taslakKomutu, gorulenRota }).strict();
 export const taslakSurumGovdesi = z.object({ taslakSurumu: z.number().int() }).strict();
 // secimler: çatışma anahtarı başına karar; 'benim' komutu yine uygular, 'onun' komutu taslaktan düşer.
 export const taslakUygulaGovdesi = z.object({
@@ -590,13 +597,16 @@ export const taslakDizGovdesi = z.object({ taslakSurumu: z.number().int(), is: z
 // Satırdaki komut: kişinin gönderdikleri ve sunucunun yazdığı dizme (planı satırda gösterilmez).
 export const taslakSatirKomutu = z.union([taslakKomutu, z.object({ tur: z.literal('diz'), isler: z.array(z.string()) }).strict()]);
 // Komut satırı: sunucunun yazdığı ad ve zamanla. hata: güncel ortak çalışmaya artık uygulanamıyorsa nedeni (başladı, emir kalktı, plan
-// yeniden dizilmeli...). uyari: komut uygulandı, bir bölümü yapılmadı.
-export const taslakSatiri = z.object({ komut: taslakSatirKomutu, ne: z.string(), t: z.number(), hata: z.string().nullable(), uyari: z.string().optional() });
+// yeniden dizilmeli...). uyari: komut uygulandı, bir bölümü yapılmadı. kalkti (5557): komutun operasyonu bugünkü rotada yok; anahtarları eski
+// rotanındır, geri alınınca yeniden yazılamaz.
+export const taslakSatiri = z.object({ komut: taslakSatirKomutu, ne: z.string(), t: z.number(), hata: z.string().nullable(), uyari: z.string().optional(), kalkti: z.literal(true).optional() });
 export const taslakCevabi = z.object({
   taslak: z.object({ surum: z.number().int(), tabanSurum: z.number().int(), satirlar: z.array(taslakSatiri) }).nullable(),
   // Taslağın uygulanmış görünümü; taslak yoksa ortak çalışma. surum ortak çalışmanın sürümüdür.
   calisma: z.record(z.string(), z.unknown()).nullable(),
   surum: z.number().int().nullable(),
+  // 5518: canlı planda sabit olan işler (taslakta çözülenler hariç); sıraya konamaz. Yoksa gelmez.
+  ortakKilitli: z.array(z.string()).optional(),
 });
 // Uygula: çatışma varsa ve seçim eksikse yazılmaz, çatışmalar döner. anahtar: 'emir:<id>', 'tezgah:<id>' ya da '*' (plan ayarı ya da yeniden dizilen plan).
 // kaynaklar (3733): anahtara araya giren değişikliği kimin, ne zaman, neyle yaptığı. sinif: ben (kişinin başka penceredeki değişikliği),

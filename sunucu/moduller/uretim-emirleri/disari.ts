@@ -211,6 +211,8 @@ function uretenKisi(kullanici: Kullanici): number {
 // Aynı transaction'da art arda komut koşan çağıran (Arkon kayıt ekleme) komutlarını bunun içinde çağırır: kişi kapsamı ve ad
 // tabloları kapsam boyunca bir kez okunur. Çağıran kapsam içinde kişi, rol, iş merkezi ataması ya da istasyon yazmaz.
 export const komutOnbellegiyle = <T>(db: Db, is: () => Promise<T>): Promise<T> => servis.komutOnbellegiyle(db, is);
+// Kapsam açıkken anahtarın okuması istek içinde bir kez yapılır; kapsam dışında her çağrı tazedir. Yalnız toplu kaydın değiştirmediği bilgi okunur.
+export const komutOnbelleginde = <T>(db: Db, anahtar: string, oku: () => Promise<T>): Promise<T> => servis.onbellekte(db, anahtar, oku);
 // isEmriId (isteğe bağlı, paralel adım 639): komutun adımı. Verilmezse emrin tek açık adımı, yoksa sıradaki; iki açık adım varsa
 // CAKISMA (adım seçilmeli). Verilen adım bu emrin değilse BULUNAMADI.
 export const emirAyar = (db: Db, kullanici: Kullanici, id: number, an?: string, isEmriId?: number): Promise<{ emir: Emir }> =>
@@ -423,7 +425,7 @@ export {
 } from './takip-okumasi.ts';
 // Emirlerin iş emirlerinin hazırlık maddeleri, hâlleriyle; sorgu sayısı emir sayısıyla büyümez. Yetki denetlemez, çağıran denetler (4714).
 export { emirlerinHazirliklari } from './hazirlik.ts';
-// Emir düzeyinde karar bekleyen ve redde kalan adet; sayımı olmayan emir sıfırla gelir.
+// Emir düzeyinde karar bekleyen ve redde kalan adet, katılmış kollarınınki içinde; sayımı olmayan emir sıfırla gelir.
 export const kararSayaclari = (db: Db, idler: readonly number[]): Promise<Map<number, { kararBekliyor: number; red: number }>> =>
   servis.kararSayaclari(db, idler);
 export const emirDuraklat = (db: Db, kullanici: Kullanici, id: number, an?: string, isEmriId?: number): Promise<{ emir: Emir }> =>
@@ -1279,6 +1281,13 @@ export {
   kaynaktaMuayeneGorevleri,
   kaynaktaMuayeneOnayla,
 } from './kontrol-adimi.ts';
+// 5526: rotada tanımlı, kararı bitmemiş kaynağında muayeneler (Kalite Merkezi giriş kontrolü listesi); kişinin iş merkezi kısıtı uygulanır.
+export { acikMuayeneListesi } from './kaynakta-muayene/servis.ts';
+// 5526: firmada ret edilen parçanın stok ve uygunsuzluk yolu (kablolama) ile uygunsuzluğu kapanınca muayeneye dönüşü.
+export { firmadaRetCozucusuKaydet, type FirmadaRetIslemi } from './kaynakta-muayene/ret-cozucusu.ts';
+// 5526: işin bölünmesi, dağıtılması, birleşmesi ve iptali açık randevuyu taşır ya da kapatır (kablolama).
+export { birlesmeyleRandevu, bolunmeyleRandevu, dagitimlaRandevu, iptalleRandevu } from './kaynakta-muayene/olaylar.ts';
+export { firmadakiMuayeneler, muayeneninFasonAdimi, muayeneRetiSerbest } from './kaynakta-muayene/firmada.ts';
 // Satın alma dış operasyonlar (#542 U3); yetki denetlemez, çağıran korur.
 export const fasonIsEmirleri = isEmri.fasonIsEmirleri;
 // 3703, 4697: adımın öncülü var mı ve bitmemiş fason adımı mı (Arkon terminalinin mal kabul adımı türü ve etiket penceresi); yetki denetlemez.
@@ -1407,7 +1416,7 @@ export {
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.
 export { stogaYansiyanlariGetir as stogaYansiyanlari } from './sorgular.ts';
 // 5401: işin parçalarının geçtiği adımlar ve beklediği kararlar, sayım satırlarından. Stok yerini ve kalitesini bilir, hangi kararı beklediğini bilmez.
-export { adimGecisi } from './adim-gecisi.ts';
+export { adimGecisi, hesapKokleri, karariBeklenenler } from './adim-gecisi.ts';
 export { sonAdimaSartliGelen } from './sartli-gelen.ts';
 export { AdimGecisi, type DonenParca, type KalanKarar, type SayilanParca, type StoktaDuran, type YerHali } from './adim-gecisi-kurallar.ts';
 // 4877 D3c: sınır dışı ölçümde parçanın sağlamdan kalite kararına ayrılması ve ayrılanın kararı; ölçümün sahibi Kalite Merkezi çağırır, stok
@@ -1979,3 +1988,6 @@ export {
   karsilastirilacakKokler,
   malzemeliAdimlar,
 } from './sorgular/aile/sorgular.ts';
+// 5623: "Bakılacak işler" listesinin eksik bitmiş öteki dalı.
+export { eksikKalanDallar } from './eksik-dal.ts';
+export type { EksikDal } from './kurallar.ts';

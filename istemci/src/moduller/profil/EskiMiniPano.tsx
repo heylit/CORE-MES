@@ -11,8 +11,8 @@ export function EskiMiniPano() {
   useEffect(() => { if (eskiPencere) window.close(); }, [eskiPencere]);
   if (!eskiPencere) return <Navigate to="/" replace />;
   return (
-    <Kart baslik="Mini pano widget paneline taşındı" simge="grid">
-      <p className="tc-profil-soluk">Bu pencereyi kapatabilirsiniz. Widget panelindeki “Masaüstüne al” düğmesi aynı işi tek basışla yapar.</p>
+    <Kart baslik="Mini pano widget’a taşındı" simge="grid">
+      <p className="tc-profil-soluk">Bu pencereyi kapatabilirsiniz. Hesap menüsünden “Masaüstü widget’ını aç”a ya da Alt+W’ye basın.</p>
       <Link to="/">Ana sayfa</Link>
     </Kart>
   );

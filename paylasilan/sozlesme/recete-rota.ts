@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DONUS_KONTROLLERI, FASON_KONTROLLERI, FASON_TURLERI, KONTROL_BEKLEME_EN_COK_GUN } from '../fason-kontrol.ts';
+import { muayeneTanimiSemasi } from './muayene-tanimi.ts';
 import { ILK_PARCA_SECIMLERI } from './rota.ts';
 import { GORUNEN_TALEP_DURUMLARI } from './satin-alma.ts';
 import { bekleyenHataliSemasi } from './uretim-emirleri.ts';
@@ -87,6 +88,9 @@ export const durumOperasyonSemasi = z.object({
   setup: sayiAlani,
   cycle: sayiAlani,
   aktif: z.boolean(),
+  // 5526: işaretli tipin adımında nerede ve kimin muayene edeceği seçilir; istenen belgeler tipten dolu gelir.
+  kaynaktaMuayene: z.boolean().optional(),
+  belgeler: z.array(z.string()).optional(),
 });
 
 export const durumIsMerkeziSemasi = z.object({
@@ -209,6 +213,8 @@ export const durumRotaAdimiSemasi = z.object({
   // 4477: fasonda dönüşte kontrol (boş = GKK) ve kontrol beklemesi (gün). Yalnız fasonda saklanır; gelmeyen alan kayıtlı değeri korur.
   donusKontrolu: z.enum(DONUS_KONTROLLERI).nullable().optional(),
   kontrolBeklemeGun: z.number().int().min(1, 'Kontrol beklemesi en az 1 gün.').max(KONTROL_BEKLEME_EN_COK_GUN, 'Kontrol beklemesi en çok 60 gün.').nullable().optional(),
+  // 5526: kaynağında muayene tanımı; gelmeyen alan kayıtlı tanımı korur.
+  muayene: muayeneTanimiSemasi.nullable().optional(),
   // 4366: adım bittikten sonra ardılın beklediği, adetten bağımsız süre (dk; kuruma, yaşlandırma). Tezgâhı tutmaz, takvim saatiyle akar.
   beklemeDk: sayiAlani.optional(),
   // Çok dallı rota (1248 a): dal (boş: ana hat) ve birleştirme adımında birleşen dallar. Yerel taslak adım taşımazsa ana hat sayılır.
@@ -454,11 +460,13 @@ export const fasonTahminCevabi = z.object({ gunler: z.array(z.number().nonnegati
 export const malzemeIhtiyaciSorgusu = z.object({ emir: z.coerce.number<number>().int().positive().optional() });
 const ihtiyacKarti = { malzemeNo: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable() };
 // 3175: rezerve emre ayrılmış miktar (ayrılan yoksa 0; stok okuma yoksa ya da tek emir okunmuyorsa null). satinAlma malzemenin bu emir için en ileri satın alma
-// aşaması: sipariş (no, termin), talep (no, talep durumu) ya da ön talep (no yok), müşterinin göndereceği malzemede musteriden; yoksa ya da satın alma okuması yoksa null. Fiyat ve tedarikçi yok.
+// aşaması: sipariş (no, termin), talep (no, talep durumu) ya da ön talep (no yok), müşterinin göndereceği malzemede musteriden; yoksa ya da satın alma okuması yoksa null.
+// digerleri: aynı malzemenin bu emre açık öteki talep ve siparişleri; yoksa alan gelmez. Fiyat ve tedarikçi yok.
 export const EMIR_SATIN_ALMA_ASAMALARI = ['musteriden', 'on_talep', 'talep', 'siparis'] as const;
-export const ihtiyacSatinAlmaSemasi = z.object({
+const emirAlimiSemasi = z.object({
   asama: z.enum(EMIR_SATIN_ALMA_ASAMALARI), no: z.string().nullable(), talepDurumu: z.enum(GORUNEN_TALEP_DURUMLARI).nullable(), termin: z.string().nullable(),
 });
+export const ihtiyacSatinAlmaSemasi = emirAlimiSemasi.extend({ digerleri: z.array(emirAlimiSemasi).optional() });
 // disaridan: stoktan'ın işlerin fasonda duran malzemesinden karşılanan kısmı (4889).
 export const malzemeIhtiyaciSatiri = z.object({
   ...ihtiyacKarti, brut: z.string(), verilen: z.string(), stoktan: z.string(), disaridan: z.string(), alinacak: z.string(),

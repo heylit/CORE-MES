@@ -304,7 +304,7 @@ describe('stok: satış siparişi kaleminin depo çıkışı (3429-3 F4b, gerçe
     assert.equal((await cikis(await depoya(k.satir), 4)).durum, 200);
     assert.deepEqual([await stok(bunun), await sevkCikisi(bunun)], [6, 4]);
   });
-  test('5459: başka müşterinin malzemesinden yapılmış parça satılırken çıkış yazılır ve söylenir', async () => {
+  test('5459: başka müşterinin malzemesinden yapılmış parçanın lotu bu siparişle çıkmaz; malın sahibinin siparişinden çıkar', async () => {
     const [urun, ham] = [await malzeme(), await malzeme()];
     await giris(ham, '5');
     const im = await tek("INSERT INTO is_merkezi (kod, ad) VALUES ('ORN-SM', 'ORN merkez') RETURNING id");
@@ -314,12 +314,15 @@ describe('stok: satış siparişi kaleminin depo çıkışı (3429-3 F4b, gerçe
     await giris(urun, '5', parti);
     const sarf = await istek<Hata>('POST', '/stok/cikis', { malzemeId: ham, konumId: raf, partiId: null, miktar: '5', cikisNedeni: 'uretime_sarf', uretimEmriId: emir });
     assert.equal(sarf.durum, 200, JSON.stringify(sarf.govde));
-    for (const [sahip, beklenen] of [[await baskaFirma(), true], [firmaId, false]] as const) {
-      await sahibi(ham, sahip);
-      const c = await cikis(await depoya((await siparis(urun, 2)).satir), 2);
-      assert.equal(c.durum, 200, JSON.stringify(c.govde));
-      assert.equal((c.govde.uyarilar ?? []).some((u) => /başka müşterinin gönderdiği malzemeden yapıldı/.test(u)), beklenen, JSON.stringify(c.govde.uyarilar));
-    }
+    await sahibi(ham, await baskaFirma());
+    const r = await cikis(await depoya((await siparis(urun, 2)).satir), 2);
+    assert.equal(r.durum, 409, JSON.stringify(r.govde));
+    assert.match(r.govde.mesaj, /sevk edilebilen 0 adet. Kalan lotlar başka müşterinin malı/);
+    assert.deepEqual([await stok(urun), await sevkCikisi(urun)], [5, 0]);
+    await sahibi(ham, firmaId);
+    const c = await cikis(await depoya((await siparis(urun, 2)).satir), 2);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([await stok(urun), await sevkCikisi(urun)], [3, 2]);
   });
   test('5459: istek açıldıktan sonra kart başka müşterinin olursa çıkış yine reddedilir', async () => {
     const m = await malzeme();
@@ -329,5 +332,29 @@ describe('stok: satış siparişi kaleminin depo çıkışı (3429-3 F4b, gerçe
     await sahibi(m, await baskaFirma());
     assert.equal((await cikis(kalem, 4)).durum, 409);
     assert.equal(await stok(m), 10);
+  });
+  test("5459: birlikte seçilen kartta başka müşterinin lotu bu siparişle çıkmaz; bizimki ve kendi lotu çıkar", async () => {
+    const m = await malzeme();
+    const f = await baskaFirma();
+    await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', '{"tedarik": ["Satın alma", "Müşteri malzemesi"]}') WHERE no = $1`, [m, f]);
+    const lot = async (sahip: number | null, miktar: string): Promise<number> => {
+      sayac += 1;
+      const p = await tek("INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id) VALUES ($1, $2, $3) RETURNING id::int AS id", [m, `ORN-L-SS${String(sayac)}`, yoneticiId]);
+      if (sahip !== null) await o().sahip.sorgu('INSERT INTO stok_parti_sahibi (parti_id, sahip_firma_id, kisi_id) VALUES ($1, $2, $3)', [p, sahip, yoneticiId]);
+      await giris(m, miktar, p);
+      return p;
+    };
+    const kalan = async (p: number): Promise<number> => (await o().sahip.tek<{ m: number }>('SELECT COALESCE(sum(miktar), 0)::float8 AS m FROM stok_bakiye WHERE parti_id = $1', [p]))!.m;
+    const [baskasinin, bizim] = [await lot(f, '10'), await lot(null, '3')];
+    const kalem = await depoya((await siparis(m, 5)).satir);
+    const r = await cikis(kalem, 5);
+    assert.equal(r.durum, 409, JSON.stringify(r.govde));
+    assert.match(r.govde.mesaj, /sevk edilebilen 3 adet. Kalan lotlar başka müşterinin malı/);
+    assert.ok(!r.govde.mesaj.includes('Deneme Öteki'), 'müşterinin adı yazılmaz');
+    assert.deepEqual([await kalan(baskasinin), await kalan(bizim), await sevkCikisi(m)], [10, 3, 0]);
+    const kendi = await lot(firmaId, '4');
+    const c = await cikis(kalem, 5);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([await kalan(baskasinin), await kalan(bizim) + await kalan(kendi), await sevkCikisi(m)], [10, 2, 5]);
   });
 });

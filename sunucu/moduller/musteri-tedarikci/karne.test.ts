@@ -12,7 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { karneOlayiYaz, karneOzetleri } from './disari.ts';
+import { karneOlayiYaz, karneOzetleri, lotAdediCozucusuKaydet } from './disari.ts';
 
 // Örnek firmalar uydurmadır. Olaylar satın alma ve Kalite Merkezi'nin disari.ts çağrısının yerine doğrudan yazılır.
 const PAROLA = 'dogru-parola-1';
@@ -237,6 +237,30 @@ describe('tedarikçi karnesi (gerçek PostgreSQL, 1259 c, 1260 a)', () => {
     assert.equal(satir.oncekiPuan, null);
     assert.equal(m.govde.agirliklar.surum, satir.karne.hesapSurumu);
     assert.equal(m.govde.kesildi, false);
+  });
+
+  test('5579: hatalı parça oranı adedi bilinen lotlardan, karnede ve matriste aynı; puanı değiştirmez, çözücü yoksa ve dönem dışında boştur', async () => {
+    const id = await firma();
+    const eski = { ...lot(id, `h${id}-eski`, 'red'), zaman: '2020-01-01T10:00:00+03:00' };
+    for (const o of [lot(id, `h${id}-1`, 'kabul'), lot(id, `h${id}-2`, 'hatali_kabul'), lot(id, `h${id}-kilo`, 'kabul'), eski]) await olay(o);
+    assert.equal((await karne('okuyan', id)).govde.hataliParca, null, 'çözücü yok');
+    const puan = (await karne('okuyan', id)).govde.karne.puan;
+    const sorulan: string[] = [];
+    lotAdediCozucusuKaydet(async (_db, anahtarlar) => {
+      sorulan.push(...anahtarlar);
+      return new Map([[`h${id}-1`, { gelen: 900, hatali: 0 }], [`h${id}-2`, { gelen: 100, hatali: 2 }], [`h${id}-eski`, { gelen: 10, hatali: 10 }]]);
+    });
+    try {
+      const beklenen = { lot: 2, gelen: 1000, hatali: 2, milyonda: 2000 };
+      const k = (await karne('okuyan', id)).govde;
+      assert.deepEqual(k.hataliParca, beklenen);
+      assert.equal(k.karne.puan, puan);
+      assert.equal(k.karne.bilesenler.find((b) => b.anahtar === 'ppm')?.deger, null);
+      assert.equal(sorulan.includes(`h${id}-eski`), false, 'dönem dışı lot sorulmaz');
+      const m = (await matris('okuyan')).govde.satirlar;
+      assert.deepEqual(m.find((s) => s.firmaId === id)?.hataliParca, beklenen);
+      assert.equal(m.filter((s) => s.firmaId !== id).every((s) => s.hataliParca === null), true);
+    } finally { lotAdediCozucusuKaydet(null); }
   });
 
   // Son test: ağırlığı değiştirir; öteki testler sürüm 2'ye bağlı değil ama sıra korunur.

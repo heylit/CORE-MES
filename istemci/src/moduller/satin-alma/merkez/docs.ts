@@ -7,7 +7,7 @@ import type { awardTotals } from "./calc.ts";
 import { awardOrders, orderDue, payText, siparisEtiketi, siparisKalemFiyati, siparisKalemTutari, supName, type OrderInfo } from "./calc.ts";
 import { belgeMasrafi, siparisSatirTutari } from "#paylasilan/satin-alma-belgeleri.ts";
 import { odemeAyrintisi } from "./karar-ayrintisi.ts";
-import { teklifMetniSatirlari } from "./kalem-bagi.ts";
+import { siparisKalemTanimi, teklifMetniSatirlari } from "./kalem-bagi.ts";
 import { talepRehberi } from "./onayli-ekran.ts";
 import { esc, fmtDate, money, nfx, numIn, parseNum } from "./util.ts";
 
@@ -35,9 +35,11 @@ function siparisKalemSatirlari(r: PurchaseRequest, o: OrderInfo, rev: number, de
   o.items.forEach((it, i) => {
     const k = siparisKalemFiyati(r, o, it), p = k.fiyat ?? 0, qty = k.miktar ?? 0, tutar = siparisSatirTutari(p, qty);
     brut += tutar; mal += siparisKalemTutari(r, o, it) ?? 0;
-    L.push(`${i + 1}. ${it.name}${it.spec ? ` (${it.spec})` : ""}: ${numIn(qty)} ${it.unit} × ${money(p, o.q.currency)} = ${money(tutar, o.q.currency)}${degisen.has(it.id) ? ` [R${rev} değişti]` : ""}`);
-    // 2875: fason firması hangi parçaya hangi işlemi yapacağını siparişte de görür; teklif isteme metniyle aynı satırlar.
     const satir = (r.award?.lines ?? []).find((l) => l.itemId === it.id && l.quoteId === o.qid);
+    // Alternatifle verilen satırda metin de Sipariş Emri gibi alternatifi anlatır.
+    const { ad, kod: tanim } = satir?.ikame && satir.malzeme?.kod !== undefined ? siparisKalemTanimi(it, satir, null) : { ad: it.name, kod: it.spec };
+    L.push(`${i + 1}. ${ad}${tanim ? ` (${tanim})` : ""}: ${numIn(qty)} ${it.unit} × ${money(p, o.q.currency)} = ${money(tutar, o.q.currency)}${degisen.has(it.id) ? ` [R${rev} değişti]` : ""}`);
+    // 2875: fason firması hangi parçaya hangi işlemi yapacağını siparişte de görür; teklif isteme metniyle aynı satırlar.
     for (const t of teklifMetniSatirlari(it, satir?.parcaRevizyonu ?? null)) L.push(`   ${t}`);
     // 3574-1: satırın kendi termini (siparişinkinden ayrıysa) tedarikçiye yazılır; satır notu iç nottur, yazılmaz.
     if (satir?.expectedDate) L.push(`   Termin: ${fmtDate(satir.expectedDate)}`);

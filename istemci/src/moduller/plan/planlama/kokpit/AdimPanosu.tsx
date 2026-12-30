@@ -6,6 +6,7 @@ import { HazirlikAyrintisi, HazirlikCipi } from './HazirlikPanosu.tsx';
 import { isHazirligi, useHazirlik } from './hazirlik.ts';
 import { ilerlemeOzeti, komsuOzeti, tezgahSecenekleri, type AdimSayimi, type TasimaTahmini } from './pano.ts';
 import { bitisYazisi } from './tablo.ts';
+import { baslikAdi } from './yogunluk.ts';
 
 // 3663, 3808: adım bilgi panosu. Seçili adımda çubuğun altında 3 satırlık küçük kart (kip "kart"; "Ayrıntı" ile sağ kenarda tam içerik, kip "kenar"), telefonda alt sayfa (kip "sayfa":
 // 3 satırla başlar, "Ayrıntı" ile tam içeriğe genişler), sürüklerken sabit köşede (kip "surukle", fareyi tutmaz). Pano bilgidir: düğmeleri yalnız kartı kapatmak, ayrıntıyı açmak ve
@@ -16,7 +17,7 @@ export interface AdimPanosuOzellikleri {
   zaman: (t: number) => string;
   sayim?: AdimSayimi | undefined;
   // Yalnız sürüklerken: hedef tezgâh, tahmin, sunucu cevabı (etki cümlesi sunucudansa dogrulandi true) ve geçersizlik nedeni.
-  hedef?: { tezgah: string; S: number; tahmin: TasimaTahmini; etki: string; dogrulandi: boolean; neden: string | null };
+  hedef?: { tezgah: string; S: number; tahmin: TasimaTahmini; etki: string; dogrulandi: boolean; neden: string | null; sira?: string; saate?: true };
   kapat?: () => void;
   // Kartta "Ayrıntı": tam içeriği sağ kenarda açar (telefon sayfasında sayfa yerinde genişler, bu düğme gerekmez).
   ayrintiAc?: (() => void) | undefined;
@@ -70,7 +71,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
   const payToplam = adimPaylari(m, adimId).reduce<number | null>((t, y) => (y.pay?.sayilan === undefined && y.sayilan === undefined ? t : (t ?? 0) + (y.pay?.sayilan ?? y.sayilan ?? 0)), null);
   const il = ilerlemeOzeti(x, e.adet, sayim ?? (payToplam !== null ? { say: payToplam, bitti: false } : x.std?.n !== undefined ? { say: x.std.n, bitti: false } : undefined), m.simdi, x.pay ? undefined : { pencere: m.acik[x.m], zaman }), komsu = komsuOzeti(m, e, x.id);
   const secenek = tezgahSecenekleri(m, e, x);
-  const ihlal = surukle ? hedef.neden ?? hedef.tahmin.ihlal : null;
+  const ihlal = surukle ? hedef.neden ?? (hedef.sira === undefined ? hedef.tahmin.ihlal : null) : null;
   const adi = e.adimlar.find((a) => a.id === x.id)?.ad ?? x.ad;
   // 4367: AQL kurallı kalite adımında plan süresi numune başınadır; sayı ve sıkılık Kalite Merkezi'nden (paylarda adımınki).
   const aql = e.adimlar.find((a) => a.id === adimId)?.aql ?? null, aqlY = aql ? aqlYazisi(aql) : null;
@@ -131,8 +132,8 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
         <div data-pano="zaman">
           <dt>Zaman</dt>
           <dd>
-            {surukle
-              ? <>{zaman(hedef.tahmin.yeniS)} – {bitisYazisi(zaman, hedef.tahmin.yeniS, hedef.tahmin.yeniC)} <small>({Math.abs(fark) < 0.01 ? 'aynı saat' : `${sureYaz(fark)} ${fark < 0 ? 'erken' : 'geç'}`})</small></>
+            {surukle && hedef.sira !== undefined ? <span data-pano-sira="">{hedef.sira}</span> : surukle
+              ? <>{zaman(hedef.tahmin.yeniS)} – {bitisYazisi(zaman, hedef.tahmin.yeniS, hedef.tahmin.yeniC)} <small>({Math.abs(fark) < 0.01 ? 'aynı saat' : `${sureYaz(fark)} ${fark < 0 ? 'erken' : 'geç'}`})</small>{hedef.saate && <small data-pano-saate=""> · o saate sabitlenir</small>}</>
               : <>{zaman(x.S)} – {bitisYazisi(zaman, x.S, x.C)} <small>({sureYaz(x.C - x.S)} · {kod(x.m)})</small></>}
           </dd>
         </div>
@@ -150,8 +151,8 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
           <dd>
             {surukle ? (
               <>
-                {ihlal !== null ? <span data-pano-ihlal="">{ihlal}</span> : hedef.etki !== '' ? <span>{hedef.etki}</span> : <span>Başka işe ya da sonraki adıma etkisi yok</span>}
-                {' '}<small className="tc-pyq-pano-etiket" data-dogrulandi={hedef.dogrulandi ? '' : undefined}>{hedef.dogrulandi ? 'sunucu doğruladı' : 'tahmin'}</small>
+                {ihlal !== null ? <span data-pano-ihlal="">{ihlal}</span> : hedef.sira !== undefined ? <span>Bırakınca plan dizilir, sonucunu şerit yazar</span> : hedef.etki !== '' ? <span>{hedef.etki}</span> : <span>Başka işe ya da sonraki adıma etkisi yok</span>}
+                {' '}{hedef.sira === undefined && <small className="tc-pyq-pano-etiket" data-dogrulandi={hedef.dogrulandi ? '' : undefined}>{hedef.dogrulandi ? 'sunucu doğruladı' : 'tahmin'}</small>}
               </>
             ) : (
               <>
@@ -174,7 +175,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
           <dt>{surukle ? 'Tezgâh (bilgi)' : 'Tezgâh'}</dt>
           <dd>
             {surukle
-              ? <span>{kod(hedef.tezgah)}{hedef.tezgah === x.m ? ' (aynı tezgâh)' : ' (hedef)'}</span>
+              ? <span>{baslikAdi(hedef.tezgah) ?? kod(hedef.tezgah)}{hedef.tezgah === x.m ? ' (aynı tezgâh)' : baslikAdi(hedef.tezgah) === null ? ' (hedef)' : ' (başlık)'}</span>
               : secenek.neden !== null ? <span>{secenek.neden}</span>
                 : secenek.secenekler.length === 0 ? <span>{x.basladi ? 'Süren adım taşınırsa durdurulmuş sayılır' : 'Bugünkü yerinden erken başka yer yok'}</span>
                   : <ul>{secenek.secenekler.map((s) => <li key={s.tezgah} data-pano-tezgah={s.tezgah}>{kod(s.tezgah)} <small>{zaman(s.baslangic)} · {sureYaz(s.kazanc)} erken</small></li>)}</ul>}

@@ -123,6 +123,14 @@ export function onayGecmisi(talepler: readonly PurchaseRequest[], o: GecmisOrtam
     : x.durum === 'bekliyor' ? (x.gonderim ?? 0) - (y.gonderim ?? 0) : (y.karar ?? 0) - (x.karar ?? 0));
 }
 
+/** Gönderimden bu yana geçen takvim günü: kararın gönderimi yalnız gün taşır, saat farkı yuvarlanırsa bugünkü karar bir günlük görünür. */
+export function gunFarki(a: number, b: number): number {
+  const gunBasi = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+  return Math.max(0, Math.round((gunBasi(b) - gunBasi(a)) / 86_400_000));
+}
+export const beklemeMetni = (gonderim: number, simdi: number): string => { const g = gunFarki(gonderim, simdi); return g === 0 ? 'Bugün gönderildi, bekliyor' : `${String(g)} gündür bekliyor`; };
+export const kararSuresi = (gonderim: number, karar: number): string => { const g = gunFarki(gonderim, karar); return g === 0 ? 'aynı gün' : `${String(g)} gün`; };
+
 export interface GecmisSuzgeci { durum: 'hepsi' | OnayDurumu; tur: 'hepsi' | OnayTuru; bas: string; son: string; yalnizVekaleten: boolean }
 // Tarih aralığı karar gününe uygulanır; bekleyen her zaman kalır. Boş uç sınırsızdır. Gün yerel takvimdir.
 export function gecmisSuz(satirlar: readonly OnayGecmisiSatiri[], s: GecmisSuzgeci): OnayGecmisiSatiri[] {

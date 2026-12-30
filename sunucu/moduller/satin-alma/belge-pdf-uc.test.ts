@@ -12,7 +12,7 @@ import type { MalzemeSecenekleriCevabi, SartnameEkiCevabi, Talep, TalepGovdesi, 
 import { BELGE_EK_TOPLAM_EN_COK, SARTNAME_EKI_AZAMI_BAYT, SARTNAME_EKI_AZAMI_SAYFA, SARTNAME_METNI_EN_COK } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeEpostasiHazirligiCevabi, SatinAlmaBelgesiKagidiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { formYaziTipleri } from '#paylasilan/pdf/yazi-tipleri-oku.ts';
-import { satinAlmaBelgeDosyaAdi, siparisEmriToplami, teklifTalebiKagidi } from '#paylasilan/satin-alma-belgeleri.ts';
+import { satinAlmaBelgeDosyaAdi, siparisEmriKagidi, siparisEmriToplami, teklifTalebiKagidi } from '#paylasilan/satin-alma-belgeleri.ts';
 import { satinAlmaFormGorunumu } from '#paylasilan/satin-alma-form-pdf.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -120,8 +120,8 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
   const formYaz = (cerez: string, t: Talep, kalemler: unknown[], surum = t.surum) =>
     istek(cerez, 'POST', `/satin-alma-talepleri/${t.id}/form-kalemleri`, { kalemler, surum });
 
-  const siparisVer = async (t: Talep, teklifId: string, paylar: [string, string, string][]) => tamam<Talep>(await istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/siparis-ver`, {
-    siparisler: [{ teklifId, yeniFirma: null, siparisNo: '', siparisTarihi: '2026-11-22', beklenenTeslim: '2026-12-05', vadeBaslangici: 'teslim', teslimYeri: 'ORN Depo 1', tedarikciNotu: 'ORN teyit', icNot: 'ORN iç' }],
+  const siparisVer = async (t: Talep, teklifId: string, paylar: [string, string, string][], ek: object = {}) => tamam<Talep>(await istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/siparis-ver`, {
+    siparisler: [{ teklifId, yeniFirma: null, siparisNo: '', siparisTarihi: '2026-11-22', beklenenTeslim: '2026-12-05', vadeBaslangici: 'teslim', teslimYeri: 'ORN Depo 1', tedarikciNotu: 'ORN teyit', icNot: 'ORN iç', ...ek }],
     paylar: paylar.map(([kalemId, miktar, birimFiyat]) => ({ kalemId, teklifId, miktar, birimFiyat, beklenenTeslim: null, notlar: '' })), gerekce: '', surum: t.surum,
   }));
 
@@ -417,6 +417,18 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.equal((await girdi({ nakliyeDahil: true })).nakliye, null);
   });
 
+  test('5634: Sipariş Emri\'nde kartlı kalemin stok kodu tanımından önce yazar; kartsız kalemde yalnız tanım', async () => {
+    const ayar = { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', teslimYeri: '', kdvOrani: '20', sartname: '', genelSartlar: [] };
+    const { t, k1, k2, a } = await onayli();
+    await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
+    const ham = (await vt().tx((db) => talepOku(db, t.id)))!;
+    const kayit = { ...ham, kalemler: ham.kalemler.map((x) => ({ ...x, ozellik: 'ORN tanım' })), siparisOzellikleri: [{ kalemId: k1, teklifId: ham.karar!.siparisler[0]!.teklifId, kalite: 'ORN-K', durum: null, islem: null, olcu: null, aciklama: null, ayrinti: [], kod: 'ORN-KOD-1', ad: 'ORN kart adı', kayitsiz: false }] };
+    const g = siparisEmriGirdisi(kayit, firmaA, ayar, { unvan: 'ORN Kurum', eposta: '' }, { ad: 'ORN', eposta: '' });
+    assert.deepEqual(g.kalemler.map((x) => [x.ad, x.kod]), [['ORN-MIL-20', 'ORN-KOD-1 · ORN tanım'], ['ORN-PUL-8', 'ORN tanım']]);
+    assert.equal(g.kalemler[0]!.ek[0], 'ORN-K');
+    assert.match(JSON.stringify(siparisEmriKagidi(g, ayar, null)), /ORN-KOD-1 · ORN tanım/);
+  });
+
   test('5258: kademeli kalem Sipariş Emri\'ne sipariş miktarının kademesiyle yazılır; eşiğin altında taban fiyat', async () => {
     const ayar = { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', teslimYeri: '', kdvOrani: '20', sartname: '', genelSartlar: [] };
     const net = async (esikler: { esik: string; birimFiyat: string }[]) => {
@@ -469,6 +481,19 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     } finally {
       await ortam!.sahip.sorgu('DELETE FROM finans_kdv_orani WHERE oran = 25');
     }
+  });
+
+  test('5580: siparişte seçilen tedarikçi adresi kâğıtta ve PDF modelinde yazar; seçilmeyende boştur', async () => {
+    const adres = async (ek: object) => {
+      const { t, k1, k2, a } = await onayli();
+      const v = await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']], ek);
+      const govdeMetni = (await istek(c.sa, 'GET', pdfAdresi(v, 'siparis-emri', firmaA).replace('/pdf?', '/kagit?'))).body;
+      const model = siparisEmriGirdisi(v, firmaA, { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', teslimYeri: '', kdvOrani: '20', sartname: '', genelSartlar: [] },
+        { unvan: 'ORN Kurum', eposta: '' }, { ad: 'ORN Tedarik A', eposta: '' });
+      return [govdeMetni.includes('ORN Fatura Sok. 2'), model.tedarikci.adres];
+    };
+    assert.deepEqual(await adres({ tedarikciAdresi: 'ORN Fatura Sok. 2, ORN İl' }), [true, 'ORN Fatura Sok. 2, ORN İl']);
+    assert.deepEqual(await adres({}), [false, '']);
   });
 
   test('4581: Formlar\'da şartname metni yazılınca şartname aynı form düzeninde Sipariş Emri\'nin arkasına basılır (yüklü PDF yerine); seçim kapalıysa yok; kâğıt ucu ve e-posta penceresi aynı; metin silinince yüklü PDF döner', async () => {

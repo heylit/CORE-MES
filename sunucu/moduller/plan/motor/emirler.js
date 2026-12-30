@@ -63,7 +63,7 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   const kuyruktaki = new Set(istek.kuyruklar.flatMap(q => q.anahtarlar));
   const calisanlar = istek.calisanlar.filter(c => c.makineId != null && !kuyruktaki.has(c.anahtar)).map(c => {
     const o = okunan.get(c.anahtar) || {};
-    return { anahtar: c.anahtar, makineId: String(c.makineId), baslangic: c.baslangic, sayimAni: dakikaSonu(c.sayimAni), kalanVerimliDk: c.kalanVerimliDk, saglam: o.saglam, adet: o.adet };
+    return { anahtar: c.anahtar, makineId: String(c.makineId), baslangic: c.baslangic, sayimAni: dakikaSonu(c.sayimAni), kalanVerimliDk: c.kalanVerimliDk, saglam: o.saglam, adet: o.adet, ...(c.gecmisCalisma ? { gecmisCalisma: c.gecmisCalisma } : {}) };
   });
   const g = girdiKur(S0, k, { durum: Object.assign({}, durum, { calisanAdimlar: calisanlar }), ek: kaynak && kaynak.ek ? Object.assign({}, kaynak.ek, { ekAdimlar: null }) : null }, bugun); /* 4744: ek adım burada iştir (ekAdimlariEkle) */
   if (!g) return null;
@@ -389,7 +389,9 @@ function kisiTezgahlariniEkle(k, D, istek, opOf, emirler) {
     return m;
   };
   const yerKur = (a, kisiId, ist) => { const m = tezgahKur(kisiId, ist); yerler.set(a + '@' + kisiId, m); return m; };
-  const sureOf = ({ t, y }) => ({ ayar: sayi(y && y.setup) ?? sayi(t.setup) ?? 0, cevrim: sayi(y && y.cycle) ?? sayi(t.cycle) });
+  /* 5595: rotada süre girilmemişse cycle 0 okunur; proc ve chg boşsa süre yoktur. Süresiz adım aday almaz, yoksa ardılı erkene dizilir */
+  const rotaCevrimi = t => t.proc !== undefined && sayi(t.proc) === null && sayi(t.chg) === null ? null : sayi(t.cycle);
+  const sureOf = ({ t, y }) => ({ ayar: sayi(y && y.setup) ?? sayi(t.setup) ?? 0, cevrim: sayi(y && y.cycle) ?? rotaCevrimi(t) });
   /* 4880: yeri sabit kişi adımının süresi de motora verilir; akışlı ardılı ilk devir partisini ondan okur, yoksa bütün partiyi bekler */
   for (const x of istek.kisiSabitleri || []) {
     const d = adimOf(x.anahtar), m = yerKur(x.anahtar, x.kisiId, d ? d.ist : null);

@@ -29,7 +29,7 @@ export function malzemeDuzeltmesi(h: { tur: string; geriAlindi: boolean; aciklam
 
 export interface FasonMalzemeSatiri { konumId: number; konum: string; partiId: number | null; parti: string | null; kaliteDurumu: KaliteDurumu; miktar: bigint }
 interface Aday {
-  bakiyeId: number; konumId: number; konumKod: string; konumTur: string; partiId: number | null; parti: string | null; kaliteDurumu: KaliteDurumu; ilkGiris: string; sonKullanma: string | null; kendi: boolean; serbest: bigint;
+  bakiyeId: number; konumId: number; konumKod: string; konumTur: string; partiId: number | null; parti: string | null; kaliteDurumu: KaliteDurumu; ilkGiris: string; sonKullanma: string | null; kendi: boolean; musterinin?: true; serbest: bigint;
   // Ana işin adına verilmiş üretim lotu: işin kendi lotundan sonra gelir, ana işin kalan ihtiyacından fazlası alınır.
   ustten?: boolean;
 }
@@ -37,22 +37,24 @@ const ISTASYON_YERLERI: readonly string[] = ['istasyon', 'ara_alan'] satisfies K
 const ALINMAZ: readonly string[] = ['uretim_cikisi', 'kisi'] satisfies KonumTuru[];
 // Önce sağlam, sonra şartlı; aynı kalitede sevkiyat alanındaki ve işin adına duran, depo, en son istasyon; aynı yerde önce bozulan, önce giren.
 // hak: başka işlere ayrılmamış miktar; işin adına duran ondan düşmez, o zaten bu işindir. ustHakki: ana işin lotlarından alınabilecek.
-export function fasonMalzemeSirasi(adaylar: readonly Aday[], istenen: bigint, hak: bigint, bugun: string, ustHakki = 0n): FasonMalzemeSatiri[] {
-  const yer = (a: Aday): number => (a.konumTur === 'sevkiyat' ? 0 : a.kendi ? 1 : ISTASYON_YERLERI.includes(a.konumTur) ? 3 : 2);
+// bizden (5459): müşterinin partisi olmayan satırlardan alınabilecek; işin müşterisinin partisi aynı kalitede işin adına durandan hemen sonra gelir.
+export function fasonMalzemeSirasi(adaylar: readonly Aday[], istenen: bigint, hak: bigint, bugun: string, ustHakki = 0n, bizden: bigint = hak): FasonMalzemeSatiri[] {
+  const yer = (a: Aday): number => (a.konumTur === 'sevkiyat' ? 0 : a.kendi ? 1 : a.musterinin === true ? 1.5 : ISTASYON_YERLERI.includes(a.konumTur) ? 3 : 2);
   const kalite = (a: Aday): number => (a.kaliteDurumu === 'serbest' ? 0 : 1);
   const uygun = adaylar.filter((a) => (a.konumTur === 'sevkiyat' ? a.kendi : SERBEST_YERLER[a.konumTur as KonumTuru] && !ALINMAZ.includes(a.konumTur)) && !sktGecmisMi(a.sonKullanma, bugun))
     .sort((a, b) => kalite(a) - kalite(b) || yer(a) - yer(b) || Number(a.ustten === true) - Number(b.ustten === true) || sktSirasi(a.sonKullanma, b.sonKullanma) || Date.parse(a.ilkGiris) - Date.parse(b.ilkGiris) || a.bakiyeId - b.bakiyeId);
   const secilen: FasonMalzemeSatiri[] = [];
-  let [kalan, ortak, ust] = [istenen, hak, ustHakki];
+  let [kalan, ortak, bizim, ust] = [istenen, hak, bizden, ustHakki];
   for (const a of uygun) {
     if (kalan <= 0n) break;
-    const sinir = a.ustten === true ? ust : a.kendi ? a.serbest : ortak;
+    const sinir = a.ustten === true ? ust : a.kendi ? a.serbest : a.musterinin === true || ortak < bizim ? ortak : bizim;
     const alinabilir = a.serbest < sinir ? a.serbest : sinir;
     const miktar = alinabilir < kalan ? alinabilir : kalan;
     if (miktar <= 0n) continue;
     kalan -= miktar;
     if (a.ustten === true) ust -= miktar;
     if (a.konumTur !== 'sevkiyat') ortak = ortak > miktar ? ortak - miktar : 0n;
+    if (a.konumTur !== 'sevkiyat' && a.musterinin !== true) bizim = bizim > miktar ? bizim - miktar : 0n;
     const ayni = secilen.find((s) => s.konumId === a.konumId && s.partiId === a.partiId && s.kaliteDurumu === a.kaliteDurumu);
     if (ayni !== undefined) ayni.miktar += miktar;
     else secilen.push({ konumId: a.konumId, konum: a.konumKod, partiId: a.partiId, parti: a.parti, kaliteDurumu: a.kaliteDurumu, miktar });

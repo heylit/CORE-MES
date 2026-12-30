@@ -148,6 +148,57 @@ test.describe('mal kabul', () => {
   });
 });
 
+test.describe('malzeme verme ve sayım', () => {
+  test.use({ hesap: 'ornek.depo' });
+  test('işe malzeme verme ve sayım gösteriminin adımları asıl sunucuda aynı sonucu verir', async ({ page, ac, ag, playwright }) => {
+    test.setTimeout(120_000);
+    const i = istemciAc(playwright);
+    const kurulum = { i, r: rastgeleUret(randomInt(1_000_000)), bugun: tesisGunu() };
+    const tesis = await tesisKur(kurulum);
+    const parca = await parcaKur(kurulum, tesis);
+    const emir = await emirAc(kurulum, parca, 10);
+    // Örnekteki gibi: boş bir rafta 40'lık tek lot, tornanın 4'lük isteği. Hazırlığın hammaddesi kilogramla tutulur.
+    const raflar = liste(await i.oku('ornek.depo', '/stok/konumlar?tur=raf_gozu&sayfaBoyu=200'), 'satirlar');
+    const raf = raflar.find((x) => alan(x, 'satirSayisi') === 0 && alan(x, 'aktif') === true);
+    expect(raf, 'boş raf gözü').toBeDefined();
+    const [rafId, rafAdi] = [Number(alan(raf, 'id')), `${String(alan(raf, 'depoKod'))} · ${String(alan(raf, 'kod'))}`];
+    await i.yaz('ornek.depo', '/stok/mal-kabul', {
+      tur: 'diger', irsaliyeNo: kurulum.r.kod('irs').slice(0, 30),
+      satirlar: [{ malzemeId: parca.hammaddeNo, miktar: '40', konumId: rafId, parti: { tedarikciPartiNo: kurulum.r.kod('tp').slice(0, 30), dokumNo: null, sertifikaNo: null } }],
+    });
+    const istek = await i.yaz('ornek.operator1', '/stok/malzeme-istekleri/ac', { malzemeId: parca.hammaddeNo, miktar: '4', istasyonId: tesis.torna.id, not: null, kaynakKimligi: randomUUID(), uretimEmriId: emir.id });
+    const istekId = Number(alan(istek, 'istek', 'id'));
+
+    // Turun öteki işleri ve sayım farkları gizlenir: gösterim listedeki ilk satıra dokunur.
+    await page.route(/\/api\/stok\/isler(\?|$)/, async (r) => {
+      const cevap = await r.fetch();
+      const govde = await cevap.json() as { satirlar: { tur: string; malzeme: string | null }[] };
+      await r.fulfill({ response: cevap, json: { ...govde, satirlar: govde.satirlar.filter((x) => x.malzeme === parca.hammaddeAd) } });
+    });
+    await page.route(/\/api\/stok\/sayim-farklari(\?|$)/, async (r) => {
+      const cevap = await r.fetch();
+      const govde = await cevap.json() as { farklar: { malzemeId: number }[] };
+      await r.fulfill({ response: cevap, json: { ...govde, farklar: govde.farklar.filter((x) => x.malzemeId === parca.hammaddeNo) } });
+    });
+    const gonderim = page.waitForResponse((c) => c.url().endsWith(`/stok/malzeme-istekleri/${String(istekId)}/lotlarla-gonder`) && c.status() === 200, { timeout: 100_000 });
+    const tanim = uyarla(malKabulGosterimleri.find((g) => g.ad === 'malzeme-verme')!, [['ORN-DEP · ORN-A-01', rafAdi], ['ORN çubuk Ø50', parca.hammaddeAd]]);
+    await ac(tanim.yol);
+    await gosterimiYap(page, tanim);
+    expect(ag.hatalar).toEqual([]);
+
+    // Stok, operatör teslim alınca geçer; onay bekleyen sayım farkı toplamı değiştirmez.
+    const teslim: unknown = alan(await (await gonderim).json(), 'teslim');
+    const yerler = async () => {
+      const b = liste(await i.oku('ornek.depo', `/stok/malzemeler/${String(parca.hammaddeNo)}`), 'bakiyeler');
+      return Object.fromEntries(b.map((x) => [String(alan(x, 'konumId')), Number(alan(x, 'miktar'))]));
+    };
+    expect(await yerler()).toEqual({ [String(rafId)]: 40 });
+    await i.yaz('ornek.operator1', `/stok/teslimler/${String(alan(teslim, 'id'))}/teslim-al`, { surum: alan(teslim, 'surum'), alinan: '4' });
+    expect(await yerler()).toEqual({ [String(rafId)]: 36, [String(await istasyonKonumu(i, tesis.torna.id))]: 4 });
+    await i.kapat();
+  });
+});
+
 test.describe('talep açma', () => {
   test.use({ hesap: 'ornek.depo' });
   test('talep açma gösteriminin adımları asıl sunucuda aynı sonucu verir', async ({ page, ac, ag, playwright }) => {
@@ -407,9 +458,11 @@ test.describe('rota oluşturma ve onaylama', () => {
     const i = istemciAc(playwright);
     const kurulum = { i, r: rastgeleUret(randomInt(1_000_000)), bugun: tesisGunu() };
     const tesis = await tesisKur(kurulum);
-    const [urun, kisa, benzer, cubuk] = [await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'hammadde')];
+    const [urun, kisa, benzer, cubuk] = [await kartAc(kurulum, 'mamul', false), await kartAc(kurulum, 'mamul', false), await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'hammadde')];
     await milRotasi(kurulum, benzer.no, cubuk.no, tesis);
     const kontrol = (await i.oku('ornek.planlama', '/istasyonlar') as { istasyonlar: { id: number; kod: string; ad: string }[] }).istasyonlar.find((x) => x.id === tesis.kontrol.id)!;
+    // Dakikalık tarama gösterimin ortasına denk gelebilir; burada koşturulur ki sonuç saate bağlı kalmasın.
+    await i.yaz('ornek.planlama', '/rota/karttan-taslaklar', {});
     await ac('/recete-rota');
     await gosterimiYap(page, uyarla(rotaGosterimleri[0]!, [
       ['MM-ORN-00011', urun.kod], ['MM-ORN-00012', kisa.kod], ['00011', urun.kod], ['00012', kisa.kod], ['HM-ORN-00021 ORN çubuk Ø50×3000 mm', `${cubuk.kod} ${cubuk.ad}`], ['HM-ORN-00021', cubuk.kod],

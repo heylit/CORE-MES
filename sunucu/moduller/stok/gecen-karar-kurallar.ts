@@ -32,7 +32,8 @@ export interface StoktakiPay {
   net: number; atlananNet: number;
 }
 // malzemesiBekleyen: karardan sonraki adımlarda, kararını bekleyen malzemeyle (yan malzeme, üst emrin parçası) yapılmış olabilecek adet.
-export interface HalHesabi { once: readonly HesaptakiParca[]; sonra: readonly HesaptakiParca[]; stok: StoktakiPay; malzemesiBekleyen: number }
+// ilerideBekleyen: buradan ileri geçmiş, karardan sonra da buradaki kararını bekleyen (yan yana sayan partilerde birinin kullandığı öteki parça).
+export interface HalHesabi { once: readonly HesaptakiParca[]; sonra: readonly HesaptakiParca[]; stok: StoktakiPay; malzemesiBekleyen: number; ilerideBekleyen: number }
 export interface HalKarari {
   // Karara bağlanacak bekleyen, kart kart; hangi kartın olduğu bilinmeyen null.
   kararlar: { kart: number | null; adet: number }[];
@@ -70,14 +71,16 @@ function kartlarina({ once, sonra }: HalHesabi, adet: number): HalKarari['kararl
 }
 
 // Haller rota sırasıyla gelir. birebir: bütün adımlarda bir adede bir parça girer; yoksa bir hâlin adedi ötekinin adedi değildir. kalanKarar: işin
-// beklenen başka kararı; kararını bekleyen malzemeyle yapılan ya da kolla gelen parça da bekliyor olabilirse bilinmiyor. bulunamayan: reddedilen ama
+// beklenen başka kararı; kararını bekleyen malzemeyle yapılan ya da kolla gelen parça da bekliyor olabilirse bilinmiyor. bulunamayan: kararı verilen ama
 // stokta hiçbir hâlde bulunmayan.
 export function kararDagilimi(haller: readonly HalHesabi[], { ret, birebir, kalanKarar }: { ret: boolean; birebir: boolean; kalanKarar: KalanKarar }): { haller: HalKarari[]; bulunamayan: number } {
   const planlar = haller.map((h) => {
     const { once, sonra, stok, malzemesiBekleyen } = h, kalan = bekleyeni(sonra), artan = bekleyeni(once) - kalan, fazla = arti(stok.bekleyen - bekleyeni(once));
     const karsilik = Math.min(stoktaDuran(stok).eksi, fazla), birlikte = Math.min(birliktesi(once), stok.tekKalitede, fazla - karsilik), cozulen = arti(birlikte - birliktesi(sonra));
+    // Eksinin karşılığı, ilerlemiş parçanın kararı verilince serbest kalır: önce bırakılsa öteki parti onu sağlam diye sayar.
+    const bekler = Math.min(karsilik, h.ilerideBekleyen);
     // Öteki kararları bekleyenden artan.
-    const bos = arti(stok.bekleyen - kalan - (birlikte - cozulen)), bulunan = Math.min(artan, bos), beklemeyen = Math.min(cozulen + karsilik, bos - bulunan);
+    const bos = arti(stok.bekleyen - kalan - bekler - (birlikte - cozulen)), bulunan = Math.min(artan, bos), beklemeyen = Math.min(cozulen + karsilik - bekler, bos - bulunan);
     // Malzemesinin kararını bekleyenlerden de artan: yalnız bu kadarı serbest kalabilir.
     const birakilir = arti(bos - (ret ? bulunan : 0) - malzemesiBekleyen), karara = ret ? bulunan : Math.min(bulunan, birakilir), serbeste = Math.min(beklemeyen, birakilir - (ret ? 0 : karara));
     // artik: hesaba göre burada kararı verilecek de bekleyecek de olmayan. reddi: onun reddedilmiş olanı (ara adımın sayımı sonradan azaltılmışsa);
@@ -107,15 +110,15 @@ export function kararDagilimi(haller: readonly HalHesabi[], { ret, birebir, kala
   }
   const sonuc = planlar.map((p): HalKarari => {
     const { stok } = p.h, kararlar = kartlarina(p.h, p.karara);
-    let eksik = ret ? Math.min(p.eksik, aranan) : 0;
-    // Bir karar daha önce kırmızıya almışsa bulunmuştur.
-    const bulunan = Math.min(eksik, p.fazlaRed);
-    eksik = Math.min(eksik - bulunan, p.fazlaSerbest);
+    let eksik = Math.min(p.eksik, aranan);
+    // Bir karar daha önce kırmızıya almışsa bulunmuştur; onayda serbest duran da öyle.
+    const bulunan = Math.min(eksik, p.fazlaRed + (ret ? 0 : p.fazlaSerbest));
+    eksik = ret ? Math.min(eksik - bulunan, p.fazlaSerbest) : 0;
     const serbestten = Math.min(eksik, arti(stok.serbest - stok.acik)), yolda = Math.min(eksik - serbestten, stok.yolda), uygunsuzlukta = Math.min(eksik - serbestten - yolda, stok.uygunsuzlukta);
     aranan -= bulunan + serbestten + yolda + uygunsuzlukta;
     return { kararlar, serbeste: p.serbeste, serbestten, yolda, uygunsuzlukta, kuskulu: p.kuskulu, malzemesiniBekler: p.malzemesiniBekler };
   });
-  return { haller: sonuc, bulunamayan: ret ? aranan : 0 };
+  return { haller: sonuc, bulunamayan: aranan };
 }
 
 // Karar verene gösterilen satırlar. Dallı rotada küsurlu çıkan adet bütün parçaya yuvarlanır.
@@ -392,3 +395,11 @@ export function donenPaylari<T extends { kaliteDurumu: KaliteDurumu; miktar: str
 // Bütün olarak geri alınan girişin fazlası yeniden girerken neyi beklediğini korur.
 export const girisinEki = (aciklama: string | null): string =>
   [`${SARTLI_GELDI}${ONCEKI_KARARI_BEKLER}`, ONCEKI_KARARI_BEKLER, MALZEMENIN_KARARINI_BEKLER, KARARINI_BEKLER, SARTLI_GELDI].find((ek) => aciklama?.endsWith(ek) === true) ?? '';
+
+// "Stoğa girişi sınırlar"da sayılıp stoğa girmemiş parça: kaybolmuş değildir, stokta aranmaz (5487). adimlar: parçanın stokta başladığından sonrakine,
+// her adım işteki ve kollarındaki karşılıklarıyla. yansiyan: ilkinin stoğa girmiş adedi; olmayanda sayılanın hepsi girmiştir.
+export function stogaGirmeyenAdet(adimlar: readonly (readonly { id: number; sayilan: number }[])[], yansiyan: ReadonlyMap<number, number>): number {
+  if (yansiyan.size === 0) return 0;
+  const topla = (l: readonly number[]): number => l.reduce((t, n) => t + n, 0), giren = topla(adimlar[0]!.map((x) => yansiyan.get(x.id) ?? x.sayilan));
+  return Math.max(0, ...adimlar.map((a) => topla(a.map((x) => x.sayilan)) - giren));
+}

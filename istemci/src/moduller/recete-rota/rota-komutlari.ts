@@ -4,6 +4,7 @@
 // `rota-dilimi.test.ts` aynı tabloyla sahibin ucunu dener). Taslak kaydet bütün içeriği değiştirir; sürüm okunan
 // revizyonun sürümüdür, başkası arada yazdıysa sahibi 409 döner.
 import { DONUS_KONTROLLERI, FASON_KONTROLLERI, FASON_TURLERI } from '#paylasilan/fason-kontrol.ts';
+import { MUAYENE_BELGE_EN_COK, MUAYENE_YAPANLAR, MUAYENE_YERLERI } from '#paylasilan/kaynakta-muayene.ts';
 type Nesne = Record<string, unknown>;
 export interface RotaHazirKomut { yol: string; govde: Nesne; tekrarKorumali?: boolean }
 // hafif: komut sonrası yalnız bağlı durum yeniden okunur (kaynak sürümleri ve takvim okunmaz); kaydet her düzenlemede koşabilir.
@@ -67,6 +68,19 @@ const adimKaynagi = (v: unknown): { tur: string; id: number | null } | null => {
   return kaynak(v, ADIM_KAYNAK_TURLERI, 'kaynak');
 };
 
+const belgeAdlari = (v: unknown): string[] => {
+  if (!Array.isArray(v) || v.length > MUAYENE_BELGE_EN_COK || v.some((x) => typeof x !== 'string')) throw gecersiz('istenen belgeler');
+  return v as string[];
+};
+const muayene = (v: unknown): Nesne | null => {
+  if (v === null) return null;
+  const m = nesne(v);
+  return {
+    yer: m['yer'] === null ? null : secenek(m['yer'], MUAYENE_YERLERI, 'muayene yeri'), yapan: m['yapan'] === null ? null : secenek(m['yapan'], MUAYENE_YAPANLAR, 'muayeneyi yapan'),
+    haberGun: sayiVeyaBos(m['haberGun'], 'haber günü'), belgeler: belgeAdlari(m['belgeler']),
+  };
+};
+
 function adim(a: Nesne): Nesne {
   const ad = typeof a['ad'] === 'string' ? a['ad'].trim().slice(0, 80) : '';
   if (ad === '') throw gecersiz('adım adı');
@@ -94,6 +108,8 @@ function adim(a: Nesne): Nesne {
     }),
     // 4298: dış kontrol seçimini taşımayan adımda alan gönderilmez: sunucu kayıtlı seçimi korur.
     ...(a['kontrolDisi'] === undefined ? {} : { kontrolDisi: a['kontrolDisi'] === true }),
+    // 5526: muayene tanımını taşımayan adımda alan gönderilmez: sunucu kayıtlı tanımı korur.
+    ...(a['muayene'] === undefined ? {} : { muayene: muayene(a['muayene']) }),
     // 4360: fason türünü taşımayan adımda alan gönderilmez: sunucu kayıtlı seçimi korur.
     ...(a['fasonTuru'] === undefined ? {} : { fasonTuru: a['fasonTuru'] === null ? null : secenek(a['fasonTuru'], FASON_TURLERI, 'fason türü') }),
     // 4477: dönüş kontrolünü ve beklemesini taşımayan adımda alan gönderilmez: sunucu kayıtlı seçimi korur.

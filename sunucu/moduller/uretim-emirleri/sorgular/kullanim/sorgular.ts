@@ -131,7 +131,7 @@ export interface IstasyonAcikIsi { istasyonId: number; emirNo: string; opNo: num
 export function istasyonlarinAcikIsleriGetir(db: Db, istasyonIdleri: readonly number[]): Promise<IstasyonAcikIsi[]> {
   return db.sorgu(
     `SELECT COALESCE(i.istasyon_id, e.istasyon_id) AS "istasyonId", e.emir_no AS "emirNo", i.op_no AS "opNo", i.ad,
-            (CASE WHEN i.id IS NULL THEN e.durum = 'basladi' ELSE i.durum = 'calisiyor' END) AS suruyor
+            (CASE WHEN i.id IS NULL THEN e.durum = 'basladi' ELSE i.durum = 'calisiyor' AND i.muayene_yeri IS DISTINCT FROM 'bizde' END) AS suruyor
        FROM uretim_emri e LEFT JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id
       WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.durum IN ('planli', 'basladi')
         AND CASE WHEN i.id IS NULL THEN e.istasyon_id = ANY($1::int[]) ELSE i.durum <> 'tamam' AND i.istasyon_id = ANY($1::int[]) END

@@ -1,0 +1,8 @@
+import type { FormOzetSatiri } from '../../ortak/arayuz/index.ts';
+
+// Tek kalemde "miktar", çok kalemde hangisi ya da kaçı olduğu yazar: yirmi kalemlik formda da tek satırdır.
+export function kalemEksigi<S>(satirlar: readonly S[], eksik: (s: S) => boolean, ad: string, kalemdeki: string): FormOzetSatiri[] {
+  const sira = satirlar.flatMap((s, i) => (eksik(s) ? [i + 1] : []));
+  if (sira.length === 0) return [];
+  return [{ ad: satirlar.length === 1 ? ad : sira.length === 1 ? `${String(sira[0])}. kalemin ${kalemdeki}` : `${String(sira.length)} kalemin ${kalemdeki}`, deger: null, zorunlu: true }];
+}

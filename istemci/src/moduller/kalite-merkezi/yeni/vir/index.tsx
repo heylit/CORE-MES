@@ -59,7 +59,7 @@ export function VirListesi({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri)
   const sil = async (v: Vir) => {
     silinecekYaz(null);
     try {
-      await komut.sil('vir', v._id);
+      await komut.sil('vir', v);
       bildir('tamam', 'Kayıt silindi');
     } catch (e) {
       bildir('hata', hataIletisi(e, 'Kayıt silinemedi.'));

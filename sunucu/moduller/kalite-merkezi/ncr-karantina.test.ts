@@ -265,7 +265,7 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
     // Redin bütünü bırakılmıyorsa sayımda bulunan parça duruyor sayılır: not yazılmaz.
     const d = await stokluEmir(5), n4 = await ncr('ncr_y4', { emir: d.no, lot: '' });
     await redSay(d.id, '6');
-    assert.equal((await adetle('ncr_y4', { emir: d.no, lot: '', ...mrb }, n4.surum, [{ partiId: await parti(d.id), miktar: '5' }])).uyari, `Lot ${d.lot}: 1 adet bırakılmadı, kırmızı kaldı.`);
+    assert.equal((await adetle('ncr_y4', { emir: d.no, lot: '', ...mrb }, n4.surum, [{ partiId: await parti(d.id), miktar: '5' }])).uyari, `Lot ${d.lot}: 1 adet bırakılmadı, kırmızı kaldı. Sonradan bırakmak için bu lota yeni uygunsuzluk açın.`);
     assert.deepEqual(await kalite(d.id), [['red', '1.000'], ['serbest', '5.000']]);
 
     const c = await stokluEmir(5), n3 = await ncr('ncr_y3', { emir: c.no, lot: '' });

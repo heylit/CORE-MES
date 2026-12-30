@@ -4,7 +4,9 @@ import { useAyrilmaUyarisi } from '../rota/ayrilma-uyarisi.tsx';
 import { Dugme } from './Dugme.tsx';
 import { KayitHatasi } from './KayitHatasi.tsx';
 import { OnayPenceresi } from './OnayPenceresi.tsx';
+import { OzetliForm, eksikNotu, type FormOzetSatiri } from './OzetliForm.tsx';
 import { Pencere } from './Pencere.tsx';
+import type { SimgeAdi } from '../tasarim/simgeler.ts';
 import './form-penceresi.css';
 
 interface Ozellikler<D extends object> {
@@ -20,6 +22,8 @@ interface Ozellikler<D extends object> {
   yazilanDurur?: boolean;
   // Verilmezse form, pencere açıldığındaki değerleriyle karşılaştırılır.
   kirli?: boolean;
+  // Verilirse form özetli düzende çizilir (5502): sonuç, eksikler ve kaydetme düğmesi alt çubuktadır; alanlar `FormKarti` içinde verilir.
+  ozetli?: { simge: SimgeAdi; sonuc: string; satirlar: readonly FormOzetSatiri[] };
   children: ReactNode;
 }
 
@@ -28,7 +32,7 @@ const ayni = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 // Yan pencerede form: Kaydet ve Vazgeç altta, sunucu hatası üstte. Kaydedilmemiş değişiklik varken kapatma
 // (Vazgeç, Esc, kapatma düğmesi, perde) önce sorar; gönderim sürerken pencere kapanmaz.
 export function FormPenceresi<D extends object>({
-  acik, kapat, baslik, form, kaydetMetni = 'Kaydet', yenile, yazilanDurur = false, kirli, children,
+  acik, kapat, baslik, form, kaydetMetni = 'Kaydet', yenile, yazilanDurur = false, kirli, ozetli, children,
 }: Ozellikler<D>) {
   const kimlik = useId();
   const [acilis, acilisYaz] = useState<D | null>(null);
@@ -52,9 +56,18 @@ export function FormPenceresi<D extends object>({
     else kapat();
   };
 
+  const kayitHatasi = <KayitHatasi ileti={form.genelHata} yenile={form.eskiSurum && yenile ? () => { yenile(); yenilemeYaz((n) => n + 1); } : undefined} yazilanDurur={yazilanDurur} />;
   return (
     <>
-      <Pencere
+      {ozetli !== undefined ? (
+        <Pencere acik={acik} kapat={kapatmayiIste} baslik={baslik} tur="yan" formlu simge={ozetli.simge} yaziSorusu={false}>
+          <OzetliForm altta ozet={{ baslik, sonuc: ozetli.sonuc, satirlar: ozetli.satirlar, ...eksikNotu(ozetli.satirlar, form.hataNo > 0) }}
+            gonder={form.gonder} vazgec={kapatmayiIste} suruyor={form.gonderiliyor} hataNo={form.hataNo} kaydetAdi={kaydetMetni}>
+            {kayitHatasi}
+            {children}
+          </OzetliForm>
+        </Pencere>
+      ) : <Pencere
         acik={acik} kapat={kapatmayiIste} baslik={baslik} tur="yan" yaziSorusu={false}
         alt={(
           <>
@@ -63,11 +76,11 @@ export function FormPenceresi<D extends object>({
           </>
         )}
       >
-        <KayitHatasi ileti={form.genelHata} yenile={form.eskiSurum && yenile ? () => { yenile(); yenilemeYaz((n) => n + 1); } : undefined} yazilanDurur={yazilanDurur} />
+        {kayitHatasi}
         <form ref={formKok} id={kimlik} className="tc-fpencere-form" aria-label={baslik} noValidate onSubmit={form.gonder}>
           {children}
         </form>
-      </Pencere>
+      </Pencere>}
       <OnayPenceresi
         acik={acik && soruyor} baslik="Kaydedilmemiş değişiklikler" onayMetni="Kaydetmeden çık" tehlikeli
         onayla={() => { soruyorYaz(false); kapat(); }} vazgec={() => { soruyorYaz(false); }}

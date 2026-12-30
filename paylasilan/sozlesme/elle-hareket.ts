@@ -54,6 +54,8 @@ export const elleHareketSecenekleriCevabi = z.object({
       giren: z.number().int(), girilen: z.number().int(),
       // 4394 D3: fason ve dış kontrol adımı da listelenir; elle sayılmaz (komut 409), satır işini gösterir. fason: yalnız fason adımda.
       tur: z.enum(['uretim', 'fason', 'dis-kontrol']),
+      // 5526: bizdeki kaynağında muayene; sayılmaz, kararı Kalite Merkezi'ndedir.
+      muayene: z.literal(true).optional(),
       fason: z.object({ gonderilebilir: z.number().int(), gonderilen: z.number().int(), donen: z.number().int() }).nullable(),
       // 4668 D1: fason adımın firması (seçilmemişse id null) ve adım için verilmiş siparişin tedarikçisi (fiyatsız;
       // kayıtsız tedarikçide firmaId null, ad teklifteki). Fason olmayan adımda null.

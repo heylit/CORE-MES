@@ -17,7 +17,7 @@ import { adimliEmirListesi, donenParcaHali, donmemisParcaHali, emirDurumlari, em
 import type { FasonGonderimi, FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   adayListede, alimKabulleri, alimSatirlari, depoGeriAlIhlali, depoIhlali, deposuzMu, emirIlerlemesi, fasonAdayiHazir, kabulluAsama, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, kalemsizKabuller, serbestBirakmaIhlali, tasimaIhlali,
-  kalanSevk, sevkKalanlari, urunKalemiFarki, teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi, type AlimKalemi, type KalemsizKabul, type SevkKalani,
+  kalanSevk, sevkKalanlari, urunKalemiFarki, teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi, alimKabulEngeli, type AlimKabulSatiri, type AlimKalemi, type KalemsizKabul, type SevkKalani,
 } from './kurallar.ts';
 import { fazlaSevkDenetle, kalemlerinSatisSatirlari } from './fazla-sevk.ts';
 import { gonderimleKapsanan, gonderimleKapsananAlimlar } from './emirsiz-fason.ts';
@@ -642,7 +642,16 @@ const depoKalemi = (k: KalemSatiri, h: Pick<Hazirlik, 'gidecek'>): DepoKalemi =>
   satisSiparisSatiriId: k.satisSiparisSatiriId, isId: k.isId, talepId: k.talepId, emirsizFason: emirsizFasonMu(k), partiId: k.partiId, cikisKonumId: k.cikisKonumId, yerMetni: k.yerMetni,
 });
 // neden: çıkmamış gidişin neyi beklediği; beklenen yoksa null.
-export interface DepoBekleyeni extends DepoKalemi { neden: string | null }
+// siparisSatirlari (5588): malzeme alımının mal bekleyen sipariş satırları; gönderimi kayıtlı olan (4731) kendi dönüş satırında beklenir.
+export interface DepoBekleyeni extends DepoKalemi { neden: string | null; siparisSatirlari: number[] }
+async function bekleyenAlimSatirlari(db: Db, kalemler: readonly KalemSatiri[]): Promise<Map<number, number[]>> {
+  const alimlar = kalemler.filter((k) => k.kaynak === 'alim' && k.isEmriId === null && k.talepId !== null);
+  if (alimlar.length === 0) return new Map();
+  const satirlar = await alimSatirKalanlari(db, varolan(alimlar.map((k) => k.talepId)));
+  const kapsanan = await gonderimleKapsanan(db);
+  const bekler = new Set(satirlar.filter((s) => s.durum === 'bekler' && alimdanKalan(s.kalan, kapsanan.get(s.id)) !== null).map((s) => s.id));
+  return new Map(alimlar.map((k) => [k.id, alimSatirlari(k, satirlar).map((s) => s.id).filter((id) => bekler.has(id))]));
+}
 // Gelişte kalem depoya düşünce kabul bekler; gidiş, çıkabilir olunca araç planını beklemeden listededir (5416, depodanGonderilebilir).
 export async function depoBekleyenleri(db: Db): Promise<DepoBekleyeni[]> {
   const hepsi = await sorgu.depodakiKalemler(db);
@@ -662,8 +671,9 @@ export async function depoBekleyenleri(db: Db): Promise<DepoBekleyeni[]> {
   });
   const noktalar = await sorgu.firmaNoktalari(db, varolan(satirlar.filter((x) => x.d.is === 'cikis' && x.d.isId === null && x.d.tasima === 'biz').map((x) => x.d.firmaId)));
   const planli = new Map((await sorgu.islerinAyrintilari(db, varolan(satirlar.filter((x) => x.k.isDurumu === 'planlandi').map((x) => x.k.isId)))).map((a) => [a.id, a]));
+  const alimlar = await bekleyenAlimSatirlari(db, depoda);
   return satirlar.map(({ k, d }) => ({
-    ...d, neden: d.is === 'kabul' ? null : aracBeklemesi({
+    ...d, siparisSatirlari: alimlar.get(k.id) ?? [], neden: d.is === 'kabul' ? null : aracBeklemesi({
       tasima: d.tasima, is: k.isDurumu === null || k.isTarih === null ? null : { tarih: k.isTarih, durum: k.isDurumu, aracAd: planli.get(k.isId!)?.aracAd ?? null, soforVar: planli.get(k.isId!)?.soforKisiId != null }, haritada: k.noktaId !== null || (d.firmaId !== null && noktalar.has(d.firmaId)),
     }),
   }));
@@ -675,6 +685,26 @@ export async function depoKalemiAl(db: Db, id: number, is: 'cikis' | 'kabul', be
   const ihlal = beklemeden && depodanGonderilebilir({ ...gonderimKalemi(k, asama), hareketli: false }) ? null : depoIhlali({ yon: k.yon, asama }, is);
   if (ihlal) throw cakisma(ihlal);
   return depoKalemi(k, h);
+}
+// 5588: alım kaleminin bu sipariş satırıyla (null: siparişsiz) kabulünü engelleyen neden ve kalemin mal bekleyen sipariş satırları. Çağıran
+// kalemi kilitlemiş olmalıdır.
+export async function alimKabulDenetimi(db: Db, id: number, siparisSatiriId: number | null): Promise<{ engel: string; siparisSatirlari: number[] } | null> {
+  const [k] = await sorgu.kalemleriKilitle(db, [id]);
+  if (k === undefined || k.kaynak !== 'alim' || k.isEmriId !== null || k.talepId === null) return null;
+  const engel = alimKabulEngeli(k, await alimSatirKalanlari(db, [k.talepId]), siparisSatiriId);
+  return engel === null ? null : { engel, siparisSatirlari: (await bekleyenAlimSatirlari(db, [k])).get(id) ?? [] };
+}
+// Mal kabul satırlarının duran kabulleri: kalem ve adet. Düzeltme, geri almadan önce okur.
+export const satirlarinKabulleri = async (db: Db, malKabulSatiriIdler: readonly number[]): Promise<{ bekleyenId: number; adet: string }[]> =>
+  (malKabulSatiriIdler.length === 0 ? [] : sorgu.acikKabulKayitlari(db, malKabulSatiriIdler));
+// 5588 D2: alım kalemlerinin duran kabulleri, kalemin sipariş satırlarıyla. secim: çağıranın ilgilendiği mal kabul satırları.
+export async function alimKabulleriniOku(db: Db, secim: (satirIdler: number[]) => Promise<ReadonlySet<number>>): Promise<{ satirId: number; siparisSatirlari: AlimKabulSatiri[] }[]> {
+  const hepsi = await sorgu.alimKabulKayitlari(db);
+  if (hepsi.length === 0) return [];
+  const secili = await secim(hepsi.map((x) => x.satirId)), kayitlar = hepsi.filter((x) => secili.has(x.satirId));
+  if (kayitlar.length === 0) return [];
+  const satirlar = await alimSatirKalanlari(db, varolan(kayitlar.map((x) => x.talepId)));
+  return kayitlar.map((x) => ({ satirId: x.satirId, siparisSatirlari: alimSatirlari(x, satirlar) as AlimKabulSatiri[] }));
 }
 export const urunKalemininEmri = (db: Db, id: number): Promise<number | null> => sorgu.urunKalemininEmri(db, id);
 export const siparisKalemininMalzemesi = (db: Db, id: number): ReturnType<typeof sorgu.siparisKalemininMalzemesi> => sorgu.siparisKalemininMalzemesi(db, id);

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { TD_DURUM_ADLARI, TD_SECILEBILIRLIK, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import type { TdListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
-import { AramaliSecim, Dugme, FormBolumu, FormHucre, FormIzgara, FormPenceresi, Girdi, IsaretKutusu, Secim, useFirmaLogoSecimi } from '../../../ortak/arayuz/index.ts';
+import { AramaliSecim, Dugme, FormHucre, FormIzgara, FormKarti, FormPenceresi, HizliGirdi, IsaretKutusu, Secim, type FormOzetSatiri, useFirmaLogoSecimi } from '../../../ortak/arayuz/index.ts';
 import { api } from '../../../ortak/veri/api.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { pasifEki } from '../merkez/calc.ts';
@@ -20,6 +20,7 @@ import './yeni-rfq.css';
 // yalnız onları taşır.
 interface Degerler { talep: string; sonTarih: string; tedarikciler: string[]; kalemler: Record<string, string[]> }
 
+const HAZIR_GUN: readonly number[] = [2, 3];
 const KALEMSIZ = 'Her tedarikçi için en az bir kalem seçin.';
 
 export const rfqAdaylari = (): PurchaseRequest[] =>
@@ -44,9 +45,19 @@ export const tdUyarisi = (d: TdDurumu | null | undefined): string | null => {
 
 const firmaEtiketi = (s: Supplier) => `${s.name}${pasifEki(s)}${s.status === 'suspended' ? ' (askıda)' : ''}`;
 
+interface Ozellikler { acik: boolean; kapat: () => void; talep?: PurchaseRequest }
+
+// Pencere sayfada durur ve form belleği kapanınca silinmez; her açılışta form yeniden kurulur. Önceki seçim kalsa
+// sonraki kayıt o tedarikçiyi de yazar, son cevap tarihini değiştirirdi (5617).
+export function YeniRfqPenceresi(o: Ozellikler) {
+  const [acilis, acilisYaz] = useState({ no: 0, acik: o.acik });
+  if (acilis.acik !== o.acik) acilisYaz({ no: acilis.no + (o.acik ? 1 : 0), acik: o.acik });
+  return <RfqFormu key={acilis.no} {...o} />;
+}
+
 // 4442: `talep` verilince pencere o talebe tedarikçi ekler (teklif tablosunun "Tedarikçi ekle"si): talep seçimi yok, teklif istenmiş
 // firmalar listede yok, kayıttan sonra sayfa değişmez.
-export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat: () => void; talep?: PurchaseRequest }) {
+function RfqFormu({ acik, kapat, talep }: Ozellikler) {
   const form = useForm<Degerler, string>({
     ilk: { talep: talep?.id ?? '', sonTarih: addDays(todayStr(), 3), tedarikciler: [], kalemler: {} },
     dogrula: (d): Record<string, string> => ({
@@ -121,30 +132,36 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
   const logoDurumu = ara.trim() === '' ? null : logo.araniyor ? "Logo'da aranıyor…" : logo.ileti;
   const gun = form.degerler.sonTarih ? Math.round((Date.parse(form.degerler.sonTarih) - Date.parse(todayStr())) / 86_400_000) : null;
   const hata = form.hata('tedarikciler');
+  const kalemsiz = form.degerler.tedarikciler.some((f) => !(form.degerler.kalemler[f] ?? []).length);
+  const satirlar: FormOzetSatiri[] = [
+    ...(talep ? [] : [{ ad: 'Talep', deger: r?.no ?? null, zorunlu: true, git: 'talep' }]),
+    { ad: 'Son cevap tarihi', deger: form.degerler.sonTarih === '' ? null : fmtDate(form.degerler.sonTarih), zorunlu: true, git: 'son-tarih' },
+    { ad: kalemsiz ? 'Kalem seçimi' : 'Tedarikçi', deger: form.degerler.tedarikciler.length === 0 || kalemsiz ? null : String(form.degerler.tedarikciler.length), zorunlu: true, git: 'tedarikciler' },
+  ];
   return (
-    <FormPenceresi acik={acik} kapat={kapat} baslik={talep ? `Tedarikçi ekle · ${talep.rfqNo ?? talep.no}` : 'Yeni RFQ'} form={form} kaydetMetni="Tedarikçileri ekle">
+    <FormPenceresi acik={acik} kapat={kapat} baslik={talep ? `Tedarikçi ekle · ${talep.rfqNo ?? talep.no}` : 'Yeni RFQ'} form={form} kaydetMetni="Tedarikçileri ekle"
+      ozetli={{ simge: 'users', sonuc: `${String(form.degerler.tedarikciler.length)} tedarikçi`, satirlar }}>
+      <section className="tc-ozf-kart" aria-label={talep ? 'Son cevap' : 'Talep ve son cevap'}>
       <FormIzgara>
-        {!talep && <FormHucre genislik="yarim">
+        {!talep && <FormHucre genislik="yarim" git="talep">
           <Secim etiket="Talep" required bosSecenek="Talep seçin" {...form.alan('talep')}
             ipucu={adaylar.length ? 'Teklif istenmemiş taslak talepler.' : 'Teklif istenecek taslak talep yok; talebi Talepler sayfasında açın.'}
             onChange={(e) => { form.degistir({ talep: e.target.value, tedarikciler: [], kalemler: {} }); }}
             secenekler={adaylar.map((a) => ({ deger: a.id, baslik: `${a.no} · ${a.title} (${String((a.items ?? []).length)} kalem)` }))} />
         </FormHucre>}
-        <FormHucre genislik="kisa">
-          <Girdi etiket="Son cevap tarihi" type="date" required min={todayStr()} {...form.alan('sonTarih')} />
-        </FormHucre>
-        <FormHucre genislik="kisa">
-          <div className="sa-yrfq-gun" role="group" aria-label="Bugünden gün sayısı">
-            {[2, 3].map((g) => <Dugme key={g} aria-pressed={gun === g} onClick={() => { form.degistir({ sonTarih: addDays(todayStr(), g) }); }}>{`+${String(g)} gün`}</Dugme>)}
-            {gun !== null && gun >= 0 && <small>{`${String(gun)} gün · ${fmtDate(form.degerler.sonTarih)}`}</small>}
-          </div>
+        <FormHucre genislik="yarim" git="son-tarih">
+          <HizliGirdi etiket="Son cevap tarihi" tarih zorunlu enAz={todayStr()} deger={form.degerler.sonTarih} yaz={(sonTarih) => { form.degistir({ sonTarih }); }} hata={form.hata('sonTarih')}
+            hazir={HAZIR_GUN.map((g) => ({ deger: addDays(todayStr(), g), ad: `+${String(g)} gün` }))}
+            ipucu={gun !== null && gun >= 0 && !HAZIR_GUN.includes(gun) ? `${String(gun)} gün · ${fmtDate(form.degerler.sonTarih)}` : undefined} />
         </FormHucre>
       </FormIzgara>
-      <FormBolumu baslik="Tedarikçiler" aciklama={r ? 'Tedarikçiyi adıyla arayıp ekleyin; önerilenler bu kalemleri daha önce veren ya da kategorisi tutan firmalardır. Her tedarikçiye istenecek kalemleri işaretleyin.' : 'Önce talebi seçin.'}>
+      </section>
+      <FormKarti simge="users" baslik="Tedarikçiler" not={r ? 'Adıyla arayıp ekleyin, istenecek kalemleri işaretleyin. Önerilen: bu kalemi daha önce veren ya da kategorisi tutan firma.' : 'Önce talebi seçin.'}>
         {r && (
-          <div className="sa-yrfq" id="sa-yrfq-tedarikciler" role="group" aria-label="Tedarikçiler" aria-describedby={hata ? 'sa-yrfq-hata' : undefined}>
+          <div className="sa-yrfq" id="sa-yrfq-tedarikciler" data-git="tedarikciler" role="group" aria-label="Tedarikçiler" aria-describedby={hata ? 'sa-yrfq-hata' : undefined}>
             {/* 4508 D4: listede firma kalmasa da seçici durur; CORE'da olmayan firma adıyla Logo'da aranır. */}
             <div className="sa-yrfq-ara-satir"><AramaliSecim etiket="Tedarikçi ara" yerTutucu="Ad yazın" secenekler={secenekler} deger="" sec={sec} araDegisti={araYaz}
+              baglanti={{ id: 'sa-yrfq-ara', 'aria-describedby': hata ? 'sa-yrfq-hata' : undefined, 'aria-invalid': hata !== undefined && !kalemsiz ? true : undefined }}
               ek={logoDurumu && <p className="tc-ksecici-ipucu" role="status">{logoDurumu}</p>} /></div>
             {coreBos && <p className="sa-yrfq-bos">{Object.keys(S.suppliers).length + kartlar.length > 0 ? "Listedeki bütün tedarikçiler eklendi; başka firmayı adıyla Logo'da arayın." : "Tedarikçi bulunamadı; adını yazıp Logo'da arayın."}</p>}
             {form.degerler.tedarikciler.length === 0 ? <p className="sa-yrfq-bos">Henüz tedarikçi seçilmedi.</p> : (
@@ -185,7 +202,7 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
         )}
         {hata && <p id="sa-yrfq-hata" className="sa-yrfq-hata" role="alert">{hata}</p>}
         {logo.pencere}
-      </FormBolumu>
+      </FormKarti>
     </FormPenceresi>
   );
 }

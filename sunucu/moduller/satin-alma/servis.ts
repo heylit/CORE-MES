@@ -68,7 +68,7 @@ import {
 } from './kurallar.ts';
 import { icerigiOnayli, izi, ONAY_KALDIRMA_ONEKI, onayiKaldirildi, onaysizDuzenleyenler, yenidenOnay, talepOnayiReddi } from './kurallar.ts';
 import {
-  cizimFiyatiEskitirMi, cizimIcerikReddi, ilkOnayiBekliyor, degisenKalemReddi, donusDurumu, fiyatOnayiVarMi, fiyatsizKalemReddi, guncellemeAcikMi, KILIT_NEDENLERI, kalemDegisimleri, kalemKilidi, kilitliKalemReddi, onayKaldirmaReddi,
+  adetMi, cizimFiyatiEskitirMi, cizimIcerikReddi, ilkOnayiBekliyor, degisenKalemReddi, donusDurumu, fiyatOnayiVarMi, fiyatsizKalemReddi, guncellemeAcikMi, KILIT_NEDENLERI, kalemDegisimleri, kalemKilidi, kilitliKalemReddi, onayKaldirmaReddi,
   onayliIcerikReddi, satinAlmayiUydur, talepDegisiminiYaz, type KilitliKalem,
 } from './onay-kaldirma-kurallar.ts';
 import {
@@ -233,7 +233,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
     return {
       id: x.id, grup: x.grupId === null || x.grupNo === null ? null : { id: x.grupId, no: x.grupNo, logo: x.grupLogo },
       teklifId: x.teklifId, no: x.no, siparisNo: x.siparisNo, siparisTarihi: x.siparisTarihi, beklenenTeslim: x.beklenenTeslim, vadeBaslangici: x.vadeBaslangici,
-      teslimYeri: x.teslimYeri, tedarikciNotu: x.tedarikciNotu, icNot: x.icNot,
+      teslimYeri: x.teslimYeri, tedarikciAdresi: x.tedarikciAdresi, tedarikciNotu: x.tedarikciNotu, icNot: x.icNot,
       degisiklikNo: x.degisiklikNo, kdvOrani: x.kdvOrani === null ? null : sade(x.kdvOrani), genelKdvOrani: sade(genelKdvler.get(x.siparisTarihi ?? bugun) ?? null),
       degisiklikler: degisiklikler.filter((d) => d.talepId === x.talepId && d.teklifId === x.teklifId).map(({ talepId: _t, teklifId: _q, ozet, vekaletId, ...d }) => ({
         ...d, ozet: degisiklikOzeti(ozet), vekaletenAdi: vekaleten(vekaletId), onceTutar: sade(d.onceTutar), sonraTutar: sade(d.sonraTutar),
@@ -937,20 +937,26 @@ async function duzenlemeEkleri(db: Db, k: Kullanici, talepler: readonly Talep[])
   const yaz = k.islemler.includes(ISLEM.yaz);
   const logodakiler = onayiKaldirir(k) ? await s.fisiLogodaTalepler(db, talepler.map((t) => t.id)) : new Set<string>();
   const turler = await talepTurleri(db, talepler);
+  const duzenler = (t: Talep) => k.islemler.includes(ISLEM.talepAc) && talebimDuzenlenirMi(t, { sahip: talepSahibiMi(t, k), yaz, onayAyari });
+  const cevrilen = talepler.filter((t) => t.kalemler.some((x) => !adetMi(x.birim)) && duzenler(t));
+  const adetler = cevrilen.length === 0 ? new Map<string, number>()
+    : await fasonAdetleri(db, cevrilen.flatMap((t) => t.kalemler), await s.kalemBaglariOku(db, cevrilen.map((t) => t.id)));
   return new Map(talepler.map((t) => {
     const kalkti = t.durum === 'talep_onayda' ? onayiKaldirildi(t.talepOnaylari ?? []) : null;
     const yeniden = t.durum === 'talep_onayda' ? yenidenOnay(t.talepOnaylari ?? []) : null;
     const neden = onayiKaldirir(k)
       ? onayKaldirmaReddi(t, { onayAyari, fisLogoda: logodakiler.has(t.id), guncellemeAcik: guncellemeAcikMi(t.guncellemeGrubu, t.id) }) : undefined;
-    const duzenler = k.islemler.includes(ISLEM.talepAc) && talebimDuzenlenirMi(t, { sahip: talepSahibiMi(t, k), yaz, onayAyari });
+    const acik = duzenler(t);
+    const fasonlar = t.kalemler.flatMap((x) => { const adet = adetler.get(x.id); return adet === undefined ? [] : [[x.id, adet] as const]; });
     return [t.id, {
-      duzenlenebilir: duzenler,
+      duzenlenebilir: acik,
       ...(kalkti === null ? {} : { onayiKaldirildi: { ...kalkti, surdur: !onayAyari } }),
       ...(yeniden === null ? {} : { yenidenOnay: yeniden }),
       ...(neden === undefined ? {} : { onayKaldirma: { neden, fiyatOnayi: fiyatOnayiVarMi(t) } }),
-      ...(!duzenler ? {} : { duzenleme: {
+      ...(!acik ? {} : { duzenleme: {
         tur: turler.get(t.id) ?? 'malzeme', birim: t.birim, talepEdenKisiId: t.talepEdenKisiId, talepEdenDegisir: yaz, uretimEmriId: t.uretimEmriId, projeId: t.projeId ?? null,
         teklifVar: t.teklifler.length > 0, istekGitti: t.teklifIstekleri.some((r) => r.gonderim !== null),
+        ...(fasonlar.length === 0 ? {} : { fasonAdetleri: Object.fromEntries(fasonlar) }),
       } }),
     }];
   }));
@@ -1112,7 +1118,9 @@ export async function talebimiDuzenle(db: Db, k: Kullanici, id: string, g: Taleb
   const kayitli = new Map((await s.kalemTerminEmirleriOku(db, [id])).map((x) => [x.kalemId, x]));
   const kilitliler = tam ? await kilitliKalemler(db, eski, baglar) : [];
   if (tam) {
-    const kilitRed = kilitliKalemReddi(kilitliler, g.kalemler);
+    const fasonlar = new Set(kilitliler.flatMap((x) => (x.kilit === 'fason' ? [x.id] : [])));
+    const fasonKartlari = await malzemeOzetleri(db, [...new Set(g.kalemler.flatMap((x) => (x.id !== null && fasonlar.has(x.id) && x.malzemeNo !== null ? [x.malzemeNo] : [])))]);
+    const kilitRed = kilitliKalemReddi(kilitliler, g.kalemler, new Map([...fasonKartlari].map(([no, x]) => [no, x.birim ?? ''])), await fasonAdetleri(db, eski.kalemler, baglar));
     if (kilitRed !== null) throw dogrulama(kilitRed.ileti, `kalemler.${String(kilitRed.sira)}`);
     await uygulananlariDenetle(db, eski, g.kalemler);
   }
@@ -1865,6 +1873,16 @@ export async function onTalepleri(db: Db, k: Kullanici): Promise<OnTalepleriCeva
       })),
     ],
   };
+}
+// 5591: işe bağlı ama adetten başka birimle alınan kalemin işinin bugünkü adedi; işi kapanan kalem haritada yoktur.
+async function fasonAdetleri(
+  db: Db, kalemler: readonly { id: string; birim: string }[], baglar: readonly { kalemId: string; isEmriId: number | null }[],
+): Promise<Map<string, number>> {
+  const baska = new Set(kalemler.filter((x) => !adetMi(x.birim)).map((x) => x.id));
+  const isler = baglar.flatMap((b) => (b.isEmriId !== null && baska.has(b.kalemId) ? [[b.kalemId, b.isEmriId] as const] : []));
+  if (isler.length === 0) return new Map();
+  const adetler = new Map((await acikFasonlar(db)).map((x) => [x.isEmriId, x.adet]));
+  return new Map(isler.flatMap(([kalemId, isEmriId]) => { const adet = adetler.get(isEmriId); return adet === undefined ? [] : [[kalemId, adet] as const]; }));
 }
 // Emir verilirse yalnız o emrin adımları (5442: talepte emir seçilince önerilen hizmet). Yetkiyi çağıran denetler.
 export async function fasonOnTalepleri(db: Db, emirId?: number) {
@@ -2731,7 +2749,7 @@ async function degisecekSiparis(db: Db, t: Talep, teklifId: string): Promise<Deg
   const baska = new Set((t.karar?.siparisler ?? []).filter((x) => x.teklifId !== teklifId).flatMap((x) => x.satirlar.map((r) => r.kalemId)));
   return {
     no: sip.no ?? sip.siparisNo, talepDurumu: t.durum, logo: sip.logo, baskaSiparisteKalemler: baska,
-    baslik: { vadeGun: q.vadeGun, kdvOrani: sip.kdvOrani ?? null, teslimYeri: sip.teslimYeri ?? '', teslimYontemi: t.teslimYontemi, teslimSekli: q.teslimSekli.trim(), tedarikciNotu: sip.tedarikciNotu ?? '', icNot: sip.icNot ?? '' },
+    baslik: { vadeGun: q.vadeGun, kdvOrani: sip.kdvOrani ?? null, teslimYeri: sip.teslimYeri ?? '', tedarikciAdresi: sip.tedarikciAdresi ?? '', teslimYontemi: t.teslimYontemi, teslimSekli: q.teslimSekli.trim(), tedarikciNotu: sip.tedarikciNotu ?? '', icNot: sip.icNot ?? '' },
     satirlar: sip.satirlar.map((r) => {
       const f = q.fiyatlar.find((x) => x.kalemId === r.kalemId);
       return {
@@ -3878,13 +3896,15 @@ async function talepButcesi(db: Db, t: Talep, ayar: Ayarlar): Promise<Degerlendi
   }).sort((a, b) => (a.birim === null ? 1 : b.birim === null ? -1 : a.birim.localeCompare(b.birim, 'tr')));
 }
 // 1105 a: yeni sipariş satırının kalemi kartlıysa kartın o anki ayrıntısı kopyalanır; kopya bir kez alınır, değişmez.
+// 5637: kod ve ad da kopyalanır; Sipariş Emri onları basar. Alternatifle verilen satırda kopya alternatif karttır.
 async function kartKopyalariniAl(db: Db, talepId: string): Promise<void> {
   const satirlar = await s.kopyasizSiparisSatirlari(db, talepId);
   if (satirlar.length === 0) return;
   const kartlar = await malzemeSatinAlmaAyrintilari(db, satirlar.map((x) => x.malzemeNo));
+  const ozetler = await malzemeOzetleri(db, satirlar.map((x) => x.malzemeNo));
   await s.kartKopyalariniYaz(db, satirlar.flatMap((x) => {
-    const a = kartlar.get(x.malzemeNo);
-    return a === undefined ? [] : [{ satirId: x.satirId, malzemeNo: x.malzemeNo, kartSurumu: a.surum, ayrinti: a }];
+    const a = kartlar.get(x.malzemeNo), o = ozetler.get(x.malzemeNo);
+    return a === undefined ? [] : [{ satirId: x.satirId, malzemeNo: x.malzemeNo, kartSurumu: a.surum, ayrinti: { ...a, kod: o?.kod ?? null, ad: o?.ad ?? null } }];
   }));
 }
 
@@ -5063,7 +5083,7 @@ let emirKartKullanimiCozucu: EmirKartKullanimiCozucusu | null = null;
 export function emirKartKullanimiCozucusuKaydet(cozucu: EmirKartKullanimiCozucusu | null): void { emirKartKullanimiCozucu = cozucu; }
 
 // Stok satın almayı ithal ettiği için satın alma stoğu ithal edemez: miktarı sunucu açılışında kablolama kaydeder (stokYokCozucusu gibi).
-// Stok bütün kartların bakiyesini değer grubuyla verir (228 a, stok/disari degerGrubuToplamlari); satın alma hammaddeyi süzer.
+// Stok bütün kartların bakiyesini değer grubuyla verir (228 a, stok/disari bizimDegerGruplari); satın alma hammaddeyi süzer.
 export type StokMiktariCozucusu = (db: Db) => Promise<readonly { malzemeId: number; grup: 'kullanilabilir' | StokAyriGrubu; toplam: string }[]>;
 let stokMiktariCozucu: StokMiktariCozucusu | null = null;
 export function stokMiktariCozucusuKaydet(cozucu: StokMiktariCozucusu | null): void { stokMiktariCozucu = cozucu; }

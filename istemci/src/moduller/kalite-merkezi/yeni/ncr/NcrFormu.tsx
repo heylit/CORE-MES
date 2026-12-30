@@ -1,13 +1,13 @@
-import { useState } from 'react';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { KaydaBagliFormlar } from '../../../formlar/disari.ts';
+import { AcikKayit, type AcikKayitDegeri } from '../AcikKayit.tsx';
 import { AdimliForm, type FormVerisi, type KmAdim, type KmAlan } from '../AdimliForm.tsx';
 import { Ekler } from '../Ekler.tsx';
 import { Damga } from '../KayitListesi.tsx';
 import { bugun, ciddiyetTonu, ncrTonu } from '../kurallar.ts';
 import { CIDDIYET, HATA, KAPALI, KAYNAK, MRB, MRB_KARAR_BEKLIYOR, NCR_DURUM } from '../sabitler.ts';
 import type { Ncr } from '../tipler.ts';
-import { siradakiNo, useKmKomutu, yeniKimlik, type KmVerisi } from '../veri.ts';
+import { siradakiNo, useKmKomutu, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import { useKarantinaSorulari } from './KarantinaSorulari.tsx';
 import { NcrBelgesi } from './NcrBelgesi.tsx';
@@ -59,11 +59,15 @@ interface Ozellikler {
 }
 
 // Uygunsuzluk kaydı (uygulamadaki openNcr): dört adım, ekler üçüncü adımda, kontrol adımında MRB kuralları.
-export function NcrFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
+export function NcrFormu(p: Ozellikler) {
+  return <AcikKayit veri={p.veri} kol="ncr" acilan={p.rec}>{(a) => <NcrIcerigi {...p} acik={a} />}</AcikKayit>;
+}
+
+function NcrIcerigi({ veri, yetki, acik, on, kapat }: Omit<Ozellikler, 'rec'> & { acik: AcikKayitDegeri<Ncr> }) {
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
   const sorular = useKarantinaSorulari();
-  const [rid] = useState(() => rec?._id ?? yeniKimlik('ncr'));
+  const { kayit: rec, kimlik: rid } = acik;
   const ilk: FormVerisi | null = rec ?? (on ? { ...on } : null);
 
   const adimlar: KmAdim[] = [
@@ -87,9 +91,7 @@ export function NcrFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
     if (yetkiGereken(kayit, rec) && !yetki.kapat) { bildir('hata', 'Kapama ve MRB kararı kalite mühendisi yetkisi ister.'); return false; }
     const sorun = ncrSorunlari(kayit)[0];
     if (sorun) { bildir('hata', `${sorun.metin}.`); return false; }
-    // Soru penceresi açıkken ekran yenilenir: cevap da ilk isteğin sürümüyle gider ki arada başkasının yazdığı ezilmesin.
-    const surum = komut.beklenenSurum('ncr', rid);
-    const sonuc = await sorular.sor(kayit.mrb, (cevap) => komut.kaydet('ncr', kayit, { ...cevap, surum }));
+    const sonuc = await sorular.sor(kayit.mrb, (cevap) => komut.kaydet('ncr', kayit, cevap));
     if (sonuc === null) {
       if (kayit.durum === KAPALI) bildir('hata', 'Kapanış gönderilmedi.');
       else bildir('bilgi', 'Kaydedilmedi; yazdıklarınız formda duruyor.');
@@ -125,6 +127,7 @@ export function NcrFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
         gecmis={rec ? { kol: 'ncr', kimlik: rec._id } : null}
         taslak="ncr"
         kapat={kapat}
+        yenile={acik.yenile}
       />
       {sorular.pencere}
     </>

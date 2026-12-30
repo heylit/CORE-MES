@@ -279,7 +279,7 @@ test('Kokpit: tahta, sağ tıkla tut ve bırak, taslak, Geri ve Canlıya al, Mat
     await expect(suzgec.getByRole('button', { name: /Geç/ })).toContainText('0');
     await tasma();
   } else {
-    // Tahta (3365): iş basılıp sürüklenir, başka saate bırakılır; sürüklerken ve bırakınca önizleme sorulur, sonra iş taşı gider.
+    // Tahta (3365): iş basılıp sürüklenir, başka saate bırakılır; sürüklerken önizleme sorulur, bırakınca iş taşı gider.
     const tahta = kokpit.locator('.tc-pyq-tahta');
     await tahta.evaluate((el) => { el.scrollTo({ left: 0 }); });
     const is = tahta.locator('[data-is="S2.a1"]');
@@ -297,22 +297,18 @@ test('Kokpit: tahta, sağ tıkla tut ve bırak, taslak, Geri ve Canlıya al, Mat
     await page.mouse.move(kutu.x + kutu.width + 60, kutu.y + kutu.height / 2, { steps: 6 });
     await expect(tahta.getByText(/Bırakın: iş taşınır/)).toBeVisible();
     await expect(tahta.locator('.tc-pyq-hayalet')).toBeVisible();
+    // İmleç durunca önizleme sorulur; bırakınca beklenmez.
+    await expect.poll(() => onizleme).toContain('S2.a1');
     await page.mouse.up();
-    // 3531 b: bırakılan taşıma onay bekler; Uygula yazar.
-    // 3605: onay gövdede sabittir; ekranın altında, görünür alanın içinde durur.
-    const onay = page.getByRole('group', { name: 'Taşımayı onayla' });
-    await expect(onay).toBeVisible();
-    const onayKutu = await onay.boundingBox();
-    const gorunum = page.viewportSize();
-    if (!onayKutu || !gorunum) throw new Error('onay görünmüyor');
-    expect(onayKutu.y + onayKutu.height).toBeLessThanOrEqual(gorunum.height);
-    expect(onayKutu.y + onayKutu.height).toBeGreaterThan(gorunum.height - 40);
-    expect(onayKutu.x).toBeGreaterThanOrEqual(0);
-    expect(onayKutu.x + onayKutu.width).toBeLessThanOrEqual(gorunum.width);
-    if (process.env['RESIM_3605']) await page.screenshot({ path: `${process.env['RESIM_3605']}-${String(gorunum.width)}.png` });
-    await onay.getByRole('button', { name: 'Uygula' }).click();
+    // 5518: bırakınca onay sorulmaz, taşıma yazılır; şerit tahtanın altında, görünür alanın içindedir.
+    await expect(page.getByRole('button', { name: 'Uygula' })).toHaveCount(0);
+    const serit = page.locator('[data-tasima="sonuc"]');
+    await expect(serit).toBeVisible();
+    const seritKutusu = await serit.boundingBox(), gorunum = page.viewportSize();
+    if (!seritKutusu || !gorunum) throw new Error('şerit görünmüyor');
+    expect(seritKutusu.y + seritKutusu.height).toBeLessThanOrEqual(gorunum.height);
+    expect(seritKutusu.x + seritKutusu.width).toBeLessThanOrEqual(gorunum.width);
     await expect.poll(() => tasinan().length).toBe(1);
-    expect(onizleme).toContain('S2.a1');
     expect(tasinan()[0]).toMatchObject({ isId: 'S2.a1', tezgah: 'M2' });
     expect(Number(tasinan()[0]?.['baslangic'])).toBeGreaterThan(32);
     // Taşıma taslağa yazılır, plan taslağın görünümünde yeniden dizilir. Geri taslağın değişiklik sayısını gösterir; geri alınınca taslak boşalır.
@@ -2569,7 +2565,7 @@ test('Kokpit 3488: yerleşmeyen adım elle yerleştirilir ve kilitlenir; Planda 
   expect(t.tasinan()[0]).toMatchObject({ tur: 'tasi', isId: 'S1.a2', tezgah: 'M3' });
   await taslakVar(kokpit);
   await expect(s1.locator('[data-elle-ac="S1.a2"]')).toHaveCount(0);
-  await expect(s1.locator('[data-elle-kilit="S1.a2"]')).toContainText('elle · kilitli');
+  await expect(s1.locator('[data-elle-kilit="S1.a2"]')).toContainText('elle · sabit');
   await tasma();
   await cek('2-yerlesti');
   expect(ag.hatalar).toEqual([]);
@@ -3330,7 +3326,6 @@ test('Kokpit 3602: sürüklerken hiza çizgisi ve yumuşak yakalama; Alt ile kap
   await git(16 + 5 / px, 4);
   await expect(cizgi).toHaveAttribute('data-hizali', '');
   await page.mouse.up();
-  await page.getByRole('group', { name: 'Taşımayı onayla' }).getByRole('button', { name: 'Uygula' }).click();
   await expect.poll(() => t.tasinan().length).toBe(1);
   expect(t.tasinan()[0]).toMatchObject({ isId: 'S3.a1', tezgah: 'M1', baslangic: 16 });
   // Yakalama başka komut ya da kilit yazmaz: taslakta yalnız taşıma ve diz var.

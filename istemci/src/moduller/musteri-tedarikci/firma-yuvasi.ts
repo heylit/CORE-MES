@@ -31,22 +31,31 @@ export interface FirmaSutunKumesi {
   useUyari?: (islemler: readonly Islem[]) => (firmaId: number) => ReactNode;
 }
 
+// 5579: karnenin yanında duran Kalite bilgisi (onay durumu, sertifikalar). Görmeyen kişide kanca null döner, karne ve matris eski hâlindedir.
+export interface KarneKaliteBilgisi { onay: ReactNode; sertifika: ReactNode; onayMetni: string | null; sertifikaMetni: string | null }
+export interface FirmaKarneParcasi {
+  anahtar: string;
+  useKalite: (islemler: readonly Islem[]) => ((firmaId: number) => KarneKaliteBilgisi) | null;
+}
+
 export interface FirmaParcalari {
   sekmeler: readonly FirmaSekmesi[];
   sutunlar: readonly FirmaSutunKumesi[];
+  karne: readonly FirmaKarneParcasi[];
 }
 
 // Kart ve Değerlendirme bu modülün kendi sekmeleridir; kurulan sekme bu adları alamaz.
 export const KENDI_SEKMELERI = ['kart', 'karne'] as const;
 
-let kurulu: FirmaParcalari = { sekmeler: [], sutunlar: [] };
+let kurulu: FirmaParcalari = { sekmeler: [], sutunlar: [], karne: [] };
 
 // Bütün parçalar tek çağrıda kurulur (main.tsx); ikinci çağrı öncekinin yerine geçer. Aynı anahtar iki kez ya da Kart/Değerlendirme adı
 // kurulursa açılışta hata verir: iki modülün aynı sekmeyi sessizce ezmesi yerine görünür.
 export function firmaParcalariniKur(...parcalar: readonly Partial<FirmaParcalari>[]): void {
   const sekmeler = parcalar.flatMap((p) => p.sekmeler ?? []);
   const sutunlar = parcalar.flatMap((p) => p.sutunlar ?? []);
-  for (const liste of [sekmeler.map((s) => s.anahtar), sutunlar.map((s) => s.anahtar)]) {
+  const karne = parcalar.flatMap((p) => p.karne ?? []);
+  for (const liste of [sekmeler.map((s) => s.anahtar), sutunlar.map((s) => s.anahtar), karne.map((k) => k.anahtar)]) {
     const cift = liste.find((a, i) => liste.indexOf(a) !== i);
     if (cift !== undefined) throw new Error(`Firma kartı parçası iki kez kuruldu: ${cift}`);
   }
@@ -55,6 +64,7 @@ export function firmaParcalariniKur(...parcalar: readonly Partial<FirmaParcalari
   kurulu = {
     sekmeler: [...sekmeler].sort((a, b) => a.sira - b.sira),
     sutunlar: [...sutunlar].sort((a, b) => a.sira - b.sira),
+    karne,
   };
 }
 
@@ -72,4 +82,8 @@ export function useFirmaEkSutunlari(satirlar: readonly FirmaKaydi[], islemler: r
 export function useFirmaUyarisi(islemler: readonly Islem[]): (firmaId: number) => ReactNode {
   const uyarilar = kurulu.sutunlar.flatMap((k) => (k.useUyari ? [k.useUyari(islemler)] : []));
   return (id) => uyarilar.map((u) => u(id)).find((u) => u !== null) ?? null;
+}
+
+export function useKarneKalitesi(islemler: readonly Islem[]): ((firmaId: number) => KarneKaliteBilgisi) | null {
+  return kurulu.karne.map((k) => k.useKalite(islemler)).find((k) => k !== null) ?? null;
 }

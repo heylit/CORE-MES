@@ -22,7 +22,7 @@ const satirKur = (m: Malzeme, duzen: RotaDuzeni): Satir => {
   const A = yururlukteki(revs); const O = acikRevizyon(revs);
   const adimlar = duzen.adimlar(m.id);
   return {
-    m, acik: O !== null, adim: adimlar.length, eksik: rotaSorunlari(adimlar, duzen.malzemeVar, duzen.opAdi).length,
+    m, acik: O !== null, adim: adimlar.length, eksik: rotaSorunlari(adimlar, duzen.malzemeVar, duzen.opAdi, undefined, duzen.muayeneTipi).length,
     ...(O ? { durum: `Rev ${O.no} ${O.status === 'onay' ? 'onay bekliyor' : 'taslak'}`, ton: 'uyari' as const }
       : A ? { durum: `Rev ${A.no} yürürlükte`, ton: 'tamam' as const } : { durum: 'rota yok', ton: 'pasif' as const }),
   };

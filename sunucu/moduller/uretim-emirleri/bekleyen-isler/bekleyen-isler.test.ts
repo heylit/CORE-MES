@@ -5,9 +5,11 @@ import { bekleyenIslerCevabi, type BekleyenIs } from '#paylasilan/sozlesme/bekle
 import type { IsAcmaCevabi } from '#paylasilan/sozlesme/is-acma.ts';
 import type { ReworkOnerisi } from '#paylasilan/sozlesme/rework-onerisi.ts';
 import { arsiveAl } from '../arsiv.ts';
+import { elleDuzelt } from '../elle-hareket.ts';
 import { hataliOrtami } from '../hatali-ortak.test.ts';
 import { hataliKarariVer } from '../hatali-parca.ts';
-import { bekleyenIsSirasi, telafiBekler, telafiKalani, TELAFI_EKSIK_DEGISTI, vazgecistenDusen } from '../kurallar.ts';
+import { emirSayim } from '../disari.ts';
+import { bekleyenIsSirasi, kayiptanFazlaVazgecis, telafiBekler, telafiKalani, TELAFI_EKSIK_DEGISTI, vazgecistenDusen } from '../kurallar.ts';
 
 // Veriler uydurmadır.
 describe('bekleyen işlerin kuralları (saf)', () => {
@@ -24,6 +26,10 @@ describe('bekleyen işlerin kuralları (saf)', () => {
     // 5 eksiğin 3'ünden vazgeçilmiş: ilk 2 kalan eksiktir, fazlası vazgeçilenden düşer.
     assert.deepEqual([vazgecistenDusen(2, 5, 3), vazgecistenDusen(4, 5, 3), vazgecistenDusen(9, 5, 3), vazgecistenDusen(4, 5, 0)], [0, 2, 3, 0]);
   });
+  test('5453: azalan hurdanın vazgeçileni düşer; kaybı aşmayan durur', () => {
+    const f = (vazgecilen: number, hurda: number, red = 0, onceki = 0) => kayiptanFazlaVazgecis(vazgecilen, { hurda, red, onceki });
+    assert.deepEqual([f(2, 0), f(2, 1), f(2, 2), f(2, 5), f(2, 1, 1), f(2, 3, 0, 2), f(0, 0)], [2, 1, 0, 0, 0, 1, 0]);
+  });
   test('biten emrin eksiği yalnız onaylı siparişin sevk edilmemiş kalanı varken bekler', () => {
     assert.deepEqual([['onayli', 9], ['onayli', 10], ['kapandi', 0], ['iptal', 0]].map(([siparis, sevk]) => telafiBekler({ siparis: siparis as string, miktar: 10, sevk: sevk as number })),
       [true, false, false, false]);
@@ -31,7 +37,7 @@ describe('bekleyen işlerin kuralları (saf)', () => {
 });
 
 describe('bekleyen işler (gerçek PostgreSQL)', () => {
-  const { hatali, ikinciAdimda, istek, kim, kisiEkle, o, tx, yonetici } = hataliOrtami('uretim_bekleyen_isler');
+  const { hatali, ikinciAdimda, istek, kim, kisiEkle, o, op, tx, yonetici } = hataliOrtami('uretim_bekleyen_isler');
   let tipId = 0;
   before(async () => {
     await kisiEkle('kalite', 'kalite');
@@ -132,6 +138,33 @@ describe('bekleyen işler (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("INSERT INTO uretim_emirleri_telafi_vazgecisi (kaynak_emir_id, adet, neden, kisi_id) VALUES ($1, -2, 'ORN telafi açıldı', $2)", [id, yonetici().id]);
     assert.deepEqual((await emrin(id)).map((i) => [i.adet, i.telafi?.vazgecilen]), [[3, 0]]);
     await assert.rejects(o().sahip.sorgu('DELETE FROM uretim_emirleri_telafi_vazgecisi WHERE kaynak_emir_id = $1', [id]));
+  });
+
+  test('5453: vazgeçilen hurda sonradan azaltılınca vazgeçilen de düşer, sonraki hurda görünür', async () => {
+    for (const yol of ['terminal', 'elle'] as const) {
+      const { id } = await ikinciAdimda(20, 3);
+      const nedeni = (await o().sahip.tek<{ id: number }>("SELECT id FROM hurda_nedeni WHERE kod = 'HI-TK'"))!.id;
+      const hurda = (adet: number) => tx((db) => emirSayim(db, op(), id, { tur: 'hurda', adet, hurdaNedeniId: nedeni }));
+      const kalan = async () => (await emrin(id)).map((i) => [i.adet, i.telafi?.vazgecilen]);
+      await hurda(2);
+      await tamam('planlama_proje', `/adimli-emirler/${String(id)}/telafi-gerekmiyor`, { adet: 2, neden: 'ORN stoktan verildi' });
+      assert.deepEqual(await kalan(), []);
+      if (yol === 'terminal') await hurda(-2);
+      else {
+        const sayimId = (await o().sahip.tek<{ id: number }>("SELECT max(id)::int AS id FROM uretim_sayimi WHERE emir_id = $1 AND tur = 'hurda'", [id]))!.id;
+        const duzelt = (adet: number, hurdaNedeniId: number | null) => tx((db) => elleDuzelt(db, yonetici(), id, { sayimId, adet, hurdaNedeniId, neden: 'ORN yanlış girildi' }));
+        const baska = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('HI-5453', 'ORN başka neden', 9453) RETURNING id"))!.id;
+        await duzelt(2, baska);
+        assert.deepEqual(await kalan(), [], 'yalnız nedeni değişen hurdanın vazgeçileni durur');
+        await duzelt(0, null);
+      }
+      await hurda(1);
+      assert.deepEqual(await kalan(), [[1, 0]], yol);
+      await hurda(-1);
+      assert.deepEqual(await kalan(), [], `${yol}: vazgeçilmemiş hurda azalınca vazgeçilen eksiye inmez`);
+      await hurda(3);
+      assert.deepEqual(await kalan(), [[3, 0]], yol);
+    }
   });
 
   test('K37: biten emrin eksiği yalnız siparişi hâlâ eksikken listededir; müşterisi bekleyen iş en başa geçer', async () => {

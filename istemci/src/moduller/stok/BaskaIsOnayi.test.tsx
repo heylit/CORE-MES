@@ -22,7 +22,7 @@ const metni = (miktar: string, sonu = 'Gönderirseniz') => `Bu malzemenin ${mikt
 const sorar = (miktar: string, eylem: 'gonder' | 'al' = 'gonder') =>
   json(409, { kod: 'ONAY_GEREKLI', mesaj: metni(miktar, eylem === 'al' ? 'Alırsanız' : 'Gönderirseniz'), ayrinti: { eylem, baskaIs: [pay(miktar)] } });
 const gidenler = (l: Istek[], yol: string) => l.filter((i) => i.yontem === 'POST' && i.yol === yol).map((i) => i.govde);
-const soru = () => screen.findByRole('dialog', { name: 'Başka iş için getirildi' });
+const soru = () => screen.findByRole('dialog', { name: 'Başka işin malzemesi' });
 const bas = (kap: HTMLElement, ad: string) => fireEvent.click(within(kap).getByRole('button', { name: ad }));
 function ciz(ekran: ReactElement) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -49,6 +49,18 @@ describe('başka iş için getirilen hammadde (5279)', () => {
     expect(gidenler(istekler, GONDER)).toEqual([
       { miktar: '4' }, { miktar: '4', baskaIsOnayi: [{ uretimEmriId: 71, miktar: '4' }] }, { miktar: '4', baskaIsOnayi: [{ uretimEmriId: 71, miktar: '6' }] },
     ]);
+  });
+
+  it('stoktan düşerken düğme "Yine de ver"; iki malzemede onay malzemesiyle gider (5594)', async () => {
+    const baskaIs = [{ ...pay('20'), malzemeId: 901, malzemeAd: 'ORN çelik' }, { ...pay('10'), malzemeId: 902, malzemeAd: 'ORN pirinç' }];
+    const mesaj = "ORN çelik: 20'si UE-ORN-71 için depoda duruyor. ORN pirinç: 10'u UE-ORN-71 için depoda duruyor. Verirseniz o iş eksik kalır.";
+    const cevaplar = [json(409, { kod: 'ONAY_GEREKLI', mesaj, ayrinti: { eylem: 'ver', baskaIs } }), json(200, {})];
+    const istekler = sunucuKur(DEPOCU, { [`POST ${GONDER}`]: () => cevaplar.shift()! });
+    ciz(<Gonder />);
+    fireEvent.click(screen.getByRole('button', { name: 'Gönder' }));
+    expect(within(await soru()).getByText(mesaj)).toBeTruthy();
+    bas(await soru(), 'Yine de ver');
+    await waitFor(() => expect(gidenler(istekler, GONDER)[1]).toEqual({ miktar: '4', baskaIsOnayi: [{ uretimEmriId: 71, miktar: '20', malzemeId: 901 }, { uretimEmriId: 71, miktar: '10', malzemeId: 902 }] }));
   });
 
   it('okutarak almada düğme "Yine de al"; vazgeçince yeniden gönderilmez', async () => {
@@ -110,7 +122,7 @@ describe('başka iş için getirilen hammadde (5279)', () => {
     await waitFor(() => expect(gidenler(istekler, LOTLARLA)).toHaveLength(2));
     const [ilk, ikinci] = gidenler(istekler, LOTLARLA);
     expect(ikinci).toEqual({ ...(ilk as object), baskaIsOnayi: [{ uretimEmriId: 71, miktar: '4' }] });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Başka iş için getirildi' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Başka işin malzemesi' })).toBeNull());
   });
 });
 

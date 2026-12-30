@@ -65,6 +65,10 @@ export function eskiKayittanKaliteBilgisi(g: Record<string, unknown>): KmKaliteB
 }
 
 export const ILETILER = {
+  muayeneRetiFirmadaYok: 'Bu kararda ret edilen parça firmada görünmüyor; muayene kararı geri alınamaz.',
+  lotsuzRetIceride: 'Muayenede ret edilen lotsuz parça içeri girmiş; stokta kırmızı kaldı, lotu olmadığı için bu uygunsuzlukla serbest bırakılamaz.',
+  muayeneRetiSorulur: 'Aynı lotta, serbest bırakılacak adedi sorulması gereken başka kırmızı parça var. Bu kararın uygunsuzluğunu Kalite Merkezi > Uygunsuzluk sayfasından kapatın.',
+  muayeneRetiKararli: 'Bu kararda ret edilen parçanın uygunsuzluğuna karar verilmiş; muayene kararı geri alınamaz.',
   emirliMuayene: 'Üretim emrinin ölçümü muayene formuna yazılmaz; iş emri sayfasındaki "Ölçüm gir" ile girin.',
   ilkParcaAdimi: 'İlk parça kararının adımı bu üretim emrine ait değil.',
   izDegismez: 'Değişiklik izi kayıtları değiştirilemez.',
@@ -1376,6 +1380,22 @@ export const ayrilanNcrGovdesi = (g: AyrilanNcrGirdisi, ncrNo: string, sorumlu: 
   mrb: 'Karar bekliyor', mrbGerekce: '',
 });
 
+// 5526: firmadaki kaynağında muayenede ret edilen parça; karar satırı başına tek kayıt. Kimlik kararı taşır: kapanınca serbest kalan adet muayeneye
+// oradan yazılır.
+export const muayeneNcrKimligi = (isEmriId: number, kararNo: number): string => `ncr-muayene-${String(isEmriId)}-${String(kararNo)}`;
+export function muayeneNcrKarari(kimlik: string): { muayeneIsEmriId: number; kararNo: number } | null {
+  const e = /^ncr-muayene-(\d+)-(\d+)$/.exec(kimlik);
+  return e === null ? null : { muayeneIsEmriId: Number(e[1]), kararNo: Number(e[2]) };
+}
+export interface MuayeneNcrGirdisi { opNo: number; adet: number; neden: string; not: string | null; firma: string | null; emir: { emirNo: string; parcaNo: string; parcaAd: string } | null }
+export const muayeneNcrGovdesi = (g: MuayeneNcrGirdisi, ncrNo: string, sorumlu: string, gun: string): Record<string, unknown> => ({
+  no: ncrNo, tarih: gun, kaynak: HATALI_NCR_KAYNAGI, ciddiyet: 'Majör', parcaNo: g.emir?.parcaNo ?? '', parcaAdi: g.emir?.parcaAd ?? '',
+  rev: '', lot: '', proje: '', emir: '', miktar: g.adet, hataTipi: '', sorumlu, durum: 'Açık',
+  tanim: `Kaynağında muayenede ret: ${g.emir?.emirNo ?? ''} OP ${String(g.opNo)}, ${String(g.adet)} adet, neden ${g.neden}. Parça firmada${g.firma === null ? '' : ` (${g.firma})`}.${g.not === null ? '' : ` Muayene notu: ${g.not}`}`,
+  mrb: 'Karar bekliyor', mrbGerekce: '',
+});
+export const muayeneGeriAlmaGerekcesi = (neden: string): string => `Muayene kararı geri alındı: ${neden}`;
+
 // 1074 a-netleştirme: hatalı parça kararından açılan NCR'nin kaynak üretim emri. Yalnız sunucu yazar: genel yazma ve onay ucu bu alanı
 // getirse de yok sayılır, var olan kaydın bağı her yazmada korunur (ekran alanı bilmeden kaydı geri yazsa da bağ düşmez).
 // Bağdan önce açılmış NCR'de alan yoktur; o NCR emre bağlanmaz.
@@ -1546,6 +1566,7 @@ export function girisDurumu(gkk: { hataliMiktar: string | null } | null, karar: 
 // kapanır: olduğu gibi kabul hatalı kabul, şartlı kabul şartlı kabul, red (tedarikçiye iade çıkışı) red sayılır. Karar bekleyen lot
 // henüz sonuçlanmadığı için olay vermez. Zaman lotu kapatan aşamanın zamanıdır. Göç 20261109053712 aynı eşlemeyi SQL'le uygular.
 export const GIRIS_KARNE_ANAHTARI = (malKabulSatirId: number): string => `giris:${malKabulSatirId}`;
+export const girisKarneSatiri = (anahtar: string): number | null => { const no = /^giris:(\d{1,15})$/.exec(anahtar)?.[1]; return no === undefined ? null : Number(no); };
 const GIRIS_KARNE_KARARI: Readonly<Record<'kabul' | 'sartli_kabul' | 'red', LotKarari>> = { kabul: 'hatali_kabul', sartli_kabul: 'sartli_kabul', red: 'red' };
 export function girisKarneKarari(
   gkk: { hataliMiktar: string | null; zaman: string } | null, karar: { karar: 'kabul' | 'sartli_kabul' | 'red' | null; zaman: string } | null,

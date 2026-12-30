@@ -26,6 +26,7 @@ export function ayarCevir(a: PlanAyari): DurumCevabi['settings'] {
 export interface CalisanAdimKaydi {
   anahtar: string; makineId: number | null; baslangic: string | null; sayimAni: string | null; kalanVerimliDk: number;
   paylar?: readonly { makineId: number | null; kisiId: number | null; sayilan: number }[];
+  gecmisCalisma?: { bugun: string; araliklar: { baslangic: string; bitis: string }[] };
 }
 export function calisanAdimlariCevir(
   adimlar: readonly CalisanAdimKaydi[], emirler: readonly EmirKaydi[], adimAdetleri: NonNullable<DurumCevabi['adimAdetleri']> = {},
@@ -39,6 +40,7 @@ export function calisanAdimlariCevir(
     return [{
       anahtar: a.anahtar, makineId: a.makineId === null ? null : String(a.makineId), baslangic: a.baslangic, sayimAni: a.sayimAni,
       kalanVerimliDk: a.kalanVerimliDk, saglam: ie.canliAdet ?? 0, adet: adimAdetleri[a.anahtar] ?? e.adet,
+      ...(a.gecmisCalisma === undefined ? {} : { gecmisCalisma: a.gecmisCalisma }),
       ...(a.paylar === undefined || a.paylar.length === 0 ? {} : { paylar: a.paylar.map((p) => ({ makineId: p.makineId === null ? null : String(p.makineId), kisiId: p.kisiId === null ? null : String(p.kisiId), sayilan: p.sayilan })) }),
     }];
   });
@@ -524,9 +526,46 @@ export function calismaKilitAnlari(kayit: unknown, baslangic: string, kimlik: Re
 
 // 3803 N6: çalışma yazması kayıtlı (kalıcı) bir kilidi kaldırıyorsa plan kilitleme yetkisi gerekir; kilit taşımak ya da eklemek
 // plan yazma ile kalır. Motorun geçici kilidi sayılmaz.
-export function kaldirilanKilitler(onceki: unknown, yeni: unknown): string[] {
-  const kalan = calismaKilitleri(yeni);
-  return [...calismaKilitleri(onceki)].filter((k) => !kalan.has(k));
+// 5557: iş anahtarı rota sırasındandır; çalışma okunurken anahtar, değerin kendi rotasından bugünkü rotaya operasyon kimliğiyle çevrilir
+// (motor/girdi.js rotaCevir). Denetim iki değeri de o okumadaki hâliyle karşılaştırır: istemcinin gönderdiği rota uydurmaysa kilit okunurken
+// düşer ya da başka operasyona geçer, anahtarın değerde durması yetmez. Bugünkü rotada olmayan operasyonun kilidini rota değişikliği
+// düşürmüştür, kişi değil.
+type KimlikliRota = ReadonlyMap<string, string>;
+export function kimlikliRotalar(calisma: unknown): Map<string, KimlikliRota> {
+  const D = nesne(nesne(calisma)?.['D']), liste = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.map(nesne).filter((y) => y !== null) : []);
+  const rotalar = new Map(liste(D?.['urunler']).map((u) => {
+    const l = liste(u['rota']).map((o) => [String(o['k']), o['opKimlik'] == null ? '' : String(o['opKimlik'])] as const);
+    return [String(u['id']), l.length > 0 && l.every(([, op]) => op !== '') && new Set(l.map(([, op]) => op)).size === l.length ? new Map(l) : null];
+  }));
+  return new Map(liste(D?.['siparisler']).flatMap((s) => { const r = rotalar.get(String(s['urun'])); return r == null ? [] : [[String(s['id']), r] as const]; }));
+}
+// İkisinin de kimliği yoksa iki anahtar da çevrilmez; bugünkü rotayı okumak gerekmez.
+const rotaAyni = (a: KimlikliRota | undefined, b: KimlikliRota | undefined): boolean => (a === undefined || b === undefined ? a === b : a.size === b.size && [...a].every(([k, op]) => b.get(k) === op));
+const kilitinEmri = (id: string): string => id.slice(0, id.lastIndexOf('.'));
+
+export function kilitliRotaFarkliMi(onceki: unknown, yeni: unknown): boolean {
+  const kilitler = calismaKilitleri(onceki);
+  if (kilitler.size === 0) return false;
+  const eski = kimlikliRotalar(onceki), son = kimlikliRotalar(yeni);
+  return [...new Set([...kilitler].map(kilitinEmri))].some((e) => !rotaAyni(eski.get(e), son.get(e)));
+}
+
+// Değerin kilitleri bugünkü rotanın anahtarlarıyla; kimliği bilinmeyen rotada anahtar olduğu gibi kalır.
+function okunanKilitler(calisma: unknown, bugun: ReadonlyMap<string, KimlikliRota>): Set<string> {
+  const rotalar = kimlikliRotalar(calisma);
+  return new Set([...calismaKilitleri(calisma)].flatMap((id) => {
+    const e = kilitinEmri(id), [k = '', ...pay] = id.slice(e.length + 1).split('~'), r = rotalar.get(e), b = bugun.get(e);
+    if (r === undefined || b === undefined) return [id];
+    const op = r.get(k);
+    if (op === undefined) return b.has(k) ? [] : [id];
+    const y = [...b].find(([, x]) => x === op)?.[0];
+    return y === undefined ? [] : [[`${e}.${y}`, ...pay].join('~')];
+  }));
+}
+
+export function kaldirilanKilitler(onceki: unknown, yeni: unknown, bugun: unknown = null): string[] {
+  const b = kimlikliRotalar(bugun), kalan = okunanKilitler(yeni, b);
+  return [...okunanKilitler(onceki, b)].filter((id) => !kalan.has(id));
 }
 
 // 507 2 a: çalışmanın ek vardiyaları plan modülünün diliyle (makine ve vardiya kimliği sayı, gün takvim günü). Sayı olmayan kimlik

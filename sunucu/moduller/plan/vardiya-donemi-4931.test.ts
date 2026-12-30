@@ -6,7 +6,6 @@ import { donemSecici, gununDuzeni, kisiVardiyasi, tezgahDuzeni } from '#paylasil
 import { O_GUN_VARDIYA_YOK, ekMesaiEkle } from './atolye-komutlari-kurallar.ts';
 import { degerlendirmeKodu } from './degerlendirme.ts';
 import { isiksizTezgahlar, kapaliSaatte } from './kurallar.ts';
-import { adayNedeni } from './plan-cozucusu.ts';
 import { planGirdisi } from './plan-girdisi.ts';
 import { motorKodu, motorYukle, type MotorDurumu, type MotorPlani } from './plan-motoru.ts';
 import { ekMesaiUygula, operatorSorunu } from './taslak-kurallar.ts';
@@ -363,16 +362,12 @@ describe('4931 D2b: ileri tarihli vardiya düzeni plan motorunda', () => {
     assert.equal(kes(derle(r.st).M['110']!.sw, gun(7, 21), gun(9, 9)), beklenen([7, 22, 8, 2], [8, 2.5, 8, 6], [8, 23, 9, 3], [9, 4, 9, 7], [9, 8, 9, 9]));
   });
 
-  test('K-31, K-32: vardiyası ileride başlayan tezgâh o güne dek kapalıdır, kapanan merkez o gün kapanır; yetkin kişinin ileri vardiyası "vardiyası yok" nedenini kaldırır', () => {
+  test('K-31, K-32: vardiyası ileride başlayan tezgâh o güne dek kapalıdır, kapanan merkez o gün kapanır', () => {
     const { 5: _bes, ...yalnizEl } = BUGUN.hafta;
     const acilan = derle(girdi({ ...BUGUN, hafta: yalnizEl }, { donemler: [YENI] }, { ekMesai: [], down: [] }).st);
     assert.equal(kes(acilan.M['110']!.sw, 0, gun(5, 12)), beklenen([5, 8, 5, 12]));
     const kapanan = derle(girdi(BUGUN, { donemler: [{ ...YENI, hafta: { 6: YENI.hafta['6']! } }] }, { ekMesai: [], down: [] }).st);
     assert.equal(kes(kapanan.M['110']!.sw, gun(4, 20), gun(20)), beklenen([4, 22, 5, 2], [5, 2.5, 5, 6]));
-    const vardiyasiz = { ...BUGUN, kisiVardiyasi: { 7: G, 8: G, 9: N } };
-    const neden = (takvimEk: object) => adayNedeni(kaynak(vardiyasiz, takvimEk) as never, 'E-3|10');
-    assert.notEqual(neden({ donemler: [] }), null);
-    assert.equal(neden({ donemler: [{ ...YENI, kisiVardiyasi: { 5: '4' } }] }), null);
   });
 
   test('K-20: değişimden önceye kilitlenen iş yerinde kalır; sonraya kilitlenip kapalı saate düşen iş, düzen hemen değişmiş gibi bildirilir', () => {

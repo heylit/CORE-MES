@@ -1,16 +1,16 @@
-import { useState } from 'react';
 import { Secim } from '../../../../ortak/arayuz/Alan.tsx';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useStudyoParcasi } from '../../studyo/veri.ts';
+import { AcikKayit, type AcikKayitDegeri } from '../AcikKayit.tsx';
 import { AdimliForm, type FormVerisi, type KmAdim, type KmAlan } from '../AdimliForm.tsx';
 import { Ekler } from '../Ekler.tsx';
 import { Damga } from '../KayitListesi.tsx';
 import { bugun } from '../kurallar.ts';
 import { trd } from '../bicim.ts';
 import type { Vir, VirOlcumu } from '../tipler.ts';
-import { siradakiNo, useKmKomutu, yeniKimlik, type KmVerisi } from '../veri.ts';
+import { siradakiNo, useKmKomutu, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import { VirBelgesi } from './VirBelgesi.tsx';
 import {
@@ -139,10 +139,14 @@ interface Ozellikler {
 
 // VIR (4024 a, A düzeni): yedi adım; ürün bilgisi NCR'den, sınırlar resim balonundan, kök neden bağlı DÖF'ten gelir. Müşteri kararı
 // işlenince bağlı NCR'nin MRB kararı ve onay referansı yazılır.
-export function VirFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
+export function VirFormu(p: Ozellikler) {
+  return <AcikKayit veri={p.veri} kol="vir" acilan={p.rec}>{(a) => <VirIcerigi {...p} acik={a} />}</AcikKayit>;
+}
+
+function VirIcerigi({ veri, yetki, acik, on, kapat }: Omit<Ozellikler, 'rec'> & { acik: AcikKayitDegeri<Vir> }) {
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
-  const [rid] = useState(() => rec?._id ?? yeniKimlik('vir'));
+  const { kayit: rec, kimlik: rid } = acik;
 
   const adimlar: KmAdim[] = [
     { baslik: 'Kimlik', alanlar: ['no', 'tarih', 'ncrRef', 'po', 'proje', 'parcaNo', 'parcaAdi', 'rev', 'hazirlayan', 'iletisim'], ipucu: 'NCR\'den açıldıysa parça ve proje bilgisi doludur.' },
@@ -184,12 +188,12 @@ export function VirFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
 
   const kaydet = async (d: FormVerisi) => {
     const kayit = { ...(rec ?? {}), ...d, _id: rid } as Vir;
-    if (yetkiGerekir(kayit, rec) && !yetki.kapat) { bildir('hata', 'Müşteriye gönderme ve müşteri kararı kalite mühendisi yetkisi ister.'); return; }
-    if (gonderilmisIcerikDegisti(kayit, rec)) { bildir('hata', 'Müşteriye gönderilmiş VIR\'in içeriği değişmez; değiştirmek için önce durumu Taslak yapın.'); return; }
+    if (yetkiGerekir(kayit, rec) && !yetki.kapat) { bildir('hata', 'Müşteriye gönderme ve müşteri kararı kalite mühendisi yetkisi ister.'); return false; }
+    if (gonderilmisIcerikDegisti(kayit, rec)) { bildir('hata', 'Müşteriye gönderilmiş VIR\'in içeriği değişmez; değiştirmek için önce durumu Taslak yapın.'); return false; }
     const sorun = virSorunlari(kayit)[0];
-    if (sorun) { bildir('hata', `${sorun.metin}.`); return; }
+    if (sorun) { bildir('hata', `${sorun.metin}.`); return false; }
     if (kayit.durum === 'Müşteride' && !kayit.gonderim) kayit.gonderim = bugun();
-    await komut.kaydet('vir', kayit);
+    const { surum } = await komut.kaydet('vir', kayit);
     const n = kayit.ncrRef ? veri.ncr.find((x) => x._id === kayit.ncrRef) : undefined;
     const ncr = ncrKarari(n, kayit);
     if (ncr) {
@@ -199,13 +203,15 @@ export function VirFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
         bildir('tamam', `${n?.no ?? 'NCR'} MRB kararı yazıldı: ${ncr.mrb ?? ''}`);
       } catch (e) {
         bildir('hata', `VIR kaydedildi ama ${n?.no ?? 'NCR'} MRB kararı yazılamadı (${hataIletisi(e, 'bilinmeyen hata')}). VIR'i yeniden kaydedin.`);
-        return;
+        acik.al({ ...kayit, _surum: surum });
+        return false;
       }
     } else if (n && kayit.musteriKarari && kayit.musteriKarari !== rec?.musteriKarari) {
       bildir('hata', `${n.no ?? 'NCR'} kapalı ya da başka MRB kararı taşıyor; NCR kararını elle kontrol edin.`);
     }
-    bildir('tamam', rec ? 'VIR güncellendi' : 'VIR kaydedildi');
+    bildir('tamam', acik.yeniAcildi ? 'VIR kaydedildi' : 'VIR güncellendi');
     kapat();
+    return true;
   };
 
   return (
@@ -221,6 +227,7 @@ export function VirFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
       gecmis={rec ? { kol: 'vir', kimlik: rec._id } : null}
       taslak="vir"
       kapat={kapat}
+      yenile={acik.yenile}
     />
   );
 }

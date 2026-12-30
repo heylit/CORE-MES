@@ -4,7 +4,7 @@ import { Dugme, Girdi, KalemTablosu, Pencere, Rozet, Secim, CokSatir, Simge, typ
 import { S, backend, scheduleRender } from '../merkez/store.ts';
 import { CURRENCIES, type Currency, type PurchaseRequest, type Quote } from '../merkez/tipler.ts';
 import { belgeMasrafi, siparisEmriToplami, siparisSatirTutari } from '#paylasilan/satin-alma-belgeleri.ts';
-import { awardOrders, payHesabi, supName } from '../merkez/calc.ts';
+import { awardOrders, payHesabi, satirIskontosu, supName } from '../merkez/calc.ts';
 import {
   beklenenTeslim, firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, taslak, teslimYontemiYazildi, type Baslik, type Kosul, type Pay, type Taslak,
 } from '../merkez/siparis-satirlari.ts';
@@ -21,6 +21,7 @@ import { DurumRozeti, TD_LISTE_ANAHTARI } from '../tedarikciler/degerlendirme/or
 import type { TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import type { TdListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import { api } from '../../../ortak/veri/api.ts';
+import { BelgeAdresi, TeslimYeriSecimi, useKayitliAdresler } from './firma-adresleri.tsx';
 import './siparis-ver.css';
 
 // 4467 (kullanıcı 14.12): sipariş formu talebin adım adım sayfasında değil, bulunulan sayfanın üstünde penceredir. Alanlar Satınalma
@@ -115,6 +116,11 @@ export function Bolum({ baslik, not, children }: { baslik: string; not?: ReactNo
 export function Sabit({ etiket, deger, genis }: { etiket: string; deger: string; genis?: boolean }) {
   return <div className={genis ? 'sa-sv-iki' : undefined}><Girdi etiket={etiket} value={deger || '–'} readOnly tabIndex={-1} className="sa-sv-salt" /></div>;
 }
+// Firma başına okunur: bölünmüş siparişte her firmanın kendi adresleri gelir.
+export function FirmaAdresi({ firmaId, tur, ...p }: { firmaId: string; tur: 'belge' | 'teslim'; deger: string; yaz: (metin: string) => void; disabled?: boolean }) {
+  const { adresler, okundu } = useKayitliAdresler(firmaId);
+  return tur === 'belge' ? <BelgeAdresi adresler={adresler} okundu={okundu} {...p} /> : <TeslimYeriSecimi adresler={adresler} {...p} />;
+}
 export function Deger({ etiket, children }: { etiket: string; children: ReactNode }) {
   return <div className="sa-sv-deger"><span className="sa-sv-etiket">{etiket}</span><span>{children ?? '–'}</span></div>;
 }
@@ -159,7 +165,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
   const hatalar = [...oz.hatalar, ...yasak.map((f) => `${f.ad}: ${siparisUyarisi(tedarikciDurumu(f).durum) ?? ''}`), ...gerekcesiz.map((f) => `${f.ad}: onaylı olmayan tedarikçiye sipariş gerekçesini yazın.`)];
   const hataAlanlari = [...oz.hataAlanlari, ...gerekcesiz.map((f) => `sv-ted-gerekce-${f.h.quoteId}`)];
   const degis = (f: () => void) => { f(); yenile(); };
-  const baslikYaz = (h: Baslik, alan: 'poNo' | 'orderDate' | 'teslimYeri' | 'tedarikciNotu' | 'icNot', v: string) => degis(() => { h[alan] = v; });
+  const baslikYaz = (h: Baslik, alan: 'poNo' | 'orderDate' | 'teslimYeri' | 'tedarikciAdresi' | 'tedarikciNotu' | 'icNot', v: string) => degis(() => { h[alan] = v; });
 
   const yontemYaz = (yontem: 'firma_getirir' | 'biz_alacagiz') => {
     const uyariVardi = t.yenilendi === true;
@@ -243,7 +249,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
             <span className="sa-sv-fiyat">
               <input id={`sp-${p.id}-price`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${it?.name ?? ''} birim fiyatı (${f.pb})`} value={numIn(p.price)} disabled={fiyatKilitli(f, p)}
                 aria-invalid={hatali.has(`sp-${p.id}-price`) || undefined} onChange={(e) => degis(() => { p.price = parseNum(e.target.value); })} />
-              <FiyatNotu parcalar={[f.pb, f.iskonto ? `%${numIn(f.iskonto)} isk.` : '', ...kademeNotu(f, p, it?.unit ?? '')]} />
+              <FiyatNotu parcalar={[f.pb, satirIskontosu(f.q, p.itemId) ? `%${numIn(satirIskontosu(f.q, p.itemId))} satır isk.` : '', f.iskonto ? `%${numIn(f.iskonto)} isk.` : '', ...kademeNotu(f, p, it?.unit ?? '')]} />
             </span>
           );
           case 'tutar': { const n = net(f, p); return <span className="num">{n === null ? '–' : money(n, f.pb)}</span>; }
@@ -280,6 +286,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
         <Sabit etiket="Firma" deger={f.ad} genis />
         <Sabit etiket="Cari kodu" deger={f.cari} />
         <Sabit etiket="E-posta" deger={f.eposta} />
+        <FirmaAdresi firmaId={f.firmaId} tur="belge" deger={h.tedarikciAdresi} yaz={(v) => { baslikYaz(h, 'tedarikciAdresi', v); }} />
         {tdDurum.izin !== 'serbest' && (
           <div className="sa-sv-tam">
             <p className="sa-sv-onaysiz" data-izin={tdDurum.izin} role="note"><Simge ad="alert" boyut="k" /><span>{siparisUyarisi(tdDurum.durum)}</span></p>
@@ -314,8 +321,9 @@ function Govde({ r }: { r: PurchaseRequest }) {
     );
     const teslimat = (
       <Bolum baslik="Teslimat">
-        <Girdi etiket="Teslim yeri" maxLength={200} value={h.teslimYeri} placeholder={ayar?.teslimYeri || 'Örn. ORN fabrika ambarı'}
-          onChange={(e) => baslikYaz(h, 'teslimYeri', e.target.value)} />
+        <div className="sa-sv-iki"><Girdi etiket="Teslim yeri" maxLength={200} value={h.teslimYeri} placeholder={ayar?.teslimYeri || 'Örn. ORN fabrika ambarı'}
+          onChange={(e) => baslikYaz(h, 'teslimYeri', e.target.value)} /></div>
+        <FirmaAdresi firmaId={f.firmaId} tur="teslim" deger={h.teslimYeri} yaz={(v) => { baslikYaz(h, 'teslimYeri', v); }} />
         <Secim etiket={teslimYontemiEtiketi(r)} value={r.teslimYontemi ?? 'firma_getirir'}
           secenekler={[{ deger: 'firma_getirir', baslik: 'Tedarikçi getirir' }, { deger: 'biz_alacagiz', baslik: 'Biz alacağız' }]}
           onChange={(e) => { yontemYaz(e.target.value as 'firma_getirir' | 'biz_alacagiz'); }} />

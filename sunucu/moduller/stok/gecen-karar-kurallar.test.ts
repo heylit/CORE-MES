@@ -4,7 +4,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { AdimGecisi, type SayilanParca } from '../uretim-emirleri/disari.ts';
 import {
   baskaKarariBeklerIletisi, BEKLEMEYEN_PARCA, bekleyendekiSartli, type BekleyenHareketi, beklerDonenler, type DonenHaller, donenMiktari, donenPaylari, girisinEki, girisUzakligi, ilerideRedIletisi, kararDagilimi, kirmiziDonenler, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, malzemesiniBeklerIletisi, ONCEKI_KARARI_BEKLER, oncekiKararIletileri, reddiBulunamayanIletisi, SARTLI_GELDI, sartliDonen, sartliGiren, serbestGiren,
-  serbestiAyir, serbesttenRedIletileri, stoktaDuran, type StoktakiPay, teslimsizPay, urunGirisleri, yansiyanKusurlu,
+  serbestiAyir, serbesttenRedIletileri, stoktaDuran, stogaGirmeyenAdet, type StoktakiPay, teslimsizPay, urunGirisleri, yansiyanKusurlu,
 } from './gecen-karar-kurallar.ts';
 import { KALITE_KARARI, KARARINI_BEKLER } from './red-paylari-kurallar.ts';
 
@@ -26,7 +26,7 @@ function dagit(satirlar: Satir[], adim: number, red: boolean, stok: readonly Par
   const once = oku();
   g.kararVer(adim, red);
   const sonra = oku();
-  return kararDagilimi(adimlar.map((_, i) => ({ once: once[i]!, sonra: sonra[i]!, stok: duran[i]!, malzemesiBekleyen: disaridan?.[i] ?? 0 })), { ret: red, birebir: g.birebir(), kalanKarar: disaridan === null ? g.kalanKarar() : 'bilinmiyor' });
+  return kararDagilimi(adimlar.map((_, i) => ({ once: once[i]!, sonra: sonra[i]!, stok: duran[i]!, malzemesiBekleyen: disaridan?.[i] ?? 0, ilerideBekleyen: 0 })), { ret: red, birebir: g.birebir(), kalanKarar: disaridan === null ? g.kalanKarar() : 'bilinmiyor' });
 }
 const HIC = { kararlar: [], serbeste: 0, serbestten: 0, yolda: 0, uygunsuzlukta: 0, kuskulu: 0, malzemesiniBekler: 0 };
 const karara = (adet: number, kart: number | null = null) => (adet === 0 ? [] : [{ kart, adet }]);
@@ -74,6 +74,14 @@ describe('5401 kararın hâllere dağıtımı', () => {
   });
   test('onayda zaten serbest duran aranmaz', () => {
     assert.deepEqual(dagit(GECMIS, 10, false, [{ bekleyen: 1 }, { serbest: 3 }]), { haller: [{ ...HIC, kararlar: karara(1) }, HIC], bulunamayan: 0 });
+  });
+  test('onayda da hiçbir hâlde bulunmayan söylenir', () => {
+    assert.equal(dagit(GECMIS, 10, false, [{ bekleyen: 1 }, {}]).bulunamayan, 3);
+  });
+  test('5386: eksinin karşılığından, ilerlemiş parçanın kararını bekleyen kadarı şimdi serbest kalmaz', () => {
+    const parca = { kart: null, hal: 'bekleyen', adet: 1, birlikte: false } as const;
+    const serbeste = (ilerideBekleyen: number) => kararDagilimi([{ once: [parca], sonra: [], stok: { ...BOS, bekleyen: 4, acik: 3 }, malzemesiBekleyen: 0, ilerideBekleyen }], { ret: false, birebir: true, kalanKarar: 'var' }).haller[0]!.serbeste;
+    assert.deepEqual([0, 2, 3].map(serbeste), [3, 1, 0]);
   });
   test('G22, G23: önceden onaylanmış ve başka kararla reddedilmiş parçaya dokunulmaz', () => {
     const once = [bekler(10, 5), ...verilen(10, 5, false), bekler(20, 5), ...verilen(20, 5, false), bekler(10, 4), bekler(20, 3)];
@@ -460,7 +468,7 @@ function yurut(tohum: number, kip: Kip): { karar: number } {
     const oku = () => izlenen.map((s) => g.yerler().filter((y) => y.adim === s));
     const once = oku();
     g.kararVer(a, red);
-    const sonra = oku(), { haller, bulunamayan } = kararDagilimi(izlenen.map((_, i) => ({ once: once[i]!, sonra: sonra[i]!, stok: stoklar[i]!, malzemesiBekleyen: 0 })), { ret: red, birebir: true, kalanKarar: g.kalanKarar() });
+    const sonra = oku(), { haller, bulunamayan } = kararDagilimi(izlenen.map((_, i) => ({ once: once[i]!, sonra: sonra[i]!, stok: stoklar[i]!, malzemesiBekleyen: 0, ilerideBekleyen: 0 })), { ret: red, birebir: true, kalanKarar: g.kalanKarar() });
     for (const p of bekleyenler) { p.bekler = p.bekler.filter((b) => b !== a); p.red ||= red; }
     // Çevrilen adet, satırda gerçekten bu karara bağlı olandan başlar.
     haller.forEach((h, i) => {
@@ -611,5 +619,18 @@ describe('5533, 5536, 5538 şartlı kabul edilmiş parça', () => {
       assert.deepEqual(kalan(...giris, h('b', null, 1)), { null: 2 });
       assert.deepEqual(kalan(...giris, h('b', null, 2, { sartliGeldi: true })), {});
     });
+  });
+});
+
+describe('5386 "Stoğa girişi sınırlar"da stoğa girmemiş parça', () => {
+  const adim = (...l: [number, number][]) => l.map(([id, sayilan]) => ({ id, sayilan }));
+  test('iş ve kolunun aynı adımı birlikte okunur: birinin girmeyeni öteki sayıldı diye kaybolmaz, girenin sayısı da küçülmez', () => {
+    assert.equal(stogaGirmeyenAdet([adim([20, 12], [120, 10])], new Map([[120, 8]])), 2);
+    assert.equal(stogaGirmeyenAdet([adim([20, 14], [120, 8])], new Map([[20, 12]])), 2);
+  });
+  test('sonraki adım daha çok saymışsa eksik oradan okunur; sınırlanan sayım yoksa girmeyen de yoktur', () => {
+    assert.equal(stogaGirmeyenAdet([adim([20, 10]), adim([30, 12], [130, 3])], new Map([[20, 9]])), 6);
+    assert.equal(stogaGirmeyenAdet([adim([20, 10]), adim([30, 9])], new Map([[20, 10]])), 0);
+    assert.equal(stogaGirmeyenAdet([adim([20, 10]), adim([30, 15])], new Map()), 0);
   });
 });

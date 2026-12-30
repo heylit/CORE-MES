@@ -224,7 +224,7 @@ test('Kokpit 5518: "Planda göster" Tablo ve Kanban\'da da işi ekrana getirir; 
     // Satır genişse yatayda taşar; numarasının durduğu yer başka bir şeyin altında değildir. Telefonda uzun kartın bir bölümü görünür.
     if (bilgi.project.name === 'g360') await expect(isaretli).toBeInViewport({ ratio: 0.3 });
     else await expect.poll(() => isaretli.evaluate((x, aranan) => {
-      const yer = [...x.querySelectorAll('b, button, span')].find((y) => y.textContent?.includes(aranan) === true) ?? x, k = yer.getBoundingClientRect();
+      const yer = [...x.querySelectorAll('b, button, span')].find((y) => y.textContent?.includes(aranan) === true && y.getBoundingClientRect().width > 0) ?? x, k = yer.getBoundingClientRect();
       return x.contains(document.elementFromPoint(k.left + Math.min(k.width / 2, 20), k.top + Math.min(k.height / 2, 12)));
     }, yazi)).toBe(true);
     await expect(geri).toBeInViewport();

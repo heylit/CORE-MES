@@ -141,7 +141,7 @@ describe('plan (gerçek PostgreSQL): sunucu motoru son sözü söyler (ADR 0018)
       const p = await planOku(r.taslak);
       assert.deepEqual([yer(p, k1!).baslangic, yer(p, k1!).bitis], [saat(0).baslangic, saat(0).bitis]);
       assert.equal(yer(p, k2!), undefined);
-      assert.equal(p.yerlesmemis.find((x) => x.isEmriId === k2)?.neden, 'Tezgâhın vardiyası tanımsız.');
+      assert.equal(p.yerlesmemis.find((x) => x.isEmriId === k2)?.neden, 'Vardiyasız merkez iş merkezinde açık vardiya yok.');
       assert.ok(p.uyarilar.some((u) => /vardiya takvimi yok; işleri yerleşmedi/.test(u)), JSON.stringify(p.uyarilar));
 
       // Canlıya alma: taslakta yeri kalmış vardiyasız iş canlıya geçmez; canlıdaki hâli kalır. Motor çağrılmaz (762 b): sunucu tezgâhın

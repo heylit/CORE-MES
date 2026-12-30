@@ -264,5 +264,5 @@ export function ellePayiOrtami(ad: string, secenek: OrtamSecenegi = {}) {
     await ortam?.kaldir();
   });
 
-  return { kanalSec, o, kim, tx, istek, adim, surum, kur, lotluVer, ver, verildi, makineVer, baskaIstasyona, dagit, kolAyir, yolla, uyarilar, sayimYaz, basla, bitir, say, stok, hizmetSiparisi, toplam, pay, denkMi, eksikDer, kisiEkle, yonetici: () => yoneticiId, istasyon: () => istasyonId };
+  return { depoGozu, kanalSec, o, kim, tx, istek, adim, surum, kur, lotluVer, ver, verildi, makineVer, baskaIstasyona, dagit, kolAyir, yolla, uyarilar, sayimYaz, basla, bitir, say, stok, hizmetSiparisi, toplam, pay, denkMi, eksikDer, kisiEkle, yonetici: () => yoneticiId, istasyon: () => istasyonId };
 }

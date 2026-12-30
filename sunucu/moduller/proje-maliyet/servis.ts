@@ -113,12 +113,14 @@ async function malzemeKayitlari(
   db: Db, projeId: number, isler: readonly ProjeIsi[], isKayitlari: readonly MaliyetKaydi[], eksikler: Set<EksikVeri>, fiyatsiz: Map<number, number>,
 ): Promise<MaliyetKaydi[]> {
   const emirIdleri = [...new Set(isler.map((i) => i.uretimEmriId))];
-  // Net sarf ve çıkış anındaki son alış tutarı aynı okumadan (PM-27, PM-52): çift ve miktar emirlerinNetSarfi ile birebir aynıdır.
+  // Net sarf ve çıkış anındaki son alış tutarı aynı okumadan (PM-27, PM-52): çift ve toplam miktar emirlerinNetSarfi ile
+  // birebir aynıdır. Müşterinin lotundan harcanan ayrı satırdır, tutarı sıfırdır (5459).
   const sonAlislar = await emirSarfSonAlisTutarlari(db, emirIdleri);
-  const sarflar = new Map<number, { malzemeNo: number; miktar: number }[]>();
+  const sarflar = new Map<number, { malzemeNo: number; miktar: number; musterinin?: true }[]>();
   for (const r of sonAlislar) {
     const liste = sarflar.get(r.emirId) ?? [];
-    liste.push({ malzemeNo: r.malzemeId, miktar: Number(r.miktar) });
+    if (r.musteriMiktari === null || Number(r.miktar) !== 0) liste.push({ malzemeNo: r.malzemeId, miktar: Number(r.miktar) });
+    if (r.musteriMiktari !== null) liste.push({ malzemeNo: r.malzemeId, miktar: Number(r.musteriMiktari), musterinin: true });
     sarflar.set(r.emirId, liste);
   }
   const sarfNolari = [...new Set([...sarflar.values()].flat().map((b) => b.malzemeNo))];
@@ -179,7 +181,7 @@ async function malzemeHazirla(db: Db, emirIdleri: readonly number[], ekNolar: re
   const bilgiler = await malzemeMaliyetBilgileri(db, nolar);
   const fiyatlar = await malzemeBirimFiyatlari(db, nolar);
   const sayi = (m: string | null | undefined): number | null => (m === null || m === undefined ? null : Number(m));
-  const bilesenler = (satirlar: readonly { malzemeNo: number; miktar: number }[]): MalzemeBileseni[] =>
+  const bilesenler = (satirlar: readonly { malzemeNo: number; miktar: number; musterinin?: true }[]): MalzemeBileseni[] =>
     satirlar.filter((b) => !icUrunler.has(b.malzemeNo)).map((b) => {
       const bilgi = bilgiler.get(b.malzemeNo);
       const fiyat = fiyatlar.get(b.malzemeNo);
@@ -187,7 +189,7 @@ async function malzemeHazirla(db: Db, emirIdleri: readonly number[], ekNolar: re
         malzemeNo: b.malzemeNo, brut: b.miktar, tryBirimFiyati: sayi(fiyat?.tryBirimFiyati), hammadde: (bilgi?.kaliteKodu ?? null) !== null,
         kgBasina: stokBirimiBasinaKg(bilgi?.stokBirimi ?? null, bilgi?.birimKg ?? null),
         // Müşterinin malının talaşı bize gelir yazmaz; ağırlığı hesapta kalır ki öteki kütüklerin talaşı doğru bulunsun.
-        ...(fiyat?.kaynak === 'musteri' ? { tryTalasKgFiyati: 0, musteriMalzemesi: true } : { tryTalasKgFiyati: sayi(fiyat?.kg?.tryTalasKgFiyati) }),
+        ...(b.musterinin === true || fiyat?.kaynak === 'musteri' ? { tryTalasKgFiyati: 0, musteriMalzemesi: true } : { tryTalasKgFiyati: sayi(fiyat?.kg?.tryTalasKgFiyati) }),
       };
     });
   const netKg = (emirId: number): number | null => {

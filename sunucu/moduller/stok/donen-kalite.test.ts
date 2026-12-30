@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { donenKaliteOrtami, type Hal } from './donen-kalite-ortak.test.ts';
 import type { Kol } from './donen-parca-ortak.test.ts';
 import { bekleyenCevirmeler } from './kurallar.ts';
 import { adimStatusuCozucusuKaydet } from './servis.ts';
+import { oncekiHaller } from './servis/donen-parca.ts';
 import { statuCevir } from './servis/uretim.ts';
 import { DONEN_GERI, URETIM_SAYIMI } from './sorgular.ts';
 
@@ -30,6 +32,13 @@ describe('stok: istasyonda bekleyen parçanın önceki hâli', () => {
     assert.equal(kisa(bekleyenCevirmeler([...ileri, cevirme(false, 'red', 3n), cevirme(true, 'red', 3n)], null)), 'serbest 3, sartli 2');
     assert.equal(kisa(bekleyenCevirmeler([ileri[0]!, cevirme(false, 'red', 2n), ileri[1]!, cevirme(false, 'red', 3n), cevirme(true, 'red', 3n)], null)), 'serbest 3');
     assert.equal(kisa(bekleyenCevirmeler([cevirme(true, 'red', 3n)], null)), '');
+  });
+  test('yalnız yerinde ve istenen statüden çevrilen döner; alınırken çevrilen ve başka statüden gelen kalana düşer', async () => {
+    const satirlar = [cevirme(true, 'sartli', 2n, true), cevirme(true, 'sartli', 3n), cevirme(true, 'serbest', 4n, false, 7)].map((x) => ({ ...x, miktar: String(x.miktar) }));
+    const db = { sorgu: (metin: string) => Promise.resolve(metin.includes('CROSS JOIN LATERAL') ? satirlar : [{ id: 1 }]) } as unknown as Db;
+    const oku = (uyan: (statuId: number | null) => boolean) => oncekiHaller(db, { malzemeId: 1, konumId: 1, emirler: [1] }, { partiId: 1, statuId: null, kalite: 'karar_bekliyor' }, 9000n, uyan);
+    assert.deepEqual(await oku((x) => x === null), { haller: [{ statuId: null, kalite: 'sartli', miktar: 3000n }], kalan: 6000n });
+    assert.deepEqual(await oku((x) => x === 7), { haller: [{ statuId: 7, kalite: 'serbest', miktar: 4000n }], kalan: 5000n });
   });
 });
 

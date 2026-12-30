@@ -10,7 +10,7 @@ export const KISAYOLLAR: readonly Kisayol[] = [
   { tuslar: ['Ctrl', 'K'], is: 'Ara ve git' },
   { tuslar: ['F1'], is: 'Yardım ve rehber' },
   { tuslar: ['Ctrl', 'B'], is: 'Ana menüyü daralt (masaüstü)' },
-  { tuslar: ['Alt', 'W'], is: 'Widget panelini aç ya da küçült' },
+  { tuslar: ['Alt', 'W'], is: 'Widget’ı aç ya da kapat' },
   { tuslar: ['Esc'], is: 'Pencereyi ya da menüyü kapat, tam ekrandan çık' },
   { tuslar: ['←', '→'], is: 'Sekmeler ve ikinci menüde gez' },
   { tuslar: ['↑', '↓'], is: 'Menüde ve listede gez' },

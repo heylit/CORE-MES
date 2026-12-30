@@ -10,7 +10,7 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoEksikleri } from '../logo/disari.ts';
-import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu, useSayfaEsitle } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { TEKLIF_SEKMELERI, teklifKapaliMi, type TeklifSekmesi } from './gorunum.ts';
@@ -70,11 +70,11 @@ export function TeklifListesi() {
     queryFn: () => api.get<BirlesikTeklifCevabi>(`/siparisler/teklifler/birlesik${sorguMetni(sorgu)}`),
   });
   const satirlar = (teklifler.data?.satirlar ?? []).map(teklifSatiriYap);
+  useSayfaEsitle(liste, teklifler);
   // Çip sayıları yeni cevap gelene kadar durur; süzgeç değişirken çipler kaybolup yerleşimi oynatmasın.
   const [sayilar, sayilarYaz] = useState<Pick<BirlesikTeklifCevabi, 'kumeler' | 'senkronOncesi'>>({ kumeler: [], senkronOncesi: 0 });
   useEffect(() => {
     if (!teklifler.data) return;
-    liste.sayfaEsitle(teklifler.data.sayfa, liste.sorgu.sayfa);
     sayilarYaz({ kumeler: teklifler.data.kumeler, senkronOncesi: teklifler.data.senkronOncesi });
   }, [teklifler.data]);
   // 3344: Logo'ya gidiş rozeti, görünen satırlar için tek istek.

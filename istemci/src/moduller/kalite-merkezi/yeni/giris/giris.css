@@ -123,3 +123,12 @@
 .tc-km-gkk-kararlar > li { display: grid; gap: var(--b-2); min-width: 0; padding-bottom: var(--b-3); border-bottom: var(--cizgi-ince) solid var(--edge); overflow-wrap: anywhere; }
 .tc-km-gkk-kararlar > li:last-child { border-bottom: 0; padding-bottom: 0; }
 .tc-km-gkk-kararlar p { margin: 0; }
+/* 5526: kaynağında muayene; randevu hücresi dar sütunda sarar, geciken parça uyarısı renkle birlikte yazılıdır. */
+.tc-km-mua-randevu { justify-items: start; max-inline-size: calc(var(--dokunma) * 4); white-space: normal; }
+.tc-km-gkk-hucre small.tc-km-mua-gec { color: var(--hold); font-weight: 700; }
+.tc-km-mua-gecis { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); margin: 0; font-size: var(--yazi-s); }
+.tc-km-mua-gecis button { min-block-size: var(--dokunma); padding: 0; border: 0; background: none; color: var(--done); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.tc-km-mua-gecmis { display: grid; gap: var(--b-1); margin: 0; padding-inline-start: var(--b-4); font-size: var(--yazi-s); }
+.tc-km-mua-karar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-km-gkk-alanlar section > h4 { margin: 0 0 var(--b-2); font-size: var(--yazi-s); }
+.tc-km-gkk-kararlar summary { min-block-size: var(--dokunma); align-content: center; cursor: pointer; font-size: var(--yazi-s); }

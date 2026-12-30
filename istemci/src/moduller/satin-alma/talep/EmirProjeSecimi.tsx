@@ -46,8 +46,8 @@ const ACILACAK = 0;
 
 // Yeni talepte proje zorunludur. `genel`: kategorinin hazır gelen yıllık genel projesi; kişi başka proje seçene kadar o seçilidir
 // (`deger` boş kalır). Proje açabilen, listede olmayanı yeni sekmede açar; dönünce liste yeniden okunur.
-export function ZorunluProjeSecimi({ projeler, genel, deger, sec, acabilir, okunamadi, hatali }: {
-  projeler: readonly ProjeSecenegi[]; genel: GenelProje | null; deger: string; sec: (deger: string) => void; acabilir: boolean; okunamadi: boolean; hatali: boolean;
+export function ZorunluProjeSecimi({ projeler, genel, deger, sec, acabilir, okundu, okunamadi, hatali }: {
+  projeler: readonly ProjeSecenegi[]; genel: GenelProje | null; deger: string; sec: (deger: string) => void; acabilir: boolean; okundu: boolean; okunamadi: boolean; hatali: boolean;
 }) {
   const hazir = genel === null ? '' : String(genel.id ?? ACILACAK);
   const secenekler = useMemo(() => (genel === null || projeler.some((p) => p.id === genel.id) ? projeler
@@ -55,12 +55,14 @@ export function ZorunluProjeSecimi({ projeler, genel, deger, sec, acabilir, okun
   const secili = deger === '' ? hazir : deger;
   const arama = useProjeArama(secenekler, secili);
   const kimlik = useId();
+  // Açılacak liste boşsa kutu açılmaz; açılsa yazılmamış aramaya "uyan yok" derdi.
+  const projeYok = okundu && secenekler.length === 0;
   return (
     <div className="sa-talep-proje" id="talep-proje" tabIndex={-1} data-hatali={hatali || undefined}>
       <span className="tc-alan-etiket">Proje <span className="tc-alan-zorunlu" aria-hidden="true">*</span></span>
       <div className="sa-talep-proje-satir">
         <AramaliSecim genis etiket="Proje" deger={secili} sec={(d) => sec(d === hazir ? '' : d)} secenekler={arama.sonuc.secenekler} araDegisti={arama.araYaz}
-          uyar={(d) => arama.sonuc.uyanlar.has(d)} araYerTutucu={arama.araYerTutucu} yerTutucu="Proje seçin"
+          uyar={(d) => arama.sonuc.uyanlar.has(d)} araYerTutucu={arama.araYerTutucu} yerTutucu={projeYok ? 'Aktif proje yok' : 'Proje seçin'} disabled={projeYok}
           baglanti={{ id: `${kimlik}-proje`, 'aria-describedby': undefined, 'aria-invalid': hatali || undefined, 'data-durak': secili === '' ? 'bos' : 'dolu' }} />
         {acabilir && (
           <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to="/projeler?yeni=1" target="_blank" rel="noopener noreferrer"

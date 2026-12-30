@@ -112,7 +112,7 @@ describe('TMI taşıyıcısı', () => {
     expect(r.award?.mode).toBe('split');
     expect(r.award?.orders?.[QA]).toEqual({
       orderNo: 'SP-2026-001', poNo: 'SA-1', orderDate: '2026-10-07', expectedDate: '2026-10-14', vadeBaslangici: 'teslim', deliveredDate: '2026-10-13', quality: 'partial', gkkBekleyen: 0, excess: [],
-      teslimYeri: '', tedarikciNotu: '', icNot: '',
+      teslimYeri: '', tedarikciAdresi: '', tedarikciNotu: '', icNot: '',
       logo: { durum: 'gonderildi', kayitNo: '4711', hata: null, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null, kapatmaDurumu: null, kapatmaHata: null, bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null, logodanAlindi: false },
     });
     const tek = talepEkrana({ ...TALEP, karar: { ...TALEP.karar!, mod: 'tek', teklifId: QA, bolunme: [], siparisler: [TALEP.karar!.siparisler[0]!] } });
@@ -376,10 +376,12 @@ describe('TMI taşıyıcısı', () => {
     const siparisli = talepEkrana({ ...TALEP, teklifler: [{ ...TALEP.teklifler[0]!, kaynak: 'siparis' }, TALEP.teklifler[1]!] });
     expect(talepSunucuya(siparisli).teklifler.map((q) => q.kaynak)).toEqual(['siparis', 'teklif']);
     expect(await transport.yazimSonucu('requests', 'hic-yazilmadi')).toBe(true);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ hata: { kod: 'YETKI', ileti: 'Bu değişiklik için yetkiniz yok.' } }), { status: 403, headers: { 'content-type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ kod: 'YETKI_YOK', mesaj: 'Bu değişiklik için yetkiniz yok.' }), { status: 403, headers: { 'content-type': 'application/json' } })));
     try {
       transport.write('requests', TALEP.id, talepEkrana(TALEP));
       expect(await transport.yazimSonucu('requests', TALEP.id)).toBe(false);
+      expect(transport.retNedeni('requests', TALEP.id)).toBe('Bu değişiklik için yetkiniz yok.');
+      expect(transport.retNedeni('requests', 'hic-yazilmadi')).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }

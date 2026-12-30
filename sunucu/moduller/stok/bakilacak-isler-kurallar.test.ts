@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { BAKILACAK_IS_NEDENLERI } from '#paylasilan/sozlesme/stok.ts';
-import { gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, karisanSatiri, onceMi, satirSirasi, yerMetni } from './bakilacak-isler-kurallar.ts';
-import type { GecenIs, GecenIsYeri } from './sorgular/bakilacak-isler/sorgular.ts';
+import { donenKapanmayan, donenMalzemeSatiri, eksikDalSatiri, eksikTeslimSatiri, gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, karisanSatiri, onceMi, satirSirasi, yerMetni } from './bakilacak-isler-kurallar.ts';
+import type { DonusHareketi, GecenIs, GecenIsYeri } from './sorgular/bakilacak-isler/sorgular.ts';
 
 // 5515. Numaralar uydurmadır.
 const yer = (ek: Partial<GecenIsYeri>): GecenIsYeri => ({ opNo: null, lot: 'ORN-LT-1', yer: 'ORN-RAF', isler: null, cikis: null, kalite: 'serbest', adet: '2.50', ...ek });
@@ -37,8 +37,46 @@ describe('bakılacak işlerin satırı (5515)', () => {
     assert.deepEqual([miktar(6, '2.000'), miktar(null, '0'), miktar(6, '6.000')], ['4', null, null]);
   });
 
+  test('eksik teslimden düşülen malzeme: miktarı bilinmeyende yerinde sayım söylenir', () => {
+    const satir = (miktar: string | null) => eksikTeslimSatiri({ emirId: 1, malzemeId: 2, lot: 'ORN-UL-1', teslimler: ['ORN-T1', 'ORN-T2'], yer: 'ORN-A1', hedef: 'ORN-IST', miktar, orada: '0' });
+    assert.deepEqual([satir('2.000').miktar, satir('2.000').ayrinti], ['2.000', ['Lot ORN-UL-1, malzemenin durduğu yer ORN-A1 (stokta 0 görünüyor), gittiği sanılan yer ORN-IST', 'Teslim ORN-T1, ORN-T2', "Sayım listesinde çıkmaz: 'Sistemde olmayan malzeme ekle' ile girin"]]);
+    assert.deepEqual([satir(null).miktar, satir(null).ayrinti.at(-1)], [null, 'Bu lot oraya sonradan geri de dönmüş: fark kendiliğinden yazılmaz, yerinde sayılır']);
+  });
+
+  test('dönen malzemeden kapanmayan: teslimden önceki eksi önce dönenden kapanmalıydı', () => {
+    type Adim = [tur: DonusHareketi['tur'], miktar: number, gonderim?: number];
+    const akis = (l: readonly Adim[]): DonusHareketi[] => l.map(([tur, miktar, gonderim], i) => ({ tur, miktar: String(miktar), sira: String(i + 1), gonderim: tur === 'al' ? String(gonderim ?? i) : null, no: tur === 'al' ? `ORN-T${String(i + 1)}` : null }));
+    const bul = (...l: Adim[]): [number, string[]] => { const k = donenKapanmayan(akis(l)); return [k.miktar, k.teslimler]; };
+    assert.deepEqual(bul(['don', 5], ['eksi', 4], ['al', 3]), [2, ['ORN-T3']], 'alınan 3, dönenden 2');
+    assert.deepEqual(bul(['don', 5], ['eksi', 4], ['al', 1]), [4, ['ORN-T3']]);
+    assert.deepEqual(bul(['don', 5], ['eksi', 4], ['al', 1], ['kapat', 4]), [0, ['ORN-T3']], 'program kapatmış');
+    assert.deepEqual(bul(['don', 5], ['al', 3], ['eksi', 4]), [0, []], 'eksi teslimden sonra');
+    assert.deepEqual(bul(['don', 5], ['eksi', 4], ['al', 1, 1]), [0, []], 'eksi gönderimden sonra: gelenden kapanır');
+    assert.deepEqual(bul(['don', 5], ['eksi', 4], ['azalt', 4], ['al', 1]), [0, []], 'sayım azaltılmış');
+    assert.deepEqual(bul(['don', 5], ['cik', 5], ['eksi', 4], ['al', 1]), [0, []], 'dönen başka yere gitmiş');
+    assert.deepEqual(bul(['don', 5], ['eksi', 4], ['al', 1], ['sayim', 1]), [0, []], 'yer sayılmış');
+    // İlk teslimde dönenden 2 kapansaydı istasyonda 2 artacaktı: sonraki 2 sayım eksi açmazdı.
+    assert.deepEqual(bul(['don', 6], ['eksi', 2], ['al', 2], ['eksi', 2], ['al', 1]), [2, ['ORN-T3']]);
+  });
+
+  test('dönen malzeme satırı: yanlış düşülen eklenir, duranı aşmaz, fark yoksa satır yoktur', () => {
+    const d = { emirId: 1, malzemeId: 2, yer: 'ORN-A1', hedef: 'ORN-IST', lotlar: ['ORN-UL-1'], orada: '5.000', hareketler: [
+      { tur: 'don', miktar: '5', sira: '1', gonderim: null, no: null }, { tur: 'eksi', miktar: '4', sira: '2', gonderim: null, no: null }, { tur: 'al', miktar: '3', sira: '3', gonderim: '2', no: 'ORN-T1' }] satisfies DonusHareketi[] };
+    assert.deepEqual([donenMalzemeSatiri(d, 0)?.miktar, donenMalzemeSatiri(d, 1)?.miktar, donenMalzemeSatiri({ ...d, orada: '1.000' }, 0)?.miktar], ['2', '3', '1']);
+    assert.deepEqual(donenMalzemeSatiri(d, 0)?.ayrinti, ['Dönen lot ORN-UL-1, durduğu yer ORN-A1 (stokta 5 görünüyor), eksinin olduğu yer ORN-IST', 'Teslim ORN-T1', 'Fark yazılandan büyük olabilir; iki yer sayılınca kesinleşir']);
+    assert.equal(donenMalzemeSatiri({ ...d, hareketler: d.hareketler.slice(0, 2) }, 0), null);
+  });
+
+  test('5623: eksik dalın satırı sayılanı, gerekeni, geri açma engelini yazar', () => {
+    const d = { isEmriId: 5, emirId: 7, opNo: 27, sayilan: 5, gereken: 9, eksik: 4, partiler: ['ORN-IS-7/1'], engel: null };
+    const s = eksikDalSatiri(d);
+    assert.deepEqual([s.neden, s.emirId, s.opNo, s.miktar, s.elde, s.sevkEdildi], ['eksik-dal', 7, 27, '4', true, false]);
+    assert.deepEqual(s.ayrinti, ['Sayılan 5, gereken 9', 'Ayrı ilerleyen parti: ORN-IS-7/1']);
+    assert.deepEqual(eksikDalSatiri({ ...d, engel: 'Kapanış onaylı.' }).ayrinti, ['Sayılan 5, gereken 9', 'Ayrı ilerleyen parti: ORN-IS-7/1', 'Kapanış onaylı.']);
+  });
+
   test('önce bakılacaklar üsttedir, sonra iş ve operasyon sırası', () => {
-    assert.deepEqual(BAKILACAK_IS_NEDENLERI.filter((n) => !onceMi(n)), ['kararda', 'takili', 'girmeyen']);
+    assert.deepEqual(BAKILACAK_IS_NEDENLERI.filter((n) => !onceMi(n)), ['kararda', 'takili', 'girmeyen', 'eksik-teslim', 'donen-malzeme', 'eksik-dal']);
     const tam = <T extends { neden: (typeof BAKILACAK_IS_NEDENLERI)[number] }>(s: T, emirNo: string) => ({ ...s, once: onceMi(s.neden), emirNo, birim: null });
     const karisan = (opNo: number) => karisanSatiri({ neden: 'karismis', kok: 1, opNo, adet: '1', serbest: '1', kirmizi: '0', urunde: '0' });
     const l = [

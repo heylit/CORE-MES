@@ -13,7 +13,7 @@ import {
   karneOlayi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type {
-  DegerlendirmeCevabi, EllePuanTuru, HizmetPuaniGovdesi, KarneAgirlikCevabi, KarneAgirlikGovdesi, KarneAgirlikSurumu, KarneCevabi,
+  DegerlendirmeCevabi, EllePuanTuru, HataliParca, HizmetPuaniGovdesi, KarneAgirlikCevabi, KarneAgirlikGovdesi, KarneAgirlikSurumu, KarneCevabi,
   KarneOlayKaynagi, KarneOlayi, KarneOzeti, LotKarari, YillikKarneGovdesi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { TESIS_SAAT_DILIMI, tesisGunu } from '#paylasilan/zaman.ts';
@@ -34,9 +34,9 @@ import type {
 import type { KategoriAgaciDugumu as KategoriDugumu } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import type { z } from 'zod';
 import {
-  FASON_SECIM_SINIRI, FASON_TUR_ILETISI, LOGO_KILIDI_ILETISI, tedarikciOlabilirMi, adresSiniriHatasi, gecikmeOzetleri, agirlikSurumHatasi, karneDonemi, karneHesapla, karneYazmaHatasi, zamanindaMi, aramaSiniri, defterFarki, durumGecisiHatasi, firmaAramaSonucu, firmaKaydiHatasi, koordinatHatasi, logoKilidiIhlali, logoKoduCakismasi, musteriSinifiTuru, turKapsami,
+  FASON_SECIM_SINIRI, FASON_TUR_ILETISI, LOGO_KILIDI_ILETISI, tedarikciOlabilirMi, adresSiniriHatasi, gecikmeOzetleri, agirlikSurumHatasi, karneDonemi, hataliParcaOrani, karneHesapla, karneYazmaHatasi, zamanindaMi, aramaSiniri, defterFarki, durumGecisiHatasi, firmaAramaSonucu, firmaKaydiHatasi, koordinatHatasi, logoKilidiIhlali, logoKoduCakismasi, musteriSinifiTuru, turKapsami,
 } from './kurallar.ts';
-import type { DefterSatiri, FirmaDurumu, GecikmeOrnegi, GecikmeOzeti, KarneSayilari, LogoCariBilgisi } from './kurallar.ts';
+import type { DefterSatiri, FirmaDurumu, GecikmeOrnegi, GecikmeOzeti, KarneSayilari, LogoCariBilgisi, LotAdedi } from './kurallar.ts';
 import { benzerFirmalar, faaliyetTurleriHatasi, faaliyetZorunluMu, siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
 import { aynaCariDurumu, aynadaAranir, firmaCrmDurumu, logoCariBellegiGecerliMi, logoCariEslesmesi, logoCariKoduHatasi, logoCariOnerisi, logoyaBaglanabilir } from './kurallar.ts';
 import { firmaDegistiBildir } from './firma-olaylari.ts';
@@ -583,6 +583,23 @@ export async function karneOzetleri(db: Db, idler: readonly number[], an: number
   return karneHesapla2(db, tekil, an, await gecerliAgirlik(db));
 }
 
+// 5579: lotun gelen ve hatalı adedi Kalite Merkezi'ndedir (o modül bunu ithal eder); sunucu/kablolama bağlar. Bağ yoksa oran null kalır.
+export type LotAdediCozucusu = (db: Db, anahtarlar: readonly string[]) => Promise<ReadonlyMap<string, LotAdedi>>;
+let lotAdetleri: LotAdediCozucusu | null = null;
+export function lotAdediCozucusuKaydet(c: LotAdediCozucusu | null): void { lotAdetleri = c; }
+async function hataliParcalar(db: Db, idler: readonly number[], an: number): Promise<Map<number, HataliParca | null>> {
+  if (lotAdetleri === null || idler.length === 0) return new Map();
+  const { donemBasi, donemSonu } = karneDonemi(tesisGunu(an));
+  const lotlar = await sorgular.kaliteLotlari(db, idler, donemBasi, donemSonu, TESIS_SAAT_DILIMI);
+  const adetler = await lotAdetleri(db, lotlar.map((l) => l.anahtar));
+  const firmalar = new Map<number, LotAdedi[]>();
+  for (const { firmaId, anahtar } of lotlar) {
+    const a = adetler.get(anahtar);
+    if (a) firmalar.set(firmaId, [...(firmalar.get(firmaId) ?? []), a]);
+  }
+  return new Map([...firmalar].map(([id, l]) => [id, hataliParcaOrani(l)]));
+}
+
 export async function firmaKarnesi(db: Db, id: number): Promise<KarneCevabi> {
   await firmaGetir(db, id);
   const ozet = await karneOzetleri(db, [id]);
@@ -594,6 +611,7 @@ export async function firmaKarnesi(db: Db, id: number): Promise<KarneCevabi> {
   const ad = (kisiId: number): string => adlar.get(kisiId) ?? `#${kisiId}`;
   return {
     karne,
+    hataliParca: (await hataliParcalar(db, [id], Date.now())).get(id) ?? null,
     yillikKarneler: yillik.map(({ degerlendirenId, ...y }) => ({ ...y, degerlendiren: ad(degerlendirenId) })),
     hizmetPuanlari: hizmet.map(({ girenId, ...h }) => ({ ...h, giren: ad(girenId) })),
   };
@@ -666,8 +684,9 @@ export async function degerlendirmeMatrisi(db: Db, an: number = Date.now()): Pro
   const idler = liste.map((f) => f.id);
   const simdi = idler.length === 0 ? new Map<number, KarneOzeti>() : await karneHesapla2(db, idler, an, agirlik);
   const onceki = idler.length === 0 ? new Map<number, KarneOzeti>() : await karneHesapla2(db, idler, an - KARNE_ONCEKI_DONEM_GUNU * 86_400_000, agirlik);
+  const hatali = await hataliParcalar(db, idler, an);
   return {
-    satirlar: liste.map((f) => ({ firmaId: f.id, kod: f.kod, ad: f.ad, fason: f.fason, karne: simdi.get(f.id)!, oncekiPuan: onceki.get(f.id)?.puan ?? null })),
+    satirlar: liste.map((f) => ({ firmaId: f.id, kod: f.kod, ad: f.ad, fason: f.fason, karne: simdi.get(f.id)!, hataliParca: hatali.get(f.id) ?? null, oncekiPuan: onceki.get(f.id)?.puan ?? null })),
     agirliklar: await agirlikSurumu(db, agirlik),
     kesildi,
   };

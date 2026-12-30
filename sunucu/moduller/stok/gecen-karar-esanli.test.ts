@@ -7,22 +7,8 @@ import { gecenKararOrtami } from './gecen-karar-ortak.test.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 
 describe('5401 karar ve sayım aynı anda (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { ac, adimaSay, defter, elleDus, gecir, hurdaSay, kararVer, lotun, o, ortakLot, statu, urunu, yer } = gecenKararOrtami('stok_gecen_karar_esanli');
+  const { ac, adimaSay, birlikte, defter, elleDus, emriTut, gecir, hurdaSay, kararVer, lotun, o, ortakLot, statu, urunu, yer } = gecenKararOrtami('stok_gecen_karar_esanli');
 
-  // Verilen satır tutulurken işler sırayla başlar ve onu bekler; bırakılınca birlikte sürer. Hiçbiri hata almamalıdır.
-  const birlikte = async (tut: (db: Db) => Promise<unknown>, ...isler: (() => Promise<unknown>)[]): Promise<void> => {
-    const baslayan: Promise<unknown>[] = [];
-    await o().sahip.tx(async (db) => {
-      await tut(db);
-      const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!;
-      for (const is of isler) {
-        baslayan.push(is());
-        await kilitteBekleyenler(o().sahip, pid, baslayan.length);
-      }
-    });
-    await Promise.all(baslayan);
-  };
-  const emriTut = (e: Emir) => (db: Db) => db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [e.id]);
   // Lotun istasyonda (freze) bekleyen parçası.
   const parcayiTut = (e: Emir, konumId = yer.freze.konum) => (db: Db) => db.sorgu("SELECT id FROM stok_bakiye WHERE parti_id = $1 AND konum_id = $2 AND kalite_durumu = 'karar_bekliyor' FOR UPDATE", [e.parti, konumId]);
   const bekleyenGecir = async (e: Emir): Promise<void> => {
@@ -133,7 +119,7 @@ describe('5401 karar ve sayım aynı anda (gerçek PostgreSQL)', { timeout: 240_
     const okunan = async (is: () => Promise<unknown>): Promise<number[]> => {
       sorgular.length = 0;
       await is();
-      return [/AS "ayirmaId"\s+FROM uretim_sayimi/, /SELECT EXISTS \(SELECT 1 FROM stok_hareketi h WHERE h\.uretim_emri_id = \$1 AND \(\(h\.kaynak_kalite_durumu = 'karar_bekliyor'/].map((m) => sorgular.filter((s) => m.test(s)).length);
+      return [/AS "ayirmaId",\s+extract/, /SELECT EXISTS \(SELECT 1 FROM stok_hareketi h WHERE h\.uretim_emri_id = \$1 AND \(\(h\.kaynak_kalite_durumu = 'karar_bekliyor'/].map((m) => sorgular.filter((s) => m.test(s)).length);
     };
     try {
       assert.deepEqual(await okunan(() => adimaSay(e, 20, 5)), [0, 0]);

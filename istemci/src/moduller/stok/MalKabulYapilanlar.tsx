@@ -5,7 +5,7 @@ import { fazlaMetni } from '#paylasilan/fazla-miktari.ts';
 import type { MalKabulSatirlariCevabi, MalKabulSatirOzeti } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
 import { DurumKutusu, FazlaRozeti, Kart, Rozet, Secim, Simge, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu, useSayfaEsitle } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { irsaliyeAdresi } from './IrsaliyeBelgesi.tsx';
@@ -77,7 +77,7 @@ export function MalKabulYapilanlar() {
   const [arama, setArama] = useState(liste.suzgecler.metin);
   useEffect(() => { const t = setTimeout(() => { if (arama !== liste.suzgecler.metin) liste.suzgecDegistir({ metin: arama }); }, 300); return () => clearTimeout(t); }, [arama]);
   const l = useQuery({ queryKey: anahtarlar.liste('mal-kabul-satirlari', liste.sorgu), placeholderData: sayfaDegisirkenTut(anahtarlar.liste('mal-kabul-satirlari', liste.sorgu)), queryFn: () => api.get<MalKabulSatirlariCevabi>(`/stok/mal-kabul-satirlari${sorguMetni(liste.sorgu)}`) });
-  useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
+  useSayfaEsitle(liste, l);
   return (
     <Kart baslik="Mal kabulü yapılanlar">
       <Yenile sorgu={l} ad="Mal kabulü yapılanlar" />

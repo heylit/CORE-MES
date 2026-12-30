@@ -261,7 +261,7 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
 
     test('sonda fason ardında dış kontrol ve muayene beklemesi olan emir Kokpit ile aynı bitişi verir', async () => {
       await kur();
-      const dis = (terminGun: number) => yeniAdim({ ad: 'ORN dış kontrol', operasyonTipiId: tip('KYM'), kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun, kontrolDisi: true, bilesenler: [] });
+      const dis = (terminGun: number) => yeniAdim({ ad: 'ORN dış kontrol', operasyonTipiId: tip('KYM'), kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun, kontrolDisi: true, muayene: { yer: 'firmada', yapan: 'musteri', haberGun: null, belgeler: [] }, bilesenler: [] });
       await isEmirleriAc([ic(), fason(2), dis(3)], 10, gun(6));
       const [, muayeneli] = await isEmirleriAc([ic(), fason(2)], 10, gun(20)) as [number, number];
       await s().sorgu('UPDATE uretim_emirleri_is_emri SET kontrol_bekleme_gun = 4 WHERE id = $1', [muayeneli]);

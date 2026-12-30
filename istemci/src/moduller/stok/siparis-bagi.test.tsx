@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { SiparisBagiBekleyenlerCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { MalKabul } from './MalKabul.tsx';
 import { SiparisBagiBekleyenler } from './SiparisBagiBekleyenler.tsx';
 import { DEPOCU, acEkran, json, sunucuKur } from './test-ortak.tsx';
 
@@ -47,5 +48,19 @@ describe('sipariş bağı bekleyen fason dönüşü', () => {
     await waitFor(() => { expect(gidenler()).toEqual([{ siparisSatirId: 501, farkliKartOnayi: false }, { siparisSatirId: 501, farkliKartOnayi: false }, { siparisSatirId: 501, farkliKartOnayi: false, siparisMiktari: '1.2' }]); });
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Hizmet siparişine bağla' })).toBeNull(); });
     expect(screen.getByText('MK-ORN-031 siparişe bağlandı; teslim yazıldı.')).toBeTruthy();
+  });
+
+  it('5591: satırdan açılan mal kabul penceresinde de bekleyenler sekmesi görünür ve açılır; yazılan kabul durur', async () => {
+    const bos = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
+    sunucuKur(DEPOCU, {
+      'GET /stok/fason-siparis-bekleyenler': () => json(200, BEKLEYEN), 'GET /stok/konumlar': () => json(200, bos), 'GET /stok/mal-kabul': () => json(200, bos), 'GET /stok/depo-sevk': () => json(200, { satirlar: [] }),
+      'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: [] }), 'GET /stok/mal-kabul-taslagi': () => json(200, { taslak: null }),
+    });
+    acEkran(<MalKabul gomulu siparisSatirId={41} />);
+    fireEvent.change(await screen.findByLabelText(/^İrsaliye no/), { target: { value: 'ORN-IRS-1' } });
+    fireEvent.click(await screen.findByRole('tab', { name: /Sipariş bağı bekliyor \(1\)/ }));
+    expect(await screen.findByRole('button', { name: 'Siparişe bağla' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Mal kabul' }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^İrsaliye no/).value).toBe('ORN-IRS-1');
   });
 });
