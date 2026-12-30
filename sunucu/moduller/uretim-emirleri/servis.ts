@@ -819,6 +819,15 @@ export async function izlemeListesi(
   return { emirler: acikSuzgec ? emirler.filter((e) => e.durum === durum) : emirler };
 }
 
+// Kimliği verilen emirler listedeki biçimiyle, durumu ne olursa olsun; üst kaydın durumu partilerinden gelir (emirAyrintisi ile aynı).
+export async function emirSatirlari(db: Db, idler: readonly number[]): Promise<IzlemeEmri[]> {
+  if (idler.length === 0) return [];
+  const satirlar = await sorgular.emirleriKimlikleGetir(db, idler);
+  const ustler = satirlar.filter((e) => e.ustKayit).map((e) => e.id);
+  const baslamis = ustler.length === 0 ? new Set<number>() : await sorgular.partisiBaslamisUstKayitlar(db, ustler);
+  return (await izlemeyeCevir(db, satirlar)).map((e) => (ustler.includes(e.id) ? { ...e, durum: ustKaydinGorunenDurumu(e.durum, baslamis.has(e.id)) } : e));
+}
+
 // Son `gun` günde kapanan emirler, izleme biçiminde (Fabrika Haritası; karar 1613 a).
 export async function yeniKapananlar(db: Db, gun: number, istasyonsuzDahil: boolean): Promise<{ emirler: IzlemeEmri[] }> {
   return { emirler: await izlemeyeCevir(db, await gizlileriAyikla(db, await sorgular.yeniKapananEmirleriGetir(db, gun, !istasyonsuzDahil))) };

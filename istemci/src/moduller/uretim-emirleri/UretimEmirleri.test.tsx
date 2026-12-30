@@ -6,7 +6,7 @@ import type { BitenEmirlerCevabi, Emir, EmirAyrintiCevabi, EmirlerCevabi, Izleme
 import type { EksikEmirlerCevabi, SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { EmirAyrintisi } from './EmirAyrintisi.tsx';
 import { UretimEmirleri, type EmirAcmaYuvasi } from './UretimEmirleri.tsx';
-import { OKUYUCU, TERMINALCI, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, TERMINALCI, YAZAR, ac, filtrePaneli, json, sunucuKur } from './test-ortak.tsx';
 import { yazilamayanCsv } from './YazilamayanSayim.tsx';
 
 const ACAN = { id: 7, ad: 'Deneme Planlamaci' };
@@ -53,15 +53,16 @@ describe('UretimEmirleri liste', () => {
     expect(ilkBaslik.classList.contains('tc-tablo-sabit-sol')).toBe(true);
   });
 
-  it('3039: durum çipleri sayılarıyla listeyi süzer; liste tek okumadır; "Şu an" çalışan ya da sıradaki adımı yazar', async () => {
+  it('3039, 5655: Filtre durumları sayılarıyla sunar ve listeyi süzer; seçilen çip olur, çip yalnız kendini kaldırır; liste tek okumadır; "Şu an" çalışan ya da sıradaki adımı yazar', async () => {
     const CALISAN = { ...BASLAMIS, bitenUrun: { adet: 0, opNo: 30 }, canli: { calisma: 'calisiyor', saglam: 2, hurda: 0, durusNedeni: null, durusBaslangic: null, isEmri: { id: 70, opNo: 20, ad: 'Frezeleme', makineId: null } } } satisfies IzlemeEmri;
     const DURAN = { ...BASLAMIS, id: 5, emirNo: 'EM-5', canli: { calisma: 'durdu', saglam: 1, hurda: 0, durusNedeni: { id: 1, ad: 'Arıza' }, durusBaslangic: '2026-10-06T10:00:00+00:00', isEmri: { id: 71, opNo: 10, ad: 'Tornalama', makineId: null } } } satisfies Emir;
     const SIRADA = { ...PLANLI, acikAdimlar: [{ isEmriId: 72, opNo: 10, ad: 'Tornalama', istasyon: null, durum: 'bekliyor', calisma: null }] } as Emir;
     const istekler = sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([SIRADA, CALISAN, DURAN])) });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('EM-1');
-    const cipler = screen.getByRole('group', { name: 'Duruma göre süz' });
-    expect(within(cipler).getAllByRole('button').map((b) => b.textContent)).toEqual(['Tümü 3', 'Taslak 0', 'Planlı 1', 'Üretimde 2', 'Duran 1', 'Beklemede 0']);
+    const cipler = filtrePaneli();
+    expect(within(within(cipler).getByRole('group', { name: 'Durum' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Tümü 3', 'Taslak 0', 'Planlı 1', 'Üretimde 2', 'Duran 1']);
+    expect(within(cipler).queryByRole('group', { name: 'İşaret' }), 'işaretli emir yok').toBeNull();
     const suAn = (no: string) => screen.getByText(no).closest('tr')!.querySelector('td[data-baslik="Şu an"]')?.textContent;
     expect(suAn('EM-1')).toBe('Sırada: OP 10 Tornalama');
     // 4922: o anki adımın adedi "Şu an"da durur, Biten adet son adımın çıkışıdır (satırda 0).
@@ -73,6 +74,10 @@ describe('UretimEmirleri liste', () => {
     expect(screen.getByText('EM-5')).toBeTruthy();
     expect(screen.queryByText('EM-1')).toBeNull();
     expect(screen.queryByText('EM-2')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('1 / 3 açık emir');
+    expect(screen.getByRole('button', { name: 'Filtre (1)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Duran süzgecini kaldır' }));
+    expect(screen.getByText('EM-1')).toBeTruthy();
     expect(istekler.filter((i) => i.yol.startsWith('/uretim-emirleri?')).map((i) => i.yol)).toEqual(['/uretim-emirleri?istasyonsuz=1']);
   });
 
@@ -100,7 +105,7 @@ describe('UretimEmirleri liste', () => {
     await screen.findByText('EM-1');
     const rev = (no: string) => screen.getByText(no).closest('tr')!.querySelector('.tc-emir-rev')?.textContent;
     expect([rev('EM-1'), rev('EM-2')]).toEqual(['Rev 00', 'Rev —']);
-    const cipler = screen.getByRole('group', { name: 'Duruma göre süz' });
+    const cipler = filtrePaneli();
     fireEvent.click(within(cipler).getByRole('button', { name: 'Parça revizyonu seçilmemiş 1' }));
     expect(screen.queryByText('EM-1')).toBeNull();
     expect(screen.getByText('EM-2')).toBeTruthy();
@@ -177,7 +182,7 @@ describe('UretimEmirleri liste', () => {
 describe('UretimEmirleri bitenler (kart #1323)', () => {
   const sayfa = (satirlar: Emir[], no: number, toplam: number) => ({ satirlar, toplam, sayfa: no, sayfaBoyu: 1 }) satisfies BitenEmirlerCevabi;
 
-  it('Bitenler sekmesi biten emirleri sunucudan sayfa sayfa ister; çipler yalnız kapalı durumları sayısıyla sunar (3039)', async () => {
+  it('Filtre > Biten biten emirleri sunucudan sayfa sayfa ister; panel yalnız kapalı durumları sayısıyla sunar (3039, 5655)', async () => {
     const IPTAL = { ...TEMEL, id: 4, emirNo: 'EM-4', durum: 'iptal', iptal: '2026-10-06T10:00:00+00:00' } satisfies Emir;
     const istekler = sunucuKur(OKUYUCU, {
       'GET /uretim-emirleri': () => json(200, liste([PLANLI])),
@@ -190,11 +195,13 @@ describe('UretimEmirleri bitenler (kart #1323)', () => {
     });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('EM-1');
-    fireEvent.click(screen.getByRole('tab', { name: /Bitenler/ }));
+    fireEvent.click(within(filtrePaneli()).getByRole('button', { name: /^Biten/ }));
     expect(await screen.findByText('EM-3')).toBeTruthy();
     expect(screen.queryByText('EM-1')).toBeNull();
-    const cipler = screen.getByRole('group', { name: 'Duruma göre süz' });
-    await waitFor(() => { expect(within(cipler).getAllByRole('button').map((b) => b.textContent)).toEqual(['Tümü 2', 'Bitti 1', 'İptal 1']); });
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/adimli-emirler/adim-matrisi?emirler=3'), 'adımlar yalnız gösterilen biten emirlere sorulur').toBe(true); });
+    const cipler = filtrePaneli();
+    await waitFor(() => { expect(within(within(cipler).getByRole('group', { name: 'Durum' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Tümü 2', 'Bitti 1', 'İptal 1']); });
+    expect(within(cipler).queryByRole('group', { name: 'Adım' })).toBeNull();
     expect(istekler.some((i) => i.yol === '/uretim-emirleri/bitenler?istasyonsuz=1&sayfa=1')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /Sonraki/ }));
     expect(await screen.findByText('EM-4')).toBeTruthy();
@@ -521,8 +528,8 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('EM-1');
-    expect((await screen.findAllByText('Okunamadı')).map((x) => x.closest('td')?.getAttribute('data-baslik'))).toEqual(['SmartES', 'Yazılamayan sayım']);
-    fireEvent.click(screen.getByRole('tab', { name: 'Bitenler' }));
+    expect((await screen.findAllByText('Okunamadı')).map((x) => x.closest('td')?.getAttribute('data-baslik'))).toEqual(['Adımlar', 'Hazırlık', 'SmartES', 'Yazılamayan sayım']);
+    fireEvent.click(within(filtrePaneli()).getByRole('button', { name: /^Biten/ }));
     await screen.findByText('Biten emir yok');
     expect(screen.queryByRole('columnheader', { name: 'SmartES' })).toBeNull();
   });
@@ -572,7 +579,7 @@ describe('UretimEmirleri "Yazılamayan sayım" sütunu (4761)', () => {
     expect(screen.queryByRole('columnheader', { name: 'Yazılamayan sayım' })).toBeNull();
   });
 
-  it('Bitenler sekmesinde de görünür; SmartES sütunu orada yoktur', async () => {
+  it('biten listede de görünür; SmartES sütunu orada yoktur', async () => {
     const istekler = sunucuKur(GOREN, yollar([takili(3)]));
     ac(ekran, '/uretim-emirleri?gorunum=bitenler');
     await waitFor(() => { expect(hucre('EM-3')?.textContent).toMatch(/^OP 40 · 281 adet/); });
@@ -595,8 +602,8 @@ describe('UretimEmirleri "Yazılamayan sayım" sütunu (4761)', () => {
   });
 });
 
-// 4556: "SmartES'te eksik (n)" sekmesi; iş emri senkronu kapalıysa sekme yok, adresle de açılmaz.
-describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
+// 4556, 5655: "SmartES'te eksik n" düğmesi; iş emri senkronu kapalıysa düğme yok, adresle de açılmaz.
+describe("UretimEmirleri SmartES'te eksik görünümü (4556)", () => {
   const grup = (no: string): EksikEmirlerCevabi['gruplar'][number] => ({
     grup: no, yokSayildi: null, alinanEmir: null, takipNo: null, stok: 'ORN-STK-1', stokAdi: 'ORN mil', kart: null, adet: 10, termin: null, eksikler: ['kart-yok'], rota: null,
     istasyonlar: ['ORN-IST'], makineler: ['ORN-M01'], uretilen: 0, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null, smartesProje: null, coreProje: null, projeBilgisi: null, acikEmirler: [],
@@ -605,24 +612,24 @@ describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
   const eksik = (durum: 'acik' | 'kapali', gruplar: EksikEmirlerCevabi['gruplar']) => () => json(200, {
     durum, toplam: gruplar.length, yokSayilan: 0, kumeler: [], sayfa: 1, sayfaBoyu: 25, gruplar,
   } satisfies EksikEmirlerCevabi);
-  it('senkron açıkken sekme sayıyla görünür ve grupları listeler', async () => {
+  it('senkron açıkken düğme sayıyla görünür, grupları listeler; geri düğmesi listeye döner', async () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /smartes/eksik-emirler': eksik('acik', [grup('ORN-T1'), grup('ORN-T2')]) });
     ac(ekran, '/uretim-emirleri');
-    const sekme = await screen.findByRole('tab', { name: /SmartES’te eksik \(2\)/ });
-    fireEvent.click(sekme);
+    fireEvent.click(await screen.findByRole('button', { name: 'SmartES’te eksik 2' }));
     expect(await screen.findByText('ORN-T1')).toBeTruthy();
     expect(screen.getAllByText('Kart bağlı değil').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'CORE’a al' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Üretim emirleri' }));
+    expect(await screen.findByText('EM-1')).toBeTruthy();
   });
-  it('senkron kapalıyken sekme yok; adresteki görünüm açık emirlere düşer', async () => {
+  it('senkron kapalıyken düğme yok; adresteki görünüm açık emirlere düşer', async () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /smartes/eksik-emirler': eksik('kapali', []) });
     ac(ekran, '/uretim-emirleri?gorunum=smartes');
     await screen.findByText('EM-1');
-    // 4626: okuyucu Adım durumu sekmesini de görür (adımlı okuma yetkisi).
-    await waitFor(() => { expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Açık emirler', 'Bitenler', 'Adım durumu']); });
-    expect(screen.queryByRole('tab', { name: /SmartES/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /SmartES’te eksik/ })).toBeNull();
+    expect(screen.queryByRole('tab'), 'liste sekmesizdir').toBeNull();
   });
-  // 4597: arama öteki listeler gibi adreste; sekme açılınca adresteki arama sunucuya gider.
+  // 4597: arama öteki listeler gibi adreste; görünüm açılınca adresteki arama sunucuya gider.
   it('adresteki ara SmartES eksik isteğine ara olarak gider', async () => {
     const istekler = sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /smartes/eksik-emirler': eksik('acik', [grup('ORN-T2')]) });
     ac(ekran, '/uretim-emirleri?gorunum=smartes&ara=ORN-T2');
@@ -633,7 +640,7 @@ describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
 });
 
 
-describe('4626 Adım Durumu Üretim Emirleri sayfasında', () => {
+describe('4626, 5655: adımların durumu emir satırında', () => {
   const adim = (opNo: number, sistemStatusu: string, elle: unknown = null) => ({
     isEmriId: opNo, opNo, ad: `Adım ${String(opNo)}`, durum: 'bekliyor', hedef: 10, yapilan: 0, yuzde: 0, sistemStatusu, elle, sablondanFark: 0, maddeler: [],
   });
@@ -646,12 +653,15 @@ describe('4626 Adım Durumu Üretim Emirleri sayfasında', () => {
     }],
   };
   const NOTLU = { ...PLANLI, sonDurum: { id: 4, metin: 'Malzeme pazartesi geliyor', etiket: null, kisiAdi: 'Deneme Planlamaci', zaman: '2026-12-19T08:00:00+00:00' } } satisfies IzlemeEmri;
-  it('açık emir satırı Adım durumu (ilk bitmemiş adım, statü, biten / toplam) ve Son durum notunu yazar; not listeden, adım matristen okunur', async () => {
+  it('açık emir satırı her adımı durumuyla, altında biten sayısını ve sıradaki adımı, Son durum hücresi notu yazar; not listeden, adım matristen okunur', async () => {
     const istekler = sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([NOTLU])), 'GET /adimli-emirler/adim-matrisi': () => json(200, MATRIS) });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('EM-1');
     const satir = screen.getByText('EM-1').closest('tr')!;
-    await waitFor(() => { expect(satir.querySelector('td[data-sutun="adimDurumu"]')?.textContent).toBe('OP 20 Malzeme · elle1 / 3 adım bitti'); });
+    await waitFor(() => { expect(satir.querySelector('td[data-sutun="adimDurumu"]')?.textContent).toBe('1 / 3 bitti, OP 20 Malzeme'); });
+    expect(within(satir).getAllByRole('button', { name: /^EM-1, OP/ }).map((d) => d.getAttribute('aria-label'))).toEqual([
+      'EM-1, OP 10 Adım 10: Bitti', 'EM-1, OP 20 Adım 20: Malzeme bekliyor, elle yazıldı', 'EM-1, OP 30 Adım 30: Önceki adımı bekliyor',
+    ]);
     expect(satir.querySelector('td[data-sutun="sonDurum"]')?.textContent).toMatch(/^Malzeme pazartesi geliyorDeneme Planlamaci · /);
     // Telefon kartında rozet ve not başlığın altında tam satırda durur (dar değer alanında rozet taşıyordu).
     expect(satir.querySelector('td[data-sutun="adimDurumu"]')?.classList.contains('tc-tablo-tam')).toBe(true);
@@ -659,33 +669,44 @@ describe('4626 Adım Durumu Üretim Emirleri sayfasında', () => {
     expect(istekler.filter((i) => i.yol === '/adimli-emirler/adim-matrisi')).toHaveLength(1);
   });
   // Sayfa izni (sayfa.uretim-emirleri) adımlı okumayı da verir; bu yol menüden açılmaz, yetki dalının iki kolu doğrudan sınanır.
-  it('Adım Durumu okuyamayan kullanıcı: sekme ve iki sütun yok, matris istenmez, adresteki görünüm Açık emirler’e düşer', async () => {
+  it('adımları okuyamayan kullanıcı: adım, hazırlık ve son durum sütunu, adım süzgeci ve toplu yazma yok; matris istenmez', async () => {
     const istekler = sunucuKur({ id: 11, ad: 'Deneme Yetkisiz', islemler: [] }, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /adimli-emirler/adim-matrisi': () => json(200, MATRIS) });
-    ac(ekran, '/uretim-emirleri?gorunum=adim-durumu');
-    await screen.findByText('EM-1');
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Açık emirler', 'Bitenler']);
-    expect(screen.getByRole('tab', { name: 'Açık emirler' }).getAttribute('aria-selected')).toBe('true');
-    const satir = screen.getByText('EM-1').closest('tr')!;
-    expect(satir.querySelector('td[data-sutun="adimDurumu"]')).toBeNull();
-    expect(satir.querySelector('td[data-sutun="sonDurum"]')).toBeNull();
-    expect(istekler.some((i) => i.yol.startsWith('/adimli-emirler/adim-matrisi'))).toBe(false);
-  });
-  it('yalnız sayfa.adim-durumu izni olan kullanıcı sekmeyi ve iki sütunu görür', async () => {
-    sunucuKur({ id: 12, ad: 'Deneme Adim', islemler: ['sayfa.adim-durumu'] }, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /adimli-emirler/adim-matrisi': () => json(200, MATRIS) });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('EM-1');
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toContain('Adım durumu');
     const satir = screen.getByText('EM-1').closest('tr')!;
-    await waitFor(() => { expect(satir.querySelector('td[data-sutun="adimDurumu"]')?.textContent).toBe('OP 20 Malzeme · elle1 / 3 adım bitti'); });
+    for (const s of ['adimDurumu', 'hazirlik', 'sonDurum']) expect(satir.querySelector(`td[data-sutun="${s}"]`), s).toBeNull();
+    expect(within(filtrePaneli()).queryByRole('group', { name: 'Adım' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Toplu seç' })).toBeNull();
+    expect(istekler.some((i) => i.yol.startsWith('/adimli-emirler/adim-matrisi'))).toBe(false);
   });
-  it('Adım durumu sekmesi matrisi açar; başka sekmeye geçince matrisin adres değerleri kalkar', async () => {
-    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /adimli-emirler/adim-matrisi': () => json(200, MATRIS) });
+  it('yalnız sayfa.adim-durumu izni olan kullanıcı adımları görür, durum yazamaz', async () => {
+    sunucuKur({ id: 12, ad: 'Deneme Adim', islemler: ['sayfa.adim-durumu'] }, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /adimli-emirler/adim-matrisi': () => json(200, MATRIS) });
+    ac(ekran, '/uretim-emirleri');
+    expect(await screen.findByRole('button', { name: /^EM-1, OP 20/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Toplu seç' })).toBeNull();
+  });
+  it('adım süzgeci emri adımına göre süzer ve adreste durur; matris okunamazsa hücre bunu söyler, "adım yok" demez', async () => {
+    const IKINCI = { ...PLANLI, id: 2, emirNo: 'EM-2' };
+    const iki = { ...MATRIS, emirler: [...MATRIS.emirler, { ...MATRIS.emirler[0]!, emirId: 2, emirNo: 'EM-2', adimlar: [adim(10, 'bitti')] }] };
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI, IKINCI])), 'GET /adimli-emirler/adim-matrisi': () => json(200, iki) });
     const Adres = () => <p data-testid="adres">{useLocation().search}</p>;
-    ac([...ekran.map((e) => ({ ...e, ekran: e.yol === '/uretim-emirleri' ? () => <><UretimEmirleri /><Adres /></> : e.ekran }))], '/uretim-emirleri?gorunum=adim-durumu&mercek=hazirlik');
-    expect(await screen.findByRole('group', { name: 'Mercek' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Adım durumu' }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(screen.getByRole('tab', { name: 'Açık emirler' }));
-    await screen.findByText('EM-1');
+    ac([{ yol: '/uretim-emirleri', ekran: () => <><UretimEmirleri /><Adres /></> }], '/uretim-emirleri');
+    await screen.findByRole('button', { name: /^EM-1, OP 20/ });
+    const adimSuzgeci = () => within(within(filtrePaneli()).getByRole('group', { name: 'Adım' }));
+    expect(adimSuzgeci().getAllByRole('option').map((o) => o.textContent), 'yalnız listede geçen durumlar').toEqual(['Hepsi', 'Bitti', 'Malzeme bekliyor', 'Önceki adımı bekliyor']);
+    fireEvent.click(adimSuzgeci().getByRole('checkbox', { name: 'Elle durumu olan adım' }));
+    expect(screen.getByText('EM-1')).toBeTruthy();
+    expect(screen.queryByText('EM-2')).toBeNull();
+    expect(screen.getByTestId('adres').textContent).toBe('?adim-isareti=elle');
+    fireEvent.change(adimSuzgeci().getByRole('combobox'), { target: { value: 'onceki' } });
+    expect(screen.queryByText('EM-1'), 'iki süzgeç aynı adımda aranır').toBeNull();
+    fireEvent.click(within(filtrePaneli()).getByRole('button', { name: 'Tümünü temizle' }));
+    expect(screen.getByText('EM-2')).toBeTruthy();
     expect(screen.getByTestId('adres').textContent).toBe('');
+    cleanup();
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /adimli-emirler/adim-matrisi': () => json(503, { kod: 'MESGUL', mesaj: 'Adımlar okunamıyor.' }) });
+    ac(ekran, '/uretim-emirleri');
+    expect(await screen.findByText('Adımlar okunamıyor.')).toBeTruthy();
+    expect(screen.getByText('EM-1').closest('tr')!.querySelector('td[data-sutun="adimDurumu"]')?.textContent).toBe('Okunamadı');
   });
 });

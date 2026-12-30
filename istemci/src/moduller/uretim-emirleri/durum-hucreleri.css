@@ -12,6 +12,8 @@
 .tc-dh { display: grid; justify-items: start; gap: 0; min-inline-size: 0; }
 .tc-dh-otomatik { min-inline-size: 0; }
 .tc-dh-alt { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--muted); font-size: var(--yazi-xs); white-space: nowrap; }
+/* Elle durumun nedeni tek satırda kısalır; tamamı ipucunda ve penceresindedir. */
+.tc-dh-notu { display: block; max-inline-size: calc(var(--yazi-s) * 12); overflow: hidden; text-overflow: ellipsis; }
 .tc-dh-elle { color: var(--hold); font-weight: 600; }
 .tc-dh-not { min-inline-size: calc(var(--yazi-s) * 9); max-inline-size: calc(var(--yazi-s) * 16); }
 /* Not hücrede iki satıra iner, tamamı ipucunda ve pencerededir. */
@@ -29,3 +31,7 @@
 .tc-dh-bilgi { margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-dh-uyari { display: flex; align-items: flex-start; gap: var(--b-2); margin: 0; }
 .tc-dh-uyari > .tc-simge { flex: none; color: var(--hold); }
+/* Rozet tablonun dışında (adım penceresi) da listedeki gibi yazılır. */
+.tc-dh-yalitik .tc-rozet:not(.tc-rozet-cizgi) { border-radius: var(--yari-1); font-size: var(--yazi-s); font-weight: 600; letter-spacing: normal; text-transform: none; }
+/* Kısa kayıtta düğmeli durum satırından yüksektir; altındaki adet ve termin satırı onun yanından akmasın, kartın tam genişliğinde dursun. */
+.tc-kisa-alt:has(.tc-dh-yalitik) { display: flow-root; }

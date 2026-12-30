@@ -14,7 +14,7 @@ const kayitlar = (page: Page) => page.getByRole('table', { name: 'Üretim emirle
 test('120 açık emir: 50 satır çizilir, sayfa çubuğu ekrana sığar, arama bütün emirlerde; emirden Geri aynı sayfaya döner', async ({ page, ac }) => {
   await page.route(/\/api\/uretim-emirleri\?/, (r) => r.fulfill({ json: izlemeListeCevabi.parse({ emirler: EMIRLER }) }));
   await ac('/uretim-emirleri');
-  const cubuk = page.getByRole('navigation', { name: 'Açık emir sayfaları' });
+  const cubuk = page.getByRole('navigation', { name: 'Emir sayfaları' });
   await expect(kayitlar(page)).toHaveCount(50);
   await cubuk.scrollIntoViewIfNeeded();
   await expect(cubuk).toContainText('120 kayıttan 1–50');

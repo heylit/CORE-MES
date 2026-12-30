@@ -301,7 +301,7 @@ describe('uretim-emirleri adım durumu (2893, gerçek PostgreSQL)', () => {
       assert.deepEqual(a?.maddeler.find((m) => m.madde === 'cnc'), { madde: 'cnc', hal: 'eksik', ham: 'tamam' }, 'kaynağın dediği ham olarak kalır');
       assert.deepEqual(a?.elleEksikler.map((x) => [x.madde, x.gerekce, x.sistemHali, x.kisiAdi]), [['cnc', null, 'tamam', 'Deneme mudur']]);
       assert.equal(a?.sistemStatusu, 'program');
-      assert.equal(a?.nedenler[0], 'NC program elle durduruldu (Deneme mudur); Adım Durumu\'ndan kaldırılır.');
+      assert.equal(a?.nedenler[0], 'NC program elle durduruldu (Deneme mudur); Üretim Emirleri\'nde adımın hazırlığından kaldırılır.');
       assert.equal(a?.gecmis[0]?.olay, 'eksik');
       const zaten = await eksik({ madde: 'cnc', gerekce: null, sistemHali: 'eksik' });
       assert.deepEqual([zaten.durum, zaten.govde.mesaj], [409, ELLE_EKSIK_ZATEN]);
@@ -330,7 +330,7 @@ describe('uretim-emirleri adım durumu (2893, gerçek PostgreSQL)', () => {
       // Yayın (V3): elle hazır değil yalnız görünümdür; neden yazılır, başlatmayı ve Arkon kapısını durdurmaz.
       const yayinda = await eksik({ madde: 'yayin', gerekce: null, sistemHali: 'tamam' });
       assert.equal(yayinda.durum, 200, JSON.stringify(yayinda.govde));
-      assert.equal(yayinda.govde.adimlar[0]?.nedenler[0], 'Terminale gönderildi elle "hazır değil" yazıldı (Deneme planlama_proje); Adım Durumu\'ndan kaldırılır.');
+      assert.equal(yayinda.govde.adimlar[0]?.nedenler[0], 'Terminale gönderildi elle "hazır değil" yazıldı (Deneme planlama_proje); Üretim Emirleri\'nde adımın hazırlığından kaldırılır.');
       assert.equal(await o().vt.okumaTx((db) => elleDurdurmaNedeni(db, ie1)), null, 'yayın başlatmada sorulmaz');
 
       // Uyaran madde: elle hazır değil yalnız uyarır, başlatma geçer (yayın da elle hazır değilken).

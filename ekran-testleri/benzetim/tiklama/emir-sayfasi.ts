@@ -74,7 +74,7 @@ export class EmirSayfasi {
   // Kalitenin önerisi planlamanın Bekleyen işler listesindedir; planlama operasyonu, makineyi ve süreyi yazıp onaylar.
   async reworkOnerisiniOnayla(emirNo: string, adet: number, tipKodu: string, makineKod: string): Promise<void> {
     await sayfaAc(this.sayfa, '/uretim-emirleri?gorunum=bekleyen');
-    const satir = this.sayfa.getByRole('row').filter({ hasText: emirNo }).filter({ has: this.sayfa.getByRole('cell', { name: String(adet), exact: true }) });
+    const satir = this.sayfa.getByRole('row').filter({ hasText: emirNo }).filter({ has: this.sayfa.getByText(`${String(adet)} adet`, { exact: true }) });
     await tikla('İncele ve onayla', satir.getByRole('button', { name: 'İncele ve onayla' }), 30_000);
     const p = await bekleGorunsun('Rework önerisi penceresi', this.sayfa.getByRole('dialog', { name: /rework önerisi$/ }));
     await yaz('Adımın adı', p.getByLabel('Adımın adı'), 'Çapak temizleme');

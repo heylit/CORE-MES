@@ -54,7 +54,10 @@ test('emir sayfası: rozet menü açar, pencerede seçilen adım gider; sayfa ya
 test('liste: "SmartES\'e gitmeyen" süzgecinden seçilen emirler topluca gider', async ({ page, ag, ac }) => {
   const { gonderilen } = await sahte(page);
   await ac('/uretim-emirleri');
-  await page.getByRole('button', { name: /^SmartES'e gitmeyen \d+$/ }).click();
+  await page.getByRole('button', { name: 'Filtre', exact: true }).click();
+  const panel = page.getByRole('group', { name: 'Filtre', exact: true });
+  await panel.getByRole('button', { name: /^SmartES'e gitmeyen \d+$/ }).click();
+  await panel.getByRole('button', { name: 'Kapat', exact: true }).click();
   await page.getByRole('button', { name: 'SmartES\'e gönder', exact: true }).click();
   const pencere = page.getByRole('dialog', { name: 'SmartES\'e gitmeyen emirler' });
   await expect(pencere.getByText('1 adım değişti, 1 adım gönderilmedi').first()).toBeVisible();

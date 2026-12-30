@@ -107,9 +107,9 @@ export function adimliOzetGruplari(db: Db, bugun: string, gizli: readonly number
 
 const BITEN_UST = `FROM uretim_emri e WHERE NOT e.arsiv AND e.malzeme_no IS NOT NULL AND ${KAPALI} AND ($1::text IS NULL OR e.durum = $1) AND ${ARAMA('2')}
   AND NOT (e.id = ANY($3::int[]))`;
-// Adımları bitmiş son emirler; hatalı parçası süren de içindedir (Adım durumu matrisi).
-export const adimlariBitenUstEmirler = (db: Db, gizli: readonly number[], sinir: number): Promise<UstEmirSatiri[]> => db.sorgu<UstEmirSatiri>(
-  `SELECT ${UST} FROM uretim_emri e WHERE NOT e.arsiv AND e.malzeme_no IS NOT NULL AND e.durum = 'bitti' AND NOT (e.id = ANY($1::int[])) ORDER BY e.id DESC LIMIT $2`, [[...gizli], sinir]);
+// Kimliği verilen emirler, durumu ne olursa olsun (biten listenin sayfasındaki emirlerin adımları).
+export const ustEmirlerKimlikle = (db: Db, idler: readonly number[]): Promise<UstEmirSatiri[]> => db.sorgu<UstEmirSatiri>(
+  `SELECT ${UST} FROM uretim_emri e WHERE NOT e.arsiv AND e.malzeme_no IS NOT NULL AND e.id = ANY($1::int[]) ORDER BY e.id DESC`, [[...idler]]);
 
 export async function bitenUstEmirSay(db: Db, s: BitenSuzgeci): Promise<number> {
   return (await db.tek<{ n: number }>(`SELECT count(*)::int AS n ${BITEN_UST}`, [s.durum, s.ara, [...(s.gizli ?? [])]]))?.n ?? 0;

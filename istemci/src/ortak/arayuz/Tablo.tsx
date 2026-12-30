@@ -73,6 +73,8 @@ export interface TabloAraci<S> {
   suzgec?: { etiket: string; secenekler: readonly TabloSuzgeci[]; secili: string; sec: (deger: string) => void };
   // Ekranda görünen satırlar aktarılır; sayfalı listede bütün liste isteniyorsa `satirlar` verilir.
   // `indir` verilirse dosyayı ekran hazırlar (sunucuda sayfalanan listenin bütün sayfaları); boş listede yine pasiftir.
+  // Kendi "Filtre" düğmesi olan ekranda, telefonda açılan sıralama ve sütun süzgeci penceresinin düğmesi ondan ayrılsın diye adı ve simgesi.
+  siraDugmesi?: { ad: string; simge: SimgeAdi };
   csv?: { ad: string; satirlar?: readonly S[]; indir?: () => void };
   sag?: ReactNode;
   // 4133: araç satırının solunda ekranın kendi süzgeç çipleri ve sayacı; tablo üstü tek satır kalsın diye burada çizilir.
@@ -425,15 +427,17 @@ function SiraSecimi({ siralama, degistir, secenekler }: SiraOzellikleri) {
 
 // 4284: telefonda (kart kipinde) sütun başlığı yoktur; süzgeçler araç satırındaki düğmeyle açılan yan pencerededir. `sira` verilince
 // (kısa kayıt) sıralama da aynı penceredir: listenin üstünde ayrı satır tutmaz.
-function SuzgecPenceresi<S>({ sutunlar, sz, sira }: { sutunlar: readonly Sutun<S>[]; sz: TabloSutunSuzgeci; sira?: SiraOzellikleri | undefined }) {
+function SuzgecPenceresi<S>({ sutunlar, sz, sira, dugme }: {
+  sutunlar: readonly Sutun<S>[]; sz: TabloSutunSuzgeci; sira?: SiraOzellikleri | undefined; dugme: TabloAraci<S>['siraDugmesi'];
+}) {
   const [acik, acikYaz] = useState(false);
   const liste = sutunlar.filter(suzulebilir);
   const sayi = liste.filter((s) => suzgecEtkin(sz, s.anahtar)).length;
   if (liste.length === 0 && !sira) return null;
-  const ad = sira ? 'Süzgeç ve sırala' : 'Süzgeç';
+  const ad = sira ? dugme?.ad ?? 'Süzgeç ve sırala' : 'Süzgeç';
   return (
     <>
-      <Dugme simge="suzgec" aria-haspopup="dialog" onClick={() => { acikYaz(true); }}>{sayi > 0 ? `${ad} (${String(sayi)})` : ad}</Dugme>
+      <Dugme simge={sira ? dugme?.simge ?? 'suzgec' : 'suzgec'} aria-haspopup="dialog" onClick={() => { acikYaz(true); }}>{sayi > 0 ? `${ad} (${String(sayi)})` : ad}</Dugme>
       <Pencere acik={acik} kapat={() => { acikYaz(false); }} baslik={sira ? ad : 'Sütun süzgeçleri'} tur="yan"
         alt={(
           <>
@@ -486,7 +490,7 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
         <div className="tc-tablo-arac-sag">
           {topluSec && menudeSec === undefined && <Dugme simge="list" className="tc-tablo-toplu-sec" aria-pressed={topluSecAcik} aria-label="Toplu seç" title="Toplu seç" onClick={topluSec}><span>Toplu seç</span></Dugme>}
           {sag}
-          {sutunSuzgeci && suzgecPenceresi && <SuzgecPenceresi sutunlar={sutunlar} sz={sutunSuzgeci} sira={sira} />}
+          {sutunSuzgeci && suzgecPenceresi && <SuzgecPenceresi sutunlar={sutunlar} sz={sutunSuzgeci} sira={sira} dugme={arac.siraDugmesi} />}
           {(gorunum || csv || gorunumKaydet || menudeSec || secenekler) && (
             <TabloSecenekleri
               sutunlar={sutunlar} gizli={gizli} gizle={gizle} gruplar={gorunum && grupSecilir ? (gorunum.gruplar ?? []) : []}

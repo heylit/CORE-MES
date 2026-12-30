@@ -257,6 +257,9 @@ describe('uretim-emirleri adım notu ve emir elle durumu (5656, gerçek PostgreS
     assert.equal((await statuYaz(id)).durum, 200);
     await baslat(id, ie[0]);
     const dustu = await statu(id);
+    const [dusmeAni, sonYazi] = [dustu.gecmis[0]?.zaman ?? '', dustu.gecmis[1]?.zaman ?? ''];
+    assert.ok(Date.parse(dusmeAni) > Date.parse(sonYazi));
+    assert.equal(Date.parse((await matrisEmri(id)).sonGuncelleme ?? ''), Date.parse(sonYazi), 'kendiliğinden düşme kişinin güncellemesi sayılmaz');
     assert.deepEqual([dustu.emirDurumu, dustu.elle, dustu.gecmis.map((x) => [x.olay, x.kisiAdi])], ['basladi', null, [['dustu', null], ['yaz', 'Deneme planlama_proje']]]);
     assert.equal((await statuYaz(id, { emirDurumu: 'basladi', statu: 'fasonda' })).durum, 200, 'düşmüş durumun üstüne yazılır');
     await say(id, ie[0]);
@@ -324,6 +327,20 @@ describe('uretim-emirleri adım notu ve emir elle durumu (5656, gerçek PostgreS
       return okuma;
     };
     assert.equal(await say(40), await say(2));
+  });
+
+  test('partiler birleşince kolun adım notu ana işin adımına geçmez, ana işinki yerinde kalır (T3)', async () => {
+    const { id, ie } = await ac();
+    assert.equal((await notYaz(id, ie[0], 'Ana işin notu', null)).durum, 200);
+    const surum = async (e: number) => (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [e]))!.surum;
+    const b = await istek<{ altEmirId: number }>('planlama_proje', 'POST', `/adimli-emirler/${id}/bol`, { adimSira: 1, adet: 1, birlesmeOpNo: 20, surum: await surum(id) });
+    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    const kol = await matrisEmri(b.govde.altEmirId);
+    assert.deepEqual(kol.adimlar.map((a) => a.sonDurum), kol.adimlar.map(() => null), 'bölününce not kola kopyalanmaz');
+    assert.equal((await notYaz(kol.emirId, kol.adimlar[0]?.isEmriId, 'Kolun notu', null)).durum, 200);
+    const g = await istek('planlama_proje', 'POST', `/adimli-emirler/${id}/birlestir`, { kaynakEmirId: kol.emirId, surum: await surum(id), kaynakSurum: await surum(kol.emirId) });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.deepEqual((await adimDurumu(id)).adimlar.map((a) => a.sonDurum?.metin ?? null), ['Ana işin notu', null]);
   });
 
   test('tablo kısıtları, değişmezlik ve silmede birlikte gitme (T2, T3)', async () => {

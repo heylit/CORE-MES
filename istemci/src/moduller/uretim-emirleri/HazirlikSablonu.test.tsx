@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { HazirlikMaddeleriCevabi, HazirlikSablonuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { SABLON_ADRESI } from './AdimDurumu.tsx';
+import { SABLON_ADRESI } from './EskiAdresler.tsx';
 import { HazirlikSayfasi } from './HazirlikSayfasi.tsx';
 import { EmreOzelSablon } from './EmreOzelSablon.tsx';
 import { OKUYUCU, ac, json, sunucuKur, type Istek } from './test-ortak.tsx';
