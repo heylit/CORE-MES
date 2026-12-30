@@ -48,7 +48,14 @@ async function kur(page: Page, gecikme = 0): Promise<{ istekler: string[]; yazil
     };
   };
   await page.route('**/api/plan/urun-kapasitesi*', (r) => { istekler.push(new URL(r.request().url()).search); return r.fulfill({ json: { ...CEVAP, urunler: CEVAP.urunler.map(yazildiysa) } }); });
-  await page.route('**/api/plan/urun-kapasitesi/plan-adedi', async (r) => { yazilan.push(r.request().postDataJSON() as PlanAdediGovdesi); await new Promise((t) => { setTimeout(t, gecikme); }); return r.fulfill({ json: { surum: yazilan.length } }); });
+  await page.route('**/api/plan/urun-kapasitesi/plan-adedi', async (r) => {
+    // Sunucu gibi eski sürümü reddeder: ekran eski plana dayanarak yazarsa ay kaydolmaz.
+    const g = r.request().postDataJSON() as PlanAdediGovdesi, eski = g.surum !== (yazilan.some((x) => x.malzemeNo === g.malzemeNo) ? yazilan.length : null);
+    if (eski) return r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'Kayıt değişti', ayrinti: { neden: 'eski-surum' } } });
+    yazilan.push(g);
+    await new Promise((t) => { setTimeout(t, gecikme); });
+    return r.fulfill({ json: { surum: yazilan.length } });
+  });
   return { istekler, yazilan };
 }
 const tasmaz = async (page: Page) => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
