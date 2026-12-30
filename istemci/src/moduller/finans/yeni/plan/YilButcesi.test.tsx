@@ -280,11 +280,13 @@ describe('Onaylı bütçeyi değiştirme (4947 dilim 7)', () => {
     await ac(GIREN);
     fireEvent.click(screen.getByRole('button', { name: 'Aktar' }));
     const p = within(screen.getByRole('dialog'));
-    const sec = (ad: string, value: string) => fireEvent.change(p.getByLabelText(ad), { target: { value } });
-    const aktarDugmesi = () => p.getByRole<HTMLButtonElement>('button', { name: 'Aktar' });
+    const sec = (ad: string, value: string) => fireEvent.change(p.getByLabelText(new RegExp(`^${ad}`)), { target: { value } });
+    const aktarDugmesi = () => p.getByRole<HTMLButtonElement>('button', { name: /^Aktar/ });
     expect([...p.getByLabelText<HTMLSelectElement>('Nereden, birim').options].map((o) => o.text)).toEqual(['Şirket geneli', 'Deneme Birim', 'Kapalı Birim']);
     expect([...p.getByLabelText<HTMLSelectElement>('Nereye, birim').options].map((o) => o.text)).toEqual(['Şirket geneli', 'Deneme Birim']);
     expect([...p.getByLabelText<HTMLSelectElement>('İlk ay').options][0]!.text).toBe('Temmuz');
+    fireEvent.click(aktarDugmesi());
+    for (const ileti of ['Kaynak kalemi seçin.', 'Hedef kalemi seçin.', 'Tutarı yazın.']) expect(p.getByText(ileti)).toBeTruthy();
     sec('Nereden, kalem', 'personel');
     expect(p.getByText(/Bu aylarda ₺1.300,50 bütçe var/)).toBeTruthy();
     sec('Son ay', '8');
@@ -293,8 +295,13 @@ describe('Onaylı bütçeyi değiştirme (4947 dilim 7)', () => {
     expect(p.getByText('Aynı birim ve kaleme aktarılmaz.')).toBeTruthy();
     expect(p.getByText('Bu aylarda ₺1.200,50 bütçe var.')).toBeTruthy();
     sec('Nereye, birim', '4');
-    expect(aktarDugmesi().disabled).toBe(true);
-    for (const t of ['0', '', 'x']) { sec('Toplam tutar', t); expect(aktarDugmesi().disabled).toBe(true); }
+    expect(p.queryByText('Aynı birim ve kaleme aktarılmaz.')).toBeNull();
+    for (const [t, ileti] of [['1200,51', 'Bu aylarda ₺1.200,50 bütçe var.'], ['0', 'Tutar sıfırdan büyük olmalı.'], ['', 'Tutarı yazın.'], ['x', 'Örnek: 12.500,50'], ['-5', 'Örnek: 12.500,50'], ['1,234', 'Örnek: 12.500,50']] as const) {
+      sec('Toplam tutar', t);
+      fireEvent.click(aktarDugmesi());
+      expect(p.getByText(ileti), t).toBeTruthy();
+    }
+    expect(yazmalar).toEqual([]);
     sec('Toplam tutar', '1200,50');
     fireEvent.click(aktarDugmesi());
     await waitFor(() => expect(yazmalar).toEqual([{ yol: '/6/aktar', govde: { surum: 3, kaynak: { birimNo: null, kalem: 'personel' }, hedef: { birimNo: 4, kalem: 'personel' }, tutar: 1200.5, aylar: [7, 8] } }]));
