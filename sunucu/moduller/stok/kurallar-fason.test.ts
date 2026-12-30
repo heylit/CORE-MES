@@ -9,6 +9,7 @@ import {
   eksiOnceGeriCevir,
   eksiYeri,
   eksikGirdiEngeli,
+  gerekenPaylari,
   fasonDonusPayi,
   fasonRedBolumleri,
   geriCevirmeSinirlari,
@@ -53,6 +54,13 @@ describe('stok kuralları: 4282 ayrılanın partilere paylaştırılması (Risk 
       assert.ok(p.every((x) => x >= 0n));
     }
   });
+});
+
+test('5720: partilerin kendi adetleri için gereken ayrılır, fazlası kimseye ayrılmaz; yetmiyorsa ya da biri bilinmiyorsa oran geçerlidir', () => {
+  assert.deepEqual(gerekenPaylari(20_000n, [5_000n, 11_000n]), [5_000n, 11_000n]);
+  assert.equal(gerekenPaylari(16_000n, [5_000n, 11_000n]), null, 'tam yetiyor: oran aynı sonucu verir');
+  assert.equal(gerekenPaylari(15_000n, [5_000n, 11_000n]), null);
+  assert.equal(gerekenPaylari(20_000n, [5_000n, 0n]), null);
 });
 
 describe('4404 malzeme etiketi adım numaraları', () => {

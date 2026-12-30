@@ -2,8 +2,9 @@ import type { Db } from '#cekirdek/db.ts';
 import type { GecisSayimi } from '../../adim-gecisi-kurallar.ts';
 import { HATALI_KOLU } from '../ortak/sorgular.ts';
 
-// 5386: kolun parçasının döndüğü emir: katıldığı, katılmadıysa katılacağı üst emir. Kendi başına biten parti kimseye dönmez.
-const DONDUGU = (k: string) => `COALESCE(${k}.birlestigi_emir_id, CASE WHEN ${k}.birlesme_op_no IS NOT NULL AND ${k}.durum NOT IN ('bitti', 'iptal') THEN ${k}.ust_emir_id END)`;
+// 5386: kolun parçasının sayıldığı emir: katıldığı, katılmadıysa ayrıldığı üst emir. 5476: kendi başına biten parti de üst emrin parçasını taşır, onun
+// kararını bekler.
+const DONDUGU = (k: string) => `COALESCE(${k}.birlestigi_emir_id, CASE WHEN ${k}.durum <> 'iptal' THEN ${k}.ust_emir_id END)`;
 const CARPAN = (i: string) => `COALESCE((SELECT d.adet_carpani FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = ${i}.id), 1)`;
 // Kol döndüğü emirle tek hesapta yürür: yaptığı her adım orada da varsa. Yoksa (rework, ek adım), adedi parçaysa ya da hatalı parçanın koluysa hesabı
 // ayrıdır, getirdiği parça dışarıdan gelmiş sayılır.

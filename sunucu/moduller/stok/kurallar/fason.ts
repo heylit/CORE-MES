@@ -308,6 +308,11 @@ export function rezervePaylari(miktar: bigint, agirliklar: readonly number[], ta
   paylar[son] = paylar[son]! + miktar - paylar.reduce((t, p) => t + p, 0n);
   return paylar;
 }
+// 5720: partilerin kendi adetleri için gereken, ayrılandan azsa fazlası reddedilmiş ya da kararını bekleyen parçadır ve hiçbirine ayrılmaz; oranla
+// bölünseydi parti hiç saymayacağı sağlam parçayı tutar, öteki kırmızıdan sayardı. null: gereken bilinmiyor ya da ayrılan yetmiyor.
+export function gerekenPaylari(miktar: bigint, gerekenler: readonly bigint[]): bigint[] | null {
+  return gerekenler.every((x) => x > 0n) && gerekenler.reduce((t, x) => t + x, 0n) < miktar ? [...gerekenler] : null;
+}
 
 // 4359: malzemenin stok ayrıntısını açan ucun yetkisi (uclar.ts GET /stok/malzemeler/:id; testle eşit tutulur).
 export const STOK_OKUMA_ISLEMLERI = ['sayfa.stok', ...STOK_ISLEMLERI] as const;
