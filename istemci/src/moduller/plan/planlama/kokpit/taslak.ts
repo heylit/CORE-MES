@@ -95,9 +95,12 @@ export interface TaslakYazici {
 const SAAT: Zamanlayici = { simdi: () => Date.now(), sonra: (ms, f) => { const t = setTimeout(f, ms); return () => { clearTimeout(t); }; } };
 
 // Kokpit'in taslağı. yazabilir değilse taslak okunmaz (uçlar plan.yaz ister). Hatalar bildir'e gider, düğme false döner.
-export function useTaslak(yazabilir: boolean, bildir: (ileti: string) => void, u: TaslakUcu = UC): TaslakYazici {
+// ortak: taslak yokken sayfada görünen çalışma.
+export function useTaslak(yazabilir: boolean, bildir: (ileti: string) => void, u: TaslakUcu = UC, ortak: PlanlamaCalismasi | null = null): TaslakYazici {
   const bildirRef = useRef(bildir);
   bildirRef.current = bildir;
+  const ortakRef = useRef(ortak);
+  ortakRef.current = ortak;
   const [s] = useState(() => {
     const degerlendir = async (istek: DegerlendirmeIstegi, surum: number | null) => {
       if (surum === null) throw new Error('Taslak yok.');
@@ -107,11 +110,12 @@ export function useTaslak(yazabilir: boolean, bildir: (ileti: string) => void, u
     let duy: (d: SiraDurumu) => void = () => undefined;
     const sira = new YazmaSirasi({
       oku: () => u.get(YOL),
-      komut: (k, surum) => u.post(`${YOL}/komut`, { taslakSurumu: surum, komut: k }),
+      komut: (k, surum, rota) => u.post(`${YOL}/komut`, { taslakSurumu: surum, komut: k, ...(rota === undefined ? {} : { gorulenRota: rota }) }),
       geriAl: (surum) => u.post(`${YOL}/geri-al`, { taslakSurumu: surum }),
       hesapla: (isler, surum) => degerlendir({ tur: 'plan-uygula', isler: [...isler] }, surum),
       diz: (is, surum) => u.post(`${YOL}/diz`, { taslakSurumu: surum, is }),
       bekleyen: (c) => dizmeIsleri(calismaOku(c?.calisma ?? null)),
+      ortak: () => ortakRef.current,
     }, SAAT, (ileti) => { bildirRef.current(ileti); }, (d) => { duy(d); });
     // Yazıcı durumdan bağımsızdır: etkiler ve geri çağrılar her cevapta yeniden kurulmaz.
     const isler = {

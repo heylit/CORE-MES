@@ -10,6 +10,7 @@ import { tekrarKorumaliGonder, yenidenDenenebilirMi } from '../../../../../ortak
 import type { CalismaKomutu } from '../../kayit.ts';
 import type { PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
+import { gorulenRota, type GorulenRota } from '../../gorulen-rota.ts';
 import { useBekleyenUygula } from '../coz.ts';
 import { gunAdi } from '../cizelge/kurallar.ts';
 import { simdiSaati } from '../kurallar.ts';
@@ -173,11 +174,11 @@ export async function isiTasi(komut: CalismaKomutu, g: Omit<IsTasiGovdesi, 'cali
   } catch (h) { throw new GonderHatasi(`İş taşınamadı: ${sebep(h)}`); }
 }
 // 4836: birden çok işin taşınması tek istektir; sunucu hepsini tek yazmada yapar ya da hiçbirini yazmaz.
-export async function isleriKaydir(komut: CalismaKomutu, adimlar: IsleriKaydirGovdesi['adimlar']): Promise<AtolyeKomutuCevabi> {
+export async function isleriKaydir(komut: CalismaKomutu, adimlar: IsleriKaydirGovdesi['adimlar'], rota?: GorulenRota): Promise<AtolyeKomutuCevabi> {
   const calismaSurumu = await komut.kaydet();
   if (calismaSurumu === null) throw new GonderHatasi('Kaydırılamadı: çalışma kaydedilemedi; sayfayı yenileyip yeniden deneyin.');
   try {
-    return await tekrarKorumaliGonder((d) => api.post<AtolyeKomutuCevabi>('/plan/planlama-calismasi/isleri-kaydir', { calismaSurumu, adimlar }, d));
+    return await tekrarKorumaliGonder((d) => api.post<AtolyeKomutuCevabi>('/plan/planlama-calismasi/isleri-kaydir', { calismaSurumu, adimlar, ...(rota === undefined ? {} : { gorulenRota: rota }) }, d));
   } catch (h) {
     // Cevap hiç gelmediyse yazılıp yazılmadığı bilinmez; "plan değişmedi" yalnız sunucu reddettiyse söylenir.
     throw new GonderHatasi(h instanceof ApiHatasi ? `Kaydırma yapılmadı, plan değişmedi: ${hataIletisi(h, 'sunucu reddetti')}` : `Kaydırılamadı: ${sebep(h)}`);
@@ -228,6 +229,7 @@ export interface AtolyeKomutlari {
   ekMesai: ((m: string, gun: number, vardiya: string) => void) | null;
   isleniyor: boolean;
 }
+const rotaAlani = (c: PlanlamaCalismasi | null, isId: string): { gorulenRota?: GorulenRota } => { const r = gorulenRota(c, [isId]); return r === undefined ? {} : { gorulenRota: r }; };
 export function useAtolyeKomutlari(o: Pick<PlanlamaEkranOzellikleri, 'komut' | 'yetki' | 'yenile'>, c: PlanlamaCalismasi | null): AtolyeKomutlari {
   const { komut, yenile } = o; const yaz = komut !== null && o.yetki.planYaz;
   const { bildir } = useBildirim();
@@ -241,8 +243,8 @@ export function useAtolyeKomutlari(o: Pick<PlanlamaEkranOzellikleri, 'komut' | '
   }, [bildir, yenile, komut]);
   const simdi = c ? simdiSaati(c, Date.now()) : 0;
   const tasi = useMemo(() => (yaz && komut ? (id: string, m: string, S: number): void => {
-    void gonder(() => isiTasi(komut, { isId: id, tezgah: m, baslangic: tasimaSaati(S, simdi) }), 'İş taşındı; plan yeniden diziliyor.', 'İş taşındı');
-  } : null), [yaz, komut, gonder, simdi]);
+    void gonder(() => isiTasi(komut, { isId: id, tezgah: m, baslangic: tasimaSaati(S, simdi), ...rotaAlani(c, id) }), 'İş taşındı; plan yeniden diziliyor.', 'İş taşındı');
+  } : null), [yaz, komut, gonder, simdi, c]);
   const olayEkle = useMemo(() => (yaz && komut ? (olay: AtolyeOlayi): Promise<boolean> => gonder(() => olayiEkle(komut, olay), 'Olay eklendi; plan yeniden diziliyor.', 'Olay eklendi') : null), [yaz, komut, gonder]);
   const ekMesai = useMemo(() => (yaz && komut ? (m: string, gun: number, vardiya: string): void => {
     void gonder(() => ekMesaiyiEkle(komut, { tezgah: m, gun, vardiya }), 'Ek mesai eklendi; plan yeniden diziliyor.', 'Ek mesai eklendi');

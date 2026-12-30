@@ -128,7 +128,7 @@ export function Kokpit(o: PlanlamaEkranOzellikleri) {
 function Taslakli(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi }) {
   const { bildir } = useBildirim();
   const yazabilir = o.yetki.planYaz && o.komut !== null;
-  const tk = useTaslak(yazabilir, (ileti) => { bildir('hata', ileti); });
+  const tk = useTaslak(yazabilir, (ileti) => { bildir('hata', ileti); }, undefined, o.c);
   // Görünüm sunucunun kayıt biçimidir; ortak çalışma gibi okunur (eksik alan boş dizi ve varsayılan olur).
   const ham = tk.cevap?.taslak ? tk.cevap.calisma : null;
   const gorunum = useMemo(() => (ham === null ? null : calismaOku(ham)), [ham]) ?? o.c;
