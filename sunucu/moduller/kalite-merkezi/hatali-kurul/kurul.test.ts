@@ -1012,6 +1012,9 @@ describe('hatalı parça kurulu (gerçek PostgreSQL)', () => {
     const kritik = await kurulAc(await hatali(await calisan('kol'), 1), 'hurda', { ciddiyet: 'Kritik' });
     const lotlar = [(await kurulOku('kalite', kritik)).lot, (await kurulOku('satin', kritik)).lot];
     assert.deepEqual([lotlar[0] === null, lotlar[1]], [false, null]);
+    // Kararın uygunsuzluk kaydı da.
+    const kayitlar = [(await kurulOku('kalite', kritik)).ncrKimlik, (await kurulOku('satin', kritik)).ncrKimlik];
+    assert.deepEqual([typeof kayitlar[0], kayitlar[1]], ['string', undefined]);
     assert.equal((await istek('kym', 'GET', `/kalite-merkezi/kurullar/${id}/dosyalar/${randomUUID()}`)).durum, 404);
   });
 
