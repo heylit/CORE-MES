@@ -303,18 +303,18 @@ export const hataliPayiKokeni = (db: Db, lotId: number): Promise<{ malzemeId: nu
       FROM (SELECT DISTINCT ON (h.malzeme_id, h.hedef_statu_id, h.kaynak_kalite_durumu) h.* FROM stok_hareketi h WHERE h.tur = 'transfer' AND h.hedef_parti_id IN (SELECT id FROM p) AND h.parti_id NOT IN (SELECT id FROM p)
      ORDER BY h.malzeme_id, h.hedef_statu_id, h.kaynak_kalite_durumu, h.zaman, h.id) h
      ORDER BY h.zaman, array_position(ARRAY['red', 'karar_bekliyor', 'sartli', 'serbest'], h.kaynak_kalite_durumu), h.id`, [lotId]);
-// 5686: -H'ye (bölünmüşse bütün parçalarına) kırmızıdan ayrılıp henüz kırmızıya dönmemiş pay: üst lota kırmızı dönen ve reddedilen düşülür.
-export const hataliPayininKirmizisi = (db: Db, lotId: number): Promise<{ malzemeId: number; statuId: number | null; miktar: string }[]> =>
+// 5686, 5733: -H'ye (bölünmüşse bütün parçalarına) kırmızıdan ve şartlıdan ayrılıp henüz o kaliteye dönmemiş pay: üst lota öyle dönen ve reddedilen kırmızı düşülür.
+export const hataliPayininHalleri = (db: Db, lotId: number): Promise<{ malzemeId: number; statuId: number | null; kalite: 'red' | 'sartli'; miktar: string }[]> =>
   db.sorgu(`WITH RECURSIVE ust(id) AS (
       SELECT $1::int UNION SELECT r.bolunen_refakat_partisi_id FROM ust JOIN stok_refakat_partisi r ON r.id = ust.id WHERE r.bolunen_refakat_partisi_id IS NOT NULL),
     aile(id) AS (SELECT id FROM ust UNION SELECT r.id FROM aile JOIN stok_refakat_partisi r ON r.bolunen_refakat_partisi_id = aile.id),
     p AS (SELECT id FROM stok_parti WHERE refakat_partisi_id IN (SELECT id FROM aile))
-    SELECT h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId",
+    SELECT h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", k.kalite,
            SUM(CASE WHEN h.parti_id IN (SELECT id FROM p) THEN -h.miktar ELSE h.miktar END)::text AS miktar
-      FROM stok_hareketi h
-     WHERE (h.tur = 'transfer' AND h.kaynak_kalite_durumu = 'red' AND h.hedef_parti_id IN (SELECT id FROM p) AND h.parti_id NOT IN (SELECT id FROM p))
-        OR (h.kaynak_kalite_durumu <> 'red' AND h.hedef_kalite_durumu = 'red' AND h.parti_id IN (SELECT id FROM p))
-     GROUP BY h.malzeme_id, h.hedef_statu_id`, [lotId]);
+      FROM stok_hareketi h JOIN (VALUES ('red'), ('sartli')) k(kalite)
+        ON (h.tur = 'transfer' AND h.kaynak_kalite_durumu = k.kalite AND h.hedef_parti_id IN (SELECT id FROM p) AND h.parti_id NOT IN (SELECT id FROM p))
+        OR (h.kaynak_kalite_durumu <> k.kalite AND h.hedef_kalite_durumu = k.kalite AND h.parti_id IN (SELECT id FROM p))
+     GROUP BY h.malzeme_id, h.hedef_statu_id, k.kalite`, [lotId]);
 // Payı -H'ye geçmiş kayıtlar. Bakiyeye bakılmaz: red parça sonradan çıkıp -H boşalsa da pay kaynağa dönmüş değildir.
 export const payiAyrilanKayitlar = async (db: Db, kayitIdler: readonly number[]): Promise<number[]> =>
   kayitIdler.length === 0 ? [] : (await db.sorgu<{ id: number }>(
