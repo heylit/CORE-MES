@@ -205,4 +205,24 @@ describe('numaralı lot yalnız hâlini bekleyen işe verilir (5546)', { timeout
     assert.equal(v.durum, 200, JSON.stringify(v.govde));
     assert.deepEqual((await t.o().sahip.sorgu<{ miktar: string }>('SELECT miktar FROM stok_rezerve WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND statu_id IS NULL AND miktar <> 0', [hedef, k.ikinci])).map((x) => x.miktar), kalan);
   });
+  test('iki kez verilen lotun önceki işte geçtiği dalın malzemesi son işte de ayrılı kalmaz', async () => {
+    const { k, lot } = await lotluIs();
+    await revizyonla(lot, k.id);
+    const h1 = (await t.ikinciEmir(k)).id, h2 = (await t.ikinciEmir(k)).id;
+    await t.guncelle(k, [ARAYA[0]!, { ad: 'Dal A', ikinci: 2, dal: 'A', oncul: [10] }, { ad: 'Dal B', dal: 'B', oncul: [10] }, { ad: 'Birleş', oncul: [20, 30], birlesen: ['A', 'B'] }]);
+    for (const h of [h1, h2]) assert.equal((await t.uygula(h)).durum, 200);
+    await t.o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, kalite_durumu, ilk_giris) SELECT $1, konum_id, 80, 'serbest', now() FROM stok_bakiye WHERE malzeme_id = $2 LIMIT 1", [k.ikinci, k.ham]);
+    for (const h of [h1, h2]) await t.o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 18)', [k.ikinci, h]);
+    await lotaSay(k.id, lot, 9);
+    for (const dal of ['Dal A', 'Dal B']) await lotaSay(k.id, lot, 9, (await t.o().sahip.tek<{ o: number }>('SELECT op_no AS o FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND ad = $2', [k.id, dal]))!.o);
+    for (const e of [k.id, h1, h2]) await cizim(e);
+    const kalan = async (h: number) => (await t.o().sahip.sorgu<{ miktar: string }>('SELECT miktar FROM stok_rezerve WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND statu_id IS NULL AND miktar <> 0', [h, k.ikinci])).map((x) => x.miktar);
+    await kapa(k.id);
+    const v = await t.istek<{ yeni: { id: number } }>('yonetici', 'POST', `/stok/uretim-lotlari/${String(lot)}/emre-bagla`, { uretimEmriId: h1 });
+    assert.equal(v.durum, 200, JSON.stringify(v.govde));
+    await kapa(h1);
+    const v2 = await t.istek<{ sonOpNo: number }>('yonetici', 'POST', `/stok/uretim-lotlari/${String(v.govde.yeni.id)}/emre-bagla`, { uretimEmriId: h2 });
+    assert.equal(v2.durum, 200, JSON.stringify(v2.govde));
+    assert.deepEqual([await kalan(h1), await kalan(h2)], [[], []]);
+  });
 });
