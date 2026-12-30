@@ -172,6 +172,20 @@ describe('arkon işlerim (gerçek PostgreSQL)', () => {
     assert.deepEqual([[20, sayac, plan?.adimAdedi]], await satirlar(), 'terminal paketinin hedefi ve sayacı');
   });
 
+  test('makinelere bölünmüş iş işin toplamını ve bölünmüş olduğunu bildirir (5645 T26)', async () => {
+    const { makineler: [m1, m2] } = await istasyonKur(2);
+    const e = await emirKur([{ makineId: m1!.id, bas: 600, bit: 660 }]);
+    const adim = (await sahip().tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [e.emirId]))!.id;
+    const satirlar = async () => (await islerim(yonetici)).govde.isler.filter((x) => x.emirNo === e.emirNo).map((x) => [x.yapilan, x.hedef, x.bolunmus]);
+    await vt().tx(async (db) => emirBaslat(db, await yonetimDb(db), e.emirId, [m1!.id]));
+    await vt().tx(async (db) => emirSayim(db, await yonetimDb(db), e.emirId, { tur: 'saglam', adet: 6 }, { isEmriId: adim, ilkParca: 'gerekmez' }));
+    assert.deepEqual(await satirlar(), [[6, 10, false]]);
+    await sahip().sorgu(
+      `INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis)
+       VALUES ($1, 1, 4, $2, now(), now() + interval '1 hour'), ($1, 2, 6, $3, now(), now() + interval '1 hour')`, [adim, m1!.id, m2!.id]);
+    assert.deepEqual(await satirlar(), [[6, 10, true]], 'payın adedi değil işin bütünü');
+  });
+
   test('sorgu sayısı iş sayısıyla artmaz (5645 T28)', async () => {
     const say = () => vt().tx(async (db) => {
       let n = 0;

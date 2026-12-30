@@ -13,11 +13,14 @@ import './mini-pano.css';
 type Satir = IslerimCevabi['isler'][number];
 export interface CalisanIs extends Satir { makineler: string[] }
 
+const isAnahtari = (s: Satir): string => `${String(s.emirId)}:${String(s.isEmriId)}:${s.istasyon}`;
+const yeri = (i: CalisanIs): string => (i.makineler.length > 0 ? i.makineler.join(', ') : i.istasyon);
+
 // Sunucu makine başına satır verir; sayaç operasyonundur. İki makinede çalışan iş tek satır olur, adedi iki kez okunmaz.
 export function isleriBirlestir(isler: readonly Satir[]): CalisanIs[] {
   const sonuc = new Map<string, CalisanIs>();
   for (const s of isler) {
-    const anahtar = `${String(s.emirId)}:${String(s.isEmriId)}:${s.istasyon}`;
+    const anahtar = isAnahtari(s);
     const onceki = sonuc.get(anahtar);
     if (onceki === undefined) sonuc.set(anahtar, { ...s, makineler: s.mc === null ? [] : [s.mc] });
     else if (s.mc !== null) onceki.makineler.push(s.mc);
@@ -54,11 +57,11 @@ function TerminalMiniPanosu() {
       {isler.map((i) => {
         const oran = i.hedef != null && i.hedef > 0 && i.yapilan != null ? Math.min(100, (i.yapilan / i.hedef) * 100) : null;
         return (
-          <li key={`${String(i.emirId)}:${String(i.isEmriId)}:${i.istasyon}`}>
+          <li key={isAnahtari(i)}>
             <Link to="/uretim-terminali">
-              <b>{i.makineler.length > 0 ? i.makineler.join(', ') : i.istasyon}</b>
+              <b>{yeri(i)}</b>
               <b className="tc-tmp-sayac mono">{sayac(i)}</b>
-              <small>{i.emirNo}{i.opNo === null ? '' : ` · OP ${String(i.opNo)}`}</small>
+              <small>{i.emirNo}{i.opNo === null ? '' : ` · OP ${String(i.opNo)}`}{i.bolunmus === true ? ' · işin toplamı' : ''}</small>
               <small className="tc-tmp-sure">{sureYazisi(Math.max(0, (simdi - Date.parse(i.giris)) / 1000))}</small>
               {oran !== null && (
                 <svg className="tc-tmp-oran" aria-hidden="true" focusable="false"><rect width="100%" height="100%" /><rect width={`${String(oran)}%`} height="100%" /></svg>
@@ -71,12 +74,21 @@ function TerminalMiniPanosu() {
   );
 }
 
-// Tek işte sayacı, birden çoksa kaç iş olduğu.
+// Tek işte sayacı, birden çoksa kaç iş olduğu. Yer varsa iki işin sayacı yan yana durur.
 function TerminalSeridi() {
   const isler = useCalisanlar();
   if (isler === undefined || isler === null) return <KucukDurum durum={isler} kip="serit" />;
   const [tek] = isler;
-  return tek !== undefined && isler.length === 1 ? <SeritSayisi deger={sayac(tek)} birim="" /> : <SeritSayisi deger={String(isler.length)} birim="iş" />;
+  if (tek !== undefined && isler.length === 1) return <SeritSayisi deger={sayac(tek)} birim={tek.bolunmus === true ? 'toplam' : ''} />;
+  const toplam = <SeritSayisi deger={String(isler.length)} birim="iş" />;
+  // Sayının işin toplamı olduğunu yazacak yer iki sayaçta yoktur.
+  if (isler.length !== 2 || isler.some((i) => i.bolunmus === true)) return toplam;
+  return (
+    <>
+      <span className="tc-tmp-dar">{toplam}</span>
+      <span className="tc-tmp-ikili">{isler.map((i) => <SeritSayisi key={isAnahtari(i)} deger={sayac(i)} birim={yeri(i)} />)}</span>
+    </>
+  );
 }
 
 // Masaüstünde yalnız makine, emir ve operasyon numarası ile sayılar durur; parça ve kişi adı yazılmaz.

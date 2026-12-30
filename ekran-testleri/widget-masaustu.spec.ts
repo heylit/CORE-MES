@@ -240,6 +240,33 @@ for (const genis of [true, false]) {
   });
 }
 
+for (const buyuk of [false, true]) {
+  test.describe(`operatör, yazı ${buyuk ? '%130' : '%100'}`, () => {
+    test.use({ hesap: 'ornek.operator1' });
+    test('iki çalışan işin sayacı büyük ve küçük biçimde taşmaz (5645)', async ({ page, ac }) => {
+      if (buyuk) await yazi130(page);
+      await page.addInitScript(() => {
+        const asil = window.fetch.bind(window);
+        const is = (emirId: number, mc: string) => ({
+          emirId, emirNo: `ORN-UE-2026-000${String(emirId)}`, isEmriId: emirId, opNo: 120, istasyon: 'ORN-FREZE', istasyonAd: 'ORN Freze', mc, makineAd: mc,
+          giris: '2026-03-04T07:00:00.000Z', hedef: 12400, yapilan: 11236, bolunmus: false,
+        });
+        window.fetch = (adres, secenek) => (typeof adres === 'string' && adres.endsWith('/arkon/islerim')
+          ? Promise.resolve(Response.json({ isler: [is(1, 'ORN-CNC-UZUN-1'), is(2, 'ORN-CNC-UZUN-2')] })) : asil(adres, secenek));
+      });
+      await ac('/');
+      const pencere = await masaustundeAc(page);
+      await expect(pencere.locator('.tc-tmp li')).toHaveCount(2);
+      for (const [width, height] of [[420, 400], [700, 400], [420, 76], [320, 76], [240, 76]] as const) {
+        await pencere.setViewportSize({ width, height });
+        await expect.poll(() => duzen(pencere), { message: `${String(width)}x${String(height)}` }).toEqual(DUZGUN);
+      }
+      // Küçük biçimde ya iki sayaç ya da iş adedi durur, ikisi birden durmaz.
+      await expect(pencere.locator('.tc-tmp-dar:visible, .tc-tmp-ikili:visible')).toHaveCount(1);
+    });
+  });
+}
+
 for (const hesap of ['ornek.planlama', 'ornek.satinalma', 'ornek.satis', 'ornek.depo', 'ornek.kalite', 'ornek.vardiya', 'ornek.operator1'] as const) {
   test.describe(hesap, () => {
     test.use({ hesap });

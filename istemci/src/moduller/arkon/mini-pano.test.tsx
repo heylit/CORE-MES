@@ -46,6 +46,31 @@ describe('Üretim Terminali widget\'ı (5645 T6)', () => {
     expect(serit()).toBe('3iş');
   });
 
+  it('küçük biçimde iki işin sayacı makinesiyle durur, dar yer için iş adedi de vardır', async () => {
+    ac([is(), is({ emirId: 2, emirNo: 'ORN-UE-2', isEmriId: 21, mc: 'ORN-CNC-3', yapilan: 7, hedef: 9 })]);
+    await screen.findByRole('list');
+    expect(document.querySelector('.tc-tmp-ikili')?.textContent).toBe('12 / 50ORN-CNC-17 / 9ORN-CNC-3');
+    expect(document.querySelector('.tc-tmp-dar')?.textContent).toBe('2iş');
+  });
+
+  it('makinelere bölünmüş işte sayının işin toplamı olduğu yazar (V4)', async () => {
+    ac([is({ bolunmus: true, yapilan: 60, hedef: 100 })]);
+    await screen.findByRole('list');
+    expect(satirlar()).toEqual([['ORN-CNC-1', '60 / 100', 'ORN-UE-1 · OP 10 · işin toplamı', '1 sa 20 dk']]);
+    expect(serit()).toBe('60 / 100toplam');
+    cleanup();
+    ac([is({ bolunmus: true }), is({ emirId: 2, isEmriId: 21, mc: 'ORN-CNC-3' })]);
+    await screen.findByRole('list');
+    expect(serit()).toBe('2iş');
+  });
+
+  it('aynı iş emri iki istasyonda çalışıyorsa iki satır kalır; hedefi sıfır olanın çubuğu yoktur', async () => {
+    ac([is(), is({ istasyon: 'ORN-IST-2', mc: 'ORN-CNC-9' }), is({ emirId: 2, isEmriId: 21, hedef: 0, yapilan: 0 })]);
+    await screen.findByRole('list');
+    expect(satirlar().map((s) => [s[0], s[1]])).toEqual([['ORN-CNC-1', '12 / 50'], ['ORN-CNC-9', '12 / 50'], ['ORN-CNC-1', '0 / 0']]);
+    expect(document.querySelectorAll('.tc-tmp-oran')).toHaveLength(2);
+  });
+
   it('bilinmeyen hedef ve sayı tiredir, eski sunucunun göndermediği alan da; sıfır uydurulmaz', async () => {
     const { hedef: _h, yapilan: _y, ...eski } = is({ emirId: 3, isEmriId: null, opNo: null });
     ac([is({ hedef: null }), eski]);

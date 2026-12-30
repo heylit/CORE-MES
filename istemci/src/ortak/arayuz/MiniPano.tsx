@@ -25,7 +25,7 @@ export function MiniPanoKutucugu({ baslik, simge, sayi, altMetin, ton = 'notr', 
   const ortak = { className: 'tc-mp-kutu', 'data-ton': typeof sayi === 'number' && sayi > 0 ? ton : undefined, 'data-bos': sayi === null ? '' : undefined };
   const ic = (
     <>
-      <span className="tc-mp-kutu-baslik"><Simge ad={simge} boyut="k" />{baslik}</span>
+      <span className="tc-mp-kutu-baslik"><Simge ad={simge} boyut="k" />{baslik}{yol !== undefined && <span className="tc-mp-kutu-ok"><Simge ad="chev-right" boyut="k" /></span>}</span>
       <strong className="tc-mp-kutu-sayi">{sayi === undefined ? '…' : sayi === null ? '—' : sayi.toLocaleString('tr-TR')}</strong>
       <span className="tc-mp-kutu-alt">{sayi === null ? 'veri yok' : altMetin}</span>
     </>

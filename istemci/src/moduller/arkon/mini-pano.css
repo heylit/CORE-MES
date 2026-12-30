@@ -13,3 +13,11 @@
 .tc-tmp-oran rect { fill: var(--edge2); }
 .tc-tmp-oran rect + rect { fill: var(--run); }
 .tc-tmp-bos { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-tmp-ikili { display: none; min-width: 0; gap: var(--b-4); }
+.tc-tmp-ikili > * { min-width: 0; }
+.tc-tmp-ikili .tc-kg-serit b { font-size: var(--yazi-m); }
+.tc-tmp-ikili small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@container (min-width: 20em) {
+  .tc-tmp-ikili { display: flex; }
+  .tc-tmp-dar { display: none; }
+}

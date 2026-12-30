@@ -164,9 +164,10 @@
 /* Küçük biçim: adıyla birlikte tek satır sayı. */
 .tc-wg-masa[data-kucuk] { flex-direction: row; align-items: center; gap: var(--b-1); padding-block: 0; }
 .tc-wg-masa[data-kucuk] .tc-wg-arac { margin-inline-start: auto; }
-.tc-wg-masa-oge { flex: 1 1 0; display: grid; gap: 2px; min-width: 0; padding: var(--b-1) var(--b-2); border-radius: var(--yari-1); color: var(--ink); text-decoration: none; }
+.tc-wg-masa-oge { flex: 1 1 0; container-type: inline-size; display: grid; gap: 2px; min-width: 0; padding: var(--b-1) var(--b-2); border-radius: var(--yari-1); color: var(--ink); text-decoration: none; }
 .tc-wg-masa-oge > small { overflow: hidden; font-size: var(--yazi-xs); text-overflow: ellipsis; white-space: nowrap; }
 .tc-wg-masa-oge + .tc-wg-masa-oge { border-inline-start: 1px solid var(--edge); border-start-start-radius: 0; border-end-start-radius: 0; }
+.tc-wg-masa-oge > .tc-wg-oge { min-width: 0; }
 .tc-wg-masa-oge:hover { background: var(--panel2); }
 @media (pointer: fine) {
   .tc-wg-masa .tc-wg-ac { inline-size: 24px; block-size: 24px; margin: 0; }

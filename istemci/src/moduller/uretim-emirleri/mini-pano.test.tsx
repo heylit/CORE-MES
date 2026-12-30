@@ -20,7 +20,7 @@ const kur = (ozet: unknown = OZET, kisi = OKUYUCU) => sunucuKur(kisi, { 'GET /ur
 describe('üretim widget\'ı (5645)', () => {
   it('üretimdeki duranları da sayar; bugünkü adet tesisindir, kişinin kendi sayımı değil', async () => {
     kur(); ac(ekran, '/');
-    await waitFor(() => { expect(sayi('Bugün biten')).toBe('25'); });
+    await waitFor(() => { expect(sayi('Bugün sağlam')).toBe('25'); });
     expect(['Üretimde', 'Duran', 'Planlı', 'Bu hafta biten'].map(sayi)).toEqual(['8', '3', '6', '8']);
     expect(screen.getByTestId('serit').textContent).toBe('8üretimde');
   });
@@ -32,14 +32,14 @@ describe('üretim widget\'ı (5645)', () => {
       fireEvent.click(kutu(ad));
       expect(screen.getByRole('status').textContent).toBe(`/uretim-emirleri?cip=${cip}`);
     }
-    expect(kutu('Bugün biten').tagName).toBe('DIV');
+    expect(kutu('Bugün sağlam').tagName).toBe('DIV');
   });
 
   it('gece yarısından sonra dünün adedi bugün diye yazılmaz (T21)', async () => {
     vi.setSystemTime(Date.parse('2026-03-05T00:01:00+03:00'));
     kur(); ac(ekran, '/');
     await waitFor(() => { expect(sayi('Üretimde')).toBe('8'); });
-    await waitFor(() => { expect(sayi('Bugün biten')).toBe('—'); });
+    await waitFor(() => { expect(sayi('Bugün sağlam')).toBe('—'); });
   });
 
   it('aşama sayısı gelmeyen kişide tire yazar, sayfayı göremeyende hiçbiri basılmaz', async () => {

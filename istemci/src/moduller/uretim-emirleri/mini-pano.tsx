@@ -25,7 +25,7 @@ function UretimMiniPanosu() {
       <MiniPanoKutucugu baslik="Üretimde" simge="play" sayi={a && a.uretimde + a.duraklatilmis} altMetin="başlamış, bitmemiş emir" yol={liste('basladi')} />
       <MiniPanoKutucugu baslik="Duran" simge="pause" sayi={a && a.duraklatilmis} altMetin="duraklatılmış ya da durmuş" ton="dikkat" yol={liste('duran')} />
       <MiniPanoKutucugu baslik="Planlı" simge="flag" sayi={a && a.planda} altMetin="başlamayı bekliyor" yol={liste('planli')} />
-      <MiniPanoKutucugu baslik="Bugün biten" simge="check" sayi={bugun} altMetin="sağlam parça" />
+      <MiniPanoKutucugu baslik="Bugün sağlam" simge="check" sayi={bugun} altMetin="parça" />
       <MiniPanoKutucugu baslik="Bu hafta biten" simge="calendar" sayi={a && a.buHaftaBiten} altMetin="üretim emri" />
     </MiniPanoIzgarasi>
   );

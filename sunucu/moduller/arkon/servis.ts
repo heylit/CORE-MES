@@ -38,7 +38,7 @@ import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisilerinIslemleri, kisile
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, lotStoktaIzleniyorMu, uretimGirdiUyarisi, yenidenSunulanLotuKabulEt } from '../stok/disari.ts';
 import { yayiniOnayliIsler } from './terminal-hali.ts';
-import { bekleyenSiralar, canliSira, canliYerlerAraligi, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
+import { bekleyenSiralar, canliPaylar, canliSira, canliYerlerAraligi, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
 import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonKunyeleri, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
 import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../vardiya/disari.ts';
 import { genelIzinTuru, izinliKisiler, kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni } from '../ik/disari.ts';
@@ -1989,7 +1989,8 @@ export async function islerim(db: Db, kullanici: Kullanici): Promise<IslerimCeva
   const istasyonlarById = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i]));
   const makinelerById = new Map((satirlar.some((r) => r.makineId !== null) ? await makineler(db, { pasiflerDahil: true }) : []).map((m) => [m.id, m]));
   const hedefler = await adimAdetleriniOku(db, satirlar.flatMap((r) => (r.isEmriId === null ? [] : [r.emirId])));
-  const yapilanlar = await adimSaglamlari(db, [...new Set(satirlar.flatMap((r) => r.isEmriId ?? []))]);
+  const adimIdleri = [...new Set(satirlar.flatMap((r) => r.isEmriId ?? []))];
+  const [yapilanlar, paylar] = [await adimSaglamlari(db, adimIdleri), await canliPaylar(db, adimIdleri)];
   return {
     isler: satirlar.flatMap((r) => {
       const ist = istasyonlarById.get(r.istasyonId);
@@ -1999,6 +2000,7 @@ export async function islerim(db: Db, kullanici: Kullanici): Promise<IslerimCeva
         emirId: r.emirId, emirNo: r.emirNo, isEmriId: r.isEmriId, opNo: r.opNo, istasyon: ist.kod, istasyonAd: ist.ad,
         mc: mak?.kod ?? null, makineAd: mak?.ad ?? null, giris: r.giris,
         hedef: r.isEmriId === null ? null : hedefler.get(r.isEmriId) ?? null, yapilan: r.isEmriId === null ? null : yapilanlar.get(r.isEmriId) ?? null,
+        bolunmus: r.isEmriId !== null && paylar.has(r.isEmriId),
       }];
     }),
   };
