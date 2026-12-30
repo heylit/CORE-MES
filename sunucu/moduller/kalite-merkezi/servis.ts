@@ -70,8 +70,8 @@ import { balonOlcumleri } from '#paylasilan/olcum-gecerliligi.ts';
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar, tarihsizAcikKayitlar as tarihsizAyikla } from './kurallar.ts';
 import type { AcikDof, DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
-import { AQL_DURDURULDU, AQL_SIKI, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotNumunesi, lotSikiligi, muayenePlani, numuneBasamaklari, musteriAqlAyarlari, siradakiLotNo, varsayilanAqlAyari } from './kurallar.ts';
-import type { AqlSiddeti, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani, NumuneBasamagi } from './kurallar.ts';
+import { AQL_DURDURULDU, AQL_SIKI, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotNumunesi, lotSikiligi, lotunAqlAyari, muayenePlani, numuneBasamaklari, musteriAqlAyarlari, siradakiLotNo, varsayilanAqlAyari } from './kurallar.ts';
+import type { AqlSiddeti, GecerliAqlAyari, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani, NumuneBasamagi } from './kurallar.ts';
 import {
   EMIR_KOLEKSIYONU, EMIR_TIPI, PARCA_KOLEKSIYONU, satinAlmaKaynagi, PARCA_TURLERI, emirBaglari, emirKaynakSirasi, emirKimligi, eskiEmirNo, eskiEmirTipi, parcaKartiMalzemeNo, parcaKartiNo, sayiMetni,
 } from './kurallar.ts';
@@ -1652,8 +1652,9 @@ export async function tarihsizAcikKayitlar(db: Db): Promise<ReturnType<typeof ta
 // 4367 D5: adımın geçerli AQL kuralı: opun kuralı (Kalite Merkezi numune planı), yoksa emrin müşterisinin kuralı (Ayarlar'daki
 // müşteri AQL listesi). Müşteri emrin sipariş satırındandır; satırı verilmeyen emirde (ya da satırsız bölünmüş kolda üst emrinkinden)
 // okunur. `isEmriId` verilen adımın kuralı iş emrinin operasyonundan bulunur (emir eski OP numarasını korur). Liste boşsa emir ve sipariş okunmaz. Kuralı olmayan adım haritada yoktur (genel ayar çağıranın). Yetki denetlemez.
-export type AqlKaynagi = 'op' | 'musteri';
-export interface EtkinAqlKurali { ayar: MuayeneAqlAyari; kaynak: AqlKaynagi }
+// 5682: bunların önünde emre özel plan vardır; `taban` o plan olmasa geçecek kuraldır (`lotunAqlAyari`).
+export type AqlKaynagi = 'emir' | 'op' | 'musteri';
+export interface EtkinAqlKurali { ayar: GecerliAqlAyari; kaynak: AqlKaynagi }
 export async function etkinAqlKurallari(
   db: Db, adimlar: readonly { anahtar: string; malzemeNo: number; opNo: number; isEmriId?: number | undefined; uretimEmriId?: number | null | undefined; siparisSatiriId?: number | null | undefined }[],
 ): Promise<Map<string, EtkinAqlKurali>> {
@@ -1662,8 +1663,10 @@ export async function etkinAqlKurallari(
   const isEmriKurallari = await isEmriAqlKurallari(db, adimlar.flatMap((a) => (a.isEmriId === undefined ? [] : [{ ...a, isEmriId: a.isEmriId }])));
   const kurallar = await aqlKurallari(db, adimlar.flatMap((a) => (a.isEmriId === undefined ? [a.malzemeNo] : [])));
   const kalan = adimlar.filter((a) => {
-    const ayar = a.isEmriId === undefined ? kurallar.get(a.malzemeNo)?.get(a.opNo) : isEmriKurallari.get(a.isEmriId);
-    if (ayar !== undefined) sonuc.set(a.anahtar, { ayar, kaynak: 'op' });
+    const adimin = a.isEmriId === undefined ? undefined : isEmriKurallari.get(a.isEmriId);
+    const ayar = a.isEmriId === undefined ? kurallar.get(a.malzemeNo)?.get(a.opNo) : adimin?.parca;
+    if (adimin?.emir !== undefined) sonuc.set(a.anahtar, { ayar: { ...adimin.emir, taban: ayar ?? null }, kaynak: 'emir' });
+    else if (ayar !== undefined) sonuc.set(a.anahtar, { ayar, kaynak: 'op' });
     return ayar === undefined && (a.siparisSatiriId != null || a.uretimEmriId != null);
   });
   if (kalan.length === 0) return sonuc;
@@ -1684,7 +1687,9 @@ export async function etkinAqlKurallari(
   for (const [anahtar, satir] of satirlar) {
     const firmaId = ozetler.get(satir)?.firmaId;
     const ayar = firmaId === undefined ? undefined : musteriler.get(firmaId);
-    if (ayar !== undefined) sonuc.set(anahtar, { ayar: { ...ayar }, kaynak: 'musteri' });
+    if (ayar === undefined) continue;
+    const emrinki = sonuc.get(anahtar);
+    sonuc.set(anahtar, emrinki === undefined ? { ayar: { ...ayar }, kaynak: 'musteri' } : { ...emrinki, ayar: { ...emrinki.ayar, taban: { ...ayar } } });
   }
   return sonuc;
 }
@@ -1707,18 +1712,19 @@ export function topluMuayeneOkumasi(db: Db): MuayeneOkumasi {
   return { genelAyar: () => (ayar ??= tekil.genelAyar()), lotlar: () => (lotlar ??= tekil.lotlar()) };
 }
 export async function muayenePlaniOner(db: Db, g: {
-  parcaNo: string; N: number; ayar: MuayeneAqlAyari | null; op?: { malzemeNo: number; opNo: number; isEmriId?: number }; uretimEmriId?: number; aqlKurali?: MuayeneAqlAyari | null;
+  parcaNo: string; N: number; ayar: MuayeneAqlAyari | null; op?: { malzemeNo: number; opNo: number; isEmriId?: number }; uretimEmriId?: number; aqlKurali?: GecerliAqlAyari | null;
   yenidenSunum?: true;
 }, okuma: MuayeneOkumasi = tekilMuayeneOkumasi(db)): Promise<MuayenePlaniSonucu> {
   const kural = g.ayar !== null ? null
     : g.aqlKurali !== undefined ? g.aqlKurali
       : g.op === undefined ? null
         : (await etkinAqlKurallari(db, [{ anahtar: '', ...g.op, uretimEmriId: g.uretimEmriId ?? null }])).get('')?.ayar ?? null;
-  const ayar = g.ayar ?? kural ?? varsayilanAqlAyari(await okuma.genelAyar());
   const sikilik = lotSikiligi(await okuma.lotlar(), lotAnahtari(g.parcaNo, ''));
   // Durdurma yeni lotu keser; muayeneyi durduran lotun ayıklanan kalanı en sıkı planla karara girer, yoksa o parçanın çıkışı kalmaz (4816).
   const siddet = sikilik === AQL_DURDURULDU && g.yenidenSunum === true ? AQL_SIKI : sikilik;
   if (siddet === AQL_DURDURULDU) return { durduruldu: true };
+  const secilen: GecerliAqlAyari = g.ayar ?? kural ?? varsayilanAqlAyari(await okuma.genelAyar());
+  const ayar = secilen.taban === undefined ? secilen : lotunAqlAyari(g.N, secilen, siddet, varsayilanAqlAyari(await okuma.genelAyar()));
   const plan = muayenePlani(g.N, ayar, siddet as AqlSiddeti);
   return plan === null ? { gecersiz: true } : { plan };
 }
@@ -1737,10 +1743,12 @@ export async function numuneAdetleri(
   const kurallilar = adimlar.flatMap((a) => { const k = kurallar.get(a.anahtar); return k === undefined ? [] : [{ ...a, ...k }]; });
   if (kurallilar.length === 0) return sonuc;
   const lotlar = (await sorgular.koleksiyonKayitlari(db, LOT_KOLEKSIYONU)).map((l) => l.govde);
+  const genel = varsayilanAqlAyari(kurallilar.some((a) => a.ayar.taban === null) ? await sorgular.kayitGovdesi(db, 'settings', 'genel') : null);
   for (const a of kurallilar) {
     const N = Math.max(0, Math.floor(a.N));
     const siddet = lotSikiligi(lotlar, lotAnahtari(a.parcaNo, ''));
-    sonuc.set(a.anahtar, { n: lotNumunesi(N, a.ayar, siddet), N, siddet, ayar: a.ayar, kaynak: a.kaynak, basamaklar: numuneBasamaklari(N, a.ayar, siddet) });
+    const ayar = lotunAqlAyari(N, a.ayar, siddet, genel);
+    sonuc.set(a.anahtar, { n: lotNumunesi(N, ayar, siddet), N, siddet, ayar, kaynak: a.kaynak, basamaklar: numuneBasamaklari(N, ayar, siddet) });
   }
   return sonuc;
 }

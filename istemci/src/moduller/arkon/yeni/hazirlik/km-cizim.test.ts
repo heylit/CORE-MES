@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { KmNumunePlani } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { siklikli } from './kurallar.ts';
+import type { Pkg } from './tipler.ts';
 import { etkinResimler, kmBagi, kmIlkParcaAcik, kmPlanBagsiz, kmPlaniBagli, kmPlanFarki, kmNumuneDurumu, kmNumuneKurallari, kmNumunePlani, kmPlani, kmResimDurumu, kmSahibi, kmAlimEtiketi, kmOtomatikKarari, kmTopluPlani, otoKaynakOku, otoKaynakYaz, otomatikKmNumunesi, type KmParcaVerisi } from './km-cizim.ts';
 
 // Kalite Merkezi resmi ve balonları (789, 795 a); değerler uydurmadır.
@@ -106,6 +108,19 @@ describe('Kalite Merkezi çizimi', () => {
   it('AQL lot kuralı paket numune kurallarına çevrilmez', () => {
     const aql = { kimlik: 'q', ne: 'aql' as const, kim: ['kalite' as const], balonlar: 'hepsi' as const, aql: { seviye: 'II' as const, kr: '%100' as const, mj: '1.0' as const, mn: '2.5' as const } };
     expect(kmNumuneKurallari({ kurallar: [...PLAN.kurallar, aql] })).toEqual(kmNumuneKurallari(PLAN));
+  });
+  it('5682: üretim emrinin kendi planı parçanınkinin yerine geçer, sürümü ayrı sayılır, kapısız plan ilk parçayı kapatır; ölçü sıklığı kuraldan yazılır', () => {
+    const emirNumune = { surum: 3, kurallar: [{ kimlik: 'h', ne: 'her' as const, n: 7, kim: ['operator' as const], balonlar: [2] }] };
+    const p = { malzemeNo: 5, status: 'draft' as const, samp: [], tmi: { opNo: 20, emirNumune }, kmNumune: { surum: 3 } };
+    const plan = kmNumunePlani(p, parca(PLAN))!;
+    expect(plan).toEqual({ ...emirNumune, emir: true });
+    expect([kmNumuneDurumu(p, plan), kmNumuneDurumu({ ...p, kmNumune: { surum: 3, emir: true } }, plan)], 'aynı sürüm numarası parçanınkiyle karışmaz').toEqual(['degisti', 'pakette']);
+    expect([otomatikKmNumunesi(p, parca(PLAN)), otomatikKmNumunesi({ ...p, kmNumune: { surum: 3, emir: true } }, parca(PLAN))]).toEqual([plan, null]);
+    expect([kmIlkParcaAcik(plan), kmIlkParcaAcik(emirNumune)]).toEqual([false, null]);
+    const olculer = [{ id: 1, freq: 'İlk parça' }, { id: 2, freq: 'İlk parça' }] as unknown as Pkg['plan'];
+    const paket = { plan: olculer, samp: kmNumuneKurallari(plan) as Pkg['samp'], kmNumune: { surum: 3, emir: true } };
+    expect(siklikli(paket).map((b) => b.freq)).toEqual(['Numune planında yok', 'Her 7 parça · Operatör']);
+    expect(siklikli({ ...paket, kmNumune: { surum: 3 } })).toBe(olculer);
   });
   it('plan paketin operasyon numarasıyla bulunur; sürüm farkı "değişti" der', () => {
     const p = { malzemeNo: 5, tmi: { opNo: 20 }, kmNumune: { surum: 3 } };

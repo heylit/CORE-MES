@@ -1,14 +1,12 @@
 import { useState } from 'react';
-import type { KmAqlAyari, KmBalonGrubu, KmNumuneKurali, KmNumunePlani, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { Dugme, IsaretKutusu, OnayPenceresi, Rozet, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
+import type { KmBalonGrubu, KmNumuneKurali, KmNumunePlani, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { Dugme, OnayPenceresi, Rozet, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi, hataIletisi } from '../../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { numuneKuraliMetni } from './kurallar.ts';
 import { opunPlani } from './gruplar.ts';
-import { AQL_DEGERLERI, aqlMetni, aqlPlani, SEVIYELER, SIKI, YUZDE_YUZ } from '../yeni/aql.ts';
-import {
-  ilkParcaAcik, ilkParcaKarari, kurallarAyni, nGerekir, olceniOku, olceniYaz, OLCENLER, olcuSecimi, olcuYaz, planEksigi, SABLONLAR, VARSAYILAN_AQL, yeniKural, zamanYaz, ZAMANLAR, type Olcen, type Zaman,
-} from './numune-plani.ts';
+import { KuralAraclari, KuralListesi } from './KuralListesi.tsx';
+import { ilkParcaAcik, ilkParcaKarari, kurallarAyni, planEksigi } from './numune-plani.ts';
 import { useNumunePlaniGecmisi, useNumunePlaniYaz } from './veri.ts';
 
 // 3689-2 (A): numune planı stüdyonun sağ sütununda op akordeonuyla düzenlenir; aynı anda tek op açıktır. Operasyonlar parçanın yürürlükteki
@@ -19,87 +17,6 @@ function IlkParcaRozeti({ kurallar }: { kurallar: readonly KmNumuneKurali[] }) {
   const k = ilkParcaKarari(kurallar);
   if (k === null) return <Rozet ton="bilgi">Rota seçimi geçerli</Rozet>;
   return <Rozet ton={k ? 'tamam' : 'uyari'}>{k ? 'İlk parça açık' : 'İlk parça yok'}</Rozet>;
-}
-
-function KuralSatiri({ k, sira, gruplar, yaz, sil }: {
-  k: KmNumuneKurali; sira: number; gruplar: readonly KmBalonGrubu[]; yaz: (k: KmNumuneKurali) => void; sil: () => void;
-}) {
-  const olcu = olcuSecimi(k.balonlar, gruplar);
-  const yanlisKapi = k.kapi === true && k.ne !== 'ilk';
-  return (
-    <li className="km-np-kural" data-hata={yanlisKapi ? '' : undefined}>
-      <div className="km-np-satir">
-        <select className="km-np-secim" aria-label={`${String(sira)}. kural ne zaman`} value={k.ne} onChange={(e) => { yaz(zamanYaz(k, e.target.value as Zaman)); }}>
-          {ZAMANLAR.map((z) => <option key={z.ne} value={z.ne}>{z.ad}</option>)}
-        </select>
-        {nGerekir(k.ne) ? (
-          <input className="km-np-n" type="number" inputMode="numeric" min={1} aria-label={k.ne === 'sure' ? 'Dakika' : 'Parça sayısı'} value={k.n ?? ''}
-            onChange={(e) => { const n = Number.parseInt(e.target.value, 10); yaz({ ...k, n: Number.isNaN(n) ? 0 : n }); }} />
-        ) : null}
-        <button type="button" className="km-np-sil" aria-label={`${String(sira)}. kuralı sil`} onClick={sil}><Simge ad="trash" boyut="k" /></button>
-      </div>
-      <div className="km-np-satir">
-        <select className="km-np-secim" aria-label={`${String(sira)}. kural kim ölçer`} value={olceniOku(k.kim)} onChange={(e) => { yaz({ ...k, kim: olceniYaz(e.target.value as Olcen) }); }}>
-          {OLCENLER.map((o) => <option key={o.deger} value={o.deger}>{o.ad}</option>)}
-        </select>
-        <select className="km-np-secim" aria-label={`${String(sira)}. kural ölçüler`} value={olcu} onChange={(e) => { yaz({ ...k, balonlar: olcuYaz(e.target.value, k.balonlar, gruplar) }); }}>
-          <option value="hepsi">Tüm balonlar</option>
-          <option value="kritik">Kritik balonlar</option>
-          {gruplar.map((g) => <option key={g.id} value={`g${String(g.id)}`} disabled={g.balonlar.length === 0}>{`Grup ${g.ad} (${String(g.balonlar.length)})`}</option>)}
-          {olcu === 'secili' && Array.isArray(k.balonlar) ? <option value="secili">{`Balon ${k.balonlar.join(', ')}`}</option> : null}
-        </select>
-      </div>
-      {k.ne === 'ilk' || yanlisKapi ? (
-        <IsaretKutusu etiket="Kalite kararına kadar sayım kilitli (kapı)" checked={k.kapi === true} onChange={(e) => { yaz({ ...k, kapi: e.target.checked }); }} />
-      ) : null}
-      {yanlisKapi ? <p className="km-np-uyari" role="alert"><Simge ad="alert" boyut="k" />Kapı yalnız ilk parça kuralında olur; kaydetmeden önce kaldırın.</p> : null}
-    </li>
-  );
-}
-
-
-// 4367: AQL lot kuralı. Seviye ve sınıf AQL'leri; örnek lotta normal ve sıkılaştırılmış numune (ISO 2859-1, uygulamanın tablosu).
-// Kalite istasyonunun lot planı ve kararı bu kuraldan; sıkılık her hesapta lot geçmişinden yeniden bulunur.
-function AqlKurali({ k, sira, yaz, sil }: { k: KmNumuneKurali; sira: number; yaz: (k: KmNumuneKurali) => void; sil: () => void }) {
-  const a: KmAqlAyari = k.aql ?? VARSAYILAN_AQL;
-  const [lot, lotYaz] = useState(500);
-  const sec = (alan: 'kr' | 'mj' | 'mn', etiket: string, yuzde: boolean) => (
-    <label className="km-np-aql-alan"><span>{etiket}</span>
-      <select className="km-np-secim" aria-label={`${String(sira)}. kural ${etiket} AQL`} value={a[alan]} onChange={(e) => { yaz({ ...k, aql: { ...a, [alan]: e.target.value as KmAqlAyari['kr'] } }); }}>
-        {[...(yuzde ? [YUZDE_YUZ] : []), ...AQL_DEGERLERI].map((x) => <option key={x} value={x}>{aqlMetni(x)}</option>)}
-      </select>
-    </label>
-  );
-  const numune = (siddet: string): number | null => {
-    const n = [a.mj, a.mn].map((x) => aqlPlani(lot, a.seviye, x, siddet)).filter((p) => p !== null && p.yuzde100 !== true).map((p) => p!.n);
-    return n.length ? Math.max(...n) : lot >= 2 ? lot : null;
-  };
-  const nN = numune('Normal'), nS = numune(SIKI);
-  return (
-    <li className="km-np-kural km-np-aql">
-      <div className="km-np-satir">
-        <label className="km-np-aql-alan"><span>Kural</span>
-          <select className="km-np-secim" aria-label={`${String(sira)}. kural ne zaman`} value={k.ne} onChange={(e) => { yaz(zamanYaz(k, e.target.value as Zaman)); }}>
-            {ZAMANLAR.map((z) => <option key={z.ne} value={z.ne}>{z.ad}</option>)}
-          </select>
-        </label>
-        <label className="km-np-aql-alan"><span>Seviye</span>
-          <select className="km-np-secim" aria-label={`${String(sira)}. kural muayene seviyesi`} value={a.seviye} onChange={(e) => { yaz({ ...k, aql: { ...a, seviye: e.target.value as KmAqlAyari['seviye'] } }); }}>
-            {SEVIYELER.map((x) => <option key={x} value={x}>{x}</option>)}
-          </select>
-        </label>
-        <button type="button" className="km-np-sil km-np-aql-sil" aria-label={`${String(sira)}. kuralı sil`} onClick={sil}><Simge ad="trash" boyut="k" /></button>
-      </div>
-      <div className="km-np-satir">{sec('kr', 'Kritik', true)}{sec('mj', 'Majör', false)}{sec('mn', 'Minör', false)}</div>
-      <div className="km-np-satir km-np-aql-ornek" role="status">
-        <label className="km-np-aql-alan"><span>Örnek lot</span>
-          <input className="km-np-n" type="number" inputMode="numeric" min={2} aria-label="Örnek lot adedi" value={lot} onChange={(e) => { const n = Number.parseInt(e.target.value, 10); lotYaz(Number.isNaN(n) ? 0 : n); }} />
-        </label>
-        <span>{nN === null ? 'Lot en az 2 parça olmalı.' : `Normal ${String(nN)} numune · Sıkılaştırılmış ${String(nS ?? nN)} numune`}</span>
-      </div>
-      <p className="km-st-soluk km-np-aql-not"><Simge ad="help" boyut="k" /><span>Kalite istasyonu lot numunesini ve kabul sayısını bu kuraldan alır; kalite adımında plan süresi numune başına hesaplanır. Sıkılık lot geçmişinden gelir.</span></p>
-    </li>
-  );
 }
 
 function Gecmis({ malzemeNo, opNo }: { malzemeNo: number; opNo: number }) {
@@ -119,17 +36,14 @@ function Gecmis({ malzemeNo, opNo }: { malzemeNo: number; opNo: number }) {
   );
 }
 
-// `ilkOpNo`: verilen operasyon açık gelir (veri yüklüyken çizilir).
-export function NumunePlani({ malzemeNo, veri, gruplar, duzenler, ilkOpNo }: {
-  malzemeNo: number | null; veri: KmStudyoParcaCevabi | undefined; gruplar: readonly KmBalonGrubu[]; duzenler: boolean; ilkOpNo?: number;
+export function NumunePlani({ malzemeNo, veri, gruplar, duzenler }: {
+  malzemeNo: number | null; veri: KmStudyoParcaCevabi | undefined; gruplar: readonly KmBalonGrubu[]; duzenler: boolean;
 }) {
-  const ilkOp = ilkOpNo === undefined ? undefined : veri?.operasyonlar?.find((o) => o.opNo === ilkOpNo);
-  const ilkPlan = ilkOp && opunPlani(veri?.numunePlanlari ?? [], ilkOp);
   const { bildir } = useBildirim();
-  const [acik, acikYaz] = useState<number | null>(ilkOp?.operasyonId ?? null);
-  const [taslak, taslakYaz] = useState<KmNumuneKurali[] | null>(() => (ilkOp === undefined ? null : ilkPlan?.kurallar.map((k) => ({ ...k })) ?? []));
+  const [acik, acikYaz] = useState<number | null>(null);
+  const [taslak, taslakYaz] = useState<KmNumuneKurali[] | null>(null);
   // Taslağın alındığı planın sürümü; plan arkada yenilenirse taslak yeni sürümle gitmez.
-  const [taslakSurumu, taslakSurumuYaz] = useState<number | null>(ilkPlan?.surum ?? null);
+  const [taslakSurumu, taslakSurumuYaz] = useState<number | null>(null);
   const [gecmis, gecmisYaz] = useState(false);
   const [cakisma, cakismaYaz] = useState(false);
   const [ilkYokOnayi, ilkYokOnayiYaz] = useState(false);
@@ -201,29 +115,13 @@ export function NumunePlani({ malzemeNo, veri, gruplar, duzenler, ilkOpNo }: {
                   ) : null}
                   {duzenler ? (
                     <>
-                      <ol className="km-np-kurallar">
-                        {kurallar.map((k, i) => (k.ne === 'aql' ? (
-                          <AqlKurali key={k.kimlik} k={k} sira={i + 1}
-                            yaz={(y) => { taslakYaz((t) => (t ?? []).map((x) => (x.kimlik === k.kimlik ? y : x))); }}
-                            sil={() => { taslakYaz((t) => (t ?? []).filter((x) => x.kimlik !== k.kimlik)); }} />
-                        ) : (
-                          <KuralSatiri key={k.kimlik} k={k} sira={i + 1} gruplar={gruplar}
-                            yaz={(y) => { taslakYaz((t) => (t ?? []).map((x) => (x.kimlik === k.kimlik ? y : x))); }}
-                            sil={() => { taslakYaz((t) => (t ?? []).filter((x) => x.kimlik !== k.kimlik)); }} />
-                        )))}
-                      </ol>
+                      <KuralListesi kurallar={kurallar} gruplar={gruplar} yaz={(f) => { taslakYaz((t) => f(t ?? [])); }} />
                       {kurallar.length === 0 ? <p className="km-st-soluk">Kural yok: kaydedilirse bu opta ilk parça onayı istenmez.</p>
                         : ilkParcaAcik(kurallar) ? null : <p className="km-st-soluk">Kapılı ilk parça kuralı yok: bu opta rotadaki ilk parça seçimi geçerli kalır.</p>}
                       {plan === null && kurallar.length === 0 ? (
                         <Dugme tur="ikincil" simge="x" disabled={yaz.isPending} onClick={kaydetIste}>İlk parça yok olarak kaydet</Dugme>
                       ) : null}
-                      <div className="km-np-araclar">
-                        <Dugme tur="ikincil" simge="plus" onClick={() => { taslakYaz((t) => [...(t ?? []), yeniKural()]); }}>Kural ekle</Dugme>
-                        <select className="km-np-secim" aria-label="Şablon uygula" value="" onChange={(e) => { const s = SABLONLAR.find((x) => x.anahtar === e.target.value); if (s) taslakYaz(s.kurallar()); }}>
-                          <option value="">Şablon…</option>
-                          {SABLONLAR.map((s) => <option key={s.anahtar} value={s.anahtar}>{s.ad}</option>)}
-                        </select>
-                      </div>
+                      <KuralAraclari yaz={(f) => { taslakYaz((t) => f(t ?? [])); }} />
                       {gruplar.length > 0 ? <p className="km-st-soluk">Grup seçilince kural o anki balon numaralarını alır; sonradan gruba eklenen balon bu kurala girmez.</p> : null}
                       {kirli ? (
                         <div className="km-st-taslak" role="status">

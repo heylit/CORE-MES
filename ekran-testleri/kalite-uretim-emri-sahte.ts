@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
-import { kmEmirKalitesi, kmEmirKaliteListesi, kmParcaOlcumleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
-import type { KmEmirKaliteListesi, KmEmirKalitesi } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
+import { expect } from './ortak.ts';
+import { kmEmirKalitesi, kmEmirKaliteListesi, kmEmirPlani, kmEmirPlaniGovdesi, kmParcaOlcumleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
+import type { KmEmirKaliteListesi, KmEmirKalitesi, KmEmirPlani } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
 import { emirKaliteCevabi, ornekAdim, ornekEmir, ornekListe, ornekParti, ornekSatir } from '../istemci/src/moduller/kalite-merkezi/yeni/emirler/emir-ornek.ts';
 
 // Üretim emrinin kalite sayfası (5682) için sahte cevaplar; gerçek uçlar sunucu testindedir (kalite-merkezi/emir-kalitesi). Veri uydurmadır.
@@ -32,7 +33,7 @@ const balon = (no: number, nominal: string) => ({
 });
 const HEPSI = OLCULER.map((_x, i) => i + 1);
 const AQL = { seviye: 'II' as const, kr: '%100' as const, mj: '1.0' as const, mn: '2.5' as const };
-const kural = (ne: 'ilk' | 'her' | 'aql', n?: number) => ({ kimlik: ne, ne, ...(n === undefined ? {} : { n }), kim: ['operator' as const], balonlar: 'hepsi' as const, ...(ne === 'aql' ? { aql: AQL } : {}) });
+const kural = (ne: 'ilk' | 'her' | 'aql', n?: number) => ({ kimlik: ne, ne, ...(n === undefined ? {} : { n }), kim: ['operator' as const], balonlar: 'hepsi' as const, ...(ne === 'ilk' ? { kapi: true } : {}), ...(ne === 'aql' ? { aql: AQL } : {}) });
 export const PARCA = {
   resimler: [{
     id: 1, malzemeNo: MALZEME_NO, tur: 'resim', merkezBelgeId: 11, ozet: 'a'.repeat(64), ad: 'ORN kovan resmi', revizyon: 'B', aktif: true, surum: 1, eklendi: '2026-12-01T08:00:00.000Z',
@@ -49,7 +50,7 @@ const EMIR_CEVABI: KmEmirKalitesi = ornekEmir({
   id: EMIR.id, emirNo: EMIR.no, malzemeNo: MALZEME_NO, parcaNo: EMIR.parcaNo, parcaAdi: EMIR.parcaAdi, adet: 40, termin: '2027-01-08', olcu: 12, malzemeLotlari: ['ORN-LOT-0031'],
   resimler: [{ id: 1, ad: 'ORN kovan resmi', revizyon: 'B' }], is: { kod: 'olculecek', opNo: 10, adet: 2 },
   adimlar: [
-    ornekAdim({ isEmriId: 71, opNo: 10, ad: 'Tornalama', istasyon: 'ORN Torna', adet: 40, sayilan: 24, balonlar: HEPSI, kritik: 2, plan: { kaynak: 'parca', kurallar: [kural('ilk'), kural('her', 10)], aql: null, siddet: null }, partiler: [ornekParti({
+    ornekAdim({ isEmriId: 71, opNo: 10, ad: 'Tornalama', istasyon: 'ORN Torna', adet: 40, sayilan: 24, balonlar: HEPSI, kritik: 2, plan: { kaynak: 'parca', kurallar: [kural('ilk'), kural('her', 10)], aql: null, siddet: null, tabanGecti: false }, partiler: [ornekParti({
       adet: 40, sayilan: 24, kumeler: [HEPSI], yapilan: 1, sinirDisi: 1, olculecek: 2, numuneler: [
         { sira: 1, kume: 0, hal: 'bozuk', eksik: 0 }, { sira: 10, kume: 0, hal: 'eksik', eksik: 11 }, { sira: 20, kume: 0, hal: 'bos', eksik: 12 }, { sira: 30, kume: 0, hal: 'bos', eksik: 12 }, { sira: 40, kume: 0, hal: 'bos', eksik: 12 },
       ],
@@ -57,14 +58,23 @@ const EMIR_CEVABI: KmEmirKalitesi = ornekEmir({
     ornekAdim({ isEmriId: 72, opNo: 20, ad: 'Frezeleme', istasyon: 'ORN Freze', durum: 'bekliyor', adet: 40, sayilan: 0, balonlar: [3, 4], kritik: 0, plan: null, hal: 'plan-yok', halAdedi: null, partiler: [] }),
     ornekAdim({ isEmriId: 73, opNo: 30, ad: 'Eloksal kaplama', istasyon: null, tur: 'fason', durum: 'bekliyor', adet: 40, sayilan: null, balonlar: [], kritik: 0, plan: null, hal: 'gkk', halAdedi: null, partiler: [] }),
     ornekAdim({ isEmriId: 74, opNo: 40, ad: 'Son kontrol', istasyon: 'ORN Kalite istasyonu', tur: 'kalite', adet: 40, sayilan: 0, balonlar: HEPSI, kritik: 2, hal: 'karar', halAdedi: null,
-      plan: { kaynak: 'parca', kurallar: [kural('aql')], aql: AQL, siddet: 'normal' }, partiler: [ornekParti({
+      plan: { kaynak: 'parca', kurallar: [kural('aql')], aql: AQL, siddet: 'normal', tabanGecti: false }, partiler: [ornekParti({
         adet: 40, sayilan: 0, kumeler: [HEPSI, [1, 2]], numuneler: lotNumuneleri, yapilan: 40, sinirDisi: 0, olculecek: 0,
         siniflar: [{ sinif: 'Kritik', n: 40, ac: 0, bulunan: 0 }, { sinif: 'Majör', n: 13, ac: 0, bulunan: 0 }, { sinif: 'Minör', n: 8, ac: 1, bulunan: 0 }],
       })] }),
   ],
 });
+// Emre özel planın hâlleri: planı emirde yazılmış operasyon, sıkılaştırılmış muayenede gevşek kalan lot kuralı, adımı kalkmış plan.
+export const OZEL_EMIR: KmEmirKalitesi = {
+  ...EMIR_CEVABI, bostaPlanlar: [{ opNo: 25 }], adimlar: EMIR_CEVABI.adimlar.map((a) => (a.plan === null ? a
+    : { ...a, terminalEski: a.tur === 'uretim', planKilidi: a.tur === 'kalite' ? 'ret' : null, plan: { ...a.plan, kaynak: 'emir', tabanGecti: a.tur === 'kalite' } })),
+};
 // Seyrek hâller: bölünmüş iş, resimde ölçüsü olmayan operasyon, reddedilmiş kontrol lotu.
 const [TORNA, FREZE, , SON] = EMIR_CEVABI.adimlar;
+// Ölçüm yazılırken 5 + 35 parçaya bölünmüş iş: 10. parça hiçbir partinin listesinde yoktur.
+export const YENIDEN_BOLUNEN_EMIR: KmEmirKalitesi = { ...EMIR_CEVABI, adimlar: EMIR_CEVABI.adimlar.map((a) => (a !== TORNA ? a : {
+  ...a, partisiz: 24, partiler: [ornekParti({ no: 1, adet: 5, kumeler: [HEPSI] }), ornekParti({ no: 2, adet: 35, kumeler: [HEPSI] })],
+})) };
 export const SEYREK_EMIR: KmEmirKalitesi = {
   ...EMIR_CEVABI, is: { kod: 'ret', opNo: 40, adet: null },
   adimlar: [
@@ -83,8 +93,21 @@ const LISTE: KmEmirKaliteListesi = ornekListe([
   ornekSatir({ id: 8, emirNo: 'ORN-UE-0208', parcaNo: 'ORN-FLN-0009', parcaAdi: 'Uzun adlı deneme bağlantı flanşı, altı delikli', adet: 1250, termin: '2027-01-12', suAnki: { opNo: 10, ad: 'Dik işleme', sayilan: 0 }, is: { kod: 'olcu-yok', opNo: null, adet: null } }),
 ]);
 
+const EMIR_PLANI: KmEmirPlani = {
+  emir: null, parca: { kurallar: [kural('ilk'), kural('her', 10)], surum: 1 }, parcaYeri: { opNo: 10, operasyonId: 501 }, etkilenen: 3,
+};
+export const OZEL_PLAN: KmEmirPlani = { ...EMIR_PLANI, emir: { kurallar: [kural('ilk'), { ...kural('her', 5), balonlar: [1, 3, 14] }], surum: 2, kisi: 'Deneme Kaliteci', zaman: '2026-12-04T06:40:00.000Z' } };
+
 // Dolu emir: ölçülecek adım, plansız adım, fason ve kararı bekleyen kontrol lotu. Yazılan ölçümler döner.
-export async function doluEmirSahte(page: Page, emir: KmEmirKalitesi = EMIR_CEVABI): Promise<{ giden: unknown[] }> {
+// Balonlar çizimden önce gelir: çekim, çizginin kendisi ekrana gelip bekleme kartı kalkınca alınır.
+export async function cizimHazir(page: Page): Promise<void> {
+  const cizim = page.locator('.km-ek-resim img.tc-ay5-pdf');
+  await expect(cizim).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => cizim.evaluate((g: HTMLImageElement) => g.complete && g.naturalWidth > 0)).toBe(true);
+  await expect(page.locator('.km-ek-resim .tc-ay5-mesgul')).toHaveCount(0, { timeout: 15_000 });
+}
+
+export async function doluEmirSahte(page: Page, emir: KmEmirKalitesi = EMIR_CEVABI, plan: KmEmirPlani = EMIR_PLANI): Promise<{ giden: unknown[] }> {
   const giden: unknown[] = [];
   await page.route('**/api/kalite-merkezi/parca-kaynaklari*', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: MALZEME_NO, kod: EMIR.parcaNo, ad: EMIR.parcaAdi, aktif: true }] } }));
   await page.route(`**/api/kalite-merkezi/studyo/parcalar/${String(MALZEME_NO)}`, (r) => r.fulfill({ json: PARCA }));
@@ -92,6 +115,10 @@ export async function doluEmirSahte(page: Page, emir: KmEmirKalitesi = EMIR_CEVA
   await page.route('**/api/kalite-merkezi/studyo/olcumler/yaz', (r) => { giden.push(r.request().postDataJSON()); return r.fulfill({ json: { olcumler: [] } }); });
   await page.route('**/api/kalite-merkezi/uretim-emirleri**', (r) => {
     const url = new URL(r.request().url());
+    if (url.pathname.endsWith('/numune-plani')) {
+      if (r.request().method() === 'POST') giden.push(kmEmirPlaniGovdesi.parse(r.request().postDataJSON()));
+      return r.fulfill({ json: kmEmirPlani.parse(plan) });
+    }
     if (url.pathname.endsWith('/olcumler')) {
       const sira = Number(url.searchParams.get('sira')), is = Number(/adimlar\/(\d+)/.exec(url.pathname)?.[1]);
       const kayit = (balonId: number, deger = '10') => ({ id: balonId, balonId, ...(OLCULER[balonId - 1] === 'M6' ? { deger: null, nitel: 'gecer' } : { deger, nitel: null }), uygun: Number(deger) <= 10.05, kaynak: 'operator', kisi: 'Deneme Operatör', zaman: '2026-12-04T06:40:00.000Z' });

@@ -1,5 +1,5 @@
 import type { KmNumuneKurali } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import type { KmAdimHali, KmAdimTuru, KmEmirAdimi, KmEmirKaliteSatiri, KmEmirNumunesi, KmEmirPartisi, KmKaliteIsi } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
+import type { KmAdimHali, KmAdimTuru, KmEmirAdimi, KmEmirKaliteSatiri, KmEmirNumunesi, KmEmirPartisi, KmKaliteIsi, KmPlanKilidi } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
 import { AQL_SINIFLARI, olcumSonucu, type AqlSinifi, type MuayenePlani } from '../kurallar.ts';
 
 export interface KaliteBalonu { id: number; no: number; kritik: boolean; sinif: string | null; alt: string | null; ust: string | null }
@@ -22,7 +22,7 @@ export const parcaYeriVar = (partiler: readonly Pick<AdimPartisi, 'no' | 'adet'>
 // Kontrol lotunun sınıfı ölçünün kendi önemidir: kritik işaretli ölçü Kritik, önemli karakteristik (SC) Majör, kalanı Minör.
 export const balonSinifi = (b: Pick<KaliteBalonu, 'kritik' | 'sinif'>): AqlSinifi => (b.kritik ? 'Kritik' : b.sinif === 'SC' ? 'Majör' : 'Minör');
 
-const kuralinBalonlari = (k: Pick<KmNumuneKurali, 'balonlar'>, balonlar: readonly KaliteBalonu[]): KaliteBalonu[] =>
+export const kuralinBalonlari = (k: Pick<KmNumuneKurali, 'balonlar'>, balonlar: readonly KaliteBalonu[]): KaliteBalonu[] =>
   balonlar.filter((b) => k.balonlar === 'hepsi' || (k.balonlar === 'kritik' ? b.kritik : k.balonlar.includes(b.no)));
 
 type Numuneler = Pick<KmEmirPartisi, 'kumeler'> & { numuneler: { sira: number; kume: number }[] };
@@ -108,6 +108,13 @@ export function adimHali(a: {
   if (a.tur === 'kalite' && a.basladi) return tek('karar');
   if (a.basladi && a.partiler.every((p) => p.yapilan === p.numuneler.length)) return tek('olculdu');
   return tek(a.basladi ? 'suruyor' : 'sirada');
+}
+
+// Karar numune planına dayanır: karardan sonra plan değişmez. Reddedilen lot yeniden sunulacaksa öteki partiler sürse de plan durur.
+export function planKilidi(durum: KmEmirAdimi['durum'], partiler: readonly Pick<KmEmirPartisi, 'karar'>[]): KmPlanKilidi | null {
+  if (partiler.some((p) => p.karar?.sonuc === 'Ret')) return 'ret';
+  if (partiler.length > 0 && partiler.every((p) => p.karar !== null)) return 'kararli';
+  return durum === 'tamam' ? 'bitti' : null;
 }
 
 type IsAdimi = Pick<KmEmirAdimi, 'opNo' | 'durum' | 'hal' | 'halAdedi'>;
