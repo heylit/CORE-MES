@@ -149,7 +149,7 @@ export interface KmKoleksiyonTipleri {
 // Görünüm anahtarı ikinci menü yolunun son parçasıdır (paylasilan/sayfalar/kalite-merkezi.ts); Kalite işleri köktür.
 export const KM_GORUNUMLERI = [
   'bugun', 'parcalar', 'ppap', 'resimler', 'kutuphane', 'muayeneler', 'giris-kontrolu', 'hatali-parcalar', 'bakilacak-isler', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'vir', 'dof',
-  'biten-muayeneler', 'cihazlar', 'alet-turleri', 'tedarikciler', 'belgeler', 'formlar', 'terimler', 'gostergeler',
+  'kayitlar', 'biten-muayeneler', 'cihazlar', 'alet-turleri', 'tedarikciler', 'belgeler', 'formlar', 'terimler', 'gostergeler',
 ] as const;
 export type KmGorunum = (typeof KM_GORUNUMLERI)[number];
 

@@ -145,7 +145,7 @@ function BildirimIcerigi({ veri, yetki, on, kapat, acildi, acik }: Ozellikler & 
 
   const kisiler = useMemo(() => [...new Set([veri.kisi, ...veri.ncr.map((n) => n.sorumlu), ...veri.capa.map((c) => c.sorumlu)].filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, 'tr')), [veri]);
   const alan = (a: KmAlan) => {
-    const ortak = { etiket: a.etiket, value: metin(d[a.k]), hata: hatasi(a.k) };
+    const ortak = { etiket: a.etiket, value: metin(d[a.k]), hata: a.k === 'parcaNo' && hatasi(a.k) !== undefined ? 'Parça no yazın.' : hatasi(a.k) };
     if (a.tur === 'secim') {
       const l = (a.secenekler ?? []).map((s) => (Array.isArray(s) ? { deger: String(s[0]), baslik: String(s[1]) } : { deger: String(s), baslik: String(s) }));
       return <Secim {...ortak} onChange={(e) => { yaz(a.k, e.target.value); }} secenekler={l} />;

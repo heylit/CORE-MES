@@ -96,7 +96,7 @@ function Icerik() {
         <div className="tc-km-ust">
           {sekmeler}
           <div className="tc-km-ust-eylem">
-            <UstEylemDugmeleri atolye={atolye} atolyeDegistir={atolyeDegistir} yeni={yetki.yaz ? yeniIsler : null} />
+            <UstEylemDugmeleri atolye={atolye} atolyeDegistir={atolyeDegistir} yeni={yetki.yaz && !tanim.yenisiKendinde ? yeniIsler : null} />
           </div>
         </div>
       )}

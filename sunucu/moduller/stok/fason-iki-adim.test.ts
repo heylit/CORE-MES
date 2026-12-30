@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { KmGirisBekleyenCevabi, KmGirisKayitlariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmGirisBekleyenCevabi, KmGirisKayitlariCevabi, KmKararOzetleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { OnTalepleriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type {
   AcikSiparisSatirlariCevabi, FasonIsleriCevabi, IslerCevabi, IsMalzemeleriCevabi, IsSatiri, MalKabulCevabi, ParcaHazirlaCevabi, SiparisBagiBekleyenlerCevabi,
@@ -1624,6 +1624,11 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal(yapilan.durum, 200, JSON.stringify(yapilan.govde));
     assert.deepEqual(yapilan.govde.fason.filter((x) => x.uretimEmriId === e.id).map((x) => [x.opNo, x.sonuc, x.miktar]).sort(),
       [[20, 'red', '2.000'], [20, 'serbest', '3.000'], [20, 'serbest', '4.000']]);
+    const ozet = await istek<KmKararOzetleriCevabi>('kalite', 'GET', '/kalite-merkezi/karar-ozetleri');
+    assert.equal(ozet.durum, 200, JSON.stringify(ozet.govde));
+    const adi = await o().sahip.tek<{ parcaNo: string; parcaAd: string }>('SELECT parca_no AS "parcaNo", parca_ad AS "parcaAd" FROM uretim_emri WHERE id = $1', [e.id]);
+    const emrin = <T extends { uretimEmriId: number; zaman: string; sonuc: string }>(l: readonly T[]) => l.filter((x) => x.uretimEmriId === e.id).sort((x, y) => (x.zaman + x.sonuc).localeCompare(y.zaman + y.sonuc));
+    assert.deepEqual(emrin(ozet.govde.fason), emrin(yapilan.govde.fason).map((x) => ({ ...x, ...adi })), 'Kayıtlar aynı kararları parçasıyla gösterir (5365)');
   });
 
   test('DEP-EP-1, KM-EP-1 (4686): kısmi fason dönüşü e-postası bu dönüşü, gideni ve toplam döneni ayrı yazar; son karar verilince sonuç bir kez gider', async () => {

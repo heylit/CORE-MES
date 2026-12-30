@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { IsaretKutusu, Secim } from '../../../../ortak/arayuz/Alan.tsx';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
@@ -30,7 +30,7 @@ export function baglanacaklar(v: KmVerisi): { bagi: BelgeBagi; baslik: string }[
 
 const varsayilanTur = (col: string): string => (col === 'dev' ? 'Kalibrasyon sertifikası' : col === 'sup' ? 'Tedarikçi sistem sertifikası' : 'Malzeme sertifikası');
 
-function BagliKayit({ veri, b }: { veri: KmVerisi; b: BelgeKaydi }) {
+export function BagliKayit({ veri, b }: { veri: KmVerisi; b: BelgeKaydi }) {
   const g = b.bagli;
   if (!g) return <>{YOK}</>;
   // İş emri bağı sahibindeki satırın ya da onunla eşleşen eski kendi kaydının kimliğidir (592 B1 c).
@@ -56,42 +56,15 @@ function BagSecimi({ secenekler, kapat, sec }: { secenekler: { bagi: BelgeBagi; 
   );
 }
 
-export function Belgeler({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
+// Belge yüklemenin tek yolu: dosya seçilir, nereye bağlanacağı sorulur (bağ hazırsa sorulmaz), bilgisi yazılır.
+export function useBelgeYukleme(veri: KmVerisi): { yukle: (hazir?: { bagi: BelgeBagi; tur?: string } | null) => void; ekran: ReactNode } {
   const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const dosyaGirdisi = useRef<HTMLInputElement>(null);
-  const [acik, acikYaz] = useState<BelgeKaydi | null>(null);
   const [dosya, dosyaYaz] = useState<File | null>(null);
   const [bag, bagYaz] = useState<BelgeBagi | null>(null);
   const [hazirBag, hazirBagYaz] = useState<{ bagi: BelgeBagi; tur?: string } | null>(null);
-  const [yakin, yakinYaz] = useState(false);
   const secenekler = useMemo(() => baglanacaklar(veri), [veri]);
-
-  useEffect(() => {
-    if (!gecis) return;
-    if (gecis.ac === 'yeni' && yetki.yaz) {
-      const on = (gecis.on ?? {}) as { tur?: string; bagli?: BelgeBagi };
-      hazirBagYaz(on.bagli ? { bagi: on.bagli, ...(on.tur ? { tur: on.tur } : {}) } : null);
-      dosyaGirdisi.current?.click();
-    } else if (gecis.ac) {
-      const b = veri.belge.find((x) => x._id === gecis.ac);
-      if (b) acikYaz(b);
-    }
-    gecisTamam();
-  }, [gecis, gecisTamam, veri.belge, yetki.yaz]);
-
-  const yukle = () => {
-    if (!secenekler.length) {
-      bildir('hata', 'Önce bir parça, lot, cihaz veya tedarikçi kaydı olmalı.');
-      return;
-    }
-    hazirBagYaz(null);
-    dosyaGirdisi.current?.click();
-  };
-  const dosyaSecildi = (f: File) => {
-    dosyaYaz(f);
-    if (hazirBag) bagYaz(hazirBag.bagi);
-  };
   const bitir = () => { dosyaYaz(null); bagYaz(null); hazirBagYaz(null); };
   const kaydet = async (f: File, bagi: BelgeBagi, b: Omit<BelgeBilgisi, 'bagli'>) => {
     bitir();
@@ -103,6 +76,41 @@ export function Belgeler({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
       bildir('hata', hataIletisi(e, e instanceof Error ? e.message : 'Belge yüklenemedi.'));
     }
   };
+  return {
+    yukle: (hazir = null) => {
+      if (hazir === null && !secenekler.length) { bildir('hata', 'Önce bir parça, lot, cihaz veya tedarikçi kaydı olmalı.'); return; }
+      hazirBagYaz(hazir);
+      dosyaGirdisi.current?.click();
+    },
+    ekran: (
+      <>
+        <input ref={dosyaGirdisi} type="file" accept="application/pdf,image/*" hidden aria-label="Yüklenecek belge"
+          onChange={(o) => { const f = o.target.files?.[0]; o.target.value = ''; if (f) { dosyaYaz(f); if (hazirBag) bagYaz(hazirBag.bagi); } }} />
+        {dosya && !bag && <BagSecimi secenekler={secenekler} kapat={bitir} sec={bagYaz} />}
+        {dosya && bag && (
+          <BelgeBilgisiPenceresi dosya={dosya} tur={hazirBag?.tur ?? varsayilanTur(bag.col)} kapat={bitir} kaydet={(b) => void kaydet(dosya, bag, b)} />
+        )}
+      </>
+    ),
+  };
+}
+
+export function Belgeler({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
+  const yukleme = useBelgeYukleme(veri);
+  const [acik, acikYaz] = useState<BelgeKaydi | null>(null);
+  const [yakin, yakinYaz] = useState(false);
+
+  useEffect(() => {
+    if (!gecis) return;
+    if (gecis.ac === 'yeni' && yetki.yaz) {
+      const on = (gecis.on ?? {}) as { tur?: string; bagli?: BelgeBagi };
+      yukleme.yukle(on.bagli ? { bagi: on.bagli, ...(on.tur ? { tur: on.tur } : {}) } : null);
+    } else if (gecis.ac) {
+      const b = veri.belge.find((x) => x._id === gecis.ac);
+      if (b) acikYaz(b);
+    }
+    gecisTamam();
+  }, [gecis, gecisTamam, veri.belge, yetki.yaz]);
 
   const satirlar = useMemo(() => {
     const L = [...veri.belge].sort((a, b) => (b.tarih ?? '').localeCompare(a.tarih ?? ''));
@@ -131,7 +139,7 @@ export function Belgeler({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
         baslik="Belgeler ve sertifikalar"
         simge="file"
         alt="Malzeme ve uygunluk sertifikaları, kalibrasyon sertifikaları, test raporları ve fotoğraflar. Her belge bir lota, parçaya, cihaza, tedarikçiye ya da kayda bağlıdır."
-        {...(yetki.yaz ? { birincil: { etiket: 'Belge yükle', simge: 'upload', yap: yukle } } : {})}
+        {...(yetki.yaz ? { birincil: { etiket: 'Belge yükle', simge: 'upload', yap: () => { yukleme.yukle(); } } } : {})}
       />
       <KayitListesi<BelgeKaydi>
         etiket="Belgeler"
@@ -144,12 +152,7 @@ export function Belgeler({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
         ac={(b) => acikYaz(b)}
         bos="Henüz belge yok. Belgeleri ilgili kaydın içinden (lot, muayene, NCR, cihaz, parça) ya da buradan yükleyebilirsiniz."
       />
-      <input ref={dosyaGirdisi} type="file" accept="application/pdf,image/*" hidden aria-label="Yüklenecek belge"
-        onChange={(o) => { const f = o.target.files?.[0]; o.target.value = ''; if (f) dosyaSecildi(f); }} />
-      {dosya && !bag && <BagSecimi secenekler={secenekler} kapat={bitir} sec={bagYaz} />}
-      {dosya && bag && (
-        <BelgeBilgisiPenceresi dosya={dosya} tur={hazirBag?.tur ?? varsayilanTur(bag.col)} kapat={bitir} kaydet={(b) => void kaydet(dosya, bag, b)} />
-      )}
+      {yukleme.ekran}
       {canliAcik && <BelgeGoruntule belge={canliAcik} veri={veri} yetki={yetki} kapat={() => acikYaz(null)} />}
     </div>
   );

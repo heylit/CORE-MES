@@ -29,9 +29,9 @@ const ISLER = ['Kalite işleri', 'Giriş kontrolü (GKK)', 'Hatalı parçalar', 
 const PARCA = ['Parçalar', 'Resim ve modeller', 'PPAP dosyaları', 'Teknik kütüphane', 'Ölçüm analizi'];
 const UYGUNSUZLUK = ['Uygunsuzluk', 'DÖF / 8D', 'VIR (müşteri onayı)'];
 const ALET = ['Ölçü aletleri', 'Alet türleri'];
-const KAYITLAR = ['Biten muayeneler', 'Belgeler', 'Formlar', 'Tedarikçiler', 'Kalite göstergeleri'];
+const KAYITLAR = ['Kayıtlar', 'Biten muayeneler', 'Belgeler', 'Formlar', 'Tedarikçiler', 'Kalite göstergeleri'];
 
-// Menünün eski 24 adresi: [görünüm, seçili sekme, bölümün sekmeleri]. `null` seçili: kayıt başka sayfada, adres oraya gider.
+// Menünün eski 24 adresi ve Kayıtlar: [görünüm, seçili sekme, bölümün sekmeleri]. `null` seçili: kayıt başka sayfada, adres oraya gider.
 const ADRESLER: readonly (readonly [string, string | null, readonly string[] | string])[] = [
   ['', 'Kalite işleri', ISLER],
   ['giris-kontrolu', 'Giriş kontrolü (GKK)', ISLER],
@@ -47,6 +47,7 @@ const ADRESLER: readonly (readonly [string, string | null, readonly string[] | s
   ['dof', 'DÖF / 8D', UYGUNSUZLUK],
   ['vir', 'VIR (müşteri onayı)', UYGUNSUZLUK],
   ['cihazlar', 'Ölçü aletleri', ALET],
+  ['kayitlar', 'Kayıtlar', KAYITLAR],
   ['belgeler', 'Belgeler', KAYITLAR],
   ['formlar', 'Formlar', KAYITLAR],
   ['tedarikciler', 'Tedarikçiler', KAYITLAR],
@@ -82,7 +83,7 @@ describe('altı bölüm', () => {
 
   it('şeritte bölüm başına tek madde görünür; her görünüm tam bir bölümdedir', () => {
     const gorunen = KALITE_MERKEZI_IKINCI_MENU.gruplar.map((g) => g.maddeler.filter((m) => !('gizli' in m)).map((m) => m.baslik));
-    expect(gorunen).toEqual([['İşler'], ['Üretim emirleri'], ['Parça ve resim'], ['Uygunsuzluk'], ['Ölçü aletleri'], ['Kayıtlar ve raporlar']]);
+    expect(gorunen).toEqual([['İşler'], ['Üretim emirleri'], ['Parça ve resim'], ['Uygunsuzluk'], ['Ölçü aletleri'], ['Kayıtlar']]);
     const menude = KALITE_MERKEZI_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.map((m) => m.yol));
     expect([...menude].sort()).toEqual(GORUNUMLER.map((g) => gorunumYolu(g.anahtar)).sort());
   });

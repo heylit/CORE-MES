@@ -11,6 +11,7 @@ import { Formlar, FormlarSayaci } from './formlar/index.tsx';
 import { Gostergeler, GostergelerSayaci } from './gostergeler/index.tsx';
 import { HataliParcalar, HataliParcalarSayaci } from './hatali/index.tsx';
 import { GirisKontrolu, GirisKontroluSayaci } from './giris/index.tsx';
+import { Kayitlar, KayitlarSayaci } from './kayitlar/index.tsx';
 import { TeknikKutuphane, TeknikKutuphaneSayaci } from './kutuphane/index.tsx';
 import { LotKabul, LotKabulSayaci } from './lot/index.tsx';
 import { BekleyenMuayeneler, BitenMuayeneler, MuayenelerSayaci } from './muayene/index.tsx';
@@ -59,6 +60,8 @@ export interface KmGorunumTanimi {
   sayac: KmSayaci;
   // Görünüm üst eylem satırını kendi çizer (ustEylem alır).
   kendiUstu?: true;
+  // Görünümün kendi "Yeni" menüsü vardır; üst satırdaki genel "Yeni" çizilmez.
+  yenisiKendinde?: true;
   // Sekmesi yalnız açıkken (`acikken`: menüden kalkan, adresi yaşayan görünüm) ya da yalnız içinde iş varken (`bakilacak`) çizilir.
   sekme?: 'acikken' | 'bakilacak';
 }
@@ -81,6 +84,7 @@ export const GORUNUMLER: readonly KmGorunumTanimi[] = [
   { anahtar: 'vir', baslik: 'VIR (müşteri onayı)', ekran: VirListesi, sayac: VirSayaci },
   { anahtar: 'cihazlar', baslik: 'Ölçü aletleri', ekran: Cihazlar, sayac: CihazlarSayaci },
   { anahtar: 'alet-turleri', baslik: 'Alet türleri', ekran: AletTurleriGorunumu, sayac: null },
+  { anahtar: 'kayitlar', baslik: 'Kayıtlar', ekran: Kayitlar, sayac: KayitlarSayaci, yenisiKendinde: true },
   { anahtar: 'biten-muayeneler', baslik: 'Biten muayeneler', ekran: BitenMuayeneler, sayac: MuayenelerSayaci },
   { anahtar: 'is-emirleri', baslik: 'Üretim emirleri', ekran: IsEmirleri, sayac: IsEmirleriSayaci },
   { anahtar: 'belgeler', baslik: 'Belgeler', ekran: Belgeler, sayac: BelgelerSayaci },

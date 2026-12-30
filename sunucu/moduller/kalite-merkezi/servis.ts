@@ -65,8 +65,8 @@ import { muayeneGeriAlmaGerekcesi, muayeneNcrGovdesi, muayeneNcrKarari, muayeneN
 import { ayrilanNcrGovdesi, type AyrilanNcrGirdisi, HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, isEmriAqlKurallari, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { GIRIS_KARNE_ANAHTARI, girisKarneSatiri, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
-import { iadeKararMetni, iadeKararOzeti, iadeKarariDurumu } from './iade-karari-kurallar.ts';
+import { GIRIS_KARNE_ANAHTARI, girisKarneSatiri, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
+import { girisSonucu, iadeKararMetni, iadeKararOzeti, iadeKarariDurumu } from './iade-karari-kurallar.ts';
 import { balonOlcumleri } from '#paylasilan/olcum-gecerliligi.ts';
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar, tarihsizAcikKayitlar as tarihsizAyikla } from './kurallar.ts';
@@ -1251,11 +1251,9 @@ async function girisKayitlari(db: Db, idler: readonly number[], liste = false): 
     const gkk = kararlar.find((k) => k.malKabulSatirId === s.malKabulSatirId && k.asama === 'gkk') ?? null;
     const tekKarar = kararlar.find((k) => k.malKabulSatirId === s.malKabulSatirId && k.asama === 'karar') ?? null;
     const adetli = iadeKararlari.filter((k) => k.malKabulSatirId === s.malKabulSatirId);
-    // Adetli karardan önce kapanmış iadenin tek kararı durur.
-    const iadeDurumu = s.malKabulTuru === 'iade' && gkk !== null && tekKarar === null ? iadeKarariDurumu(gkk.hataliMiktar, adetli) : null;
+    const { durum, iadeDurumu, adetliKarar } = girisSonucu(s.malKabulTuru === 'iade', gkk, tekKarar, adetli);
     const son = adetli.at(-1);
-    const ozet = iadeDurumu?.bitti === true ? iadeKararOzeti(adetli) : null;
-    const karar = tekKarar ?? (ozet === null || son === undefined ? null : { karar: ozet.karar, ncrNo: son.ncrNo, kisiId: son.kisiId, zaman: son.zaman, aciklama: ozet.not, yenisiBeklenir: null });
+    const karar = tekKarar ?? (adetliKarar === null ? null : { karar: adetliKarar.ozet.karar, ncrNo: adetliKarar.son.ncrNo, kisiId: adetliKarar.son.kisiId, zaman: adetliKarar.son.zaman, aciklama: adetliKarar.ozet.not, yenisiBeklenir: null });
     const m = malzemeler.get(s.malzemeId);
     const sp = s.siparisSatirId === null ? undefined : siparisler.get(s.siparisSatirId);
     const t = s.siparisSatirId === null ? undefined : talepler.get(s.siparisSatirId);
@@ -1264,7 +1262,7 @@ async function girisKayitlari(db: Db, idler: readonly number[], liste = false): 
     return {
       malKabulSatirId: s.malKabulSatirId, gkkNo: gkk?.gkkNo ?? null, gkkTuru: gkkTuru(m?.tur ?? null), malKabulNo: s.malKabulNo, iade: s.malKabulTuru === 'iade', iadeBilgisi: iadeler.get(s.malKabulSatirId) ?? null, zaman: s.zaman, malzemeId: s.malzemeId, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null,
       birim: m?.birim ?? null, partiId: s.partiId, partiEtiketi: s.partiEtiketi, sertifikaVar: s.sertifikaVar, yenidenGiris: yenidenGirenler.get(s.malKabulSatirId) ?? null, tedarikciAdi: sp?.tedarikciAdi ?? null,
-      siparisNo: sp?.siparisNo ?? null, miktar: s.miktar, durum: iadeDurumu === null ? girisDurumu(gkk, karar) : iadeDurumu.bitti ? 'kapandi' : 'karar_bekliyor',
+      siparisNo: sp?.siparisNo ?? null, miktar: s.miktar, durum,
       iadeKarari: iadeDurumu === null ? null : {
         bekleyen: iadeDurumu.bekleyen, yenidenIslenen: iadeDurumu.yenidenIslenen, ozet: iadeKararMetni(adetli, m?.birim ?? null) || null,
         satirlar: adetli.map((x) => ({

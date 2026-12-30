@@ -755,6 +755,19 @@ export async function hataliKayitlari(db: Db, secim: { acik: boolean; emirId: nu
   return ozetle(db, await s.hataliKayitlariGetir(db, secim));
 }
 
+// Karar verilmiş kayıtların hafif listesi; ayrıntı hataliKaydi'ndan okunur.
+export type HataliKararOzeti = Omit<s.HataliKararListeSatiri, 'hurdaNedeniId' | 'kararKisiId'> & { neden: string; kararKisiAd: string | null; lotNo: string | null };
+export async function hataliKararOzetleri(db: Db, sinir: number): Promise<HataliKararOzeti[]> {
+  const satirlar = await s.hataliKararSatirlari(db, sinir);
+  if (satirlar.length === 0) return [];
+  const nedenler = new Map((await hurdaNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n.ad]));
+  const kisiler = await kisiAdlari(db, [...new Set(satirlar.flatMap((r) => (r.kararKisiId === null ? [] : [r.kararKisiId])))]);
+  const lotlar = hataliLotlariCozucusu === null ? new Map<number, HataliLotlari>() : await hataliLotlariCozucusu(db, satirlar.map((r) => r.id));
+  return satirlar.map(({ hurdaNedeniId, kararKisiId, ...r }) => ({
+    ...r, neden: nedenler.get(hurdaNedeniId) ?? `#${String(hurdaNedeniId)}`, kararKisiAd: kararKisiId === null ? null : kisiler.get(kararKisiId) ?? null, lotNo: lotlar.get(r.id)?.karantina ?? null,
+  }));
+}
+
 export const istasyonunBekleyenHatalilari = async (db: Db, istasyonId: number): Promise<HataliKaydiOzeti[]> => ozetle(db, await s.istasyonunBekleyenHatalilari(db, istasyonId));
 
 export const hataliKayitlariOku = async (db: Db, idler: readonly number[]): Promise<HataliKaydiOzeti[]> => (idler.length === 0 ? [] : ozetle(db, await s.hataliKayitlariniBul(db, idler)));

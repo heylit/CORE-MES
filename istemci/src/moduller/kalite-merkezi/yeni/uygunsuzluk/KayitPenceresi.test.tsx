@@ -27,6 +27,13 @@ const yaz = (a: Adim, etiket: RegExp, value: string) => { fireEvent.change(a.get
 const yazildi = async (s: SurumluSunucu, kol: string, n: number) => { await waitFor(() => { expect(s.yazmalar(kol)).toHaveLength(n); }); await cizilsin(); };
 const MUSTERI = 'Müşteri onayı VIR-2026-0001';
 
+describe('Pencere', () => {
+  it('açılınca odak kaydın kutusundadır, başlıktaki kısaltmada ya da bir düğmede değil', async () => {
+    await ac({ ncr: [NCR] });
+    expect(document.activeElement?.className).toBe('tc-km-u-kart');
+  });
+});
+
 describe('Ürün kararı', () => {
   it('seçilmeden kaydedilmez; karar, gerekçe ve durum yazılır, DÖF açılıp uygunsuzluğa bağlanır', async () => {
     const { s } = await ac({ ncr: [NCR] });
@@ -193,7 +200,10 @@ describe('Müşteri onayı (KT2b)', () => {
     const { s } = await ac({ ncr: [KARARLI], vir: [onayli] });
     const q = adim('Müşteri kararı farklı');
     q.getByText('Karar şu an Hurda. Müşteri VIR-2026-0001 talebini onayladı. Karar Tamir olsun mu?');
+    const kapatTuru = () => adim('Kapanış').getByRole('button', { name: 'Uygunsuzluğu kapat' }).className;
+    expect(kapatTuru()).toContain('ikincil');
     bas(q, 'Kalsın');
+    expect(kapatTuru()).toContain('birincil');
     expect(screen.queryByRole('region', { name: 'Müşteri kararı farklı' })).toBeNull();
     expect(s.istekler).toEqual([]);
     cleanup();

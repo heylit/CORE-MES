@@ -1,6 +1,6 @@
 import type { OnaySonucu } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 import type { KmIadeKarari, KmIadeKararSatiri, KmGirisKarari } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { UYGUNSUZLUK_KAPALI } from './kurallar.ts';
+import { type GirisDurumu, girisDurumu, UYGUNSUZLUK_KAPALI } from './kurallar.ts';
 
 // Müşteri iadesinin hatalı adedi (4892): karar adet adet verilir, kalan bekler. Yeniden işlenen adet yeniden kontrol edilene kadar iade
 // kapanmaz; hatalı çıkanı yeniden karar bekler.
@@ -90,3 +90,13 @@ export function iadeNcrSurdur(
 }
 export const kararSatiriMetni = (s: Pick<IadeKararSatiri, 'karar' | 'miktar' | 'irsaliyeNo' | 'not'>, birim: string | null): string =>
   `${(s.miktar ?? '0').replace('.', ',')} ${birim ?? 'adet'} ${IADE_KARARI_ADI[s.karar!].toLocaleLowerCase('tr-TR')}${s.irsaliyeNo === null ? '' : ` (irsaliye ${s.irsaliyeNo})`}: ${s.not ?? ''}`;
+
+// Giriş kontrolünün hâli ve son kararı. Adetli karardan önce kapanmış iadenin tek kararı durur.
+export function girisSonucu<K extends object, A extends IadeKararSatiri>(iade: boolean, gkk: { hataliMiktar: string | null } | null, tekKarar: K | null, adetli: readonly A[]): {
+  durum: GirisDurumu; iadeDurumu: ReturnType<typeof iadeKarariDurumu> | null; adetliKarar: { ozet: NonNullable<ReturnType<typeof iadeKararOzeti>>; son: A } | null;
+} {
+  const iadeDurumu = iade && gkk !== null && tekKarar === null ? iadeKarariDurumu(gkk.hataliMiktar, adetli) : null;
+  if (iadeDurumu === null) return { durum: girisDurumu(gkk, tekKarar), iadeDurumu, adetliKarar: null };
+  const son = adetli.at(-1), ozet = iadeDurumu.bitti ? iadeKararOzeti(adetli) : null;
+  return { durum: iadeDurumu.bitti ? 'kapandi' : 'karar_bekliyor', iadeDurumu, adetliKarar: ozet === null || son === undefined ? null : { ozet, son } };
+}

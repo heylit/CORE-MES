@@ -2,8 +2,11 @@ import type { KmGirisKaydi, KmGkkKontrolu, KmGkkOlcumAleti, KmIadeKarari, KmIade
 
 // GKK kaydından okunan sonuç ve ölçü metinleri; ekran ve PDF aynısını yazar.
 
+type IadeSonucSatiri = Pick<KmIadeKararSatiri, 'karar' | 'miktar' | 'saglam'>;
+// Listenin ve karar özetinin satırı aynı sonucu verir.
+export type SonucGirdisi = Pick<KmGirisKaydi, 'kabulMiktar' | 'hataliMiktar' | 'karar'> & { iadeKarari?: KmGirisKaydi['iadeKarari'] | { ozet: string | null; satirlar: readonly IadeSonucSatiri[] } | null };
 // 4892: adetli kararda stoktan çıkan (hurda, geri gönderme) ve depoda kalan ayrı ayrı bakılır; biri ötekini gizlemesin.
-function iadeSonucu(kabul: string | null, l: readonly KmIadeKararSatiri[]): GkkSonucu {
+function iadeSonucu(kabul: string | null, l: readonly IadeSonucSatiri[]): GkkSonucu {
   const adet = (k: readonly KmIadeKarari[]): number => l.reduce((t, s) => t + (s.karar !== null && k.includes(s.karar) ? Number(s.miktar) : 0), 0);
   if (adet(['sartli_kabul']) > 0) return 'sartli';
   if (adet(['hurda', 'geri_gonder']) === 0) return 'kabul';
@@ -13,7 +16,7 @@ function iadeSonucu(kabul: string | null, l: readonly KmIadeKararSatiri[]): GkkS
 // Dört sonuç ayrı tutulmaz; kabul ve hatalı miktarıyla hatalının kararından çıkar (1251 a, 1252, 1253 a).
 export type GkkSonucu = 'kabul' | 'kismi' | 'sartli' | 'ret';
 export const SONUC_ADI: Record<GkkSonucu, string> = { kabul: 'Kabul', kismi: 'Kısmi kabul', sartli: 'Şartlı kabul', ret: 'Ret' };
-export function gkkSonucu(k: Pick<KmGirisKaydi, 'kabulMiktar' | 'hataliMiktar' | 'karar' | 'iadeKarari'>): GkkSonucu | null {
+export function gkkSonucu(k: SonucGirdisi): GkkSonucu | null {
   if (k.hataliMiktar === null) return null;
   if (Number(k.hataliMiktar) <= 0) return 'kabul';
   if (k.karar !== null && k.iadeKarari && k.iadeKarari.satirlar.length > 0) return iadeSonucu(k.kabulMiktar, k.iadeKarari.satirlar);

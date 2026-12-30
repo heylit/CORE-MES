@@ -78,7 +78,7 @@ test.describe('yönetici', () => {
 
   // Gövde kendi içinde kaydığı için yana taşma belge genişliğinde görünmez; ana içerik ölçülür. Her sekmenin sayfası sırayla açılır.
   test('bölüm sekmeleri hiçbir sayfayı yana taşırmaz', async ({ page, ac }) => {
-    for (const bolum of ['', '/parcalar', '/uygunsuzluklar', '/biten-muayeneler']) {
+    for (const bolum of ['', '/parcalar', '/uygunsuzluklar', '/kayitlar']) {
       await ac(`/kalite-merkezi${bolum}`);
       const sekmeler = page.getByRole('tablist', { name: 'Bölümün sayfaları' }).getByRole('tab');
       await expect(sekmeler.first()).toBeVisible();
@@ -188,7 +188,7 @@ test.describe('yönetici', () => {
   test.describe('K4 Kaynaklar ve Raporlar', () => {
     for (const [yol, baslik] of [
       ['tedarikciler', 'Tedarikçi kalitesi'], ['belgeler', 'Belgeler ve sertifikalar'],
-      ['biten-muayeneler', 'Biten muayeneler'], ['gostergeler', 'Kalite göstergeleri'],
+      ['kayitlar', 'Kalite kayıtları'], ['biten-muayeneler', 'Biten muayeneler'], ['gostergeler', 'Kalite göstergeleri'],
     ] as const) {
       test(`${baslik} açılır`, async ({ page, ac }) => {
         await ac(`/kalite-merkezi/${yol}`);
@@ -253,7 +253,7 @@ test.describe('yönetici', () => {
 // Her rolde görünürlük (553 2): açmak, adres değişmeden ekranın gövdesinin açılmasıdır. Stüdyo görünümleri (217 b) çerçevedir, denenmez.
 // Ölçü tek genişlikte alınır: görünürlük genişliğe bağlı değildir. "Ayarlar" yetkisizde açılmaz ama adres yerinde kalabilir; yetkisizde
 // açılmadığı birim testindedir (KaliteMerkeziYeni.test.tsx).
-const GORUNUMLER = ['', 'parcalar', 'kutuphane', 'muayeneler', 'biten-muayeneler', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'dof', 'cihazlar', 'alet-turleri',
+const GORUNUMLER = ['', 'parcalar', 'kutuphane', 'muayeneler', 'kayitlar', 'biten-muayeneler', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'dof', 'cihazlar', 'alet-turleri',
   'tedarikciler', 'belgeler', 'formlar', 'kullanicilar', 'terimler', 'gostergeler', 'degisiklik-izi'] as const;
 // Kaydı başka sayfada duran görünüm, o sayfayı açabilen kişide oraya gider (4877).
 const TASINAN: Readonly<Record<string, string>> = { '/kalite-merkezi/kullanicilar': '/personel/sistem-yetkileri', '/kalite-merkezi/degisiklik-izi': '/denetim/kalite-kayitlari' };

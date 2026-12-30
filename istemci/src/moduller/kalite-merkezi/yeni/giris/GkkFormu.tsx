@@ -26,7 +26,7 @@ import type { MaddeSonucu } from './Ikili.tsx';
 import { MaddeListesi, SablonBolumu, SeriListesi, olcumSonucu, type GorunenBolum, type Seri } from './KontrolBolumleri.tsx';
 import { SahteParca } from './SahteParca.tsx';
 import { YenisiBeklenir, yenisiAlani } from './YenisiBeklenir.tsx';
-import { GIRIS_KAYITLARI_ANAHTARI, GKK_TURU_ADI, KARAR_ADI, SONUC_ADI, girisKaydiAnahtari, gkkSonucu, miktarMetni, olcumSinirHatasi, sonucMetni, type GkkSonucu } from './ortak.ts';
+import { GIRIS_KAYITLARI_ANAHTARI, GKK_SONUC_TONU, GKK_TURU_ADI, KARAR_ADI, SONUC_ADI, girisKaydiAnahtari, gkkSonucu, miktarMetni, olcumSinirHatasi, sonucMetni, type GkkSonucu } from './ortak.ts';
 import './giris.css';
 import './gkk-formu.css';
 
@@ -55,7 +55,6 @@ const IADE_SONUC_SECENEKLERI = [
   { deger: 'kismi', baslik: 'Bir kısmı hatalı', alt: 'Hatalı karar bekler' },
   { deger: 'ret', baslik: 'Tamamı hatalı', alt: 'Tamamı karar bekler' },
 ] as const;
-const SONUC_TONU = { kabul: 'tamam', kismi: 'uyari', sartli: 'uyari', ret: 'hata' } as const;
 // Sözleşmedeki KM_GKK_OLCUM_SINIRI (istemci paylaşılanı yalnız tip olarak ithal eder).
 const OLCUM_SINIRI = 40;
 const MIKTAR = /^\d+(?:[.,]\d{1,3})?$/;
@@ -471,7 +470,7 @@ export function GkkFormu({ id, sablonlar, cihazlar, aql, kapat, bitti }: Ozellik
           )
           : (
             <dl className="tc-km-gf-kunye">
-              <div><dt>Sonuç</dt><dd>{kayitliSonuc === null ? <Rozet ton="hata">Karar bekliyor</Rozet> : <Rozet ton={SONUC_TONU[kayitliSonuc]}>{SONUC_ADI[kayitliSonuc]}</Rozet>}</dd></div>
+              <div><dt>Sonuç</dt><dd>{kayitliSonuc === null ? <Rozet ton="hata">Karar bekliyor</Rozet> : <Rozet ton={GKK_SONUC_TONU[kayitliSonuc]}>{SONUC_ADI[kayitliSonuc]}</Rozet>}</dd></div>
               <div><dt>{basliklar.gelen}</dt><dd>{lotMiktari} {birim}</dd></div>
               <div><dt>{iade ? 'İlk kontrolde sağlam' : basliklar.uygun}</dt><dd>{miktarMetni(k.kabulMiktar)} {birim}</dd></div>
               <div><dt>{iade ? 'İlk kontrolde hatalı' : basliklar.uygunsuz}</dt><dd>{miktarMetni(k.hataliMiktar)} {birim}</dd></div>

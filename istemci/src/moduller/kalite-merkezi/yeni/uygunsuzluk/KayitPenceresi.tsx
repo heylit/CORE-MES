@@ -187,10 +187,11 @@ export function KayitPenceresi({ veri, yetki, o, kapat }: { veri: KmVerisi; yetk
   const etkinVir = (v: Vir): boolean => virDurumu(v) === 'Müşteride' || (taslaktan(v) && (n === null || (ncrAcik && (kararsizMi(n) || surdurulen === v._id))));
   const kararAdimi = ncrAcik && !kurulBekliyor && (kararda || yaziyor || (kararsizMi(n) && !o.virler.some(etkinVir)));
   const soru = sorulacakOnay(o);
+  const soruAcik = soru !== null && n !== null && kalan !== soru.v._id && yetki.kapat && !kurulBekliyor;
   const kapanirVir = o.virler.filter((v) => virDurumu(v) === CEVAP_GELDI && !ncrAcik);
   const adimlar = (sor: (yap: () => void) => void): ReactNode => (
     <>
-      {soru !== null && n !== null && kalan !== soru.v._id && yetki.kapat && !kurulBekliyor && <OnaySorusu o={{ ...o, ncr: n }} ncrYaz={ncrYaz} soru={soru} kalsin={() => { kalanYaz(soru.v._id); }} />}
+      {soruAcik && <OnaySorusu o={{ ...o, ncr: n }} ncrYaz={ncrYaz} soru={soru} kalsin={() => { kalanYaz(soru.v._id); }} />}
       {o.kurul && <KurulAdimi kurul={o.kurul} />}
       {kararAdimi && (
         <KararAdimi key={`karar-${String(tazele)}`} {...p} n={n} yaziyor={yaziyorYaz} talepAcildi={(id) => { karardaYaz(false); surdurulenYaz(id); }}
@@ -203,7 +204,7 @@ export function KayitPenceresi({ veri, yetki, o, kapat }: { veri: KmVerisi; yetk
       {o.dofler.filter((d) => !kapandiMi(d)).map((d) => (
         <DofAdimi key={`${d._id}-${String(tazele)}`} {...p} d={d} formuAc={() => { sor(() => { formYaz({ tur: 'dof', rec: d }); }); }} rapor={() => { rapor({ kol: 'capa', kayit: d, no: d.no ?? 'DÖF' }); }} />
       ))}
-      {ncrAcik && acik.includes('kapanis') && !kararda && !yaziyor && <KapanisAdimi {...p} n={n} kapat={() => ncrKapat(n)} />}
+      {ncrAcik && acik.includes('kapanis') && !kararda && !yaziyor && <KapanisAdimi {...p} n={n} ikincil={soruAcik} kapat={() => ncrKapat(n)} />}
       {kapanirVir.map((v) => <TalepKapanisi key={v._id} {...p} v={v} />)}
     </>
   );
@@ -218,7 +219,7 @@ export function KayitPenceresi({ veri, yetki, o, kapat }: { veri: KmVerisi; yetk
       <SoruluPencere acik tur="yan" baslik={[olayNo(o), olaySorunu(o)].filter(Boolean).join(' · ')} kapat={kapat}
         alt={(sor) => <><Menu etiket="Kayıt işlemleri" metin="İşlemler" ogeler={ogeler(sor)} /><Dugme onClick={() => { sor(kapat); }}>Kapat</Dugme></>}>
         {(sor) => (
-          <div className="tc-km-u-kart" ref={kutu} tabIndex={-1}>
+          <div className="tc-km-u-kart" ref={kutu} tabIndex={-1} data-ilk-odak>
             {s && <div className="tc-km-u-serit"><AsamaSeridi etiket="Kaydın aşamaları" asamalar={ADIMLAR} sira={s.sira} bilgi={s.bilgi} atlanan={s.atlanan} /></div>}
             <p className={s ? 'tc-km-u-serit-kisa' : 'tc-km-u-ayir'}>
               <Rozet ton={gecikti ? 'hata' : ASAMA_TONU[a]}>{gecikti ? 'DÖF gecikti' : ASAMA_ADI[a]}</Rozet>

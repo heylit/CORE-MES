@@ -584,6 +584,30 @@ export const kmGirisKayitlariSorgusu = z.object({ baslangic: tarihSemasi, bitis:
   .refine((s) => s.baslangic <= s.bitis, { message: 'Başlangıç bitişten sonra olamaz.', path: ['baslangic'] });
 export const kmGirisKayitlariCevabi = z.object({ kayitlar: z.array(kmGirisKaydi), fason: z.array(kmFasonGkkKarari), sinirda: z.boolean() });
 export type KmGirisKayitlariCevabi = z.output<typeof kmGirisKayitlariCevabi>;
+// Kayıtlar listesinin sunucudan gelen satırları: biten giriş kontrolleri (satın alma, müşteri iadesi, fason) ve kararı verilmiş hatalı parçalar.
+// Yalnız liste satırı kadar alan; ayrıntı kaydın kendi ucundadır. Tür başına en çok KM_KARAR_OZETI_SINIRI satır, son karar üstte; kesilen tür
+// `kesilen`dedir.
+export const KM_KARAR_OZETI_SINIRI = 5000;
+export const KM_KARAR_OZETI_TURLERI = ['giris', 'fason', 'hatali'] as const;
+export const kmGirisOzeti = kmGirisKaydi.pick({
+  malKabulSatirId: true, gkkNo: true, malKabulNo: true, malzemeKod: true, malzemeAd: true, birim: true, partiEtiketi: true, tedarikciAdi: true, siparisNo: true, miktar: true,
+  kabulMiktar: true, hataliMiktar: true, gkkKisiAd: true, karar: true, ncrNo: true, kararKisiAd: true, kararZaman: true,
+}).extend({
+  iade: z.boolean(), musteriAdi: z.string().nullable(), gkkZaman: zamanSemasi,
+  iadeKarari: z.object({ ozet: z.string().nullable(), satirlar: z.array(kmIadeKararSatiri.pick({ karar: true, miktar: true, saglam: true })) }).nullable(),
+});
+export const kmFasonOzeti = kmFasonGkkKarari.extend({ parcaNo: z.string().nullable(), parcaAd: z.string().nullable() });
+export const kmHataliOzeti = z.object({
+  id: z.number().int().positive(), uretimEmriId: z.number().int().positive(), emirNo: z.string(), parcaNo: z.string(), parcaAd: z.string(), opNo: z.number().int(), lotNo: z.string().nullable(), neden: z.string(),
+  adet: z.number().int().positive(), karar: z.enum(HATALI_KARARLARI), kararKisiAd: z.string().nullable(), kararZamani: zamanSemasi, ncrKimlik: z.string().nullable(),
+});
+export const kmKararOzetleriCevabi = z.object({
+  girisler: z.array(kmGirisOzeti), fason: z.array(kmFasonOzeti), hatalilar: z.array(kmHataliOzeti), kesilen: z.array(z.enum(KM_KARAR_OZETI_TURLERI)),
+});
+export type KmGirisOzeti = z.output<typeof kmGirisOzeti>;
+export type KmFasonOzeti = z.output<typeof kmFasonOzeti>;
+export type KmHataliOzeti = z.output<typeof kmHataliOzeti>;
+export type KmKararOzetleriCevabi = z.output<typeof kmKararOzetleriCevabi>;
 export const kmGirisKararGovdesi = z.object({
   karar: z.enum(KM_GIRIS_KARARLARI),
   ncrKimlik: kimlik,

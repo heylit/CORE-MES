@@ -47,7 +47,8 @@ export const KALITE_MERKEZI_IKINCI_MENU = {
       { anahtar: 'dev-tur', baslik: 'Alet türleri', yol: '/kalite-merkezi/alet-turleri', simge: 'list', islem: 'sayfa.kalibrasyon', gizli: true },
     ] },
     { baslik: 'Kayıtlar ve raporlar', maddeler: [
-      { anahtar: 'biten', baslik: 'Kayıtlar ve raporlar', yol: '/kalite-merkezi/biten-muayeneler', simge: 'file', islem: 'kalite-merkezi.oku' },
+      { anahtar: 'kayit', baslik: 'Kayıtlar', yol: '/kalite-merkezi/kayitlar', simge: 'list', islem: 'kalite-merkezi.oku' },
+      { anahtar: 'biten', baslik: 'Biten muayeneler', yol: '/kalite-merkezi/biten-muayeneler', simge: 'file', islem: 'kalite-merkezi.oku', gizli: true },
       { anahtar: 'belge', baslik: 'Belgeler', yol: '/kalite-merkezi/belgeler', simge: 'tag', islem: 'kalite-merkezi.oku', gizli: true },
       { anahtar: 'forms', baslik: 'Formlar', yol: '/kalite-merkezi/formlar', simge: 'edit', islem: 'kalite-merkezi.oku', gizli: true },
       { anahtar: 'sup', baslik: 'Tedarikçiler', yol: '/kalite-merkezi/tedarikciler', simge: 'truck', islem: 'kalite-merkezi.oku', gizli: true },

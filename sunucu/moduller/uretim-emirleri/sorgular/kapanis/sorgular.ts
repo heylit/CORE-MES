@@ -155,6 +155,17 @@ export function hataliKayitlariGetir(db: Db, s: { acik: boolean; emirId: number 
   );
 }
 
+// Kararı verilmiş kayıtların liste satırı, son karar üstte. Sınırı çağıran verir: HATALI_LISTE_SINIRI'na kadar okuyan ayrıntılı listeler değişmez.
+export interface HataliKararListeSatiri {
+  id: number; uretimEmriId: number; emirNo: string; parcaNo: string; parcaAd: string; opNo: number; hurdaNedeniId: number; adet: number; karar: HataliKarari; kararKisiId: number | null; kararZamani: string; ncrKimlik: string | null;
+}
+export const hataliKararSatirlari = (db: Db, sinir: number): Promise<HataliKararListeSatiri[]> => db.sorgu(
+  `SELECT h.id, h.uretim_emri_id AS "uretimEmriId", e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd", i.op_no AS "opNo", h.hurda_nedeni_id AS "hurdaNedeniId", h.adet, h.karar,
+          h.karar_kisi_id AS "kararKisiId", ${ISO('h.karar_zamani')} AS "kararZamani", h.ncr_kimlik AS "ncrKimlik"
+     FROM (SELECT * FROM uretim_emirleri_hatali_kaydi WHERE karar IS NOT NULL AND iptal_zamani IS NULL ORDER BY karar_zamani DESC, id DESC LIMIT $1) h
+     JOIN uretim_emri e ON e.id = h.uretim_emri_id JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+    ORDER BY h.karar_zamani DESC, h.id DESC`, [sinir]);
+
 // 5353: hatalı parça etiketi basılacak kayıtlar, yeniden eskiye: kararsız ile rework, hurda ve red. Kabul edilen parça sağlama döner,
 // hatalı etiketi taşımaz. Kayıt kendi emri ya da onu taşıyan kol `emirler` içindeyse gelir.
 const HATALI_ETIKET_KAYNAGI = `uretim_emirleri_hatali_kaydi h JOIN uretim_emri e ON e.id = h.uretim_emri_id JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id

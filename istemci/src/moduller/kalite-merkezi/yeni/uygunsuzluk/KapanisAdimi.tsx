@@ -5,14 +5,14 @@ import { kisaKarar } from './yazma.ts';
 import { Bolum, useAdimYazimi } from './ortak.tsx';
 import type { AdimOzellikleri } from './KayitPenceresi.tsx';
 
-export function KapanisAdimi({ yetki, n, kapat }: AdimOzellikleri & { n: Ncr; kapat: () => Promise<unknown> }) {
+export function KapanisAdimi({ yetki, n, kapat, ikincil }: AdimOzellikleri & { n: Ncr; kapat: () => Promise<unknown>; ikincil: boolean }) {
   const adim = useAdimYazimi();
   return (
     <Bolum baslik="Kapanış" etkin={yetki.kapat} alt={<Rozet ton="uyari">Sırada</Rozet>}>
       <p className="tc-km-soluk">Karar verildi: {kisaKarar(n.mrb)}. Kırmızı bekleyen parti varsa serbest kalacak adet kapatırken sorulur. Kapanan kayıt değişmez; düzeltme yeni kayıtla yapılır.</p>
       {adim.hata}
       {yetki.kapat
-        ? <div className="tc-km-u-ayir"><Dugme tur="birincil" simge="check" yukleniyor={adim.suruyor} onClick={() => { adim.yaz(kapat); }}>Uygunsuzluğu kapat</Dugme></div>
+        ? <div className="tc-km-u-ayir"><Dugme tur={ikincil ? 'ikincil' : 'birincil'} simge="check" yukleniyor={adim.suruyor} onClick={() => { adim.yaz(kapat); }}>Uygunsuzluğu kapat</Dugme></div>
         : <p className="tc-km-soluk">Kaydı kalite mühendisi kapatır.</p>}
     </Bolum>
   );

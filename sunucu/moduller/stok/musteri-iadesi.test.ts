@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
+import type { KmGirisKayitlariCevabi, KmKararOzetleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
@@ -607,6 +608,11 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     assert.deepEqual([k.iadeKarari.bekleyen, k.iadeKarari.yenidenIslenen, (await ncr(i.satir))?.durum], ['1', '0', 'Açık'], 'yine hatalı çıkan yeniden karar bekler');
     assert.equal((await kararVer(i.satir, [['geri_gonder', '1']])).durum, 200);
     assert.equal(await bekleyen(i.satir), undefined);
+    const ozet = (await istek<KmKararOzetleriCevabi>('GET', '/kalite-merkezi/karar-ozetleri')).govde.girisler.find((x) => x.malKabulSatirId === i.satir);
+    const ayrintili = (await istek<KmGirisKayitlariCevabi>('GET', '/kalite-merkezi/giris/kayitlar?baslangic=2000-01-01&bitis=2099-12-31')).govde.kayitlar.find((x) => x.malKabulSatirId === i.satir)!;
+    assert.deepEqual([ozet?.iade, ozet?.musteriAdi, ozet?.karar, ozet?.kararKisiAd, ozet?.kararZaman, ozet?.iadeKarari],
+      [true, ayrintili.iadeBilgisi?.musteriAdi, ayrintili.karar, ayrintili.kararKisiAd, ayrintili.kararZaman,
+        { ozet: ayrintili.iadeKarari?.ozet, satirlar: ayrintili.iadeKarari?.satirlar.map(({ karar, miktar, saglam }) => ({ karar, miktar, saglam })) }], 'Kayıtlar biten iadeyi aynı sonuçla gösterir (5365)');
     const n = await ncr(i.satir);
     assert.deepEqual([n?.durum, n?.mrb], ['Kapalı', 'Müşteriye geri gönder']);
     for (const parca of ['1 adet hurda', '2 adet yeniden işle', 'Yeniden kontrol: 1 sağlam, 1 hatalı', 'irsaliye ORN-IRS-GERI']) assert.ok(String(n?.mrbGerekce).includes(parca), `${parca}: ${String(n?.mrbGerekce)}`);

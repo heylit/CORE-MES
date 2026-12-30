@@ -4715,6 +4715,11 @@ export async function emirNolari(db: Db, idler: readonly number[]): Promise<Map<
   return new Map((await s.emirNolariGetir(db, tekil)).map((r) => [r.id, r.emirNo]));
 }
 
+export async function emirParcalari(db: Db, idler: readonly number[]): Promise<Map<number, { emirNo: string; parcaNo: string; parcaAd: string }>> {
+  const tekil = [...new Set(idler)];
+  return tekil.length === 0 ? new Map() : new Map((await s.emirParcalariGetir(db, tekil)).map(({ id, ...r }) => [id, r]));
+}
+
 export interface IsEmriOzeti {
   id: number;
   uretimEmriId: number;

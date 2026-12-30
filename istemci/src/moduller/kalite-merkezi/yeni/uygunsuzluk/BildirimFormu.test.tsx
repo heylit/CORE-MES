@@ -18,7 +18,8 @@ describe('Uygunsuzluk bildirimi (5365 KM8, KT5)', () => {
   it('üç zorunlu alan yazılmadan gitmez, nedenleri alanlarında yazar', async () => {
     const { form, bildir, yazmalar } = await ac();
     bildir();
-    expect(within(form).getAllByText(/İş emri, lot ya da parça seçin/).length).toBeGreaterThan(0);
+    within(form).getByText(/İş emri, lot ya da parça seçin/);
+    within(form).getByText('Parça no yazın.');
     within(form).getByText('Hata tipini seçin.');
     within(form).getByText('Kısaca yazın.');
     expect(kayitYazmalari(yazmalar)).toEqual([]);
