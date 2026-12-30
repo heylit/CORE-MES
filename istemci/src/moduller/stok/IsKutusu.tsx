@@ -14,7 +14,7 @@ interface Is { ton: 'bilgi' | 'uyari' | 'hata' | 'notr'; baslik: string; alt: st
 // Tek sıralı liste (753 b): önce düzeltilecek (hata), sonra dikkat (uyarı), sonra sıradaki iş; aynı tondakiler eklendiği sırada kalır.
 const TON_SIRASI: Record<Is['ton'], number> = { hata: 0, uyari: 1, bilgi: 2, notr: 3 };
 
-// Önizlemedeki "Bekleyen işler": veri olan iş satır olur; sayım süresi tanımlı değilse uydurulmaz, söylenir (DEP-15).
+// Önizlemedeki "Bekleyen işler": veri olan iş satır olur; sayım hatırlatması kapalıysa satırı yoktur (DEP-15).
 export function isler(k: IsKutusuCevabi, eslenmemis = 0): Is[] {
   const l: Is[] = [];
   if ((k.teslimBekleyenIstek ?? 0) > 0) l.push({ ton: 'bilgi', baslik: `${k.teslimBekleyenIstek} malzeme isteği teslim bekliyor`, alt: 'İstenen malzeme hazırlanıp teslim edilmeli.', yol: '/stok?pencere=istekler', eylem: 'İstekler' });
@@ -25,7 +25,7 @@ export function isler(k: IsKutusuCevabi, eslenmemis = 0): Is[] {
   if ((k.isStokFarki ?? 0) > 0) l.push({ ton: 'uyari', baslik: `${k.isStokFarki} yerde stok işin sayımlarıyla tutmuyor`, alt: 'Gece hesabı buldu; düzeltmeden önce sayılmalı.', yol: '/stok/malzemeler?gorunum=defter#is-stok-farklari', eylem: 'Farklar' });
   if (k.kritik > 0) l.push({ ton: 'uyari', baslik: `${k.kritik} malzeme kritik seviyede`, alt: 'Serbest stok tanımlı kritik seviyeye indi.', yol: '/stok/malzemeler?durum=kritik', eylem: 'Listele' });
   if (k.logoFarki > 0) l.push({ ton: 'hata', baslik: `${k.logoFarki} mal kabul satırında Logo irsaliyesiyle fark var`, alt: 'Sayılan miktar irsaliyeden farklı.', yol: '/stok/mal-kabul?logoDurumu=fark_var', eylem: 'Belgeler' });
-  if (k.sayimBekleyen) l.push({ ton: 'uyari', baslik: `${k.sayimBekleyen} dolu konum sayım bekliyor`, alt: 'Son sayımı sayım süresinden eski ya da hiç sayılmamış konumlar.', yol: '/stok?tur=sayim', eylem: 'Konumlar' });
+  if (k.sayimBekleyen) l.push({ ton: 'uyari', baslik: `${k.sayimBekleyen} dolu konum sayım bekliyor`, alt: 'Son sayımı hatırlatma süresinden eski ya da hiç sayılmamış konumlar.', yol: '/stok?tur=sayim', eylem: 'Konumlar' });
   if (k.fasondaEksik > 0) l.push({ ton: 'uyari', baslik: `${k.fasondaEksik} emrin parçası fason firmasında kaldı`, alt: 'Emir kapandı; gönderilen, dönen ve hurda tutmuyor. Firmayla eksik kontrol edilmeli.', yol: '/stok/konumlar', eylem: 'Konumlar' });
   if (k.fasonEksikGonderimi > 0) l.push({ ton: 'uyari', baslik: `${k.fasonEksikGonderimi} fason gönderiminde parça eksik gitti`, alt: 'İstasyonda yeterli parça yoktu; olan kadar gönderildi.', yol: '/stok?bolum=yapilanlar', eylem: 'Hareketler' });
   if (k.logoHatasi > 0) l.push({ ton: 'hata', baslik: `${k.logoHatasi} hareket Logo'ya gönderilemedi`, alt: 'Gönderim hata verdi.', yol: '/stok?bolum=yapilanlar', eylem: 'Hareketler' });

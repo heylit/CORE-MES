@@ -25,7 +25,9 @@ function DusukStok() {
 }
 function SayimBekleyen() {
   const o = useOzet();
-  return <SayiKarti baslik="Sayım bekleyen konum" simge="clock" sayi={o.data?.sayimBekleyen} altMetin="Süresi dolmuş ya da hiç sayılmamış" yol="/stok?tur=sayim" hata={o.isError} />;
+  // Kart yalnız sayabilene çizilir: gelen null yetkisizlik değil, hatırlatmanın kapalı olmasıdır.
+  const kapali = !o.isError && o.data?.sayimBekleyen === null;
+  return <SayiKarti baslik="Sayım bekleyen konum" simge="clock" sayi={o.data?.sayimBekleyen} {...(kapali ? { metin: 'Hatırlatma kapalı' } : { altMetin: 'Süresi dolmuş ya da hiç sayılmamış' })} yol="/stok?tur=sayim" hata={o.isError} />;
 }
 function EksikEmir() {
   const o = useOzet();

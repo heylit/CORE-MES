@@ -1,4 +1,5 @@
 // Depo işleri listesi.
+import { tarihMetni } from '#paylasilan/etiket-kodu.ts';
 import { fazlaMiktari } from '#paylasilan/fazla-miktari.ts';
 import { FASON_SIPARISI_YOK } from '#paylasilan/sozlesme/emir-durumu.ts';
 import {
@@ -19,6 +20,7 @@ import {
   type ToplamaOzeti,
 } from '#paylasilan/sozlesme/stok.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { sadeMiktar } from '../kabul-asimi-kurallar.ts';
 import { parcaSayisi } from './adim-plani.ts';
 import { binde, bindenMetin } from './ortak.ts';
@@ -371,7 +373,7 @@ export function teslimIsi(t: Teslim): IsSatiri {
 export function sayimIsi(g: { konumId: number; kod: string; sonSayim: string | null }, gun: number): IsSatiri {
   return {
     anahtar: `sayim:${g.konumId}`, tur: 'sayim', no: g.kod, ozet: 'Sayım zamanı geldi', malzeme: null, miktar: null, birim: null, nereden: g.kod, nereye: null,
-    aciklama: g.sonSayim === null ? 'Bu göz hiç sayılmadı.' : `Son sayım ${gun} günden eski.`, durum: 'Bekliyor', ton: g.sonSayim === null ? 'uyari' : 'bilgi',
+    aciklama: `Bu yerdeki malı sayın: ${g.sonSayim === null ? 'hiç sayılmadı' : `son sayım ${tarihMetni(tesisGunu(Date.parse(g.sonSayim)))}, ${gun} günden eski`}.`, durum: 'Bekliyor', ton: g.sonSayim === null ? 'uyari' : 'bilgi',
     zaman: g.sonSayim, eylemler: [{ anahtar: 'say', kayitId: g.konumId }],
     etiket: null,
   };
@@ -620,7 +622,7 @@ export function gelisSec(zaman: string | null, adaylar: readonly IsGelisi[]): Is
   if (zaman !== null) return { zaman, kimden: adaylar[0]?.kimden ?? null };
   return adaylar.find((a) => a.zaman !== null) ?? { zaman: null, kimden: adaylar.find((a) => a.kimden !== null)?.kimden ?? null };
 }
-// Sayım işi gözün sayım süresi dolduğunda düşer; hiç sayılmamış gözde an yoktur.
+// Sayım işi gözün hatırlatma süresi dolduğunda düşer; hiç sayılmamış gözde an yoktur.
 export const sayimDustu = (sonSayim: string | null, gun: number): string | null => (sonSayim === null ? null : new Date(Date.parse(sonSayim) + gun * 86_400_000).toISOString());
 // Kaynak başına en çok bu kadar satır gösterilir; çip sayısı kaynağın bütün satırlarını sayar.
 export const IS_KAYNAK_SINIRI = 200;

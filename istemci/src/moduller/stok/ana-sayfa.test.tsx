@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { AylikStokDegeriCevabi, PanelCevabi, StokDegeriCevabi, StokOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { gorunenKartlar } from '../../ortak/rota/ana-sayfa.ts';
+import { PanoKartiBaglami } from '../../ortak/arayuz/pano-baglami.ts';
 import { anaSayfaKartlari } from './ana-sayfa.tsx';
 import { DEPOCU, json, sunucuKur } from './test-ortak.tsx';
 
@@ -49,6 +50,29 @@ describe('Rol panosu kartları', () => {
     sunucuKur(DEPOCU, { 'GET /stok/ozet': () => json(500, { kod: 'SUNUCU', mesaj: 'x' }) });
     panoyuAc();
     expect((await screen.findAllByText('Alınamadı')).length).toBe(4);
+  });
+
+  it('5698: sayım hatırlatması kapalıysa kart durur ve "Hatırlatma kapalı" der; yüklenirken ve hatada demez, sıfır yazılmaz', async () => {
+    const KAPALI = 'Hatırlatma kapalı';
+    const bildirilen: boolean[] = [];
+    const Sayim = OZET_KARTLARI.find((k) => k.anahtar === 'stok-sayim')!.ekran;
+    const ciz = () => render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PanoKartiBaglami.Provider value={(sifir) => { bildirilen.push(sifir); }}><MemoryRouter><Sayim /></MemoryRouter></PanoKartiBaglami.Provider>
+      </QueryClientProvider>,
+    );
+    sunucuKur(DEPOCU, { 'GET /stok/ozet': () => json(200, { acikIstek: 3, dusukStok: 5, sayimBekleyen: null, eksikEmir: 0 } satisfies StokOzetiCevabi) });
+    ciz();
+    expect(kart('Sayım bekleyen konum').textContent).not.toContain(KAPALI);
+    await screen.findByText(KAPALI);
+    expect(kart('Sayım bekleyen konum').textContent).toBe(`Sayım bekleyen konum${KAPALI}`);
+    expect(kart('Sayım bekleyen konum').dataset['ton']).toBeUndefined();
+    expect(bildirilen).not.toContain(true);
+    cleanup();
+    sunucuKur(DEPOCU, { 'GET /stok/ozet': () => json(500, { kod: 'SUNUCU', mesaj: 'x' }) });
+    ciz();
+    await screen.findByText('Alınamadı');
+    expect(screen.queryByText(KAPALI)).toBeNull();
   });
 
   it('Şirket özeti: stok değeri yalnız kullanılabilir stoktan (228 a, denetim #36) güncel kg fiyatıyla (1382 d) tam TL ve fiyatsız kart sayısı, kritik ile eksi toplamı', async () => {
