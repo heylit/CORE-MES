@@ -1619,7 +1619,7 @@ export {
   ustleriyleStoktanOnceKilitle,
 } from './sorgular/ust-emir/sorgular.ts';
 // Stok lot izi: düşümü başka emirde kalan (bölünen, birleşen) parçanın emirleri. Yetki denetlemez.
-export { parcaninEmirleri } from './sorgular.ts';
+export { emirlerinHammaddeleri, parcaninEmirleri, parcaninEmirleriAyri } from './sorgular.ts';
 // 5019: bölünen işin adımına parçasını üst emirden veren öncül adımlar. Bölünmemiş ya da doğrusal rotalı işte boştur.
 export async function usttenGelenOnculler(db: Db, adimlar: readonly { isEmriId: number; uretimEmriId: number }[]): Promise<{ isEmriId: number; oncul: { isEmriId: number; uretimEmriId: number } }[]> {
   if (adimlar.length === 0) return [];

@@ -588,20 +588,55 @@ export function birlesmisKollar(db: Db, emirIdleri: readonly number[]): Promise<
   );
 }
 
+const PARCANIN_KOMSU_EMIRLERI = (yon: 'geri' | 'ileri'): string => {
+  const [bilinen, aranan] = yon === 'geri' ? ['h', 'k'] : ['k', 'h'];
+  return `SELECT ${aranan}.id, false AS ust FROM uretim_emri k JOIN uretim_emri h ON h.id = k.birlestigi_emir_id WHERE ${bilinen}.id = z.id
+         UNION ALL
+         SELECT ${aranan}.id, true FROM uretim_emri h JOIN uretim_emri k ON k.id = h.ust_emir_id AND k.malzeme_no IS NOT DISTINCT FROM h.malzeme_no WHERE ${bilinen}.id = z.id`;
+};
 // Malzeme izi: düşüm yazıldığı emirde kalır, parça bölünme ve birleşmeyle başka emirde sürebilir. geri: verilen emirlerdeki parçanın geçmiş
 // olabileceği emirler (katılan kollar, bölünmeden önceki üst emir), ileri: bu emirlerden geçen parçanın sürebileceği emirler; ikisi birbirinin
 // tersidir. Verilenler dahildir. ust: emre yalnız üst emir üzerinden varılıyorsa true. Başka ürünü üreten üst emir izlenmez.
 export function parcaninEmirleri(db: Db, emirIdleri: readonly number[], yon: 'geri' | 'ileri'): Promise<{ id: number; ust: boolean }[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);
-  const [bilinen, aranan] = yon === 'geri' ? ['h', 'k'] : ['k', 'h'];
   return db.sorgu(
     `WITH RECURSIVE z(id, ust) AS (
        SELECT unnest($1::int[]), false
-       UNION SELECT x.id, z.ust OR x.ust FROM z CROSS JOIN LATERAL (
-         SELECT ${aranan}.id, false AS ust FROM uretim_emri k JOIN uretim_emri h ON h.id = k.birlestigi_emir_id WHERE ${bilinen}.id = z.id
-         UNION ALL
-         SELECT ${aranan}.id, true FROM uretim_emri h JOIN uretim_emri k ON k.id = h.ust_emir_id AND k.malzeme_no IS NOT DISTINCT FROM h.malzeme_no WHERE ${bilinen}.id = z.id) x)
+       UNION SELECT x.id, z.ust OR x.ust FROM z CROSS JOIN LATERAL (${PARCANIN_KOMSU_EMIRLERI(yon)}) x)
      SELECT id, bool_and(ust) AS ust FROM z GROUP BY id ORDER BY id`, [[...new Set(emirIdleri)]]);
+}
+// Aynı okumanın geriye doğru, verilen her emir için ayrı sonuç veren biçimi (5702).
+export function parcaninEmirleriAyri(db: Db, emirIdleri: readonly number[]): Promise<{ sorulan: number; id: number }[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `WITH RECURSIVE z(sorulan, id) AS (
+       SELECT x.id, x.id FROM unnest($1::int[]) x(id)
+       UNION SELECT z.sorulan, x.id FROM z CROSS JOIN LATERAL (${PARCANIN_KOMSU_EMIRLERI('geri')}) x)
+     SELECT sorulan, id FROM z ORDER BY 1, 2`, [[...new Set(emirIdleri)]]);
+}
+
+// 5702: emrin ürettiği her malzemenin (ürün ve çok katmanlı emrin alt parçaları) kendi ham maddesi: onu üreten operasyonların ilk girdisi ve o
+// girdinin emirde yerine geçen ya da yerine geçtiği kartlar. Bölünmüş işte bölünmeden önceki emrin girdisidir. altParcali: parça emrin kendi
+// alt parçalarından yapılır, tek ham maddesi yoktur.
+export interface UrunHammaddesi { uretimEmriId: number; urunNo: number; hammaddeler: number[]; altParcali: boolean }
+export function emirlerinHammaddeleri(db: Db, emirIdleri: readonly number[]): Promise<UrunHammaddesi[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `WITH RECURSIVE z(sorulan, id, ust, malzeme) AS (
+       SELECT e.id, e.id, e.ust_emir_id, e.malzeme_no FROM uretim_emri e WHERE e.id = ANY($1::int[])
+       UNION SELECT z.sorulan, u.id, u.ust_emir_id, u.malzeme_no FROM z JOIN uretim_emri u ON u.id = z.ust AND u.malzeme_no IS NOT DISTINCT FROM z.malzeme),
+     kok AS (SELECT * FROM z WHERE NOT EXISTS (SELECT 1 FROM uretim_emri u WHERE u.id = z.ust AND u.malzeme_no IS NOT DISTINCT FROM z.malzeme)),
+     ilk AS (
+       SELECT DISTINCT ON (k.sorulan, i.dugum) k.sorulan, k.id AS emir, i.dugum, COALESCE(i.dugum_malzeme_id, k.malzeme) AS urun, b.malzeme_no AS girdi
+         FROM kok k JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = k.id LEFT JOIN uretim_emirleri_is_emri_bileseni b ON b.is_emri_id = i.id
+        ORDER BY k.sorulan, i.dugum, b.id IS NULL, i.sira, b.id)
+     SELECT ilk.sorulan AS "uretimEmriId", ilk.urun AS "urunNo",
+            ARRAY(SELECT ilk.girdi WHERE ilk.girdi IS NOT NULL
+                  UNION SELECT CASE WHEN x.ana_malzeme_no = ilk.girdi THEN x.alternatif_malzeme_no ELSE x.ana_malzeme_no END
+                    FROM uretim_emirleri_bilesen_ikamesi x JOIN z ON z.sorulan = ilk.sorulan AND z.id = x.uretim_emri_id
+                   WHERE ilk.girdi IN (x.ana_malzeme_no, x.alternatif_malzeme_no) ORDER BY 1) AS hammaddeler,
+            EXISTS (SELECT 1 FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = ilk.emir AND starts_with(a.dugum, ilk.dugum || '.')) AS "altParcali"
+       FROM ilk WHERE ilk.urun IS NOT NULL ORDER BY 1, ilk.dugum NULLS FIRST`, [[...new Set(emirIdleri)]]);
 }
 
 // Emre birleşmiş kolun bugün sürdüğü emir (iç içe birleşmede sonuncusu) ve ona katıldığı adım; birleşmemiş emir listede yoktur.
