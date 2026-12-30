@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
-import type { Emir, EmirlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { Emir, EmirElle, EmirlerCevabi, IzlemeEmri, IzlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 
@@ -440,5 +440,63 @@ describe('4549 D4 emri düzenle', () => {
       expect(screen.queryByRole('button', { name: 'Emri düzenle' })).toBeNull();
       cleanup(); vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('5656 Durum ve Son durum listede yazılır', () => {
+  const ZAMAN = '2026-12-19T08:00:00+00:00';
+  const ELLE: EmirElle = { id: 9, statu: 'malzeme', not: null, kisiAdi: 'ORN-Kişi', zaman: ZAMAN };
+  const NOT = { id: 4, metin: 'Takım yarın', etiket: null, kisiAdi: 'ORN-Kişi', zaman: ZAMAN };
+  const adim = (isEmriId: number, opNo: number, ad: string, sistemStatusu: string, ek: object = {}) =>
+    ({ isEmriId, opNo, ad, durum: 'bekliyor', hedef: 10, yapilan: 0, yuzde: 0, sistemStatusu, elle: null, sonDurum: null, sablondanFark: 0, maddeler: [], ...ek });
+  const MATRIS = { yazabilir: true, emirler: [{ emirId: 1, emirNo: 'EM-1', urun: { kod: 'DNM-001', ad: 'Deneme mil' }, durum: 'planli', teslim: null, adet: 10, revizyon: null, sonGuncelleme: null, sonDurum: null,
+    adimlar: [adim(70, 10, 'Tornalama', 'uretimde'), adim(71, 20, 'Frezeleme', 'baslayabilir', { sonDurum: NOT, elle: { ...ELLE, statu: 'cizim' } })] }] };
+  const YAZAN = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'uretim-emirleri.adim-durumu-yaz' as const] };
+  const kur = (emir: IzlemeEmri, kullanici = YAZAN, matris: () => Response = () => json(200, MATRIS)) => sunucuKur(kullanici, {
+    'GET /uretim-emirleri': () => json(200, { emirler: [emir] } satisfies IzlemeListeCevabi), 'GET /adimli-emirler/1': () => json(200, ayrinti),
+    'GET /adimli-emirler/adim-matrisi': matris, 'GET /uretim-emirleri/1/elle-statu': () => json(200, { emirDurumu: 'planli', elle: null, gecmis: [] }),
+  });
+  const hucre = (r: Element, b: string) => r.querySelector<HTMLElement>(`td[data-baslik="${b}"]`)!;
+  const acil = async () => {
+    ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
+    await screen.findByText('EM-1');
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    return isSatirlari();
+  };
+
+  it('emirde ve adımda iki hücre de düğmedir; adım satırı kendi statüsünü ve notunu yazar; basmak emri açmaz', async () => {
+    kur({ ...EMIR, emirElle: ELLE, bekletme: null, rotaBekliyor: true });
+    const [ilk, ikinci] = await acil();
+    await waitFor(() => { expect(hucre(ikinci!, 'Son durum').textContent).toContain('Takım yarın'); });
+    expect([hucre(ilk!, 'Durum').textContent, hucre(ilk!, 'Son durum').textContent]).toEqual(['Üretimde', 'Yaz']);
+    expect(hucre(ikinci!, 'Durum').textContent).toContain('elle · ORN-KişiOtomatik: Başlayabilir');
+    const emir = screen.getByText('EM-1').closest('tr')!;
+    // Elle durum emrin uyarısını örtmez.
+    expect(hucre(emir, 'Durum').textContent).toBe('Malzemeelle · ORN-KişiOtomatik: PlanlıRota bekliyor');
+    fireEvent.click(within(hucre(emir, 'Durum')).getByRole('button', { name: /durum Malzeme bekliyor, elle, değiştir/ }));
+    expect(await screen.findByRole('dialog', { name: 'EM-1 · Durum' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(within(hucre(ikinci!, 'Son durum')).getByRole('button'));
+    expect(await screen.findByRole('dialog', { name: 'EM-1 · OP 20 Frezeleme · Son durum' })).toBeTruthy();
+    expect(screen.queryByText('Başka sayfa')).toBeNull();
+  });
+
+  it('beklemedeki emrin durumuna yazılmaz, notuna yazılır; yazma yetkisi yoksa düğme yoktur', async () => {
+    kur({ ...EMIR, bekletme: { neden: 'malzeme', not: null, kisi: { id: 7, ad: 'ORN-Kişi' }, zaman: ZAMAN } });
+    await acil();
+    const emir = screen.getByText('EM-1').closest('tr')!;
+    expect([hucre(emir, 'Durum').textContent, within(hucre(emir, 'Durum')).queryByRole('button')]).toEqual(['Planlı Beklemede', null]);
+    expect(within(hucre(emir, 'Son durum')).getByRole('button')).toBeTruthy();
+    cleanup();
+    kur({ ...EMIR, emirElle: ELLE }, OKUYUCU);
+    const satirlar = await acil();
+    await waitFor(() => { expect(hucre(satirlar[0]!, 'Durum').textContent).toBe('Üretimde'); });
+    for (const r of [screen.getByText('EM-1').closest('tr')!, ...satirlar]) expect(within(hucre(r, 'Durum')).queryByRole('button')).toBeNull();
+  });
+
+  it('adım durumu okunamazsa iş emrinin kendi durumu yazılır, düğme çıkmaz', async () => {
+    kur(EMIR, YAZAN, () => json(500, { kod: 'SUNUCU', mesaj: 'x' }));
+    const [ilk] = await acil();
+    expect([hucre(ilk!, 'Durum').textContent, within(hucre(ilk!, 'Durum')).queryByRole('button')]).toEqual(['Çalışıyor', null]);
   });
 });

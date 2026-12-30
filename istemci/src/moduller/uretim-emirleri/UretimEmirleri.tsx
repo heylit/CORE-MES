@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { KucukResim } from '#paylasilan/sozlesme/belge-merkezi.ts';
+import type { DurumGosterimi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { AdimMatrisiCevabi, BitenEmirlerCevabi, BitenEmirlerSorgusu, EmirDurumu, IzlemeEmri, IzlemeListeCevabi, KapanisListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
   Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, kayitIziSutunu, uretimGirisiVarMi, UretimGirisiYuvasi, useGenisEkran, useIzgaraListesi, Yenile, type Sutun,
@@ -9,7 +10,7 @@ import {
 import { sutunSiralanir } from '../../ortak/arayuz/yerel-siralama.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
-import { tarihMetni, zamanMetni as kisaZaman } from '../../ortak/veri/zaman-metni.ts';
+import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { SmartesEksikTablosu, smartesEksikSayisi, useSmartesEksik } from '../smartes/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -22,6 +23,7 @@ import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
 import { isEmriSutunlari, useIsEmriAltSatirlari, type EmirSatiri } from './is-emri-alt-satirlari.tsx';
 import { IsEmriDuzenle, isEmriYetkisi } from './IsEmriDuzenle.tsx';
 import { EmirDuzenle } from './EmirDuzenle.tsx';
+import { SonDurumHucresi, StatuHucresi } from './DurumHucreleri.tsx';
 import { AdimDurumuSekmesi } from './AdimDurumu.tsx';
 import { STATU } from './adim-durumu.ts';
 import { adimOzeti } from './adim-ozeti.ts';
@@ -93,7 +95,7 @@ const SIRA_DEGERLERI: Readonly<Record<string, (e: IzlemeEmri) => string | number
 };
 const BITEN_SIRALANAN: ReadonlySet<string> = new Set(['emirNo', 'parca', 'termin', 'adet', 'saglam'] satisfies NonNullable<BitenEmirlerSorgusu['sirala']>[]);
 type MatrisEmri = AdimMatrisiCevabi['emirler'][number];
-// 4626: açık emirde "Adım durumu" (ilk bitmemiş adım ve statüsü, biten / toplam) ve "Son durum" notu; ikisi Adım Durumu matrisinden okunur.
+// 4626: açık emirde "Adım durumu" (ilk bitmemiş adım ve statüsü, biten / toplam); Adım Durumu matrisinden okunur.
 function adimDurumuHucresi(m: MatrisEmri | undefined): ReactNode {
   if (m === undefined) return YOK;
   const o = adimOzeti(m);
@@ -107,10 +109,19 @@ function adimDurumuHucresi(m: MatrisEmri | undefined): ReactNode {
     </span>
   );
 }
-function sonDurumHucresi(m: MatrisEmri | undefined): ReactNode {
-  const s = m?.sonDurum ?? null;
-  if (s === null || s.metin === null) return YOK;
-  return <span className="tc-emir-yigin"><span className="tc-emir-son-durum" title={s.metin}>{s.metin}</span><small className="tc-emir-alt-satir">{s.kisiAdi ?? 'kişi'} · {kisaZaman(s.zaman)}</small></span>;
+// 5656: Durum ve Son durum, emirde de iş emrinde de aynı hücredir; yazma yetkisi olan üstüne basıp değiştirir. Emrin uyarıları (beklemede, parça
+// kalmadı) elle durumun yanında kalır.
+interface YaziYetkisi { okur: boolean; yazar: boolean }
+const yazmaEngeli = (e: IzlemeEmri): string | null => (e.bekletme != null ? 'Emir beklemede; önce bekletme kaldırılır.' : e.ustKayit === true ? 'Partilere bölünmüş emrin durumu partilerinden gelir.' : null);
+function emirDurumHucresi(e: IzlemeEmri, yetki: YaziYetkisi): ReactNode {
+  const durumlar = durumRozetleri(e);
+  const ekler: DurumGosterimi[] = [...(e.bekletme ? [{ etiket: 'Beklemede', ton: 'uyari' } as const] : []), ...(e.rotaBekliyor === true ? [{ etiket: 'Rota bekliyor', ton: 'uyari' } as const] : [])];
+  const ciz = (l: readonly DurumGosterimi[]) => l.map((d, i) => <Fragment key={d.etiket}>{i > 0 && ' '}<Rozet ton={d.ton}>{d.etiket}</Rozet></Fragment>);
+  const rozetler = ciz([...durumlar, ...ekler]);
+  return (
+    <StatuHucresi emirId={e.id} emirNo={e.emirNo} emirDurumu={e.durum} adim={null} elle={e.emirElle ?? null} otomatik={durumlar.at(-1)!} engel={yazmaEngeli(e)} yazilir={yetki.yazar}
+      rozetler={e.parcaKalmadi == null ? rozetler : <span className="tc-emir-durum-yigini">{rozetler}</span>} uyarilar={ciz([...durumlar.slice(0, -1), ...ekler])} />
+  );
 }
 const adimDurumuMetni = (m: MatrisEmri | undefined): string | null => {
   if (m === undefined) return null;
@@ -122,7 +133,7 @@ function EmirNo({ e }: { e: IzlemeEmri }) {
   const { search } = useLocation();
   return <Link to={`/uretim-emirleri/${e.id}`} state={{ liste: search } satisfies ListedenGelis} className="tc-emir-kod tc-emir-no" onClick={(o) => { o.stopPropagation(); }}>{e.emirNo}</Link>;
 }
-const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSutunu | null, acik: boolean, matris: ReadonlyMap<number, MatrisEmri> | null = null): Sutun<IzlemeEmri>[] => [
+const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSutunu | null, acik: boolean, yetki: YaziYetkisi, matris: ReadonlyMap<number, MatrisEmri> | null = null): Sutun<IzlemeEmri>[] => [
   { anahtar: 'emirNo', baslik: 'Emir no', sabit: 'sol', kirilmaz: true, sirala: true, csv: (e) => e.emirNo,
     hucre: (e) => <EmirNo e={e} /> },
   // 4659 a: malzeme no ve adı tek sütunda iki satırdır (iş emri satırında OP ve operasyon); seçilen makine ilk ekranda kalır.
@@ -142,15 +153,9 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
   { anahtar: 'parcaRev', kartta: true, baslik: 'Parça rev.', kirilmaz: true, sirala: true, csv: (e) => (e.parcaRevizyonu == null ? null : parcaRevMetni(e.parcaRevizyonu)),
     hucre: (e) => (e.parcaRevizyonu === undefined ? null
       : <span className="tc-emir-rev" data-bos={e.parcaRevizyonu === null ? '' : undefined}>{parcaRevMetni(e.parcaRevizyonu)}</span>) },
-  { anahtar: 'durum', baslik: 'Durum', sirala: true, csv: durumMetni, hucre: (e) => {
-      const rozetler = (
-        <>
-          {durumRozetleri(e).map((d, i) => <Fragment key={d.etiket}>{i > 0 && ' '}<Rozet ton={d.ton}>{d.etiket}</Rozet></Fragment>)}
-          {e.bekletme && <> <Rozet ton="uyari">Beklemede</Rozet></>}{e.rotaBekliyor === true && <> <Rozet ton="uyari">Rota bekliyor</Rozet></>}
-        </>
-      );
-      return e.parcaKalmadi == null ? rozetler : <span className="tc-emir-durum-yigini">{rozetler}</span>;
-    } },
+  { anahtar: 'durum', baslik: 'Durum', sirala: true, csv: durumMetni, hucre: (e) => emirDurumHucresi(e, yetki) },
+  ...(yetki.okur ? [{ anahtar: 'sonDurum', kartta: true, kartTamSatir: true, baslik: 'Son durum', csv: (e: IzlemeEmri) => e.sonDurum?.metin ?? null,
+    hucre: (e: IzlemeEmri) => <SonDurumHucresi emirId={e.id} emirNo={e.emirNo} isEmriId={null} sonDurum={e.sonDurum} yazilir={yetki.yazar} /> }] : []),
   // Planlamada en çok bakılan tarihler ilk ekranda, Durum'un hemen ardından (4081-2); termin telefon kartında da görünür.
   // 4702: hesaplanan gün (plan) önde, sipariş termini yanında bilgidir.
   zamanSutunu('planBaslangic', 'Planlanan başlangıç', (e) => e.planBaslangic ?? null),
@@ -168,7 +173,6 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
   ...(acik ? [{ anahtar: 'suAn', kartta: true, kartTamSatir: true, baslik: 'Şu an', suzgecsiz: true, csv: false as const, hucre: suAnMetni }] : []),
   ...(matris ? [
     { anahtar: 'adimDurumu', kartta: true, kartTamSatir: true, baslik: 'Adım durumu', csv: (e: IzlemeEmri) => adimDurumuMetni(matris.get(e.id)), hucre: (e: IzlemeEmri) => adimDurumuHucresi(matris.get(e.id)) },
-    { anahtar: 'sonDurum', kartta: true, kartTamSatir: true, baslik: 'Son durum', csv: (e: IzlemeEmri) => matris.get(e.id)?.sonDurum?.metin ?? null, hucre: (e: IzlemeEmri) => sonDurumHucresi(matris.get(e.id)) },
   ] : []),
   { anahtar: 'istasyon', baslik: 'İstasyon', sirala: true, bossaGizle: true, csv: (e) => e.istasyon?.ad ?? null, hucre: (e) => e.istasyon?.ad ?? null },
   ...(smartes && acik ? [{ anahtar: 'smartes', kartRozet: true, baslik: 'SmartES', suzgecsiz: true, csv: false as const, hucre: (e: IzlemeEmri) => <SmartesEmirHucresi bilgi={smartes.emir(e.id)} hata={smartes.hata} /> }] : []),
@@ -263,6 +267,7 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const duzenler = islemler.includes('uretim-emirleri.duzenle');
   const smartesEksik = smartesEksikSayisi(useSmartesEksik(1, adimliOkur).data);
   const adimDurumuOkur = adimliOkur || islemler.includes('sayfa.adim-durumu');
+  const yaziYetkisi: YaziYetkisi = { okur: adimDurumuOkur, yazar: islemler.includes('uretim-emirleri.adim-durumu-yaz') };
   const girisGorur = adimliOkur && uretimGirisiVarMi();
   const bekleyen = useBekleyenIsler();
   const gorunum: Gorunum = adresGorunumu === 'bitenler' ? 'bitenler'
@@ -345,11 +350,11 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     enabled: gorunum === 'acik' && adimDurumuOkur,
   });
   const matris = adimDurumuOkur ? new Map((matrisOkuma.data?.emirler ?? []).map((m) => [m.emirId, m])) : null;
-  const acikSutunlari = sutunlar(resimler, smartes, true, matris);
+  const acikSutunlari = sutunlar(resimler, smartes, true, yaziYetkisi, matris);
   const isEmirleri = useIsEmriAltSatirlari();
   const [duzenlenen, setDuzenlenen] = useState<{ emirId: number; isEmriId: number } | null>(null);
   const [emirDuzenlenen, setEmirDuzenlenen] = useState<number | null>(null);
-  const altSutunlar = isEmriSutunlari(acikSutunlari, duzenler ? (x) => { setDuzenlenen({ emirId: x.emir.id, isEmriId: x.i.id }); } : null);
+  const altSutunlar = isEmriSutunlari(acikSutunlari, { matris, yazar: yaziYetkisi.yazar }, duzenler ? (x) => { setDuzenlenen({ emirId: x.emir.id, isEmriId: x.i.id }); } : null);
   const duzenEmri = duzenlenen === null ? null : isEmirleri.emir(duzenlenen.emirId);
   const duzenIsEmri = duzenEmri?.isEmirleri.find((i) => i.id === duzenlenen?.isEmriId);
   const emirDuzenEmri = emirDuzenlenen === null ? null : isEmirleri.emir(emirDuzenlenen);
@@ -461,7 +466,7 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       {(gorunum === 'acik' || gorunum === 'bitenler') && sorgu.isError && !sorgu.data && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Emirler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
       {gorunum === 'acik' && liste.data && (
         <>
-          <Tablo<EmirSatiri> etiket="Üretim emirleri" kip="kayit" kisa={kisaEmir(smartes, matris)} serit={(e) => (e.ie ? undefined : seritTonu(e))} sutunlar={sayfaSutunlari} satirlar={sayfaSatirlari}
+          <Tablo<EmirSatiri> etiket="Üretim emirleri" kip="kayit" sikisik kisa={kisaEmir(smartes, matris)} serit={(e) => (e.ie ? undefined : seritTonu(e))} sutunlar={sayfaSutunlari} satirlar={sayfaSatirlari}
             satirAnahtari={(e) => (e.ie ? `ie${String(e.ie.i.id)}` : e.id)}
             satirSec={emriAc}
             satirTuru={(e) => (e.ie ? 'is-emri' : undefined)}
@@ -498,7 +503,7 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       {gorunum === 'bitenler' && bitenler.data && (
         // Bitenler sunucuda sayfalıdır: sıralama da sunucuda, yalnız kabul ettiği sütunlardadır. Sütun süzgeci yalnız görünen sayfaya uyacağı için yoktur;
         // düzen açık listeyle ortaktır.
-        <Tablo etiket="Biten üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={sutunlar(resimler, smartes, false).map((s) => ({ ...s, sirala: BITEN_SIRALANAN.has(s.anahtar) }))} satirlar={bitenler.data.satirlar} satirAnahtari={(e) => e.id}
+        <Tablo etiket="Biten üretim emirleri" kip="kayit" sikisik serit={seritTonu} sutunlar={sutunlar(resimler, smartes, false, yaziYetkisi).map((s) => ({ ...s, sirala: BITEN_SIRALANAN.has(s.anahtar) }))} satirlar={bitenler.data.satirlar} satirAnahtari={(e) => e.id}
           izgara={{ anahtar: IZGARA }} arac={{ sol: bitenCipler, gorunum: { anahtar: IZGARA }, arama: { deger: araGirdi, degistir: araYaz, etiket: 'Bitenlerde ara', yerTutucu: 'Emir no, malzeme' } }}
           satirSec={emriAc} bosMesaj="Biten emir yok" mesgul={bitenler.isPlaceholderData}
           siralama={bitenSirasi} siralamaDegistir={(s) => { setBitenSirasi(s); setSayfa(1); }}
