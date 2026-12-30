@@ -674,6 +674,8 @@ export function Tahta(o: TahtaOzellikleri) {
   useEffect(() => () => { parmak.current?.dinleme(); }, []);
   useEffect(() => {
     const kaldir = (ev: PointerEvent): void => {
+      // Ekranda önceden duran dokunuş (avuç) kalkınca sürükleyen parmağın işi bırakılmaz.
+      if (parmak.current !== null && ev.pointerId !== parmak.current.kimlik) return;
       const surukledi = surukleniyor.current, parmakla = parmak.current !== null;
       const altindaki = parmakla ? document.elementFromPoint(ev.clientX, ev.clientY) : ev.target, icinde = altindaki instanceof Element && kap.current?.contains(altindaki) === true;
       basilan.current = null; surukleniyor.current = false;
