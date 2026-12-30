@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { SISTEM_FORMLARI, bosFormYolu } from '#paylasilan/sistem-formlari.ts';
 import type { YonetimBelgesiAyrintisi, YonetimSurumu } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
-import { YONETIM_BELGESI_TUR_ADLARI } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
-import { Bant, BilgiListesi, CokSatir, Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, SayfaBasligi, useBildirim, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
+import { YONETIM_BELGESI_TUR_ADLARI, YONETIM_DOSYA_TUR_ADLARI } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
+import { Bant, BilgiListesi, CokSatir, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, SayfaBasligi, useBildirim, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../../ortak/veri/api.ts';
-import { ikiliOku, kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
+import { ikiliOku } from '../../../ortak/veri/dosya-aktarimi.ts';
+import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { anahtarlar } from '../anahtarlar.ts';
 import { tarihMetni, zamanMetni } from '../gorunum.ts';
 import { useBelge, useTelefonProfili } from '../veri.ts';
 import { BilgiPenceresi, KomutPenceresi, SurumPenceresi, belgeYolu, komutHatasi, useBelgeKomutu } from './BelgePencereleri.tsx';
+import { DosyaCipleri, surumDosyaYolu, type InenDosya } from './DosyaCipleri.tsx';
 import { KimGorurSatiri } from './KimGorur.tsx';
 import { SURUM_DURUMU, belgeDurumu, surumAdi } from './gorunum.ts';
 import '../formlar.css';
 
-type Islem = 'bilgi' | 'surum' | 'gonder' | 'yayimla' | 'geri-cevir' | 'kaldir' | 'taslak-sil';
+type Islem = 'bilgi' | 'surum' | 'gonder' | 'yururluk' | 'yayimla' | 'geri-cevir' | 'kaldir' | 'taslak-sil';
 
 export function BelgeSayfasi() {
   const { id } = useParams();
@@ -29,6 +32,7 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
   const git = useNavigate();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  const kisiYetkisi = useYetki();
   const { belge: b, surumler } = veri;
   const salt = useTelefonProfili();
   const yetki = salt ? { hazirlar: false, yayimlar: false } : veri.yetki;
@@ -41,6 +45,8 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
   const onayda = acik?.durum === 'onay-bekliyor';
   // Yayımlayacak kişi önce onay bekleyeni, öbürleri yürürlükteki sürümü görür; geçersiz sürüm yalnız seçilince açılır.
   const gorunen = surumler.find((s) => s.id === secilen) ?? (yetki.yayimlar && onayda ? acik : son ?? acik ?? surumler[0] ?? null);
+  const yol = salt ? null : veri.yururlugeAlir;
+  const kaldirir = salt ? null : veri.kaldirir;
   const govde = acik === null ? null : { surumId: acik.id, surum: b.surum };
   const geriCek = useBelgeKomutu(() => api.post<YonetimBelgesiAyrintisi>(`${belgeYolu(b.id)}/geri-cek`, govde), () => { bildir('tamam', 'Taslak geri çekildi.'); });
   const kapat = () => islemYaz(null);
@@ -52,21 +58,25 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
       { anahtar: 'taslak-sil', baslik: 'Taslağı sil', simge: 'trash' as const, sec: () => islemYaz('taslak-sil') },
     ] : []),
     ...(yetki.hazirlar && !onayda && !kaldirildi ? [{ anahtar: 'bilgi', baslik: 'Bilgileri düzenle', simge: 'edit' as const, sec: () => islemYaz('bilgi') }] : []),
-    ...(yetki.yayimlar && yururlukte !== null && acik === null ? [{ anahtar: 'kaldir', baslik: 'Yürürlükten kaldır', simge: 'x' as const, sec: () => islemYaz('kaldir') }] : []),
+    ...(yol === 'kagittan' && b.acik?.eksik == null ? [{ anahtar: 'kagittan', baslik: 'Kâğıttan yürürlüğe al', simge: 'file' as const, sec: () => islemYaz('yururluk') }] : []),
+    ...(kaldirir !== null ? [{ anahtar: 'kaldir', baslik: 'Yürürlükten kaldır', simge: 'x' as const, sec: () => islemYaz('kaldir') }] : []),
   ];
   const birincil = yetki.yayimlar && onayda ? { etiket: 'Yayımla', simge: 'check' as const, yap: () => islemYaz('yayimla') }
+    : yol === 'form' ? { etiket: 'Yürürlüğe al', simge: 'check' as const, yap: () => islemYaz('yururluk'), pasif: b.acik?.eksik != null }
     : yetki.hazirlar && acik?.durum === 'taslak' ? { etiket: 'Onaya gönder', simge: 'check' as const, yap: () => islemYaz('gonder'), pasif: b.acik?.eksik != null }
       : yetki.hazirlar && yururlukte !== null && acik === null ? { etiket: 'Yeni sürüm', simge: 'plus' as const, yap: () => islemYaz('surum') } : null;
   const durum = belgeDurumu(b);
+  const sistem = SISTEM_FORMLARI.find((f) => f.anahtar === b.sistemFormu) ?? null;
+  const bosForm = sistem === null || salt || !kisiYetkisi.var('kalite-merkezi.oku') ? null : bosFormYolu(sistem);
   return (
     <div className="tc-frm-sayfa">
-      <SayfaBasligi baslik={b.ad} simge="book" geri={{ etiket: 'Formlar ve Belgeler', yap: () => { void git('/formlar'); } }} alt={`${b.numara} · ${YONETIM_BELGESI_TUR_ADLARI[b.tur]} · ${b.bolum}`}
+      <SayfaBasligi baslik={b.ad} simge="book" geri={{ etiket: 'Formlar Merkezi', yap: () => { void git('/formlar'); } }} alt={`${b.numara} · ${YONETIM_BELGESI_TUR_ADLARI[b.tur]} · ${b.bolum}`}
         eylemler={eylemler} {...(birincil === null ? {} : { birincil })} />
       {geriCek.isError && <p className="tc-frm-hata" role="alert">{komutHatasi(geriCek.error, 'İşlem yapılamadı.')}</p>}
       {veri.kaldirma !== null && <Bant ton="hata" rol="note" baslik="Yürürlükten kaldırıldı">{`${veri.kaldirma.neden} (${veri.kaldirma.kaldiran ?? '—'}, ${zamanMetni(veri.kaldirma.zaman)})`}</Bant>}
       {acik?.geriNeden != null && <Bant ton="uyari" rol="note" baslik={`${surumAdi(acik)} geri çevrildi`}>{`${acik.geriNeden} (${acik.geriCeviren ?? '—'})`}</Bant>}
-      {acik?.durum === 'taslak' && b.acik?.eksik != null && <Bant ton="uyari" rol="note">{`Onaya gönderilemez: ${b.acik.eksik}`}</Bant>}
-      {!veri.yayimlayanVar && acik !== null && <Bant ton="uyari" rol="note">Yayımlayabilecek etkin kişi yok. Genel Müdür Yardımcısı rolü verilene kadar belge yayımlanamaz.</Bant>}
+      {acik?.durum === 'taslak' && b.acik?.eksik != null && <Bant ton="uyari" rol="note">{`${yol === 'form' ? 'Yürürlüğe alınamaz' : 'Onaya gönderilemez'}: ${b.acik.eksik}`}</Bant>}
+      {!veri.yayimlayanVar && acik !== null && yol !== 'form' && <Bant ton="uyari" rol="note">Yayımlayabilecek etkin kişi yok. Genel Müdür Yardımcısı rolü verilene kadar belge yayımlanamaz.</Bant>}
       {b.gozdenGecirmeGecti && veri.yetki.hazirlar && <Bant ton="uyari" rol="note">{`Gözden geçirme günü geçti: ${tarihMetni(b.gozdenGecirme)}`}</Bant>}
       <div className="tc-frm-belge">
         <div className="tc-frm-yigin">
@@ -76,6 +86,9 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
               ['Ad', b.ad],
               ['Durum', <Rozet key="d" ton={durum.ton}>{durum.ad}</Rozet>],
               ['Yürürlükteki sürüm', yururlukte === null ? null : `${surumAdi(yururlukte)} · ${tarihMetni(yururlukte.revTarihi)}`],
+              ...(b.kagittan ? [['Kaynak', 'Kâğıttan alındı, onaydan geçmedi'] as const] : []),
+              ...(sistem === null ? [] : [['Doldurulduğu yer', <Link key="s" to={sistem.yol}>{sistem.yer}</Link>] as const]),
+              ...(bosForm === null ? [] : [['Sistemdeki hâli', <Link key="bf" to={bosForm}>Boş form</Link>] as const]),
               ['Gözden geçirme', b.gozdenGecirme === null ? null : tarihMetni(b.gozdenGecirme)],
               ...(veri.gizlilik === null ? [] : [['Gizlilik', veri.gizlilik] as const]),
               ...(b.kisitli ? [['Kim görür', 'Yalnız seçilen roller'] as const] : []),
@@ -104,15 +117,16 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
           </Kart>
         </div>
         {gorunen !== null && (salt
-          ? <Kart baslik="Belgenin kendisi"><DurumKutusu durum="bos" mesaj="PDF telefonda açılmaz; bilgisayardan açın." /></Kart>
+          ? <Kart baslik="Belgenin kendisi"><DurumKutusu durum="bos" mesaj="Dosya telefonda açılmaz; bilgisayardan açın." /></Kart>
           : <SurumGoruntusu key={gorunen.id} belge={veri} s={gorunen} />)}
       </div>
       {islem === 'bilgi' && <BilgiPenceresi veri={veri} kapat={kapat} />}
       {islem === 'surum' && <SurumPenceresi veri={veri} kapat={kapat} />}
       {islem === 'gonder' && acik !== null && <Gonder veri={veri} s={acik} kapat={kapat} />}
+      {islem === 'yururluk' && acik !== null && <YururlugeAl veri={veri} s={acik} kagittan={yol === 'kagittan'} kapat={kapat} />}
       {islem === 'yayimla' && acik !== null && <Yayimla veri={veri} s={acik} kapat={kapat} />}
       {islem === 'geri-cevir' && govde !== null && <Nedenli baslik="Belgeyi geri çevir" dugme="Geri çevir" etiket="Ne düzeltilecek" yol={`${belgeYolu(b.id)}/geri-cevir`} govde={govde} kapat={kapat} />}
-      {islem === 'kaldir' && <Nedenli baslik="Yürürlükten kaldır" dugme="Yürürlükten kaldır" etiket="Neden" yol={`${belgeYolu(b.id)}/kaldir`} govde={{ surum: b.surum }} kapat={kapat}
+      {islem === 'kaldir' && <Nedenli baslik="Yürürlükten kaldır" dugme="Yürürlükten kaldır" etiket="Neden" yol={`${belgeYolu(b.id)}/${kaldirir === 'form' ? 'form-kaldir' : 'kaldir'}`} govde={{ surum: b.surum }} kapat={kapat}
         aciklama="Belge silinmez, 'Yürürlükten kaldırıldı' yazısıyla okunur. Geri alınmaz; numarası yeniden kullanılmaz." />}
       {islem === 'taslak-sil' && govde !== null && <TaslakSil veri={veri} govde={govde} kapat={kapat} silindi={(belgeSilindi) => {
         kapat();
@@ -126,47 +140,63 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
 
 const surumNotu = (s: YonetimSurumu): string => [
   s.neDegisti,
-  s.yayimlandi !== null ? `Yayımlayan ${s.yayimlayan ?? '—'}${s.adina === null ? '' : ` (${s.adina} adına)`}, ${zamanMetni(s.yayimlandi)}` : `Hazırlayan ${s.hazirlayan ?? '—'}, ${zamanMetni(s.hazirlandi)}`,
+  s.yayimlandi !== null ? `${s.kagittan ? 'Kâğıttan alan' : 'Yayımlayan'} ${s.yayimlayan ?? '—'}${s.adina === null ? '' : ` (${s.adina} adına)`}, ${zamanMetni(s.yayimlandi)}` : `Hazırlayan ${s.hazirlayan ?? '—'}, ${zamanMetni(s.hazirlandi)}`,
 ].filter((m) => m !== null).join(' · ');
 
 const PDF = 'application/pdf';
 function SurumGoruntusu({ belge: { belge: b, surumler }, s }: { belge: YonetimBelgesiAyrintisi; s: YonetimSurumu }) {
-  const [dosya, dosyaYaz] = useState<{ veri: Uint8Array; adres: string } | null>(null);
-  const [hata, hataYaz] = useState<string | null>(null);
-  const yol = `${belgeYolu(b.id)}/surumler/${String(s.id)}/dosya`;
-  // Taslağın dosyası aynı sürümde değişebilir: özet değişince yeniden okunur.
-  useEffect(() => {
-    const iptal = new AbortController();
-    let adres: string | null = null;
-    dosyaYaz(null);
-    hataYaz(null);
-    ikiliOku(yol, iptal.signal).then((veri) => {
-      if (iptal.signal.aborted) return;
-      adres = URL.createObjectURL(new Blob([new Uint8Array(veri)], { type: PDF }));
-      dosyaYaz({ veri, adres });
-    }, (h: unknown) => { if (!iptal.signal.aborted) hataYaz(h instanceof ApiHatasi && h.durum === 404 ? 'Dosya bulunamadı.' : hataIletisi(h, 'Dosya açılamadı')); });
-    return () => { iptal.abort(); if (adres !== null) URL.revokeObjectURL(adres); };
-  }, [yol, s.ozet]);
   const gecerli = surumler.find((x) => x.durum === 'yayinda');
   const gecersiz = s.durum === 'eski' || b.durum === 'kaldirildi';
   const onay = s.durum === 'taslak' || s.durum === 'onay-bekliyor';
+  const onEk = gecersiz ? 'GEÇERSİZ ' : onay ? 'TASLAK ' : '';
+  const dosyalar: InenDosya[] = [...(s.dosya === null ? [] : [{ tur: s.dosya.tur, ad: `${onEk}${s.dosya.ad}`, es: false }]), ...(s.es === null ? [] : [{ tur: s.es.tur, ad: `${onEk}${s.es.ad}`, es: true }])];
   return (
     <Kart baslik={`${surumAdi(s)} · ${tarihMetni(s.revTarihi)}`}>
       <div className="tc-frm-yigin">
         {s.durum === 'eski' && <Bant ton="hata" rol="note" baslik="GEÇERSİZ">{gecerli === undefined || b.durum === 'kaldirildi' ? 'Bu sürüm yürürlükte değil.' : `Yürürlükteki sürüm ${surumAdi(gecerli)}.`}</Bant>}
         {onay && <Bant ton="uyari" rol="note">Bu sürüm henüz yayımlanmadı; yürürlükte değil.</Bant>}
-        {hata !== null ? <DurumKutusu durum="hata" mesaj={hata} />
-          : dosya === null ? <DurumKutusu durum="yukleniyor" mesaj="Dosya açılıyor" />
-            : (
-              <>
-                <iframe className="tc-frm-pdf" title={`${b.numara} ${surumAdi(s)}`} src={dosya.adres} />
-                <span className="tc-frm-satir">
-                  <Dugme simge="download" onClick={() => kaydet(dosya.veri, `${gecersiz ? 'GEÇERSİZ ' : onay ? 'TASLAK ' : ''}${s.dosyaAdi}`, PDF)}>İndir</Dugme>
-                </span>
-              </>
-            )}
+        {s.dosya === null ? <DurumKutusu durum="bos" mesaj="Dosyası henüz eklenmedi." />
+          : s.dosya.tur === 'pdf' ? <PdfGoruntusu key={s.dosya.ozet} yol={surumDosyaYolu(b.id, s.id, false)} baslik={`${b.numara} ${surumAdi(s)}`} />
+            : <DurumKutusu durum="bos" mesaj={`${YONETIM_DOSYA_TUR_ADLARI[s.dosya.tur]} dosyası burada açılmaz; indirip açın.`} />}
+        {dosyalar.length > 0 && <DosyaCipleri belgeId={b.id} surumId={s.id} dosyalar={dosyalar} dugme />}
       </div>
     </Kart>
+  );
+}
+
+// Taslağın dosyası aynı sürümde değişebilir: çağıran özeti anahtar verir, değişince yeniden okunur.
+function PdfGoruntusu({ yol, baslik }: { yol: string; baslik: string }) {
+  const [adres, adresYaz] = useState<string | null>(null);
+  const [hata, hataYaz] = useState<string | null>(null);
+  useEffect(() => {
+    const iptal = new AbortController();
+    let a: string | null = null;
+    ikiliOku(yol, iptal.signal).then((veri) => {
+      if (iptal.signal.aborted) return;
+      a = URL.createObjectURL(new Blob([new Uint8Array(veri)], { type: PDF }));
+      adresYaz(a);
+    }, (h: unknown) => { if (!iptal.signal.aborted) hataYaz(h instanceof ApiHatasi && h.durum === 404 ? 'Dosya bulunamadı.' : hataIletisi(h, 'Dosya açılamadı')); });
+    return () => { iptal.abort(); if (a !== null) URL.revokeObjectURL(a); };
+  }, [yol]);
+  if (hata !== null) return <DurumKutusu durum="hata" mesaj={hata} />;
+  return adres === null ? <DurumKutusu durum="yukleniyor" mesaj="Dosya açılıyor" /> : <iframe className="tc-frm-pdf" title={baslik} src={adres} />;
+}
+
+function YururlugeAl({ veri, s, kagittan, kapat }: { veri: YonetimBelgesiAyrintisi; s: YonetimSurumu; kagittan: boolean; kapat: () => void }) {
+  const { bildir } = useBildirim();
+  const b = veri.belge;
+  const k = useBelgeKomutu(() => api.post<YonetimBelgesiAyrintisi>(`${belgeYolu(b.id)}/yururluge-al`, { surumId: s.id, surum: b.surum, kagittan }), () => {
+    bildir('tamam', `${b.numara} ${surumAdi(s)} yürürlükte.`);
+    kapat();
+  });
+  const eskiTarihli = b.revTarihi !== null && s.revTarihi !== null && s.revTarihi < b.revTarihi;
+  return (
+    <KomutPenceresi baslik={kagittan ? 'Kâğıttan yürürlüğe al' : 'Yürürlüğe alınsın mı?'} dugme="Yürürlüğe al" hazir bekliyor={k.isPending} hata={k.isError ? komutHatasi(k.error, 'Yürürlüğe alınamadı.') : null} gonder={() => k.mutate(undefined)} kapat={kapat}>
+      <p>{`${b.numara} ${b.ad}, ${surumAdi(s)} (${tarihMetni(s.revTarihi)}) yürürlüğe girer.${b.revNo === null ? '' : ` Rev ${b.revNo} geçersiz olur.`}`}</p>
+      {eskiTarihli && <Bant ton="uyari" rol="note">{`Yürürlükteki Rev ${b.revNo ?? ''} daha yeni tarihli (${tarihMetni(b.revTarihi)}). Doğru revizyon olduğuna bakın.`}</Bant>}
+      {kagittan && <p>Belgenin kâğıtta zaten yürürlükte olduğunu beyan edersiniz. Onaya gitmez, "Kâğıttan alındı" diye işaretlenir ve Genel Müdür Yardımcısı'na bildirilir. Sonraki sürümler onaydan geçer.</p>}
+      <KimGorurSatiri veri={veri} />
+    </KomutPenceresi>
   );
 }
 

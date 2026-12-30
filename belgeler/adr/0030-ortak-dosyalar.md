@@ -1,6 +1,6 @@
 # ADR 0030 — Ortak dosyalar CORE içinde, klasör başına rol düzeyiyle yetkilendirilir
 
-Durum: kabul (2067 c, 2067-1 a, 04.11.2026; kabul 2067-2 a, dizin düzeltmesi 2197-10 a, 07.11.2026; seçici eki 3571 K-a, 22.11.2026). Numara 0030 koordinatörce 2067 için ayrıldı (04.11 03:10). ADR 0003'ü ve ADR 0009'u tamamlar.
+Durum: kabul (2067 c, 2067-1 a, 04.11.2026; kabul 2067-2 a, dizin düzeltmesi 2197-10 a, 07.11.2026; seçici eki 3571 K-a, 22.11.2026; Formlar Merkezi eki 5680 a, 30.12.2026). Numara 0030 koordinatörce 2067 için ayrıldı (04.11 03:10). ADR 0003'ü ve ADR 0009'u tamamlar.
 
 ## Bağlam
 
@@ -130,10 +130,17 @@ maddeleri bu klasörlere de uygulanır.
    görür; yoksa üst "Toplantılar" kökü özel düzeylidir, açılışta "Müşteriler" kökünün varsayılan rol düzeylerini alır, altındakiler
    miras alır. Yeni özel düzey yoktur; Yetkiler sekmesinden değişir. Üst düzeyde aynı adlı kişi klasörü varsa kök açılmaz, birleştirmez.
 
+## Ek: Formlar Merkezi'nde ofis belgesi (kart 5680; 5680 a, 30.12.2026)
+
+Kullanıcı onay kartında bu eki açıkça seçti. Belge Merkezi'nin yönetim belgeleri (şirketin formları, prosedürleri, talimatları) PDF'in
+yanında docx, xlsx ve pptx de bağlar; metin, csv ve CAD bağlamaz. 9. maddenin kuralları aynen geçer: tür içerikten bulunur, makrolu dosya
+reddedilir, sunucuda açılmaz ve önizlenmez, yalnız indirilir. Bir sürümde en çok bir PDF ve onun düzenlenebilir bir hâli durur; dosya
+adındaki uzantı içeriğe uymuyorsa bağlanmaz. Öteki modüllerin sınırı değişmez; onaylı belge ile ortak klasör ayrımı (seçenek b) sürer.
+
 ## Sonuçlar
 
 - `paylasilan/sozlesme/dosya.ts` tür listesi genişler (ortak nokta, ayrı kart ve kilit). Ofis belgesi diğer modüllere açılmaz;
-  her modül kendi `BagSiniri.turler` listesiyle sınırlı kalır.
+  her modül kendi `BagSiniri.turler` listesiyle sınırlı kalır. Tek istisna Formlar Merkezi'dir (aşağıdaki ek).
 - Yeni boş tablolar ve yeni işlemler göçle gelir; dolu tablo değişmez.
 - Ortak klasörün büyümesi 50 GB depo sınırını öteki modüllerle paylaşır; dolulukta yükleme reddedilir.
 

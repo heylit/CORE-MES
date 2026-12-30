@@ -52,7 +52,7 @@ test('Form bölümleri: ipucu olan Kod ve Ad kutuları ile Kaydet düğmesi ayn�
 test('Yeni form: ad, bölüm ve başlangıç aynı hizada; ayar konusu Formlar sayfasına götürür', async ({ page, ac }) => {
   await sahteUclar(page);
   await ayarEkrani(page, ac, 'sirket-formlari');
-  await page.getByRole('button', { name: 'Formlar sayfasını aç' }).click();
+  await page.getByRole('button', { name: "Formlar Merkezi'ni aç" }).click();
   await expect(page).toHaveURL(/\/formlar$/);
   await ac('/formlar/yeni?bolum=1');
   await expect(page.getByRole('combobox', { name: /Başlangıç/ }).locator('option', { hasText: 'Örnek: Tutanak' })).toHaveCount(1);

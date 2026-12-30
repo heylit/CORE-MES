@@ -67,7 +67,7 @@ describe('Formlar kütüphanesi', () => {
     expect(within(await tablo('Formlar')).getByText('ORN-Form 1')).toBeTruthy();
     const adresler = vi.mocked(fetch).mock.calls.map(([a]) => String(a));
     expect(adresler.some((a) => a.endsWith('/formlar/tasarim'))).toBe(false);
-    for (const ad of ['Yeni form', 'Taslak']) expect(screen.queryByRole('button', { name: ad })).toBeNull();
+    for (const ad of ['Form tasarla', 'Taslak']) expect(screen.queryByRole('button', { name: ad })).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.queryByRole('button', { name: /diğer işlemler/ })).toBeNull();
   });
@@ -81,7 +81,7 @@ describe('Formlar kütüphanesi', () => {
     await waitFor(() => expect(within(t).queryByText('ORN-Form 1')).toBeNull());
     expect(within(t).getByText('ORN-Form 3')).toBeTruthy();
     fireEvent.click(within(fihrist).getByRole('button', { name: /Bütün bölümler/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Yayında' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yürürlükte' }));
     expect(await within(fihrist).findByRole('button', { name: /ORN-Kalite\s*1/ })).toBeTruthy();
     expect(within(fihrist).getByRole('button', { name: /ORN-İnsan Kaynakları\s*0/ })).toBeTruthy();
   });
@@ -161,7 +161,7 @@ describe('klasörden toplu alma', () => {
   const ozet = () => screen.getByText(/Alınacak: |Alındı: /).textContent;
   async function klasorSec(dosyalar: File[]) {
     fireEvent.click(await screen.findByRole('button', { name: /diğer işlemler/ }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Klasörden form al' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Tasarlanmış form al (.json)' }));
     fireEvent.change(await screen.findByLabelText(/Klasör seç/), { target: { files: dosyalar } });
     return tablo('Klasördeki belgeler');
   }

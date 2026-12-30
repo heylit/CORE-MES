@@ -150,8 +150,8 @@
 .tc-frm-kutuphane > * { min-inline-size: 0; }
 .tc-frm-fihrist { display: none; }
 @media (min-width: 1100px) {
-  .tc-frm-kutuphane .tc-frm-suzgec { grid-template-columns: repeat(2, minmax(0, 14rem)); }
-  .tc-frm-kutuphane { grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); }
+  .tc-frm-kutuphane .tc-frm-suzgec { grid-template-columns: repeat(3, minmax(0, 14rem)); }
+  .tc-frm-kutuphane { grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); }
   .tc-frm-fihrist { display: grid; gap: var(--pay-ince); }
   .tc-frm-fihrist-dar { display: none; }
 }
@@ -167,7 +167,9 @@
 /* Uzun ad satır kırar; revizyon ve durum yana kaydırmadan görünür. */
 .tc-frm-ad { white-space: normal; overflow-wrap: anywhere; }
 @media (min-width: 700px) { .tc-frm-ad { max-inline-size: 22ch; } }
-@media (min-width: 1100px) { .tc-frm-ad { max-inline-size: 38ch; } }
+/* Menü açıkken 1280'de Rev ve tarihi de görünsün diye ad daha erken kırılır. */
+@media (min-width: 1100px) { .tc-frm-ad { max-inline-size: 26ch; } }
+@media (min-width: 1440px) { .tc-frm-ad { max-inline-size: 38ch; } }
 @media (min-width: 1500px) { .tc-frm-ad { max-inline-size: 64ch; } }
 .tc-frm-alt-yazi { display: block; color: var(--muted); font-size: var(--yazi-s); }
 .tc-frm-klasor {

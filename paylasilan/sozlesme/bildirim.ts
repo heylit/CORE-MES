@@ -179,6 +179,8 @@ const ELLE_TANIMLI_TURLER = {
   },
   'belge-merkezi.yonetim-yayimlandi': { baslik: 'Hazırladığın belge yayımlandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/formlar/belge', varsayilan: { mesaj: false, eposta: true } },
   'belge-merkezi.yonetim-geri-cevrildi': { baslik: 'Hazırladığın belge geri çevrildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/formlar/belge', varsayilan: { mesaj: false, eposta: true } },
+  // 5680: kâğıtta zaten yürürlükte olan prosedür ve talimatın onaysız alındığını yayımlayabilen günde tek bildirimle öğrenir.
+  'belge-merkezi.yonetim-kagittan-alindi': { baslik: 'Belgeler kâğıttan alındı', onem: 'bilgi', alanIslemler: [], yol: '/formlar', varsayilan: { mesaj: false, eposta: false } },
   'finans.onay-bekliyor': {
     baslik: 'Finans işlemi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['finans.onay'], yol: '/finans/onaylar', varsayilan: { mesaj: false, eposta: true },
   },
@@ -660,7 +662,7 @@ const KAYDA_BAGLI_TURLER: readonly string[] = [
   'malzemeler.kart-onaylandi', 'siparisler.siparis-onaylandi', 'siparisler.siparis-iptal-edildi', 'siparisler.iskonto-onaylandi', 'siparisler.termin-onaylandi',
   'ik.izin-onaylandi', 'ik.izin-reddedildi', 'ik.izin-degisti', 'ik.izin-onay-bekliyor',
   'plan.taslak-onaylandi', 'plan.taslak-geri-gonderildi', 'rota.revizyon-onaylandi', 'rota.revizyon-geri-gonderildi', 'formlar.kayit-onay-bekliyor',
-  'belge-merkezi.yonetim-onay-bekliyor', 'belge-merkezi.yonetim-yayimlandi', 'belge-merkezi.yonetim-geri-cevrildi',
+  'belge-merkezi.yonetim-onay-bekliyor', 'belge-merkezi.yonetim-yayimlandi', 'belge-merkezi.yonetim-geri-cevrildi', 'belge-merkezi.yonetim-kagittan-alindi',
   'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi', 'finans.onaylandi', 'finans.reddedildi', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
   'stok.teslim-yolda', 'stok.teslim-alindi', 'stok.teslim-reddedildi', 'stok.istek-hazir', 'stok.istek-teslim-edildi', 'stok.araba-devralindi',
   'malzemeler.degisiklik-talebi-onaylandi', 'malzemeler.degisiklik-talebi-reddedildi', 'siparisler.siparis-onayi-geri-alindi', 'siparisler.teklif-reddedildi',
@@ -873,8 +875,9 @@ export const bildirimPushTurleriCevabi = z.object({ satirlar: z.array(bildirimPu
 export const bildirimPushTurDegistirGovdesi = z.object({ acik: z.boolean() }).strict();
 
 // 3478 (3478-1 a, 3478-2 a): olay başına ana anahtar; satırı olmayan olay kapalıdır. Kademeli uyarının türleri kaynağın ayarına,
-// ekip çağrısı kendi yönlendirmesine bağlıdır: anahtar listesinde yoktur ve her zaman gider. Elle duyuru (yayın) bu yoldan geçmez.
-export const HER_ZAMAN_GIDEN_TURLER: readonly string[] = ['arkon.ekip-cagrisi', 'uretim-emirleri.kartsiz-izin-istendi'];
+// ekip çağrısı kendi yönlendirmesine bağlıdır: anahtar listesinde yoktur ve her zaman gider. Kâğıttan almanın bilgisi atlanan onayın
+// karşılığıdır, kapatılmaz (5680 a). Elle duyuru (yayın) bu yoldan geçmez.
+export const HER_ZAMAN_GIDEN_TURLER: readonly string[] = ['arkon.ekip-cagrisi', 'uretim-emirleri.kartsiz-izin-istendi', 'belge-merkezi.yonetim-kagittan-alindi'];
 export const KADEME_DENETIMLI_TURLER: readonly string[] = [
   ...new Set(KADEME_KAYNAK_ANAHTARLARI.flatMap((k) => kaynakKademeleri(k).map((n) => kademeTuru(k, n) as string))), 'projeler.hazirlik-ozet',
 ];

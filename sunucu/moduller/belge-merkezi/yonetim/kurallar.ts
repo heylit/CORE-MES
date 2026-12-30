@@ -1,30 +1,32 @@
 // 4886 D4a: yönetim belgelerinin saf kuralları; veritabanı ve saat yok.
+import { YUKLEME_ILETILERI, type BelgeDurumu } from '#paylasilan/sozlesme/yonetim-belgesi-yukleme.ts';
+import type { YonetimDosyaTuru } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
 
 export type SurumDurumu = 'taslak' | 'onay-bekliyor' | 'yayinda' | 'eski';
-export type BelgeDurumu = 'taslak' | 'yayinda' | 'kaldirildi';
 
 export const ILETILER = {
+  ...YUKLEME_ILETILERI,
   belgeYok: 'Belge bulunamadı.',
   surumYok: 'Sürüm bulunamadı.',
   bolumYok: 'Bölüm bulunamadı.',
   numaraDolu: 'Bu numara başka bir belgede kullanılıyor.',
   numaraFormda: 'Bu numara bir formda kullanılıyor.',
+  numaraSistemde: 'Bu kod sistemde doldurulan bir formun kodu; dosyayı kendi koduyla ekleyip o forma bağlayın.',
   numaraDegismez: 'Bir kez yayımlanan belgenin numarası değişmez; yeni numara için yeni belge açın.',
   revDolu: 'Bu revizyon numarası bu belgede zaten var.',
   ayniDosya: 'Bu dosya bu belgenin başka bir sürümünde var.',
-  acikTaslak: 'Belgenin açık bir taslağı var; önce o yayımlanır ya da silinir.',
-  taslakYok: 'Belgede açık taslak yok.',
-  onayda: 'Taslak onay bekliyor; değiştirmek için önce geri çekin.',
+  uzanti: 'Dosyanın adındaki uzantı içeriğine uymuyor.',
+  ikiAyni: 'Bir sürümde en çok bir PDF ve bir düzenlenebilir dosya durur.',
+  sistemDolu: 'Bu sistem formuna başka bir belge bağlı.',
+  formOnaysiz: 'Form onaya gönderilmez; hazırlayan yürürlüğe alır.',
+  formDegil: 'Yalnız formu hazırlayan yürürlükten kaldırır; öteki belgeleri Genel Müdür Yardımcısı kaldırır.',
+  geriCevrilmis: 'Genel Müdür Yardımcısı bu taslağı geri çevirdi; yürürlüğe onaydan geçerek girer.',
   onaydaDegil: 'Taslak onay beklemiyor; sayfayı yenileyin.',
   kaldirildi: 'Belge yürürlükten kaldırıldı; değiştirilmez.',
   yayimlanmamis: 'Hiç yayımlanmamış belge yürürlükten kaldırılmaz; taslağı silin.',
   yayimlayamaz: 'Prosedür ve talimatı yalnız Genel Müdür Yardımcısı ya da vekili yayımlar.',
   genisletme: 'Yayımlanmış belgeyi daha çok kişinin okumasını yalnız yönetici açar; seçim eski sürümleri de açar.',
   rolYok: 'Seçilen rol bulunamadı; sayfayı yenileyip yeniden seçin.',
-  revNoEksik: 'Revizyon numarası girin.',
-  revTarihiEksik: 'Revizyon tarihi girin.',
-  revTarihiGelecek: 'Revizyon tarihi bugünden sonra olamaz.',
-  neDegistiEksik: 'Ne değiştiğini yazın.',
 } as const;
 
 export interface BelgeOkuru { roller: readonly number[]; hazirlar: boolean; yayimlar: boolean }
@@ -54,33 +56,20 @@ export function hazirlamaReddi(durum: BelgeDurumu, acik: SurumDurumu | null): st
   return acik === 'onay-bekliyor' ? ILETILER.onayda : null;
 }
 
-const sayi = (rev: string): number | null => (/^\d+$/.test(rev) ? Number(rev) : null);
-// Sayısal numarada "0" ile "00" aynıdır ve sonraki numara büyüktür. Harfli numaranın sırası bilinmez, denetlenmez.
-export function revSirasiReddi(yeni: string, onceki: string | null): string | null {
-  const a = sayi(yeni);
-  const b = onceki === null ? null : sayi(onceki);
-  return a !== null && b !== null && a <= b ? `Revizyon numarası yayındaki ${onceki ?? ''} numarasından büyük olmalı.` : null;
-}
-
-export interface GonderilecekTaslak { revNo: string | null; revTarihi: string | null; neDegisti: string | null }
-// Yayındaki sürüm varsa bu sonraki sürümdür. İlk sürümde, kâğıtta 03 olsa da, ne değiştiği sorulmaz.
-export function gonderimReddi(t: GonderilecekTaslak, yayindakiRevNo: string | null, bugun: string): { ileti: string; alan: 'revNo' | 'revTarihi' | 'neDegisti' } | null {
-  if (t.revNo === null) return { ileti: ILETILER.revNoEksik, alan: 'revNo' };
-  const sira = revSirasiReddi(t.revNo, yayindakiRevNo);
-  if (sira !== null) return { ileti: sira, alan: 'revNo' };
-  if (t.revTarihi === null) return { ileti: ILETILER.revTarihiEksik, alan: 'revTarihi' };
-  if (t.revTarihi > bugun) return { ileti: ILETILER.revTarihiGelecek, alan: 'revTarihi' };
-  return yayindakiRevNo !== null && t.neDegisti === null ? { ileti: ILETILER.neDegistiEksik, alan: 'neDegisti' } : null;
-}
-
 export const gozdenGecirmeGecti = (tarih: string | null, durum: BelgeDurumu, bugun: string): boolean => tarih !== null && durum === 'yayinda' && tarih < bugun;
 
-// Toplu alma: numarayla duran belgeye ne yapılacağı. Var olan taslağın ve belgenin bilgisinin üstüne yazılmaz.
-export interface DuranBelge { durum: BelgeDurumu; acikVar: boolean; dosyaVar: boolean }
-export function almaKarari(formda: boolean, duran: DuranBelge | null): { yap: 'ac' | 'surum-ekle' } | { yap: 'vardi' } | { yap: 'alma'; neden: string } {
-  if (duran === null) return formda ? { yap: 'alma', neden: ILETILER.numaraFormda } : { yap: 'ac' };
-  if (duran.dosyaVar) return { yap: 'vardi' };
-  if (duran.durum === 'kaldirildi') return { yap: 'alma', neden: 'Bu numaralı belge yürürlükten kaldırıldı.' };
-  return duran.acikVar ? { yap: 'alma', neden: ILETILER.acikTaslak } : { yap: 'surum-ekle' };
+/* ---------------- 5680: Formlar Merkezi ---------------- */
+
+// Sürümün dosyaları tek düzende durur: PDF varsa o görünür, Word, Excel ya da PowerPoint onun düzenlenebilir hâlidir; PDF yoksa kendisi görünür.
+export interface SurumDosyasi { ozet: string; tur: YonetimDosyaTuru }
+export interface SurumDosyalari { dosya: SurumDosyasi | null; asil: SurumDosyasi | null }
+export function dosyalariYerlestir(var_: SurumDosyalari, gelen: readonly SurumDosyasi[]): SurumDosyalari | null {
+  const eski = [var_.dosya, var_.asil].filter((d) => d !== null);
+  const pdfMi = (d: SurumDosyasi) => d.tur === 'pdf';
+  if (gelen.filter(pdfMi).length > 1 || gelen.filter((d) => !pdfMi(d)).length > 1) return null;
+  const pdf = gelen.find(pdfMi) ?? eski.find(pdfMi) ?? null;
+  const ofis = gelen.find((d) => !pdfMi(d)) ?? eski.find((d) => !pdfMi(d)) ?? null;
+  return pdf === null ? { dosya: ofis, asil: null } : { dosya: pdf, asil: ofis };
 }
 
+export const uzantiUyar = (dosyaAdi: string, tur: string): boolean => dosyaAdi.toLowerCase().endsWith(`.${tur}`);
