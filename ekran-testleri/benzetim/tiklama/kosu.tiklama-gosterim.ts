@@ -458,9 +458,11 @@ test.describe('rota oluşturma ve onaylama', () => {
     const i = istemciAc(playwright);
     const kurulum = { i, r: rastgeleUret(randomInt(1_000_000)), bugun: tesisGunu() };
     const tesis = await tesisKur(kurulum);
-    const [urun, kisa, benzer, cubuk] = [await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'hammadde')];
+    const [urun, kisa, benzer, cubuk] = [await kartAc(kurulum, 'mamul', false), await kartAc(kurulum, 'mamul', false), await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'hammadde')];
     await milRotasi(kurulum, benzer.no, cubuk.no, tesis);
     const kontrol = (await i.oku('ornek.planlama', '/istasyonlar') as { istasyonlar: { id: number; kod: string; ad: string }[] }).istasyonlar.find((x) => x.id === tesis.kontrol.id)!;
+    // Dakikalık tarama gösterimin ortasına denk gelebilir; burada koşturulur ki sonuç saate bağlı kalmasın.
+    await i.yaz('ornek.planlama', '/rota/karttan-taslaklar', {});
     await ac('/recete-rota');
     await gosterimiYap(page, uyarla(rotaGosterimleri[0]!, [
       ['MM-ORN-00011', urun.kod], ['MM-ORN-00012', kisa.kod], ['00011', urun.kod], ['00012', kisa.kod], ['HM-ORN-00021 ORN çubuk Ø50×3000 mm', `${cubuk.kod} ${cubuk.ad}`], ['HM-ORN-00021', cubuk.kod],

@@ -84,8 +84,9 @@ export async function planlamaKaydiAc(i: Istemci, bugun: string): Promise<void> 
 
 interface OnaydakiKart { kimlik: string; kod: string; ad: string; onayla(kim: Hesap): Promise<{ durum: number; govde: unknown }> }
 
-// Açan kartı onaya gönderir; onaylayacak kişi ayrıca seçilir.
-export async function onayaGonder({ i, r }: Kurulum, tur: KartTuru, acan: Hesap = PLANLAMA): Promise<OnaydakiKart> {
+// Açan kartı onaya gönderir; onaylayacak kişi ayrıca seçilir. Kartında operasyon yazan mamulün rotasını sunucunun dakikalık taraması
+// karttan doldurur: rotası boş kalacak mamul operasyonsuz açılır.
+export async function onayaGonder({ i, r }: Kurulum, tur: KartTuru, acan: Hesap = PLANLAMA, operasyonlu = true): Promise<OnaydakiKart> {
   const kimlik = r.kod('kart').toLowerCase();
   const ad = r.kod({ mamul: 'parca', yarimamul: 'yari', hammadde: 'cubuk' }[tur]);
   const yol = `/malzeme-katalogu-kartlari/${kimlik}/kaydet`;
@@ -94,7 +95,7 @@ export async function onayaGonder({ i, r }: Kurulum, tur: KartTuru, acan: Hesap 
     if (tur !== 'hammadde') {
       const m = g['kayit'] as Kayit;
       if (tur === 'yarimamul') return { ...g, kayit: { ...m, g: { ...(m['g'] as Kayit), tip: 'Mil' } } };
-      return { ...g, kayit: { ...m, ops: [...(m['ops'] as Kayit[]), { no: 30, kod: 'BM', ad: 'Son kontrol' }] } };
+      return { ...g, kayit: { ...m, ops: operasyonlu ? [...(m['ops'] as Kayit[]), { no: 30, kod: 'BM', ad: 'Son kontrol' }] : [] } };
     }
     // Hammadde kilogramla tutulur ve giriş kontrolü istemez: senaryonun konusu ikisi de değildir.
     const kayit = g['kayit'] as Kayit;
@@ -106,9 +107,9 @@ export async function onayaGonder({ i, r }: Kurulum, tur: KartTuru, acan: Hesap 
   return { kimlik, kod, ad, onayla: (kim) => i.dene(kim, yol, govde(kod, 'aktif', sayi(onayda, 'surum'))) };
 }
 
-export async function kartAc(k: Kurulum, tur: KartTuru): Promise<{ no: number; kod: string; ad: string }> {
+export async function kartAc(k: Kurulum, tur: KartTuru, operasyonlu = true): Promise<{ no: number; kod: string; ad: string }> {
   const { i } = k;
-  const { kod, ad, onayla } = await onayaGonder(k, tur);
+  const { kod, ad, onayla } = await onayaGonder(k, tur, PLANLAMA, operasyonlu);
   const c = await onayla(KALITE);
   if (c.durum !== 200) throw new HazirlikHatasi(`kart onaylanmadı: ${String(c.durum)} ${String(alan(c.govde, 'mesaj'))}`);
   const bulunan = liste(await i.oku(PLANLAMA, `/malzemeler/secim-ara?q=${encodeURIComponent(kod)}`), 'sonuclar').find((s) => alan(s, 'kod') === kod);
