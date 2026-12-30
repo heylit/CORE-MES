@@ -66,11 +66,19 @@ export async function aileSayimKayitlari(db: Db, kokIdler: readonly number[]): P
                 AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE i.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id)) ORDER BY i.sira DESC LIMIT 1) AS "sonSaglam"
        FROM a JOIN uretim_emri e ON e.id = a.id ORDER BY e.id`, [[...kokIdler]]);
   const idler = isler.map((e) => e.id);
-  const adimlar = await db.sorgu<{ id: number }>('SELECT id, uretim_emri_id AS emir, op_no AS op, sira, dugum, tur FROM uretim_emirleri_is_emri WHERE uretim_emri_id = ANY($1::int[]) ORDER BY id', [idler]);
+  // Hatalı parçanın kalite adımı parçanın geçtiği bir operasyon değildir: kabul edilen, hatanın görüldüğü operasyonda sayılmış demektir. Reddedilenin adımı
+  // hatalı kaydının numarasıyla (hatali) gelir. Öteki kararlarda bu adımın sayımı okunmaz.
+  const adimlar = await db.sorgu<{ id: number }>(
+    `SELECT i.id, i.uretim_emri_id AS emir, COALESCE(a.op_no, i.op_no) AS op, COALESCE(a.sira, i.sira) AS sira, CASE WHEN a.id IS NULL THEN i.dugum ELSE a.dugum END AS dugum, COALESCE(a.tur, i.tur) AS tur,
+            CASE WHEN h.karar = 'red' THEN h.id END AS hatali
+       FROM uretim_emirleri_is_emri i LEFT JOIN uretim_emirleri_hatali_kaydi h ON h.kalite_is_emri_id = i.id LEFT JOIN uretim_emirleri_is_emri a ON a.id = h.is_emri_id AND h.karar IN ('kabul', 'sartli_kabul')
+      WHERE i.uretim_emri_id = ANY($1::int[]) ORDER BY i.id`, [idler]);
   const sayimlar = await db.sorgu<{ emir: number }>(
-    'SELECT is_emri_id AS adim, emir_id AS emir, tur, adet, zaman::text AS zaman, karar_zamani::text AS karar FROM uretim_sayimi WHERE emir_id = ANY($1::int[]) ORDER BY id', [idler]);
+    `SELECT s.is_emri_id AS adim, s.emir_id AS emir, s.tur, s.adet, s.zaman::text AS zaman, s.karar_zamani::text AS karar FROM uretim_sayimi s
+      WHERE s.emir_id = ANY($1::int[]) AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.kalite_is_emri_id = s.is_emri_id AND (h.karar IS NULL OR h.karar NOT IN ('kabul', 'sartli_kabul', 'red')))
+      ORDER BY s.id`, [idler]);
   return {
-    isler, emirler: sutunlar(isler, ['id', 'ust', 'emirNo', 'malzemeNo', 'birlestigi']), adimlar: sutunlar(adimlar, ['id', 'emir', 'op', 'sira', 'dugum', 'tur']),
+    isler, emirler: sutunlar(isler, ['id', 'ust', 'emirNo', 'malzemeNo', 'birlestigi']), adimlar: sutunlar(adimlar, ['id', 'emir', 'op', 'sira', 'dugum', 'tur', 'hatali']),
     sayimlar: sutunlar(sayimlar, ['adim', 'emir', 'tur', 'adet', 'zaman', 'karar']),
   };
 }
