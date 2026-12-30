@@ -601,6 +601,22 @@ describe('öteki sekmeler', () => {
     await waitFor(() => { expect(api.istek).toBe(1); });
   });
 
+  it('pencere başka sekmeye geçince buradaki kapanır, kişi kapattı sayılmaz (T14)', async () => {
+    const oteki = new Kanal('tmi-widget-masaustu');
+    const gelen: unknown[] = [];
+    oteki.onmessage = (o) => { gelen.push(o.data); };
+    ac();
+    await masaustundeAc();
+    await waitFor(() => { expect(gelen).toContain('gecti'); });
+    // Kendi duyurusu kendi penceresini kapatmaz.
+    await bekle(20);
+    expect(pencere()).not.toBeNull();
+    act(() => { oteki.postMessage('gecti'); });
+    await waitFor(() => { expect(pencere()).toBeNull(); });
+    await bekle(400);
+    expect(kapatildi()).toBeNull();
+  });
+
   it('ayar öteki sekmede kapatılınca buradaki pencere de kapanır (5645 T3)', async () => {
     const oteki = new Kanal('tmi-widget-masaustu');
     const gelen: unknown[] = [];

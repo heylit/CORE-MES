@@ -24,7 +24,7 @@ const EN_COK_DENEME = 3;
 const CEVAP_BEKLEME_MS = 80;
 
 const KANAL = 'tmi-widget-masaustu';
-type Ileti = 'sor' | 'var' | 'cikis' | 'ayar';
+type Ileti = 'sor' | 'var' | 'cikis' | 'ayar' | 'gecti';
 const kanalAc = (): BroadcastChannel | null => (typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(KANAL));
 
 function duyur(ileti: Ileti): void {
@@ -113,6 +113,8 @@ export function useMasaustuPenceresi(kisiId: number, { kendiliginden, gelebilirM
       if (!yasiyor.current) { yeni.close(); return false; }
       belgeyiHazirla(yeni);
       acildiYaz(kisiId, sahip);
+      // Tarayıcıların hepsi öteki sekmenin penceresini kendisi kapatmaz: masaüstünde iki widget kalmasın.
+      duyur('gecti');
       yeni.addEventListener('pagehide', () => {
         pencereYaz((p) => (p === yeni ? null : p));
         window.setTimeout(() => { if (yasiyor.current && bizKapattik.current !== yeni && rir()?.window === null) kapatildiYaz(kisiId, sahip, Date.now()); }, KAPANIS_BEKLEME_MS);
@@ -156,7 +158,7 @@ export function useMasaustuPenceresi(kisiId: number, { kendiliginden, gelebilirM
     if (kanal === null) return undefined;
     kanal.onmessage = (o: MessageEvent<Ileti>) => {
       if (o.data === 'sor') kanal.postMessage('var' satisfies Ileti);
-      else if (o.data === 'cikis') kapat();
+      else if (o.data === 'cikis' || o.data === 'gecti') kapat();
     };
     return () => { kanal.close(); };
   }, [pencere, kapat]);
