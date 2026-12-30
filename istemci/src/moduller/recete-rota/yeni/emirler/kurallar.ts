@@ -144,14 +144,18 @@ export function adimPlani(yerlesim: EkranYerlesimi | null, emirNo: string, opNo:
 export function canliAdimPlani(canli: PlanCanliOzeti | undefined, emirNo: string, opNo: number): AdimPlani | null {
   if (canli === undefined) return null;
   const anahtar = `${emirNo}|${String(opNo)}`;
-  const isler = canli.kuyruklar.flatMap((k) => k.isler.filter((x) => x.anahtar === anahtar).map((x) => ({ ...x, makineId: k.makineId })));
+  // Kişiye planlanan iş kişinin kuyruğundadır (4476); makinesi yoktur.
+  const isler = [
+    ...canli.kuyruklar.flatMap((k) => k.isler.map((x) => ({ ...x, makineId: k.makineId as number | null }))),
+    ...(canli.kisiKuyruklari ?? []).flatMap((k) => k.isler.map((x) => ({ ...x, makineId: null }))),
+  ].filter((x) => x.anahtar === anahtar);
   const baslangiclar = isler.flatMap((x) => x.baslangic ?? []).sort();
   if (baslangiclar.length === 0) return null;
   const bitisler = isler.map((x) => x.bitis ?? null);
   return {
     baslangic: baslangiclar[0] as string,
     bitis: bitisler.includes(null) ? null : (bitisler as string[]).sort().at(-1) as string,
-    makineIdler: [...new Set(isler.map((x) => String(x.makineId)))],
+    makineIdler: [...new Set(isler.flatMap((x) => (x.makineId === null ? [] : [String(x.makineId)])))],
   };
 }
 

@@ -1174,9 +1174,17 @@ async function adlariAl(
 }
 
 // 4669: plandaki bölünmüş işin payları salt okunur; bölünmemiş ya da plansız işte alan yok.
-function planPaylari(ad: Adlar, paylar: readonly { makineId: number | null; kisiId: number | null; adet: number }[] | undefined): Pick<IsEmri, 'planPaylari'> {
-  const l = (paylar ?? []).flatMap((p) => { const k = kaynakAdi(ad, p); return k === null ? [] : [{ kaynak: k, adet: p.adet }]; });
+function planPaylari(ad: Adlar, paylar: readonly (PlanYeri & { adet: number })[] | undefined): Pick<IsEmri, 'planPaylari'> {
+  const l = (paylar ?? []).flatMap((p) => { const k = kaynakAdi(ad, p); return k === null ? [] : [{ kaynak: k, adet: p.adet, baslangic: p.baslangic, bitis: p.bitis }]; });
   return l.length >= 2 ? { planPaylari: l } : {};
+}
+
+// 4659, 5657: iş emrinin canlı plandaki yeri. Başlayan ve biten adımda da durur; iptal edilenin plan satırı kalsa da işi yoktur, yazılmaz.
+function planAlanlari(ad: Adlar, planlanan: Awaited<ReturnType<PlanlananKaynakCozucusu>> | null, i: IsEmriSatiri, emirIptal: boolean): Pick<IsEmri, 'planlanan' | 'planBaslangic' | 'planBitis' | 'planPaylari'> {
+  if (planlanan === null) return {};
+  const y = emirIptal || i.durum === 'iptal' ? undefined : planlanan.get(i.id);
+  if (y === undefined) return { planlanan: null, planBaslangic: null, planBitis: null };
+  return { planlanan: kaynakAdi(ad, y), planBaslangic: y.baslangic, planBitis: y.bitis, ...planPaylari(ad, y.paylar) };
 }
 
 // Ad bulunamazsa kimlik gösterilir; ad uydurulmaz (yabancı anahtar kaydın var olduğunu garanti eder).
@@ -1502,8 +1510,7 @@ async function ayrintiOku(db: Db, id: number, gizli: ReadonlySet<number>): Promi
         const k = kaynakAdi(ad, a);
         return k === null ? [] : [{ kaynak: k, ayarSuresiDk: a.ayarSuresiDk, birimSureDk: a.birimSureDk }];
       }),
-      ...(planlanan === null ? {} : { planlanan: kaynakAdi(ad, planlanan.get(i.id) ?? { makineId: null, kisiId: null }) }),
-      ...planPaylari(ad, planlanan?.get(i.id)?.paylar),
+      ...planAlanlari(ad, planlanan, i, e.durum === 'iptal'),
       fason: !fasonMu(i) ? null : {
         ...fasonOzeti(kendiHareketleri),
         hareketler: kendiHareketleri.map((h) => ({
@@ -4217,9 +4224,9 @@ export type FasonSiparisTermini = (isEmriIdleri: readonly number[]) => Promise<R
 // 4659: iş emrinin canlı plandaki kaynağı plan modülündedir; plan bu modülü okuduğu için çözücü kablolama'da kaydedilir. Yerleşimi olmayan
 // iş emri haritada yoktur.
 // 4669: bölünmüş işte paylar (iki ya da daha çok) da gelir.
-export type PlanlananKaynakCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<ReadonlyMap<number, {
-  makineId: number | null; kisiId: number | null; paylar?: readonly { makineId: number | null; kisiId: number | null; adet: number }[];
-}>>;
+// 5657: yerin saatleri de gelir; bölünmüş işte payların ilk başlangıcı ve son bitişi.
+interface PlanYeri { makineId: number | null; kisiId: number | null; baslangic: string; bitis: string }
+export type PlanlananKaynakCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<ReadonlyMap<number, PlanYeri & { paylar?: readonly (PlanYeri & { adet: number })[] }>>;
 let planlananKaynakCozucusu: PlanlananKaynakCozucusu | null = null;
 export function planlananKaynakCozucusuKaydet(c: PlanlananKaynakCozucusu | null): PlanlananKaynakCozucusu | null {
   const onceki = planlananKaynakCozucusu;
