@@ -28,7 +28,9 @@ const adedi = (miktar: bigint): number => Number(miktar) / 1000;
 async function duzIsinUrunu(db: Db, uretimEmriId: number, gecis: AdimGecisi): Promise<IsinUrunu | null> {
   if (!gecis.duzRota()) return null;
   if (!gecis.siraDisi() && !(await sorgular.emirlerinElleAkisi(db, [uretimEmriId])).some((x) => x.elle)) return null;
-  if ((await emirAilesi(db, [uretimEmriId])).uyeler.length > 1) return null;
+  // Hatalı çıkanın kolu işi bölmez: sayım satırı parçayı işten çıkarmıştır.
+  const aile = await emirAilesi(db, [uretimEmriId]), hatalidanMi = (e: number | null): boolean => e !== null && (e === uretimEmriId || hatalidanMi(aile.hatalisi(e)));
+  if (!aile.uyeler.every(hatalidanMi)) return null;
   const urunNo = (await uretimEmriOzeti(db, uretimEmriId))?.malzemeNo ?? null, sonAdim = (await emirlerinIsEmriIdleri(db, [uretimEmriId])).get(uretimEmriId)?.at(-1);
   if (urunNo === null || sonAdim === undefined) return null;
   return { uretimEmriId, urunNo, sonAdim };

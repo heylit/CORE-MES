@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AdimGecisi, type DonenParca, type GecisAdimi, type GecisHali, type GecisOnculu, type GecisSayimi, type HalAdetleri, type SayilanParca } from './adim-gecisi-kurallar.ts';
+import { AdimGecisi, type DonenParca, type GecisAdimi, type GecisHali, type GecisOnculu, type GecisSayimi, type HalAdetleri, hataliyaCikan, type SayilanParca } from './adim-gecisi-kurallar.ts';
 
 // 5401: parçanın geçtiği adımların kararları. Adımlar 10, 20, 30 diye numaralıdır; sayaç biçimi [serbest, bekleyen, red].
 const oncul = (id: number, ek: Partial<GecisOnculu> = {}): GecisOnculu => ({ id, oran: 1, cikan: 0, giren: 0, ...ek });
@@ -19,6 +19,17 @@ const yer = (g: AdimGecisi, adim: number, kart?: number | null): string =>
   HALLER.map((h) => g.yerler().filter((y) => y.adim === adim && y.hal === h && (kart === undefined || y.kart === kart)).reduce((t, y) => t + y.adet, 0)).join(',');
 const hepsi = (g: AdimGecisi, ...adimlar: number[]): string => adimlar.map((a) => yer(g, a)).join(' | ');
 const kur = (adimlar: GecisAdimi[], ...satirlar: GecisSayimi[][]) => new AdimGecisi(adimlar, satirlar.flat());
+
+describe('ölçümle ayrılıp hatalı çıkan (5630)', () => {
+  const cikis = (adim: number, ayirmaId: number | null, n: number) => [satir(adim, 'karar_bekliyor', -n, { karar: true, ayirmaId })];
+  test('yalnız eşi olmayan karar satırı sayılır, adım başına toplanır', () => {
+    const satirlar = [saglam(20, 9), ayir(20, 7, 6), ayrilanKarari(20, 7, 1, 'saglam'), cikis(20, 7, 2), cikis(20, 7, 3), ayir(30, 8, 1), cikis(30, 8, 1), karar(10, 4, 'red'), cikis(10, null, 2)].flat();
+    assert.deepEqual([...hataliyaCikan(satirlar, () => 1)], [[20, 5], [30, 1]]);
+  });
+  test('kararını bekleyen ve geri alınan ayırma çıkmış sayılmaz', () => {
+    assert.deepEqual([...hataliyaCikan([saglam(20, 9), ayir(20, 7, 6), [satir(20, 'karar_bekliyor', -2, { ayirmaId: 7 })]].flat(), () => 1)], []);
+  });
+});
 
 describe('adımdan geçiş: iki kararın parçası (5401)', () => {
   const IKI = duz(10, 20);

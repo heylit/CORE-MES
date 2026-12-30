@@ -221,9 +221,25 @@ function birlestir(girdiler: readonly (readonly Girdi[])[], n: number): { kaynak
 }
 
 const sayilan = (o: Olay): Pick<Katman, 'adim' | 'elinde' | 'kart' | 'bekler' | 'red'> => ({ adim: o.adim, elinde: null, kart: o.kart, bekler: o.isaret === null ? [] : [o.isaret], red: o.red ? [`${String(o.adim)}#red`] : [] });
-// Satırlar olaya çevrilir. Kararın iki satırı (-n bekleyen, +n sağlam ya da red) arka arkaya yazılır; lotlar arası nakil ve ölçümle ayırma da öyle.
-// Aralarına ancak ailenin başka emrinin aynı anda yazılan satırı girebilir.
-function olaylariKur(satirlar: readonly GecisSayimi[], dugumleri: (isEmriId: number) => readonly Dugum[], emri: (isEmriId: number) => number): Olay[] {
+type Emri = (isEmriId: number) => number;
+// Kararın iki satırı (-n bekleyen, +n sağlam ya da red) arka arkaya yazılır; lotlar arası nakil ve ölçümle ayırma da öyle. Aralarına ancak ailenin
+// başka emrinin aynı anda yazılan satırı girebilir. Döner: eksi satırın eşinin sırası; eşi yoksa parça işten çıkmıştır.
+function kararinEsi(satirlar: readonly GecisSayimi[], i: number, emri: Emri): number | null {
+  const s = satirlar[i]!;
+  if (!s.karar || s.adet >= 0) return null;
+  const j = satirlar.findIndex((x, k) => k > i && emri(x.isEmriId) === emri(s.isEmriId)), es = satirlar[j];
+  return es !== undefined && es.isEmriId === s.isEmriId && es.adet === -s.adet && es.ayirmaId === s.ayirmaId ? j : null;
+}
+// Ölçümle ayrılıp hatalı çıkanlar, adım başına: kararın satırı işten çıkarmıştır, açılan kol onları önceki adımdan ikinci kez ayırmaz.
+export function hataliyaCikan(satirlar: readonly GecisSayimi[], emri: Emri): ReadonlyMap<number, number> {
+  const sonuc = new Map<number, number>();
+  satirlar.forEach((s, i) => {
+    if (s.tur === 'karar_bekliyor' && s.karar && s.adet < 0 && s.ayirmaId !== null && kararinEsi(satirlar, i, emri) === null) sonuc.set(s.isEmriId, (sonuc.get(s.isEmriId) ?? 0) - s.adet);
+  });
+  return sonuc;
+}
+// Satırlar olaya çevrilir.
+function olaylariKur(satirlar: readonly GecisSayimi[], dugumleri: (isEmriId: number) => readonly Dugum[], emri: Emri): Olay[] {
   const tur = new Map<number, { sira: number; verildi: boolean }>();
   const isaretle = (s: GecisSayimi, yeni: boolean): Isaret => {
     if (s.ayirmaId !== null) return ayrilanIsareti(s.isEmriId, s.ayirmaId);
@@ -234,26 +250,22 @@ function olaylariKur(satirlar: readonly GecisSayimi[], dugumleri: (isEmriId: num
   };
   const sonuc: Olay[] = [], esler = new Set<number>();
   for (let i = 0; i < satirlar.length; i += 1) {
-    const s = satirlar[i]!;
-    let j = i + 1;
-    while (j < satirlar.length && emri(satirlar[j]!.isEmriId) !== emri(s.isEmriId)) j += 1;
-    const sonraki = satirlar[j];
+    const s = satirlar[i]!, j = kararinEsi(satirlar, i, emri), es = j === null ? null : satirlar[j]!.tur;
     if (s.adet === 0 || esler.has(i)) continue;
     const ekle = (o: Pick<Olay, 'tur'> & Partial<Olay>): void => {
       for (const dugum of dugumleri(s.isEmriId)) sonuc.push({ dugum, adim: s.isEmriId, sira: i, kart: s.kart, adet: Math.abs(s.adet), isaret: null, red: false, hedefKart: null, sonuc: [], ...o });
     };
-    const es = s.karar && s.adet < 0 && sonraki !== undefined && sonraki.isEmriId === s.isEmriId && sonraki.adet === -s.adet && sonraki.ayirmaId === s.ayirmaId ? sonraki.tur : null;
     if (s.tur === 'karar_bekliyor' && (es === 'saglam' || es === 'red')) {
       ekle({ tur: 'karar', isaret: isaretle(s, false), red: es === 'red' });
       const t = tur.get(s.isEmriId);
       if (s.ayirmaId === null && t !== undefined) t.verildi = true;
-      esler.add(j);
+      esler.add(j!);
     } else if (s.tur === 'karar_bekliyor' && es === 'karar_bekliyor') {
-      ekle({ tur: 'kart', isaret: isaretle(s, false), hedefKart: sonraki!.kart });
-      esler.add(j);
+      ekle({ tur: 'kart', isaret: isaretle(s, false), hedefKart: satirlar[j!]!.kart });
+      esler.add(j!);
     } else if (s.tur === 'saglam' && es === 'karar_bekliyor' && s.ayirmaId !== null) {
       ekle({ tur: 'ayir', isaret: isaretle(s, false) });
-      esler.add(j);
+      esler.add(j!);
     } else if (s.tur === 'karar_bekliyor' && s.karar && s.adet < 0) ekle({ tur: 'cikar', isaret: isaretle(s, false) });
     else if (s.tur === 'hurda') ekle({ tur: s.adet > 0 ? 'hurda' : 'hurdaGeri' });
     else ekle({ tur: s.adet > 0 ? 'say' : 'azalt', isaret: s.tur === 'karar_bekliyor' ? isaretle(s, true) : null, red: s.tur === 'red' });

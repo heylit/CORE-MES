@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { AdimGecisi, type GecisKolu, type GecisOnculu, type KolPayi } from './adim-gecisi-kurallar.ts';
+import { AdimGecisi, type GecisKolu, type GecisOnculu, hataliyaCikan, type KolPayi } from './adim-gecisi-kurallar.ts';
 import { adimKolAkislari, topluGirenOkumasi } from './is-emri-servis.ts';
 import { adetOnculleri, kolunGetirdigi } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -41,14 +41,15 @@ export async function adimGecisi(db: Db, emirId: number, { verilmisler = false, 
     parcaKollari.set(id, l);
     for (const i of hepsi) if (i.uretimEmriId === id) akislar.set(i.id, await adimKolAkislari(id, i, okuma, l));
   }
+  const emri = new Map(hepsi.map((i) => [i.id, i.uretimEmriId])), cikmis = hataliyaCikan(satirlar, (id) => emri.get(id) ?? 0);
   // Öncülden sonra adıma gelmeden emirlerden ayrılan ve onlara katılan, mamulün adediyle. Hesaptaki kolun getirdiği yazılmaz: onu kendi sayımları söyler.
   const aradakiler = (adim: IsEmriSatiri, oncul: IsEmriSatiri): KolPayi[] => emirler.flatMap(({ id: emir }) => {
     const a = adimi(emir, adim), o = adimi(emir, oncul);
     if (a === undefined) return [];
     const { getirilen, ayrilan } = akislar.get(a.id)!, hesapta = (x: { kol: number | null }): boolean => x.kol !== null && sirasi.has(x.kol);
-    const disari = (l: typeof ayrilan): number => l.reduce((t, x) => (hesapta(x) ? t : t + x.adet), 0) / carpan(adim);
+    const disari = (l: typeof ayrilan, dusulen = 0): number => Math.max(0, l.reduce((t, x) => (hesapta(x) ? t : t + x.adet), 0) - dusulen) / carpan(adim);
     return [
-      { emir, hedef: null, cikan: disari(ayrilan), giren: disari(getirilen) + (o === undefined ? 0 : kolunGetirdigi(parcaKollari.get(emir)!, a, o) / carpan(oncul)) },
+      { emir, hedef: null, cikan: disari(ayrilan, cikmis.get(a.id)), giren: disari(getirilen) + (o === undefined ? 0 : kolunGetirdigi(parcaKollari.get(emir)!, a, o) / carpan(oncul)) },
       ...ayrilan.filter(hesapta).map((x) => ({ emir, hedef: x.kol, cikan: x.adet / carpan(adim), giren: 0 })),
     ];
   });
