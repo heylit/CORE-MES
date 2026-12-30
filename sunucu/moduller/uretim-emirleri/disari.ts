@@ -1608,6 +1608,7 @@ export {
   adimdaKatilmisKollar,
   ayrildigiKardesKol,
   birlesmeBaglari,
+  birlesmeHedefleri,
   birlesmisKolKimlikleri as emrinBirlesmisKollari,
 } from './sorgular.ts';
 // Toplu biçimi: kolu olmayan emir haritada yoktur.

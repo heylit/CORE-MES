@@ -5,7 +5,7 @@ import { acikSiparisAra } from './acik-siparis-arama.ts';
 import { DEPOCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // Mal kabulde tek arama kutusu açık sipariş satırını malzeme, tedarikçi, üretim emri ve emrin projesiyle bulur; dördü tabloda
-// ayrı sütundur. Fason dönüşü hizmet satırıdır ve aynı listede aranır. Veriler uydurmadır.
+// ayrı sütundur. Fason hizmeti hizmet satırıdır ve aynı listede aranır. Veriler uydurmadır.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const satir = (id: number, x: Partial<AcikSiparisSatiri>): AcikSiparisSatiri => ({
@@ -58,7 +58,7 @@ describe('açık sipariş araması (kural)', () => {
 
 describe('mal kabul ekranında açık sipariş araması', () => {
   // 4601: kısa tablo (Sipariş, Malzeme, Tedarikçi, Kalan, Termin); emir ve proje yalnız aramada; fason işareti malzeme hücresinde.
-  it('kısa sütunlar; tek kutu sipariş, malzeme, tedarikçi, emir ve projede süzer; fason dönüşü işaretlidir; boş sonuç iletisi aramaya göredir', async () => {
+  it('kısa sütunlar; tek kutu sipariş, malzeme, tedarikçi, emir ve projede süzer; fason hizmeti işaretlidir; boş sonuç iletisi aramaya göredir', async () => {
     const bos = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
     sunucuKur(DEPOCU, {
       'GET /stok/konumlar': () => json(200, bos satisfies KonumlarCevabi),
@@ -71,7 +71,7 @@ describe('mal kabul ekranında açık sipariş araması', () => {
     await waitFor(() => expect(within(tablo).getByText('Çelik mil Ø20')).toBeTruthy());
     expect(within(tablo).getAllByRole('columnheader').map((x) => x.textContent)).toEqual(['Sipariş', 'Malzeme', 'Tedarikçi', 'Kalan', 'Termin', '']);
     expect(within(tablo).getByText('Deneme Çelik')).toBeTruthy();
-    expect(within(tablo).getByText('Fason dönüşü').closest('td')?.getAttribute('data-baslik')).toBe('Malzeme');
+    expect(within(tablo).getByText('Fason hizmet').closest('td')?.getAttribute('data-baslik')).toBe('Malzeme');
     const pul = within(tablo).getByText('Pul M8').closest('tr');
     expect(pul?.querySelector('td[data-baslik="Termin"]')?.textContent).toBe('10.12.2026');
     expect(within(tablo).getAllByRole('button', { name: 'Ekle' })).toHaveLength(3);

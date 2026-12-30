@@ -1044,9 +1044,9 @@ describe('Mal kabul', () => {
     expect(await screen.findByRole('button', { name: 'Fasondan malzeme döndü', pressed: true })).toBeTruthy();
     expect((screen.getByLabelText('Dönen malzeme') as HTMLInputElement).value).toBe('');
     fireEvent.change(screen.getByLabelText('Dönen malzeme'), { target: { value: '904' } });
-    fireEvent.change(screen.getByLabelText('Giden malzeme'), { target: { value: '905' } });
+    fireEvent.change(screen.getByLabelText('Giden malzeme *'), { target: { value: '905' } });
     await screen.findAllByRole('option', { name: /FSN-01/ });
-    fireEvent.change(screen.getByLabelText('Fason kutusu'), { target: { value: '77' } });
+    fireEvent.change(screen.getByLabelText(/^Fason kutusu/), { target: { value: '77' } });
     fireEvent.change(screen.getByLabelText('Giden miktar'), { target: { value: '20' } });
     fireEvent.change(screen.getByLabelText(/Sayılan miktar/), { target: { value: '18' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
@@ -1056,7 +1056,7 @@ describe('Mal kabul', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Ekle' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Malzeme dönmedi (yalnız hizmet)' }));
-    expect(screen.queryByLabelText('Fason kutusu')).toBeNull();
+    expect(screen.queryByLabelText(/^Fason kutusu/)).toBeNull();
     expect(screen.queryByLabelText(/Konum/)).toBeNull();
     fireEvent.change(screen.getByLabelText(/Teslim alınan miktar/), { target: { value: '20' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
@@ -1084,7 +1084,7 @@ describe('Mal kabul', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ekle' }));
     expect(await screen.findByText(/K-904 · Deneme mil kaplamalı \(OP 30 statüsünde\)/)).toBeTruthy();
     expect((screen.getByLabelText('Fason işi') as HTMLSelectElement).value).toBe('5');
-    expect(screen.queryByLabelText('Fason kutusu')).toBeNull();
+    expect(screen.queryByLabelText(/^Fason kutusu/)).toBeNull();
     expect(screen.queryByText(/Fason kutusu yok/)).toBeNull();
     expect(istekler.some((i) => i.yol.includes('/stok/fason-isleri') && i.yol.includes('isEmriId=5'))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
@@ -1097,10 +1097,10 @@ describe('Mal kabul', () => {
     acik = { satirlar: [{ ...satir, isEmriId: null }] };
     ac('/stok/mal-kabul');
     fireEvent.click(await screen.findByRole('button', { name: 'Ekle' }));
-    await screen.findByLabelText('Fason kutusu');
+    await screen.findByLabelText(/^Fason kutusu/);
     const kabul = screen.getByRole('button', { name: 'Kabul et' }) as HTMLButtonElement;
     expect(kabul.disabled).toBe(true);
-    expect(document.getElementById(kabul.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Fasondan dönüşte fason işini ya da fason kutusunu seçin.');
+    expect(document.getElementById(kabul.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Fasondan dönüşte fason kutusunu seçin. Giden malzemeyi seçin.');
   });
   it('2426: dış operasyonlardan gelince hizmet siparişi, fason kutusu ve fason işi bir kez dolar; dönen adet firmada kalandır', async () => {
     const ozet = (id: number, tur: 'yarimamul' | 'hizmet', ad: string) => ({ ozet: { id, tur, kod: `K-${id}`, ad, onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } } satisfies MalzemeOzetiCevabi);
@@ -1123,7 +1123,7 @@ describe('Mal kabul', () => {
     ac('/stok/mal-kabul?fasonIsEmri=5&siparisSatiri=51&konum=77');
     expect(await screen.findByTitle('SA-F · Deneme Kaplama · Kaplama')).toBeTruthy();
     expect(await screen.findByText(/K-904 · Deneme mil kaplamalı/)).toBeTruthy();
-    expect((screen.getByLabelText('Fason kutusu') as HTMLSelectElement).value).toBe('77');
+    expect((screen.getByLabelText(/^Fason kutusu/) as HTMLSelectElement).value).toBe('77');
     expect((screen.getByLabelText('Fason işi') as HTMLSelectElement).value).toBe('5');
     expect((screen.getByLabelText(/Dönen adet/) as HTMLInputElement).value).toBe('15');
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
@@ -1151,7 +1151,7 @@ describe('Mal kabul', () => {
     ac('/stok/mal-kabul?fasonIsEmri=5&siparisSatiri=51&konum=77');
     expect(await screen.findByTitle('SA-F · Deneme Kaplama · Kaplama')).toBeTruthy();
     expect(await screen.findByText(/K-904 · Deneme mil kaplamalı/)).toBeTruthy();
-    expect((screen.getByLabelText('Fason kutusu') as HTMLSelectElement).value).toBe('77');
+    expect((screen.getByLabelText(/^Fason kutusu/) as HTMLSelectElement).value).toBe('77');
     expect((screen.getByLabelText('Fason işi') as HTMLSelectElement).value).toBe('5');
     expect((screen.getByLabelText(/Dönen adet/) as HTMLInputElement).value).toBe('15');
     expect(screen.queryByLabelText('Karantina konumu')).toBeNull();
@@ -1187,7 +1187,7 @@ describe('Mal kabul', () => {
     ac('/stok/mal-kabul?fasonIsEmri=5&siparisSatiri=51&konum=77');
     expect(await screen.findByTitle('SA-F · Deneme Kaplama · Kaplama')).toBeTruthy();
     expect(await screen.findByText(/K-904 · Deneme mil kaplamalı/)).toBeTruthy();
-    expect((screen.getByLabelText('Fason kutusu') as HTMLSelectElement).value).toBe('77');
+    expect((screen.getByLabelText(/^Fason kutusu/) as HTMLSelectElement).value).toBe('77');
     expect((screen.getByLabelText('Fason işi') as HTMLSelectElement).value).toBe('5');
     expect((screen.getByLabelText(/Dönen adet/) as HTMLInputElement).value).toBe('15');
     expect(screen.queryByLabelText('Karantina konumu')).toBeNull();
@@ -1242,7 +1242,7 @@ describe('Mal kabul', () => {
     ac('/stok/mal-kabul?fasonIsEmri=5&siparisSatiri=51&konum=77');
     expect(await screen.findByTitle('SA-F · Deneme Kaplama · Kaplama')).toBeTruthy();
     expect(await screen.findByText(/K-904 · Deneme mil kaplamalı/)).toBeTruthy();
-    expect((screen.getByLabelText('Fason kutusu') as HTMLSelectElement).value).toBe('77');
+    expect((screen.getByLabelText(/^Fason kutusu/) as HTMLSelectElement).value).toBe('77');
     expect((screen.getByLabelText('Fason işi') as HTMLSelectElement).value).toBe('5');
     expect(screen.queryByLabelText(/Dönen adet/)).toBeNull();
     fireEvent.change(await screen.findByLabelText(/Sağlam adet/), { target: { value: '12' } });
@@ -1285,11 +1285,11 @@ describe('Mal kabul', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ekle' }));
     fireEvent.change(await screen.findByLabelText('Dönen malzeme'), { target: { value: '904' } });
     await screen.findAllByRole('option', { name: /FSN-01/ });
-    fireEvent.change(screen.getByLabelText('Fason kutusu'), { target: { value: '77' } });
-    fireEvent.change(screen.getByLabelText('Giden malzeme'), { target: { value: '906' } });
+    fireEvent.change(screen.getByLabelText(/^Fason kutusu/), { target: { value: '77' } });
+    fireEvent.change(screen.getByLabelText('Giden malzeme *'), { target: { value: '906' } });
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/konumlar/77')).toBe(true));
     expect(screen.queryByLabelText(/Giden parti/)).toBeNull();
-    fireEvent.change(screen.getByLabelText('Giden malzeme'), { target: { value: '905' } });
+    fireEvent.change(screen.getByLabelText('Giden malzeme *'), { target: { value: '905' } });
     const parti = await screen.findByLabelText(/Giden parti/);
     expect(within(parti).getAllByRole('option').map((x) => x.textContent)).toEqual(['Seçin', 'FP-1 · 10', 'FP-2 · 4']);
     fireEvent.change(parti, { target: { value: '8' } });

@@ -7,7 +7,7 @@ import { DEPOCU, ac, json, sunucuKur } from './test-ortak.tsx';
 import { EslesmeDurumu, bosSatir, siparistenSatir } from './MalKabul.tsx';
 
 // Mal kabul ekranı (2872, 2877): seçilen satırın kartının küçük resmi satırda görünür; sipariş satırının parça revizyonu yazılır ve
-// yürürlükteki revizyondan farklıysa uyarı çıkar; "Fason dönüşü" yalnız iş emrine bağlı hizmet satırındadır. Veriler uydurmadır.
+// yürürlükteki revizyondan farklıysa uyarı çıkar; "Fason hizmet" yalnız iş emrine bağlı hizmet satırındadır. Veriler uydurmadır.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const satir = (id: number, x: Partial<AcikSiparisSatiri>): AcikSiparisSatiri => ({
@@ -46,15 +46,16 @@ async function tablo() {
 const satiri = (t: HTMLElement, metin: string) => within(t).getByText(metin).closest('tr')!;
 
 describe('mal kabulde sipariş revizyonu, fason rozeti ve malzeme resmi (2872, 2877)', () => {
-  it('tablo: revizyon sütunu farkı işaretler; fason dönüşü yalnız iş emirli hizmette, iş emrisiz hizmet "Hizmet"', async () => {
+  it('tablo: revizyon sütunu farkı işaretler; "Fason hizmet" yalnız iş emirli hizmette, iş emrisiz hizmet "Hizmet", malzeme "Malzeme"', async () => {
     kur();
     ac('/stok/mal-kabul');
     const t = await tablo();
     expect(within(satiri(t, 'Deneme braket')).getByText('Yürürlükte B')).toBeTruthy();
     expect(within(satiri(t, 'Deneme flanş')).queryByText(/Yürürlükte/)).toBeNull();
-    expect(within(satiri(t, 'Deneme kaplama')).getByText('Fason dönüşü')).toBeTruthy();
-    expect(within(satiri(t, 'Deneme kalibrasyon')).queryByText('Fason dönüşü')).toBeNull();
+    expect(within(satiri(t, 'Deneme kaplama')).getByText('Fason hizmet')).toBeTruthy();
+    expect(within(satiri(t, 'Deneme kalibrasyon')).queryByText('Fason hizmet')).toBeNull();
     expect(within(satiri(t, 'Deneme kalibrasyon')).getByText('Hizmet')).toBeTruthy();
+    expect(within(satiri(t, 'Deneme braket')).getByText('Malzeme', { selector: '.tc-rozet' })).toBeTruthy();
   });
 
   it('eski revizyonlu sipariş seçilince satırda revizyon, uyarı ve kartın resmi görünür; kalem kaldırılınca uyarı gider', async () => {
