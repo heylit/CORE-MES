@@ -16,7 +16,7 @@ export function katmanliOrtam(ad: string, lotlu: boolean) {
   });
   const olur = async <T>(c: Promise<Cevap<T>>): Promise<T> => { const r = await c; assert.equal(r.durum, 200, JSON.stringify(r.govde)); return r.govde; };
   let n = 0;
-  async function kur(adet = 9, stoktan = false, altTur = 'yarimamul'): Promise<K> {
+  async function kur(adet = 9, stoktan = false, altTur = 'yarimamul', fasonFirma?: number): Promise<K> {
     await t.kur({ stok: '0' }); // istasyon ve konum açar
     const ist = t.istasyon(), sh = t.o().sahip;
     const kart = async (tur: string): Promise<number> => (await sh.tek<{ no: number }>(
@@ -34,7 +34,7 @@ export function katmanliOrtam(ad: string, lotlu: boolean) {
     const kok = (op: number) => ({ dugum: { ad: '0', malzemeNo: urun, kaynakOpNo: op, birimCarpani: '1' } });
     const { uretimEmriId: id } = await t.tx((db) => uretimEmriAc(db, t.kim('planlama'), { projeId, malzemeNo: urun, adet, teslim: null, kaynakRotaRevizyonId: rev, patlatmaId, isEmirleri: [
       ...(stoktan ? [] : [ad(1, 1010, { ...d(0, 10), onculler: [], bilesenler: [{ malzemeNo: ham[0], miktar: '1' }] }), ad(2, 1020, { ...d(0, 20), onculler: [bekle(1010)] })]),
-      ad(stoktan ? 1 : 3, 2010, { ...d(1, 10), onculler: [], bilesenler: [{ malzemeNo: ham[1], miktar: '1' }] }), ad(stoktan ? 2 : 4, 2020, { ...d(1, 20), onculler: [bekle(2010)] }),
+      ad(stoktan ? 1 : 3, 2010, { ...d(1, 10), onculler: [], bilesenler: [{ malzemeNo: ham[1], miktar: '1' }] }), ad(stoktan ? 2 : 4, 2020, { ...d(1, 20), onculler: [bekle(2010)], ...(fasonFirma === undefined ? {} : { kaynak: { tur: 'fason' as const, id: fasonFirma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 }) }),
       ad(stoktan ? 3 : 5, 10, { onculler: [...(stoktan ? [] : [bekle(1020)]), bekle(2020)], ...(stoktan ? { bilesenler: [{ malzemeNo: alt[0], miktar: '1' }] } : {}), ...kok(10) }), ad(stoktan ? 4 : 6, 20, { onculler: [bekle(10)], ...kok(20) }),
     ] }));
     return { id, urun, alt, ham, ist };
