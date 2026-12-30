@@ -65,8 +65,9 @@ for (const lotlu of [false, true]) describe(`5702 malzeme etiketinin işi, üret
     const duran = (await s().sorgu<{ p: number; k: number; m: string }>("SELECT b.parti_id::int AS p, b.konum_id::int AS k, b.miktar::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND b.miktar > 0 AND k.tur = 'istasyon'", [k.ham]));
     // Üretim lotu yalnız kendi işinin adıyla döner.
     for (const d of duran) await tasi(k.ham, d.p, d.m, d.k, { konumId: depo }, lotlu ? null : altEmirIdleri[0]!);
-    const donen = await s().sorgu<{ p: number; k: number; m: string }>('SELECT b.parti_id::int AS p, b.konum_id::int AS k, b.miktar::text AS m FROM stok_bakiye b WHERE b.malzeme_id = $1 AND b.miktar > 0', [k.ham]);
-    for (const d of donen) await tasi(k.ham, d.p, d.m, d.k, { istasyonId: await istasyon(x) }, x.id, null, lotlu ? k.id : undefined);
+    // Üretim lotu akışında lot kollara bölünür; başka işe verirken onay, lotun kendi işi içindir.
+    const donen = await s().sorgu<{ p: number; k: number; m: string; is: number }>('SELECT b.parti_id::int AS p, b.konum_id::int AS k, b.miktar::text AS m, l.uretim_emri_id::int AS is FROM stok_bakiye b JOIN stok_parti l ON l.id = b.parti_id WHERE b.malzeme_id = $1 AND b.miktar > 0', [k.ham]);
+    for (const d of donen) await tasi(k.ham, d.p, d.m, d.k, { istasyonId: await istasyon(x) }, x.id, null, lotlu ? d.is : undefined);
     for (const { e } of await durumEtiketleri(k.ham)) assert.equal(e['EMİR NO'], await emirNo(x.id));
     t.uyarilar.splice(0);
   });
