@@ -56,13 +56,11 @@ export function payKalemleri(pay: readonly GirdiPayi[], satirlar: readonly LotSa
     const satir = (typeof kirmizi === 'boolean' && !donenVar ? yeten(k.miktar, kirmizi) : null) ?? icinden(satirlar, k.miktar, null) ?? (donenVar ? null : icinden(yedek, k.miktar, null));
     if (satir === null) {
       // Pay tek satıra sığmıyorsa önce döndüğü satırlardan, kalanı aynı yerdeki öteki satırlardan dolar: bir kısmı kırmızı lotun hepsi ayrılınca pay eksik
-      // değildir (5722). Kararını bekleyen satır başka parçanındır, ondan alınmaz. Şartlı ile serbest birlikte alınmaz: ayrılan pay tek kaliteyle döner,
-      // kabulde sağlam parça da şartlı yazılırdı.
+      // değildir (5722). Kararını bekleyen satır başka parçanındır, ondan alınmaz.
       let kalan = k.miktar;
       const sirali = satirlar.filter((b) => b.malzemeId === k.malzemeId && b.statuId === k.statuId).sort((a, b) => (dahaUygun(a, b) ? -1 : 1));
       const alinan = sirali.map(() => 0n);
-      const karisik = (['serbest', 'sartli'] as const).every((q) => sirali.some((b) => b.kaliteDurumu === q && b.konumId === sirali[0]!.konumId));
-      for (const pay of [doneni, (b: LotSatiri): bigint => (karisik || b.kaliteDurumu === 'karar_bekliyor' || b.konumId !== sirali[0]!.konumId ? 0n : b.miktar)]) for (const [i, b] of sirali.entries()) {
+      for (const pay of [doneni, (b: LotSatiri): bigint => (b.kaliteDurumu === 'karar_bekliyor' || b.konumId !== sirali[0]!.konumId ? 0n : b.miktar)]) for (const [i, b] of sirali.entries()) {
         const bosta = b.miktar - alinan[i]!, enCok = pay(b) < bosta ? pay(b) : bosta, al = enCok < kalan ? enCok : kalan;
         kalan -= al;
         alinan[i]! += al;
