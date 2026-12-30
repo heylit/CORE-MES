@@ -13,6 +13,7 @@ export {
   adimIlkParcaSecimleri, yururluktekiRevizyon, adimBilesenleri, gecerliTalimat, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, revizyonlarinOperasyonKimlikleri, isEmriOperasyonKodlari, urunAgaci, malzemeKullanimi, emreKopyala, emreUygula, revizyonKunyeleri, revizyonYururlukleri, emirRotaKunyeleri,
   malzemeAra, olcuAletiTurleri, aparatKullanimi,
 } from './servis/okuma.ts';
+export { altParcaAgaci, type AltParcaAgaci } from './servis/alt-parca-agaci.ts';
 export { emreKopyalaToplu } from './servis/emir-toplu.ts';
 export { rotaEkle, rotaAdiYaz, rotaTurleriYaz } from './servis/rotalar.ts';
 export { rotaAdimlariToplu } from './servis/adim-toplu.ts';
@@ -24,5 +25,5 @@ export {
 } from './servis/sartname.ts';
 export { talimatSahneleri, talimatSahnesiKaydet, talimatSahnesi } from './servis/sahne.ts';
 export { opNumaralariDizildiDinle, type OpNumaralariDizildi } from './servis/ortak.ts';
-export { siparisAcilisiRotasi, revizyonunRotasi, tekEmreKopyala, bekleyenEmreUygula, bekleyenEmirlereUygula, ROTA_BEKLEMIYOR, BEKLEYEN_ROTA_YOK } from './servis/bekleyen-emir.ts';
+export { siparisAcilisiRotasi, revizyonunRotasi, tekEmreKopyala, bekleyenEmreUygula, bekleyenEmirlereUygula, emreAltParcaDurumu, emreAltParcalariEkle, ROTA_BEKLEMIYOR, BEKLEYEN_ROTA_YOK } from './servis/bekleyen-emir.ts';
 export { malzemeKartiKullanimi } from './servis/kart-kullanimi.ts';

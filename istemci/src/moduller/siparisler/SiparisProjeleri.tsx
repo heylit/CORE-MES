@@ -10,7 +10,8 @@ import { yenidenDenenebilirMi, yeniIstekKimligi } from '../../ortak/veri/istek-k
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { bugun, tarihMetni } from './gorunum.ts';
-import { acilacaklar, AcilisTablosu, DagitimUyarisi, useEksikleriAc, useSiparisAcilisi } from './SiparisAcilisi.tsx';
+import { altParcalilar } from './AltParcaSecimi.tsx';
+import { acilacaklar, AcilisTablosu, DagitimUyarisi, EksikEmirPenceresi, useEksikleriAc, useSiparisAcilisi } from './SiparisAcilisi.tsx';
 
 // Proje no sınırı Projeler sözleşmesindeki PROJE_KODU_EN_COK'tur (istemci sözleşmeden değer ithal etmez); aşan girdiyi sunucu reddeder.
 const PROJE_KODU_EN_COK = 24;
@@ -42,6 +43,8 @@ export function SiparisProjeleri({ siparis }: { siparis: SiparisAyrintisi }) {
   const acabilir = islemler.includes('projeler.yaz') && onayli;
   const emirYetkisi = EMIR_ACMA.some((i) => islemler.includes(i));
   const [form, formYaz] = useState(false);
+  // Dolu ise seçim penceresi açıktır; değeri düğmenin adıdır (açılıştan sonra düğme kalkar, pencere uyarıyı göstermek için kalır).
+  const [secim, secimYaz] = useState<string | null>(null);
   const sorgu = useQuery({
     queryKey: anahtarlar.siparisProjeleri(siparis.id),
     queryFn: () => api.get<SiparisProjeleriCevabi>(`/projeler/siparis/${siparis.id}`),
@@ -51,6 +54,8 @@ export function SiparisProjeleri({ siparis }: { siparis: SiparisAyrintisi }) {
   const eksikleriAc = useEksikleriAc(siparis.id);
   const acikProjeYok = acilis.data !== undefined && acilis.data.proje.id === null;
   const emirEksik = acilis.data !== undefined && acilacaklar(acilis.data).length > 0;
+  // 5666: alt parçası olmayan emirler bugünkü gibi tek dokunuşla açılır.
+  const altParcaVar = acilis.data !== undefined && altParcalilar(acilis.data.satirlar).length > 0;
   // Biten proje de siparişin projesidir: açılacak emir yoksa yenisi önerilmez. Liste gelmeden "projesiz" denmez.
   const projesiz = acikProjeYok && (!okur || (sorgu.data !== undefined && sorgu.data.projeler.every((p) => p.durum === 'iptal')));
   const eksikMetni = emirEksik ? (acikProjeYok ? 'Proje ve emirleri aç' : 'Eksik emirleri aç') : projesiz ? 'Proje aç' : null;
@@ -63,7 +68,7 @@ export function SiparisProjeleri({ siparis }: { siparis: SiparisAyrintisi }) {
       sag={acabilir && eksikMetni !== null && (emirYetkisi || projesiz) ? (
         // Emir açma yetkisi olmayan kişi yalnız projeyi, numarasını yazarak açar.
         emirYetkisi
-          ? <Dugme tur="birincil" simge="layers" yukleniyor={eksikleriAc.isPending} onClick={() => { eksikleriAc.mutate(); }}>{eksikMetni}</Dugme>
+          ? <Dugme tur="birincil" simge="layers" yukleniyor={eksikleriAc.isPending} onClick={() => { if (altParcaVar) secimYaz(eksikMetni); else eksikleriAc.mutate({}); }}>{eksikMetni}</Dugme>
           : <Dugme simge="plus" onClick={() => formYaz(true)}>Proje aç</Dugme>
       ) : undefined}
     >
@@ -85,6 +90,7 @@ export function SiparisProjeleri({ siparis }: { siparis: SiparisAyrintisi }) {
         <DagitimUyarisi satirlar={acilis.data?.satirlar ?? []} />
         {emirliSatirlar.length > 0 && <AcilisTablosu satirlar={acilis.data?.satirlar ?? []} emirli />}
       </div>
+      {secim !== null && <EksikEmirPenceresi siparisId={siparis.id} siparisNo={siparis.no} metin={secim} kapat={() => secimYaz(null)} />}
       {form && <ProjeAcmaFormu siparis={siparis} kapat={() => formYaz(false)} />}
     </Kart>
   );

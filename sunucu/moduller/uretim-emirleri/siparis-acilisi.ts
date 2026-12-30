@@ -2,21 +2,23 @@ import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { AltParcaDugumu, AltParcaSecimi } from '#paylasilan/alt-parca-karari.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { SiparisAcilisiCevabi, SiparisAcilisiSonucu } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { malzemeOzeti } from '../malzemeler/disari.ts';
 import { projeKoduIleBul, projeSecenekleri, projeyeSiparisEkle, siparisinProjeleri, siparistenProjeAc } from '../projeler/disari.ts';
-import { siparisAyrintisi, siparisKilitliAyrinti } from '../siparisler/disari.ts';
+import { siparisAyrintisi, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import type { SiparisDurumOlayi, SiparisOnaylandiOlayi } from '../siparisler/disari.ts';
 import { musteriDegisimiKorumali } from './emir-musterisi.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
 import { rotaBekleyenEmirAc, takvimPartilerineDagit } from './is-emri-servis.ts';
 import * as s from './sorgular.ts';
+import { altParcaKararlari, type AltParcaIstegi, type AltParcaSonucu } from './siparis-alt-parcalari.ts';
 import { fazlaAcilisUyarisi } from './kurallar.ts';
 import {
-  PROJE_KODU_GECERSIZ, PROJE_KODU_KULLANILIYOR, TAKVIM_ROTA_BEKLIYOR, acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri, projeKoduGecerliMi,
+  PROJE_KODU_GECERSIZ, PROJE_KODU_KULLANILIYOR, TAKVIM_ROTA_BEKLIYOR, acilacakPartiler, altParcalarEklenemedi, dokunulmamisMi, eksikAcmaIslemleri, projeKoduGecerliMi,
   projeKoduOnerisi, reworkPartisiUyarisi, takvimDagitimi, takvimDagitimUyarisi, yenidenEsle, yetkiEksikIletisi, type AcilisPartisi,
 } from './siparis-acilisi-kurallar.ts';
 import { kalemdeKalanlar } from './siparis-adedi-kurallar.ts';
@@ -31,11 +33,21 @@ export interface SiparisAcilisiCozuculeri {
   emreKopyala: (db: Db, kullanici: Kullanici, revizyonId: number, g: {
     adet: number; teslim: string | null; baslangic?: string | null; oncelik: number; taslak: boolean; projeId: number | null; siparisSatiriId: number | null;
     siparisPartiId: number | null; emirTuru: EmirTuru; aciklama?: string | null; telafiKaynakEmirId?: number | null;
+    cokKatmanli?: boolean; stoktanDugumler?: readonly string[];
   }) => Promise<{ uretimEmriId: number }>;
   // tedarik: satın alma siparişi aşamasında (kilitler); talep: yalnız talep aşamasında (uyarır, 3272-2); stok: fişi olan (kilitler).
   emirBaglari: (db: Db, emirIdleri: readonly number[]) => Promise<{ tedarik: ReadonlySet<number>; talep: ReadonlySet<number>; stok: ReadonlySet<number> }>;
   // 3296 (Risk K1): emre stoktan ayrılmış malzeme var mı; bölmede ayrı emir açılırken ana emrin rezervesi yeni emre geçmez.
   rezervesiVar?: (db: Db, emirId: number) => Promise<boolean>;
+  // 5666: emrin alt parçaları (Rota) ve yeni işe kalan stok (Stok). Kayıtlı değilse emir tek katmanlı açılır.
+  altParca?: {
+    // Rotası yazılmış olanlar; rotasız girdi satın alınandır, alt parça sayılmaz.
+    rotalilar: (db: Db, malzemeNolari: readonly number[]) => Promise<number[]>;
+    agac: (db: Db, revizyonId: number, emirTuru: EmirTuru) => Promise<{ ileti: string | null; dugumler: AltParcaDugumu[] }>;
+    serbest: (db: Db, malzemeNolari: readonly number[], g: {
+      haricEmirler?: readonly number[]; ekKalemler?: readonly { satirId: number; malzemeNo: number; miktar: number }[];
+    }) => Promise<Map<number, { serbest: number; bekleyen: number }>>;
+  };
 }
 let cozucu: SiparisAcilisiCozuculeri | null = null;
 export function siparisAcilisiCozuculeriKaydet(c: SiparisAcilisiCozuculeri | null): void { cozucu = c; }
@@ -94,19 +106,20 @@ function partininEmri(d: Durum, p: AcilisPartisi): s.SiparisEmriSatiri | null {
 function dagitimUyarisi(p: AcilisPartisi, e: s.SiparisEmriSatiri): string | null {
   const d = takvimDagitimi(p.takvim);
   if (d === null || e.altVar || e.durum === 'iptal' || e.durum === 'bitti') return null;
-  return takvimDagitimUyarisi(p.kalemSira, 'ihlal' in d ? d.ihlal : e.rotaBekliyor ? TAKVIM_ROTA_BEKLIYOR : 'emir dağıtılmadı');
+  return takvimDagitimUyarisi(p.kalemSira, 'ihlal' in d ? d.ihlal : e.rotaBekliyor ? TAKVIM_ROTA_BEKLIYOR : 'emir dağıtılmadı', e.cokKatmanli);
 }
 
+const cokKatmanliMi = async (db: Db, emirId: number): Promise<boolean> => (await s.emrinPatlatmasi(db, emirId)) !== null;
 // 4323 a: takvimli kalemin emri açılış işleminde partilere dağıtılır; ret kayıt noktasıyla geri alınır, onay ve emir kalır, uyarı döner.
-async function takvimeDagit(db: Db, kullanici: Kullanici, emirId: number, p: AcilisPartisi, rotaBekliyor: boolean, uyarilar: string[]): Promise<void> {
+async function takvimeDagit(db: Db, kullanici: Kullanici, emirId: number, p: Pick<AcilisPartisi, 'takvim' | 'kalemSira'>, rotaBekliyor: boolean, uyarilar: string[]): Promise<void> {
   const d = takvimDagitimi(p.takvim);
   if (d === null) return;
   if ('ihlal' in d || rotaBekliyor) {
-    uyarilar.push(takvimDagitimUyarisi(p.kalemSira, 'ihlal' in d ? d.ihlal : TAKVIM_ROTA_BEKLIYOR));
+    uyarilar.push(takvimDagitimUyarisi(p.kalemSira, 'ihlal' in d ? d.ihlal : TAKVIM_ROTA_BEKLIYOR, await cokKatmanliMi(db, emirId)));
     return;
   }
   const r = await kayitNoktasi(db, () => takvimPartilerineDagit(db, kullanici, emirId, d.partiler, bolmeCozuculeri()));
-  if (!r.tamam) uyarilar.push(takvimDagitimUyarisi(p.kalemSira, r.hata.message));
+  if (!r.tamam) uyarilar.push(takvimDagitimUyarisi(p.kalemSira, r.hata.message, await cokKatmanliMi(db, emirId)));
 }
 
 type AcilirParti = AcilisPartisi & { adet: number };
@@ -122,26 +135,46 @@ function acilisEslesmesi(d: Durum, projeId: number | null, yalnizKalemler?: read
 
 const projeAdi = (d: Durum): string => `${d.siparis.firmaAd ?? ''} ${d.siparis.no}`.trim().slice(0, 200);
 
+async function acilmisAltParcalar(db: Db, emirIdleri: readonly number[]): Promise<Map<number, { altParca: { uretilen: number; stoktan: number } }>> {
+  const l = await s.emirlerinAltParcalari(db, emirIdleri);
+  const rotali = new Set(await cozuculer().altParca?.rotalilar(db, [...new Set(l.flatMap((x) => x.girdiler))]) ?? []);
+  return new Map(l.flatMap((x) => {
+    const stoktan = x.girdiler.filter((m) => rotali.has(m)).length;
+    return x.uretilen.length + stoktan === 0 ? [] : [[x.emirId, { altParca: { uretilen: x.uretilen.length, stoktan } }] as const];
+  }));
+}
+
 // Onay penceresi ve "Proje ve emirler" kartı: açılacak ya da açılmış proje ve her partinin emri, rotası ve atlama nedeni.
 export async function siparisAcilisiDurumu(db: Db, kullanici: Kullanici, siparisId: number): Promise<SiparisAcilisiCevabi> {
   const d = await durumOku(db, siparisId);
   const r = cozuculer();
   const satirlar = [];
   const kalemler = new Map(d.siparis.satirlar.map((k) => [k.id, k]));
-  const reworkler = new Set<AcilisPartisi>(acilisEslesmesi(d, d.proje?.id ?? null).reworkler);
+  const esle = acilisEslesmesi(d, d.proje?.id ?? null);
+  const reworkler = new Set<AcilisPartisi>(esle.reworkler);
+  // Sipariş henüz onaylı değilken kendi "stoktan" kalemleri de sayılır: onaydan sonra o stoğu onlar bekler.
+  const alt = await acilisKararlari(db, esle.ac, {
+    kilitle: false, haricEmirler: esle.iptal,
+    ekKalemler: d.siparis.satirlar.filter((k) => k.karsilama === 'stok').map((k) => ({ satirId: k.id, malzemeNo: k.malzemeNo, miktar: Number(k.miktar) })),
+  });
+  const altlari = new Map<AcilisPartisi, AltParcaSonucu>(esle.ac.map((p, i) => [p, alt.sonuclar[i]!]));
+  const emirleri = new Map(d.partiler.map((p) => [p, partininEmri(d, p)]));
+  const acilmisAlt = await acilmisAltParcalar(db, [...emirleri.values()].flatMap((e) => (e === null ? [] : [e.id])));
   for (const p of d.partiler) {
-    const emir = partininEmri(d, p);
+    const emir = emirleri.get(p) ?? null;
     const atlama = p.atlama ?? (reworkler.has(p) ? 'rework' as const : null);
-    const rota = atlama === null ? await r.turunRotasi(db, p.malzemeNo, p.emirTuru, p.rotaId) : null;
+    const a = altlari.get(p);
+    const rota = a !== undefined ? a.rota : atlama === null ? await r.turunRotasi(db, p.malzemeNo, p.emirTuru, p.rotaId) : null;
     const k = kalemler.get(p.kalemId);
     satirlar.push({
       kalemId: p.kalemId, kalemSira: p.kalemSira, partiId: p.partiId, malzemeNo: p.malzemeNo, malzemeKodu: k?.malzemeKodu ?? null,
       malzemeAdi: k?.malzemeAdi ?? null, emirTuru: p.emirTuru, adet: p.adet, teslim: p.teslim,
       rota: rota?.revizyonId == null ? null : { ad: rota.ad, harf: rota.harf ?? '', elle: rota.elle, elleDustu: p.rotaId !== null && !rota.elle, seriyeDustu: rota.seriyeDustu === true },
-      emir: emir === null ? null : { id: emir.id, no: emir.emirNo, durum: emir.durum, rotaBekliyor: emir.rotaBekliyor },
+      emir: emir === null ? null : { id: emir.id, no: emir.emirNo, durum: emir.durum, rotaBekliyor: emir.rotaBekliyor, ...acilmisAlt.get(emir.id) },
       atlama,
       takvim: p.takvim.map((t) => ({ id: t.id, adet: t.adet, termin: t.termin })),
       dagitimUyarisi: emir === null ? null : dagitimUyarisi(p, emir),
+      ...(a === undefined || (a.ileti === null && a.dugumler.length === 0) ? {} : { altParcalar: { ileti: a.ileti, dugumler: a.dugumler } }),
     });
   }
   return {
@@ -152,6 +185,7 @@ export async function siparisAcilisiDurumu(db: Db, kullanici: Kullanici, siparis
     adayProjeler: d.proje !== null || d.siparis.firmaId === null
       ? [] : (await projeSecenekleri(db, { firmaId: d.siparis.firmaId })).map((p) => ({ id: p.id, kod: p.kod, ad: p.ad })),
     satirlar,
+    altParcaStogu: [...alt.stok].map(([malzemeNo, x]) => ({ malzemeNo, ...x })),
     eksikIslemler: eksikAcmaIslemleri((i) => islemVarMi(kullanici, i as Islem)),
     geriAlmaUyarilari: await geriAlmaUyarilari(db, d.emirler),
   };
@@ -175,24 +209,42 @@ async function geriAlmaUyarilari(db: Db, emirler: readonly s.SiparisEmriSatiri[]
 export interface AcilacakEmir {
   kalemId: number; partiId: number | null; malzemeNo: number; emirTuru: EmirTuru; adet: number; rotaId: number | null; projeId: number | null;
 }
-export async function kaleminEmriniAc(db: Db, kullanici: Kullanici, p: AcilacakEmir): Promise<{ uretimEmriId: number; rotaBekliyor: boolean }> {
+// 5666: alt, acilisKararlari'nın bu emir için verdiği karardır (yazmadan önce, bütün emirler için birlikte hesaplanır). Çok katmanlı
+// açılamayan emir tek katmanlı açılır, onay durmaz.
+export async function kaleminEmriniAc(
+  db: Db, kullanici: Kullanici, p: AcilacakEmir, alt: AltParcaSonucu, kalemSira: number, uyarilar: string[],
+): Promise<{ uretimEmriId: number; rotaBekliyor: boolean }> {
   const r = cozuculer();
-  const rota = await r.turunRotasi(db, p.malzemeNo, p.emirTuru, p.rotaId);
+  const rota = alt.rota;
+  uyarilar.push(...alt.uyarilar);
   const baslik = { adet: p.adet, teslim: null, oncelik: 3, taslak: true as const, projeId: p.projeId, siparisSatiriId: p.kalemId, siparisPartiId: p.partiId, emirTuru: p.emirTuru };
   if (rota?.revizyonId == null) return { ...await rotaBekleyenEmirAc(db, kullanici, { ...baslik, malzemeNo: p.malzemeNo }), rotaBekliyor: true };
-  const { uretimEmriId } = await r.emreKopyala(db, kullanici, rota.revizyonId, baslik);
+  const revizyonId = rota.revizyonId;
+  let uretimEmriId: number | null = null;
+  if (alt.karar?.cokKatmanli === true) {
+    const { stoktanDugumler } = alt.karar;
+    const a = await kayitNoktasi(db, () => r.emreKopyala(db, kullanici, revizyonId, { ...baslik, cokKatmanli: true, stoktanDugumler }));
+    if (a.tamam) uretimEmriId = a.deger.uretimEmriId;
+    else uyarilar.push(altParcalarEklenemedi(kalemSira, a.hata.message));
+  }
+  uretimEmriId ??= (await r.emreKopyala(db, kullanici, revizyonId, baslik)).uretimEmriId;
   await s.acilisKaynagiYaz(db, uretimEmriId);
   return { uretimEmriId, rotaBekliyor: false };
 }
+export const acilisKararlari = (db: Db, istekler: readonly AltParcaIstegi[], g: Parameters<typeof altParcaKararlari>[3]): ReturnType<typeof altParcaKararlari> =>
+  altParcaKararlari(db, cozuculer(), istekler, g);
 export const acilisRotasi = (db: Db, malzemeNo: number, emirTuru: EmirTuru, rotaId: number | null): Promise<SiparisAcilisiRotasi | null> =>
   cozuculer().turunRotasi(db, malzemeNo, emirTuru, rotaId);
 
 // UE-SA-02, UE-SA-05, UE-SA-06: projesi yoksa açılır, eksik partilerin emri açılır ya da çözülmüş emir yeniden bağlanır. Onayla aynı
 // işlemdedir: bir emir açılamazsa onay da yazılmaz. Var olan proje ve emir ikinci kez açılmaz.
 // yalnizKalemler (4763): onaylı siparişe sonradan eklenen kalemler. Kişinin iptal ettiği emir yeniden açılmaz, siparişten çözülmüş emre dokunulmaz.
-interface ProjeSecimi { projeKodu?: string | undefined; projeId?: number | undefined }
+interface ProjeSecimi { projeKodu?: string | undefined; projeId?: number | undefined; altParcaSecimleri?: readonly AltParcaSecimSatiri[] | undefined }
+type AltParcaSecimSatiri = NonNullable<SiparisOnaylandiOlayi['altParcaSecimleri']>[number];
+const partininSecimleri = (secimler: readonly AltParcaSecimSatiri[] | undefined, p: { kalemId: number; partiId: number | null }): Map<number, AltParcaSecimi> =>
+  new Map((secimler ?? []).filter((x) => x.kalemId === p.kalemId && x.partiId === p.partiId).map((x) => [x.malzemeNo, x.secim]));
 async function ac(
-  db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, projeId: secilen, yalnizKalemler }: ProjeSecimi & { yalnizKalemler?: readonly number[] | undefined },
+  db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, projeId: secilen, altParcaSecimleri, yalnizKalemler }: ProjeSecimi & { yalnizKalemler?: readonly number[] | undefined },
 ): Promise<SiparisAcilisiSonucu> {
   const d = await durumOku(db, siparisId);
   const on = acilisEslesmesi(d, d.proje?.id ?? null, yalnizKalemler);
@@ -222,13 +274,20 @@ async function ac(
   const acikAdet = new Map((yeniAdet.size === 0 ? [] : await s.satirlarinGelirAdetleri(db, [...yeniAdet.keys()])).map((x) => [x.satirId, Number(x.adet)]));
   for (const b of esle.bagla) {
     await musteriDegisimiKorumali(db, () => s.kalemeBagla(db, b.emirId, { satirId: b.parti.kalemId, partiId: b.parti.partiId, adet: b.parti.adet, teslim: b.parti.teslim }));
+  }
+  for (const id of esle.iptal) await iptalEt(db, kullanici, id);
+  const alt = await acilisKararlari(db, esle.ac.map((p) => ({ ...p, secimler: partininSecimleri(altParcaSecimleri, p) })), {
+    kilitle: true, eskiler: esle.bagla.map((b) => ({ emirId: b.emirId, kalemSira: b.parti.kalemSira, malzemeNo: b.parti.malzemeNo, emirTuru: b.parti.emirTuru, rotaId: b.parti.rotaId })),
+  });
+  uyarilar.push(...alt.uyarilar);
+  // Stok hesabından sonra dağıtılır: hesap yeniden bağlanan emri kendi numarasıyla tanır.
+  for (const b of esle.bagla) {
     const [e] = await s.siparisEmirleriKilitle(db, [b.emirId]);
     await takvimeDagit(db, kullanici, b.emirId, b.parti, e?.rotaBekliyor ?? false, uyarilar);
   }
-  for (const id of esle.iptal) await iptalEt(db, kullanici, id);
-  for (const p of esle.ac) {
+  for (const [i, p] of esle.ac.entries()) {
     const kalemProjesi = d.siparis.satirlar.find((k) => k.id === p.kalemId)?.proje?.id ?? projeId;
-    const { uretimEmriId, rotaBekliyor } = await kaleminEmriniAc(db, kullanici, { ...p, projeId: kalemProjesi });
+    const { uretimEmriId, rotaBekliyor } = await kaleminEmriniAc(db, kullanici, { ...p, projeId: kalemProjesi }, alt.sonuclar[i]!, p.kalemSira, uyarilar);
     await takvimeDagit(db, kullanici, uretimEmriId, p, rotaBekliyor, uyarilar);
   }
   for (const k of d.siparis.satirlar) {
@@ -242,7 +301,10 @@ async function ac(
 // Sipariş onaylandı olayı (kablolama.ts bağlar). Ayar kapalıysa hiçbir şey açılmaz.
 export async function siparisOnaylandiAc(db: Db, olay: SiparisOnaylandiOlayi): Promise<void> {
   if (!(await ayarAcik(db))) return;
-  await ac(db, olay.kullanici, olay.siparisId, { projeKodu: olay.projeKodu, projeId: olay.projeId, yalnizKalemler: olay.yalnizKalemler });
+  const r = await ac(db, olay.kullanici, olay.siparisId, {
+    projeKodu: olay.projeKodu, projeId: olay.projeId, altParcaSecimleri: olay.altParcaSecimleri, yalnizKalemler: olay.yalnizKalemler,
+  });
+  olay.uyarilar?.push(...r.uyarilar ?? []);
 }
 
 // Ayar kapalıyken ya da ayar açılmadan önce onaylanmış sipariş için aynı açılış; yalnız onaylı siparişte.
@@ -304,3 +366,27 @@ export async function dokunulmamisEmirIdleri(db: Db, emirIdleri: readonly number
 
 // Rota yürürlüğe girince bekleyen emirler (UE-SA-04): taslak, arşivsiz, rota bekleyen; rota modülü kendi kuralıyla uygular.
 export { rotaBekleyenEmirler } from './sorgular.ts';
+
+// 5666: rotası yeni yürürlüğe giren bekleyen emrin alt parça kararı; açılıştaki kural, bu andaki stok. Yetkiyi çağıran korur. Kalem sırası
+// uyarı metni içindir: siparişe bağlı olmayan emirde emrin numarası yazılır.
+export async function bekleyenEmirAltParcalari(db: Db, emirId: number): Promise<{ cokKatmanli: boolean; stoktanDugumler: string[]; uyarilar: string[] }> {
+  const e = await s.ustEmirBul(db, emirId);
+  if (cozucu === null || e === null || e.malzemeNo === null) return { cokKatmanli: false, stoktanDugumler: [], uyarilar: [] };
+  const kalem = await emrinKalemi(db, e.siparisSatiriId);
+  const { sonuclar: [x] } = await acilisKararlari(db, [{ kalemSira: kalem?.sira ?? 1, malzemeNo: e.malzemeNo, emirTuru: e.emirTuru, adet: e.adet, rotaId: null }], { kilitle: true, haricEmirler: [emirId] });
+  return { cokKatmanli: x?.karar?.cokKatmanli === true, stoktanDugumler: x?.karar?.stoktanDugumler ?? [], uyarilar: x?.uyarilar ?? [] };
+}
+async function emrinKalemi(db: Db, satirId: number | null) {
+  const satir = satirId === null ? null : (await siparisSatiriOzetleri(db, [satirId])).get(satirId) ?? null;
+  return satir === null ? null : (await siparisAyrintisi(db, satir.siparisId)).satirlar.find((k) => k.id === satirId) ?? null;
+}
+// Alt parçalarıyla dolan emir elle bölünmez (1476); teslim takvimi varsa partileri dolduğu işlemde açılır. Döner: açılamayan dağıtımın uyarısı.
+export async function bekleyenEmriTakvimeDagit(db: Db, kullanici: Kullanici, emirId: number): Promise<string[]> {
+  const e = await s.ustEmirBul(db, emirId);
+  const kalem = e === null || e.siparisPartiId !== null ? null : await emrinKalemi(db, e.siparisSatiriId);
+  const uyarilar: string[] = [];
+  if (e !== null && kalem !== null && Number(kalem.miktar) === e.adet) {
+    await takvimeDagit(db, kullanici, emirId, { kalemSira: kalem.sira, takvim: kalem.partiler.length === 0 ? kalem.teslimTakvimi ?? [] : [] }, false, uyarilar);
+  }
+  return uyarilar;
+}
