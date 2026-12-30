@@ -70,14 +70,15 @@ export function SiparisFazlasi({ fazlalar }: { fazlalar: readonly FazlaKalem[] }
   return fazlalar.length === 1 ? <KalemFazlasi f={tek} /> : <Rozet ton={fazlalar.some((f) => f.ozet.durum === 'acik') ? 'uyari' : 'pasif'}>{fazlaKalemMetni(fazlalar)}</Rozet>;
 }
 
-const planBitisi = (k: SiparisAkisKalemi): string => (k.planBitis === null ? planBitisiNedeni(k) ?? '—' : zamanMetni(k.planBitis));
+// Neden cümlesi dar kartta alt satıra iner; tarih bölünmez.
+const planBitisi = (k: SiparisAkisKalemi): string => (k.planBitis === null ? planBitisiNedeni(k) ?? '—' : zamanMetni(k.planBitis).replaceAll(' ', '\u00a0'));
 
 const SUTUNLAR: Sutun<SiparisAkisKalemi>[] = [
   { anahtar: 'sira', baslik: 'No', mono: true, kirilmaz: true, hucre: (k) => k.sira },
   { anahtar: 'kalem', baslik: 'Kalem', hucre: (k) => k.malzemeAdi ?? k.malzemeKodu ?? '—' },
   { anahtar: 'emir', baslik: 'Emir', kartTamSatir: true, hucre: (k) => <Emirler k={k} />, csv: (k) => k.emirler.map((e) => e.no).join(' ') },
   {
-    anahtar: 'plan', baslik: 'Plan bitişi', kirilmaz: true,
+    anahtar: 'plan', baslik: 'Plan bitişi',
     hucre: (k) => (k.terminRiski === null ? planBitisi(k)
       : <span className="tc-sp-akis-plan"><span>{planBitisi(k)}</span><span className="tc-sp-akis-risk">{`${k.planBitis === null ? 'en az ' : ''}${String(k.terminRiski)} gün geç`}</span></span>),
     csv: (k) => k.planBitis ?? '',

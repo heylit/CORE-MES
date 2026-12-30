@@ -49,7 +49,7 @@ const GELECEK_SUTUN: Sutun<Gelecek>[] = [
   { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, hucre: (s) => tarihMetni(s.termin), csv: (s) => s.termin },
   { anahtar: 'kalan', baslik: 'Kalan adım', hizala: 'sag', hucre: (s) => String(s.kalanAdim) },
   {
-    anahtar: 'plan', baslik: 'Plan bitişi', kirilmaz: true, csv: (s) => s.planBitis ?? '',
+    anahtar: 'plan', baslik: 'Plan bitişi', csv: (s) => s.planBitis ?? '',
     hucre: (s) => <PlanBitisiHucresi s={s} />,
   },
 ];
