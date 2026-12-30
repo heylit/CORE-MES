@@ -69,14 +69,7 @@ export function YeniEmirAlani({ kapat, ilkUrun, ilkTur = null, ilkAdet = null, i
       {veri.isError && <DurumKutusu durum="hata" mesaj="Ürün ve rota listesi alınamadı." yenile={() => { void veri.refetch(); }} />}
       {d && !d.emirler && <DurumKutusu durum="bos" mesaj="Üretim emirlerini okuma yetkiniz yok; emir açılamaz." />}
       {d?.emirler && (
-        <div className="tc-rr3" data-parca="R3">
-          {komut.uyari && (
-            <div className="tc-rr3-uyari-kutu" role="alert">
-              <b>İşlem yapılamadı.</b>
-              <span>{komut.uyari.metin}</span>
-              <Dugme onClick={komut.uyariKapat}>Tamam</Dugme>
-            </div>
-          )}
+        <div className="tc-rr3 tc-rr3-yeni" data-parca="R3">
           <YeniEmirFormu durum={d} yetki={yetki} komut={komut} git={(a) => { kapat(); sekmeyeGit(a); }} ilkUrun={ilkUrun} ilkTur={ilkTur} ilkAdet={ilkAdet} ilkRota={ilkRota} acildi={acildi} vazgec={kapat} />
         </div>
       )}

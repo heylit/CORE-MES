@@ -153,8 +153,8 @@ export function CokKatmanPaneli({ onizleme, durum, miktar, uyariMiktari, deger, 
                         <td>
                           {ustStoktan ? <span className="tc-alan-alt">Üst parça stoktan; bu parça da emre girmez</span> : (
                             <span className="tc-rr3-seg" role="group" aria-label={`${d.dal ?? ''} karşılama`}>
-                              <button type="button" aria-pressed={!kendi} onClick={() => { sec(d.dugum, false); }}><Simge ad="tool" boyut="k" /> Bu emirde üret</button>
-                              <button type="button" aria-pressed={kendi} onClick={() => { sec(d.dugum, true); }}><Simge ad="box" boyut="k" /> Stoktan</button>
+                              <button type="button" aria-pressed={!kendi} onClick={() => { sec(d.dugum, false); }}>Bu emirde üret</button>
+                              <button type="button" aria-pressed={kendi} onClick={() => { sec(d.dugum, true); }}>Stoktan</button>
                             </span>
                           )}
                         </td>
