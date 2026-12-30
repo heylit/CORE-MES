@@ -13,7 +13,7 @@ import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
 import { hurdaLotuMu, karantinaLotuMu, sonrakiEk } from '../uretim-lotu-kurallar.ts';
 import { cozumKapsaminda, hesapKapsaminda } from './adim-okumasi.ts';
-import { tamBolunenler } from './elle-payi.ts';
+import { birimPaylariOku, tamBolunenler } from './elle-payi.ts';
 import { lotlaEksiyiKapat } from './eksi-kapat.ts';
 import { ailedeEksileriKapat } from './kardes-kapanisi.ts';
 import { akistan, karariCikanlariAl, siraliKilitle } from './ortak.ts';
@@ -79,6 +79,12 @@ async function partileriHesapla(db: Db, uretimEmriId: number): Promise<Parti[]> 
         if (kendi !== undefined) gereken.set(a, { ...kendi, miktar: kendi.miktar + k.miktar, adet: kendi.adet + k.adet });
         else if (k.statuId === null) gereken.set(a, k);
       }
+    }
+    // Üst işe elle verilenden partiye geçen (stok_elle_payi) lottan beklenmez. İkisi ayrı ayrı bölünseydi yuvarlamalar tutmaz, partide 0,001 eksik kalırdı.
+    for (const [a, k] of gereken) {
+      if (k.statuId !== null) continue;
+      const { gelen } = await birimPaylariOku(db, soyu, k.malzemeId);
+      gereken.set(a, { ...k, miktar: enCok(k.miktar - (gelen.get(null) ?? 0n), 0n) });
     }
     partiler.push({
       emirId, adet: Math.max((await uretimEmriOzeti(db, emirId))?.adet ?? 0, 1), soyu, gereken,
