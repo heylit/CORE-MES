@@ -120,7 +120,7 @@ export function FasonTeslimAlPenceresi({ isEmriId, konumId, okutulanKod, kapat }
                 <Girdi etiket="Gördüğünüz adet" inputMode="numeric" value={girilen} onChange={(e) => { sabitle(); setAdet(e.target.value); }} {...(fazla ? { hata: `${String(x.adet)} adet bırakılmış.` } : {})} />
                 {eksik && <Secim etiket="Neden eksik" value={neden} onChange={(e) => { sabitle(); setNeden(e.target.value); }} secenekler={[{ deger: '', baslik: 'Neden seçin' }, ...EKSIK_NEDENLERI.map((n) => ({ deger: n, baslik: n }))]} />}
                 {eksik && <p className="tc-stok-not">Kalan {x.adet - (alinan ?? 0)} adet operatörde açık kalır.</p>}
-                {eksik && x.lotsuz && x.lotlar.length > 0 ? <p className="tc-stok-not">{okutulanlar.length > 0 ? 'Önce etiketini okuttuğunuz parça alınır.' : 'Bir kısmının lotu bilinmiyor. Aldığınız parçanın etiket numarasını yazın.'}</p>
+                {eksik && x.lotsuz && x.lotlar.length > 0 ? <p className="tc-stok-not">{okutulanlar.length > 0 ? 'Önce etiketini okuttuğunuz parça alınır.' : 'Bir kısmının lotu bilinmiyor. Doğru parça düşsün diye etiketteki ET- numarasını yukarıdaki Kod alanına yazın.'}</p>
                   : eksik && x.lotlar.length > 1 && <p className="tc-stok-not">{okutulanlar.length > 0 ? 'Önce etiketini okuttuğunuz lot alınır.' : `Aldığınız parçanın etiketini okutun; okutulmazsa önce ${x.lotlar[0]!} lotu alınır.`}</p>}
               </>}
             </>}

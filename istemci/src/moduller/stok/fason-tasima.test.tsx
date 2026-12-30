@@ -234,7 +234,7 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
       expect(await p.findByText('ORN-LT-1, lotu bilinmeyen parça')).toBeTruthy();
       okut(p, 'CM1/MLZ:51/UE:9/ADT:2/OP:20');
       fireEvent.change(p.getByLabelText('Gördüğünüz adet'), { target: { value: '2' } });
-      expect(p.getByText('Bir kısmının lotu bilinmiyor. Aldığınız parçanın etiket numarasını yazın.')).toBeTruthy();
+      expect(p.getByText('Bir kısmının lotu bilinmiyor. Doğru parça düşsün diye etiketteki ET- numarasını yukarıdaki Kod alanına yazın.')).toBeTruthy();
       okut(p, 'ORN-ET-2');
       expect(await p.findByText('Önce etiketini okuttuğunuz parça alınır.')).toBeTruthy();
       fireEvent.change(p.getByLabelText('Gördüğünüz adet'), { target: { value: '2' } });
