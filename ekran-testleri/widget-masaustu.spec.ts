@@ -116,6 +116,7 @@ for (const buyuk of [false, true]) {
   });
 }
 
+type Okuma = { okuma: { suren: number; dursun: boolean } };
 const DORT_IS = ['ORN bir', 'ORN iki', 'ORN üç', 'ORN dört'];
 for (const [en, boy, buyuk] of [[420, 328, true], [420, 260, false], [240, 320, false], [420, 200, false]] as const) {
   test(`pencereden uzun "Bugün dikkat" kesilmez, son satıra ulaşılır: ${String(en)}x${String(boy)}, yazı ${buyuk ? '%130' : '%100'} (T3, T17)`, async ({ page, ac }) => {
@@ -123,17 +124,31 @@ for (const [en, boy, buyuk] of [[420, 328, true], [420, 260, false], [240, 320, 
     // page.route değil: ağ araya girince Playwright pencerenin stil dosyalarını yüklemiyor, pencere biçimsiz ölçülür.
     await page.addInitScript(() => {
       const asil = window.fetch.bind(window);
-      window.fetch = (adres, secenek) => (typeof adres === 'string' && adres.endsWith('/profil/widgetlar')
-        ? Promise.resolve(Response.json({ secim: ['bugun-dikkat'], tuslar: [], genis: ['bugun-dikkat'], surum: 1 })) : asil(adres, secenek));
+      const w = Object.assign(window, { okuma: { suren: 0, dursun: false } }).okuma;
+      window.fetch = async (adres, secenek) => {
+        if (typeof adres === 'string' && adres.endsWith('/profil/widgetlar')) return Response.json({ secim: ['bugun-dikkat'], tuslar: [], genis: ['bugun-dikkat'], surum: 1 });
+        if (w.dursun) return new Promise<Response>(() => { /* okuma durduruldu */ });
+        w.suren += 1;
+        try {
+          const cevap = await asil(adres, secenek);
+          await cevap.clone().arrayBuffer();
+          return cevap;
+        } finally { setTimeout(() => { w.suren -= 1; }, 100); }
+      };
     });
     await ac('/siparisler');
     const pencere = await masaustundeAc(page);
-    await pencere.setViewportSize({ width: en, height: boy });
+    // Satırlar aşağıda elle değiştirilir: sonradan gelen okuma listeyi yeniden çizerse React bulamadığı satırda çöker ve pencere kapanır.
+    await expect(pencere.locator('.tc-wg-isler li').first()).toBeVisible();
+    await page.evaluate(() => { (window as unknown as Okuma).okuma.dursun = true; });
+    await expect.poll(() => page.evaluate(() => (window as unknown as Okuma).okuma.suren)).toBe(0);
     // Örnek veride işlerin sayısı güne göre değişir; ölçü dört satırla alınır.
     await pencere.locator('.tc-wg-isler').evaluate((l, adlar) => {
       const ornek = l.querySelector('li')!;
       l.replaceChildren(...adlar.map((ad) => { const s = ornek.cloneNode(true) as HTMLElement; s.querySelector('b')!.textContent = `${ad} onay bekliyor`; return s; }));
     }, DORT_IS);
+    // Boy satırlardan sonra verilir: sayfa sınırı yeniden çizimle uygulanır, onu da boyun değişmesi başlatır.
+    await pencere.setViewportSize({ width: en, height: boy });
     const gorulen = new Set<string>();
     const topla = async () => {
       await expect.poll(() => duzen(pencere)).toEqual(DUZGUN);
