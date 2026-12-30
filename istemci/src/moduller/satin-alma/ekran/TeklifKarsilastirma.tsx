@@ -28,7 +28,7 @@ import { eylemCalistir, go } from '../merkez/ui.ts';
 import { fmtDate, money, numIn, todayStr } from '../merkez/util.ts';
 import { merkezAbone, merkezSurumu, PRESETS } from '../merkez/views.ts';
 import { useDarTablo } from './dar-ekran.ts';
-import { GidenHucre, ParaTutari, TeklifHucresi } from './TeklifHucresi.tsx';
+import { GidenHucre, ortakKosul, ParaTutari, TeklifHucresi } from './TeklifHucresi.tsx';
 import { OzetSeridi, SiparisListesi } from './KararOzeti.tsx';
 import { TeklifKalemFormu } from './TeklifKalemFormu.tsx';
 import { TeklifKosullari } from './TeklifKosullari.tsx';
@@ -42,7 +42,7 @@ export type KarsilastirmaRolu = 'alici' | 'onaylayan' | 'okur' | 'fiyatsiz';
 export interface OnayIsaretleri { disarida: ReadonlySet<string>; degistir: (kalemId: string) => void }
 /** Onaylayan geri göndermek için teklif seçerken: yalnız satın almanınkinden farklı kalemler ve dairenin işi. */
 export interface OneriKipi { atama: Atama; sec: (kalemId: string, teklifId: string) => void }
-type Satir = { tur: 'firma' } | { tur: 'kalem'; it: RequestItem } | { tur: 'secilen' } | { tur: 'gidenler' } | { tur: 'giden'; it: RequestItem; p: PurchaseRequest };
+type Satir = { tur: 'firma' } | { tur: 'kalem'; it: RequestItem } | { tur: 'secilen' } | { tur: 'bugunku' } | { tur: 'gidenler' } | { tur: 'giden'; it: RequestItem; p: PurchaseRequest };
 interface Giden { p: PurchaseRequest; durum: ParcaDurumu; secim: Atama; all: readonly EvalRow[] }
 
 /** Parantezde yazan karşılığın para birimi (TRY: kendiliğinden) oturum boyunca kalır (sayfa ve talep değişse de). */
@@ -55,6 +55,11 @@ function kosulOzeti(q: Quote): string {
   const t = l.flatMap((k) => (k.lead === null ? [] : [k.lead])), v = aralik(l.map((k) => k.pay));
   return `${t.length ? `${aralik(t)} gün` : 'termin yok'} · ${v === '0' ? 'peşin' : `${v} g vade`}`;
 }
+/** Başlıkta bir kez yazan ortak koşullar. */
+function ortakYazisi(q: Quote): string {
+  const { lead, pay } = ortakKosul(q);
+  return [lead === undefined ? '' : lead === null ? 'Termin yok' : `${String(lead)} gün teslim`, pay === undefined ? '' : pay ? `${String(pay)} gün vade` : 'peşin'].filter(Boolean).join(' · ');
+}
 /** Teslimat türü kalem kalem farklıysa hangi türde kaç kalem olduğu yazar. */
 function teslimatTurleri(q: Quote): string {
   const m = new Map<string, number>();
@@ -62,6 +67,7 @@ function teslimatTurleri(q: Quote): string {
   return m.size <= 1 ? [...m.keys()][0] ?? '–' : [...m].map(([t, n]) => `${String(n)} kalem: ${t}`).join('; ');
 }
 const alisFiyati = (e: PriceEntry) => (e.kurlu ? money(e.unitTRY) : money(e.unit, e.currency));
+const BUGUNKU_ACIKLAMASI = 'Teklifin bütün kalemlerinin toplamı, nakliye ve masraf dahil; vadeli ödemenin faizi düşülmüş bugünkü karşılığı';
 const BOS = <span aria-hidden="true" />;
 // Kutularda zaten yazan koşullar alttaki tabloda yinelenmez.
 /** Geniş ekranda tek satıra sığan gerekçenin en çok harfi. */
@@ -76,11 +82,11 @@ function UzunSoz({ metin }: { metin: string }) {
 const SIGAN = 4;
 const KUTUDAKI_SARTLAR = ['termin', 'odeme', 'teslim-sekli', 'teslim-tarihi'];
 
-export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, oneriKipi, proforma, cubuk, ayrintilar, uyarilar, tabloEki = [], girilecek = null }: {
+export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, oneriKipi, proforma, cubuk, ayrintilar, uyarilar, tabloEki = [], girilecek = null, girilecekPdf = null }: {
   r: PurchaseRequest; rol: KarsilastirmaRolu; firmalar: readonly FirmaSatiri[];
   /** Tedarikçi menüsünün sayfaya ait işlemleri (belge, e-posta, kaldırma). */
   menuEki?: (s: TeklifSutunu) => readonly MenuOgesi[];
-  ekle?: ReactNode; onay?: OnayIsaretleri | undefined; oneriKipi?: OneriKipi | undefined; proforma?: (q: Quote) => ReactNode;
+  ekle?: ReactNode; onay?: OnayIsaretleri | undefined; oneriKipi?: OneriKipi | undefined; proforma?: (s: TeklifSutunu) => ReactNode;
   /** Onaylayanın karar çubuğu; tablonun hemen altındadır. */
   cubuk?: ReactNode;
   /** Sayfanın altta, tabloyla aynı çerçevede duran bölümleri. */
@@ -91,12 +97,14 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
   tabloEki?: readonly MenuOgesi[];
   /** Yeni eklenen sütun: teklif penceresi kendiliğinden açılır. */
   girilecek?: string | null;
+  /** Teklif formu bu PDF eklenmiş olarak açılır; dosya teklifle birlikte kaydedilir. */
+  girilecekPdf?: { sutun: string; pdf: { ozet: string; ad: string } } | null;
 }) {
   useSyncExternalStore(merkezAbone, merkezSurumu);
   const telefon = useTelefon(), alici = rol === 'alici', fiyatGorur = rol !== 'fiyatsiz', birlesik = useDarTablo() && !telefon && fiyatGorur, set = settings(), items = r.items ?? [];
   const [, ciz] = useReducer((n: number) => n + 1, 0);
   const [form, formYaz] = useState<{ sutun: string; kalem: string } | null>(null);
-  const [kosul, kosulYaz] = useState<{ sutun: string; okunan: TopluSutun | null } | null>(null);
+  const [kosul, kosulYaz] = useState<{ sutun: string; okunan: TopluSutun | null; pdf?: { ozet: string; ad: string } } | null>(null);
   const [gorunum, gorunumYaz] = useState<'kutu' | 'tablo'>('kutu');
   const [yalniz, yalnizYaz] = useState<string | null>(null);
   const [gecmis, gecmisYaz] = useState<RequestItem | null>(null);
@@ -107,6 +115,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
   // Kip değişince tabloda ne yapılacağını söyleyen başlık okunur.
   useEffect(() => { if (kipte) kipBasligi.current?.focus(); }, [kipte]);
   useEffect(() => { if (girilecek !== null) kosulYaz({ sutun: girilecek, okunan: null }); }, [girilecek]);
+  useEffect(() => { if (girilecekPdf !== null) kosulYaz({ sutun: girilecekPdf.sutun, okunan: null, pdf: girilecekPdf.pdf }); }, [girilecekPdf]);
   useAyrilmaUyarisi('Tedarikçi seçimi', alici && secimDegisti(r));
 
   const k = karsilik(r, hedefSecili, set);
@@ -152,7 +161,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
     const istek = r.rfqs?.find((x) => x.supplierId === s.firmaId)?.items;
     if (!s.q) return !s.f.soruldu ? 'sorulmadı' : istek && istek.length < items.length ? `${String(istek.length)}/${String(items.length)} kalem istendi` : s.f.sonGun ? `son gün ${fmtDate(s.f.sonGun).slice(0, 5)}` : 'cevap bekleniyor';
     if (telefon && !alici && kosulOzeti(s.q)) return kosulOzeti(s.q);
-    return fiyatGorur ? `${String(verdigi(s))}/${String(items.length)} kalem · ${telefon ? s.q.currency : PARA_ADI[s.q.currency]}` : 'teklif verdi';
+    return fiyatGorur ? `${String(verdigi(s))}/${String(items.length)} kalem · ${s.q.currency === 'TRY' ? 'TL' : s.q.currency}` : 'teklif verdi';
   };
   const firmaKutusu = (s: TeklifSutunu) => {
     const uyari = sutunUyarilari(r, s, todayStr()), q = s.q, toplanan = q ? items.filter((it) => secilemezNedeni(r, it.id, q.id) === null).length : 0;
@@ -169,7 +178,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
     ];
     return (
       <span className="tk-firma" title={[s.ad, s.q ? kosulOzeti(s.q) : 'Teklif bekleniyor', ...uyari].filter(Boolean).join(' · ')}>
-        <b>{s.kisa}</b><small>{altYazi(s)}</small>{uyari.length > 0 && <small data-uyari="">{`${uyari[0]!}${uyari.length > 1 ? ` (+${String(uyari.length - 1)})` : ''}`}</small>}
+        <b>{s.kisa}</b><small>{altYazi(s)}</small>{!telefon && s.q && ortakYazisi(s.q) && <small data-tam="">{ortakYazisi(s.q)}</small>}{uyari.length > 0 && <small data-uyari="" data-tam="">{`${uyari[0]!}${uyari.length > 1 ? ` (+${String(uyari.length - 1)})` : ''}`}</small>}
         {ogeler.length > 0 && <Menu etiket={`${s.ad} işlemleri`} ogeler={ogeler} />}
       </span>
     );
@@ -189,32 +198,40 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
   const nakliyesi = (x: EvalRow) => { const m = (x.c.ship + x.c.other) * x.c.rate; return m >= 0.5 ? `nakliye ve masraf ${money(m, 'TRY', 0)} dahil` : ''; };
   const secilen = (x: EvalRow | undefined) => {
     const y = grubu(x);
-    return y ? <span className="tk-secilen" title={odenecekAciklamasi({ ...y, total: y.goods + y.extras }, y.extras > 0.5)}><ParaTutari tl={y.odenecek} birim={y.x.q.currency} kur={y.x.c.rate} k={k} /><small>{[`${String(y.items.length)} kalem`, telefon ? '' : nakliyesi(y.x)].filter(Boolean).join(', ')}</small>{y.late ? <small data-uyari="">{`${String(y.late)} ${telefon ? 'g' : 'gün'} geç`}</small> : null}</span> : <span className="tk-yok">–</span>;
+    return y ? <span className="tk-secilen" title={odenecekAciklamasi({ ...y, total: y.goods + y.extras }, y.extras > 0.5)}><ParaTutari tl={y.odenecek} birim={y.x.q.currency} kur={y.x.c.rate} k={k} kisa /><small>{[`${String(y.items.length)} kalem`, telefon ? '' : nakliyesi(y.x)].filter(Boolean).join(', ')}</small>{y.late ? <small data-uyari="">{`${String(y.late)} ${telefon ? 'g' : 'gün'} geç`}</small> : null}</span> : <span className="tk-yok">–</span>;
   };
   const tamami = (x: EvalRow | undefined) => (!x ? '–' : !kurVar(r, x.q) ? 'kur yok' : x.c.covered === items.length ? <span title={odenecekAciklamasi({ odenecek: x.c.totalTRY, total: x.c.pvTRY, baskasina: x.c.third * x.c.rate }, x.c.ship + x.c.other > 0)}><ParaTutari tl={x.c.totalTRY} birim={x.q.currency} kur={x.c.rate} k={k} /></span> : `${String(x.c.covered)}/${String(items.length)} kalem`);
+  // Eksik teklifin toplamı ötekilerle kıyaslanmaz: kaç kaleme ait olduğu yazar, en düşük yalnız tam teklifler arasındadır.
+  const tamlar = ev.all.filter((x) => x.c.covered === items.length && kurVar(r, x.q) && x.q.source !== 'siparis'), enDusuk = tamlar.length > 1 ? Math.min(...tamlar.map((x) => x.c.pvTRY)) : null;
+  const bugunku = (x: EvalRow | undefined) => {
+    if (!x || !x.c.covered) return <span className="tk-yok">–</span>;
+    if (!kurVar(r, x.q)) return <span className="tk-yok">kur yok</span>;
+    const tam = x.c.covered === items.length, en = tam && enDusuk !== null && x.c.pvTRY - enDusuk < 0.5;
+    return <span className="tk-secilen" title={BUGUNKU_ACIKLAMASI}><ParaTutari tl={x.c.pvTRY} birim={x.q.currency} kur={x.c.rate} k={k} kisa /><small data-uyari={tam ? undefined : ''} data-iyi={en ? '' : undefined}>{en ? 'En düşük' : `${String(x.c.covered)}/${String(items.length)} kalem`}</small></span>;
+  };
   // Telefonda kalemin teklifleri ucuzdan pahalıya dizilir.
   const ucuzdan = (it: RequestItem) => { const u = (s: TeklifSutunu) => { const x = satiri(s); return x ? itemCost(x, it) ?? Infinity : Infinity; }; return [...sutunlar].sort((a, b) => u(a) - u(b)); };
-  const satirlar: Satir[] = [{ tur: 'firma' }, ...items.map((it): Satir => ({ tur: 'kalem', it })), ...(fiyatGorur ? [{ tur: 'secilen' } as const] : []),
+  const satirlar: Satir[] = [{ tur: 'firma' }, ...items.map((it): Satir => ({ tur: 'kalem', it })), ...(fiyatGorur ? [{ tur: 'secilen' }, { tur: 'bugunku' }] as const : []),
     ...(gidenler.length ? [{ tur: 'gidenler' } as const] : []), ...gidenler.flatMap((d) => d.p.items.map((it): Satir => ({ tur: 'giden', it, p: d.p })))];
   const gideni = (p: PurchaseRequest) => gidenler.find((d) => d.p.id === p.id)!;
   const tabloSutunlari: Sutun<Satir>[] = [
     { anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol', hucre: (s) => (s.tur === 'kalem' ? kalemAdi(s.it) : s.tur === 'giden' ? kalemAdi(s.it, s.p) : s.tur === 'gidenler' ? <b>{`Ayrı giden kalemler (${String(gidenler.reduce((t, d) => t + d.p.items.length, 0))})`}</b>
-      : s.tur === 'firma' ? <span className="tk-kalem-baslik"><b>Kalem</b>{birlesik && <b>Son alış</b>}</span> : <b>{alici ? 'Seçtikleriniz' : kipte ? 'Önerinizle' : 'Seçilenler'}</b>) },
+      : s.tur === 'firma' ? <span className="tk-kalem-baslik"><b>Kalem</b>{birlesik && <b>Son alış</b>}</span> : s.tur === 'bugunku' ? <span className="tk-dip" title={BUGUNKU_ACIKLAMASI}><b>Bugünkü toplam maliyet</b><small>vadesi düşülmüş, KDV hariç</small></span> : <b>{alici ? 'Seçtikleriniz' : kipte ? 'Önerinizle' : 'Seçilenler'}</b>) },
     ...(fiyatGorur && !birlesik ? [{ anahtar: 'son', baslik: 'Son alış', hucre: (s: Satir) => (s.tur === 'kalem' ? sonAlis(s.it) : s.tur === 'firma' ? <b>Son alış</b> : BOS) }] : []),
     ...sutunlar.map((t): Sutun<Satir> => ({
       anahtar: `t-${t.anahtar}`, baslik: t.ad,
-      hucre: (s) => (s.tur === 'kalem' ? hucre(s.it, t) : s.tur === 'giden' ? gidenHucre(s.it, gideni(s.p), t) : s.tur === 'gidenler' ? BOS : s.tur === 'firma' ? firmaKutusu(t) : secilen(satiri(t))),
+      hucre: (s) => (s.tur === 'kalem' ? hucre(s.it, t) : s.tur === 'giden' ? gidenHucre(s.it, gideni(s.p), t) : s.tur === 'gidenler' ? BOS : s.tur === 'firma' ? firmaKutusu(t) : s.tur === 'bugunku' ? bugunku(satiri(t)) : secilen(satiri(t))),
     })),
     ...(gidenler.length ? [{ anahtar: 'durum', baslik: 'Durum', hucre: (s: Satir) => (s.tur === 'giden' ? gidenDurumu(s.it, gideni(s.p)) : s.tur === 'firma' ? <b>Durum</b> : BOS) }] : []),
   ];
-  const tedarikciSeridi = <div className="tk-serit">{sutunlar.map((s) => <div key={s.anahtar}>{firmaKutusu(s)}{grubu(satiri(s)) && <span className="tk-serit-secilen">Seçilen {secilen(satiri(s))}</span>}</div>)}</div>;
+  const tedarikciSeridi = <div className="tk-serit">{sutunlar.map((s) => <div key={s.anahtar}>{firmaKutusu(s)}{grubu(satiri(s)) && <span className="tk-serit-secilen">Seçilen {secilen(satiri(s))}</span>}{fiyatGorur && satiri(s) && <span className="tk-serit-secilen">Bugünkü toplam maliyet {bugunku(satiri(s))}</span>}</div>)}</div>;
   const teklifi = (anahtar: string) => sutunlar.find((s) => s.anahtar === anahtar)?.q ?? null;
   const sartlar = teklifSartlari(r, sutunlar.map((s) => s.anahtar), fiyatGorur, todayStr(), teklifi).filter((s) => !KUTUDAKI_SARTLAR.includes(s.anahtar));
   const kosulSatirlari: { anahtar: string; ad: string; hucre: (s: TeklifSutunu) => ReactNode }[] = [
     ...(fiyatGorur ? [{ anahtar: 'tamami', ad: 'Teklifin tamamı', hucre: (s: TeklifSutunu) => tamami(satiri(s)) }] : []),
     { anahtar: 'tur', ad: 'Teslimat türü', hucre: (s) => (s.q ? teslimatTurleri(s.q) : '–') },
     ...sartlar.map((x) => ({ anahtar: x.anahtar, ad: x.ad, hucre: (s: TeklifSutunu) => { const h = x.hucreler[s.anahtar]; return h ? <span className="tk-dip" data-uyari={h.uyari ? '' : undefined}>{h.enIyi ? <b title="En iyisi">{h.metin}</b> : h.metin}{h.alt && <small>{h.alt}</small>}</span> : '–'; } })),
-    ...(proforma ? [{ anahtar: 'proforma', ad: 'Proforma', hucre: (s: TeklifSutunu) => (s.q ? proforma(s.q) : '–') }] : []),
+    ...(proforma ? [{ anahtar: 'proforma', ad: 'Proforma', hucre: proforma }] : []),
     { anahtar: 'uyari', ad: 'Uyarılar', hucre: (s) => { const l = sutunUyarilari(r, s, todayStr()); return l.length ? <span className="tk-dip">{l.map((u) => <span key={u}>{u}</span>)}</span> : '–'; } },
   ];
   const masraflar = fiyatGorur ? masrafUyarilari(r) : [], faizsiz = fiyatGorur ? faiziEksikler(r) : [];
@@ -268,7 +285,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
       {karsiOneri && <div className="tk-donus"><Bant ton="uyari" baslik={!karsi.length ? `${karsiOneri.ad} gerekçesiyle geri gönderdi` : alinacak.length ? `${karsiOneri.ad} ${String(karsi.length)} kalemde başka teklif seçti` : `${karsiOneri.ad} önerisi seçildi`}
         eylem={<>{alinacak.length > 0 && <Dugme tur="birincil" simge="check" onClick={() => { topluSec(r, karsiOneri.atama); }}>Seçimlerini al</Dugme>}<Dugme onClick={() => { kok.current?.focus({ preventScroll: true }); onaylayaninOnerisiniGizle(karsiOneri.id); }}>Kapat</Dugme></>}>
         <UzunSoz metin={karsiOneri.gerekce} />{' '}{[alinacak.length ? `Sizin seçiminiz değişmedi; tek tek almak için “${karsiOneri.ad} seçti” yazan teklifin dairesine basın.` : '', karsiOneri.dusen.length ? `İşaretlenemeyen öneri: ${karsiOneri.dusen.join('; ')}.` : ''].filter(Boolean).join(' ')}</Bant></div>}
-      {telefon && azTeklif !== null && <p className="tk-not" role="note">{azTeklif}</p>}
+      {telefon && azTeklif !== null && <p className="tk-not tk-az" role="note"><Simge ad="alert" boyut="k" />{azTeklif}</p>}
       {telefon && gerekcesi}
       {telefon && masraflar.map((m) => <Bant key={m} ton="uyari">{m}</Bant>)}
       {faizsiz.length > 0 && <p className="tk-not" role="note">{`${faizsiz.join(', ')} faizi Finans’ta girilmemiş; bu yüzden vade hiçbir teklifte hesaba katılmadı.`}</p>}
@@ -280,9 +297,10 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
           <button type="button" aria-pressed={!tablo} onClick={() => { if (tablo) tabloKolu.current?.cik(); }}><Simge ad="list" boyut="k" />Karşılaştır</button>
           <button type="button" aria-pressed={tablo} onClick={() => { gorunumYaz('tablo'); }}><Simge ad="grid" boyut="k" />Toplu giriş</button></span>}
         {tablo ? <span className="tk-anahtar">Hücreye basıp yazın; Excel’den kopyalanan blok seçili hücreden başlayarak yapışır.</span> : aciklama}
+        {!telefon && !tablo && azTeklif !== null && <p className="tk-not tk-az" role="note"><Simge ad="alert" boyut="k" />{azTeklif}</p>}
         {!tablo && (araclar || (ekle && <span className="tk-arac-sag">{ekle}</span>))}
       </div>
-      {!telefon && (uyarilar || masraflar.length > 0 || gerekcesi || azTeklif !== null) && <div className="tk-uyarilar">{uyarilar}{[...(azTeklif === null ? [] : [azTeklif]), ...masraflar].map((m) => <p key={m} className="tk-not" role="note"><Simge ad="alert" boyut="k" />{m}</p>)}{gerekcesi}</div>}
+      {!telefon && (uyarilar || masraflar.length > 0 || gerekcesi) && <div className="tk-uyarilar">{uyarilar}{masraflar.map((m) => <p key={m} className="tk-not" role="note"><Simge ad="alert" boyut="k" />{m}</p>)}{gerekcesi}</div>}
       {tablo ? <TeklifTablosu kol={tabloKolu} r={r} kilit={alici ? null : sutunlar.map((s) => teklifKilidi(r, s.q?.id ?? null)).find((x) => x !== null) ?? 'Teklif yalnız okunur.'} sutunlar={sutunlar} yalniz={yalniz} yalnizYaz={yalnizYaz} kosulAc={(a) => { kosulYaz({ sutun: a, okunan: null }); }} kapat={() => { gorunumYaz('kutu'); }} />
         : telefon ? (
           <ul className="tk-kartlar">
@@ -316,7 +334,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
       </section>
       {fiyatGorur && acikSutun && acikKalem && <TeklifKalemFormu key={`${acikSutun.anahtar}|${acikKalem.id}`} r={r} sutun={acikSutun} sutunlar={sutunlar} kalem={acikKalem} secili={acikSutun.q !== null && secim[acikKalem.id] === acikSutun.q.id}
         kilit={kilidi(acikSutun.q)} secimiYaz={(talep, teklifId) => { const neden = secilemezNedeni(talep, acikKalem.id, teklifId); if (neden === null) topluSec(talep, { [acikKalem.id]: teklifId }); return neden; }} git={(kalem) => { formYaz({ sutun: acikSutun.anahtar, kalem }); }} kapat={() => { formYaz(null); }} />}
-      {fiyatGorur && kosul && kosulSutunu && <TeklifKosullari key={`${kosul.sutun}|${kosul.okunan?.pdf?.ozet ?? ''}`} r={r} sutun={kosulSutunu} okunan={kosul.okunan} kilit={kilidi(kosulSutunu.q)} kapat={() => { kosulYaz(null); }} />}
+      {fiyatGorur && kosul && kosulSutunu && <TeklifKosullari key={`${kosul.sutun}|${(kosul.pdf ?? kosul.okunan?.pdf)?.ozet ?? ''}`} r={r} sutun={kosulSutunu} okunan={kosul.okunan} pdf={kosul.pdf} kilit={kilidi(kosulSutunu.q)} kapat={() => { kosulYaz(null); }} />}
       <Pencere acik={gecmis !== null} kapat={() => { gecmisYaz(null); }} baslik={`Son satın almalar: ${gecmis?.name ?? ''}`} alt={<>{gecmis && matOf(gecmis) && <Dugme simge="box" onClick={() => { go('material', matOf(gecmis)); }}>Malzeme sayfasını aç</Dugme>}<Dugme tur="birincil" onClick={() => { gecmisYaz(null); }}>Kapat</Dugme></>}>
         {gecmis && <Tablo etiket="Son satın almalar" sabitSira satirlar={[...(alislar.get(gecmis.id) ?? [])].reverse()} satirAnahtari={(e) => `${e.reqId}-${e.supplierId}-${String(e.cAt)}`} sutunlar={[
           { anahtar: 't', baslik: 'Tarih', kirilmaz: true, hucre: (e) => fmtDate(e.date) }, { anahtar: 'f', baslik: 'Tedarikçi', hucre: (e) => e.supplier },

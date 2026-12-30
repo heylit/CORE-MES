@@ -58,7 +58,7 @@ describe('kalem formu', () => {
     doldur(pencere(), /^Vade/, '60');
     expect(pencere().textContent).toMatch(/Toplam2\.000,00 ₺KDV hariç; peşin değeri 1\.\d{3} ₺/);
     fireEvent.change(within(pencere()).getByRole('combobox', { name: /^Para birimi/ }), { target: { value: 'EUR' } });
-    expect(pencere().textContent).toMatch(/Bu teklifte tutar–kur yazınca hesaplanır/);
+    expect(pencere().textContent).toMatch(/Toplam–kur yazınca hesaplanır/);
   });
 
   it('kuru bilinmeyen dövizde kur yazılmadan kaydedilmez; yazılınca kaydedilir', async () => {

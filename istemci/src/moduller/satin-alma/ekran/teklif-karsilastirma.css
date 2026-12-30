@@ -43,7 +43,7 @@
 .tk-kalem > span:last-child { display: grid; min-inline-size: 0; }
 .tk-kalem b { font-size: var(--yazi-s); white-space: normal; }
 .tk .tc-tablo td[data-sutun="kalem"], .tk .tc-tablo th[data-sutun="kalem"] { inline-size: var(--menu-sabit); max-inline-size: var(--menu-sabit); white-space: normal; }
-.tk .tc-tablo tr[data-tur="tk-firma"] > *, .tk .tc-tablo tr[data-tur="tk-secilen"] > * { padding-block: var(--b-1); background: var(--panel2); }
+.tk .tc-tablo tr:is([data-tur="tk-firma"], [data-tur="tk-secilen"], [data-tur="tk-bugunku"]) > * { padding-block: var(--b-1); background: var(--panel2); }
 .tk-dip { display: grid; }
 .tk-bolunmez { white-space: nowrap; }
 .tk[data-rol="onaylayan"] .tc-tablo :is(td, th)[data-sutun="kalem"] { inline-size: calc(var(--menu-sabit) * 1.19); max-inline-size: none; }
@@ -67,6 +67,7 @@
 .tk-liste { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
 .tk-liste li { display: flex; justify-content: space-between; gap: var(--b-2); }
 .tk-not { margin: 0; font-size: var(--yazi-s); }
+.tk-az { display: flex; align-items: center; gap: var(--b-1); color: var(--hold); font-weight: 600; }
 @media (max-width: 1023px) { .tk-gizle { display: none; } }
 .tk .tc-tablo tr[data-tur="tk-giden"] > * { background: var(--panel2); }
 .tk [data-giden-secili] { box-shadow: inset 0 0 0 var(--cizgi-ince) var(--run); }
@@ -85,7 +86,6 @@
 /* Kutu: gövdesi teklif formunu açar, sağındaki daire seçer. */
 .tk-kutu { display: grid; grid-template-columns: minmax(0, 1fr) auto; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); overflow: clip; }
 .tk-kutu:hover { border-color: var(--hazard); }
-.tk-kutu[data-oneri]:not([data-secili]) { border: var(--cizgi-ince) dashed var(--done); }
 .tk-kutu[data-secili] { border-color: var(--run); box-shadow: 0 0 0 var(--cizgi-ince) var(--run); background: color-mix(in srgb, var(--run) 22%, var(--panel-solid)); }
 .tk .tk-kutu[data-secili] :is(small, [data-gec], [data-uyari]) { color: var(--ink); }
 .tk-kutu .tk-hucre { min-inline-size: 0; min-block-size: 0; padding: var(--pay-ince) 0 var(--pay-ince) var(--b-2); }
@@ -125,6 +125,7 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
 .tk-firma > b { grid-column: 1; font-size: var(--yazi-s); }
 .tk-firma > :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-firma > small { grid-column: 1; }
+.tk-firma > small[data-tam] { grid-column: 1 / -1; }
 .tk-firma > :last-child:not(b, small) { grid-column: 2; grid-row: 1 / span 2; }
 .tk-firma .tc-dugme { min-inline-size: 0; min-block-size: var(--isaret-yogun); padding-inline: var(--b-1); }
 .tk-gorunum, .tk-suz { display: inline-flex; flex-wrap: wrap; gap: var(--pay-ince); padding: var(--pay-ince); border-radius: var(--yari-tam); background: var(--panel2); }
@@ -160,6 +161,11 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
 .tk-kf-sira li[data-bu] { font-weight: 700; }
 .tk-kf-sira meter { inline-size: 100%; }
 /* Fiyat yazan kişi formu kaydırmadan görsün: pencere yana genişler, alanlar dörtlü sıraya, öteki teklifler sağa geçer. Uzun firma adı satırı uzatmaz. */
+.sa-kok .sa-onay-sayfasi .sa-yeniden { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pay-ince) var(--b-3); padding: var(--b-2) var(--b-4); border: var(--cizgi-ince) solid var(--edge2); border-inline-start: var(--cizgi-kalin) solid var(--hold); border-radius: var(--yari-2); font-size: var(--yazi-s); }
+.sa-yeniden summary { cursor: pointer; color: var(--hazard-ink); text-decoration: underline; }
+.sa-yeniden details[open] { flex-basis: 100%; }
+.sa-yeniden ul { margin: var(--b-1) 0 0; }
+.tk .tk-oneri { padding-inline: calc(var(--b-1) * 1.5); border: 0; border-radius: var(--b-1); box-shadow: inset 0 0 0 var(--cizgi-ince) color-mix(in srgb, var(--done) 55%, transparent); line-height: 1.5; }
 @media (min-width: 768px) {
   .tc-pencere:has(.tk-kf-kalem) { max-width: var(--pencere-buyuk); }
   .tk-kf-kalem .tk-kf-alanlar { grid-template-columns: repeat(4, minmax(0, calc(var(--yazi-m) * 14.3))); }
@@ -210,6 +216,13 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tk-kunye dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-2); margin: 0; }
   .tk-kunye dd > b { font-size: var(--yazi-m); overflow-wrap: anywhere; }
   .tk-kunye dd > small { color: var(--ink); font-size: var(--yazi-xs); }
+  /* Alçak ekranda talep bilgileri tek satırdır: yer kalemlerindir. */
+  @media (max-height: 900px) {
+    .tk-kunye > div { display: flex; align-items: baseline; gap: var(--b-2); padding-block: var(--b-1); }
+    .tk-kunye dt { flex: none; }
+    .tk-kunye dd { flex-wrap: nowrap; min-inline-size: 0; overflow: hidden; white-space: nowrap; }
+    .tk-kunye dd > b { overflow: hidden; text-overflow: ellipsis; font-size: var(--yazi-s); }
+  }
   .tk-ozet dd:last-child { color: var(--ink); font-size: var(--yazi-xs); }
   .tk-ozet dd:nth-of-type(1) { font-size: var(--yazi-l); font-weight: 700; line-height: 1.35; }
   .tk-ozet > :first-child dd:nth-of-type(1) { font-size: var(--yazi-xl); line-height: 1.0125; }
@@ -230,16 +243,13 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tk-gerekce > button { flex: none; }
   /* Klavyeyle gidilen kutu yapışık başlığın ya da çubuğun altında kalmasın. */
   .tk-kap :is(.tk-sec, .tk-hucre, .tk-son, .tk-bag, input) { scroll-margin-block: calc(var(--dokunma) * 1.5) calc(var(--dokunma) * 2.6); }
-  .sa-kok .sa-onay-sayfasi .sa-yeniden { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pay-ince) var(--b-3); padding: var(--b-2) var(--b-4); border: var(--cizgi-ince) solid var(--edge2); border-inline-start: var(--cizgi-kalin) solid var(--hold); border-radius: var(--yari-2); font-size: var(--yazi-s); }
-  .sa-yeniden summary { cursor: pointer; color: var(--hazard-ink); text-decoration: underline; }
-  .sa-yeniden details[open] { flex-basis: 100%; }
-  .sa-yeniden ul { margin: var(--b-1) 0 0; }
   .tk-kap > .tk-toplu { padding: var(--b-3); }
   .tk-kap > .tc-tablo-kap { border: 0; border-radius: 0; }
   .tk-kap > .tk-cubuk { gap: var(--b-1) var(--b-3); padding: var(--b-1) var(--b-4) var(--b-2); border-width: var(--cizgi-ince) 0 0; border-radius: 0 0 var(--yari-2) var(--yari-2); background: color-mix(in srgb, var(--hazard) 6%, var(--panel-solid)); }
   .tk-cubuk > div > b { font-size: var(--yazi-m); }
   .tk-cubuk > .tc-dugme:last-child { margin-inline-start: auto; }
-  .tk-cubuk > div, .tk-cubuk > .tk-not-kutusu { flex: 1 1 calc(var(--menu-sabit) * .75); }
+  .tk-cubuk > div { flex: 1 1 calc(var(--menu-sabit) * 1.15); }
+  .tk-cubuk > .tk-not-kutusu { flex: 1 1 calc(var(--menu-sabit) * .7); }
   .tk-cubuk > .tk-not-kutusu { display: block; max-inline-size: calc(var(--menu-sabit) * 2.1); }
   .tk-cubuk > .tk-not-kutusu[data-genis] { flex: 2 1 calc(var(--menu-sabit) * 1.5); max-inline-size: none; }
   .tk-not-kutusu .tc-alan-cok { min-block-size: 0; block-size: var(--dugme-boy); resize: none; background: var(--panel-solid); }
@@ -258,6 +268,8 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tk-ayrinti .sa-oi { margin: 0; border: 0; background: none; box-shadow: none; }
   .tk-ayrinti .sa-oi > .panel-b { padding: 0; }
   .tk .tc-tablo td[data-sutun="son"] { text-align: end; }
+  .tk td[data-sutun="son"] > .tk-yok { padding-inline-end: var(--b-2); }
+  .tk .tc-tablo tr:is([data-tur="tk-firma"], [data-tur="tk-giden"]) > td[data-sutun="durum"] { padding-inline: var(--b-3); }
   .tk .tk-son { justify-items: end; margin-inline-start: auto; padding-inline: 0 var(--b-2); }
   .tk .tc-tablo td:first-child { padding-inline-start: var(--b-4); }
   .tk .tc-tablo tr[data-tur="tk-firma"] > * { padding-block: var(--b-1); background: var(--panel2); border-block-end: var(--cizgi-ince) solid var(--edge2); vertical-align: middle; }
@@ -267,15 +279,19 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tk-firma > b { font-size: var(--yazi-m); }
   .tk .tc-tablo tr[data-tur="tk-firma"] > td:not([data-sutun^="t-"]) b { font-size: var(--yazi-s); }
   .tk .tc-tablo tr[data-tur="tk-firma"] > td[data-sutun="son"] { padding-inline-end: var(--b-3); }
-  .tk .tc-tablo tr:is([data-tur="tk-kalem"], [data-tur="tk-giden"]) > td { padding: var(--b-1); }
+  .tk .tc-tablo tr:is([data-tur="tk-kalem"], [data-tur="tk-giden"]) > td { padding: calc(var(--pay-ince) * 1.5) var(--b-1); }
   .tk .tc-tablo tr:is([data-tur="tk-kalem"], [data-tur="tk-giden"]) > td:first-child { padding-inline-start: var(--b-4); }
   .tk .tk-secilen { display: grid; grid-template-columns: auto minmax(0, 1fr); padding-inline: var(--b-2); }
   .tk .tk-secilen > .tk-para { grid-area: 1 / 2; }
   .tk .tk-secilen > small { grid-column: 1; color: var(--ink); }
-  .tk tr[data-tur="tk-secilen"] .tk-yok { padding-inline: var(--b-3); }
+  .tk .tk-secilen .tk-karsi { font-size: var(--yazi-xs); }
+  .tk .tk-secilen > small[data-uyari] { color: var(--hold); }
+  .tk .tk-secilen > small[data-iyi] { color: var(--run); font-weight: 700; }
+  .tk .tc-tablo tr[data-tur="tk-bugunku"] > * { border-block-start: var(--cizgi-ince) solid var(--edge2); }
+  .tk tr:is([data-tur="tk-secilen"], [data-tur="tk-bugunku"]) .tk-yok { padding-inline: var(--b-3); }
   /* Kutu: daire, işaretler ve birim fiyat; altında toplam ve öteki paradaki karşılığı; en altta teslim ve vade. Dar sütunda karşılık alt satıra iner. */
   .tk-kutu[data-genis] { container-type: inline-size; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
-  .tk-kutu[data-genis] > .tk-hucre { grid-template-columns: var(--b-5) minmax(0, 1fr) auto; align-content: start; gap: var(--pay-ince) calc(var(--b-1) * 1.5); padding: calc(var(--b-1) * 1.5) var(--b-2); }
+  .tk-kutu[data-genis] > .tk-hucre { grid-template-columns: calc(var(--b-4) * 1.25) minmax(0, 1fr) auto; align-content: center; gap: 0 var(--b-1); padding: var(--pay-ince) var(--b-1); }
   .tk-kutu[data-genis] .tk-ust { grid-area: 1 / 3; justify-self: end; min-block-size: var(--b-5); font-size: var(--yazi-m); }
   .tk-kutu[data-genis] .tk-isaret { grid-area: 1 / 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--pay-ince) var(--b-1); min-block-size: var(--b-5); }
   .tk-kutu[data-genis]:not(:has(> .tk-sec)) .tk-isaret { grid-column: 1 / span 2; }
@@ -284,26 +300,27 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   /* Dar sütunda ölçü birimi yazılmaz (kalemin yanında yazar), uzun fiyatta işaretler kendi satırına iner. */
   @container (max-width: 12rem) {
     .tk-kutu[data-genis] .tk-fiyat > small { display: none; }
+    .tk-kutu[data-genis] .tk-ust { font-size: var(--yazi-s); }
+    .tk-kutu[data-genis] .tk-karsi { font-size: var(--yazi-xs); }
     .tk-kutu[data-uzun] .tk-isaret { grid-area: 3 / 1 / 4 / -1; min-block-size: 0; }
     .tk-kutu[data-uzun] .tk-ust { grid-column: 2 / -1; }
   }
-  .tk-kutu[data-genis] .tk-toplam { grid-column: 1 / -1; padding-block-start: var(--pay-ince); border-block-start: var(--cizgi-ince) solid var(--edge); }
+  .tk-kutu[data-genis] .tk-toplam { grid-column: 1 / -1; border-block-start: var(--cizgi-ince) solid var(--edge); }
   .tk-kutu[data-genis] .tk-hucre > :is(.tk-kosul, .tk-etiketler) { grid-column: 1 / -1; line-height: 1.25; }
-  .tk-kutu[data-genis] > .tk-sec { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: calc(var(--dokunma) * .92); block-size: calc(var(--dokunma) * .92); }
+  .tk-kutu[data-genis] > .tk-sec { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: calc(var(--b-5) + var(--b-3)); block-size: calc(var(--b-5) + var(--b-2)); place-content: start; padding-block-start: calc(var(--pay-ince) * 1.5); padding-inline-start: var(--b-1); }
+  .tk-kutu[data-genis] > .tk-sec > span { inline-size: calc(var(--b-4) * 1.25); block-size: calc(var(--b-4) * 1.25); }
   .tk :is(.tk-kutu[data-genis], .tk-duz) .tk-kosul { justify-content: space-between; gap: var(--b-1); }
   .tk-kosul > span { display: inline-flex; align-items: center; gap: var(--pay-ince); white-space: nowrap; }
-  .tk .tk-hucre.tk-bos { justify-items: center; min-block-size: calc(var(--dokunma) * 1.7); text-align: center; }
+  .tk .tk-hucre.tk-bos { justify-items: center; min-block-size: calc(var(--dokunma) * 1.2); text-align: center; }
   .tk .tk-hucre.tk-duz.tk-bos { border: var(--cizgi-ince) dashed var(--edge); }
   .tk-fark { color: var(--run); font-weight: 600; }
   .tk .tk-kutu .tk-fark { color: var(--run); }
   .tk .tk-kutu .tk-fark[data-artis] { color: var(--hold); }
   .tk .tk-kosul, .tk .tk-kalem small { color: var(--ink); }
-  .tk .tk-kutu .tk-oneri { color: var(--done); }
-  .tk-kutu[data-genis][data-oneri]:not([data-secili]) { border-style: solid; border-color: var(--edge2); }
+  .tk .tk-kutu .tk-oneri { padding-inline: var(--b-1); color: var(--done); }
   .tk .tk-kutu[data-genis][data-secili] [data-gec] { color: var(--hold); }
   .tk-kutu[data-genis][data-secili] { background: color-mix(in srgb, var(--run) 12%, var(--panel-solid)); }
   .tk-kutu[data-genis] .tk-hucre > .tk-secti { grid-column: 1 / -1; line-height: 1.35; }
-  .tk .tk-oneri { padding-inline: calc(var(--b-1) * 1.5); border: 0; border-radius: var(--b-1); box-shadow: inset 0 0 0 var(--cizgi-ince) color-mix(in srgb, var(--done) 55%, transparent); line-height: 1.5; }
 }
 @media (min-width: 768px) and (max-width: 1023px) { .tk-ozet { grid-template-columns: 1fr 1fr; } .tk-ozet > div:nth-child(3) { border-inline-start: 0; } .tk-ozet > div:nth-child(n + 3) { border-block-start: var(--cizgi-ince) solid var(--edge); } }
 @media (min-width: 768px) and (pointer: coarse) { .tk-kutu[data-genis] > .tk-sec { inline-size: var(--dokunma); block-size: var(--dokunma); } }

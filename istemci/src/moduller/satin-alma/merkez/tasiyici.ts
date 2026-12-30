@@ -924,6 +924,23 @@ const backend: Backend = {
       return null;
     }
   },
+  async tedarikciEkleri(talepId, firmaId) {
+    try {
+      return (await uc.get('/satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler', { parametre: { id: talepId, firmaId }, ...sure })).ekler;
+    } catch (h) {
+      await hata(h);
+      return null;
+    }
+  },
+  async tedarikciEkiBagla(talepId, firmaId, kimlik, govde) {
+    await yazimBitti('requests', talepId);
+    try {
+      return (await korumali((deneme) => uc.post('/satin-alma-talepleri/:id/tedarikciler/:firmaId/ek-bagla', { ...deneme, parametre: { id: talepId, firmaId }, govde }), kimlik)).ekler;
+    } catch (h) {
+      await hata(h);
+      return null;
+    }
+  },
   async siparisBelgesiKaldir(satirId, belgeId) {
     try {
       return (await uc.post('/satin-alma-siparis-satirlari/:id/belgeler/:belgeId/kaldir', { parametre: { id: satirId, belgeId }, ...sure })).belgeler;

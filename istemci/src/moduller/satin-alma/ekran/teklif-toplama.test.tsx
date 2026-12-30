@@ -112,7 +112,7 @@ describe('teklif sayfası: talep bilgisi ve hâller', () => {
     kur(talep({ rfqs: [{ supplierId: 'f1', sentAt: '2026-12-01', dueDate: '2099-01-01' }, { supplierId: 'f2', sentAt: '2026-12-01', dueDate: '2026-12-02' }] as PurchaseRequest['rfqs'] }));
     sayfa();
     expect(screen.getByRole('heading', { name: 'ORN talep' })).toBeTruthy();
-    expect(screen.getByText('RFQ-ORN-1').previousElementSibling?.textContent).toBe('Teklif isteği');
+    expect(screen.getByText('Teklif isteği RFQ-ORN-1').previousElementSibling?.textContent).toBe('ST-ORN-1');
     expect(screen.queryByRole('button', { name: /: .* seç$/ })).toBeNull();
     expect(tablo().textContent).toContain('Son gün 02.12.2026 geçti');
     islem('ORN İki', 'Teklif isteme e-postası');
@@ -327,16 +327,13 @@ describe('tedarikçiyi kaldırma ve proforma', () => {
 
   // jsdom'un File'ında arrayBuffer yok; tarayıcıdaki gibi içerik verilir.
   const dosya = (ad: string) => Object.assign(new File(['%PDF-1.4'], ad, { type: 'application/pdf' }), { arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) });
-  it('proforma teklife eklenir ve bağlantısı okunur; yükleme hatası söylenir, ek yazılmaz; teklifsiz tedarikçide işlem kapalı', async () => {
+  it('proforma teklife eklenir ve bağlantısı okunur; yükleme hatası söylenir, ek yazılmaz', async () => {
     const ek = [{ ozet: 'b'.repeat(64), ad: 'ORN-proforma.pdf', boyut: 10, zaman: '2026-12-08T09:00:00Z' }];
     const bagla = vi.spyOn(backend, 'teklifEkiBagla').mockResolvedValue(ek), ileti = vi.spyOn(ui, 'toast').mockImplementation(() => undefined);
     yukleme.dosyaYukle.mockResolvedValue('b'.repeat(64));
     kur(uclu());
     sayfa();
     const secici = screen.getByLabelText('Proforma dosyası');
-    const m = menu('ORN Üç işlemleri').find((x) => x.textContent?.startsWith('Proforma ekle'))!;
-    expect(`${m.textContent ?? ''}${m.title}`).toContain('Önce teklifi kaydedin');
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     ekler.mockResolvedValue(ek);
     islem('ORN İki', 'Proforma ekle');
     fireEvent.change(secici, { target: { files: [dosya('ORN-proforma.pdf')] } });
@@ -350,6 +347,30 @@ describe('tedarikçiyi kaldırma ve proforma', () => {
     fireEvent.change(secici, { target: { files: [dosya('ORN-buyuk.pdf')] } });
     await vi.waitFor(() => { expect(ileti).toHaveBeenCalledWith('Dosya 20 MB sınırını aşıyor.'); });
     expect(bagla).toHaveBeenCalledTimes(1);
+  });
+
+  it('5675: teklifi girilmemiş tedarikçiye proforma hemen eklenir ve bağlantısı okunur; kayıtlı olmayan tedarikçide dosya teklif formunda bekler', async () => {
+    const ek = [{ ozet: 'c'.repeat(64), ad: 'ORN-on.pdf', boyut: 10, zaman: '2026-12-08T09:00:00Z' }];
+    const bagla = vi.spyOn(backend, 'tedarikciEkiBagla').mockResolvedValue(ek), ileti = vi.spyOn(ui, 'toast').mockImplementation(() => undefined);
+    vi.spyOn(backend, 'tedarikciEkleri').mockResolvedValue(ek);
+    yukleme.dosyaYukle.mockResolvedValue('c'.repeat(64));
+    kur(uclu({ rfqs: [...talep().rfqs, { supplierId: '3', sentAt: null, dueDate: '2099-01-01' }] as PurchaseRequest['rfqs'] }));
+    sayfa();
+    const uc = screen.getAllByRole('button', { name: / işlemleri$/ }).map((x) => x.getAttribute('aria-label')!.replace(/ işlemleri$/, '')).at(-1)!;
+    islem(uc, 'Proforma ekle');
+    fireEvent.change(screen.getByLabelText('Proforma dosyası'), { target: { files: [dosya('ORN-on.pdf')] } });
+    await vi.waitFor(() => { expect(ileti).toHaveBeenCalledWith('Proforma eklendi; teklif girilince teklife geçer'); });
+    expect(bagla.mock.calls).toEqual([['t1', 3, expect.any(String), { ozet: 'c'.repeat(64), dosyaAdi: 'ORN-on.pdf' }]]);
+    fireEvent.click(screen.getByText('Diğer teklif koşulları'));
+    expect((await screen.findByRole('link', { name: 'ORN-on.pdf' })).getAttribute('href')).toContain('/tedarikciler/3/ekler/');
+  });
+
+  it('5674: teklif girilmiş, gönderimi işaretlenmemiş tedarikçide de teklif isteme formu ve e-postası üç nokta menüsündedir', () => {
+    kur(ikili({ rfqs: talep().rfqs.map((x) => ({ ...x, sentAt: null })) as unknown as PurchaseRequest['rfqs'] }));
+    sayfa();
+    const adlar = menu('ORN Bir işlemleri').map((x) => x.textContent ?? '');
+    expect(adlar.some((x) => x.startsWith('Teklif isteme e-postası'))).toBe(true);
+    expect(adlar.some((x) => x.startsWith('Proforma ekle'))).toBe(true);
   });
 });
 

@@ -34,7 +34,7 @@ const yonu = (n: number): 'artis' | 'azalis' | 'ayni' => (Math.abs(n) < 0.05 ? '
  * Teklifin bütününe ait koşullar. Teklif henüz yoksa ya da PDF'ten okunduysa kalemler en üsttedir: fiyatsız teklif kaydedilemez.
  * Satır genel koşulu alır; kendi koşulu olan kalem satırını açar. Az kullanılan koşullar kapalı durur, dolu olanlar özette yazar.
  */
-export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: PurchaseRequest; sutun: TeklifSutunu; okunan: TopluSutun | null; /** Dolu ise kaydedilemez; nedeni üstte yazar. */ kilit: string | null; kapat: () => void }) {
+export function TeklifKosullari({ r, sutun, okunan, pdf, kilit, kapat }: { /** Teklifle birlikte kaydedilecek proforma. */ pdf?: { ozet: string; ad: string } | undefined; r: PurchaseRequest; sutun: TeklifSutunu; okunan: TopluSutun | null; /** Dolu ise kaydedilemez; nedeni üstte yazar. */ kilit: string | null; kapat: () => void }) {
   // Kayıt sürerken ve reddedilince teklif listeye geçici girip çıkar; form açıldığı gibi kalır, yoksa fiyat bölümü kalkıp geri gelir ve odak başa atlar.
   const [kaydedilen, kaydedilenYaz] = useState<TopluSutun | null>(null), suruyor = kaydedilen !== null;
   const set = settings(), c = kaydedilen ?? okunan ?? teklifTaslagi(sutun.q, sutun.firmaId, sutun.ad, set);
@@ -109,7 +109,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
     // Fiyatlar boş teklif sanılarak yazıldı; araya giren teklifin fiyatını ve para birimini ezmesin.
     if (yeni && c.qid !== null) { hataYaz({ metin: 'Siz yazarken bu tedarikçiye teklif kaydedildi. Yazdıklarınız duruyor; pencereyi kapatıp kayıtlı teklifi açın.', kur: false }); return; }
     kaydedilenYaz(c); hataYaz(null);
-    const s = await teklifleriKaydet(r, [taslak()]);
+    const s = await teklifleriKaydet(r, [pdf ? { ...taslak(), pdf } : taslak()]);
     kaydedilenYaz(null);
     if (s.hata !== null) { hataYaz({ metin: s.hata, kur: s.kurEksik === true }); if (s.kurEksik) { kuruArananYaz(kurGunu); denemeYaz(deneme + 1); } return; }
     toast(`${sutun.ad}: teklif kaydedildi.`);
@@ -173,6 +173,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
       <OzetliForm ozet={{ baslik: 'Ödenecek tutar', ...sonuc, satirlar }} gonder={() => { void kaydet(); }} vazgec={kapat} suruyor={suruyor} kapali={kilit !== null} onPaste={yapistir}>
         {kilit !== null && <div className="tc-ozf-sabit"><Bant ton="uyari">{kilit}</Bant></div>}
         <FormHatasi hata={hata?.metin ?? null} deneme={deneme} />
+        {pdf && <Bant ton="bilgi">{`${pdf.ad} teklifle birlikte kaydedilir.`}</Bant>}
         {okunan && <Bant ton="bilgi">PDF’ten okunan değerler; kontrol edip kaydedin. Kaydedince PDF teklife eklenir.</Bant>}
         {fiyatli && <FormKarti simge="tag" baslik="Birim fiyatlar" not={`${m.currency}, KDV hariç. Fiyatı boş kalan kalem teklife girmez.`}>
           {artan.satir > 0 && <Bant ton="uyari">{`Yapıştırılan son ${String(artan.satir)} satır yazılmadı: kalem sayısından fazla.`}</Bant>}

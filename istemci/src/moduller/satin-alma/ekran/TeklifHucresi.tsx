@@ -4,27 +4,35 @@ import { secilemezAlternatif } from '../merkez/alternatif.ts';
 import { basamakFiyati, itemLineCost, kiyaslanamaz, kurVar, odenecekTutar, vadeDusulmus, type EvalRow, type PriceEntry } from '../merkez/calc.ts';
 import { birimTL, fiyatSapmasi, kalemGecikmesi, type TeklifSutunu } from '../merkez/teklif-sutunlari.ts';
 import { gecerliKosul, istenmedi } from '../merkez/teklif-yazimi.ts';
-import { karsiTutar, type Karsilik } from '../merkez/karsilik.ts';
+import { karsiTutar, kisaPara, type Karsilik } from '../merkez/karsilik.ts';
 import type { Currency, PurchaseRequest, Quote, RequestItem } from '../merkez/tipler.ts';
 import { money, numIn } from '../merkez/util.ts';
 
 export const yuzdeMetni = (n: number) => `${n > 0 ? '+' : '−'}%${Math.min(Math.abs(n), 999).toLocaleString('tr-TR', { maximumFractionDigits: 0 })}`;
 /** Para tutarı kendi parasında, yanında parantezle öteki paradaki karşılığı. */
-export function ParaTutari({ tl, birim, kur, k, hane = 2 }: { tl: number; birim: Currency; kur: number; k: Karsilik; hane?: number }) {
+export function ParaTutari({ tl, birim, kur, k, kisa = false }: { tl: number; birim: Currency; kur: number; k: Karsilik; kisa?: boolean }) {
   const o = karsiTutar(tl, birim, k);
-  return <span className="tk-para"><b>{money(tl / kur, birim, hane)}</b>{o && <>{' '}<span className="tk-karsi" title={o.not}>{`(${o.metin})`}</span></>}</span>;
+  return <span className="tk-para"><b>{kisa ? kisaPara(tl / kur, birim) : money(tl / kur, birim)}</b>{o && <>{' '}<span className="tk-karsi" title={o.not}>{`(${o.metin})`}</span></>}</span>;
 }
 
 /** Esas sayı ödenecek tutardır; öneri vadeyi de saydığından vade düşülmüş karşılığı ipucunda yazar. */
 function Toplam({ x, it, k }: { x: EvalRow; it: RequestItem; k: Karsilik }) {
   const o = odenecekTutar(x, it) ?? 0, v = vadeDusulmus(o, itemLineCost(x, it) ?? o);
-  return <span className="tk-toplam" title={`Toplam: ödenecek tutar, KDV hariç${v ? `; ${v}` : ''}`}><small>Toplam</small><ParaTutari tl={o} birim={x.q.currency} kur={x.c.rate} k={k} /></span>;
+  return <span className="tk-toplam" title={`Toplam ${money(o / x.c.rate, x.q.currency)}: ödenecek tutar, KDV hariç${v ? `; ${v}` : ''}`}><small>Toplam</small><ParaTutari tl={o} birim={x.q.currency} kur={x.c.rate} k={k} kisa /></span>;
+}
+/** Teklifin kalemlerinin çoğunda geçerli teslim ve vade; başlıkta bir kez yazar, kutuda yalnız ayrılan kalem kendi koşulunu yazar. */
+export function ortakKosul(q: Quote): { lead: number | null | undefined; pay: number | undefined } {
+  const l = Object.keys(q.prices).map((id) => gecerliKosul(q, id));
+  const cogu = <T,>(d: T[]): T | undefined => { const say = (x: T) => d.filter((y) => y === x).length, en = d.reduce<T | undefined>((a, x) => (a === undefined || say(x) > say(a) ? x : a), undefined); return en !== undefined && say(en) * 2 > d.length ? en : undefined; };
+  return { lead: cogu(l.map((x) => x.lead)), pay: cogu(l.map((x) => x.pay)) };
 }
 function KosulSatiri({ q, id, gecikme, genis = false }: { q: Quote; id: string; gecikme: number | null; genis?: boolean }) {
   const k = gecerliKosul(q, id), baska = k.term !== '' && k.term !== q.deliveryTerm;
   const aciklama = [k.lead === null ? 'Teslim süresi yok' : `Teslim ${String(k.lead)} gün`, k.pay ? `${String(k.pay)} gün vade` : 'peşin', k.term || 'teslimat türü yok', k.disc ? `satır iskontosu %${numIn(k.disc)}` : '', gecikme === null ? '' : `bugün sipariş verilirse ihtiyaç tarihini ${String(gecikme)} gün geçer`].filter(Boolean).join(', ');
   // Geniş kutuda gün sayısının neyin günü olduğu yazar; telefonda yer yoktur, ipucunda durur.
-  if (genis) return <small className="tk-kosul" title={aciklama}><span data-gec={gecikme === null ? undefined : ''}>{baska && <Simge ad="truck" />}{k.lead === null ? 'Termin yok' : `${String(k.lead)} gün${gecikme === null ? ' teslim' : `, ${String(gecikme)} geç`}`}</span>{' '}<span>{k.pay ? `${String(k.pay)} gün vade` : 'Peşin'}</span></small>;
+  const ortak = ortakKosul(q), terminYaz = k.lead !== ortak.lead || gecikme !== null || baska, vadeYaz = k.pay !== ortak.pay;
+  if (genis && !terminYaz && !vadeYaz) return null;
+  if (genis) return <small className="tk-kosul" title={aciklama}>{terminYaz && <span data-gec={gecikme === null ? undefined : ''}>{baska && <Simge ad="truck" />}{k.lead === null ? 'Termin yok' : `${String(k.lead)} gün${gecikme === null ? ' teslim' : `, ${String(gecikme)} geç`}`}</span>}{' '}{vadeYaz && <span>{k.pay ? `${String(k.pay)} gün vade` : 'Peşin'}</span>}</small>;
   return <small className="tk-kosul" title={aciklama}>{baska && <Simge ad="truck" />}{gecikme !== null && <Simge ad="alert" />}<span data-gec={gecikme === null ? undefined : ''}>{k.lead === null ? 'termin yok' : `${String(k.lead)} g`}</span><span>{`· ${k.pay ? `${String(k.pay)} g vade` : 'peşin'}`}</span></small>;
 }
 
@@ -81,7 +89,7 @@ export function TeklifHucresi({ r, s, x, it, k, son, fiyatGorur, secili, oneri, 
   const isaret = secili ? '' : undefined, oneriIsareti = oneri ? '' : undefined;
   const okunan = `${it.name}: ${s.ad}, ${money(gecerli, q.currency)}${oneri ? ', öneri' : ''}${secili ? ', seçili' : ''}${eski ? ', satın almanın seçimi' : ''}${onaylayanin === undefined ? '' : `, ${onaylayanin}`}${gecikme === null ? '' : `, ${String(gecikme)} gün geç`}${notlar.map((n) => `, ${n.ad}`).join('')}`;
   return (
-    <span className="tk-kutu" data-secili={isaret} data-eski={eski ? '' : undefined} data-onaylayanin={onaylayanin === undefined ? undefined : ''} data-oneri={oneriIsareti} data-genis={adli ? undefined : ''} data-uzun={!adli && birim.length > 9 ? '' : undefined}>
+    <span className="tk-kutu" data-secili={isaret} data-eski={eski ? '' : undefined} data-onaylayanin={onaylayanin === undefined ? undefined : ''} data-oneri={oneriIsareti} data-genis={adli ? undefined : ''} data-uzun={!adli && birim.length > 8 ? '' : undefined}>
       {ac ? <button type="button" className="tk-hucre" title="Teklifi aç" aria-label={`${okunan}, teklifi aç`} onClick={ac}>{govde}</button> : <span className="tk-hucre" aria-label={okunan} role="group">{govde}</span>}
       {sec ? <button type="button" className="tk-sec" aria-pressed={secili} disabled={secilmez !== null && !secili} title={secilmez !== null && !secili ? secilmez : secili ? birakma ?? 'Seçimi kaldır' : 'Bu tedarikçiyi seç'}
         aria-label={`${it.name}: ${s.ad} ${secilmez !== null && !secili ? `seçilemez, ${secilmez}` : 'seç'}${onaylayanin === undefined ? '' : `, ${onaylayanin}`}`} onClick={sec}>{adli && oneri && <small>Öneri</small>}<span><Simge ad={secilmez !== null && !secili ? 'lock' : 'check'} /></span></button>

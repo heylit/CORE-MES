@@ -38,23 +38,23 @@ import './teklif-toplama.css';
 // Talebin teklif adımları tek sayfada: başlıkta aşama, altında karşılaştırma. Teklif kutuda girilir, daireyle seçilir, seçilen kalemler
 // onaya gider; sipariş Sipariş adımında verilir. Seçim karar adımının taslağıdır (karar-matrisi.ts).
 
-/** Teklife eklenen proforma ve teklif dosyaları (indirme bağlantısı); yoksa "yok". */
-function ProformaHucresi({ talepId, teklifId }: { talepId: string; teklifId: string }) {
+/** Teklife, teklifi girilmemişse tedarikçiye eklenen proforma dosyaları (indirme bağlantısı); yoksa "yok". */
+function ProformaHucresi({ talepId, teklifId, firmaId }: { talepId: string; teklifId: string | null; firmaId: string }) {
   const [ekler, eklerYaz] = useState<TeklifEki[] | null | undefined>(undefined);
   const yer = useRef<HTMLSpanElement>(null);
   // Katlı bölüm açılmadan istek atılmaz: her teklifin dosyası ayrı sorulur.
   useEffect(() => {
     let canli = true;
-    const bolum = yer.current?.closest('details'), oku = () => { void backend.teklifEkleri(talepId, teklifId).then((l) => { if (canli) eklerYaz(l); }); };
+    const bolum = yer.current?.closest('details'), oku = () => { void (teklifId === null ? backend.tedarikciEkleri(talepId, Number(firmaId)) : backend.teklifEkleri(talepId, teklifId)).then((l) => { if (canli) eklerYaz(l); }); };
     if (bolum && !bolum.open) bolum.addEventListener('toggle', oku, { once: true }); else oku();
     return () => { canli = false; bolum?.removeEventListener('toggle', oku); };
-  }, [talepId, teklifId]);
+  }, [talepId, teklifId, firmaId]);
   if (ekler === undefined) return <span ref={yer} className="sa-tt-bos">…</span>;
   if (!ekler?.length) return <span className="sa-tt-bos">yok</span>;
   return (
     <span className="sa-tt-hucre">
       {ekler.map((e) => (
-        <a key={e.ozet} download={e.ad} href={`/api/satin-alma-talepleri/${encodeURIComponent(talepId)}/teklifler/${encodeURIComponent(teklifId)}/ekler/${encodeURIComponent(e.ozet)}/dosya`}>{e.ad}</a>
+        <a key={e.ozet} download={e.ad} href={`/api/satin-alma-talepleri/${encodeURIComponent(talepId)}/${teklifId === null ? `tedarikciler/${firmaId}` : `teklifler/${encodeURIComponent(teklifId)}`}/ekler/${encodeURIComponent(e.ozet)}/dosya`}>{e.ad}</a>
       ))}
     </span>
   );
@@ -89,7 +89,7 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
   const [yeniKayitsiz, yeniKayitsizYaz] = useState<{ anahtar: string; ad: string } | null>(null);
   const [ekSurumu, ekYenile] = useReducer((n: number) => n + 1, 0);
   const proformaKutusu = useRef<HTMLInputElement>(null);
-  const proformaHedef = useRef<string | null>(null);
+  const proformaHedef = useRef<TeklifSutunu | null>(null), [okunanTeklif, okunanTeklifYaz] = useState<{ sutun: string; pdf: { ozet: string; ad: string } } | null>(null);
   const satir = teklifSatiri(r, todayStr(), !kilit, firmaKartAdi);
   const kayitliFirmalar = satir?.firmalar ?? [];
   const firmalar: FirmaSatiri[] = yeniKayitsiz && !kayitliFirmalar.some((f) => f.firmaId === yeniKayitsiz.anahtar)
@@ -110,15 +110,20 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
     kayitsizSoruYaz(null);
     yeniKayitsizYaz({ anahtar: kayitsizAnahtar(kayitsizAdi), ad: kayitsizAdi });
   };
+  // Form ve e-posta talebe eklenmiş tedarikçiye gider; teklifinin girilmiş olması bunu değiştirmez.
+  const istegiVar = (firmaId: string) => (r.rfqs ?? []).some((x) => x.supplierId === firmaId);
   const proformaYukle = (dosya: File | undefined) => {
-    const teklifId = proformaHedef.current;
-    if (!dosya || !teklifId) return;
+    const hedef = proformaHedef.current;
+    if (!dosya || !hedef) return;
     toast('Proforma yükleniyor');
     void (async () => {
       try {
         const ozet = await dosyaYukle(new Uint8Array(await dosya.arrayBuffer()), () => {});
-        const l = await backend.teklifEkiBagla(r.id, teklifId, uid(), { ozet, dosyaAdi: dosya.name.slice(0, 120) });
-        if (l) { toast('Proforma teklife eklendi'); ekYenile(); }
+        const ek = { ozet, dosyaAdi: dosya.name.slice(0, 120) };
+        // Kayıtlı olmayan tedarikçinin talepte satırı yoktur: dosya açılan teklif formunda bekler, teklifle birlikte kaydedilir.
+        if (hedef.q === null && !istegiVar(hedef.firmaId)) { okunanTeklifYaz({ sutun: hedef.anahtar, pdf: { ozet, ad: ek.dosyaAdi } }); return; }
+        const l = hedef.q ? await backend.teklifEkiBagla(r.id, hedef.q.id, uid(), ek) : await backend.tedarikciEkiBagla(r.id, Number(hedef.firmaId), uid(), ek);
+        if (l) { toast(hedef.q ? 'Proforma teklife eklendi' : 'Proforma eklendi; teklif girilince teklife geçer'); ekYenile(); }
       } catch (e) {
         toast(e instanceof DosyaHatasi ? e.message : 'Dosya yüklenemedi; yeniden deneyin.');
       } finally {
@@ -127,17 +132,18 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
     })();
   };
   const menuEki = (s: TeklifSutunu): MenuOgesi[] => {
-    const { f, firmaId, q } = s;
-    // 4450: tabloya eklenmiş (istek satırı olan) her firmaya form ve e-posta gider.
-    const istekli = f.soruldu !== null || f.cevap === 'sorulmadi';
+    const { f, firmaId, q } = s, istekli = istegiVar(firmaId);
     if (iptal || durdu) return [];
-    if (s.sira > 0) return girilir && q ? [{ anahtar: 'sil', baslik: 'Bu teklifi sil', simge: 'trash', ton: 'tehlike', sec: () => { eylemCalistir('del-quote', { qid: q.id }); } }] : [];
-    const karardaki = new Set(kararTeklifleri(r)), kararda = f.fiyatKalem !== null && (r.quotes ?? []).some((x) => karardaki.has(x.id) && (x.supplierId === firmaId || x.id === q?.id));
-    return [
+    const istekIslemleri: MenuOgesi[] = [
       ...(S.istekFormu && istekli ? [{ anahtar: 'form', baslik: 'Teklif talep formu (PDF)', simge: 'file', sec: () => { formFirmaYaz(firmaId); } } satisfies MenuOgesi] : []),
       // Belge e-postası kapalıyken taslak: metin kopyalanır ya da kişinin e-posta programında açılır.
       ...(yazar && istekli ? [{ anahtar: 'eposta', baslik: 'Teklif isteme e-postası', simge: 'mail', sec: () => { if (belgeEpostasiVar()) eylemCalistir('belge-eposta', { sid: firmaId }); else taslakFirmaYaz(firmaId); } } satisfies MenuOgesi] : []),
-      ...(girilir ? [{ anahtar: 'proforma', baslik: 'Proforma ekle', simge: 'upload', pasif: q === null, pasifNedeni: 'Önce teklifi kaydedin; proforma teklife eklenir', sec: () => { proformaHedef.current = q!.id; proformaKutusu.current?.click(); } } satisfies MenuOgesi] : []),
+      ...(girilir ? [{ anahtar: 'proforma', baslik: 'Proforma ekle', simge: 'upload', sec: () => { proformaHedef.current = s; proformaKutusu.current?.click(); } } satisfies MenuOgesi] : []),
+    ];
+    if (s.sira > 0) return girilir && q ? [...istekIslemleri, { anahtar: 'sil', baslik: 'Bu teklifi sil', simge: 'trash', ton: 'tehlike', sec: () => { eylemCalistir('del-quote', { qid: q.id }); } }] : istekIslemleri;
+    const karardaki = new Set(kararTeklifleri(r)), kararda = f.fiyatKalem !== null && (r.quotes ?? []).some((x) => karardaki.has(x.id) && (x.supplierId === firmaId || x.id === q?.id));
+    return [
+      ...istekIslemleri,
       ...(tedarikciDegisir && r.rfqs?.some((x) => x.supplierId === firmaId) ? [{ anahtar: 'kalemler', baslik: 'Kalemleri düzenle', simge: 'list', sec: () => { kalemFirmaYaz(firmaId); } } satisfies MenuOgesi] : []),
       ...(tedarikciDegisir ? [{ anahtar: 'kaldir', baslik: q ? 'Tedarikçiyi ve teklifini kaldır' : 'Tedarikçiyi kaldır', simge: 'trash', ton: 'tehlike', pasif: kararda, pasifNedeni: 'Kararda seçili; önce kararı değiştirin',
         sec: () => { if (yeniKayitsiz?.anahtar === firmaId && !q) yeniKayitsizYaz(null); else if (q) kaldirFirmaYaz(firmaId); else tedarikciyiKaldir(r.id, firmaId); } } satisfies MenuOgesi] : []),
@@ -205,7 +211,7 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
       {tabloVar && (onayVerir ? <KararOnayi r={r} firmalar={firmalar} ayrintilar={ayrintilar} />
         : <TeklifKarsilastirma r={r} rol={rol} firmalar={firmalar} menuEki={menuEki} ekle={ekleDugmeleri(false)} ayrintilar={ayrintilar} girilecek={yeniKayitsiz?.anahtar ?? null}
             tabloEki={girilir && !telefon ? [{ anahtar: 'kayitsiz', baslik: 'Kayıtsız tedarikçi teklifi gir', simge: 'user', sec: () => { kayitsizSoruYaz(''); } }] : []}
-            proforma={(q) => <ProformaHucresi key={`${q.id}-${String(ekSurumu)}`} talepId={r.id} teklifId={q.id} />} />)}
+            girilecekPdf={okunanTeklif} proforma={(s) => (s.q || istegiVar(s.firmaId) ? <ProformaHucresi key={`${s.q?.id ?? s.firmaId}-${String(ekSurumu)}`} talepId={r.id} teklifId={s.q?.id ?? null} firmaId={s.firmaId} /> : '–')} />)}
       {!tabloVar && <section className="tk-ayrinti">{ayrintilar}</section>}
       <input ref={proformaKutusu} type="file" hidden accept="application/pdf,image/*" aria-label="Proforma dosyası" onChange={(e) => { proformaYukle(e.target.files?.[0]); }} />
       {siparisDuzenlenir && <SiparisDuzenlemePenceresi talepId={r.id} acik={siparisDuzenleAcik} kapat={() => { siparisDuzenleYaz(false); }} />}
