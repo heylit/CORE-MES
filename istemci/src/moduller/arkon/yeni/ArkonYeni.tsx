@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import type { ArkonBenCevabi, ArkonRolu, CalismaDevralGovdesi, KuralGecisiOnayGovdesi, MakineDevralGovdesi } from '#paylasilan/sozlesme/arkon.ts';
@@ -85,7 +85,15 @@ const sunucuReddetti = (hata: unknown): boolean => hata instanceof ApiHatasi && 
 function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
   const oturum = useOturum();
   const islemler = useMemo(() => oturum.data?.islemler ?? [], [oturum.data]);
-  const ben = useQuery({ queryKey: anahtarlar.ben, queryFn: () => api.get<ArkonBenCevabi>('/arkon/ben') });
+  const sorguIstemcisi = useQueryClient();
+  const ben = useQuery({
+    queryKey: anahtarlar.ben,
+    // Ret, sonraki kopuklukla silinmez: kapanan ekranı yalnız yeni bir kayıt açar.
+    queryFn: () => api.get<ArkonBenCevabi>('/arkon/ben').catch((hata: unknown) => {
+      const onceki = sorguIstemcisi.getQueryState(anahtarlar.ben)?.error;
+      throw sunucuReddetti(onceki) && !sunucuReddetti(hata) ? onceki : hata;
+    }),
+  });
   const { tema } = useTema();
   const { bildir, kaldir } = useBildirim();
   const cikis = useCikis();

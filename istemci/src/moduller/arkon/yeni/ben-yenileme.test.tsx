@@ -64,6 +64,19 @@ describe('Terminal açıkken kişi kaydının yenilenmesi', () => {
     await waitFor(() => { expect(terminal()).toBeNull(); });
   }, 20000);
 
+  for (const [ret, sonra] of [[403, 'kopuk'], [403, 503], [401, 'kopuk']] as const) it(`${String(ret)} ile kapanan ekran sonraki deneme düşünce (${String(sonra)}) açılmaz; yeni kayıtla açılır`, async () => {
+    const { yenile } = await terminalAc();
+    await yenile(ret);
+    await waitFor(() => { expect(terminal()).toBeNull(); });
+    await yenile(sonra);
+    // Açılmaya başlayan ekran hata kutusunu hemen kaldırır, bölümü ise geç çizer: kutunun ret iletisiyle durduğuna bakılır.
+    await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
+    expect(screen.getByText(`Deneme ${String(ret)}`)).toBeTruthy();
+    expect(terminal()).toBeNull();
+    await yenile('sunucu');
+    await waitFor(() => { expect(terminal()).not.toBeNull(); });
+  }, 20000);
+
   it('ortak tablette kişi değişince eski kişinin kaydıyla açık kalmaz', async () => {
     const { istemci, yenile } = await terminalAc();
     // Yeni kişi oturumda, onun kaydı bağlantı koptuğu için gelmedi.
