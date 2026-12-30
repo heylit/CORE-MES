@@ -34,6 +34,13 @@ describe('Sipariş metni', () => {
     expect(poText(r, k).split('\n').find((x) => x.startsWith('1. '))).toMatch(/2 adet × \D*12,00.* = \D*24,00/);
   });
 
+  it('5637: alternatifle verilen satırda alternatifin adı ve kodu yazar; kodsuz eski kopyada metin değişmez', () => {
+    const satir = (malzeme: object) => poText({ ...r, award: { mode: 'single', quoteId: 'q1', lines: [{ id: 1, itemId: 'k1', quoteId: 'q1', qty: 2, malzeme, ikame: { kod: 'ORN-ALT', istenenKod: 'ORN-IST' } }] } } as unknown as PurchaseRequest, o)
+      .split('\n').find((x) => x.startsWith('1. '))!;
+    expect(satir({ kalite: 'ORN-K2', durum: null, olcu: null, kod: 'ORN-ALT', ad: 'ORN alternatif' })).toMatch(/^1\. ORN alternatif \(ORN-ALT · ORN-K2\): 2 adet/);
+    expect(satir({ kalite: 'ORN-K2', durum: null, olcu: null })).toMatch(/^1\. Deneme kalem: 2 adet/);
+  });
+
   it('TMI A11: konu talep numarasını değil sipariş numarasını yazar; Logo numarası varsa yanında', () => {
     expect(poText(r, o).split('\n')[0]).toBe('Konu: Sipariş SA-1, Deneme talep');
     expect(poText(r, { ...o, poNo: 'LG-9' } as OrderInfo).split('\n')[0]).toBe('Konu: Sipariş SA-1 / LG-9, Deneme talep');

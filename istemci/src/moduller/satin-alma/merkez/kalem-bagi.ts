@@ -1,5 +1,6 @@
 import { parcaDurumuMetni, parcaStatusuMetni } from "#paylasilan/fason-parca-metni.ts";
-import type { PurchaseRequest, RequestItem } from "./tipler.ts";
+import type { TeklifAlternatifi } from "#paylasilan/sozlesme/satin-alma.ts";
+import type { OrderLine, PurchaseRequest, RequestItem } from "./tipler.ts";
 import { esc } from "./util.ts";
 import "../islenen-malzeme.css";
 import { revYaz } from "../rev-yaz.ts";
@@ -81,4 +82,15 @@ export function teklifMetniSatirlari(it: RequestItem, revizyon: string | null | 
   const islem = f ? [f.opNo === null ? "" : `Op ${f.opNo}`, f.adim ?? ""].filter(Boolean).join(" ") : "";
   if (islem) out.push(`İşlem: ${islem}`);
   return out;
+}
+
+// 5637: tedarikçinin siparişte gördüğü ad ve "tanım, kod" satırı. Verilmiş siparişte kod ve ad sipariş anındaki kart kopyasındandır;
+// alternatifle verilen satırda kopya alternatif karttır, kalemin istenen malzemeyi anlatan tanımı yazılmaz. Kodu olmayan eski kopyada
+// belge verildiği günkü gibi kalır. `taslak`: sipariş verilmemiş, alternatifin kartı henüz bağlanmamıştır.
+export function siparisKalemTanimi(it: RequestItem, satir: OrderLine | undefined, taslak: { alternatif: TeklifAlternatifi | null } | null): { ad: string; kod: string } {
+  const yaz = (l: (string | null | undefined)[]): string => l.filter(Boolean).join(" · ");
+  const m = satir?.malzeme;
+  if (taslak?.alternatif) return { ad: it.name, kod: yaz(["Alternatif malzeme", taslak.alternatif.kalite, taslak.alternatif.durum, "adı ve kodu sipariş verilince yazılır"]) };
+  if (m?.kod !== undefined) return satir?.ikame ? { ad: m.ad || m.kod || "", kod: yaz([m.kod, m.kalite, m.durum, m.olcu]) } : { ad: it.name, kod: yaz([m.kod, m.olcu, it.spec]) };
+  return { ad: it.name, kod: yaz([(taslak ? it.malzeme?.kod : null) || it.malzeme?.kart?.com.kod, it.malzeme?.olcu, it.spec]) };
 }

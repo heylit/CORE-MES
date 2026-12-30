@@ -112,7 +112,9 @@ describe('satin-alma emrin satın alma durumu (3175)', () => {
       kalem(1, 'onayda'), kalem(1, 'siparis_verildi', { siparisNo: 'SP-1', miktar: '5', termin: '2030-02-01' }),
       kalem(2, 'onayda'), kalem(3, 'siparis_verildi', { siparisNo: 'SP-3', miktar: '5', teslim: '5' }), kalem(null, 'taslak'),
     ], [2, 3, 4]);
-    assert.deepEqual(r.get(1), { malzemeNo: 1, asama: 'siparis', no: 'SP-1', talepDurumu: null, termin: '2030-02-01' });
+    assert.deepEqual(r.get(1), {
+      malzemeNo: 1, asama: 'siparis', no: 'SP-1', talepDurumu: null, termin: '2030-02-01', digerleri: [{ asama: 'talep', no: 'TL-1', talepDurumu: 'onayda', termin: null }],
+    });
     assert.deepEqual(r.get(2), { malzemeNo: 2, asama: 'talep', no: 'TL-2', talepDurumu: 'onayda', termin: null });
     assert.equal(r.get(3)?.asama, 'on_talep', 'tamamı gelen sipariş beklenmez; ön talep kalır');
     assert.equal(r.get(4)?.asama, 'on_talep');
@@ -125,5 +127,17 @@ describe('satin-alma emrin satın alma durumu (3175)', () => {
       kalem(1, 'siparis_verildi', { siparisNo: 'SP-C', miktar: '1', termin: '2030-02-01' }),
     ], []);
     assert.equal(r.get(1)?.no, 'SP-C');
+  });
+  test('5634: malzemenin öteki açık talep ve siparişleri de sırayla gelir; aynı numara bir kez, tek alımda alan yok', () => {
+    const talep = (talepNo: string, durum = 'onayda') => ({ ...kalem(1, durum), talepNo });
+    const r = emirSatinAlmaDurumlari([
+      talep('TL-A'), talep('TL-B', 'taslak'), talep('TL-A'), talep('TL-C', 'iptal'),
+      kalem(1, 'siparis_verildi', { siparisNo: 'SP-A', miktar: '1' }), kalem(1, 'siparis_verildi', { siparisNo: 'SP-B', miktar: '1', termin: '2030-03-01' }),
+      kalem(1, 'siparis_verildi', { siparisNo: 'SP-B', miktar: '1', termin: '2030-04-01' }), kalem(2, 'onayda'),
+    ], []);
+    assert.deepEqual([r.get(1)!, ...r.get(1)!.digerleri!].map((x) => [x.no, x.termin, x.talepDurumu]), [
+      ['SP-B', '2030-03-01', null], ['SP-A', null, null], ['TL-A', null, 'onayda'], ['TL-B', null, 'taslak'],
+    ]);
+    assert.equal('digerleri' in r.get(2)!, false);
   });
 });
