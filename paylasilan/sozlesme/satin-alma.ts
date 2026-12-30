@@ -1950,6 +1950,9 @@ export const satinAlmaOzetiCevabi = z.object({
   ihtiyaciGecen: z.number().int().nullable(),
   gecikenEnEskiGun: z.number().int().nullable(),
   ihtiyaciGecenEnEskiGun: z.number().int().nullable(),
+  // 5699 D3: gecikenTeslim ve buHaftaGelecekTeslim'in saydığı siparişler, termini en eski önce, en çok 20. Masaüstünde duran pencere okur:
+  // firma, kalem ve tutar bu listeye eklenmez. Yalnız tam görene gelir; eski sunucu göndermez.
+  teslimler: z.array(z.object({ id: z.number().int(), no: z.string(), termin: tarih })).optional(),
 });
 export type SatinAlmaOzetiCevabi = z.output<typeof satinAlmaOzetiCevabi>;
 // Dış operasyonlar (fason, kart #542): tarihler iş emrindedir, satın alma üretim emirlerinden okur. Adetler ve tarihler
