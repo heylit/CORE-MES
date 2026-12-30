@@ -21,7 +21,7 @@ const FASON = {
   birim: 'adet', gelen: '24.000', bekleyen: '24.000', gelenAdet: 24, bekleyenAdet: 24, sonZaman: '2026-12-24T05:00:00.000Z', malKabulNo: 'ORN-MK-0101', gkkAdimi: true,
 };
 
-export async function siradakiSahte(page: Page): Promise<Record<string, unknown>[]> {
+export async function siradakiSahte(page: Page, gkkEtiketleri?: readonly { tur: string; id: number; ad: string }[]): Promise<Record<string, unknown>[]> {
   const kararlar: Record<string, unknown>[] = [];
   const hatalilar = [hatali(1, 5), hatali(2, 3)];
   let gkk = GKK;
@@ -63,7 +63,7 @@ export async function siradakiSahte(page: Page): Promise<Record<string, unknown>
     const g = r.request().postDataJSON() as { kabul: string; hatali: string };
     kararlar.push({ is: 'gkk', kabul: g.kabul, hatali: g.hatali });
     gkk = { ...GKK, durum: 'kapandi', gkkNo: 'ORN-GKK-0002', kabulMiktar: g.kabul, hataliMiktar: g.hatali };
-    return r.fulfill({ json: { kayit: gkk, ayrinti: AYRINTI } });
+    return r.fulfill({ json: { kayit: gkk, ayrinti: AYRINTI, ...(gkkEtiketleri === undefined ? {} : { etiketler: gkkEtiketleri }) } });
   });
   await page.route('**/api/kalite-merkezi/giris/fason/71/karar', (r) => {
     const { serbest, sartli, red } = r.request().postDataJSON() as Record<string, unknown>;

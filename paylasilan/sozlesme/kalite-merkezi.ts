@@ -668,7 +668,8 @@ export const kmGirisAyrintisi = z.object({
   }).nullable().optional(),
 });
 export type KmGirisAyrintisi = z.output<typeof kmGirisAyrintisi>;
-export const kmGirisCevabi = z.object({ kayit: kmGirisKaydi, ayrinti: kmGirisAyrintisi });
+// 5678: etiketler, kararla kullanıma açılan kısmın basılacak etiketidir; yalnız kararın cevabında gelir.
+export const kmGirisCevabi = z.object({ kayit: kmGirisKaydi, ayrinti: kmGirisAyrintisi, etiketler: z.array(kararEtiketi).optional() });
 // 4588: GKK formu PDF'i; bos=1 GKK verilmiş satırda da boş formu basar.
 export const kmGirisPdfSorgusu = z.object({ bos: z.enum(['1']).optional() }).strict();
 // 5677: türün boş formu; kayıt istemez, içinde gerçek veri yoktur.

@@ -11,6 +11,7 @@ import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import type { VarsayilanAql } from '../aql.ts';
 import { YOK, trd, zamanKisa } from '../bicim.ts';
 import { useAcilisKilidi, useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
+import { useKararEtiketi } from '../karar-etiketi.tsx';
 import { bugun } from '../kurallar.ts';
 import { yeniKimlik } from '../veri.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
@@ -87,6 +88,8 @@ export function GkkFormu({ id, sablonlar, cihazlar, aql, kapat, bitti }: Ozellik
   const etiketBasar = (oturum?.islemler ?? []).includes('sayfa.etiket-merkezi');
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  const etiket = useKararEtiketi();
+  const [etiketBasildi, etiketBasildiYaz] = useState(false);
   const anahtar = girisKaydiAnahtari(id);
   const kayit = useQuery({ queryKey: anahtar, queryFn: () => api.get<KmGirisCevabi>(`/kalite-merkezi/giris/${String(id)}`) });
   const sablonListesi = useMemo(() => gkkSablonlari(sablonlar as readonly Record<string, unknown>[]), [sablonlar]);
@@ -123,10 +126,11 @@ export function GkkFormu({ id, sablonlar, cihazlar, aql, kapat, bitti }: Ozellik
     void istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI });
   };
   const bitir = async (c: KmGirisCevabi, ileti: string) => {
-    if (bitti === undefined || (c.kayit.iadeKarari && c.kayit.durum === 'karar_bekliyor')) { bildir('tamam', ileti); cevapla(c); return; }
+    if (bitti === undefined || (c.kayit.iadeKarari && c.kayit.durum === 'karar_bekliyor')) { bildir('tamam', ileti); etiket.bildirimle(c.etiketler, () => { etiketBasildiYaz(true); }); cevapla(c); return; }
     void istemci.invalidateQueries({ queryKey: anahtar, refetchType: 'none' });
     void istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI });
-    await bitti({ ileti, ...(c.kayit.durum === 'kapandi' && etiketBasar ? { ek: { metin: 'Etiketi bas', simge: 'printer' as const, yol: etiketMerkeziAdresi('lot', [c.kayit.partiId]) } } : {}) });
+    const basilan = etiket.panele(c.etiketler);
+    await bitti({ ileti, ...basilan, ...(basilan.dugme === undefined && c.kayit.durum === 'kapandi' && etiketBasar ? { ek: { metin: 'Etiketi bas', simge: 'printer' as const, yol: etiketMerkeziAdresi('lot', [c.kayit.partiId]) } } : {}) });
   };
   const cevapla = (c: KmGirisCevabi) => { istemci.setQueryData<KmGirisCevabi>(anahtar, c); yenile(); };
   const hata = (h: unknown, varsayilan: string) => {
@@ -476,7 +480,7 @@ export function GkkFormu({ id, sablonlar, cihazlar, aql, kapat, bitti }: Ozellik
               {k.karar === null && k.not && <div className="tc-km-gf-genis"><dt>Not</dt><dd>{k.not}</dd></div>}
             </dl>
           )}
-        {k.durum === 'kapandi' && <div className="tc-km-gkk-eylem"><LotEtiketiDugmesi partiId={k.partiId} lotNo={k.partiEtiketi} /></div>}
+        {k.durum === 'kapandi' && <div className="tc-km-gkk-eylem"><LotEtiketiDugmesi partiId={k.partiId} lotNo={k.partiEtiketi} basildi={etiketBasildi} /></div>}
         {k.durum === 'karar_bekliyor' && <p className="tc-km-gkk-soluk">Etiket, hatalı lot için kalite kararı verilince basılır.</p>}
       </GkkBolumu>
 
