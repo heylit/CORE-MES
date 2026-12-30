@@ -25,7 +25,7 @@ export function YuklemeSayfasi() {
   if (belgeler.data === undefined || secenekler.data === undefined || (formYazar && formlar.data === undefined)) return <DurumKutusu durum="yukleniyor" mesaj="Kayıtlar yükleniyor" />;
   const secilen = (adres.get('kayit') ?? '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
   return (
-    <YuklemeTablosu key={secilen.join(',')} kayitlar={belgeler.data.belgeler} formKodlari={(formlar.data?.sablonlar ?? []).map((f) => f.kod)} secenekler={secenekler.data} secilen={secilen}
+    <YuklemeTablosu key={secilen.join(',')} kayitlar={belgeler.data.belgeler} formKodlari={(formlar.data?.sablonlar ?? []).map((f) => f.kod)} geriCevrilenKodlar={belgeler.data.geriCevrilenKodlar} secenekler={secenekler.data} secilen={secilen}
       bolumAcar={yetki.var('formlar.ayar-yaz')} bitti={() => { void git('/formlar'); }} />
   );
 }

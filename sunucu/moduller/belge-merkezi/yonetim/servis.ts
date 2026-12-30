@@ -61,8 +61,11 @@ async function yayimlamaKapisi(db: Db, k: Kullanici): Promise<{ adinaId: number 
   return hak;
 }
 
+// Bir kez geri çevrilen belge onaydan geçene kadar öyle sayılır: yeniden gönderilip geri çekilse de, silinip aynı kodla yeniden açılsa da.
+// Form onay istemez; bırakılan kod onu bağlamaz.
+const geriCevrilmis = (b: BelgeSatiri): boolean => b.acikGeriCevrildi === true || (b.kodGeriCevrildi && b.yayinId === null && !dogrudanYururluk(b.tur));
 const acikSurumu = (b: BelgeSatiri) => (b.acikId === null || b.acikDurum === null ? null : {
-  surumId: b.acikId, durum: b.acikDurum, revNo: b.acikRevNo, revTarihi: b.acikRevTarihi, neDegisti: b.acikNeDegisti, dosyaVar: b.acikOzet !== null, ilk: b.yayinId === null, geriCevrildi: b.acikGeriCevrildi ?? false,
+  surumId: b.acikId, durum: b.acikDurum, revNo: b.acikRevNo, revTarihi: b.acikRevTarihi, neDegisti: b.acikNeDegisti, dosyaVar: b.acikOzet !== null, ilk: b.yayinId === null, geriCevrildi: geriCevrilmis(b),
   eksik: gonderimReddi({ revNo: b.acikRevNo, revTarihi: b.acikRevTarihi, neDegisti: b.acikNeDegisti, ozet: b.acikOzet }, b.revNo, tesisGunu(new Date()))?.ileti ?? null,
 });
 
@@ -92,6 +95,7 @@ export async function belgeListesi(db: Db, k: Kullanici): Promise<YonetimBelgele
     belgeler: (await sorgular.belgeler(db)).filter((b) => belgeGorur(o, b)).map((b) => satir(o, b, bolumler.get(b.bolumId) ?? '', ozetler.get(b.id) ?? null)),
     yetki: { hazirlar: o.hazirlar, yayimlar: (await yayimlamaHakki(db, k)) !== null },
     yayimlayanVar: await yayimlayanVarMi(db, o),
+    geriCevrilenKodlar: o.hazirlar ? await sorgular.geriCevrilenKodlar(db) : [],
   };
 }
 
@@ -145,8 +149,7 @@ export async function belgeAyrintisi(db: Db, k: Kullanici, id: number): Promise<
   };
 }
 
-// Bir kez geri çevrilen taslak, yeniden gönderilip geri çekilse de yalnız onayla yürürlüğe girer.
-const onaysizYolu = (b: BelgeSatiri): 'form' | 'kagittan' | null => (b.acikGeriCevrildi === true ? null : onaysizYol(b.tur, b.yayinId !== null));
+const onaysizYolu = (b: BelgeSatiri): 'form' | 'kagittan' | null => (geriCevrilmis(b) ? null : onaysizYol(b.tur, b.yayinId !== null));
 
 // `es`: aynı sürümün düzenlenebilir dosyası. İndirilen dosyanın adı yürürlükte olmayanı söyler; kâğıda basılan kopya belgenin sayfasından ayrı dolaşır.
 export async function surumDosyasi(db: Db, k: Kullanici, id: number, surumId: number, es: boolean): Promise<IkiliCevap> {
@@ -278,13 +281,18 @@ export async function bilgiKaydet(db: Db, k: Kullanici, id: number, g: { bilgi: 
   if (g.bilgi.numara !== b.numara) {
     if (b.durum !== 'taslak') throw dogrulama(ILETILER.numaraDegismez, 'bilgi.numara');
     await numaraBosOlmali(db, g.bilgi.numara);
+    await koduBirak(db, b);
   }
-  const turRet = turGecisiReddi({ durum: b.durum, tur: b.tur, kagittan: b.kagittan ?? false, geriCevrildi: b.acikGeriCevrildi ?? false }, g.bilgi.tur);
+  const turRet = turGecisiReddi({ durum: b.durum, tur: b.tur, kagittan: b.kagittan ?? false, geriCevrildi: geriCevrilmis(b) }, g.bilgi.tur);
   if (turRet !== null) throw dogrulama(turRet, 'bilgi.tur');
   await rolleriDenetle(db, g.bilgi.gorenRoller, 'bilgi.gorenRoller', b.gorenRoller);
   genisletmeKapisi(k, b, g.bilgi);
   await kisitKorumali(KISITLAR, () => sorgular.bilgiYaz(db, id, g.bilgi, g.surum, k.id));
   return belgeAyrintisi(db, k, id);
+}
+
+async function koduBirak(db: Db, b: BelgeSatiri): Promise<void> {
+  if (geriCevrilmis(b)) await sorgular.geriCevrilenKodYaz(db, b.numara);
 }
 
 // Bir kez yayımlanmış belgenin seçimi eski sürümleri de açar; genişletmek formlardaki gibi yalnız yöneticidedir.
@@ -360,8 +368,10 @@ export async function taslakSil(db: Db, k: Kullanici, id: number, g: { surumId: 
   for (const ozet of [s.ozet, s.asilOzet]) if (ozet !== null) denetim.push(...await dosyaBaginiKaldir(db, id, ozet));
   if (denetim.length > 0) denetimEki(denetim);
   const belgeSilindi = b.durum === 'taslak';
-  if (belgeSilindi) await sorgular.belgeSil(db, id);
-  else await ilerlet(db, k, b);
+  if (belgeSilindi) {
+    await koduBirak(db, b);
+    await sorgular.belgeSil(db, id);
+  } else await ilerlet(db, k, b);
   return { belgeSilindi };
 }
 
@@ -384,7 +394,7 @@ export async function belgeYukle(db: Db, k: Kullanici, g: YonetimYukleVerisi, de
   const ozetler = (l: readonly SurumSatiri[]) => l.flatMap((s) => [s.ozet, s.asilOzet]).filter((o) => o !== null);
   const pdf = g.dosyalar.map((d) => uzantiUyar(d.dosyaAdi, 'pdf'));
   const karar = yuklemeKarari(
-    { ...yazi, tur: g.tur, ozetler: g.dosyalar.map((d) => d.ozet), pdfVar: pdf.includes(true), ofisVar: pdf.includes(false) },
+    { ...yazi, tur: g.tur, ozetler: g.dosyalar.map((d) => d.ozet), pdfVar: pdf.includes(true), ofisVar: pdf.includes(false), geriCevrilmis: duran === null ? await sorgular.kodGeriCevrilmisMi(db, g.numara) : geriCevrilmis(duran) },
     duran === null ? null : {
       tur: duran.tur, durum: duran.durum,
       yayinda: duran.revNo === null || duran.yayinTur === null ? null : { revNo: duran.revNo, revTarihi: duran.revTarihi, turler: [duran.yayinTur, duran.yayinAsilTur].filter((t) => t !== null) },

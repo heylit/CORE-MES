@@ -99,6 +99,7 @@ describe('Formlar Merkezi (5680)', () => {
     bilgi: { numara: a.belge.numara, ad: a.belge.ad, tur: a.belge.tur, bolumId, gizlilik: null, kisitli: a.belge.kisitli, gorenRoller: a.gorenRoller, gozdenGecirme: null, ...ek }, surum: a.belge.surum,
   });
   const turYaz = (kisi: Kisi, a: A, tur: string) => istek(kisi, 'POST', `/yonetim-belgeleri/${String(a.belge.id)}/bilgi`, bilgi(a, { tur }));
+  const kodYaz = (kisi: Kisi, a: A, numara: string) => istek(kisi, 'POST', `/yonetim-belgeleri/${String(a.belge.id)}/bilgi`, bilgi(a, { numara }));
 
   before(async () => {
     ortam = await testVeritabaniKur('formmerkez');
@@ -290,6 +291,55 @@ describe('Formlar Merkezi (5680)', () => {
     await ret(400, turYaz('kalite', d, 'form'), ILETILER.turGeriCevrildi);
     const e = await tamam<A>(komut('gmy', await tamam<A>(komut('kalite', d, 'onaya-gonder')), 'yayimla', { gozdenGecirme: null }));
     assert.deepEqual([e.belge.durum, e.belge.kagittan], ['yayinda', false]);
+  });
+
+  test('geri çevrilen kod: taslağı silinse ya da kodu değişse de aynı kod beyanla girmez, onaya gider; onaydan geçince kısıt kalkar', async () => {
+    const geriCevrilen = async (ek: object = {}): Promise<A> => {
+      const a = await belge('kalite', { tur: 'talimat', revNo: null, ...ek });
+      const b = await tamam<A>(komut('kalite', a, 'taslak-kaydet', { revNo: '00', revTarihi: BUGUN, neDegisti: null, dosya: null }));
+      return tamam<A>(komut('gmy', await tamam<A>(komut('kalite', b, 'onaya-gonder')), 'geri-cevir', { neden: 'ORN-Eksik' }));
+    };
+    const kodlar = async (kisi: Kisi) => (await tamam<YonetimBelgeleriCevabi>(istek(kisi, 'GET', '/yonetim-belgeleri'))).geriCevrilenKodlar;
+    const a = await geriCevrilen();
+    const kod = a.belge.numara;
+    assert.equal((await kodlar('kalite')).includes(kod), false);
+    assert.deepEqual(await tamam(komut('kalite', a, 'taslak-sil')), { belgeSilindi: true });
+    assert.equal((await kodlar('kalite')).includes(kod), true);
+    assert.deepEqual(await kodlar('operator'), []);
+
+    // Harf büyüklüğü ve boşluk ayrı kod yapmaz. Eksik bilgiyle açılan taslak da sonradan beyanla giremez.
+    const t = await belge('kalite', { numara: kod.toLowerCase().replace('.', ' .'), tur: 'liste', revNo: null });
+    const p = await tamam<A>(turYaz('kalite', t, 'prosedur'));
+    assert.deepEqual([p.yururlugeAlir, p.belge.acik?.geriCevrildi], [null, true]);
+    const q = await tamam<A>(komut('kalite', p, 'taslak-kaydet', { revNo: '00', revTarihi: BUGUN, neDegisti: null, dosya: null }));
+    await ret(403, komut('kalite', q, 'yururluge-al', { kagittan: true }), ILETILER.geriCevrilmis);
+    await tamam(komut('kalite', q, 'taslak-sil'));
+    const y = await yaz('kalite', { numara: kod, tur: 'prosedur' });
+    assert.deepEqual([y.durum, y.not], ['onayda', ILETILER.kodGeriCevrildi]);
+    const son = await tamam<A>(komut('gmy', await oku('gmy', y.id!), 'yayimla', { gozdenGecirme: null }));
+    assert.deepEqual([son.belge.durum, son.belge.kagittan], ['yayinda', false]);
+    const yeni = await oku('kalite', (await yaz('kalite', { numara: kod, revNo: '01', revTarihi: BUGUN, neDegisti: 'x' })).id!);
+    assert.equal(yeni.belge.acik?.geriCevrildi, false);
+
+    // Kodu değiştirilen taslak eskisini de yenisini de bırakmaz.
+    const c = await geriCevrilen();
+    const [eski, sonraki] = [c.belge.numara, yeniKod()];
+    const d = await tamam<A>(kodYaz('kalite', c, sonraki));
+    assert.equal(d.yururlugeAlir, null);
+    assert.equal((await yaz('kalite', { numara: eski, tur: 'talimat' })).durum, 'onayda');
+    await tamam(komut('kalite', d, 'taslak-sil'));
+    assert.equal((await yaz('kalite', { numara: sonraki, tur: 'talimat' })).durum, 'onayda');
+
+    // Geri çevrilmemiş taslağın kodu serbest kalır; form onay istemediği için bağlanmaz.
+    const e = await belge('kalite', { tur: 'talimat', revNo: null });
+    await tamam(komut('kalite', e, 'taslak-sil'));
+    assert.equal((await yaz('kalite', { numara: e.belge.numara, tur: 'talimat' })).durum, 'yururlukte');
+    const f = await geriCevrilen();
+    await tamam(komut('kalite', f, 'taslak-sil'));
+    const g = await belge('kalite', { numara: f.belge.numara, revNo: null });
+    assert.deepEqual([g.yururlugeAlir, g.belge.acik?.geriCevrildi], ['form', false]);
+    await tamam(komut('kalite', g, 'taslak-sil'));
+    assert.equal((await yaz('kalite', { numara: f.belge.numara })).durum, 'yururlukte');
   });
 
   test('madde 16: kâğıttan alınan belge, sonraki revizyonu onaydan geçene kadar yalnız prosedür ya da talimat olur', async () => {

@@ -140,7 +140,7 @@ const PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Typ
 const ROLLER = [{ id: 5, ad: 'ORN-Müdür', hepGorur: true }, ...['Operatör', 'Bakım', 'Satış ve müşteri ilişkileri sorumlusu', 'Depo', 'Sevkiyat'].map((ad, i) => ({ id: 6 + i, ad: `ORN-${ad}`, hepGorur: false }))];
 async function sahteBelgeler(page: Page): Promise<void> {
   await sahteUclar(page);
-  await page.route('**/api/yonetim-belgeleri', (r) => r.fulfill({ json: { belgeler: BELGELER, yetki: { hazirlar: true, yayimlar: true }, yayimlayanVar: true } }));
+  await page.route('**/api/yonetim-belgeleri', (r) => r.fulfill({ json: { belgeler: BELGELER, yetki: { hazirlar: true, yayimlar: true }, yayimlayanVar: true, geriCevrilenKodlar: [] } }));
   await page.route('**/api/yonetim-belgeleri/secenekler', (r) => r.fulfill({ json: { bolumler: BOLUMLER.kategoriler.map(({ id, kod, ad }) => ({ id, kod, ad })), roller: ROLLER } }));
   await page.route('**/api/dis-kaynaklar', (r) => r.fulfill({ json: { kaynaklar: MEVZUAT, hazirlar: true } }));
   await page.route('**/api/dis-kaynaklar/81', (r) => r.fulfill({ json: MEVZUAT_AYRINTISI }));
@@ -180,7 +180,7 @@ test('prosedür ve talimatlar formlarla aynı kütüphanede: tür süzgeci ayır
 
 test('kaldırılmış belge listedeyken durum yana kaydırmadan görünür; geniş ekranda süzgeçler yan yanadır', async ({ page, ac }) => {
   await sahteBelgeler(page);
-  await page.route('**/api/yonetim-belgeleri', (r) => r.fulfill({ json: { belgeler: [...BELGELER, { ...BELGE_ORTAK, id: 64, numara: 'ORN.KAL.PR.004', ad: 'ORN-Kaldırılan prosedür', tur: 'prosedur', durum: 'kaldirildi' }], yetki: { hazirlar: true, yayimlar: true }, yayimlayanVar: true } }));
+  await page.route('**/api/yonetim-belgeleri', (r) => r.fulfill({ json: { belgeler: [...BELGELER, { ...BELGE_ORTAK, id: 64, numara: 'ORN.KAL.PR.004', ad: 'ORN-Kaldırılan prosedür', tur: 'prosedur', durum: 'kaldirildi' }], yetki: { hazirlar: true, yayimlar: true }, yayimlayanVar: true, geriCevrilenKodlar: [] } }));
   await ac('/formlar');
   const genislik = page.viewportSize()?.width ?? 0;
   const rozet = page.getByRole('table', { name: 'Formlar' }).getByText('Kaldırıldı', { exact: true });
@@ -292,7 +292,7 @@ test.describe('belge hazırlama yetkisi olmayan hesap', () => {
   test.use({ hesap: 'ornek.operator1' });
   test('belgeleri okur; kim görür süzgeci ve seçim çizilmez', async ({ page, ac }) => {
     await sahteBelgeler(page);
-    await page.route('**/api/yonetim-belgeleri', (r) => r.fulfill({ json: { belgeler: BELGELER.slice(1, 2), yetki: { hazirlar: false, yayimlar: false }, yayimlayanVar: true } }));
+    await page.route('**/api/yonetim-belgeleri', (r) => r.fulfill({ json: { belgeler: BELGELER.slice(1, 2), yetki: { hazirlar: false, yayimlar: false }, yayimlayanVar: true, geriCevrilenKodlar: [] } }));
     await page.route('**/api/formlar/sablonlar', (r) => r.fulfill({ json: { sablonlar: [] } }));
     await ac('/formlar');
     await expect(page.getByText('ORN-Ziyaretçi karşılama talimatı')).toBeVisible();

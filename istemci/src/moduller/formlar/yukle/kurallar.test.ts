@@ -14,7 +14,7 @@ const belge = (ek: Partial<YonetimBelgesiSatiri> = {}): YonetimBelgesiSatiri => 
   gozdenGecirmeGecti: false, acik: null, surum: 1, dosya: { surumId: 50, tur: 'docx', es: null }, kagittan: false, sistemFormu: null, ozetler: { yayimlanmis: ['duran'], acik: [] }, ...ek,
 });
 const acik = (ek: Partial<NonNullable<YonetimBelgesiSatiri['acik']>> = {}) => ({ surumId: 60, durum: 'taslak' as const, revNo: null, revTarihi: null, neDegisti: null, dosyaVar: true, ilk: true, eksik: 'Revizyon numarası girin.', geriCevrildi: false, ...ek });
-const ortam = (kayitlar: YonetimBelgesiSatiri[] = [], ek: Partial<Ortam> = {}): Ortam => ({ kayitlar, formKodlari: [], bolumler: BOLUMLER, bugun: '2026-12-30', ...ek });
+const ortam = (kayitlar: YonetimBelgesiSatiri[] = [], ek: Partial<Ortam> = {}): Ortam => ({ kayitlar, formKodlari: [], geriCevrilenKodlar: [], bolumler: BOLUMLER, bugun: '2026-12-30', ...ek });
 const yaz = (s: Satir, h: Satir['h']): Satir => ({ ...s, h: { ...s.h, ...h } });
 const kontrol = (l: readonly Satir[], o = ortam()) => { const m = denetle(l, o); return l.map((s) => m.get(s.id)); };
 const kisa = (l: readonly Satir[], o = ortam()) => kontrol(l, o).map((x) => x?.kisa);
@@ -100,6 +100,17 @@ describe('kayıtlı belgenin satırı', () => {
     const varis = (ek: Partial<YonetimBelgesiSatiri>) => { const b = belge({ durum: 'taslak', revNo: null, revTarihi: null, acik: acik(), ...ek }); return kontrol([yaz(kayitSatiri(b), tamam)], ortam([b]))[0]?.varis; };
     expect([varis({}), varis({ tur: 'prosedur' }), varis({ tur: 'prosedur', acik: acik({ geriCevrildi: true }) }), varis({ tur: 'liste' }), varis({ acik: acik({ dosyaVar: false }) })]).toEqual(['yururluk', 'kagittan', 'onay', 'onay', null]);
   });
+});
+
+it('geri çevrilen kodun yeniden yüklenen prosedürü "Onaya gider" yazar ve nedenini söyler; form ve öteki kodlar etkilenmez', () => {
+  const o = ortam([], { geriCevrilenKodlar: ['ORN.KAL.PR.001'] });
+  const s = (kod: string, tur: string) => yaz(okut('x.pdf', {}, [], kod + tur), { kod, ad: 'ORN', tur, bolum: 'ORN-Kalite', rev: '00', tarih: '01.02.2026' });
+  const [a, b, c] = [kontrol([s('orn.kal.pr.001', 'Prosedür')], o)[0], kontrol([s('ORN.KAL.PR.001', 'Form')], o)[0], kontrol([s('ORN.KAL.PR.002', 'Prosedür')], o)[0]];
+  expect([a?.varis, b?.varis, c?.varis]).toEqual(['onay', 'yururluk', 'kagittan']);
+  expect(a).toMatchObject({ kisa: expect.stringMatching(/^Onaya gider/) as string, neden: expect.stringMatching(/geri çevrildi.*Genel Müdür Yardımcısı'nın onayına gider/) as string });
+  // Kayıtlı taslağın kodu geri çevrilmiş koda çevrilirse de öyledir.
+  const t = belge({ tur: 'prosedur', durum: 'taslak', revNo: null, revTarihi: null, acik: acik() });
+  expect(kontrol([yaz(kayitSatiri(t), { kod: 'ORN.KAL.PR.001', rev: '00', tarih: '01.06.2026' })], ortam([t], { geriCevrilenKodlar: ['ORN.KAL.PR.001'] }))[0]?.varis).toBe('onay');
 });
 
 it('30: tarih ve revizyon ya doğru okunur ya neden yazar; gün ile ay yer değiştirmez', () => {

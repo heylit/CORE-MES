@@ -255,6 +255,7 @@ function TaslakSil({ veri, govde, silindi, kapat }: { veri: YonetimBelgesiAyrint
     <OnayPenceresi acik baslik="Taslak silinsin mi?" onayMetni="Taslağı sil" tehlikeli yukleniyor={bekliyor} onayla={() => { void sil(); }} vazgec={kapat}>
       {hata !== null && <p className="tc-frm-hata" role="alert">{hata}</p>}
       <p>{veri.belge.durum === 'taslak' ? 'Belge hiç yayımlanmadı; taslakla birlikte belge de silinir.' : 'Yürürlükteki sürüm kalır, yalnız taslak silinir.'}</p>
+      {veri.belge.durum === 'taslak' && veri.belge.acik?.geriCevrildi === true && <p>Belge geri çevrilmişti: aynı kodla yeniden yüklenen prosedür ya da talimat yine onaya gider.</p>}
     </OnayPenceresi>
   );
 }

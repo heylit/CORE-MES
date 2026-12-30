@@ -25,7 +25,7 @@ export interface Satir {
 }
 export type SonucTuru = 'bos' | 'yeni' | 'revizyon' | 'degisti' | 'duruyor' | 'taslak' | 'ayni' | 'eski' | 'eksik' | 'hata';
 export interface Sonuc { tur: SonucTuru; kisa: string; neden: string; hucre: Alan | null; hedef: YonetimBelgesiSatiri | null; varis: YuklemeSonucu | null }
-export interface Ortam { kayitlar: readonly YonetimBelgesiSatiri[]; formKodlari: readonly string[]; bolumler: readonly Bolum[]; bugun: string }
+export interface Ortam { kayitlar: readonly YonetimBelgesiSatiri[]; formKodlari: readonly string[]; geriCevrilenKodlar: readonly string[]; bolumler: readonly Bolum[]; bugun: string }
 
 let sayac = 0;
 export const bosSatir = (ek: Partial<Satir> = {}): Satir => ({ id: `y${String(++sayac)}`, h: {}, okunan: {}, dosyalar: [], celiski: null, kayit: null, sunucu: null, ...ek });
@@ -195,6 +195,7 @@ export function denetle(satirlar: readonly Satir[], o: Ortam): Map<string, Sonuc
   satirlar.forEach((s, i) => { const k = numaraAnahtari(deger(s, 'kod')); if (k !== '' && (s.kayit === null || s.h.kod !== undefined)) kodlar.set(k, [...(kodlar.get(k) ?? []), { s, no: i + 1 }]); });
   const kayitlar = new Map(o.kayitlar.map((b) => [numaraAnahtari(b.numara), b]));
   const formlar = new Set(o.formKodlari.map(numaraAnahtari));
+  const geriCevrilenler = new Set(o.geriCevrilenKodlar.map(numaraAnahtari));
   const bagli = new Map(o.kayitlar.flatMap((b) => (b.sistemFormu === null || b.durum === 'kaldirildi' ? [] : [[b.sistemFormu, b] as const])));
   const benzerler = new Map([...o.kayitlar.map((b) => b.numara), ...o.formKodlari, ...SISTEM_FORMLARI.flatMap((f) => (f.kod === null ? [] : [f.kod]))].map((k) => [benzerAnahtari(k), k]));
 
@@ -214,6 +215,7 @@ export function denetle(satirlar: readonly Satir[], o: Ortam): Map<string, Sonuc
     if (s.sunucu !== null) return sonuc('hata', 'Kaydedilmedi', s.sunucu, { hucre: 'kod' });
     const kod = deger(s, 'kod');
     if (kod === '') return sonuc('eksik', s.celiski?.alan === 'kod' ? 'Kod belirsiz' : 'Kod eksik', s.celiski?.alan === 'kod' ? s.celiski.neden : 'Dosyada kod okunamadı. Kodu yazın.', { hucre: 'kod' });
+    const geriCevrilmis = geriCevrilenler.has(numaraAnahtari(kod));
     const asil = s.kayit === null ? null : o.kayitlar.find((b) => b.id === s.kayit) ?? null;
     const kayitli = kayitlar.get(numaraAnahtari(kod)) ?? null;
     if (deger(s, 'ad') === '') return sonuc('eksik', 'Ad eksik', 'Adını yazın.', { hucre: 'ad' });
@@ -226,7 +228,7 @@ export function denetle(satirlar: readonly Satir[], o: Ortam): Map<string, Sonuc
     if (s.kayit !== null) {
       if (asil === null) return sonuc('hata', 'Kayıt yok', 'Bu belge artık kütüphanede yok; satırı silin.');
       if (kayitli !== null && kayitli.id !== asil.id) return sonuc('hata', 'Kod dolu', `Bu kod "${kayitli.ad}" belgesinde.`, { hucre: 'kod', hedef: kayitli });
-      return bagDolu ?? kayitliSatir(s, asil, kodDolu(kod), o.bugun);
+      return bagDolu ?? kayitliSatir(s, asil, kodDolu(kod), geriCevrilmis, o.bugun);
     }
     if (kayitli === null) {
       const dolu = kodDolu(kod);
@@ -235,7 +237,7 @@ export function denetle(satirlar: readonly Satir[], o: Ortam): Map<string, Sonuc
       if (deger(s, 'bolum') === '') return sonuc('eksik', 'Bölüm eksik', 'Bölümünü seçin.', { hucre: 'bolum' });
       if (bagDolu !== null) return bagDolu;
     }
-    return yeniSatir(s, kayitli, o.bugun);
+    return yeniSatir(s, kayitli, geriCevrilmis, o.bugun);
   };
   return new Map(satirlar.map((s) => [s.id, koduUyar(s, satir(s))]));
 }
@@ -243,9 +245,9 @@ export function denetle(satirlar: readonly Satir[], o: Ortam): Map<string, Sonuc
 const VARIS: Readonly<Partial<Record<YuklemeSonucu, string>>> = {
   onay: 'Genel Müdür Yardımcısı\'nın onayına gider.', kagittan: 'Kâğıtta zaten yürürlükte olduğunu beyan edersiniz; Genel Müdür Yardımcısı\'na bildirilir.',
 };
-function yeniSatir(s: Satir, hedef: YonetimBelgesiSatiri | null, bugun: string): Sonuc {
+function yeniSatir(s: Satir, hedef: YonetimBelgesiSatiri | null, kodGeriCevrildi: boolean, bugun: string): Sonuc {
   const g = govdeBilgisi(s);
-  const k = yuklemeKarari({ ...g, tur: hedef?.tur ?? turAdi(deger(s, 'tur')) ?? 'diger', ozetler: s.dosyalar.map((d) => d.ozet), pdfVar: pdfVar(s), ofisVar: s.dosyalar.some((d) => d.tur !== 'pdf') }, hedef === null ? null : kayitliBelge(hedef), bugun);
+  const k = yuklemeKarari({ ...g, tur: hedef?.tur ?? turAdi(deger(s, 'tur')) ?? 'diger', ozetler: s.dosyalar.map((d) => d.ozet), pdfVar: pdfVar(s), ofisVar: s.dosyalar.some((d) => d.tur !== 'pdf'), geriCevrilmis: hedef?.acik?.geriCevrildi ?? kodGeriCevrildi }, hedef === null ? null : kayitliBelge(hedef), bugun);
   if (k.yap === 'vardi' && hedef?.acik?.durum === 'taslak') return sonuc('ayni', 'Zaten var', 'Bu dosya kayıtlı taslakta duruyor. Eksiğini tamamlamak için listeden seçip "Tabloda düzenle"ye basın; burada yazılan kaydedilmez.', { hedef });
   if (k.yap === 'vardi') return sonuc('ayni', 'Zaten var', `Dosyası da aynı${hedef?.revNo == null ? '' : `, Rev ${hedef.revNo}`}. Kaydedilmez.`, { hedef });
   if (k.yap === 'yazma') {
@@ -260,15 +262,15 @@ function yeniSatir(s: Satir, hedef: YonetimBelgesiSatiri | null, bugun: string):
     const ne = hucre === 'rev' ? (belirsiz ? 'rev belirsiz' : 'rev yok') : hucre === 'tarih' ? (belirsiz ? 'tarih belirsiz' : 'tarih yok') : s.dosyalar.length === 0 ? 'dosya yok' : 'bakılacak';
     return sonuc('taslak', `Taslak: ${ne}`, belirsiz ? s.celiski?.neden : k.not ?? '', { hucre, hedef, varis: k.sonuc });
   }
-  const sonra = [VARIS[k.sonuc] ?? '', hedef === null ? '' : 'Ad, tür, bölüm ve kim görür kayıttaki gibi kalır.'].filter((x) => x !== '').join(' ');
+  const sonra = [k.not ?? '', VARIS[k.sonuc] ?? '', hedef === null ? '' : 'Ad, tür, bölüm ve kim görür kayıttaki gibi kalır.'].filter((x) => x !== '').join(' ');
   if (k.yap === 'surum') return sonuc('revizyon', `Rev ${hedef?.revNo ?? ''} yerine ${g.revNo ?? ''}`, sonra, { hedef, varis: k.sonuc });
-  return sonuc('yeni', k.yap === 'tamamla' ? 'Dosyası geldi' : 'Yeni', sonra, { hedef, varis: k.sonuc });
+  return sonuc('yeni', k.not !== null ? 'Onaya gider' : k.yap === 'tamamla' ? 'Dosyası geldi' : 'Yeni', sonra, { hedef, varis: k.sonuc });
 }
 
 const SURUM_ALANLARI: readonly Alan[] = ['rev', 'tarih', 'degisen'];
 export const degisenler = (s: Satir): Alan[] => ALANLAR.filter((a) => s.h[a] !== undefined && s.h[a] !== (s.okunan[a] ?? ''));
 // Kütüphanedeki belgenin satırı: bilgi değişir; eksiği tamamlanan taslak yüklenen dosyanın gideceği yere gider.
-function kayitliSatir(s: Satir, b: YonetimBelgesiSatiri, kodRet: string | null, bugun: string): Sonuc {
+function kayitliSatir(s: Satir, b: YonetimBelgesiSatiri, kodRet: string | null, kodGeriCevrildi: boolean, bugun: string): Sonuc {
   const fark = degisenler(s);
   const ek = { hedef: b };
   if (fark.length === 0) return sonuc('duruyor', '', '', ek);
@@ -281,12 +283,11 @@ function kayitliSatir(s: Satir, b: YonetimBelgesiSatiri, kodRet: string | null, 
   if (g.revTarihi !== null && g.revTarihi > bugun) return sonuc('hata', 'Tarih ileride', YUKLEME_ILETILERI.revTarihiGelecek, { ...ek, hucre: 'tarih' });
   const sira = g.revNo === null ? null : revSirasiReddi(g.revNo, b.revNo);
   if (sira !== null) return sonuc('hata', 'Rev büyümemiş', sira, { ...ek, hucre: 'rev' });
-  const k = b.revNo === null ? ilkSurumSonucu(tur, g, b.acik.dosyaVar) : yeniRevizyonSonucu(b.tur, g, { revNo: b.revNo, revTarihi: b.revTarihi }, bugun);
+  const k = b.revNo === null ? ilkSurumSonucu(tur, { ...g, geriCevrilmis: b.acik.geriCevrildi || kodGeriCevrildi }, b.acik.dosyaVar) : yeniRevizyonSonucu(b.tur, g, { revNo: b.revNo, revTarihi: b.revTarihi }, bugun);
   if (!('sonuc' in k)) return { ...bilgi, neden: `Taslak kalır. ${k.neden}` };
-  // Geri çevrilen taslak kâğıttan beyanıyla onayı atlayamaz.
-  const varis = b.acik.geriCevrildi && (k.sonuc === 'kagittan' || k.sonuc === 'yururluk') ? 'onay' : k.sonuc;
+  const varis = k.sonuc;
   if (varis === 'taslak') return { ...bilgi, neden: `Taslak kalır. ${k.not ?? ''}`.trim() };
-  return sonuc('degisti', varis === 'onay' ? 'Taslak onaya gider' : 'Taslak yürürlüğe', VARIS[varis] ?? 'Eksiği tamamlandı, yürürlüğe girer.', { ...ek, varis });
+  return sonuc('degisti', varis === 'onay' ? 'Taslak onaya gider' : 'Taslak yürürlüğe', [k.not ?? '', VARIS[varis] ?? 'Eksiği tamamlandı, yürürlüğe girer.'].filter((x) => x !== '').join(' '), { ...ek, varis });
 }
 
 export const yazilirMi = (s: Sonuc | undefined): boolean => s !== undefined && ['yeni', 'taslak', 'revizyon', 'degisti'].includes(s.tur);

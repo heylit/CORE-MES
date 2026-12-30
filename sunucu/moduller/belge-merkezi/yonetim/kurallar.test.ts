@@ -102,7 +102,7 @@ test('5680 madde 22: sistem formunun kodu harf ve boşluk farkıyla da tanınır
 });
 
 test('5680: yükleme satırının kararı', () => {
-  const g: YuklenenSatir = { tur: 'form', revNo: '02', revTarihi: '2026-12-01', neDegisti: 'x', ozetler: ['yeni'], pdfVar: true, ofisVar: false };
+  const g: YuklenenSatir = { tur: 'form', revNo: '02', revTarihi: '2026-12-01', neDegisti: 'x', ozetler: ['yeni'], pdfVar: true, ofisVar: false, geriCevrilmis: false };
   const k: KayitliBelge = { tur: 'form', durum: 'yayinda', yayinda: { revNo: '01', revTarihi: '2026-05-01', turler: ['pdf'] }, acik: null, yayimlanmisOzetler: ['eski'], acikOzetler: [] };
   const karar = (gg: Partial<YuklenenSatir>, kk: Partial<KayitliBelge> | null) => {
     const r = yuklemeKarari({ ...g, ...gg }, kk === null ? null : { ...k, ...kk }, '2026-12-30');
@@ -112,6 +112,9 @@ test('5680: yükleme satırının kararı', () => {
   assert.equal(karar({ neDegisti: null }, null), 'ac:yururluk');
   for (const [tur, sonuc] of [['prosedur', 'kagittan'], ['talimat', 'kagittan'], ['diger', 'onay'], ['rapor', 'onay']] as const) assert.equal(karar({ tur }, null), `ac:${sonuc}`);
   for (const eksik of [{ revNo: null }, { revTarihi: null }, { ozetler: [] }]) assert.equal(karar({ tur: 'prosedur', ...eksik }, null), 'ac:taslak');
+  // Geri çevrilmiş kod kâğıttan girmez; eksiği varsa yine taslaktır, form etkilenmez.
+  const geri = { geriCevrilmis: true };
+  assert.deepEqual([karar({ ...geri, tur: 'prosedur' }, null), karar({ ...geri, tur: 'talimat', revNo: null }, null), karar(geri, null)], ['ac:onay', 'ac:taslak', 'ac:yururluk']);
   assert.equal(karar({ revTarihi: '2026-12-31' }, null), ILETILER.revTarihiGelecek);
   assert.equal(karar({}, {}), 'surum:yururluk');
   // Satırın değil kayıtlı belgenin türü geçer: prosedürün sonraki revizyonu "form" denerek onaysız girmez.
@@ -128,6 +131,7 @@ test('5680: yükleme satırının kararı', () => {
   assert.equal(karar({}, { acik: { durum: 'taslak', dosyaVar: true } }), ILETILER.acikTaslak);
   const ilk = { durum: 'taslak', yayinda: null, yayimlanmisOzetler: [] } as const;
   assert.equal(karar({}, { ...ilk, tur: 'prosedur', acik: { durum: 'taslak', dosyaVar: false } }), 'tamamla:kagittan');
+  assert.equal(karar(geri, { ...ilk, tur: 'prosedur', acik: { durum: 'taslak', dosyaVar: false } }), 'tamamla:onay');
   assert.equal(karar({ revNo: null }, { ...ilk, acik: { durum: 'taslak', dosyaVar: false } }), 'tamamla:taslak');
   assert.equal(karar({}, { ...ilk, acik: { durum: 'taslak', dosyaVar: true }, acikOzetler: ['yeni'] }), 'vardi');
 });
