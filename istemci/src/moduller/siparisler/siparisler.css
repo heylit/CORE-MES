@@ -117,6 +117,7 @@
 .tc-sp-takvim-hucre { display: inline-flex; flex-direction: column; }
 .tc-sp-altparca, .tc-sp-altparca-emir { display: grid; gap: var(--b-3); min-width: 0; }
 .tc-sp-altparca-emir { gap: var(--b-2); }
+.tc-sp-altparca-emir th:is(:first-child, :last-child) { inline-size: 35%; }
 .tc-sp-altparca p { margin: 0; }
 .tc-sp-altparca-baslik { font-weight: 600; overflow-wrap: anywhere; }
 .tc-sp-altparca-ad { display: inline-flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
