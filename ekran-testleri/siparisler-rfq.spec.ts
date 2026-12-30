@@ -68,20 +68,19 @@ test('Satış RFQ: liste, yeni form ve kayıt (aşama şeridi, kalemler) taşmad
   // 4423: Yeni RFQ listenin sayfasında açılır.
   await page.getByRole('button', { name: 'Yeni RFQ' }).click();
   await expect(page).toHaveURL(/\/siparisler\/rfq\?yeni=1$/);
-  await expect(page.getByRole('region', { name: 'Yeni satış RFQ' })).toBeVisible();
-  const form = page.getByRole('form', { name: 'RFQ' });
+  const form = page.getByRole('region', { name: 'Yeni satış RFQ' });
   await expect(form.getByLabel(/^Konu/)).toBeVisible();
   await expect(form.getByLabel(/^Müşteri RFQ no/)).toBeVisible();
   await expect(form.getByLabel(/^Kalem 1 tanım/)).toBeVisible();
-  await expect(form.getByRole('button', { name: "RFQ'yu aç" })).toBeVisible();
+  await expect(form.getByRole('button', { name: /^RFQ'yu aç/ })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'form yatay taşma').toBeLessThanOrEqual(0);
-  // Arayüz 2a ORTA 1: boş gönderimde yapışkan çubuk yalnız sayı ve düğme taşır; hata listesi akışta, çubuk ekranın üçte birini geçmez.
+  // Arayüz 2a ORTA 1: boş gönderimde yapışkan çubuk yalnız sayı ve düğme taşır, çubuk ekranın üçte birini geçmez.
   for (let i = 0; i < 7; i += 1) await form.getByRole('button', { name: 'Kalem ekle' }).click();
-  await form.getByRole('button', { name: "RFQ'yu aç" }).click();
-  await expect(form.getByText(/^\d+ alanda eksik$/)).toBeVisible();
-  const cubuk = await form.locator('.tc-sp-kademe-cubuk').evaluate((o) => o.getBoundingClientRect().height);
+  await form.getByRole('button', { name: /^RFQ'yu aç/ }).click();
+  await expect(form.getByRole('button', { name: "RFQ'yu aç (4 eksik)" })).toBeVisible();
+  const cubuk = await form.locator('.tc-ozf-dugmeler').evaluate((o) => o.getBoundingClientRect().height);
   expect(cubuk, 'gönder çubuğu yüksekliği').toBeLessThanOrEqual((page.viewportSize()?.height ?? 0) / 3);
-  await expect(form.getByRole('button', { name: "RFQ'yu aç" })).toBeInViewport();
+  await expect(form.getByRole('button', { name: /^RFQ'yu aç/ })).toBeInViewport();
 
   await ac(`/siparisler/rfq/${String(r.id)}`);
   await expect(page.getByRole('heading', { name: new RegExp(r.no) })).toBeVisible();
