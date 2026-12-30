@@ -5,7 +5,11 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UretimGirisiCevabi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { emirBaslat, emirBitir, emirSayim } from '../uretim-emirleri/disari.ts';
+import { sorguSayisi, yaristir } from './fason-adet-ortak.test.ts';
+import { fasonGidisleri } from './servis/fason-gidis.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
+import { fasonaGidecekYerleri } from './servis/parca-yeri.ts';
+import { statuTasi } from './servis/uretim.ts';
 import { hareketYaz } from './sorgular.ts';
 import { type Cevap, type Emir, type EmirGirdisi, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
 
@@ -239,7 +243,7 @@ describe('sağlam yetmezken fasona gidiş (gerçek PostgreSQL)', { timeout: 400_
     });
     test(`aynı anda iki gidiş sağlamı aşmaz, sığmayan reddedilir: ${rota}`, async () => {
       const { e, f } = await kur(7, 0, { red: 3 });
-      const c = await Promise.all([gidis(e, 5), gidis(e, 5)]);
+      const c = await yaristir(() => [gidis(e, 5), gidis(e, 5)]);
       assert.deepEqual(c.map((x) => [x.durum, hazir(x)]).toSorted((x, y) => Number(x[0]) - Number(y[0])), [[200, undefined], [409, 2]]);
       assert.deepEqual(await firmada(e, f), { serbest: 5 });
       await denge();
@@ -247,7 +251,7 @@ describe('sağlam yetmezken fasona gidiş (gerçek PostgreSQL)', { timeout: 400_
     test(`gidişle aynı anda verilen karar: ya önce ya sonra yazılmış gibi: ${rota}`, async () => {
       const { e, f } = await kur(10);
       const kapat = await uygunsuzluk(e);
-      const [c] = await Promise.all([gidis(e, 10), kapat()]);
+      const [c] = await yaristir(() => [gidis(e, 10), kapat()]);
       assert.deepEqual([c.durum, hazir(c), await firmada(e, f)], c.durum === 200 ? [200, undefined, { serbest: 10 }] : [409, 7, {}]);
       await denge();
     });
@@ -298,6 +302,31 @@ describe('sağlam yetmezken fasona gidiş (gerçek PostgreSQL)', { timeout: 400_
     assert.deepEqual([c.durum, hazir(c)], [409, 7], JSON.stringify(c.govde));
     assert.equal((await gonder(e, 7))[0], 0);
     assert.equal(Object.values(await yerde(e, { firma: f })).reduce((t, n) => t + n, 0), 7 * e.birim);
+  });
+  for (const rota of ['girdisiz', 'girdili'] as const) test(`5695: başka işin kırmızısı listenin okumasını iş başına uzatmaz, yalnız o işin hazırını kısar: ${rota}`, async () => {
+    const f = await firma();
+    const kotulu = await uretilen({ firma: f, rota }, 4, 0, { red: 1 });
+    const temiz: Emir[] = [];
+    for (let i = 0; i < 4; i += 1) temiz.push(await uretilen({ firma: f, rota }, 5, 0));
+    const oku = (l: readonly Emir[]) => sorguSayisi(o().vt, async (db) => {
+      const y = await fasonaGidecekYerleri(db, (await fasonGidisleri(db)).filter((g) => l.some((e) => e.op20 === g.isEmriId)));
+      return l.map((e) => y.get(e.op20)?.hazir);
+    });
+    const [bir, dort] = [await oku(temiz.slice(0, 1)), await oku(temiz)];
+    assert.deepEqual([bir.sonuc, dort.sonuc, (await oku([kotulu])).sonuc], [[5], [5, 5, 5, 5], [4]]);
+    assert.equal(dort.n, bir.n);
+  });
+  test('5695: dönmüş ürün istasyona geri konsa da gidecek ürünün yerine sayılmaz; hazır adet gitmemiş ürünle sınırlıdır', async () => {
+    const f = await firma();
+    const e = await uretilen({ firma: f, rota: 'girdisiz', stoksuz: 2 }, 7, 0, { red: 1 });
+    await gonder(e, 5);
+    await olur(donus(e, 5));
+    const [k, yonetici] = [await karantina(), (await kisi('yonetici')).id];
+    await cevir(e, k, 'karar_bekliyor', 'serbest', 5);
+    await o().vt.tx((db) => statuTasi(db, yonetici, {
+      malzemeId: e.malzeme, partiId: e.parti, kaynakKonumId: k, hedefKonumId: e.ist.konum, kaynakStatuId: null, hedefStatuId: null, miktar: 5000n, uretimEmriId: e.id, aciklama: 'ORN' }));
+    assert.deepEqual(await istasyonda(e), { serbest: 7, red: 1 });
+    await reddedilir(e, f, 5, { hazir: 3 });
   });
   // En sonda: onaylı eksi satır bırakır, `denge` bundan sonra çağrılmaz.
   test('onaylı fazla: fazlası eksiye yazılır, sayılmamış kırmızı istasyonda kalır', async () => {

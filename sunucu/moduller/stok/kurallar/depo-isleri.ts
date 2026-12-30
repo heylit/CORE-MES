@@ -84,8 +84,10 @@ export function isEylemleriniSuz(s: IsSatiri, islemler: readonly string[]): IsSa
   // 4731: emirsiz dönüş olağan mal kabuldür; dar fason dönüşü yetkisi (4394) yalnız emrin fason işini kabul eder.
   const tur = s.emirsizDonus === true ? 'mal_kabul' : s.tur;
   const eylemler = s.eylemler.filter((e) => isEylemiYetkisiVarMi(tur, e.anahtar, islemler));
+  const pasifler = s.pasifEylemler?.filter((e) => isEylemiYetkisiVarMi(tur, e.anahtar, islemler)) ?? [];
   // 4699: bırakma anahtarı yalnız düğmesiyle birlikte gider.
-  return { ...s, eylemler, ...(s.birak == null || eylemler.some((e) => e.anahtar === 'fasona-gonder' || e.anahtar === 'sevkiyata-birak') ? {} : { birak: null }) };
+  const { pasifEylemler: _pasif, ...satir } = s;
+  return { ...satir, eylemler, ...(pasifler.length === 0 ? {} : { pasifEylemler: pasifler }), ...(s.birak == null || eylemler.some((e) => e.anahtar === 'fasona-gonder' || e.anahtar === 'sevkiyata-birak') ? {} : { birak: null }) };
 }
 
 type IsSiparisi = Pick<AcikSiparisSatiri, 'id' | 'siparisNo' | 'tedarikciAdi' | 'kalemAdi' | 'kalanMiktar' | 'birim' | 'beklenenTeslim' | 'isEmriId' | 'emirNo'> & { talepNo?: string; uretimEmriId?: number | null };
@@ -148,7 +150,7 @@ export function gidecekYerleri<T extends ParcaYeri & { konumTur: string }>(l: re
 export const FIRMASIZ_GITMEZ = 'Gönderilemez: firma seçilmedi. Beklenen: satın alma.';
 export const SIPARIS_BEKLIYOR = 'Sipariş yok. Beklenen: satın alma.';
 export const ONCE_GONDERILIR = 'Önce gönderilir.';
-export const ONCEKI_ADIM_BITINCE = 'Önceki adım bitince gönderilir. Beklenen: üretim.';
+export const ONCEKI_ADIM_BITINCE = 'Önceki operasyon bitmedi. Beklenen: üretim.';
 export const kararBekleyenMetni = (adet: number): string | null => (adet > 0 ? `${String(adet).replace('.', ',')} adet kalite kararı bekliyor. Beklenen: kalite.` : null);
 export const nedenAlani = (...nedenler: readonly (string | null | undefined)[]): Pick<IsSatiri, 'neden'> => {
   const metin = nedenler.filter(Boolean).join(' ');
@@ -196,7 +198,9 @@ export function emirsizDonusIsi(d: EmirsizDonusGirdisi): IsSatiri {
     anahtar: `sevk:${String(d.kalemId)}`, tur: 'fason', no: d.siparisNo ?? `Kalem ${String(d.kalemId)}`, ozet: 'Fasondan dönecek', malzeme: d.malzemeAd, miktar: d.kalan, birim,
     nereden: d.firmaAd, nereye: 'Depo',
     aciklama: [d.islem, kapanan > 0n ? `${yaz(binde(d.adet))} ${birim} gitti, ${yaz(kapanan)} kapandı` : null, d.donusTarihi === null ? null : `dönüş ${d.donusTarihi.split('-').reverse().join('.')}`].filter(Boolean).join(' · '),
-    durum: firmada ? 'Fasonda' : 'Önce gönderilir', ton: firmada ? 'bilgi' : 'pasif', zaman: d.gonderildi ?? d.acildi, emirsizDonus: true, ...(firmada ? {} : { neden: ONCE_GONDERILIR }),
+    durum: firmada ? 'Fasonda' : 'Önce gönderilir', ton: firmada ? 'bilgi' : 'pasif', zaman: d.gonderildi ?? d.acildi, emirsizDonus: true,
+    adetler: { hazir: null, giden: firmada ? Number(d.adet) : 0, donen: Number(bindenMetin(kapanan)), hurda: null, firmada: firmada ? Number(d.kalan) : 0 },
+    ...(firmada ? {} : { neden: ONCE_GONDERILIR, pasifEylemler: [{ anahtar: 'kabul-et' as const, neden: ONCE_GONDERILIR }] }),
     eylemler: firmada ? [{ anahtar: 'kabul-et', kayitId: null }, { anahtar: 'fason-hurda', kayitId: d.kalemId }] : [], etiket: null,
   };
 }
@@ -235,7 +239,7 @@ export function fasonaIsi(g: FasonGidisGirdisi, nereden: string | null = 'Depo',
       kararBekleyenMetni(kararBekleyen),
     ),
     eylemler: [...(g.birak === null ? [] : [{ anahtar: 'fasona-gonder' as const, kayitId: null }]), ...(alanDisinda && !bekliyor ? [{ anahtar: 'alana-al' as const, kayitId: g.isEmriId }] : [])],
-    birak: g.birak, etiket: null, isEmriId: g.isEmriId, fasonGidisi: true, fasonda: g.fasonda, ...(bekliyor ? { fasonBekliyor: true } : {}),
+    birak: g.birak, etiket: null, isEmriId: g.isEmriId, fasonGidisi: true, fasonda: g.fasonda, ...(g.firmaId === null || g.asama === 'firma-yok' ? { firmasiz: true } : {}), ...(bekliyor ? { fasonBekliyor: true } : {}),
   };
 }
 export const FIRMASIZ_DONECEK = 'Firma seçilmedi. Dönüşünü üretim girişi tablosundan yazın ya da operasyonun firmasını seçin.';
@@ -248,7 +252,7 @@ export function fasondanDonecekIsi(g: Pick<FasonGidisGirdisi, 'isEmriId' | 'emir
     malzeme: g.malzemeAd, miktar: String(g.fasonda), birim: 'adet', nereden: fasonFirmasi(g.firmaAd, g.siparisler), nereye: 'Depo',
     aciklama: fasonSiparisMetni(g.siparisler), ...nedenAlani(g.firmaId === null ? FIRMASIZ_DONECEK : null), durum: 'Fasonda', ton: 'bilgi', zaman: null,
     eylemler: g.firmaId === null ? [] : [{ anahtar: 'kabul-et', kayitId: null }], etiket: null,
-    isEmriId: g.isEmriId, fasonDonecek: true,
+    isEmriId: g.isEmriId, fasonDonecek: true, ...(g.firmaId === null ? { firmasiz: true } : {}),
   };
 }
 const fasonaOzeti = (fasonda: number | undefined): string => (fasonda === undefined || fasonda === 0 ? 'Fasona gidecek' : `Fasona gidecek, ${String(fasonda)} adet fasonda`);
@@ -268,8 +272,9 @@ export function siparisiGorunenAlimsiz<T extends { anahtar: string; siparisSatir
 // olan eylemidir; gidiş yapılınca dönüş bugünkü satırıyla kalır. İş emri boş ya da eşi olmayan satır değişmez. Satırın emri ve projesi
 // gidişinkidir (ikisi aynı iş emrinin emri). 4699: firmada parça varken aynı satırdan dönüş de kabul edilir; hiç parça gitmemişken
 // kabul düğmesi yoktur (fasonda bilinmiyorsa dönüş satırı olduğu gibi kalır).
+// 5695: firmasiz, adımın firması seçilmemiş; kabul, birleşmede düşen dönüş düğmesi (firmada parça, bölünen işin partisinde olabilir).
 // 4746: fasonDonecek, firmadaki parçanın kendi satırıdır; dönüşü siparişte ya da sevkiyatta satır olarak duruyorsa ikinci satır olmaz.
-export interface FasonEsi { isEmriId?: number | null; fasonGidisi?: boolean; fasonda?: number; fasonBekliyor?: boolean; fasonDonecek?: boolean; malzemeId?: number | null; gelis?: readonly IsGelisIzi[] }
+export interface FasonEsi { isEmriId?: number | null; fasonGidisi?: boolean; fasonda?: number; fasonBekliyor?: boolean; fasonDonecek?: boolean; firmasiz?: boolean; kabul?: IsSatiri['eylemler'][number]; malzemeId?: number | null; gelis?: readonly IsGelisIzi[] }
 export function fasonSatirlariniBirlestir<T extends IsSatiri & FasonEsi>(tumu: readonly T[]): T[] {
   // 4699: erken bırakılmış gidiş hiç üretilmemişken de son çıkış listesindedir; adımın "bekliyor" satırı onun yanında ikinci satır olmaz.
   const gidisli = new Set(tumu.flatMap((s) => (s.fasonGidisi === true && s.fasonBekliyor !== true && s.isEmriId != null ? [s.isEmriId] : [])));
@@ -287,12 +292,13 @@ export function fasonSatirlariniBirlestir<T extends IsSatiri & FasonEsi>(tumu: r
     else if (s.fasonGidisi === true) ekle(gidisler, s.isEmriId, s);
   }
   const tekEs = (id: number | null | undefined): boolean => id != null && donusler.get(id)?.length === 1 && gidisler.get(id)?.length === 1;
+  const kabulu = (s: T): Pick<FasonEsi, 'kabul'> => { const e = s.eylemler.find((x) => x.anahtar === 'kabul-et'); return e === undefined ? {} : { kabul: e }; };
   const l: T[] = [];
   for (const s of satirlar) {
     if (!tekEs(s.isEmriId)) {
       if (s.fasonBekliyor === true) continue;
       const gitmedi = donusMu(s) && s.isEmriId != null && gidisler.get(s.isEmriId)?.some((g) => g.fasonda === 0) === true;
-      l.push(gitmedi ? { ...s, durum: 'Önce gönderilir', ton: 'pasif', neden: ONCE_GONDERILIR, eylemler: s.eylemler.filter((e) => e.anahtar !== 'kabul-et') } : s);
+      l.push(gitmedi ? { ...s, durum: 'Önce gönderilir', ton: 'pasif', neden: ONCE_GONDERILIR, eylemler: s.eylemler.filter((e) => e.anahtar !== 'kabul-et'), ...kabulu(s) } : s);
       continue;
     }
     if (s.fasonGidisi !== true) continue;
@@ -305,7 +311,7 @@ export function fasonSatirlariniBirlestir<T extends IsSatiri & FasonEsi>(tumu: r
       malzemeId: s.malzemeId ?? d.malzemeId ?? null, gelis: [...s.gelis ?? [], ...d.gelis ?? []], islenen: (s.malzeme === null ? d.islenen : s.islenen) ?? null,
       nereye: d.nereden ?? s.nereye, aciklama: `${fasonda > 0 ? `${String(fasonda)} adet fasonda` : 'Önce gönderilir'}; dönüş ${donus}`,
       durum: s.tur === 'fason' ? s.durum : 'Gidecek', ton: s.ton,
-      eylemler: fasonda > 0 ? [...s.eylemler, ...d.eylemler] : s.eylemler,
+      eylemler: fasonda > 0 ? [...s.eylemler, ...d.eylemler] : s.eylemler, ...kabulu(d),
     });
   }
   return l;

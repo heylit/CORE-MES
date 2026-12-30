@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before } from 'node:test';
 import { emirBaslat, emirSayim, kararliSayimiSonuclandir, testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { emirlereVerilen } from './disari.ts';
+import { listedekiHazir } from './fason-adet-ortak.test.ts';
 import { ellePayiOrtami, type Cevap, type Dizi, type OrtamSecenegi } from './elle-payi-ortak.test.ts';
 import { tersCevir } from './servis/hareket.ts';
 
@@ -32,8 +33,12 @@ export function fasonOrtami(ad: string, secenek: OrtamSecenegi = {}) {
     (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [emir, opNo]))!.id;
   const emri = async (isEmriId: number): Promise<number> => (await o().sahip.tek<{ e: number }>('SELECT uretim_emri_id AS e FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.e;
 
-  const gidisYaz = async (x: FasonIsi, adet: number, ek: object = {}): Promise<Gidis> =>
-    istek('yonetici', 'POST', `/adimli-emirler/${await emri(x.isEmriId)}/is-emirleri/${x.isEmriId}/fason-gidis`, { adet, ...ek });
+  const gidisYaz = async (x: FasonIsi, adet: number, ek: object = {}): Promise<Gidis> => {
+    const denk = await listedekiHazir(o().vt, x.isEmriId, adet);
+    const c: Gidis = await istek('yonetici', 'POST', `/adimli-emirler/${await emri(x.isEmriId)}/is-emirleri/${x.isEmriId}/fason-gidis`, { adet, ...ek });
+    denk(c);
+    return c;
+  };
   // Taşınamayan adet döner.
   const gidis = async (x: FasonIsi, adet: number, ek: object = {}): Promise<number> => {
     const c = await gidisYaz(x, adet, ek);

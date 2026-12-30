@@ -5,7 +5,7 @@ import { Dugme, DurumKutusu, Rozet, Tablo, type Sutun } from '../../ortak/arayuz
 import { api } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { EYLEM, LOT_KALITESI, eylemEtiketi, type IsHedefi } from './Isler.tsx';
+import { EYLEM, LOT_KALITESI, eylemEtiketi, satirNedeni, type IsHedefi } from './Isler.tsx';
 import { hataMetni } from './ortak.tsx';
 
 // 4746: Üretim emri işlerinde satırın altında açılan ayrıntı: adım adım yapılacak işler, malzemenin ve parçanın yeri, siparişler. İşler
@@ -64,7 +64,7 @@ function IsSatirlari({ op, malzemeler, isler, yapilamayan, emirId, anaIs, git }:
           <span className="tc-stok-emir-is-metin">
             <strong>{s.ozet}</strong>
             <span className="tc-stok-alt">{isBilgisi(s)}</span>
-            {s.neden && <span className="tc-stok-emir-neden">{s.neden}</span>}
+            {satirNedeni(s) !== null && <span className="tc-stok-emir-neden">{satirNedeni(s)}</span>}
           </span>
           <span className="tc-stok-eylem">
             {s.eylemler.map((e) => {
@@ -73,6 +73,7 @@ function IsSatirlari({ op, malzemeler, isler, yapilamayan, emirId, anaIs, git }:
                 <Dugme key={`${e.anahtar}:${String(e.kayitId)}`} tur={anaIs === isEylemiAnahtari(s, e) ? 'birincil' : undefined} simge={EYLEM[e.anahtar].simge} onClick={() => git(h)}>{eylemEtiketi(s, e.anahtar)}</Dugme>
               );
             })}
+            {s.pasifEylemler?.map((p) => <Dugme key={`yok:${p.anahtar}`} simge={EYLEM[p.anahtar].simge} disabled title={p.neden}>{eylemEtiketi(s, p.anahtar)}</Dugme>)}
           </span>
         </li>
       ))}

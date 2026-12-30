@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { yaristir } from './fason-adet-ortak.test.ts';
 import { type Emir, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
 
 // 5432: fasona önce serbest, sonra şartlı parça gider; uygunsuz ve kararını bekleyen parça hiç gitmez. Sağlam yetmeyince olan
@@ -62,7 +63,7 @@ describe('fasona giden parçanın kalitesi (gerçek PostgreSQL)', { timeout: 200
     });
     test(`aynı anda iki gönderim: sağlam bitmeden kırmızı gitmez: ${rota}`, async () => {
       const { e, f } = await kur(8, 0, { red: 2 });
-      const c = await Promise.all([gidis(e, 4), gidis(e, 4)]);
+      const c = await yaristir(() => [gidis(e, 4), gidis(e, 4)]);
       assert.deepEqual(c.map((x) => [x.durum, x.govde.tasinamayan]), [[200, 0], [200, 0]]);
       assert.deepEqual(await yerler(e, f), { istasyon: { red: 2 }, firma: { serbest: 8 } });
       await denge();

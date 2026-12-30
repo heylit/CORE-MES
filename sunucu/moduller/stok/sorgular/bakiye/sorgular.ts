@@ -21,10 +21,12 @@ const BAKIYE_SECIMI = `SELECT b.id, b.malzeme_id AS "malzemeId", b.konum_id AS "
   LEFT JOIN stok_parti_son_kullanma sk ON sk.parti_id = b.parti_id LEFT JOIN stok_parti_sahibi ps ON ps.parti_id = b.parti_id`;
 // Statü verilmezse serbest (statüsüz) satır: düşüm, sayım ve taşıma yalnız serbest stoğa dokunur (STK-S3); statülü stok statü
 // değişimiyle serbeste döner. Kalite durumu da aynı kuraldır: verilmezse serbest satır.
+const BAKIYE_SATIRI = `${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 AND b.konum_id = $2 AND b.parti_id IS NOT DISTINCT FROM $3 AND b.statu_id IS NOT DISTINCT FROM $4
+            AND b.kalite_durumu = $5`;
 export const bakiyeKilitle = (db: Db, malzemeId: number, konumId: number, partiId: number | null, statuId: number | null = null, kalite: KaliteDurumu = 'serbest'): Promise<BakiyeHam | null> =>
-  db.tek(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 AND b.konum_id = $2 AND b.parti_id IS NOT DISTINCT FROM $3 AND b.statu_id IS NOT DISTINCT FROM $4
-            AND b.kalite_durumu = $5 FOR UPDATE OF b`,
-    [malzemeId, konumId, partiId, statuId, kalite]);
+  db.tek(`${BAKIYE_SATIRI} FOR UPDATE OF b`, [malzemeId, konumId, partiId, statuId, kalite]);
+export const bakiyeOku = (db: Db, malzemeId: number, konumId: number, partiId: number | null, statuId: number | null = null, kalite: KaliteDurumu = 'serbest'): Promise<BakiyeHam | null> =>
+  db.tek(BAKIYE_SATIRI, [malzemeId, konumId, partiId, statuId, kalite]);
 // Statüsüz parçanın bir konumdaki bütün kalite satırları, kilitli (4731): fason konumundaki toplam kaliteye bölünmeden sayılır.
 export const kaliteSatirlariniKilitle = (db: Db, malzemeId: number, konumId: number, partiId: number | null): Promise<{ kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
   db.sorgu(`SELECT kalite_durumu AS "kaliteDurumu", miktar::text AS miktar FROM stok_bakiye
@@ -201,9 +203,6 @@ export const parcaSatirlariniKilitle = (db: Db, parcalar: readonly { malzemeId: 
 export const lotSatirlariniKilitle = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<unknown[]> => db.sorgu(
   `SELECT b.id FROM stok_bakiye b WHERE b.malzeme_id = $1 AND b.miktar <> 0 AND b.parti_id IN (SELECT p.id FROM stok_parti p WHERE p.uretim_emri_id = ANY($2::int[]))
     ORDER BY b.id FOR UPDATE OF b`, [malzemeId, [...emirler]]);
-export const bakiyeOku = (db: Db, malzemeId: number, konumId: number, partiId: number | null): Promise<BakiyeHam | null> =>
-  db.tek(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 AND b.konum_id = $2 AND b.parti_id IS NOT DISTINCT FROM $3 AND b.statu_id IS NULL
-            AND b.kalite_durumu = 'serbest'`, [malzemeId, konumId, partiId]);
 // 4592: rafa yerleştirmenin bakiye satırı (kimlikle; kilitsiz okunur, kilit anahtarla alınır).
 export const bakiyeKimlikle = (db: Db, id: number): Promise<BakiyeHam | null> => db.tek(`${BAKIYE_SECIMI} WHERE b.id = $1`, [id]);
 // 4592: kabul alanındaki kullanılabilir (serbest ya da şartlı) artı bakiye satırları, yoldaki teslime ayrılan düşülmüş; en eski gelen önce.

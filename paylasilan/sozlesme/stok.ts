@@ -3377,6 +3377,17 @@ export const islerCevabi = z.object({
     // 5415: fasona gidecek parçadan bırakılıp depoya teslim edilmemiş adet; bilgi eksik almanın ya da alınamamanın nedenidir. yerler (5417):
     // parçanın şimdi durduğu yer ve oradaki adet; okutulan parçada yalnız kendi yerinin bırakması teslim alınır.
     birakilan: z.object({ adet: z.number().int(), bilgi: z.string().nullable(), yerler: z.array(z.object({ konumId: z.number().int(), adet: z.number().int() })) }).optional(),
+    // 5695: işin adetleri; yalnız fason ve ürün sevki satırında. Bilinmeyen null, gerçekten yoksa 0. hazir: şimdi gönderilebilen sağlam; donen:
+    // sağlam dönen. isinToplami: adetler satırın değil işin bütün siparişlerinin ve gidişlerinin toplamıdır.
+    adetler: z.object({
+      hazir: z.number().nullable(), giden: z.number().nullable(), donen: z.number().nullable(), hurda: z.number().nullable(), firmada: z.number().nullable(), isinToplami: z.literal(true).optional(),
+    }).optional(),
+    // 5695: gönderim penceresinin en çok yazdığı adet, satırın miktarından azsa (kalanı hatalı ya da kalite kararı bekliyor).
+    enCokGonderilir: z.number().int().optional(),
+    // 5695: satırda yeri duran ama şimdi yapılamayan eylemler ve nedenleri; yetkisi olmayana gitmez, `eylemler`de olan burada olmaz.
+    pasifEylemler: z.array(z.object({ anahtar: z.enum(IS_EYLEMLERI), neden: z.string() })).optional(),
+    // 5695: satırın üretim emri iptal ve ihtiyacı başka emirde sürmüyor.
+    emirIptal: z.literal(true).optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   // 5136: kaynağında okunabilenden çok işi olan türler; `sayilar` bu türde okunan kadardır, gerçek sayı daha çoktur.

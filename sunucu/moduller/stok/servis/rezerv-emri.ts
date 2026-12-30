@@ -636,10 +636,11 @@ export async function ortuluPaylar(db: Db, malzemeler: readonly number[]): Promi
 }
 export const emrinOrtuluPayi = async (db: Db, y: OrtuluYer, uretimEmriId: number): Promise<bigint> => (y.statuId === null ? 0n : (await ortuluPaylar(db, [y.malzemeId])).pay(y, uretimEmriId));
 // Lotsuz satırda, ailenin sayılmadan onayla gönderdiği açık fazlanın örttüğüyle birlikte gerçekten duran; öyle bir fazla yoksa 0.
-export async function ailedenOrtulen(db: Db, y: { malzemeId: number; konumId: number; statuId: number }, uretimEmriId: number): Promise<bigint> {
+// kilitsiz: yalnız okuyan ekran; taşıyan, satırı kilitleyip okur.
+export async function ailedenOrtulen(db: Db, y: { malzemeId: number; konumId: number; statuId: number }, uretimEmriId: number, kilitsiz = false): Promise<bigint> {
   const emirler = (await emirAilesi(db, [uretimEmriId])).uyeler;
   if (emirler.every((e) => e === uretimEmriId)) return 0n;
-  const satir = await sorgular.bakiyeKilitle(db, y.malzemeId, y.konumId, null, y.statuId);
+  const satir = await (kilitsiz ? sorgular.bakiyeOku : sorgular.bakiyeKilitle)(db, y.malzemeId, y.konumId, null, y.statuId);
   const duran = binde(satir?.miktar ?? '0') - binde(await sorgular.yoldaAyrilan(db, y.malzemeId, y.konumId, null, y.statuId, 'serbest'));
   const fazla = binde(await sorgular.onayliFazlaGiden(db, { ...y, emirler }));
   const ortak = fazla > 0n ? duran + fazla : 0n;

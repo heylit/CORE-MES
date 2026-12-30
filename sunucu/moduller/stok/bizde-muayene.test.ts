@@ -6,6 +6,7 @@ import type { MuayeneAyrintisi, MuayeneSatiri } from '#paylasilan/sozlesme/kayna
 import { BIZDE_MUAYENE_TERMINALDE, type TamMuayeneTanimi } from '#paylasilan/kaynakta-muayene.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { emirAyar, emirBitir, emirDuraklat, emirSayim, hataliKarariVer, istasyonlarinAcikIsleri, planlanacakIsEmirleri, smartesHareketi, takipAdimlari } from '../uretim-emirleri/disari.ts';
+import { yaristir } from './fason-adet-ortak.test.ts';
 import type { Cevap } from './elle-payi-ortak.test.ts';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 
@@ -379,7 +380,7 @@ for (const lotlu of [false, true]) describe(`stok: bizdeki kaynağında muayene,
       if (a === 'ret') tamam(await karar(m, 2, 0));
       const s1 = (await satir(m))!;
       assert.deepEqual([s1.kabul, s1.bekleyen], [2, 2]);
-      const [c, d] = await Promise.all([karar(m, 1, 0, { bekleyen: 2, kararNo: 2 }).then(kararSonucu), t.gidisYaz(x, 2).then((y) => kararSonucu(y as unknown as Cevap<unknown>))]);
+      const [c, d] = await yaristir(() => [karar(m, 1, 0, { bekleyen: 2, kararNo: 2 }).then(kararSonucu), t.gidisYaz(x, 2).then((y) => kararSonucu(y as unknown as Cevap<unknown>))]);
       assert.deepEqual([c, d], ['tamam', 'tamam']);
       const iki = (await Promise.all([karar(m, 1, 0, { bekleyen: 1, kararNo: 3 }), karar(m, 1, 0, { bekleyen: 1, kararNo: 3 }, 'kalite')])).map(kararSonucu).sort();
       assert.deepEqual(iki, ['ret', 'tamam']);

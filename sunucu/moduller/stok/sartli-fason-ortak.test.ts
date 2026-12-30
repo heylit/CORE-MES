@@ -17,6 +17,7 @@ import { emirBaslat, emirBitir, emirSayim, testAcilisKontrolModeli, uretimEmriAc
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
+import { listedekiHazir } from './fason-adet-ortak.test.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, uretimGirisi } from './servis.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 
@@ -133,8 +134,12 @@ export function sartliFasonOrtami(sema: string) {
 
   const firma = (): Promise<number> => ekle("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ($1, 'tedarikci', $2, true) RETURNING id", [`ORN Fason ${String(sira += 1)}`, kisiler.get('yonetici')]);
   const firmaKonumu = (firmaId: number, tur: 'yolda' | 'fason'): Promise<number> => ekle('SELECT id FROM stok_konum WHERE firma_id = $1 AND tur = $2', [firmaId, tur]);
-  const gidis = (e: Emir, adet: number, ek: object = {}, isEmriId = e.op20) =>
-    istek<{ tasinamayan: number | null; hareketId: number }>('yonetici', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(isEmriId)}/fason-gidis`, { adet, ...ek });
+  const gidis = async (e: Emir, adet: number, ek: object = {}, isEmriId = e.op20) => {
+    const denk = await listedekiHazir(o().vt, isEmriId, adet);
+    const c = await istek<{ tasinamayan: number | null; hareketId: number }>('yonetici', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(isEmriId)}/fason-gidis`, { adet, ...ek });
+    denk(c);
+    return c;
+  };
   // Gidiş yazılır; taşınamayan adet döner.
   const gonder = async (e: Emir, adet: number, ek: object = {}, isEmriId = e.op20): Promise<[number | null, number]> => {
     const c = await gidis(e, adet, ek, isEmriId);
