@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  CokSatir, DurumKutusu, Dugme, FormPenceresi, Girdi, IsaretKutusu, OnayPenceresi, Rozet, SayiKarti, Secim, Simge, Tablo, type Sutun,
+  CokSatir, DurumKutusu, Dugme, FormKarti, FormPenceresi, Girdi, IsaretKutusu, OnayPenceresi, Rozet, SayiKarti, Secim, Simge, Tablo, sayiCoz, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../../ortak/veri/form.ts';
 import { useSayfaKomutlari } from '../../../../ortak/rota/sayfa-komutlari.ts';
@@ -9,8 +9,8 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { adSoyad, tarih, YOK } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import {
-  BES_CIKIS_TURLERI, BES_GIRIS_TURLERI, BES_TUR_ADI, besGirdisiDenetle, besOzeti, besSatiri, besSatirlari, caymaYaklasanlar, girisMi,
-  otomatikKapsamda, type BesGirdisi, type BesHareketi, type BesSatiri, type BesSuzgeci, type BesTuru,
+  BES_CIKIS_TURLERI, BES_GIRIS_TURLERI, BES_OKUMA_ILETISI, BES_TUR_ADI, besFormOzeti, besGirdisiDenetle, besOzeti, besSatiri, besSatirlari, caymaYaklasanlar, girisMi,
+  otomatikKapsamda, type BesGirdisi, type BesHareketi, type BesOkuma, type BesSatiri, type BesSuzgeci, type BesTuru,
 } from './kurallar.ts';
 import { useBes, useBesKomutu } from './veri.ts';
 import './bes.css';
@@ -98,7 +98,7 @@ export function BesSayfasi(o: IkEkranOzellikleri) {
       )}
       {form && (
         <BesFormu
-          o={o} ilk={form} hareketler={hareketler} gun={gun} kapat={() => { formYaz(null); }}
+          o={o} ilk={form} hareketler={hareketler} okuma={okuma.data !== undefined ? 'tamam' : okuma.isError ? 'okunamadi' : 'okunuyor'} gun={gun} kapat={() => { formYaz(null); }}
         />
       )}
     </div>
@@ -159,22 +159,23 @@ function KisiHareketleri({ satir, hareketler, gun, yazabilir, kapat, calisan, ye
 
 const turSecenekleri = (turler: readonly BesTuru[]) => turler.map((t) => ({ deger: t, baslik: BES_TUR_ADI[t] }));
 
-function BesFormu({ o, ilk, hareketler, gun, kapat }: {
-  o: IkEkranOzellikleri; ilk: { personel: string; tur: BesTuru | '' }; hareketler: readonly BesHareketi[]; gun: string; kapat: () => void;
+function BesFormu({ o, ilk, hareketler, okuma, gun, kapat }: {
+  o: IkEkranOzellikleri; ilk: { personel: string; tur: BesTuru | '' }; hareketler: readonly BesHareketi[]; okuma: BesOkuma; gun: string; kapat: () => void;
 }) {
   const { ekle } = useBesKomutu();
   const personeller = o.depo.tur('emp').filter((p) => !p.cikisTarihi || p.cikisTarihi >= gun || p.id === ilk.personel)
     .sort((a, b) => adSoyad(a).localeCompare(adSoyad(b), 'tr'));
   const durumu = (id: string): BesSatiri | null => {
     const p = personeller.find((x) => x.id === id);
-    return p ? besSatiri(p, hareketler) : null;
+    return p && okuma === 'tamam' ? besSatiri(p, hareketler) : null;
   };
+  const hatalari = (d: BesGirdisi) => ({ ...besGirdisiDenetle(d, durumu(d.personel), gun), ...(okuma === 'tamam' ? {} : { tur: BES_OKUMA_ILETISI[okuma] }) });
   const form = useForm<BesGirdisi>({
     ilk: { personel: ilk.personel, tur: ilk.tur, tarih: gun, oran: '3', sirket: '', aciklama: '' },
-    dogrula: (d) => besGirdisiDenetle(d, durumu(d.personel), gun),
+    dogrula: (d) => hatalari(d),
     kaydet: (d) => ekle({
       personel: d.personel, tur: d.tur as BesTuru, tarih: d.tarih,
-      oran: d.tur && girisMi(d.tur) && d.oran.trim() !== '' ? Number(d.oran.replace(',', '.')) : null,
+      oran: d.tur && girisMi(d.tur) ? sayiCoz(d.oran) : null,
       sirket: d.tur && girisMi(d.tur) && d.sirket.trim() !== '' ? d.sirket.trim() : null,
       aciklama: d.aciklama.trim() === '' ? null : d.aciklama.trim(),
     }),
@@ -185,22 +186,32 @@ function BesFormu({ o, ilk, hareketler, gun, kapat }: {
   const durum = d.personel ? durumu(d.personel) : null;
   const turler = durum?.durum === 'bes' ? BES_CIKIS_TURLERI : BES_GIRIS_TURLERI;
   const giris = d.tur !== '' && girisMi(d.tur);
+  const secili = personeller.find((p) => p.id === d.personel);
+  const durumMetni = durum && `${DURUM_ADI[durum.durum]}${durum.giris ? `, giriş ${tarih(durum.giris.tarih)}` : ''}`;
   return (
-    <FormPenceresi acik kapat={kapat} baslik="BES hareketi gir" form={form}>
-      <Secim
-        etiket="Personel" required bosSecenek="Seçiniz" {...form.alan('personel')}
-        secenekler={personeller.map((p) => ({ deger: p.id, baslik: adSoyad(p) + (p.sicilNo ? ` (${p.sicilNo})` : '') }))}
-        onChange={(e) => { form.degistir({ personel: e.target.value, tur: '' }); }}
-      />
-      {durum && <p className="tc-ikbes-soluk">Bugünkü durum: {DURUM_ADI[durum.durum]}{durum.giris ? `, giriş ${tarih(durum.giris.tarih)}` : ''}</p>}
-      <Secim
-        etiket="Hareket" required bosSecenek="Seçiniz" value={d.tur} hata={form.hata('tur')} secenekler={turSecenekleri(turler)}
-        onChange={(e) => { form.degistir({ tur: e.target.value as BesTuru | '' }); }}
-      />
-      <Girdi etiket="Tarih" type="date" required max={gun} {...form.alan('tarih')} />
-      {giris && <Girdi etiket="Katkı oranı (%)" inputMode="decimal" {...form.alan('oran')} />}
-      {giris && <Girdi etiket="Emeklilik şirketi" {...form.alan('sirket')} />}
-      <CokSatir etiket="Açıklama" {...form.alan('aciklama')} />
+    <FormPenceresi acik kapat={kapat} baslik="BES hareketi gir" form={form}
+      ozetli={{ simge: 'lira', yanda: true, ...besFormOzeti(d, hatalari(d), { personel: secili ? adSoyad(secili) : null, durum: durumMetni, tarih: tarih(d.tarih) }) }}>
+      <FormKarti simge="lira" baslik="Giriş ya da çıkış">
+        <div className="tc-ozf-alanlar">
+          <div data-tam="" data-git="personel">
+            <Secim
+              etiket="Personel" required bosSecenek="Seçiniz" {...form.alan('personel')} ipucu={durumMetni === null ? undefined : `Bugünkü durum: ${durumMetni}`}
+              secenekler={personeller.map((p) => ({ deger: p.id, baslik: adSoyad(p) + (p.sicilNo ? ` (${p.sicilNo})` : '') }))}
+              onChange={(e) => { form.degistir({ personel: e.target.value, tur: '' }); }}
+            />
+          </div>
+          <div data-git="tur">
+            <Secim
+              etiket="Hareket" required bosSecenek="Seçiniz" value={d.tur} disabled={okuma !== 'tamam'} hata={form.hata('tur')} secenekler={turSecenekleri(turler)}
+              ipucu={okuma === 'tamam' ? undefined : BES_OKUMA_ILETISI[okuma]} onChange={(e) => { form.degistir({ tur: e.target.value as BesTuru | '' }); }}
+            />
+          </div>
+          <div data-yarim="" className="tc-ik-gun" data-git="tarih"><Girdi etiket="Tarih" type="date" required max={gun} {...form.alan('tarih')} /></div>
+          {giris && <div data-yarim="" data-git="oran"><Girdi etiket="Katkı oranı (%)" inputMode="decimal" autoComplete="off" {...form.alan('oran')} /></div>}
+          {giris && <div><Girdi etiket="Emeklilik şirketi" {...form.alan('sirket')} /></div>}
+          <div data-tam=""><CokSatir etiket="Açıklama" {...form.alan('aciklama')} /></div>
+        </div>
+      </FormKarti>
     </FormPenceresi>
   );
 }

@@ -1,4 +1,5 @@
 import type { BesTuru, IkBesHareketi } from '#paylasilan/sozlesme/ik-bes.ts';
+import { belirsizSayi, sayiCoz, type FormOzetSatiri } from '../../../../ortak/arayuz/index.ts';
 import type { Personel } from '../tipler.ts';
 
 // BES hareketi (kart 1939). Sunucu `GET /ik/bes` ile kişiye göre süzülmüş hareketleri verir; durum burada, son geçerli hareketten çıkar.
@@ -103,15 +104,13 @@ export function besGirdisiDenetle(g: BesGirdisi, durum: BesSatiri | null, gun: s
   if (!/^\d{4}-\d{2}-\d{2}$/.test(g.tarih)) h['tarih'] = 'Tarih girin.';
   else if (g.tarih > gun) h['tarih'] = 'İleri tarihli hareket girilmez.';
   if (g.aciklama.length > 300) h['aciklama'] = 'En çok 300 karakter.';
-  if (g.sirket.length > 120) h['sirket'] = 'En çok 120 karakter.';
+  if (g.tur && girisMi(g.tur) && g.sirket.length > 120) h['sirket'] = 'En çok 120 karakter.';
   if (!g.tur || !durum) return h;
   if (girisMi(g.tur)) {
     if (durum.durum === 'bes') h['tur'] = 'Personel zaten BES\'te; önce çıkışını girin.';
     else if (durum.cikis && g.tarih && g.tarih < durum.cikis.tarih) h['tarih'] = 'Hareket tarihi son hareketin tarihinden önce olamaz.';
-    if (g.oran.trim() !== '') {
-      const oran = Number(g.oran.replace(',', '.'));
-      if (!Number.isFinite(oran) || oran <= 0 || oran > 100) h['oran'] = 'Oran 0 ile 100 arasında olmalı.';
-    }
+    const oran = sayiCoz(g.oran);
+    if (belirsizSayi(g.oran) || (oran !== null && !(oran > 0 && oran <= 100))) h['oran'] = 'Oran 0 ile 100 arasında olmalı.';
   } else {
     if (durum.durum !== 'bes') h['tur'] = 'Personel BES\'te değil; çıkış girilemez.';
     else if (durum.giris && g.tarih && g.tarih < durum.giris.tarih) h['tarih'] = 'Çıkış tarihi giriş tarihinden önce olamaz.';
@@ -121,4 +120,21 @@ export function besGirdisiDenetle(g: BesGirdisi, durum: BesSatiri | null, gun: s
     }
   }
   return h;
+}
+
+// Kişinin durumu hareketlerden çıkar: hareketler okunmadan "Hiç girmedi" denmez, hareket seçilmez.
+export type BesOkuma = 'tamam' | 'okunuyor' | 'okunamadi';
+export const BES_OKUMA_ILETISI = { okunuyor: 'BES durumu okunuyor.', okunamadi: 'BES durumu okunamadı; sayfayı yenileyin.' } as const;
+
+export function besFormOzeti(g: BesGirdisi, h: Record<string, string>, o: { personel: string | null; durum: string | null; tarih: string }): { sonuc: string; satirlar: FormOzetSatiri[] } {
+  const satir = (ad: string, git: keyof BesGirdisi, deger: string | null): FormOzetSatiri => ({ ad, git, zorunlu: true, deger: h[git] === undefined ? deger : null });
+  const giris = g.tur !== '' && girisMi(g.tur), oran = sayiCoz(g.oran);
+  return {
+    sonuc: g.tur && h['tur'] === undefined ? BES_TUR_ADI[g.tur] : 'Hareket seçilmedi',
+    satirlar: [
+      satir('Personel', 'personel', o.personel), ...(o.durum === null ? [] : [{ ad: 'Bugünkü durum', deger: o.durum, yon: 'ayni' as const }]),
+      satir('Hareket', 'tur', g.tur ? BES_TUR_ADI[g.tur] : null), satir('Tarih', 'tarih', o.tarih),
+      ...(giris ? [{ ad: 'Katkı oranı', git: 'oran', zorunlu: h['oran'] !== undefined, deger: h['oran'] === undefined && oran !== null ? `%${oran.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}` : null }] : []),
+    ],
+  };
 }
