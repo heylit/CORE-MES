@@ -423,10 +423,10 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
     const kirmiziKalan = async (k: string) => (await o().vt.tx((db) => servis.kirmiziKalanlar(db))).kalanlar.find((x) => x.kimlik === k)?.miktar;
     assert.equal(await kirmiziKalan('ncr_k1'), '3');
     assert.match((await o().vt.tx((db) => servis.karantinaPartileri(db, 'ncr_k1'))).kalan!.join(' '), /3 adet/);
-    const ikinci = await ncr('ncr_s2', { emir: a.no, lot: '' });
-    assert.deepEqual([await kirmiziKalan('ncr_k1'), await kirmiziKalan('ncr_s2')], ['3', undefined], 'açık kayıt listeye girmez');
-    await kapat('ncr_s2', { emir: a.no, lot: '', mrb: 'Hurda', mrbGerekce: 'ORN' }, ikinci.surum);
-    assert.equal(await kirmiziKalan('ncr_s2'), undefined, 'bırakmayan kararda kırmızı kalması beklenendir');
+    const ikinci = await ncr('ncr_k1b', { emir: a.no, lot: '' });
+    assert.deepEqual([await kirmiziKalan('ncr_k1'), await kirmiziKalan('ncr_k1b')], ['3', undefined], 'açık kayıt listeye girmez');
+    await kapat('ncr_k1b', { emir: a.no, lot: '', mrb: 'Hurda', mrbGerekce: 'ORN' }, ikinci.surum);
+    assert.equal(await kirmiziKalan('ncr_k1b'), undefined, 'bırakmayan kararda kırmızı kalması beklenendir');
   });
 
   test('KM-K91 karantina ve yerinde red birlikte: miktar önce karantinadan çıkar, hedefte yerindeki redle tek bakiyede serbest olur', async () => {
