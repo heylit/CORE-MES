@@ -410,16 +410,15 @@ test('ekranDilimiMi (5102 D42): yalnız istemci/ ve ekran-testleri/; tanınmayan
   assert.equal(ekranDilimiMi([]), false);
 });
 
-test('ekraniOkuyanTestler (5102 D42): metninde istemci ya da ekran testi kaynağı geçen sunucu ve paylaşılan testleri, modüle göre süzülmeden; okunamayan ağaç ve boş liste hatadır', () => {
+test('ekraniOkuyanTestler (5102 D42): istemci kaynağını okuyanlar ve onları ithal edenler; ekran klasörünü okuyanlar yalnız oradaki yardımcı değişince; boş liste hatadır', () => {
   const depo = mkdtempSync(join(tmpdir(), 'tmiv2-vt-okuyan-'));
   try {
-    const git = (...a: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@yerel', ...a], { cwd: depo, encoding: 'utf8' });
-    assert.throws(() => ekraniOkuyanTestler(depo), /istemciyi okuyan sunucu testleri bulunamadı/);
-    git('init', '-q', '-b', 'ana');
+    assert.throws(() => ekraniOkuyanTestler(depo, []), /bulunamadı/);
     for (const [yol, icerik] of [
       ['sunucu/moduller/stok/stok.test.ts', "import { a } from '../../../istemci/src/moduller/recete-rota/a.ts';\n"],
       ['paylasilan/b.test.ts', "readFileSync(join(kok, 'istemci', 'src', 'b.ts'));\n"],
-      ['sunucu/moduller/stok/gecis.test.ts', "import { k } from '../../../ekran-testleri/benzetim/denetci/k.ts';\n"],
+      ['sunucu/moduller/stok/gecis-ortak.test.ts', "import { k } from '../../../ekran-testleri/benzetim/denetci/k.ts';\nexport const o = k;\n"],
+      ['sunucu/moduller/stok/gecis-kol.test.ts', "import { o } from './gecis-ortak.test.ts';\n"],
       ['sunucu/moduller/stok/servis.ts', '// istemci/src test olmayan dosyada\n'],
       ['sunucu/moduller/stok/baska.test.ts', 'assert.ok(true);\n'],
       ['araclar/c.test.ts', "readFileSync('istemci/src/c.ts');\n"],
@@ -427,12 +426,10 @@ test('ekraniOkuyanTestler (5102 D42): metninde istemci ya da ekran testi kaynağ
       mkdirSync(join(depo, yol, '..'), { recursive: true });
       writeFileSync(join(depo, yol), icerik);
     }
-    git('add', '-A');
-    git('commit', '-q', '-m', 'ilk');
-    assert.deepEqual(ekraniOkuyanTestler(depo), ['paylasilan/b.test.ts', 'sunucu/moduller/stok/gecis.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
-    git('rm', '-q', 'paylasilan/b.test.ts', 'sunucu/moduller/stok/gecis.test.ts', 'sunucu/moduller/stok/stok.test.ts');
-    git('commit', '-q', '-m', 'bos');
-    assert.throws(() => ekraniOkuyanTestler(depo), /bulunamadı/);
+    const istemci = ['paylasilan/b.test.ts', 'sunucu/moduller/stok/stok.test.ts'];
+    assert.deepEqual(ekraniOkuyanTestler(depo, ['istemci/src/moduller/stok/A.tsx', 'ekran-testleri/a.spec.ts']), istemci);
+    assert.deepEqual(ekraniOkuyanTestler(depo, ['ekran-testleri/benzetim/denetci/k.ts']),
+      ['paylasilan/b.test.ts', 'sunucu/moduller/stok/gecis-kol.test.ts', 'sunucu/moduller/stok/gecis-ortak.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
   } finally {
     rmSync(depo, { recursive: true, force: true });
   }
@@ -459,10 +456,10 @@ test('ekranDilimiTestleri (5102 D42): değişen, değişen yardımcıyı ithal e
 test('okuyanTestAdimi (5102 D42): dosyalar tek node --test adımıdır, modül adımı sayılmaz; liste boşsa adım yok (dosyasız node --test bütün depoyu koşar)', () => {
   assert.deepEqual(okuyanTestAdimi([]), []);
   const [adim] = okuyanTestAdimi(['paylasilan/b.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
-  assert.equal(adim?.ad, 'istemciyi ve ekran testlerini okuyan sunucu testleri (2 dosya)');
+  assert.equal(adim?.ad, 'ekranı okuyan sunucu testleri (2 dosya)');
   assert.deepEqual(adim?.argv.slice(-3), ['--test', 'paylasilan/b.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
   assert.equal(araAdimiMi(adim?.argv ?? []), false);
-  assert.ok(ekraniOkuyanTestler(process.cwd()).includes('sunucu/moduller/stok/stok.test.ts'), 'depodaki gerçek liste');
+  assert.ok(ekraniOkuyanTestler(process.cwd(), []).includes('sunucu/moduller/stok/stok.test.ts'), 'depodaki gerçek liste');
 });
 
 test('kararDosyalari (3221 a): dayanılan teslimlerin dosyaları da karara girer; istemci teslimi sunucuya dokunan teslimin üstündeyse kısa yol yok', () => {
