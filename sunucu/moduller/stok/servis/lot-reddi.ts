@@ -286,12 +286,16 @@ async function ustRetleri(db: Db, g: { uretimEmriId: number; isEmriId: number | 
     basliklar: [...new Set(basliklar)], emirler: ustler.map((u) => u.emirId), ayrilanlar,
     ustun: async () => {
       let toplami = 0n;
-      // 5727: yalnız kolun aldığı kırmızının sahipleri sayılır; bölmeden sonra ilk kez reddeden üst işin kırmızısı bu retlerde yoktur. Üst iş, kendi
-      // retlerinin kızartıp kaldırmadığından çoğunu tutmaz: lotun bir kısmını reddedip kaldırmışsa kolun kırmızısında payı kalmamıştır.
-      for (const u of await planlamaUstleri(db, g.uretimEmriId)) if (reddeden.has(u.emirId)) {
-        const yer = { emirId: u.emirId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi };
+      // 5727: bölmeden sonra ilk kez reddeden üst işin kırmızısı bu retlerde yoktur, sayılmaz. Üst iş kendi retlerinin kızartıp kaldırmadığından çoğunu
+      // tutmaz: lotun bir kısmını reddedip kaldırmışsa kolun kırmızısında payı kalmamıştır. Bu sınır, kırmızıyı bölünürken devralan ya da geri katılan
+      // kolundan alan işte aranmaz: o kırmızı kendi reddi değildir.
+      for (const [i, u] of ustler.entries()) {
+        const devralan = ustler.slice(i + 1).some((x) => reddeden.has(x.emirId));
+        if (!devralan && !reddeden.has(u.emirId)) continue;
+        const yer = { emirId: u.emirId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi }, tuttugu = await kaldirmadigi(db, yer);
+        if (devralan || (await adetinOlaylari(db, u.emirId, yer.opNo)).olaylar.some((o) => o.tur === 'katil')) { toplami += tuttugu; continue; }
         const kizaran = topla((await sorgular.lotReddiHareketleri(db, konum, malzemeler, u.emirId, 'infinity')).map((h) => (h.ret ? parcaAdedi(yer, h) : -parcaAdedi(yer, h))));
-        toplami += enAz(await kaldirmadigi(db, yer), enCogu(kizaran, 0n));
+        toplami += enAz(tuttugu, enCogu(kizaran, 0n));
       }
       return toplami;
     },
