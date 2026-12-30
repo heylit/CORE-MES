@@ -1387,6 +1387,7 @@ export {
   bekleyenHataliKollari,
   hataliKararlariGetir,
   hataliKolKararlari,
+  hataliyaAyrilanlar,
   hataliKolKokleri,
   hataliKolTekrarlari,
   hurdaKararlari,
