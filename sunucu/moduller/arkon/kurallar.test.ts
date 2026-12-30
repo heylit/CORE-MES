@@ -303,7 +303,7 @@ test('564 6 a, 600 a: kalite istasyonu lot kararı; Red ölçü ve gerekçe iste
   assert.equal(lotKarariGirdisi(y({ yeniden: 'LOT-1' }), ret), 'lotKarariVar', 'araya başka karar girmiş');
   assert.equal(lotKarariGirdisi(y({ yeniden: undefined }), ret), 'lotKarariVar');
   assert.equal(lotKarariGirdisi(y({ yeniden: true }), ret), 'lotKarariVar');
-  assert.equal(lotKarariGirdisi(y({ yeniden: 'LOT-1' }), kayitli), 'lotKarariVar', 'kabul yeniden karara açılmaz');
+  assert.equal((lotKarariGirdisi(y({ yeniden: 'LOT-1' }), kayitli) as { yeniden?: { kabulden?: true } }).yeniden?.kabulden, true, 'kalkacak parça olup olmadığını stok söyler (5625)');
   assert.equal(lotKarariGirdisi(y(), undefined), 'lotKarariGecersiz', 'ret olmadan yeniden sunum yok');
   for (const N of [undefined, 1, 7.5, '8']) assert.equal(lotKarariGirdisi(y({ N }), ret), 'lotKarariGecersiz', String(N));
   assert.equal(lotKarariGirdisi(y({ karar: 'ret', bulunan: { Majör: 1 } }), ret), 'lotKarariGecersiz', 'gerekçesiz ret');
