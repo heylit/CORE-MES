@@ -115,9 +115,9 @@ export function ellePayiOrtami(ad: string, secenek: OrtamSecenegi = {}) {
 
   // opEk: adımın op numarasıyla verilen ek alanları (ör. dış kontrol adımı).
   // 3 adımlı iş; hammadde OP10'da, istenirse ikinci malzeme ikinciOp'ta girer. statusuz: Reçete ve Rota'da adım hâli açılmamış.
-  async function kur(g: { adet?: number; birAdet?: string; stok?: string; birim?: string; ikinciOp?: number; statusuz?: boolean; dalli?: boolean; fasonFirma?: number; fasonOp?: number; fasonEk?: Partial<IsEmriGirdisi>; sonFason?: number; adimlar?: DalAdimi[]; opEk?: Record<number, Partial<IsEmriGirdisi>> } = {}): Promise<Dizi> {
+  async function kur(g: { hamTuru?: 'hammadde' | 'mamul'; adet?: number; birAdet?: string; stok?: string; birim?: string; ikinciOp?: number; statusuz?: boolean; dalli?: boolean; fasonFirma?: number; fasonOp?: number; fasonEk?: Partial<IsEmriGirdisi>; sonFason?: number; adimlar?: DalAdimi[]; opEk?: Record<number, Partial<IsEmriGirdisi>> } = {}): Promise<Dizi> {
     istasyonId = await istasyonAc();
-    const urun = await kartAc('mamul', 'adet'), ham = await kartAc('hammadde', g.birim ?? 'kg'), ikinci = await kartAc('hammadde', 'kg');
+    const urun = await kartAc('mamul', 'adet'), ham = await kartAc(g.hamTuru ?? 'hammadde', g.birim ?? 'kg'), ikinci = await kartAc('hammadde', 'kg');
     const rev = (await o().sahip.tek<{ id: number }>(
       "INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, acan_kisi_id) VALUES ($1, 'mamul', 'A', $2) RETURNING id", [urun, yoneticiId]))!.id;
     const statuler: number[] = [];

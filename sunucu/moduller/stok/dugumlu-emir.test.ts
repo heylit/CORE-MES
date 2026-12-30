@@ -11,13 +11,14 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirMalzemeIhtiyaci, emirSayim, isEmriKaynagiYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { acikEmirKimlikleri, emirBaslat, emirMalzemeIhtiyaci, emirSayim, isEmriKaynagiYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimNeredenYerleri, adimYerOzetleri, isEmriMalzemeHazirliklari } from './disari.ts';
 import {
   adimCiktisiCozucusuKaydet, adimStatusu, adimStatusuCozucusuKaydet, bakiyeDegistir, emirBirlestiYansit, hareket, isMalzemeleri, istasyonKonumuBul, isMalzemesiIste, uretimHazirligi, uretimPartisi,
   uretimSayimiYansit,
 } from './servis.ts';
+import { emirMalzemeAdimlari } from './servis/emir-isleri.ts';
 import * as sorgular from './sorgular.ts';
 import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { hareketYaz } from './sorgular.ts';
@@ -60,7 +61,7 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     assert.equal(g.statusCode, 200);
     cerezler.set(ad, String(g.headers['set-cookie']).split(';')[0] ?? '');
   }
-  async function kart(tur: 'hammadde' | 'yarimamul'): Promise<number> {
+  async function kart(tur: 'hammadde' | 'yarimamul' | 'mamul'): Promise<number> {
     sira += 1;
     await o().sahip.sorgu('INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ($1, 0) ON CONFLICT (onek) DO NOTHING', ['SDG-DNM-']);
     return (await o().sahip.tek<{ no: number }>(
@@ -96,8 +97,8 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
      SELECT $1, 'yarimamul', 'ZZ', 'iptal', p.id, p.id, now() FROM (SELECT min(id) AS id FROM kisi) p RETURNING id`, [malzemeId]))!.id;
 
   interface Kurulum { e: number; ie: Record<number, number>; urun: number; alt: number; hm1: number; hm2: number; ist: { a: number; b: number; c: number }; s: { kok: number; alt: number } }
-  async function kur(): Promise<Kurulum> {
-    const [urun, alt, hm1, hm2] = [await kart('yarimamul'), await kart('yarimamul'), await kart('hammadde'), await kart('hammadde')];
+  async function kur(urunTuru: 'yarimamul' | 'mamul' = 'yarimamul'): Promise<Kurulum> {
+    const [urun, alt, hm1, hm2] = [await kart(urunTuru), await kart(urunTuru), await kart('hammadde'), await kart('hammadde')];
     const [a, b, c] = [await istasyon(), await istasyon(), await istasyon()];
     const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`SGT${String(++sira)}`]))!.id;
     const bekle = (opNo: number) => ({ opNo, tur: 'bekleyen' as const, devirAdedi: null });
@@ -438,6 +439,14 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     const k = await kur();
     const ihtiyac = await o().vt.tx((db) => emirMalzemeIhtiyaci(db, k.e));
     assert.deepEqual(ihtiyac?.map((m) => [m.opNo, m.malzemeNo, m.brut]), [[10, k.hm1, '5.0000'], [1010, k.hm2, '20.0000']]);
+  });
+
+  test('5689: emrin içinde üretilen mamul alt parça depodan istenmez; stoktan karşılanan mamul istenir', async () => {
+    const k = await kur('mamul');
+    const stoktan = await kart('mamul');
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar) SELECT $1, unnest($2::int[]), 2', [k.ie[10], [k.alt, stoktan]]);
+    const adimlar = await o().vt.tx(async (db) => emirMalzemeAdimlari(db, await acikEmirKimlikleri(db, k.e)));
+    assert.deepEqual(adimlar.map((a) => [a.girdi.opNo, a.girdi.malzemeler.map((m) => m.malzemeId).sort((x, y) => x - y)]), [[10, [k.hm1, stoktan]], [1010, [k.hm2]]]);
   });
 
   test('reddedilen: çok katmanlı emirde düğümsüz adım, tek katmanlı emirde düğümlü adım açılmaz', async () => {
