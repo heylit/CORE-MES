@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
@@ -10,6 +10,8 @@ import { useBildirim } from '../../ortak/arayuz/index.ts';
 import { useTelefon } from '../../ortak/arayuz/telefon.ts';
 import { acikWidgetlar, bilinenWidgetlar, dizilimKur, masaustuWidgetlari, panelKapaliMi, panelYeri, tekIsEkraniMi, type PanelYeri, type WidgetSecimi } from '../../ortak/arayuz/widget/dizilim.ts';
 import { MasaustuIcerigi } from '../../ortak/arayuz/widget/MasaustuIcerigi.tsx';
+import { yaziAlani } from '../../ortak/arayuz/KisayolYardimi.tsx';
+import { buyukBoy } from '../../ortak/arayuz/widget/masaustu-boyu.ts';
 import { masaustuDestekli, useMasaustuPenceresi } from '../../ortak/arayuz/widget/masaustu.ts';
 import { usePanelAyari } from '../../ortak/arayuz/widget/panel-ayari.ts';
 import { WidgetPaneli, gorunurMu, menudenSonra, seritVarMi } from '../../ortak/arayuz/widget/WidgetPaneli.tsx';
@@ -40,6 +42,8 @@ function useWidgetTercihi(kisiId: number, etkin: boolean) {
   const sorgu = useQuery({ queryKey: anahtar, queryFn: () => api.get<WidgetTercihiCevabi>('/profil/widgetlar'), enabled: etkin, staleTime: Infinity });
   const sirada = useRef<WidgetSecimi | null>(null);
   const suruyor = useRef(false);
+  // Bildirim ana sayfada çıkar; masaüstündeki kişi onu görmez, pencere aynı iletiyi kendi içinde gösterir.
+  const [kayitHatasi, kayitHatasiYaz] = useState<string | null>(null);
   const kaydet = useCallback(async () => {
     if (suruyor.current) return;
     suruyor.current = true;
@@ -55,7 +59,9 @@ function useWidgetTercihi(kisiId: number, etkin: boolean) {
       }
     } catch (hata) {
       sirada.current = null;
-      bildir('hata', hata instanceof ApiHatasi && hata.durum === 409 ? 'Widget seçiminiz başka bir cihazda değişti; güncel hâli getirildi.' : hataIletisi(hata, 'Widget seçimi kaydedilemedi'));
+      const ileti = hata instanceof ApiHatasi && hata.durum === 409 ? 'Widget seçiminiz başka bir cihazda değişti; güncel hâli getirildi.' : hataIletisi(hata, 'Widget seçimi kaydedilemedi');
+      bildir('hata', ileti);
+      kayitHatasiYaz(ileti);
       await istemci.invalidateQueries({ queryKey: anahtar });
     } finally {
       suruyor.current = false;
@@ -63,10 +69,11 @@ function useWidgetTercihi(kisiId: number, etkin: boolean) {
   }, [istemci, anahtar, bildir]);
   const secimYaz = useCallback((secim: WidgetSecimi) => {
     sirada.current = secim;
+    kayitHatasiYaz(null);
     istemci.setQueryData<WidgetTercihiCevabi>(anahtar, (o) => o && { ...o, secim: secim.secim && [...secim.secim], tuslar: secim.tuslar && [...secim.tuslar], genis: [...secim.genis] });
     void kaydet();
   }, [istemci, anahtar, kaydet]);
-  return { tercih: sorgu.data ?? (sorgu.isError ? SECILMEMIS : undefined), secimYaz };
+  return { tercih: sorgu.data ?? (sorgu.isError ? SECILMEMIS : undefined), secimYaz, kayitHatasi };
 }
 
 // Kişinin görebildikleri: kapalı sayfanın kaynağı ve komutu da düşer (Ana sayfa ve Ctrl K ile aynı süzgeç).
@@ -98,25 +105,28 @@ function Panel({ kullanici, yol, acmaIstegi }: { kullanici: Kullanici; yol: stri
   const yer: PanelYeri = panelYeri(yol);
   const { roller, widgetlar, komutlar: acikKomutlar } = useAcikOlanlar(kullanici);
   const kapali = widgetlar.length === 0 || panelKapaliMi(roller);
-  const { tercih, secimYaz } = useWidgetTercihi(kullanici.id, !kapali);
+  const { tercih, secimYaz, kayitHatasi } = useWidgetTercihi(kullanici.id, !kapali);
   const [ayar, ayarla] = usePanelAyari(kullanici.id);
-  const seritVar = seritVarMi(yer, useTelefon());
-  const cizilir = !kapali && yer !== 'yok';
-  useHesapMaddesiDurumu(WIDGET_EYLEMI, !cizilir, gorunurMu(ayar.durum, seritVar) ? 'Widget panelini gizle' : 'Widget panelini göster');
-  // Yeniden çizilen düğme eski isteği yeniden işlemez.
-  const gorulen = useRef(acmaIstegi);
-  useEffect(() => {
-    if (acmaIstegi === gorulen.current) return;
-    gorulen.current = acmaIstegi;
-    ayarla({ durum: menudenSonra(ayar.durum, seritVar) });
-  }, [acmaIstegi, ayarla, ayar.durum, seritVar]);
+  // Pencere açılabilen tarayıcıda widget yalnız masaüstündedir; sayfa içi panel ötekiler içindir.
+  const masaustunde = masaustuDestekli();
+  const masaustuVar = masaustunde && !kapali && masaustuWidgetlari(widgetlar).length > 0;
+  const telefon = useTelefon();
+  const seritVar = seritVarMi(yer, telefon);
   // Modül yüklenirken hesaplanmaz: komut ve kaynak listeleri bu dosyadan sonra da toplanıyor olabilir.
   const bilinen = useMemo(() => ({
     widgetlar: bilinenWidgetlar(anaSayfaKaynaklari, miniPanolar), tuslar: new Set(komutlar.filter((k) => k.kisa !== undefined).map((k) => k.anahtar)),
   }), []);
   const oturumuYenile = useCallback(() => istemci.refetchQueries({ queryKey: anahtarlar.oturum }), [istemci]);
   // Pencere sayfadan bağımsızdır: panelin çizilmediği Ana sayfada ve terminalde de açık kalır.
-  const masa = useMasaustuPenceresi(kullanici.id, () => !kapali && !tekIsEkraniMi(yol) && !document.fullscreenElement && document.querySelector(TEK_IS) === null);
+  const dizilim = useMemo(() => tercih && dizilimKur({ roller, widgetlar, komutlar: acikKomutlar, secim: tercih }), [tercih, roller, widgetlar, acikKomutlar]);
+  const masa = useMasaustuPenceresi(
+    kullanici.id,
+    () => masaustuVar && !tekIsEkraniMi(yol) && !document.fullscreenElement && document.querySelector(TEK_IS) === null,
+    () => {
+      const kestirilen = dizilim === undefined ? { en: ayar.masa?.en ?? 0, boy: ayar.masa?.boy ?? 0 } : buyukBoy(dizilim);
+      return { en: ayar.masa?.en ?? kestirilen.en, boy: ayar.masa?.boy ?? kestirilen.boy, bastan: ayar.masa === null || ayar.masa.kucuk };
+    },
+  );
   // Yetki listesi değişince yenileyici baştan kurulur: reddedilen kaynak yeni yetkiyle yeniden denenir.
   const yetkiIzi = widgetlar.map((w) => w.anahtar).join();
   useEffect(
@@ -126,26 +136,48 @@ function Panel({ kullanici, yol, acmaIstegi }: { kullanici: Kullanici; yol: stri
   // Yetkileri alınan kişinin penceresi boş açık kalmasın.
   const { pencere, kapat } = masa;
   useEffect(() => { if (kapali && pencere !== null) kapat(); }, [kapali, pencere, kapat]);
-  if (kapali || tercih === undefined) return null;
-  const dizilim = dizilimKur({ roller, widgetlar, komutlar: acikKomutlar, secim: tercih });
-  const masaustuneAl = () => {
-    if (masa.pencere !== null) { masa.kapat(); return; }
-    void masa.ac().then((oldu) => {
-      if (oldu) ayarla({ durum: 'serit' });
-      else bildir('hata', 'Masaüstü penceresi açılamadı; yeniden basın.');
-    });
-  };
-  const masaustu = masaustuDestekli() && (masaustuWidgetlari(dizilim.cizilen).length > 0 || dizilim.tuslar.length > 0) ? { acik: masa.pencere !== null, degistir: masaustuneAl } : undefined;
-  // Hesap menüsünün eylemi kabukta gizli durur; panel bütün sayfaların üstündedir, bu yüzden gövdeye çizilir.
-  return (
-    <>
-      {yer !== 'yok' && createPortal(
-        <WidgetPaneli kisiId={kullanici.id} dizilim={dizilim} widgetlar={widgetlar} komutlar={acikKomutlar} bilinen={bilinen} secim={tercih} secimYaz={secimYaz} yer={yer} masaustu={masaustu} />,
-        document.body,
-      )}
-      {masa.pencere !== null && createPortal(<MasaustuIcerigi pencere={masa.pencere} dizilim={dizilim} />, masa.pencere.document.body)}
-    </>
+  const ac = masa.ac;
+  const masaustuDegistir = useCallback(() => {
+    if (pencere !== null) { kapat(); return; }
+    void ac().then((oldu) => { if (!oldu) bildir('hata', 'Masaüstü penceresi açılamadı; yeniden basın.'); });
+  }, [pencere, kapat, ac, bildir]);
+  useKisayol(masaustuVar, pencere, masaustuDegistir);
+
+  const cizilir = !kapali && yer !== 'yok';
+  useHesapMaddesiDurumu(
+    WIDGET_EYLEMI, masaustunde ? !masaustuVar : !cizilir,
+    masaustunde ? (pencere !== null ? 'Masaüstü widget’ını kapat' : 'Masaüstü widget’ını aç') : gorunurMu(ayar.durum, seritVar) ? 'Widget panelini gizle' : 'Widget panelini göster',
   );
+  // Yeniden çizilen düğme eski isteği yeniden işlemez.
+  const gorulen = useRef(acmaIstegi);
+  useEffect(() => {
+    if (acmaIstegi === gorulen.current) return;
+    gorulen.current = acmaIstegi;
+    if (masaustunde) masaustuDegistir();
+    else ayarla({ durum: menudenSonra(ayar.durum, seritVar) });
+  }, [acmaIstegi, ayarla, ayar.durum, seritVar, masaustunde, masaustuDegistir]);
+
+  if (kapali || tercih === undefined || dizilim === undefined) return null;
+  const girdi = { dizilim, widgetlar, komutlar: acikKomutlar, bilinen, secim: tercih, secimYaz };
+  if (masaustunde) return pencere !== null && createPortal(<MasaustuIcerigi pencere={pencere} masa={ayar.masa} masaYaz={(m) => { ayarla({ masa: m }); }} kayitHatasi={kayitHatasi} {...girdi} />, pencere.document.body);
+  // Hesap menüsünün eylemi kabukta gizli durur; panel bütün sayfaların üstündedir, bu yüzden gövdeye çizilir.
+  return yer !== 'yok' && createPortal(<WidgetPaneli kisiId={kullanici.id} yer={yer} {...girdi} />, document.body);
+}
+
+// Alt+W: sayfa içi panelin kısayoluyla aynı tuş, aynı koşullar. Masaüstü penceresi ayrı belgedir, oradaki tuş ana sayfaya ulaşmaz.
+function useKisayol(etkin: boolean, pencere: Window | null, yap: () => void): void {
+  useEffect(() => {
+    if (!etkin) return undefined;
+    const bas = (o: KeyboardEvent) => {
+      if (!o.altKey || o.ctrlKey || o.metaKey || o.shiftKey || o.code !== 'KeyW' || o.repeat || yaziAlani(o.target)) return;
+      if (o.currentTarget !== pencere && document.querySelector('[aria-modal="true"]') !== null) return;
+      o.preventDefault();
+      yap();
+    };
+    const dinlenen = pencere === null ? [window] : [window, pencere];
+    dinlenen.forEach((p) => { p.addEventListener('keydown', bas); });
+    return () => { dinlenen.forEach((p) => { p.removeEventListener('keydown', bas); }); };
+  }, [etkin, pencere, yap]);
 }
 
 // Sınırlı (dış) hesapta ve kayıtlı telefonda panel yoktur: her yenileme oturumu canlı sayar. Çerçevede açılan program gösterimdir.
