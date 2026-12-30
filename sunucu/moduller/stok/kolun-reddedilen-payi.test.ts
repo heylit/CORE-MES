@@ -58,6 +58,14 @@ describe('partinin kendi lotundan ayırıp reddettiği parça (gerçek PostgreSQ
     assert.equal((await hamlari(k.ham))[String(oteki)], '20.0');
     await t.sayimYaz(parti!, 3);
   });
+  // İhtiyaçtan fazlası partilere adetleriyle bölünür: 5 ve 4 parça, 45 kg fazladan 25 ve 20 kg.
+  test('fazla gelen malzemede de ayrılan parça partinin adedinde sayılır', async () => {
+    const k = await t.kur({ stok: '45' }), [parti, oteki] = await t.dagit(k.id, [5, 4]);
+    await t.basla(parti!);
+    await t.hatali(parti!, 2);
+    await t.lotluVer(k.id, k.ham, '45');
+    assert.equal((await hamlari(k.ham))[String(oteki)], '40.0');
+  });
   test('bir üründen üç parça çıkan operasyonda da parti payının tamamını alır', async () => {
     const k = await t.kur({ stok: '30', adimlar: [{ op: 10, oncul: [], carpan: 3, ham: '5' }, { op: 20, oncul: [10], carpan: 3 }, { op: 30, oncul: [20] }] }), [parti, oteki] = await t.dagit(k.id, [5, 4]);
     await t.basla(parti!);
