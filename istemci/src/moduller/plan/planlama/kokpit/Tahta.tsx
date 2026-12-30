@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as FareOlayi, type PointerEvent as ImlecOlayi, type ReactNode, type KeyboardEvent as TusOlayi } from 'react';
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
+import { useAnlik } from './anlik.ts';
 import { hizaCizgileri, hizaNoktalari, hizalaYakala, type HizaCizgisi, type Yakalanan } from './hiza.ts';
 import { komsuCubuklar, odakCizilir, odakCubugu, odakHizasi, odakOkuMu } from './odak-hiza.ts';
 import { bolunemezNedeni } from './ElleBol.tsx';
@@ -222,6 +223,7 @@ interface Tasinan { id: string; tut: number; fis?: string; suruk?: boolean }
 // Plansız emrin süresi plana alınmadan bilinmez; bırakma çerçevesi bu genişlikte çizilir.
 const FIS_SAATI = 2;
 // sira: imleç başka işin üstünde; iş saate sabitlenmez, o işin yanına sıraya girer (sabit: hedef önüne geçilmeyen iş).
+const etkiKimligi = (id: string, h: Hedef): string => `${id}|${h.satir}|${String(h.S)}`;
 interface Hedef { satir: string; S: number; gecerli: boolean; sira?: { komsu: string; once: boolean; sabit?: true; ret: string | null } }
 export interface SiralamaKolu {
   ret: (isId: string, yer: BirakmaYeri) => string | null;
@@ -281,11 +283,11 @@ export function Tahta(o: TahtaOzellikleri) {
   const ufukDisi = ufuk === null ? null : <span className="tc-pyq-ufuk-disi" aria-hidden="true" ref={(el) => { yerYaz(el, (ufuk - m.bas) * px, (m.son - ufuk) * px); }} />;
   const ufukCizgi = ufuk === null ? null : <div className="tc-pyq-ufuk" aria-hidden="true" ref={(el) => { yerYaz(el, (ufuk - m.bas) * px); }} />;
   const kap = useRef<HTMLDivElement | null>(null);
-  const [tasinan, setTasinan] = useState<Tasinan | null>(null);
-  const [hedef, setHedef] = useState<Hedef | null>(null);
+  const [tasinan, tasinanSon, setTasinan] = useAnlik<Tasinan>();
+  const [hedef, hedefSon, setHedef] = useAnlik<Hedef>();
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; tut: number; fis?: boolean } | null>(null);
   // 3751: tutulan pay ve üstüne gelinen kardeşi (Emirler görünümü); bırakınca birlesOnay açılır, Uygula taslağa yazar, Vazgeç ya da Esc bırakır.
-  const [birles, setBirles] = useState<{ kaynak: string; hedef: string | null; suruk?: true } | null>(null);
+  const [birles, birlesSon, setBirles] = useAnlik<{ kaynak: string; hedef: string | null; suruk?: true }>();
   const [birlesOnay, setBirlesOnay] = useState<{ kaynak: string; hedef: string } | null>(null);
   // Bırakmanın hemen ardından gelen tıklama hedef payı seçmesin.
   const birlesBirakti = useRef(false);
@@ -547,6 +549,7 @@ export function Tahta(o: TahtaOzellikleri) {
   }, []);
   const birak = useCallback((vazgecer = false): void => {
     if (birlesOnay) return;
+    const tasinan = tasinanSon.current, hedef = hedefSon.current, birles = birlesSon.current;
     if (birles) {
       if (birles.hedef !== null) { birlesAc(birles.kaynak, birles.hedef, vazgecer); return; }
       if (!tasinan) { uyari(BIRLES_BOS); if (vazgecer) setBirles(null); return; }
@@ -578,9 +581,10 @@ export function Tahta(o: TahtaOzellikleri) {
     if (grupKaydir && coklu.size > 1 && coklu.has(x.id)) { if (Math.abs(hedef.S - x.S) > 0.01) grupKaydir(hedef.S - x.S); return; }
     if (tezgah === x.m && Math.abs(hedef.S - x.S) <= 0.01) return;
     // Sunucu yeri önceden reddettiyse yazılmaz; önizleme gelmediyse beklenmez, kural yazılırken uygulanır.
-    if (etkiNeRef.current?.gecerli === false) { uyari(etkiNeRef.current.ileti ?? 'Buraya olmaz'); return; }
+    const etkisi = etkiNeRef.current?.anahtar === etkiKimligi(x.id, hedef) ? etkiNeRef.current : null;
+    if (etkisi?.gecerli === false) { uyari(etkisi.ileti ?? 'Buraya olmaz'); return; }
     tasi(x.id, tezgah, hedef.S);
-  }, [birlesOnay, birles, birlesAc, tasinan, hedef, m, tasi, planaAl, goz, uyari, grupKaydir, coklu, olcek, sirala]);
+  }, [birlesOnay, birlesAc, m, tasi, planaAl, goz, uyari, grupKaydir, coklu, olcek, sirala]);
   // 3751: imlecin altındaki kardeş pay: payın çubuğu ya da sol listedeki pay satırının tamamı (dar payda büyük hedef).
   const birlesHedefi = (el: Element | null, kaynak: string): string | null => {
     const k = m.isler[kaynak];
@@ -600,7 +604,7 @@ export function Tahta(o: TahtaOzellikleri) {
   const izle = (olay: Pick<ImlecOlayi<HTMLDivElement>, 'clientX' | 'clientY' | 'altKey' | 'target'>): void => {
     if (parmak.current) { parmak.current.x = olay.clientX; parmak.current.y = olay.clientY; }
     const ev = parmak.current ? { clientX: olay.clientX, clientY: olay.clientY, altKey: false, target: document.elementFromPoint(olay.clientX, olay.clientY) ?? olay.target } : olay;
-    const b = basilan.current;
+    const b = basilan.current, tasinan = tasinanSon.current, birles = birlesSon.current;
     if (!tasinan && b) {
       if (Math.hypot(ev.clientX - b.x, ev.clientY - b.y) < SURUKLE_ESIGI) return;
       basilan.current = null; surukleniyor.current = true;
@@ -669,14 +673,16 @@ export function Tahta(o: TahtaOzellikleri) {
   }, [parmaklaSuruyor]);
   useEffect(() => () => { parmak.current?.dinleme(); }, []);
   useEffect(() => {
-    const kaldir = (): void => {
-      const p = parmak.current;
+    const kaldir = (ev: PointerEvent): void => {
+      const surukledi = surukleniyor.current, parmakla = parmak.current !== null;
+      const altindaki = parmakla ? document.elementFromPoint(ev.clientX, ev.clientY) : ev.target, icinde = altindaki instanceof Element && kap.current?.contains(altindaki) === true;
+      basilan.current = null; surukleniyor.current = false;
+      // Son hareket ile bırakma arasında imleç ilerlemiş olabilir: yer, kaldırıldığı noktadan yeniden bulunur.
+      if (surukledi && icinde) izleSon.current({ clientX: ev.clientX, clientY: ev.clientY, altKey: ev.altKey, target: altindaki });
       parmak.current?.dinleme(); parmak.current = null;
-      basilan.current = null;
-      if (!surukleniyor.current) return;
-      surukleniyor.current = false;
+      if (!surukledi) return;
       // Parmak tahtanın dışında kalktıysa taşınmaz.
-      if (p !== null && !kap.current?.contains(document.elementFromPoint(p.x, p.y))) { setTasinan(null); setHedef(null); setBirles(null); return; }
+      if (parmakla && !icinde) { setTasinan(null); setHedef(null); setBirles(null); return; }
       birakSon.current(true);
     };
     document.addEventListener('pointerup', kaldir);
@@ -685,7 +691,7 @@ export function Tahta(o: TahtaOzellikleri) {
 
   // Sürüklenen işin etkisi: imleç durunca sunucuya sorulur; cevap geldiğinde yer değiştiyse atılır.
   const tasinanId = tasinan && tasinan.fis === undefined ? tasinan.id : null;
-  const etkiAnahtari = tasinanId && hedef?.gecerli && !hedef.sira && onizle ? `${tasinanId}|${hedef.satir}|${String(hedef.S)}` : null;
+  const etkiAnahtari = tasinanId && hedef?.gecerli && !hedef.sira && onizle ? etkiKimligi(tasinanId, hedef) : null;
   const etkiSon = useRef<string | null>(null);
   useEffect(() => {
     etkiSon.current = etkiAnahtari;
