@@ -136,8 +136,8 @@ describe('uretim-emirleri adım durumu matrisi (3604, gerçek PostgreSQL)', () =
   });
 
 
-  const matris = async (kisi = 'planlama_proje', biten = false): Promise<AdimMatrisiCevabi> => {
-    const c = await istek<AdimMatrisiCevabi>(kisi, 'GET', `/adimli-emirler/adim-matrisi${biten ? '?biten=1' : ''}`);
+  const matris = async (kisi = 'planlama_proje', emirler: readonly number[] | null = null): Promise<AdimMatrisiCevabi> => {
+    const c = await istek<AdimMatrisiCevabi>(kisi, 'GET', `/adimli-emirler/adim-matrisi${emirler === null ? '' : `?emirler=${emirler.join(',')}`}`);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return adimMatrisiCevabi.parse(c.govde);
   };
@@ -252,15 +252,31 @@ describe('uretim-emirleri adım durumu matrisi (3604, gerçek PostgreSQL)', () =
     assert.equal(await defterSayisi(a.ie), 2, 'yazma ve kaldırma ayrı satır, silinmez');
   });
 
-  test('biten emir matriste yalnız "biten" isteğinde gelir ve toplu yazımda atlanır', async () => {
+  test('biten emir matriste yalnız kimliği istenince gelir ve toplu yazımda atlanır; istenmeyen açık emir o cevapta yoktur', async () => {
     const a = await ac();
+    const oteki = await ac();
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 4 WHERE id = $1", [a.id]);
     assert.equal((await matris()).emirler.some((x) => x.emirId === a.id), false);
-    const m = (await matris('planlama_proje', true)).emirler.find((x) => x.emirId === a.id);
+    assert.equal((await matris()).emirler.some((x) => x.emirId === oteki.id), true);
+    const istenen = (await matris('planlama_proje', [a.id, a.id])).emirler;
+    assert.deepEqual(istenen.map((x) => x.emirId), [a.id]);
+    assert.equal((await istek('planlama_proje', 'GET', '/adimli-emirler/adim-matrisi?emirler=1,x')).durum, 400);
+    const m = istenen[0];
     assert.equal(m?.durum, 'bitti');
     const c = await toplu({ kalemler: [kalem(a.id, a.ie[0] ?? 0, m?.adimlar[0]?.sistemStatusu ?? 'baslayabilir')] });
     assert.deepEqual(sonuclar(c), ['atlandi']);
     assert.match(c.govde.kalemler[0]?.neden ?? '', /bitti/);
+  });
+
+  test('kimliği istenen deneme işaretli emir ve arşivdeki emir matriste gelmez', async () => {
+    const [acik, deneme, arsivli] = [await ac(), await ac(), await ac()];
+    const istenen = async () => (await matris('planlama_proje', [acik.id, deneme.id, arsivli.id])).emirler.map((x) => x.emirId).sort((a, b) => a - b);
+    assert.deepEqual(await istenen(), [acik.id, deneme.id, arsivli.id]);
+    await o().sahip.sorgu("INSERT INTO ayarlar_deneme_isareti (tur, kimlik, isaretleyen_id) VALUES ('uretim_emri', $1, $2)", [String(deneme.id), yoneticiId]);
+    assert.deepEqual(await istenen(), [acik.id, arsivli.id]);
+    // Şema gereği arşivdeki emrin malzeme bağı yoktur (uretim_emri_arsiv_adimsiz).
+    await o().sahip.sorgu("UPDATE uretim_emri SET arsiv = true, malzeme_no = NULL, kaynak_rota_revizyonu_id = NULL WHERE id = $1", [arsivli.id]);
+    assert.deepEqual(await istenen(), [acik.id]);
   });
 
   test('3738: matris okuması adım başına hazırlık maddelerini ve elle değeri verir; Adım Durumu okumasıyla aynıdır', async () => {
@@ -378,7 +394,7 @@ describe('uretim-emirleri adım durumu matrisi (3604, gerçek PostgreSQL)', () =
             return (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
           },
         });
-        await adimMatrisi(sayan as Db, kim('planlama_proje'), false);
+        await adimMatrisi(sayan as Db, kim('planlama_proje'), null);
         return n;
       });
       await ac();

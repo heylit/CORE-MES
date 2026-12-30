@@ -30,7 +30,7 @@ function kur(irsaliyeEkle: () => Response): Istek[] {
   return sunucuKur(DEPOCU, {
     'GET /stok/konumlar': () => json(200, bos satisfies KonumlarCevabi),
     'GET /stok/mal-kabuller': () => json(200, bos satisfies MalKabullerCevabi),
-    'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: [] }),
+    'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: [{ id: 41, siparisNo: 'ORN-SIP-41', talepNo: '', tedarikciAdi: 'ORN Tedarikçi', malzemeId: 901, malzemeTur: 'hammadde', kalemAdi: 'Deneme sac', miktar: '10', kalanMiktar: '10', birim: 'adet', beklenenTeslim: null, stokBirimi: 'adet', donusum: null }] }),
     'GET /stok/mal-kabul-taslagi': () => json(200, { taslak: null }),
     'POST /stok/mal-kabul-taslagi/kaydet': () => json(200, { surum: 1, guncellendi: '2026-11-12T09:45:00+03:00' }),
     'POST /stok/mal-kabul': () => json(200, BELGE),
@@ -38,7 +38,11 @@ function kur(irsaliyeEkle: () => Response): Istek[] {
     'POST /stok/mal-kabuller/5/irsaliye-ekle': irsaliyeEkle,
   });
 }
-const form = async () => (await screen.findByRole('button', { name: 'Kabul et' })).closest('form')!;
+// Kalemsiz form gönderilmez (5502): açık siparişten bir kalem eklenir.
+const form = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Ekle' }));
+  return (await screen.findByRole('button', { name: 'Kabul et' })).closest('form')!;
+};
 
 describe('Mal kabulde cihazda bekleyen irsaliye (3063 dilim 2)', () => {
   it('irsaliye bağlantı yüzünden yüklenemezse mal kabule bağlı olarak cihazda bekler; uyarı yerine bekliyor bilgisi çıkar', async () => {

@@ -64,7 +64,7 @@ export function secimDegisti(r: PurchaseRequest): boolean {
 
 /** Kalemler ayrı gönderilemiyor ya da ayrı onaylanamıyorsa nedeni (sunucu da reddeder); ayrılabiliyorsa null. */
 export function ayrilamazNedeni(r: PurchaseRequest): string | null {
-  if (r.status !== "eval" && r.status !== "approval") return "Kalemler ancak değerlendirme adımında ayrı gönderilir.";
+  if (r.status !== "rfq" && r.status !== "eval" && r.status !== "approval") return "Kalemler ancak teklif istendikten sonra ayrı gönderilir.";
   if ((r.items ?? []).some((it) => it.sabit === "kaynak")) return "Birleştirilen talebin kalemleri ayrılmaz; hepsi birlikte gider.";
   if ((r.guncellemeGrubu ?? []).some((u) => u.id !== r.id && u.status !== "cancelled")) return "Güncellemesi olan talebin kalemleri ayrılmaz; hepsi birlikte gider.";
   return null;

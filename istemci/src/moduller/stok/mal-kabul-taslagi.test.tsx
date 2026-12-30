@@ -30,7 +30,7 @@ function kur(
   return sunucuKur(DEPOCU, {
     'GET /stok/konumlar': () => json(200, bos satisfies KonumlarCevabi),
     'GET /stok/mal-kabuller': () => json(200, bos satisfies MalKabullerCevabi),
-    'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: [] }),
+    'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: [{ id: 41, siparisNo: 'ORN-SIP-41', talepNo: '', tedarikciAdi: 'ORN Tedarikçi', malzemeId: 901, malzemeTur: 'hammadde', kalemAdi: 'Deneme sac', miktar: '10', kalanMiktar: '10', birim: 'adet', beklenenTeslim: null, stokBirimi: 'adet', donusum: null }] }),
     'GET /stok/mal-kabul-taslagi': () => json(200, taslak),
     'POST /stok/mal-kabul-taslagi/kaydet': kaydet,
     'POST /stok/mal-kabul-taslagi/sil': () => json(200, { silindi: true }),
@@ -38,11 +38,16 @@ function kur(
   });
 }
 const gecikmeli = (ms: number, cevap: () => Response) => () => new Promise<Response>((r) => setTimeout(() => r(cevap()), ms));
+// Kalemsiz form gönderilmez (5502): açık siparişten bir kalem eklenir.
+const kalemliGonder = async (): Promise<void> => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Ekle' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Kabul et' }));
+};
 const irsaliyeAlani = () => screen.getByLabelText('İrsaliye no') as HTMLInputElement;
 
 describe('Yarım kalan mal kabul (3087, 3091)', () => {
   it('kutu taslağı özetler; "Devam et" formu doldurur, değişiklik sürümle kaydedilir, teslimde taslak silinir', async () => {
-    const istekler = kur(TASLAK);
+    const istekler = kur({ taslak: { ...TASLAK.taslak!, govde: { ...TASLAK.taslak!.govde, satirlar: [{ ...SATIR, kart: '901' }] } } });
     ac('/stok/mal-kabul');
     const kutu = await screen.findByRole('status', { name: 'Yarım kalan mal kabul' });
     expect(kutu.textContent).toContain('İrsaliye ORN-IRS-12');
@@ -85,6 +90,28 @@ describe('Yarım kalan mal kabul (3087, 3091)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Devam et' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Kabul et' }));
     expect(await screen.findByText(UYARI)).toBeTruthy();
+  });
+
+  it('5502: uyarı form ekrandayken bir kez yazar; kayıt sürerken formdan çıkılmışsa bildirimle çıkar', async () => {
+    const UYARI = 'ORN çubuk: siparişe bağlanmadı.';
+    for (const cikildi of [false, true]) {
+      let bitir = (): void => {};
+      const bekle = new Promise<void>((r) => { bitir = r; });
+      const istekler = sunucuKur(DEPOCU, {
+        'GET /stok/mal-kabuller': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 } satisfies MalKabullerCevabi),
+        'GET /stok/mal-kabul-taslagi': () => json(200, { taslak: { ...TASLAK.taslak!, govde: { ...TASLAK.taslak!.govde, satirlar: [{ ...SATIR, kart: '901' }] } } }),
+        'POST /stok/mal-kabul': async () => { await bekle; return json(200, { ...BELGE, uyarilar: [UYARI] }); },
+      });
+      ac('/stok/mal-kabul');
+      fireEvent.click(await screen.findByRole('button', { name: 'Devam et' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Kabul et' }));
+      await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')).toBe(true));
+      if (cikildi) fireEvent.click(screen.getByRole('tab', { name: 'Mal kabulü yapılanlar' }));
+      bitir();
+      await screen.findByText('Mal kabul kaydedildi.');
+      expect(await screen.findAllByText(UYARI)).toHaveLength(1);
+      cleanup();
+    }
   });
 
   it("4682: GKK'lı taslak satırında seçilmiş karantina konumu, karantina listesi geç gelse de korunur", async () => {
@@ -147,8 +174,7 @@ describe('Yarım kalan mal kabul (3087, 3091)', () => {
     fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-20' } });
     await new Promise((r) => setTimeout(r, 2500));
     expect(istekler.some((i) => i.yol.startsWith('/stok/mal-kabul-taslagi/'))).toBe(false);
-    // Boş satırın zorunlu alanı tarayıcıda gönderimi durdurur; burada yalnız gövde ölçülür.
-    fireEvent.submit(screen.getByRole('button', { name: 'Kabul et' }).closest('form')!);
+    await kalemliGonder();
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/mal-kabul')).toBe(true));
     expect(istekler.find((i) => i.yol === '/stok/mal-kabul')!.govde).toMatchObject({ taslakSil: false });
   }, 10000);
@@ -160,7 +186,7 @@ describe('Yarım kalan mal kabul (3087, 3091)', () => {
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/mal-kabul-taslagi')).toBe(true));
     fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-40' } });
     await new Promise((r) => setTimeout(r, 500));
-    fireEvent.submit(screen.getByRole('button', { name: 'Kabul et' }).closest('form')!);
+    await kalemliGonder();
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/mal-kabul')).toBe(true));
     expect(istekler.find((i) => i.yol === '/stok/mal-kabul')!.govde).toMatchObject({ taslakSil: false });
     await new Promise((r) => setTimeout(r, 4500));
@@ -174,7 +200,7 @@ describe('Yarım kalan mal kabul (3087, 3091)', () => {
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/mal-kabul-taslagi')).toBe(true));
     fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-41' } });
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/mal-kabul-taslagi/kaydet')).toBe(true), { timeout: 4000 });
-    fireEvent.submit(screen.getByRole('button', { name: 'Kabul et' }).closest('form')!);
+    await kalemliGonder();
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/mal-kabul')).toBe(true));
     expect(istekler.find((i) => i.yol === '/stok/mal-kabul')!.govde).toMatchObject({ taslakSil: true });
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/mal-kabul-taslagi/sil')?.govde).toEqual({ surum: 1 }), { timeout: 4000 });

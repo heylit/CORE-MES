@@ -3,7 +3,7 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
 import { binde, kolEksisiUstten, sartliHareketPaylari, type EmirPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { emirAilesi, emirleriyle } from './kol-emri.ts';
+import { emirAilesi, emirleriyle, type EmirAilesi } from './kol-emri.ts';
 
 // Şartlı kabul edilen parça serbest satırdan ayrı durur; emirsiz lotta emri rezervden değil hareketinden bilinir. 4835: emri yazılmamış çıkış
 // da hesaba girer. Sepet, teslim sınırı, parça yeri, kart payı, rafa taşıma ve fason gidişi bu tek hesabı okur.
@@ -46,12 +46,57 @@ function kollaraAyir(hareketler: readonly Kayit[], kesin: ReadonlyMap<number, bi
   return sonuc;
 }
 
+// 5549: şartlı partiden yeniden hatalı ayrılan kolun parçası da şartlıdır, ama hareketi partinindir ve parti kapanınca katıldığı işin adına okunur.
+// Kolun ayrılanı kadarı kolundur; yoksa ayrılanı serbest satırda pay arar ve başka partinin parçasını alır.
+type KolPayi = (kesin: ReadonlyMap<number, bigint>, x: SartliSatir, yolda: boolean) => Map<number, bigint>;
+async function kolPaylari(db: Db, ham: readonly sorgular.SartliHareketHam[], aile: EmirAilesi, analar: ReadonlyMap<number, number>, satirlar: readonly { x: SartliSatir; kesin: ReadonlyMap<number, bigint>; yolda: boolean }[]): Promise<KolPayi> {
+  const hal = (x: { malzemeId: number; statuId: number | null }): string => `${String(x.malzemeId)}:${String(x.statuId)}`;
+  const partiler = new Map<string, Set<number>>();
+  for (const h of ham) if (h.uretimEmriId !== null && binde(h.miktar) > 0n && aile.hatalisi(h.uretimEmriId) !== null) partiler.set(hal(h), (partiler.get(hal(h)) ?? new Set()).add(h.uretimEmriId));
+  if (partiler.size === 0) return (kesin) => new Map(kesin);
+  const gecen = new Map<string, { ana: number; kol: number; m: bigint }[]>();
+  const satir = (x: SartliSatir, yolda: boolean): string => `${satirAnahtari(x)}:${String(yolda)}`;
+  // Kapalı işte unutulmuş ayrılan pay almaz: parça kimsenin göremediği paya düşerdi.
+  const ayrilanlar = (await sorgular.rezerveler(db, [...new Set(ham.map((h) => h.malzemeId))])).filter((r) => partiler.has(hal(r)) && aile.hatalisi(r.uretimEmriId) !== null);
+  const durumlar = await emirDurumlari(db, [...new Set(ayrilanlar.map((r) => r.uretimEmriId))]);
+  for (const r of ayrilanlar.filter((x) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(x.uretimEmriId) ?? ''))) {
+    const parti = partiler.get(hal(r));
+    let ayrildigi = aile.hatalisi(r.uretimEmriId);
+    while (ayrildigi !== null && parti?.has(ayrildigi) !== true) ayrildigi = aile.hatalisi(ayrildigi);
+    if (ayrildigi === null) continue;
+    const ana = analar.get(ayrildigi) ?? ayrildigi;
+    if (ana === r.uretimEmriId) continue;
+    const yoldaki = ham.reduce((t, h) => (h.yolda && h.uretimEmriId === r.uretimEmriId && hal(h) === hal(r) ? t - binde(h.miktar) : t), 0n);
+    for (const yolda of [false, true]) {
+      const bu = satirlar.filter((s) => s.yolda === yolda && hal(s.x) === hal(r));
+      let eksik = bu.reduce((t, s) => t - (s.kesin.get(r.uretimEmriId) ?? 0n), binde(r.miktar) - (yolda ? yoldaki : 0n));
+      for (const s of bu) {
+        const l = gecen.get(satir(s.x, yolda)) ?? [];
+        const m = kucuk(art(eksik), l.reduce((t, g) => (g.ana === ana ? t - g.m : t), s.kesin.get(ana) ?? 0n));
+        if (m <= 0n) continue;
+        eksik -= m;
+        gecen.set(satir(s.x, yolda), [...l, { ana, kol: r.uretimEmriId, m }]);
+      }
+    }
+  }
+  return (kesin, x, yolda) => {
+    const sonuc = new Map(kesin);
+    for (const { ana, kol, m } of gecen.get(satir(x, yolda)) ?? []) {
+      const al = kucuk(m, art(sonuc.get(ana) ?? 0n));
+      sonuc.set(ana, (sonuc.get(ana) ?? 0n) - al);
+      sonuc.set(kol, (sonuc.get(kol) ?? 0n) + al);
+    }
+    return sonuc;
+  };
+}
+
 export async function sartliPaylari(db: Db, malzemeler: readonly number[]): Promise<SartliPaylar> {
   const ham = malzemeler.length === 0 ? [] : await sorgular.sartliHareketler(db, [...new Set(malzemeler)]);
   const analar = await emirleriyle(db, ham);
   const emirler = [...new Set(analar.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])))];
   const durumlar = emirler.length === 0 ? new Map<number, string>() : await emirDurumlari(db, emirler);
-  const { ustleri } = await emirAilesi(db, emirler);
+  const aile = await emirAilesi(db, emirler);
+  const { ustleri } = aile;
   const kapali = new Set(emirler.filter((id) => !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(id) ?? '')));
   const satirlar = new Map<string, Kayit[]>();
   for (const [i, x] of analar.entries()) {
@@ -65,8 +110,10 @@ export async function sartliPaylari(db: Db, malzemeler: readonly number[]): Prom
     const duranlar = l.filter((x) => !x.yolda);
     return [a, { hepsi: l, duranlar, bakiye: duranlar.reduce((t, x) => t + binde(x.miktar), 0n), duran: kesinler(duranlar) }] as const;
   }));
+  const kolPayi = await kolPaylari(db, ham, aile, new Map(ham.flatMap((h, i) => (h.uretimEmriId === null ? [] : [[h.uretimEmriId, analar[i]!.uretimEmriId!] as const]))),
+    [...hesap.values()].flatMap((s) => [{ x: s.hepsi[0]!, kesin: s.duran, yolda: false }, { x: s.hepsi[0]!, kesin: kesinler(s.hepsi), yolda: true }]));
   return {
-    acikEmirler: (x) => [...kesinler(hesap.get(satirAnahtari(x))?.hepsi ?? [])].flatMap(([uretimEmriId, miktar]) => (kapali.has(uretimEmriId) ? [] : [{ uretimEmriId, miktar }])),
+    acikEmirler: (x) => [...kolPayi(kesinler(hesap.get(satirAnahtari(x))?.hepsi ?? []), x, true)].flatMap(([uretimEmriId, miktar]) => (kapali.has(uretimEmriId) ? [] : [{ uretimEmriId, miktar }])),
     satirda: (x) => {
       const s = hesap.get(satirAnahtari(x));
       if (s === undefined) return null;
@@ -81,8 +128,8 @@ export async function sartliPaylari(db: Db, malzemeler: readonly number[]): Prom
         if (s.hepsi[0]!.malzemeId !== malzemeId || s.hepsi[0]!.statuId !== statuId) continue;
         const netler = new Map<number, bigint>();
         for (const h of s.duranlar) if (h.anaEmirId !== null) netler.set(h.anaEmirId, (netler.get(h.anaEmirId) ?? 0n) + binde(h.miktar));
-        net += kolEksisiUstten(netler, ustleri).get(anaEmirId) ?? 0n;
-        otekilerdenKalan += [...s.duran].reduce((t, [e, m]) => (e === anaEmirId ? t : t - m), art(s.bakiye));
+        net += kolPayi(kolEksisiUstten(netler, ustleri), s.hepsi[0]!, false).get(anaEmirId) ?? 0n;
+        otekilerdenKalan += [...kolPayi(s.duran, s.hepsi[0]!, false)].reduce((t, [e, m]) => (e === anaEmirId ? t : t - m), art(s.bakiye));
       }
       return art(kucuk(net, otekilerdenKalan));
     },

@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import type { SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { SevkiyatIsi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { malzemeOzellikleri } from '../malzemeler/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
@@ -20,6 +20,11 @@ export async function sevkiyatIsleri(db: Db, aralik: { baslangic: string; bitis:
     firmaId: i.firmaId, firmaAd: (i.firmaId === null ? undefined : firmalar.get(i.firmaId)) ?? i.noktaAd,
     is: { id: i.id, tarih: i.tarih, durum: i.durum, tetiklendi: null },
   }))];
+  return isAyrintilariyla(db, satirlar);
+}
+
+// Satırların işteki aracı, yükü, saati ve yeri; sevk formu (5681) da aynı okumadan yazar.
+export async function isAyrintilariyla(db: Db, satirlar: readonly TumIsSatiri[]): Promise<SevkiyatIsi[]> {
   const isler = new Map((await sorgu.islerinAyrintilari(db, dolu(satirlar.map((x) => x.is?.id ?? null)))).map((x) => [x.id, x]));
   const soforler = await kisiAdlari(db, dolu([...isler.values()].map((i) => i.soforKisiId)));
   const ozellikler = await malzemeOzellikleri(db, dolu(satirlar.map((x) => x.malzemeNo)));

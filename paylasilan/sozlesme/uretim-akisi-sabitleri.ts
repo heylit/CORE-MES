@@ -46,9 +46,12 @@ export const URETIM_AKISI_SURE_BUTCESI_MS = 15_000;
 // 4276-3 (Risk k5): CSV bütün eşleşen satırları verir; bundan çoğunda 413 ve "daraltın".
 export const URETIM_AKISI_CSV_SINIRI = 50_000;
 // 4276-3: sunucuda süzülen sütunlar (başlık menüsündeki "Bu sütunda süz"); öteki sütunlar süzülmez.
-export const URETIM_AKISI_SUZULEN_SUTUNLAR = ['emir', 'parca', 'asama', 'durum', 'kaynak', 'makine', 'istasyon', 'ureten'] as const;
+export const URETIM_AKISI_SUZULEN_SUTUNLAR = ['emir', 'parca', 'adim', 'islem', 'asama', 'durum', 'kaynak', 'makine', 'istasyon', 'ureten', 'neden'] as const;
 export type UretimAkisiSuzulenSutun = (typeof URETIM_AKISI_SUZULEN_SUTUNLAR)[number];
 export const URETIM_AKISI_SAYFA_BOYU = 50;
+// 5658: sunucuda sıralanan sütunlar. Verilmezse en yeni kayıt üsttedir; sıralama okunan (sayım sınırındaki) kayıtların hepsinedir.
+export const URETIM_AKISI_SIRALANAN_SUTUNLAR = ['zaman', 'emir', 'parca', 'adim', 'islem', 'saglam', 'hurda', 'sure', 'makine', 'istasyon', 'ureten', 'durum', 'asama', 'kaynak'] as const;
+export type UretimAkisiSiralananSutun = (typeof URETIM_AKISI_SIRALANAN_SUTUNLAR)[number];
 
 // 4248 G5 (4218 ek 1 A2): Giren/Nereden/Çıkan/Nereye hücresinde gösterilen yerin türü; fason dış firmadır, ötekiler iç konum.
 export const URETIM_AKISI_YER_TURLERI = ['istasyon', 'depo', 'ara_alan', 'kabul', 'fason', 'diger'] as const;

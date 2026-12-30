@@ -63,6 +63,8 @@ describe('satin-alma parçalı onaya gönderme 3590 (gerçek PostgreSQL)', () =>
   });
 
   // Değerlendirmedeki talep: K1 10, K2 4, K3 6 adet; A 10/5/3 TL, B 12/5/2 TL. A pazarlıkla K1'i 9'a indirdi (ilk toplam 138, şimdi 128, revizyon 1).
+  // Az teklifli talep değerlendirmeye geçmemiştir; teklif isteği açıktır.
+  const durumYaz = (id: string, durum: string) => vt().tx((db) => db.sorgu('UPDATE satin_alma_talep SET durum = $2 WHERE id = $1', [id, durum]));
   async function degerlendirmede(): Promise<{ t: Talep; k: [string, string, string]; a: string; b: string }> {
     const g = {
       id: randomUUID(), baslik: 'ORN parçalı talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
@@ -135,6 +137,41 @@ describe('satin-alma parçalı onaya gönderme 3590 (gerçek PostgreSQL)', () =>
     assert.deepEqual(gonderimler(r.kaynak), [[firmaA, '2026-11-20', null], [firmaB, null, '2026-11-30']]);
   });
 
+  test('5669: teklif toplanırken seçilenler onaya gider; kalan parça teklif toplamaya devam eder, yeni teklifle o da gider; taslak bölünmez', async () => {
+    const { t, k, a } = await degerlendirmede();
+    await durumYaz(t.id, 'teklif_isteniyor');
+    const r = tamam<{ kaynak: Talep; ayrilan: Talep }>(await parcali(c.sa, t, [k[2]], kararTek(a)));
+    assert.deepEqual([r.kaynak.durum, r.kaynak.kalemler.map((x) => x.id), r.kaynak.karar?.teklifId], ['onayda', [k[0], k[1]], a]);
+    assert.deepEqual([r.ayrilan.durum, r.ayrilan.kalemler.map((x) => x.id), r.ayrilan.karar], ['teklif_isteniyor', [k[2]], null]);
+    const yeni = teklif(firmaB, 'ORN Tedarik B', [[k[2], '1']]);
+    const teklifli = tamam<Talep>(await kaydet(c.sa, { ...govde(r.ayrilan), teklifler: [...r.ayrilan.teklifler, yeni] }));
+    assert.deepEqual([teklifli.durum, teklifli.teklifler.length], ['teklif_isteniyor', 3]);
+    assert.equal(tamam<Talep>(await kaydet(c.sa, { ...govde(teklifli), durum: 'onayda', karar: kararTek(yeni.id) })).durum, 'onayda');
+    const donen = tamam<Talep>(await kaydet(c.mudur, { ...govde(r.kaynak), durum: 'degerlendirme', onaylar: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, dortGozsuz: false, notlar: 'ORN pahalı', sonuc: 'ret' }] }));
+    assert.equal(donen.durum, 'degerlendirme');
+    const taslak = await degerlendirmede();
+    await durumYaz(taslak.t.id, 'taslak');
+    const red = await parcali(c.sa, taslak.t, [taslak.k[2]], kararTek(taslak.a));
+    assert.deepEqual([red.statusCode, (JSON.parse(red.body) as { mesaj?: string }).mesaj], [422, ILETILER.parcaliDurum]);
+  });
+
+  test('5669: hiç teklifi olmayan kalem parçada bekler, parça yeniden bölünür ve başka taleple birleştirilemez', async () => {
+    const parcaliTalep = async () => {
+      const { t, k, a } = await degerlendirmede();
+      const eksik = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifler: t.teklifler.map((q) => ({ ...q, fiyatlar: q.fiyatlar.filter((f) => f.kalemId === k[0]) })) }));
+      await durumYaz(t.id, 'teklif_isteniyor');
+      return { k, r: tamam<{ kaynak: Talep; ayrilan: Talep }>(await parcali(c.sa, eksik, [k[1], k[2]], kararTek(a))) };
+    };
+    const bir = await parcaliTalep(), iki = await parcaliTalep();
+    assert.deepEqual([bir.r.ayrilan.durum, bir.r.ayrilan.teklifler], ['teklif_isteniyor', []]);
+    const birlesme = await istek(c.sa, 'POST', '/satin-alma-talepleri/birlestir', { id: randomUUID(), talepIdleri: [bir.r.ayrilan.id, iki.r.ayrilan.id] });
+    assert.deepEqual([birlesme.statusCode, /bölünmüş talebin parçası/.test(birlesme.body)], [422, true], birlesme.body);
+    const q = teklif(firmaA, 'ORN Tedarik A', [[bir.k[1], '5']]);
+    const teklifli = tamam<Talep>(await kaydet(c.sa, { ...govde(bir.r.ayrilan), teklifler: [q] }));
+    const alt = tamam<{ kaynak: Talep; ayrilan: Talep }>(await parcali(c.sa, teklifli, [bir.k[2]], kararTek(q.id)));
+    assert.deepEqual([alt.kaynak.durum, alt.ayrilan.durum, alt.ayrilan.kalemler.map((x) => x.id)], ['onayda', 'teklif_isteniyor', [bir.k[2]]]);
+  });
+
   test('SAT-3590-2: ön koşullar sunucuda: hepsi seçilemez, kalan kaleme karar atanamaz, eski sürüm 409, bilinmeyen kalem 422', async () => {
     const { t, k, a, b } = await degerlendirmede();
     const mesaj = (r: Cevap) => [r.statusCode, (JSON.parse(r.body) as { mesaj?: string }).mesaj];
@@ -179,7 +216,9 @@ describe('satin-alma parçalı onaya gönderme 3590 (gerçek PostgreSQL)', () =>
     await limitler([{ azamiTutar: '100', seviye: 'Deneme alt', rolId: await rolId('mudur') }, { azamiTutar: null, seviye: 'Deneme üst', rolId: await rolId('satin_alma_muduru') }]);
     await kademe(true);
     try {
+     for (const durum of ['degerlendirme', 'teklif_isteniyor']) {
       const { t, k, a } = await degerlendirmede();
+      await durumYaz(t.id, durum);
       // Parça 1: K1, A'dan 10 x 9 = 90 TL (eşik altı). Kalan K2 + K3 henüz kararsız; en düşük teklifle yaklaşık 32 TL. Aile eşik (100) üstü.
       const r = tamam<{ kaynak: Talep; ayrilan: Talep }>(await parcali(c.sa, t, [k[1], k[2]], kararTek(a)));
       const ust = /Deneme üst/;
@@ -194,6 +233,7 @@ describe('satin-alma parçalı onaya gönderme 3590 (gerçek PostgreSQL)', () =>
       assert.equal(red2.statusCode, 403, red2.body);
       assert.match((JSON.parse(red2.body) as { mesaj: string }).mesaj, ust);
       tamam(await kaydet(samuduru, { ...govde(ikinci), onaylar: [onay()] }));
+     }
     } finally {
       await kademe(false);
       await limitler([]);

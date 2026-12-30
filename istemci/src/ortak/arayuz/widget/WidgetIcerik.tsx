@@ -84,7 +84,7 @@ function Olculer({ olculer, ad, genis }: { olculer: readonly GidisatOlcusu[]; ad
 }
 
 function Govde({ tanim, genis, veri }: { tanim: WidgetTanimi; genis: boolean; veri: KaynakVerileri }) {
-  if (tanim.mini !== undefined) return <MiniPanoYeri tanim={tanim} />;
+  if (tanim.mini !== undefined) return <MiniPanoYeri tanim={tanim} kip="widget" />;
   if (tanim.anahtar === DIKKAT) return <Isler tanim={tanim} veriler={veri.veriler} />;
   const [kaynak] = tanim.kaynaklar;
   if (kaynak === undefined) return null;
@@ -95,7 +95,7 @@ function Govde({ tanim, genis, veri }: { tanim: WidgetTanimi; genis: boolean; ve
 }
 
 const TONU: Readonly<Partial<Record<Aciliyet, SayiTonu>>> = { gecikmis: 'dikkat', bekliyor: 'uyari' };
-// Şeritteki tek sayı. Mini panonun tek sayısı yoktur, şeride çıkmaz.
+// Şeritteki tek sayı.
 export function SeritOgesi({ tanim, veri }: { tanim: WidgetTanimi; veri: KaynakVerileri }) {
   const masaustu = useContext(MasaustuBaglami);
   const [kaynak] = tanim.kaynaklar;
@@ -105,6 +105,8 @@ export function SeritOgesi({ tanim, veri }: { tanim: WidgetTanimi; veri: KaynakV
     const durum = isDurumu(tanim, veri.veriler);
     const [enAcil] = satirlar;
     ic = durum === true || enAcil !== undefined ? <SeritSayisi deger={String(satirlar.length)} birim="iş" ton={enAcil && TONU[enAcil.kalem.aciliyet]} /> : <KucukDurum durum={durum} kip="serit" />;
+  } else if (tanim.mini !== undefined) {
+    ic = <MiniPanoYeri tanim={tanim} kip="serit" />;
   } else if (kaynak?.tur === 'grafik') {
     ic = <KaynakYeri kaynak={kaynak} kip="serit" bildir={veri.bildir} />;
   } else {

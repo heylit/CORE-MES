@@ -2447,12 +2447,19 @@ export function fasonGidisAni(
 // bitişidir. Dönüş plan motorunun kuralıyla hesaplanır (motor/kancalar.js, engine.js tFason): siparişteki gün tutuyorsa o, yoksa süre;
 // gitmemişte öncülünün bitişinden, gitmişte gidişten. Firmanın çıkış gününü yalnız motor bilir (plan kayıtlı dönüşü okur).
 export type DisZincirAdimi = BeklemeAdimi & { id: number; gidis: number | null; siparisGelisi: number | null; tahminGun: number | null };
-const disAdimMi = (x: BeklemeAdimi): boolean => fasonMu(x) || x.kontrolDisi === true;
+export const disAdimMi = (x: BeklemeAdimi): boolean => fasonMu(x) || x.kontrolDisi === true;
 const planaGirmezMi = (x: BeklemeAdimi): boolean => x.tur !== undefined && otomatikKontrolMu({ tur: x.tur, ekAciklama: x.ekAciklama ?? null });
 export const bittiMi = (x: BeklemeAdimi): boolean => x.durum === 'tamam' || x.durum === 'iptal';
 export function sondakiDisAdimlar<T extends DisZincirAdimi>(adimlar: readonly T[]): T[] {
   const ardindaAcik = (x: T): boolean => adimlar.some((y) => adetOnculleri(adimlar, y).some((o) => o.id === x.id) && ((!bittiMi(y) && !planaGirmezMi(y)) || ardindaAcik(y)));
   return adimlar.filter((x) => disAdimMi(x) && !bittiMi(x) && !ardindaAcik(x));
+}
+// 5657: dış işin planlanan gidişi, öncüllerinin plandaki en geç bitişidir (bitisi: işin canlı plandaki bitişi, ISO); biri planda yersizse ya da öncülü
+// yoksa null. Kendiliğinden kapanan kontrol ve iptal adım plana girmez, yerine onun öncülleri sorulur; dış öncülün plandaki yeri yoktur.
+export function planlananGidis<T extends BeklemeAdimi & OnculluAdim>(adimlar: readonly T[], adim: T, bitisi: (isEmriId: number) => string | null): string | null {
+  const bitisler = (x: T): (string | null)[] => adimOnculleri(adimlar, x).flatMap(({ adim: o }) => (o.durum === 'iptal' || (!disAdimMi(o) && planaGirmezMi(o)) ? bitisler(o) : [disAdimMi(o) ? null : bitisi(o.id)]));
+  const l = bitisler(adim);
+  return l.length === 0 || l.includes(null) ? null : l.reduce((t, b) => (Date.parse(b!) > Date.parse(t!) ? b : t));
 }
 // Son dış adımdan geriye, plana giren ilk açık işlere kadar açık dış adımlar (son adım başta) ve o işler.
 export function disZincir<T extends DisZincirAdimi>(adimlar: readonly T[], son: T): { zincir: T[]; onculler: T[] } {
@@ -4144,8 +4151,8 @@ export function elleEksikReddi(hal: HazirlikHali, zatenEksik: boolean): string |
 // Uyaran ve yalnız görünüm maddesinde (yayın, 3322 V3) elle değer işi durdurmaz, yalnız bildirir.
 export const elleEksikNedeni = (madde: HazirlikMaddesi, kisiAdi: string | null, uyarir: UyarirMi = hazirlikUyarirMi): string =>
   uyarir(madde) || (YALNIZ_GORUNUM_MADDELERI as readonly string[]).includes(madde)
-  ? `${HAZIRLIK_ADI[madde]} elle "hazır değil" yazıldı (${kisiAdi ?? 'kişi'}); Adım Durumu'ndan kaldırılır.`
-  : `${HAZIRLIK_ADI[madde]} elle durduruldu (${kisiAdi ?? 'kişi'}); Adım Durumu'ndan kaldırılır.`;
+  ? `${HAZIRLIK_ADI[madde]} elle "hazır değil" yazıldı (${kisiAdi ?? 'kişi'}); Üretim Emirleri'nde adımın hazırlığından kaldırılır.`
+  : `${HAZIRLIK_ADI[madde]} elle durduruldu (${kisiAdi ?? 'kişi'}); Üretim Emirleri'nde adımın hazırlığından kaldırılır.`;
 // Sürümle yazılan onay yalnız aynı sürümde geçer: güncel sürüm okunamıyorsa (revizyon yayından kalktı, çizim çıkarıldı) madde değişmiş sayılır.
 export const onayGecerliMi = (onaylananSurum: string | null, guncelSurum: string | null | undefined): boolean =>
   onaylananSurum === null || onaylananSurum === guncelSurum;

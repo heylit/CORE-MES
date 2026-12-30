@@ -1,8 +1,9 @@
+import type { UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GECIS_DEFTERI_KURALLARI, GECIS_KURALI_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import {
-  adimYerleri, akisiSuz, akisSatiri, akisSutunMetni, asamaAkisSatiri, gonderimAkisSatiri, kaynakTuru, kuralGecisiAkisSatiri, retIslemi, sahiplikSahibi,
+  adimYerleri, akisiSirala, akisiSuz, akisSatiri, akisSutunMetni, asamaAkisSatiri, gonderimAkisSatiri, kaynakTuru, kuralGecisiAkisSatiri, retIslemi, sahiplikSahibi,
   smartesAkisSatiri, smartesSayimAkisSatiri, stokAkisSatiri, stokDuzeltmesi, sureDakika, yansimaAkisSatiri,
 } from './uretim-akisi-kurallar.ts';
 import { BEKLEME_NEDENI_ADLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -130,7 +131,7 @@ test('süzgeç: kaynak, yalnız sorunlu ve Türkçe arama; aşama çipleri aşam
 });
 
 // 4276-3: sütun süzgeci ekranın yazdığı metinde arar (adlar paylaşılan sabitlerden); her sütun kendi alanına bakar.
-test('sütun süzgeci: sekiz sütunun metni; Türkçe harf ve büyük/küçük farksız; süzgeçler birlikte uygulanır', () => {
+test('sütun süzgeci: sütunların metni; Türkçe harf ve büyük/küçük farksız; süzgeçler birlikte uygulanır', () => {
   const s = { ...akisSatiri(kaynak({ id: 'a', parca: { no: 'ORN-P2', ad: 'Şaft' } }), ILETILER),
     makine: { id: 1, ad: 'ORN Tezgah' }, istasyon: { id: 2, ad: 'ORN İstasyon' }, ureten: { id: 3, ad: 'ORN Ölçen' }, sahip: 'smartes' as const, sonuc: 'reddedildi' as const };
   assert.deepEqual(
@@ -146,6 +147,30 @@ test('sütun süzgeci: sekiz sütunun metni; Türkçe harf ve büyük/küçük f
   assert.deepEqual(suz({ s_makine: 'tezgah', s_durum: 'sahip smartes' }), ['a']);
   assert.deepEqual(suz({ s_makine: 'tezgah', s_kaynak: 'elle' }), [], 'iki süzgeç birlikte');
   assert.deepEqual(suz({ s_asama: '   ' }), ['a', 'b'], 'boş süzgeç süzmez');
+});
+
+test('5658: Operasyon, Hareket, Neden ve makinesiz satırın istasyonu süzülür; arama bunları ve refakat kartını bulur, iki alanın birleşimini bulmaz', () => {
+  const a = { ...akisSatiri(kaynak({ id: 'a' }), ILETILER), adim: { id: 1, opNo: 20, ad: 'ORN Taşlama' }, islem: 'Duraklatıldı', neden: 'ORN takım bekliyor', makine: null, istasyon: { id: 2, ad: 'ORN İstasyon' }, ureten: null,
+    bagliEmir: { id: 9, no: 'ORN-UE-9' }, kart: { id: 4, no: 'ORN-RK-4' } };
+  const b = { ...a, id: 'b', adim: null, islem: 'Çalışma', neden: null, bagliEmir: undefined, kart: undefined, istasyon: null };
+  const suz = (q: Record<string, string>) => akisiSuz([a, b], { sorunlu: false, ...q }).satirlar.map((x) => x.id);
+  assert.deepEqual((['adim', 'islem', 'neden', 'makine'] as const).map((k) => akisSutunMetni(a, k)), ['OP 20 ORN Taşlama', 'Duraklatıldı', 'ORN-UE-9 · ORN takım bekliyor', 'ORN İstasyon']);
+  assert.deepEqual((['adim', 'neden', 'makine'] as const).map((k) => akisSutunMetni(b, k)), ['', '', '']);
+  const aranan: Record<string, string>[] = [{ s_adim: 'op 20' }, { s_islem: 'durak' }, { s_neden: 'takim' }, { s_makine: 'istasyon' }, { ara: 'taslama' }, { ara: 'DURAKLAT' }, { ara: 'takım' }, { ara: 'ue-9' }, { ara: 'rk-4' }];
+  for (const q of aranan) assert.deepEqual(suz(q), ['a'], JSON.stringify(q));
+  assert.deepEqual(suz({ ara: 'taslama durak' }), [], 'operasyonun sonu ile hareketin başı birleşmez');
+});
+
+test('5658: sütun sırası; değeri olmayan iki yönde sonda, eşitler geldiği sırada, numara sayı gibi dizilir', () => {
+  const s = (id: string, ek: Partial<UretimAkisiSatiri>): UretimAkisiSatiri => ({ ...akisSatiri(kaynak({ id }), ILETILER), ...ek });
+  const l = [
+    s('a', { saglam: 10, emir: { id: 1, no: 'ORN-UE-10' }, zaman: '2026-12-01T10:00:00.000Z' }), s('b', { saglam: null, emir: null, zaman: '2026-12-01T09:00:00.000Z' }),
+    s('c', { saglam: 9, emir: { id: 2, no: 'ORN-UE-9' }, zaman: '2026-12-01T08:00:00.000Z' }), s('d', { saglam: 10, emir: { id: 1, no: 'ORN-UE-10' }, zaman: '2026-12-01T07:00:00.000Z' }),
+  ];
+  const sira = (...a: [Parameters<typeof akisiSirala>[1], 'artan' | 'azalan']) => akisiSirala(l, ...a).map((x) => x.id).join('');
+  assert.deepEqual([sira('saglam', 'artan'), sira('saglam', 'azalan')], ['cadb', 'adcb']);
+  assert.deepEqual([sira('emir', 'artan'), sira('emir', 'azalan')], ['cadb', 'adcb']);
+  assert.equal(sira('zaman', 'artan'), 'dcba');
 });
 
 // 4248 G2: Malzeme ve Stok satırı. Giren taşınan malzemedir; Nereden/Nereye konumdan (istekte istasyondan ya da depodan).

@@ -19,7 +19,15 @@ const is = (id: number, ek: object = {}): object => ({
 });
 const doldur = (id: number): object => is(id, { tur: 'doldur', rework: { ...(is(id) as BekleyenIs).rework, oneri: null } });
 const telafi = (id: number): object => is(id, { tur: 'telafi', rework: null, kisi: null, telafi: { hurda: 2, red: 1, onceki: 0, vazgecilen: 0 }, adet: 3 });
-const liste = (page: Page, isler: object[]) => page.route('**/api/adimli-emirler/bekleyen-isler', (r) => r.fulfill({ json: bekleyenIslerCevabi.parse({ isler }) }));
+// Satır emrin kendisidir (5655); işin emri listedeki biçimiyle gelir.
+const emirSatiri = (e: ReturnType<typeof emir>): object => ({
+  id: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd, adet: e.adet, istasyon: { id: 1, ad: 'ORN Tezgah 1' }, durum: 'basladi', acan: { id: 1, ad: 'Deneme Planlamaci' },
+  acilma: '2026-12-20T08:00:00.000Z', baslama: '2026-12-21T08:00:00.000Z', bitis: null, iptal: null, saglamAdet: null, canli: null, malzemeNo: null, surum: 1, acikAdimlar: [], baslatilabilirAdimlar: [],
+  kapanisSonucu: null, bekletme: null, rotaBekliyor: false, parcaRevizyonu: null, parcaRevizyonuSecimGerekli: false, birlestigiEmir: null,
+});
+const liste = (page: Page, isler: object[]) => page.route('**/api/adimli-emirler/bekleyen-isler', (r) => r.fulfill({ json: bekleyenIslerCevabi.parse({
+  isler, emirler: isler.map((i) => emirSatiri((i as { emir: ReturnType<typeof emir> }).emir)),
+}) }));
 const satir = (page: Page, no: string) => page.getByRole('row').filter({ hasText: no });
 const gorunur = (l: Locator) => expect(l).toBeInViewport({ ratio: 0.99 });
 const resim = (page: Page, ad: string) => page.screenshot({ path: `/tmp/tmiv2-ekran/5453-${ad}-${test.info().project.name}.png` });
@@ -39,6 +47,7 @@ for (const buyuk of [false, true]) {
     const ilk = satir(page, 'MM-ORN-UZUN-0011').getByRole('button', { name: 'İncele ve onayla' });
     await expect(ilk).toBeVisible();
     await resim(page, `0-ilk${kip}`);
+    if ((page.viewportSize()?.width ?? 0) >= 768) await expect(page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('columnheader').nth(3)).toHaveAccessibleName(/^Bekleyen iş/);
     // Yalnız dikeyde kaydırılır: yana kaymadan ulaşılamayan düğme kusurdur.
     const yanda = (d: Locator) => d.evaluate((e) => { const k = e.getBoundingClientRect(); const kap = e.closest('.tc-tablo-kap')!.getBoundingClientRect(); return k.left >= kap.left - 1 && k.right <= kap.right + 1; });
     expect(await yanda(ilk)).toBe(true);
@@ -115,7 +124,7 @@ for (const buyuk of [false, true]) {
 test('Bekleyen işler: boş, okunamayan ve elli satırlık liste', async ({ page, ac }) => {
   await liste(page, []);
   await ac('/uretim-emirleri?gorunum=bekleyen');
-  await expect(page.getByText('Bekleyen rework ya da telafi yok')).toBeVisible();
+  await expect(page.getByText('Bekleyen iş yok')).toBeVisible();
   await resim(page, '5-bos');
   await page.route('**/api/adimli-emirler/bekleyen-isler', (r) => r.fulfill({ status: 500, json: { kod: 'SUNUCU', mesaj: 'ORN okunamadı' } }));
   await ac('/uretim-emirleri?gorunum=bekleyen');
@@ -130,12 +139,14 @@ test('Bekleyen işler: boş, okunamayan ve elli satırlık liste', async ({ page
 
 test.describe('planlama yetkisi olmayan', () => {
   test.use({ hesap: 'ornek.kalite' });
-  test('Bekleyen işler sekmesi yoktur, listesi istenmez', async ({ page, ac }) => {
+  test('Bekleyen işler seçeneği yoktur, listesi istenmez', async ({ page, ac }) => {
     let istek = 0;
     await page.route('**/api/adimli-emirler/bekleyen-isler', (r) => { istek += 1; return r.fulfill({ json: { isler: [is(11)] } }); });
     await ac('/uretim-emirleri?gorunum=bekleyen');
-    await expect(page.getByRole('tab', { name: /Açık emirler/ })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /Bekleyen işler/ })).toHaveCount(0);
+    await page.getByRole('button', { name: /^Filtre/ }).click();
+    const panel = page.getByRole('group', { name: 'Filtre', exact: true });
+    await expect(panel.getByRole('button', { name: /^Açık/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel.getByRole('button', { name: /^Bekleyen/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'İncele ve onayla' })).toHaveCount(0);
     expect(istek).toBe(0);
   });

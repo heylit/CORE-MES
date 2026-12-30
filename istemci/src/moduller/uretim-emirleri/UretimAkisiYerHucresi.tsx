@@ -116,7 +116,7 @@ export function UretimAkisiYerHucresi({ satir, yon, yetki }: { satir: UretimAkis
     }
   };
 
-  if (!secilir) return metin === null && halYazisi === null ? null : <span className="tc-ua-yer">{metin}{halYazisi}</span>;
+  if (!secilir) return metin === null && halYazisi === null ? '—' : <span className="tc-ua-yer">{metin}{halYazisi}</span>;
 
   if (secim !== null && baska) {
     const gerekceli = gerekceGerekir(yon, secim);

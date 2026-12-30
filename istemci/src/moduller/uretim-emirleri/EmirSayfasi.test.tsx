@@ -67,6 +67,17 @@ describe('Emir sayfası: bilgi şeridi (4710)', () => {
     expect(serit()['Planlanan bitiş']).toBe('—');
   });
 
+  it('5657: planlanan bitiş bilinmiyorsa nedeni yazar', async () => {
+    for (const [ek, yazi] of [
+      [{ planEksikAdim: 2 }, '2 adım planda değil'], [{ planEksikAdim: 0, planDonusuBilinmiyor: true }, 'Fasondan dönüş tarihi belli değil'],
+      [{ planEksikAdim: 2, planDonusuBilinmiyor: true }, '2 adım planda değil; fasondan dönüş tarihi belli değil'], [{ planEksikAdim: 0, planDonusuBilinmiyor: false }, 'Planda yok'],
+    ] as const) {
+      await sayfa({ emir: { ...EMIR, planBitis: null, ...ek } as unknown as Emir });
+      expect(serit()['Planlanan bitiş']).toBe(yazi);
+      cleanup();
+    }
+  });
+
   it('iş emirli emri okuyamayan kişide öncelik hücresi çizilmez', async () => {
     await sayfa({ kullanici: { ...OKUYUCU, islemler: ['sayfa.adim-durumu'] } });
     expect(Object.keys(serit())).toEqual(['Adet', 'Teslim', 'Sipariş termini', 'Planlanan bitiş', 'İstasyon']);

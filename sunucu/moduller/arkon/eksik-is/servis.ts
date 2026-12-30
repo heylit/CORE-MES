@@ -11,7 +11,7 @@ import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { bildirimGonder, bildirimKapat } from '../../bildirim/disari.ts';
 import { istasyonlar, kisininIzinliIsMerkezleri, makineKisiAtamalari, makineler } from '../../istasyonlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { canliSira, planBayatligi } from '../../plan/disari.ts';
+import { canliSira, emirPlanBitisleri, planBayatligi } from '../../plan/disari.ts';
 import { olcumAtlamalari } from '../../rota/disari.ts';
 import type { Kaynak } from '../../plan/disari.ts';
 import { aralikAdetleri, bitenEmirler, bitenIsEmirleri, geridekiOnculler, gunlukAralikAdetleri, istasyonDurusSureleri, planlanacakIsEmirleri, sonGirisler } from '../../uretim-emirleri/disari.ts';
@@ -187,19 +187,19 @@ async function bulgular(db: Db, e: EksikEsikleri, simdi: number): Promise<Bulgu[
   }
   for (const i of isler) sonuc.push(isBulgusu('geride-onceki', i, adimKaynagi(i), gerideHukmu.get(i.id) ?? null));
 
-  // Geciken emir: emrin açık adımları birlikte okunur; plana göre bitiş canlı plandaki en geç bitiştir.
+  // Geciken emir: emrin açık adımları birlikte okunur; plana göre bitiş planın hesabıdır, bilinmiyorsa planda yeri olan adımların en geçi.
   const emirler = new Map<number, (typeof isler)[number][]>();
   for (const i of isler) emirler.set(i.uretimEmriId, [...(emirler.get(i.uretimEmriId) ?? []), i]);
+  const planBitisleri = await emirPlanBitisleri(db, [...emirler.keys()]);
   for (const [emirId, adimlar] of emirler) {
-    const ilk = adimlar[0]!;
-    const bitisler = adimlar.flatMap((a) => { const y = canli.get(a.id); return y === undefined ? [] : [y.bitis.getTime()]; });
+    const ilk = adimlar[0]!, p = planBitisleri.get(emirId), planBitis = p?.bitis ?? p?.enAz ?? null;
     const istasyonlari = [...new Set(adimlar.map(istasyonOf).filter((x): x is number => x !== null))];
     sonuc.push({
       tur: 'geciken-emir', konuTur: 'uretim_emri', konuId: emirId, isEmriId: null, uretimEmriId: emirId, emirNo: ilk.emirNo, opNo: null,
       istasyonId: istasyonlari.length === 1 ? istasyonlari[0]! : null, kaynak: null,
       hukum: gecikenEmir({
         teslim: ilk.teslim, bugun, teslimSonu: ilk.teslim === null ? null : tesisGunBasi(gunEkle(ilk.teslim.slice(0, 10), 1)),
-        planBitisGunu: bitisler.length === 0 ? null : tesisGunu(Math.max(...bitisler)), esikGun: e.gecikenEmirGun,
+        planBitisGunu: planBitis === null ? null : tesisGunu(new Date(planBitis)), esikGun: e.gecikenEmirGun,
       }),
     });
   }

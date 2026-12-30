@@ -111,7 +111,7 @@ test('penceredeki tuş ana sayfada açılır, pencere yerinde kalır (P4)', asyn
 const duzen = (pencere: Page) => pencere.evaluate(() => {
   const kok = document.scrollingElement!;
   const kap = document.querySelector('.tc-wg-masa-kap');
-  const gorunen = [...document.querySelectorAll<HTMLElement>('.tc-wg-masa .tc-wg-kutu, .tc-wg-masa-oge, .tc-wg-masa .tc-wg-arac')].filter((e) => getComputedStyle(e).visibility !== 'hidden');
+  const gorunen = [...document.querySelectorAll<HTMLElement>('.tc-wg-masa .tc-wg-kutu, .tc-wg-masa .tc-mp-kutu, .tc-wg-masa-oge, .tc-wg-masa .tc-wg-arac')].filter((e) => getComputedStyle(e).visibility !== 'hidden');
   return {
     kayar: kok.scrollHeight > kok.clientHeight || kok.scrollWidth > kok.clientWidth || innerWidth !== kok.clientWidth,
     yanaTasan: gorunen.filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1).map((e) => (e.textContent ?? '').slice(0, 40)),
@@ -245,7 +245,49 @@ test('ikinci sekmedeki olağan basış pencereyi elinden almaz; orada istenince 
   expect(await acikMi(ikinci)).toBe(true);
 });
 
-for (const hesap of ['ornek.planlama', 'ornek.satinalma', 'ornek.satis', 'ornek.depo', 'ornek.kalite', 'ornek.vardiya'] as const) {
+for (const genis of [true, false]) {
+  test(`${genis ? 'geniş' : 'daraltılmış'} üretim, planlama ve satın alma panosunda yazı kutucuktan taşmaz (5645)`, async ({ page, ac }) => {
+    const secim = ['mini-uretim', 'mini-planlama', 'mini-satin-alma'];
+    await yazi130(page);
+    await widgetAcik(page, { secim, tuslar: [], genis: genis ? secim : [] });
+    await ac('/siparisler');
+    const pencere = await masaustundeAc(page);
+    await expect(pencere.locator('.tc-mp-kutu').first()).toBeAttached();
+    for (const [width, height] of [[420, 900], [700, 640]] as const) {
+      await pencere.setViewportSize({ width, height });
+      await expect.poll(() => duzen(pencere), { message: `${String(width)}x${String(height)}` }).toEqual(DUZGUN);
+    }
+  });
+}
+
+for (const buyuk of [false, true]) {
+  test.describe(`operatör, yazı ${buyuk ? '%130' : '%100'}`, () => {
+    test.use({ hesap: 'ornek.operator1' });
+    test('iki çalışan işin sayacı büyük ve küçük biçimde taşmaz (5645)', async ({ page, ac }) => {
+      if (buyuk) await yazi130(page);
+      await page.addInitScript(() => {
+        const asil = window.fetch.bind(window);
+        const is = (emirId: number, mc: string) => ({
+          emirId, emirNo: `ORN-UE-2026-000${String(emirId)}`, isEmriId: emirId, opNo: 120, istasyon: 'ORN-FREZE', istasyonAd: 'ORN Freze', mc, makineAd: mc,
+          giris: '2026-03-04T07:00:00.000Z', hedef: 12400, yapilan: 11236, bolunmus: false,
+        });
+        window.fetch = (adres, secenek) => (typeof adres === 'string' && adres.endsWith('/arkon/islerim')
+          ? Promise.resolve(Response.json({ isler: [is(1, 'ORN-CNC-UZUN-1'), is(2, 'ORN-CNC-UZUN-2')] })) : asil(adres, secenek));
+      });
+      await ac('/');
+      const pencere = await masaustundeAc(page);
+      await expect(pencere.locator('.tc-tmp li')).toHaveCount(2);
+      for (const [width, height] of [[420, 400], [700, 400], [420, 76], [320, 76], [240, 76]] as const) {
+        await pencere.setViewportSize({ width, height });
+        await expect.poll(() => duzen(pencere), { message: `${String(width)}x${String(height)}` }).toEqual(DUZGUN);
+      }
+      // Küçük biçimde ya iki sayaç ya da iş adedi durur, ikisi birden durmaz.
+      await expect(pencere.locator('.tc-tmp-dar:visible, .tc-tmp-ikili:visible')).toHaveCount(1);
+    });
+  });
+}
+
+for (const hesap of ['ornek.planlama', 'ornek.satinalma', 'ornek.satis', 'ornek.depo', 'ornek.kalite', 'ornek.vardiya', 'ornek.operator1'] as const) {
   test.describe(hesap, () => {
     test.use({ hesap });
     test('rolün hazır dizilimi büyük ve küçük biçimde sığar (T3)', async ({ page, ac }) => {

@@ -1,3 +1,4 @@
+import { planBitisiNedeni, type PlanBitisiEksigi } from '../../ortak/veri/plan-bitisi.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
 import type {
   ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, Emir, EmirDurumu, IlerlemeEsasi, IzlemeEmri, KayitOlayi, UretimKaydi,
@@ -21,6 +22,10 @@ export const OLAY_ETIKETI: Record<KayitOlayi, string> = {
 export function zamanMetni(iso: string | null): string | null {
   return iso === null ? null : new Date(iso).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
 }
+
+// Emrin planlanan bitişi, bilinmiyorsa nedeni. Biten ve iptal emirde plan yoksa boştur (null); eski cevapta neden gelmez.
+export const planBitisiMetni = (e: PlanBitisiEksigi & { planBitis?: string | null | undefined; bitis: string | null; iptal: unknown }): string | null =>
+  zamanMetni(e.planBitis ?? null) ?? (e.bitis === null && e.iptal === null ? planBitisiNedeni(e) ?? 'Planda yok' : null);
 
 // 4276: saat girilmeden yazılmış elle sayımın anı üretim saati değildir (giriş anı ya da günün sonu); yalnız tarih gösterilir.
 export function akisZamanMetni(s: { zaman: string; saatsiz?: true | undefined }): string | null {

@@ -6,6 +6,7 @@ import type { SiparisDegerlendirmesi } from "#paylasilan/sozlesme/satin-alma-sip
 import { TALEP_STATU_ADLARI } from "#paylasilan/sozlesme/talep-statu-sabitleri.ts";
 import type { Approval, ApprovalLimit, Currency, ExcessLine, OrderLine, PriceTier, PurchaseRequest, Quality, Quote, RequestItem, Settings, Supplier, Weights } from "./tipler.ts";
 import { COMMITTED, CRIT, OPEN, stLabel, type CritKey } from "./constants.ts";
+import type { BekleyenAlim } from "../talep/bekleyen-alim.ts";
 import { memo, S, settings, type SiparisFasonOzeti } from "./store.ts";
 import { digerParcalar } from "./aile.ts";
 import { addDays, clamp, dayDiff, fmtDate, isNum, norm, parseNum, sum, todayStr, tsDate, money } from "./util.ts";
@@ -833,6 +834,7 @@ export interface SiparisSatiri {
   /** Kararın ve sipariş değişikliklerinin yürürlükteki onayları, yeniden eskiye. */
   onaylar: readonly KayitOnayi[];
   onaysizTedarikci: OnaysizTedarikci | null;
+  emirIptali: SiparisEmirIptali | null;
 }
 /** Verilmiş her sipariş bir satır. Geciken ve "bu hafta" tanımları iş kutusuyla aynıdır (2425): bitmemiş teslim, termin bugünden önce
  * ya da bugün ile bugün+6 arasında; beklenen teslim yoksa sipariş tarihi + teklif termini. */
@@ -852,6 +854,31 @@ export function iadeBekleyenler(r: PurchaseRequest, o: { qid: string }): IadeBek
     const miktar = Math.min(l.iade ?? 0, (l.qty ?? 0) - (l.received ?? 0));
     return miktar > 0 ? [{ itemId: l.itemId, kalem: r.items.find((it) => it.id === l.itemId)?.name ?? "Kalem", miktar: Number(miktar.toFixed(4)), birim: l.unit ?? "" }] : [];
   });
+}
+/** Siparişin emri iptal edilen kalemleri. Verilmiş siparişte yalnız gelmemiş kalanı olan kalem sayılır; kalanı kapatılan, iptal edilen ve
+ *  tamamı gelen siparişte yoktur. Onaylanmış, verilmemiş kararda bütün kalemleri sayılır. */
+export interface SiparisEmirIptali {
+  iptal: number; emirli: number; emirler: string[]; bekleyenler: BekleyenAlim[];
+  /** Emri iptal edilmemiş, gelmemiş kalem de var: kalanı kapatmak onun malını da keser. */
+  baskaBekleyen: boolean;
+}
+export function siparisEmirIptali(r: PurchaseRequest, o: OrderInfo): SiparisEmirIptali | null {
+  const emri = new Map((r.iptalEmirler ?? []).map((x) => [x.kalemId, x.emirNo]));
+  if (emri.size === 0 || o.deliveredDate !== "" || (o.logo?.iptalDurumu ?? null) !== null || (o.logo?.kapatmaDurumu ?? null) !== null) return null;
+  const hatlar = orderLines(r, o.qid);
+  const kalemler = hatlar.length > 0 ? hatlar.map((l) => l.itemId) : o.items.map((it) => it.id);
+  const acik = hatlar.filter(eksikMi);
+  const iptaller = (hatlar.length > 0 ? acik.map((l) => l.itemId) : kalemler).filter((id) => emri.has(id));
+  if (iptaller.length === 0) return null;
+  const termin = orderDue(o);
+  return {
+    iptal: iptaller.length, emirli: kalemler.filter((id) => emri.has(id) || (r.emirliKalemler ?? []).includes(id)).length,
+    emirler: [...new Set(iptaller.map((id) => emri.get(id)!))],
+    bekleyenler: acik.filter((l) => emri.has(l.itemId)).map((l) => ({
+      no: o.orderNo || null, miktar: (l.qty ?? 0) - (l.received ?? 0), birim: l.unit ?? "", termin: iadeliBekleme(l.expectedDate || termin, l.iadeBekleme) || null,
+    })),
+    baskaBekleyen: acik.some((l) => !emri.has(l.itemId)),
+  };
 }
 export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
   const satirlar = spendLines();
@@ -882,6 +909,7 @@ export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
       iz: onaylandi ? null : S.siparisIzleri?.get(`${r.id}:${o.qid}`) ?? null,
       onaylar: r.siparisOnaylari?.find((x) => x.teklifId === o.qid)?.onaylar ?? [],
       onaysizTedarikci: onaylandi ? null : o.onaysizTedarikci,
+      emirIptali: siparisEmirIptali(r, o),
     };
   }));
 }

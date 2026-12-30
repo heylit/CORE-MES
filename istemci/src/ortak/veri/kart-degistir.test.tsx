@@ -95,6 +95,26 @@ describe('useKartlaKisiDegistir', () => {
     expect(window.location.pathname).toBe('/');
   });
 
+  it('kartla giren kişi öteki pencerelere duyurulur; reddedilen kart ve aynı kişi duyurulmaz (5645 T15)', async () => {
+    const duyurular: unknown[] = [];
+    vi.stubGlobal('BroadcastChannel', class {
+      readonly #ad: string;
+      constructor(ad: string) { this.#ad = ad; }
+      postMessage(d: unknown) { if (this.#ad === 'tmi-oturum') duyurular.push(d); }
+      close() { /* duyuran kanal hemen kapanır */ }
+    });
+    const { istemci } = kur();
+    okut(document.body, '0009999999');
+    expect(await screen.findByText(/Kart tanınmadı/)).toBeTruthy();
+    expect(duyurular).toEqual([]);
+    okut(document.body, '0004123456');
+    await waitFor(() => { expect(istemci.getQueryData(anahtarlar.oturum)).toEqual(B); });
+    expect(duyurular).toEqual([{ tur: 'giris', kisi: B.id }]);
+    okut(document.body, '0004123456');
+    await waitFor(() => { expect(fetch).toHaveBeenCalledTimes(3); });
+    expect(duyurular).toHaveLength(1);
+  });
+
   it('3392: kartı isteyen ekran açıkken kişi değişir ama sayfa yerinde kalır; ekran kimin okuttuğunu duyar', async () => {
     window.history.pushState(null, '', '/uretim-terminali');
     const duyulan: number[] = [];

@@ -6,7 +6,7 @@ import {
   SORUNLU_SONUCLAR, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_ASAMALARI, URETIM_AKISI_KAYNAK_ADLARI, URETIM_AKISI_SAHIP_ADLARI, URETIM_AKISI_SONUC_ADLARI,
   URETIM_AKISI_EMIRSIZ, URETIM_AKISI_SUZULEN_SUTUNLAR,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
-import type { UretimAkisiSuzulenSutun } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import type { UretimAkisiSiralananSutun, UretimAkisiSuzulenSutun } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { kararOlayiMi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { BEKLEME_NEDENI_ADLARI, GECIS_KURALI_ADI, OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimStatusu, HazirlikMaddesi, KapanisMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -752,10 +752,35 @@ export function akisSutunMetni(s: UretimAkisiSatiri, sutun: UretimAkisiSuzulenSu
     case 'asama': return URETIM_AKISI_ASAMA_ADLARI[s.asama];
     case 'durum': return s.sahip === null ? URETIM_AKISI_SONUC_ADLARI[s.sonuc] : `${URETIM_AKISI_SONUC_ADLARI[s.sonuc]} · sahip ${URETIM_AKISI_SAHIP_ADLARI[s.sahip]}`;
     case 'kaynak': return s.kaynak === null ? '' : URETIM_AKISI_KAYNAK_ADLARI[s.kaynak];
-    case 'makine': return s.makine?.ad ?? '';
+    // Sütun "Makine / istasyon"dur: makinesi olmayan satırda istasyon yazar, süzgeç de onu bulur.
+    case 'makine': return s.makine?.ad ?? s.istasyon?.ad ?? '';
     case 'istasyon': return s.istasyon?.ad ?? '';
     case 'ureten': return s.ureten?.ad ?? '';
+    case 'adim': return s.adim === null ? '' : `OP ${String(s.adim.opNo)} ${s.adim.ad}`;
+    case 'islem': return s.islem;
+    case 'neden': return [s.bagliEmir?.no, s.neden].filter((x) => x != null && x !== '').join(' · ');
   }
+}
+
+// 5658: sütun sırası. Değeri olmayan satır iki yönde de sondadır; eşit satırlar en yeniden eskiye kalır.
+function siraDegeri(s: UretimAkisiSatiri, sutun: UretimAkisiSiralananSutun): number | string | null {
+  switch (sutun) {
+    case 'zaman': return Date.parse(s.zaman);
+    case 'adim': return s.adim?.opNo ?? null;
+    case 'saglam': return s.saglam;
+    case 'hurda': return s.hurda;
+    case 'sure': return s.sureDk;
+    case 'emir': case 'parca': case 'asama': case 'islem': case 'makine': case 'istasyon': case 'ureten': case 'kaynak': case 'durum': return akisSutunMetni(s, sutun) || null;
+  }
+}
+export function akisiSirala(satirlar: readonly UretimAkisiSatiri[], sutun: UretimAkisiSiralananSutun, yon: 'artan' | 'azalan'): UretimAkisiSatiri[] {
+  const metin = new Intl.Collator('tr', { numeric: true });
+  const isaret = yon === 'artan' ? 1 : -1;
+  return satirlar.map((s, i) => ({ s, i, d: siraDegeri(s, sutun) })).sort((a, b) => {
+    if (a.d === null || b.d === null) return a.d === b.d ? a.i - b.i : a.d === null ? 1 : -1;
+    const f = typeof a.d === 'number' && typeof b.d === 'number' ? a.d - b.d : metin.compare(String(a.d), String(b.d));
+    return f * isaret || a.i - b.i;
+  }).map((x) => x.s);
 }
 
 function suzgectenGecer(s: UretimAkisiSatiri, suzgec: AkisSuzgeci, aranan: string, sutunlar: readonly [UretimAkisiSuzulenSutun, string][]): boolean {
@@ -763,7 +788,12 @@ function suzgectenGecer(s: UretimAkisiSatiri, suzgec: AkisSuzgeci, aranan: strin
   if (suzgec.sorunlu && !sorunluMu(s)) return false;
   for (const [sutun, metin] of sutunlar) if (!aramaMetni(akisSutunMetni(s, sutun)).includes(metin)) return false;
   if (aranan === '') return true;
-  return aramaMetni([s.emir?.no, s.parca?.no, s.parca?.ad, s.ureten?.ad, s.makine?.ad, s.istasyon?.ad].filter(Boolean).join(' ')).includes(aranan);
+  // 5658: arama satırda yazan adları bulur; ayrı alanların sonu ile başı birleşip yanlış eşleşmesin diye alanlar satır sonuyla ayrılır.
+  // Üretim satırının Nereden ve Nereye yeri sayfa seçildikten sonra yazılır, aramaya girmez.
+  return aramaMetni([
+    s.emir?.no, akisSutunMetni(s, 'parca'), s.ureten?.ad, s.makine?.ad, s.istasyon?.ad, akisSutunMetni(s, 'adim'), s.islem, akisSutunMetni(s, 'neden'),
+    s.kart?.no, s.giren?.ad, s.nereden?.ad, s.nereye?.ad,
+  ].filter(Boolean).join('\n')).includes(aranan);
 }
 
 // Aşama çipinin sayıları aşama süzgecinden önce sayılır: çip öteki aşamalarda kaç satır olduğunu da gösterir.

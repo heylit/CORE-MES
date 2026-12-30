@@ -189,7 +189,7 @@ describe('Kabuk', () => {
     const bekletilen = SAYFALAR.filter((s) => !menudeGorunur(s));
     // 4414: /taleplerim yalnız eski adresin yönlendirmesidir (talep açanın Satın Alma izni onun işlemiyle); menüde yoktur.
     // 4513: /tedarikci-degerlendirme Kalite'nin Tedarikçiler > Değerlendirme sekmesine kısa adresidir; menüde yoktur.
-    // 4626: /adim-durumu Üretim Emirleri'nin Adım durumu sekmesine yönlendirir; tanım yetki işlemi (sayfa.adim-durumu) için kalır.
+    // 4626: /adim-durumu Üretim Emirleri listesine yönlendirir; tanım yetki işlemi (sayfa.adim-durumu) için kalır.
     // 4674: /imza-yetkileri Onaylar ve Vekaletler'in "İmza yetkileri" maddesine kısa adresidir; menüde yoktur.
     // 5111: /logo-gecisi Logo sayfasının yan menüsünden ve malzeme ayarlarından açılır; ana menüde yoktur.
     // 5369: /malzeme-izi malzeme kartının Stok ve ihtiyaç sekmesine yönlendirir; tanım yetki işlemi (sayfa.malzeme-izi) için kalır.

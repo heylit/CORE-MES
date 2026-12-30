@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { AdimDurumuCevabi, AdimMatrisiCevabi, HazirlikMaddeleriCevabi, HazirlikSablonuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { AdimDurumuSekmesi } from './AdimDurumu.tsx';
+import type { AdimDurumuCevabi, AdimMatrisiCevabi, HazirlikMaddeleriCevabi, HazirlikSablonuCevabi, IzlemeEmri, IzlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
-// 3741: hücre panelinde "Bu OP'ye özel". Adlar uydurmadır.
+// 3741, 5655: adım penceresinde "Bu OP'ye özel". Adlar uydurmadır.
 const ZAMAN = '2026-11-26T08:00:00.000Z';
+const EMIR = {
+  id: 1, emirNo: 'UE-1', parcaNo: 'ORN-1', parcaAd: 'Deneme ürün', adet: 40, durum: 'basladi', istasyon: null, acan: { id: 7, ad: 'ORN-Planlama' }, acilma: ZAMAN,
+  baslama: ZAMAN, bitis: null, iptal: null, saglamAdet: null,
+} satisfies IzlemeEmri;
 const MATRIS_ADIMI = (fark: number, durum: 'bekliyor' | 'tamam' = 'bekliyor'): AdimMatrisiCevabi['emirler'][number]['adimlar'][number] => ({
   isEmriId: 12, opNo: 20, ad: 'Tornalama', durum, hedef: 40, yapilan: 0, yuzde: 0, sistemStatusu: 'baslayabilir', elle: null, sablondanFark: fark,
   maddeler: [{ madde: 'cnc', hal: 'tamam', ham: 'tamam', elle: null }, { madde: 'aparat', hal: 'tamam', ham: 'tamam', elle: null }, { madde: 'olcu-aleti', hal: 'gerekmez', ham: 'gerekmez', elle: null }],
@@ -37,12 +41,13 @@ const MADDELER: HazirlikMaddeleriCevabi = {
 };
 const SABLON = (yazar: boolean): HazirlikSablonuCevabi => ({ turler: [], yazar, durduranAcabilir: false });
 const YAZAR = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const, 'uretim-emirleri.adim-durumu-yaz' as const] };
-const ekran = [{ yol: '/adim-durumu', ekran: AdimDurumuSekmesi }];
+const ekran = [{ yol: '/uretim-emirleri', ekran: UretimEmirleri }];
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function kur(o: { fark?: number; sablonYazar?: boolean; durum?: AdimDurumuCevabi; bitti?: boolean } = {}) {
   const durum = o.durum ?? durumCevabi([SABLON_MADDESI, OZEL_MADDE], [{ madde: 'aparat', gerekli: true, kisiAdi: 'ORN-Müdür', an: ZAMAN, gerekce: 'Bu OP aparatla çalışır' }]);
   const istekler = sunucuKur(YAZAR, {
+    'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies IzlemeListeCevabi),
     'GET /adimli-emirler/adim-matrisi': () => json(200, matris(o.fark ?? 2, o.bitti === true ? 'tamam' : 'bekliyor')),
     'GET /adimli-emirler/1/adim-durumu': () => json(200, durum),
     'GET /hazirlik-maddeleri': () => json(200, MADDELER),
@@ -52,18 +57,18 @@ function kur(o: { fark?: number; sablonYazar?: boolean; durum?: AdimDurumuCevabi
     'POST /adimli-emirler/1/is-emirleri/12/sablon-farki': () => json(200, { isEmriId: 12, farklar: [] }),
     'POST /adimli-emirler/1/is-emirleri/12/sablon-farki-kaldir': () => json(200, { isEmriId: 12, farklar: [] }),
   });
-  ac(ekran, '/adim-durumu');
+  ac(ekran, '/uretim-emirleri');
   return istekler;
 }
 async function panelAc() {
   fireEvent.click(await screen.findByRole('button', { name: /UE-1, OP 20 Tornalama/ }));
-  const panel = await screen.findByRole('complementary', { name: 'Adım ayrıntısı' });
+  const panel = await screen.findByRole('dialog', { name: /^UE-1 · OP 20 Tornalama/ });
   return within(await within(panel).findByRole('region', { name: "Bu OP'ye özel" }));
 }
 const posts = (istekler: ReturnType<typeof sunucuKur>) => istekler.filter((i) => i.yontem === 'POST');
 
-describe("Hücre paneli: Bu OP'ye özel (3741)", () => {
-  it('hücre "şablondan N fark" der; fark yoksa hiçbir şey eklenmez', async () => {
+describe("Adım penceresi: Bu OP'ye özel (3741)", () => {
+  it('şeritteki adım "şablondan N fark" der; fark yoksa hiçbir şey eklenmez', async () => {
     kur({ fark: 2 });
     expect(await screen.findByRole('button', { name: /UE-1, OP 20 Tornalama: .*şablondan 2 fark/ })).toBeTruthy();
     cleanup();
@@ -126,17 +131,6 @@ describe("Hücre paneli: Bu OP'ye özel (3741)", () => {
     await waitFor(() => { expect(posts(istekler)).toHaveLength(2); });
     expect(posts(istekler)[1]?.yol).toBe('/adimli-emirler/1/is-emirleri/12/sablon-farki-kaldir');
     expect(posts(istekler)[1]?.govde).toEqual({ madde: 'aparat' });
-  });
-
-  it('hücre rozeti simge ve sayı gösterir; lejantta "şablondan N fark" açıklaması vardır', async () => {
-    kur({ fark: 2 });
-    const hucre = await screen.findByRole('button', { name: /UE-1, OP 20 Tornalama/ });
-    expect(hucre.querySelector('.tc-am-fark')?.textContent).toBe('2');
-    expect(screen.getByRole('list', { name: 'Statü simgeleri' }).textContent).toMatch(/şablondan N fark/);
-    cleanup();
-    kur({ fark: 0 });
-    await screen.findByRole('button', { name: /UE-1, OP 20 Tornalama/ });
-    expect(screen.getByRole('list', { name: 'Statü simgeleri' }).textContent).not.toMatch(/şablondan N fark/);
   });
 
   it('aynı ad aynı OP\'ye ikinci kez eklenmez: uyarı çıkar, Ekle kapanır, istek gitmez', async () => {

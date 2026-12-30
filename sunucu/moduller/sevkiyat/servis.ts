@@ -678,6 +678,7 @@ export async function siparisDegistiYansit(db: Db, olay: { siparisId: number; ku
 export type CikanAdetCozucusu = (db: Db, uretimEmriId: number, kalemId: number) => Promise<string | null>;
 let cikanAdetCozucu: CikanAdetCozucusu | null = null;
 export function cikanAdetCozucusuKaydet(cozucu: CikanAdetCozucusu | null): void { cikanAdetCozucu = cozucu; }
+export const kalemdenCikanAdet: CikanAdetCozucusu = (db, uretimEmriId, kalemId) => cikanAdetCozucu?.(db, uretimEmriId, kalemId) ?? Promise.resolve(null);
 
 // Biten emrin ürünü Tüm işlerde hazır kalem olur (960): sevkiyata serbest bırakılınca bekleme listesine düşer. Emir bitmeden önceden
 // bırakılmışsa (kalemin adedi boş) adet yazılır ve kalem kendiliğinden düşer. Sağlamı olmayan emir gönderilecek bir şey taşımaz.

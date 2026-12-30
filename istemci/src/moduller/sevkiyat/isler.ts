@@ -28,6 +28,10 @@ const ELLE_ADI = { numune: 'Numune', tamir: 'Tamir', kalibrasyon: 'Kalibrasyon',
 // Siparişsiz malzeme alma, evrak ve araç bakımı depodan geçmez, sonucu girilince kapanır. Evrak ve araç işinde taşınan mal yoktur: irsaliye, kontrol listesi ve koli etiketi sorulmaz.
 export const malsizMi = (r: Pick<TumIsSatiri, 'elleTuru'>): boolean => r.elleTuru === 'evrak' || r.elleTuru === 'arac';
 export const deposuzMu = (r: Pick<TumIsSatiri, 'elleTuru'>): boolean => r.elleTuru === 'malzeme' || malsizMi(r);
+// 5681: sevk formu giden malın kâğıdıdır; engelin asıl denetimi sunucuda (`sevkFormuEngeli`), burada düğme yalnız basılabilecek satırda görünür.
+export const sevkFormuVar = (r: SevkiyatIsi): r is SevkiyatIsi & { kalemId: number } =>
+  r.kalemId !== null && r.yon === 'gidis' && !deposuzMu(r) && (r.adet !== null || r.depo?.zaman != null);
+export const sevkFormuYolu = (kalemIdleri: readonly number[]): string => `/api/sevkiyat/sevk-formu?kalemler=${kalemIdleri.join(',')}`;
 export const isTuru = (r: SevkiyatIsi): string => (r.elleTuru ? ELLE_ADI[r.elleTuru] : KAYNAK[r.kaynak].tur);
 
 export const parcaAdi = (r: SevkiyatIsi): string => r.malzemeAd ?? (r.malzemeNo === null ? (r.aciklama ?? '—') : `Malzeme ${r.malzemeNo}`);

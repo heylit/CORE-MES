@@ -9,7 +9,7 @@ import { panelYeri, tekIsEkraniMi, type PanelYeri } from '../../ortak/arayuz/wid
 import { MasaustuIcerigi } from '../../ortak/arayuz/widget/MasaustuIcerigi.tsx';
 import { yaziAlani } from '../../ortak/arayuz/KisayolYardimi.tsx';
 import { buyukBoy } from '../../ortak/arayuz/widget/masaustu-boyu.ts';
-import { ayarDegisince, useMasaustuPenceresi } from '../../ortak/arayuz/widget/masaustu.ts';
+import { ayarDegisince, baskaSekmedeNerede, useMasaustuPenceresi } from '../../ortak/arayuz/widget/masaustu.ts';
 import { usePanelAyari } from '../../ortak/arayuz/widget/panel-ayari.ts';
 import { WidgetPaneli, gorunurMu, menudenSonra, seritVarMi } from '../../ortak/arayuz/widget/WidgetPaneli.tsx';
 import { WidgetYenileyici } from '../../ortak/arayuz/widget/yenileme.ts';
@@ -24,19 +24,25 @@ export const WIDGET_EYLEMI = 'widget-paneli';
 // Okut penceresi, tam ekran ve televizyon tek işe ayrılmıştır: masaüstü penceresi oradaki basışla geri açılmaz.
 const TEK_IS = '.tc-kod-okuyucu, .tc-kabuk[data-tam-ekran]';
 
-function Panel({ kullanici, yol, acmaIstegi }: { kullanici: Kullanici; yol: string; acmaIstegi: number }) {
+interface Tasima {
+  // Sayfadaki ilk olağan basışla kendiliğinden gelir.
+  kendiliginden: boolean;
+  gelebilirMi: () => boolean;
+  baslangic?: boolean;
+}
+
+// Masaüstü penceresini taşıyan sayfanın işi: pencere, yenileme ve içerik. Taşıyan ya CORE MES'in sayfasıdır ya başlangıç penceresi.
+export function useMasaustuWidgeti(kullanici: Kullanici, { kendiliginden, gelebilirMi, baslangic }: Tasima) {
   const istemci = useQueryClient();
-  const git = useNavigate();
-  const { bildir } = useBildirim();
-  const yer: PanelYeri = panelYeri(yol);
-  const { masaustunde, yok, widgetlar, komutlar, bilinen, dizilim, tercih, acik, secimYaz, tazele, kayitHatasi } = useWidgetAyari(kullanici);
+  const ayarim = useWidgetAyari(kullanici);
+  const { masaustunde, widgetlar, komutlar, bilinen, dizilim, tercih, acik, secimYaz, tazele, kayitHatasi } = ayarim;
   const [ayar, ayarla] = usePanelAyari(kullanici.id);
-  const seritVar = seritVarMi(yer, useTelefon());
   const oturumuYenile = useCallback(() => istemci.refetchQueries({ queryKey: anahtarlar.oturum }), [istemci]);
   // Pencere sayfadan bağımsızdır: panelin çizilmediği Ana sayfada ve terminalde de açık kalır.
   const masa = useMasaustuPenceresi(kullanici.id, {
-    kendiliginden: tercih === undefined ? null : acik && masaustunde,
-    gelebilirMi: () => !tekIsEkraniMi(yol) && !document.fullscreenElement && document.querySelector(TEK_IS) === null,
+    kendiliginden: tercih === undefined ? null : kendiliginden && acik && masaustunde,
+    gelebilirMi,
+    ...(baslangic === undefined ? {} : { baslangic }),
     boy: () => {
       const { masa: onceki } = ayar;
       if (dizilim === undefined) return null;
@@ -45,7 +51,7 @@ function Panel({ kullanici, yol, acmaIstegi }: { kullanici: Kullanici; yol: stri
       return { en: yeni.en, boy: yeni.boy, bastan: onceki === null || onceki.kucuk || onceki.en !== yeni.en || onceki.boy !== yeni.boy };
     },
   });
-  const { pencere, ac, kapat, kisiKapatti } = masa;
+  const { pencere, kapat } = masa;
   // Yetki listesi değişince yenileyici baştan kurulur: reddedilen kaynak yeni yetkiyle yeniden denenir.
   const yetkiIzi = widgetlar.map((w) => w.anahtar).join();
   useEffect(
@@ -57,9 +63,30 @@ function Panel({ kullanici, yol, acmaIstegi }: { kullanici: Kullanici; yol: stri
   useEffect(() => ayarDegisince(tazele), [tazele]);
   // Ayar bu arada başka cihazda kapatılmış olabilir.
   useEffect(() => { if (pencere !== null) tazele(); }, [pencere, tazele]);
+
+  const girdi = tercih === undefined || dizilim === undefined ? null : { dizilim, widgetlar, komutlar, bilinen, secim: tercih, secimYaz };
+  const icerik = acik && masaustunde && girdi !== null && pencere !== null
+    ? createPortal(<MasaustuIcerigi pencere={pencere} masa={ayar.masa} masaYaz={(m) => { ayarla({ masa: m }); }} kayitHatasi={kayitHatasi} {...girdi} />, pencere.document.body)
+    : null;
+  return { ...ayarim, ...masa, ayar, ayarla, girdi, icerik };
+}
+
+function Panel({ kullanici, yol, acmaIstegi }: { kullanici: Kullanici; yol: string; acmaIstegi: number }) {
+  const git = useNavigate();
+  const { bildir } = useBildirim();
+  const yer: PanelYeri = panelYeri(yol);
+  const seritVar = seritVarMi(yer, useTelefon());
+  const { masaustunde, yok, tercih, acik, ayar, ayarla, girdi, icerik, pencere, ac, kisiKapatti } = useMasaustuWidgeti(kullanici, {
+    kendiliginden: true,
+    gelebilirMi: () => !tekIsEkraniMi(yol) && !document.fullscreenElement && document.querySelector(TEK_IS) === null,
+  });
   const masaustuDegistir = useCallback(() => {
     if (pencere !== null) { kisiKapatti(); return; }
-    void ac().then((oldu) => { if (!oldu) bildir('hata', 'Masaüstü penceresi açılamadı; yeniden basın.'); });
+    void (async () => {
+      // Buradan açılan pencere CORE MES kapanınca kapanır; başlangıç penceresindeki kapanmaz, elinden alınmaz.
+      if (await baskaSekmedeNerede() === 'baslangicta') bildir('bilgi', 'Widget zaten masaüstünde; başlangıç penceresinden açıldı.');
+      else if (!await ac()) bildir('hata', 'Masaüstü penceresi açılamadı; yeniden basın.');
+    })();
   }, [pencere, kisiKapatti, ac, bildir]);
   useKisayol(acik && masaustunde, pencere, masaustuDegistir);
 
@@ -77,9 +104,8 @@ function Panel({ kullanici, yol, acmaIstegi }: { kullanici: Kullanici; yol: stri
     else ayarla({ durum: menudenSonra(ayar.durum, seritVar) });
   }, [acmaIstegi, acik, git, ayarla, ayar.durum, seritVar, masaustunde, masaustuDegistir]);
 
-  if (!acik || tercih === undefined || dizilim === undefined) return null;
-  const girdi = { dizilim, widgetlar, komutlar, bilinen, secim: tercih, secimYaz };
-  if (masaustunde) return pencere !== null && createPortal(<MasaustuIcerigi pencere={pencere} masa={ayar.masa} masaYaz={(m) => { ayarla({ masa: m }); }} kayitHatasi={kayitHatasi} {...girdi} />, pencere.document.body);
+  if (!acik || girdi === null) return null;
+  if (masaustunde) return icerik;
   // Hesap menüsünün eylemi kabukta gizli durur; panel bütün sayfaların üstündedir, bu yüzden gövdeye çizilir.
   return yer !== 'yok' && createPortal(<WidgetPaneli kisiId={kullanici.id} yer={yer} {...girdi} />, document.body);
 }

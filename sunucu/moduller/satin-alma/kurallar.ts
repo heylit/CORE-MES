@@ -196,7 +196,7 @@ export const ILETILER = {
   birlesikDegil: 'Bu talep birleşik talep değil.',
   kaynakDegil: 'Seçilen talep bu birleşik talebin kaynağı değil.',
   ayirmaTeklifli: 'Teklifi ya da kararı olan birleşik talep ayrılamaz.',
-  parcaliDurum: 'Kalemlerin bir kısmı yalnız değerlendirmedeki talepte onaya gönderilir.',
+  parcaliDurum: 'Kalemlerin bir kısmı yalnız teklif toplanan ya da değerlendirmedeki talepte onaya gönderilir.',
   parcaliKalemYok: 'Ayrılacak kalem bu talepte yok.',
   parcaliHepsi: 'En az bir kalem onaya gitmeli; bütün kalemler için olağan onaya gönderin.',
   parcaliKararKalemi: 'Karar, ayrılan kaleme tedarikçi atayamaz.',
@@ -821,6 +821,7 @@ export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] 
   kabul: [
     'GET /satin-alma-onay-butcesi', 'GET /satin-alma-onayli-liste', 'GET /satin-alma-acilis', 'GET /satin-alma-butce-kullanimi',
     'GET /satin-alma-talepleri/:id/degerlendirme', 'GET /satin-alma-talepleri/:id/kart-ayrintilari',
+    'GET /satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler', 'GET /satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler/:ozet/dosya',
     'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler', 'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/dosya',
     'GET /satin-alma-talepleri/:id/cizimler', 'GET /satin-alma-talepleri/:id/cizimler/:ozet/dosya',
     'POST /satin-alma-talepleri/:id/siparis-onerisi-karari', 'POST /satin-alma-talepleri/:id/talep-onayi',
@@ -1872,11 +1873,28 @@ export function kalemSiparisTerminleri(talepler: Iterable<Pick<Talep, 'karar'>>)
   }
   return m;
 }
+// Kalemin siparişte gelmemiş kalanı, sipariş sipariş. Kalanı kapatılan ya da Logo'da iptal edilen siparişten mal beklenmez. İade edilenin yenisi
+// iade gününden beklenir (sorgular.ts SIPARIS_SATIRI_GELISI ile aynı kural).
+export interface KalemBekleyeni { no: string | null; miktar: string; birim: string; termin: string | null }
+export function kalemBekleyenleri(talepler: Iterable<Pick<Talep, 'karar'>>): Map<string, KalemBekleyeni[]> {
+  const m = new Map<string, KalemBekleyeni[]>();
+  for (const sip of [...talepler].flatMap((t) => t.karar?.siparisler ?? [])) {
+    if ((sip.logo?.kapatmaDurumu ?? null) !== null || (sip.logo?.iptalDurumu ?? null) !== null) continue;
+    for (const r of sip.satirlar) {
+      const kalan = kalanMiktar(r.miktar, r.teslimAlinan);
+      if (kalan === '0') continue;
+      const soz = (r.beklenenTeslim ?? sip.beklenenTeslim) || null;
+      const termin = soz !== null && r.iadeBekleme != null && r.iadeBekleme > soz ? r.iadeBekleme : soz;
+      m.set(r.kalemId, [...(m.get(r.kalemId) ?? []), { no: (sip.no ?? sip.siparisNo) || null, miktar: kalan, birim: r.birim, termin }]);
+    }
+  }
+  return m;
+}
 export function talebim(
   t: TalepCikisi, baglar: ReadonlyMap<string, KalemBagi> = new Map(), karsiliklar: ReadonlyMap<string, BirimKarsiligi> = new Map(),
   ozellikler: ReadonlyMap<string, KalemOzelligi> = new Map(), kabuller: ReadonlyMap<string, KalemKabulu> = new Map(),
   sartli: ReadonlyMap<string, SartliAlternatif[]> = new Map(), siparisTerminleri: ReadonlyMap<string, { gun: string; pay: number }> = new Map(),
-  gelenler: ReadonlyMap<string, string | null> = new Map(),
+  gelenler: ReadonlyMap<string, string | null> = new Map(), bekleyenler: ReadonlyMap<string, KalemBekleyeni[]> = new Map(),
 ): Talebim {
   const bag = (id: string): KalemBagi => baglar.get(id) ?? { uygulanan: null, fasonAdim: null };
   const kaynakta = new Set((t.kaynaklar ?? []).flatMap((x) => x.kalemIdleri));
@@ -1894,7 +1912,7 @@ export function talebim(
       uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananNo == null ? {} : { uygulananMalzemeNo: bag(k.id).uygulananNo! }), ...(kaynakta.has(k.id) ? { kilit: 'birlesik' as const } : bag(k.id).kilit === undefined ? {} : { kilit: bag(k.id).kilit! }), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), ...(bag(k.id).parcaHali === undefined ? {} : { parcaHali: bag(k.id).parcaHali }), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, gelenMiktar: gelenler.get(k.id) ?? null, ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
       ...(bag(k.id).musteriTermini === undefined ? {} : { musteriTermini: bag(k.id).musteriTermini }),
       ...(bag(k.id).rezerveEdilmez === true ? { emreRezerve: false } : {}),
-      ...(emirIptali !== undefined && bag(k.id).emir?.iptal === true ? { iptalEmirNo: bag(k.id).emir!.no } : {}),
+      ...(emirIptali !== undefined && bag(k.id).emir?.iptal === true ? { iptalEmirNo: bag(k.id).emir!.no, iptalBekleyen: bekleyenler.get(k.id) ?? [] } : {}),
       ...(sartli.has(k.id) ? { sartliAlternatifler: sartli.get(k.id)! } : {}) })),
   };
 }
@@ -2012,6 +2030,7 @@ export function herkesGorunumu(b: Talebim): Talebim {
       ihtiyacTarihi: k.ihtiyacTarihi ?? null, uretimEmriNo: k.uretimEmriNo ?? null, siparisTermini: k.siparisTermini ?? null, gelenMiktar: k.gelenMiktar ?? null,
       ...(k.siparisPayAdedi === undefined ? {} : { siparisPayAdedi: k.siparisPayAdedi }),
       ...(k.iptalEmirNo === undefined ? {} : { iptalEmirNo: k.iptalEmirNo }),
+      ...(k.iptalBekleyen === undefined ? {} : { iptalBekleyen: k.iptalBekleyen.map((x) => ({ no: x.no, miktar: x.miktar, birim: x.birim, termin: x.termin })) }),
     })),
   };
 }
@@ -2994,9 +3013,11 @@ export function haftaIciGunleri(baslangic: string, bitis: string, tatiller: Read
 
 // 2414 a, V2 a: birleştirilecek talep taslak ya da teklif isteniyor durumundadır; teklifi, teklif isteği, kararı yoktur, başka birleşmede
 // değildir, kendisi birleşik talep değildir ve kalemi vardır. Teklif satırı ve karar kalemi kalem anahtarına bağlı olduğu için taşınamaz.
-export function birlestirmeReddi(t: Pick<Talep, 'no' | 'durum' | 'teklifler' | 'teklifIstekleri' | 'karar' | 'kalemler' | 'birlesme' | 'kaynaklar'>): string | null {
+export function birlestirmeReddi(t: Pick<Talep, 'no' | 'durum' | 'teklifler' | 'teklifIstekleri' | 'karar' | 'kalemler' | 'birlesme' | 'kaynaklar' | 'ayrilma'>): string | null {
   if (t.birlesme != null) return ILETILER.birlesmis(t.birlesme.no);
   if ((t.kaynaklar ?? []).length > 0) return `${t.no} birleşik talep; birleşik talep yeniden birleştirilmez.`;
+  // Bölünen parçaların onay basamağı toplamlarına bakar; birleşen parça bu toplamdan çıkardı.
+  if (t.ayrilma !== undefined) return `${t.no} bölünmüş talebin parçası; birleştirilemez.`;
   if (t.durum === 'talep_onayda') return ILETILER.birlestirmeTalepOnayinda(t.no);
   if (t.durum !== 'taslak' && t.durum !== 'teklif_isteniyor') return `${t.no} taslak ya da teklif isteniyor durumunda değil; birleştirilemez.`;
   if (t.teklifler.length > 0 || t.teklifIstekleri.length > 0 || t.karar !== null) return `${t.no} talebinin teklifi ya da kararı var; birleştirilemez.`;
@@ -3039,7 +3060,7 @@ export function ayirmaReddi(t: Pick<Talep, 'kaynaklar' | 'teklifler' | 'karar'>,
 // 3590 (S7, S8): kalemlerin bir kısmı onaya gidip kalanı ayrılırken ön koşullar. Hepsi seçilirse olağan onaya gönderme kullanılır.
 export function parcaliGonderimReddi(t: Pick<Talep, 'id' | 'durum' | 'kalemler' | 'kaynaklar' | 'birlesme' | 'guncellemeGrubu' | 'karar'>,
   kalanKalemIdleri: readonly string[], karar: { mod: string; teklifId: string | null; bolunme: readonly { kalemId: string }[] }, logoyaGitti: boolean): string | null {
-  if (t.durum !== 'degerlendirme') return ILETILER.parcaliDurum;
+  if (t.durum !== 'degerlendirme' && t.durum !== 'teklif_isteniyor') return ILETILER.parcaliDurum;
   const red = ayrilmazlik(t, kalanKalemIdleri, logoyaGitti);
   if (red !== null) return ILETILER[`parcali${red}`];
   const kalan = new Set(kalanKalemIdleri);

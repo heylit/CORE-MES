@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EmirMalzemeOnerisi, EmirOnerileriCevabi, FasonOnTalep, TalepTuru } from '#paylasilan/sozlesme/satin-alma.ts';
 import { AcilirBolum, Dugme, Simge } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
-import { eklenecek, satirAciklamasi, satirUyarilari, sayi, topluAtlanir } from './emir-onerisi.ts';
+import { todayStr } from '../merkez/util.ts';
+import { eklenecek, gecikenAlimVar, satirAciklamasi, satirUyarilari, sayi, topluAtlanir } from './emir-onerisi.ts';
 import './emir-onerileri.css';
 
 export type KalemDurumu = 'yok' | 'formda' | 'bekliyor';
@@ -55,6 +56,7 @@ export function EmirOnerileri({ sorgu, tur, formda, adimDurumu, ayriTalep, dolu,
   const digerleri = satirlar.filter((s) => !alinacaklar.includes(s));
   const eklenir = alinacaklar.filter((s) => eklenecek(s.miktar, formda(s.malzeme.no).miktar) > 0);
   const m = c?.malzeme;
+  const bugun = todayStr();
   const notlar = [
     ...(m?.durum === 'yetki-yok' ? ['Malzeme önerisi için üretim emirlerini görme yetkisi gerekir; kalemi elle yazabilirsiniz.'] : []),
     ...(m?.durum === 'hesaplanamadi' ? ['Malzeme ihtiyacı hesaplanamadı; kalemi elle yazın.'] : []),
@@ -111,13 +113,13 @@ export function EmirOnerileri({ sorgu, tur, formda, adimDurumu, ayriTalep, dolu,
             <ul>{(hepsi || alinacaklar.length <= ILK_SATIR + 2 ? alinacaklar : alinacaklar.slice(0, ILK_SATIR)).map((s) => {
               const f = formda(s.malzeme.no).miktar;
               return <Satir key={s.malzeme.no} ad={malzemeAdi(s)} alt={[satirAciklamasi(s), f > 0 && f !== s.miktar ? `formda ${sayi(f)}` : ''].filter(Boolean).join(' · ')}
-                uyarilar={satirUyarilari(s)} miktar={`${sayi(s.miktar)} ${s.birim}`} eylem={malzemeEylemi(s)} />;
+                uyarilar={satirUyarilari(s, bugun)} miktar={`${sayi(s.miktar)} ${s.birim}`} eylem={malzemeEylemi(s)} />;
             })}</ul>
           )}
           {alinacaklar.length > ILK_SATIR + 2 && !hepsi && <div><Dugme onClick={() => hepsiYaz(true)}>Tümünü göster ({alinacaklar.length})</Dugme></div>}
           {digerleri.length > 0 && (
-            <AcilirBolum baslik="Alınacağı kalmayan malzeme" sayi={digerleri.length}>
-              <ul>{digerleri.map((s) => <Satir key={s.malzeme.no} ad={malzemeAdi(s)} alt={satirAciklamasi(s)} uyarilar={satirUyarilari(s)} miktar="Alınacak yok" />)}</ul>
+            <AcilirBolum key={c.emirId} baslik="Alınacağı kalmayan malzeme" sayi={digerleri.length} ilkAcik={digerleri.some((s) => gecikenAlimVar(s, bugun))}>
+              <ul>{digerleri.map((s) => <Satir key={s.malzeme.no} ad={malzemeAdi(s)} alt={satirAciklamasi(s)} uyarilar={satirUyarilari(s, bugun)} miktar="Alınacak yok" />)}</ul>
             </AcilirBolum>
           )}
         </Grup>

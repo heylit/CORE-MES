@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { AdimliEmirAyrintisi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ONCELIK_ADI } from './EmirDuzenle.tsx';
-import { gunMetni, zamanMetni } from './gorunum.ts';
+import { gunMetni, planBitisiMetni } from './gorunum.ts';
 
 const gun = (g: string | null | undefined): string | null => (g == null ? null : gunMetni(g));
 
@@ -15,7 +15,7 @@ export function BilgiSeridi({ emir, adimli, oncelikGorur, partiler }: {
     ['Adet', partiler ?? String(emir.adet)],
     ['Teslim', gun(emir.termin)],
     ['Sipariş termini', gun(emir.musteriTermini)],
-    ['Planlanan bitiş', zamanMetni(emir.planBitis ?? null) ?? (emir.bitis === null && emir.iptal === null ? 'Planda yok' : null)],
+    ['Planlanan bitiş', planBitisiMetni(emir)],
     ...(oncelikGorur ? [['Öncelik', adimli ? ONCELIK_ADI[adimli.oncelik] : null] satisfies [string, ReactNode]] : []),
     ['İstasyon', partiler !== null ? 'Partilerde' : emir.istasyon?.ad ?? 'Atanmamış'],
   ];

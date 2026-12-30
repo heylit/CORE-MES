@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import type { SimgeAdi } from '../../tasarim/simgeler.ts';
-import { MasaustuBaglami } from '../grafik/kucuk.tsx';
+import { MasaustuBaglami, OneGetirBaglami } from '../grafik/kucuk.tsx';
 import { Simge } from '../Simge.tsx';
 import { masaustuWidgetlari, seritWidgetlari } from './dizilim.ts';
 import { Galeri, HazirDizilim, useDuzenleme, type DuzenlemeGirdisi } from './duzenleme.tsx';
@@ -41,7 +41,7 @@ function useSimdi(pencere: Window): number {
 }
 
 const BLOK = '[data-wg-blok], .tc-wg-kutu';
-const SATIR = '.tc-wg-kutu > *, .tc-wg-kutu li, .tc-wg-tuslar > *';
+const SATIR = '.tc-wg-kutu > *, .tc-wg-kutu li, .tc-mp-kutu, .tc-wg-tuslar > *';
 // Sayfa geçince içerik kaydırılmış durur; yer, kaydırmadan etkilenmesin diye içeriğin kendi başına göre ölçülür.
 function yeri(ic: HTMLElement, e: Element) {
   const [k, bas] = [e.getBoundingClientRect(), ic.getBoundingClientRect().top];
@@ -126,8 +126,8 @@ export function MasaustuIcerigi({ pencere, masa, masaYaz, kayitHatasi, ...tam }:
     return () => { window.clearTimeout(zaman); };
   });
 
-  // Basılan sayfa ana pencerede açılır; o da öne gelir.
-  const oneGetir = (o: MouseEvent) => { if ((o.target as Element).closest('a') !== null) window.focus(); };
+  const sayfayiGetir = useContext(OneGetirBaglami);
+  const oneGetir = (o: MouseEvent) => { if ((o.target as Element).closest('a') !== null) sayfayiGetir(); };
   const saat = enYeni(durumlar);
   const eski = enEski(gorunen, durumlar);
   const eskidi = eski > 0 && simdi - eski >= ESKI_MS;

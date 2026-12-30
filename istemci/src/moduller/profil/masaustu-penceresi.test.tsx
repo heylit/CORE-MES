@@ -20,6 +20,7 @@ const CEVAPLAR: Readonly<Record<string, unknown>> = {
   '/siparisler': { satirlar: [{ id: 5, no: 'ORN-SIP-5', firmaId: 3, firmaAd: FIRMA, termin: null, olusturma: '2026-12-20T08:00:00Z' }] },
   '/finans/ozet': { gecikenTahsilat: { sayi: 4, tutarTl: TUTAR }, yaklasanOdeme: { sayi: 6, tutarTl: TUTAR } },
   '/makineler': { makineler: [{ id: 1, kod: 'ORN-CNC-1', ad: `${KISI} tezgâhı` }] },
+  '/arkon/islerim': { isler: [{ emirId: 1, emirNo: 'ORN-UE-1', isEmriId: 11, opNo: 10, istasyon: 'ORN-IST', istasyonAd: `${KISI} istasyonu`, mc: 'ORN-CNC-1', makineAd: `${KISI} tezgâhı`, giris: '2026-12-20T08:00:00Z', hedef: 50, yapilan: 12 }] },
   '/makine-canli-durumlari': { durumlar: [{ makineId: 1, durum: 'ariza', aciklama: `${KISI} bakacak` }] },
 };
 const MUDUR = ['sayfa.siparisler', 'siparisler.oku', 'siparisler.onayla', 'finans.oku', 'sayfa.finans', 'sayfa.istasyonlar', 'sayfa.arkon'] as Kullanici['islemler'];
@@ -124,6 +125,19 @@ describe('masaüstü penceresi', () => {
     menudenBas();
     await waitFor(() => { expect(pencere()).toBeNull(); });
     expect(madde).toMatchObject({ baslik: 'Masaüstü widget’ını aç' });
+  });
+
+  it('widget’ı başlangıç penceresi taşıyorsa menüdeki madde onu elinden almaz, nerede olduğunu söyler (5645)', async () => {
+    vi.stubGlobal('BroadcastChannel', class {
+      onmessage: ((o: MessageEvent) => void) | null = null;
+      postMessage(d: unknown) { if (d === 'sor') queueMicrotask(() => { this.onmessage?.(new MessageEvent('message', { data: 'baslangicta' })); }); }
+      close() { this.onmessage = null; }
+    });
+    ac();
+    await hazir();
+    menudenBas();
+    expect(await screen.findByText(/Widget zaten masaüstünde/)).toBeTruthy();
+    expect(api.istek).toBe(0);
   });
 
   it('Alt+W açar; imleç penceredeyken de kapatır (T11)', async () => {
@@ -499,6 +513,41 @@ describe('masaüstü penceresi', () => {
     expect(api.istek).toBe(1);
   });
 
+  it('operatörün penceresi terminal ekranında kendiliğinden gelmez, Alt+W ve menü açar; yalnız çalışan işleri yazar (5645 T10, T29)', async () => {
+    ac(mudur({ roller: ['operator'], islemler: ['arkon.operator', 'sayfa.uretim-terminali', 'sayfa.stok'] }), '/uretim-terminali');
+    await hazir();
+    fireEvent.click(document.body);
+    await bekle(120);
+    expect(api.istek).toBe(0);
+    altW();
+    await waitFor(() => { expect(pencere()?.document.querySelector('.tc-tmp')).toBeTruthy(); });
+    expect(pencere()!.document.querySelector('.tc-tmp li')?.textContent).toContain('ORN-CNC-1');
+    expect(pencere()!.document.querySelectorAll('.tc-wg-kutu')).toHaveLength(1);
+    expect(metni()).not.toMatch(/Gizli/);
+    act(() => { pencere()!.boyutla(90); });
+    expect(pencere()!.document.querySelector('.tc-wg-masa-oge')?.textContent).toContain('12 / 50');
+    menudenBas();
+    await waitFor(() => { expect(pencere()).toBeNull(); });
+    menudenBas();
+    await waitFor(() => { expect(pencere()).not.toBeNull(); });
+  });
+
+  it('terminal penceresi bir saat dokunulmayınca durduğu saati yazar, dokununca yenilenir (5645 T30)', async () => {
+    ac(mudur({ roller: ['operator'], islemler: ['arkon.operator', 'sayfa.uretim-terminali'] }));
+    const icerik = await masaustundeAc();
+    await icerik.findByText('12 / 50');
+    const simdi = Date.now();
+    const saat = vi.spyOn(Date, 'now').mockReturnValue(simdi + 61 * 60_000);
+    const once = istekler.length;
+    await nabiz();
+    expect(istekler.length).toBe(once);
+    expect(icerik.getByText(/^Son yenileme \d\d:\d\d\. Yenilemek için basın\.$/)).toBeTruthy();
+    fireEvent.pointerDown(pencere()!.document.body);
+    await waitFor(async () => { await nabiz(); expect(icerik.queryByText(/Son yenileme/)).toBeNull(); });
+    expect(istekler.filter((i) => i === '/arkon/islerim').length).toBeGreaterThan(1);
+    saat.mockRestore();
+  });
+
   it('pencere Ana sayfada da açık kalır', async () => {
     ac(mudur(), '/');
     await hazir();
@@ -560,6 +609,31 @@ describe('Profilim kartı (5645)', () => {
     expect(surumler).toEqual([1, 2]);
     await waitFor(() => { expect((kutular.getByRole('checkbox', { name: 'Makineler' }) as HTMLInputElement).checked).toBe(false); });
     expect(tercih).toMatchObject({ secim: ['siparisler-termin-grafik'], acik: true });
+  });
+
+  it('pencereyi kapatmış kişi ayarı kapatıp yeniden açınca pencere gelir (T24)', async () => {
+    const asil = kaydet;
+    kaydet = (g) => { tercih = { ...g, surum: Number(g['surum']) + 1 }; return asil(g); };
+    tercih = { secim: null, tuslar: null, genis: [], acik: false, surum: 1 };
+    ac(mudur(), '/profil');
+    fireEvent.click(await anahtar());
+    await waitFor(() => { expect(pencere()).not.toBeNull(); });
+    act(() => { pencere()!.close(); });
+    await waitFor(() => { expect(kapatildi()).not.toBeNull(); });
+    fireEvent.click(await anahtar());
+    await waitFor(() => { expect(tercih).toMatchObject({ acik: false }); });
+    fireEvent.click(await anahtar());
+    await waitFor(() => { expect(pencere()).not.toBeNull(); });
+  });
+
+  it('pencereyi desteklemeyen tarayıcıda ayarı açan basış sayfadaki paneli gösterir', async () => {
+    const asil = kaydet;
+    kaydet = (g) => { tercih = { ...g, surum: Number(g['surum']) + 1 }; return asil(g); };
+    tercih = { secim: null, tuslar: null, genis: [], acik: false, surum: 1 };
+    vi.stubGlobal('documentPictureInPicture', undefined);
+    ac(mudur(), '/profil');
+    fireEvent.click(await screen.findByRole('switch'));
+    expect(await screen.findByRole('region', { name: 'Widget paneli' })).toBeTruthy();
   });
 
   it('menüdeki madde karta götürür, anahtar odaktadır', async () => {

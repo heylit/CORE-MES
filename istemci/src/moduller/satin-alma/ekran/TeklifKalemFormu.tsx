@@ -3,6 +3,7 @@ import { useTelefon } from '../../../ortak/arayuz/telefon.ts';
 import { Bant, Dugme, Girdi, IsaretKutusu, Pencere, Rozet, Secim, Simge } from '../../../ortak/arayuz/index.ts';
 import { evaluate, itemCost, itemLineCost, kaydedilecekKur, kiyaslanamaz, KUR_ILETISI, KUR_IPUCU, kurIstenir, kurVar, odenecekTutar, oncekiAlislar, otomatikKur, vadeDusulmus } from '../merkez/calc.ts';
 import { DELIVERY } from '../merkez/constants.ts';
+import { karsilik } from '../merkez/karsilik.ts';
 import { backend, settings } from '../merkez/store.ts';
 import { teklifleriKaydet } from '../merkez/teklif-kaydi.ts';
 import { birimTL, fiyatSapmasi, type TeklifSutunu } from '../merkez/teklif-sutunlari.ts';
@@ -12,6 +13,7 @@ import { sutunTeklifi } from '../merkez/toplu-teklif.ts';
 import { toast } from '../merkez/ui.ts';
 import { fmtDate, money, nfx, numIn, parseNum, todayStr } from '../merkez/util.ts';
 import { FormHatasi } from './FormHatasi.tsx';
+import { ParaTutari } from './TeklifHucresi.tsx';
 import { TerminTarihi } from './TerminTarihi.tsx';
 
 /**
@@ -93,7 +95,7 @@ export function TeklifKalemFormu({ r, sutun, sutunlar, kalem, secili, kilit, sec
         <div className="tk-kf-kutular">
           <span><small>Miktar</small><b>{`${numIn(kalem.qty)} ${kalem.unit}`}</b></span>
           <span><small>Son alış</small><b>{sonAlis ? money(sonAlis.unitTRY) : 'yok'}</b>{sonAlis && <small title={sonAlis.supplier}>{`${fmtDate(sonAlis.date)} · ${sonAlis.supplier}`}</small>}{kiyassiz !== null && <small data-uyari="">{`Karşılaştırılamaz: ${kiyassiz}`}</small>}</span>
-          <span data-ana=""><small>Bu teklifte tutar</small><b>{odenecek === null ? '–' : money(odenecek, 'TRY', 0)}</b><small>{odenecek === null ? tutarYok : ['KDV hariç', vadeDusulmus(odenecek, itemLineCost(bu!.x, kalem) ?? odenecek)].filter(Boolean).join('; ')}</small></span>
+          <span data-ana=""><small>Toplam</small>{odenecek === null ? <b>–</b> : <ParaTutari tl={odenecek} birim={bu!.x.q.currency} kur={bu!.x.c.rate} k={karsilik(r, 'TRY', set)} />}<small>{odenecek === null ? tutarYok : ['KDV hariç', vadeDusulmus(odenecek, itemLineCost(bu!.x, kalem) ?? odenecek)].filter(Boolean).join('; ')}</small></span>
         </div>
         <div className="tk-kf-iki">
           <div className="tk-kf-alanlar">

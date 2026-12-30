@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AdimMatrisiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  BOS_SUZGEC, statuKisaAdi, aralik, duzKalemler, elleKaynagi, emirleriSuz, geriAlGovdeleri, gecerliSecim, gerekceGerekir, gerekceYeterli, gorunenStatu, gorunumOku,
-  hazirlikOzeti, hazirlikOzetMetni, maddeleriAyir, istekGovdeleri, kalemAnahtari, kareTonu, maddeDugmeleri, maddeGeriAlKomutu, maddeIslemi, mercekOku, oncekiDefteri, opKalemleri,
-  adimMaddesi, maddeGeriAlGovdeleri, maddeGovdeleri, maddeKarari, maddeOku, maddeSayimi, maddeYazilacaklari, tekDokunusEylemi, tekHucre,
+  BOS_SUZGEC, aralik, duzKalemler, elleKaynagi, geriAlGovdeleri, gecerliSecim, gerekceGerekir, gerekceYeterli, gorunenStatu,   hazirlikOzeti, hazirlikOzetMetni, maddeleriAyir, istekGovdeleri, kalemAnahtari, maddeDugmeleri, maddeGeriAlKomutu, maddeIslemi, oncekiDefteri, opKalemleri,
+  adimMaddesi, maddeGeriAlGovdeleri, maddeGovdeleri, maddeKarari, maddeSayimi, maddeYazilacaklari, tekDokunusEylemi, tekHucre,
   opSutunlari, secimiAcKapa, secimiSay, yazilacaklar, yazimOzeti, emrinKalemleri, type MatrisMaddesi,
 } from './adim-matrisi.ts';
 
@@ -23,26 +22,19 @@ const E3 = emir(3, 'UE-3', [adim(31, 10, 'beklemede'), adim(32, 20, 'beklemede')
 const E4 = emir(4, 'UE-4', [adim(41, 10, 'bitti')], 'bitti');
 const HEPSI = [E1, E2, E3, E4];
 
-describe('Adım Durumu matrisi: saf kurallar (3604)', () => {
-  it('görünüm adreste: yalnız sablon ayrı sekmedir; eski emir, matris, tablo ve bilinmeyen değer Adımlar\'a düşer', () => {
-    expect(['sablon', 'emir', 'matris', 'tablo', null, 'x'].map(gorunumOku)).toEqual(['sablon', 'adimlar', 'adimlar', 'adimlar', 'adimlar', 'adimlar']);
-  });
-  it('mercek adreste: hazirlik Hazırlık, tek Tek madde merceğidir, gerisi Durum', () => {
-    expect(['hazirlik', 'durum', null, 'tek', 'x'].map(mercekOku)).toEqual(['hazirlik', 'durum', 'durum', 'tek', 'durum']);
-  });
+describe('Listenin adımları: saf kurallar (3604)', () => {
   it('OP sütunları emirlerin op birleşimidir; ek adım kendi sütununu alır', () => {
     expect(opSutunlari(HEPSI).map((s) => s.opNo)).toEqual([10, 20, 25, 30]);
   });
-  it('görünen statü elle yazılan, yoksa sistem; süzgeç statü, elle ve sorunlu ile satırı daraltır', () => {
+  it('görünen statü elle yazılan, yoksa sistem; süzgeç statü, elle ve sorunlu ile adımları daraltır', () => {
     expect(gorunenStatu(E1.adimlar[1] as A)).toBe('malzeme');
     expect(gorunenStatu(E1.adimlar[0] as A)).toBe('baslayabilir');
-    expect(emirleriSuz(HEPSI, BOS_SUZGEC, false).map((e) => e.emirId)).toEqual([1, 2, 3]);
-    expect(emirleriSuz(HEPSI, BOS_SUZGEC, true).map((e) => e.emirId)).toEqual([1, 2, 3, 4]);
-    expect(emirleriSuz(HEPSI, { ...BOS_SUZGEC, yalnizElle: true }, false).map((e) => e.emirId)).toEqual([1]);
-    expect(emirleriSuz(HEPSI, { ...BOS_SUZGEC, yalnizSorunlu: true }, false).map((e) => e.emirId)).toEqual([1, 2]);
-    expect(emirleriSuz(HEPSI, { ...BOS_SUZGEC, statu: 'malzeme' }, false).map((e) => e.emirId)).toEqual([1]);
-    expect(emirleriSuz(HEPSI, { ...BOS_SUZGEC, arama: 'ue-2' }, false).map((e) => e.emirId)).toEqual([2]);
-    expect(emirleriSuz(HEPSI, { ...BOS_SUZGEC, arama: 'ORN-UE-3' }, false).map((e) => e.emirId)).toEqual([3]);
+    const suz = (ek: Partial<typeof BOS_SUZGEC>) => duzKalemler(HEPSI, { ...BOS_SUZGEC, ...ek }).map((k) => k.anahtar);
+    expect(suz({})).toHaveLength(8);
+    expect(suz({ yalnizElle: true })).toEqual(['1:12']);
+    expect(suz({ yalnizSorunlu: true })).toEqual(['1:12', '2:22']);
+    expect(suz({ statu: 'malzeme' })).toEqual(['1:12']);
+    expect(suz({ statu: 'onceki' }), 'elle yazılan adım otomatik durumuyla bulunmaz').toEqual(['1:13']);
   });
   it('seçim: tümü seçiliyse çıkar, değilse ekler; satır, sütun ve aralık kalemleri', () => {
     const satir = emrinKalemleri(E1).map((k) => k.anahtar);
@@ -89,15 +81,14 @@ describe('Adım Durumu matrisi: saf kurallar (3604)', () => {
     expect([o.yazildi, o.kaldirildi, o.atlandi]).toEqual([1, 1, 1]);
     expect(o.basarisiz).toEqual([{ anahtar: kalemAnahtari(2, 22), sonuc: 'eski', neden: 'Durum değişti' }]);
   });
-  it('hazırlık süzgeci: eksik maddesi olmayan adımı olan emir satırdan düşer', () => {
+  it('hazırlık süzgeci: yalnız eksik maddesi olan adımlar kalır', () => {
     const e = emir(7, 'UE-7', [adim(71, 10, 'baslayabilir', null, [madde('cnc', 'eksik'), madde('malzeme', 'tamam')]), adim(72, 20, 'baslayabilir', null, [madde('cnc', 'tamam')])]);
     const s = { ...BOS_SUZGEC, yalnizHazirlikEksik: true };
-    expect(emirleriSuz([e, E1], s, false).map((x) => x.emirId)).toEqual([7]);
-    expect(duzKalemler([e], s).map((k) => k.anahtar)).toEqual(['7:71']);
+    expect(duzKalemler([e, E1], s).map((k) => k.anahtar)).toEqual(['7:71']);
   });
 });
 
-describe('Adım Durumu matrisi: hazırlık özeti ve madde işlemleri (3738)', () => {
+describe('Listenin adımları: hazırlık özeti ve madde işlemleri (3738)', () => {
   const OP = adim(81, 10, 'program', null, [
     madde('cnc', 'eksik'), madde('cizim', 'tamam'), madde('rota', 'gerekmez'), madde('malzeme', 'muaf', 'eksik', ELLE_ONAY),
     madde('makine', 'bilinmiyor'), madde('yayin', 'eksik', 'tamam', ELLE_EKSIK),
@@ -113,9 +104,6 @@ describe('Adım Durumu matrisi: hazırlık özeti ve madde işlemleri (3738)', (
     expect(ayri.gerekli.map((m) => m.madde)).toEqual(['cnc', 'cizim', 'malzeme', 'makine', 'yayin', 'aparat']);
     expect(ayri.gerekmez.map((m) => m.madde)).toEqual(['rota', 'olcu-aleti']);
     expect(maddeleriAyir([])).toEqual({ gerekli: [], gerekmez: [] });
-  });
-  it('kare tonu hâlden: tamam, eksik, muaf; gerekmez ve bilinmiyor boş', () => {
-    expect(OP.maddeler.map(kareTonu)).toEqual(['eksik', 'tamam', 'bos', 'muaf', 'bos', 'eksik']);
   });
   it('düğmeler: gerekmeyene hiçbiri; hazıra onay yok; eksike eksik yok; geri al yalnız elle değerde', () => {
     const d = (i: number) => maddeDugmeleri(OP.maddeler[i] as MatrisMaddesi);
@@ -153,16 +141,7 @@ describe('Adım Durumu matrisi: hazırlık özeti ve madde işlemleri (3738)', (
   });
 });
 
-describe('Adım Durumu matrisi: kısa statü adı (3738)', () => {
-  it('telefon rozeti için altı statünün kısa adı vardır; ötekiler tam adıyla kalır', () => {
-    expect((['beklemede', 'uretimde', 'baslayabilir', 'bitti', 'durdu', 'yayin'] as const).map((s) => statuKisaAdi(s, 'tam'))).toEqual(
-      ['Bekliyor', 'Üretimde', 'Başlayabilir', 'Bitti', 'Durdu', 'Term. yok'],
-    );
-    expect(statuKisaAdi('cizim', 'Çizim revizyonu bekleniyor')).toBe('Çizim revizyonu bekleniyor');
-  });
-});
-
-describe('Adım Durumu matrisi: Tek madde merceği ve toplu madde işlemi (3738 dilim 2)', () => {
+describe('Listenin adımları: tek dokunuş ve toplu madde işlemi (3738 dilim 2)', () => {
   const K = (e: E, a: A) => ({ anahtar: kalemAnahtari(e.emirId, a.isEmriId), emir: e, adim: a });
   // CNC (durduran) ve malzeme (uyaran) için her hâl: eksik, tamam, elle onaylı (muaf), elle eksik (sistemce tamam), gerekmez.
   const EKS = adim(91, 10, 'baslayabilir', null, [madde('cnc', 'eksik'), madde('malzeme', 'eksik')]);
@@ -175,8 +154,7 @@ describe('Adım Durumu matrisi: Tek madde merceği ve toplu madde işlemi (3738 
   const [kEks, kTam, kElo, kEek, kGer] = EM.adimlar.map((a) => K(EM, a)) as [ReturnType<typeof K>, ReturnType<typeof K>, ReturnType<typeof K>, ReturnType<typeof K>, ReturnType<typeof K>];
   const kKapali = K(KAPALI, KAPALI.adimlar[0] as A);
 
-  it('madde adreste: bilinmeyen ya da boş değer CNC maddesine düşer', () => {
-    expect(['cizim', 'takim-omru', 'yok', null].map(maddeOku)).toEqual(['cizim', 'takim-omru', 'cnc', 'cnc']);
+  it('adımda olmayan madde yoktur, uydurulmaz', () => {
     expect(adimMaddesi(EKS, 'malzeme')?.hal).toBe('eksik');
     expect(adimMaddesi(EKS, 'rota')).toBeNull();
   });

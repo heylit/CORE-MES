@@ -8,12 +8,12 @@ import { BASKA_ONAY_BEKLENIYOR, KENDI_ONAYI_METNI, kararFirmalari, kendiKarariMi
 import { butceEngeli } from '../merkez/onay-butcesi.ts';
 import { GIDEN_ONERI, ONERI_GEREKCESI_SINIRI } from '../merkez/onay-onerisi.ts';
 import { backend, S, settings } from '../merkez/store.ts';
+import { karsilik, toplamMetni } from '../merkez/karsilik.ts';
 import { kararAtamasi } from '../merkez/talep-ailesi.ts';
 import { masrafUyarilari } from '../merkez/teklif-sutunlari.ts';
 import type { FirmaSatiri } from '../merkez/teklif-listesi.ts';
 import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { kararaOnayVer, oneriyleGeriGonder, toast } from '../merkez/ui.ts';
-import { money } from '../merkez/util.ts';
 import { TeklifKarsilastirma } from './TeklifKarsilastirma.tsx';
 
 /** Onay bekleyen kararın tablosu ve karar çubuğu: hepsi, bir kısmı ya da hiçbiri. İşareti kalkan kalem notla satın almaya döner, ötekiler onaylanır. */
@@ -38,7 +38,7 @@ export function KararOnayi({ r, firmalar, ayrintilar, uyarilar }: { r: PurchaseR
   const bolunur = r.items.length > 1 && ayrilamazNedeni(r) === null;
   const donen = bolunur ? r.items.filter((it) => isaretsiz.has(it.id)) : [], onaylanan = r.items.filter((it) => !donen.includes(it)), kismi = donen.length > 0;
   const plan = planCost({ ...r, items: onaylanan }, evaluate(r).all, kararAtamasi(r)), tutar = plan.odenecek;
-  const tutarNotu = ['Ödenecek tutar, KDV hariç', ...odenecekNotlari(plan)].join('; ');
+  const k = karsilik(r, 'TRY', settings()), tutarNotu = ['Ödenecek tutar, KDV hariç', ...odenecekNotlari(plan)].join('; ');
   const kendi = kendiKarariMi(r, S.me?.id), baskasiBekler = kendi && settings().dortGoz !== false, engel = butceEngeli(r);
   const notsuz = () => { if (not.trim()) return false; notHatasiYaz(true); if (telefon) notPenceresiYaz(true); else notYeri.current?.querySelector('textarea')?.focus(); return true; };
   const onayla = () => {
@@ -79,7 +79,7 @@ export function KararOnayi({ r, firmalar, ayrintilar, uyarilar }: { r: PurchaseR
   const oneriCubugu = oneri && (
     <section className="tk-cubuk" aria-label="Öneri">
       <div role="status"><b>{farkSayisi ? `${String(farkSayisi)} kalemde başka teklif seçtiniz` : 'Henüz başka teklif seçmediniz'}</b>
-        <small>{farkSayisi ? <>Önerinizle <span className="tk-bolunmez">{money(onerilenTutar, 'TRY', 0)}</span>, satın almanın seçimiyle <span className="tk-bolunmez">{money(satinAlmaTutari, 'TRY', 0)}</span></> : 'Karar değişmez; seçiminiz ve gerekçeniz satın almaya gider.'}</small></div>
+        <small>{farkSayisi ? <>Önerinizle <span className="tk-bolunmez">{toplamMetni(onerilenTutar, k)}</span>, satın almanın seçimiyle <span className="tk-bolunmez">{toplamMetni(satinAlmaTutari, k)}</span></> : 'Karar değişmez; seçiminiz ve gerekçeniz satın almaya gider.'}</small></div>
       {!telefon && <div className="tk-not-kutusu" ref={notYeri} data-hata={gerekceHatasi ? '' : undefined}>{gerekceKutusu}</div>}
       <Dugme disabled={suruyor} onClick={() => { kiptenCik(); vazgecildi.current = true; }}>Vazgeç</Dugme>{geriGonderDugmesi}
     </section>);
@@ -89,7 +89,7 @@ export function KararOnayi({ r, firmalar, ayrintilar, uyarilar }: { r: PurchaseR
       <TeklifKarsilastirma r={r} rol="onaylayan" firmalar={firmalar} ayrintilar={ayrintilar} uyarilar={uyarilar} oneriKipi={oneri ? { atama: farklar, sec: oneriSec } : undefined} onay={!oneri && bolunur && !baskasiBekler ? { disarida: isaretsiz, degistir: (id) => { const y = new Set(isaretsiz); if (!y.delete(id)) y.add(id); isaretsizYaz(y); } } : undefined}
         cubuk={oneriCubugu ??
           <section className="tk-cubuk" ref={onayCubugu} tabIndex={-1} aria-label="Onay">
-            <div><b title={tutarNotu}>{`${String(onaylanan.length)}/${String(r.items.length)} kalem · `}<span className="tk-bolunmez">{money(tutar, 'TRY', 0)}</span></b>{telefon && <small>{tutarNotu}</small>}
+            <div><b title={tutarNotu}>{`${String(onaylanan.length)}/${String(r.items.length)} kalem · `}<span className="tk-bolunmez">{toplamMetni(tutar, k)}</span></b>{telefon && <small>{tutarNotu}</small>}
               {(telefon || engel === null || kismi) && <small>{baskasiBekler ? BASKA_ONAY_BEKLENIYOR : kismi ? `${String(donen.length)} kalem satın almaya döner; ötekiler siparişe geçer.` : bolunur ? 'İşareti kalkan kalem notunuzla satın almaya döner.' : 'Karar onayınızı bekliyor.'}</small>}
               {telefon && masrafUyarilari(r).map((m) => <small key={m} data-uyari="">{m}</small>)}
               {engel !== null && <small data-uyari="" id="ap-butce-engeli" role="status">{engel}</small>}</div>
@@ -103,7 +103,7 @@ export function KararOnayi({ r, firmalar, ayrintilar, uyarilar }: { r: PurchaseR
       <Pencere acik={gerekcePenceresi && oneri !== null} kapat={() => { gerekcePenceresiYaz(false); }} baslik="Öneriyle geri gönder" yaziSorusu={false} alt={geriGonderDugmesi}>{gerekceKutusu}</Pencere>
       <OnayPenceresi acik={kendiSorusu} baslik="Kendi kararınızı onaylıyor musunuz?" onayMetni={onayMetni} onayla={onayla} vazgec={() => { kendiSorusuYaz(false); }}>
         <p>{KENDI_ONAYI_METNI}</p>
-        <p><b>{kararFirmalari(r)}</b>{` · ${money(tutar, 'TRY', 0)}`} <small>{tutarNotu}</small></p>
+        <p><b>{kararFirmalari(r)}</b>{` · ${toplamMetni(tutar, k)}`} <small>{tutarNotu}</small></p>
       </OnayPenceresi>
     </>
   );

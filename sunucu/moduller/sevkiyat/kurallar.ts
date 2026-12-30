@@ -3,7 +3,7 @@
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DEPOSUZ_ELLE_TURLERI } from '#paylasilan/sozlesme/sevkiyat.ts';
-import type { Arac, ElleTuru, GunPlaniCevabi, HaftaDurumu, HaftaPlani, KalemKaynagi, KalemYonu, SevkiyatIsiDurumu, Tasima, TekRotaCevabi, TumIsAsamasi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { Arac, ElleTuru, GunPlaniCevabi, HaftaDurumu, HaftaPlani, KalemKaynagi, KalemYonu, SevkiyatIsi, SevkiyatIsiDurumu, Tasima, TekRotaCevabi, TumIsAsamasi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { RotaOgesi } from './cozucu.ts';
 import { sadelestir } from './arama.ts';
 
@@ -1033,4 +1033,37 @@ export function sevkKalanlari(
     if (kalan > 1e-9) sonuc.push({ takvimId: t.id, sira: t.sira, termin: t.termin, kalan: yuvarla(kalan) });
   }
   return sonuc;
+}
+
+// ---------- sevk formu (5681) ----------
+export const SEVK_FORMU_GELEN = 'Sevk formu yalnız giden işte basılır.';
+export const SEVK_FORMU_MALSIZ = 'Malzeme alma, evrak ve araç işinin sevk formu olmaz.';
+export const SEVK_FORMU_ADETSIZ = 'Gidecek adet daha belli değil; emir bitince ya da adet yazılınca sevk formu basılır.';
+export function sevkFormuEngeli(r: { yon: KalemYonu; elleTuru: ElleTuru | null }, adet: string | null): string | null {
+  if (r.yon !== 'gidis') return SEVK_FORMU_GELEN;
+  if (deposuzMu(r)) return SEVK_FORMU_MALSIZ;
+  return adet === null || Number(adet) <= 0 ? SEVK_FORMU_ADETSIZ : null;
+}
+export interface SevkFormuKalemi { r: SevkiyatIsi; adet: string }
+export interface SevkFormuGrubu { fason: boolean; cikti: boolean; tarih: string | null; kalemler: SevkFormuKalemi[] }
+// Bir form bir teslimdir: aynı firma, tür, gün, yer, araç ve irsaliye no. Çıkmış kalem taslakla, bir müşterinin malı başkasınınkiyle aynı
+// kâğıda girmez; firması bilinmeyen iki kalem başka müşterilerin olabilir, her biri kendi kâğıdındadır.
+export function sevkFormuGruplari(kalemler: readonly SevkFormuKalemi[]): SevkFormuGrubu[] {
+  const gruplar = new Map<string, SevkFormuGrubu>();
+  for (const x of kalemler) {
+    const { r } = x;
+    const fason = r.kaynak === 'fason' || emirsizFasonMu(r);
+    const cikis = r.depo?.zaman ?? null;
+    const tarih = cikis?.slice(0, 10) ?? r.is?.tarih ?? null;
+    const anahtar = JSON.stringify([fason, cikis !== null, tarih, r.firmaId ?? r.firmaAd ?? r.anahtar, r.yer?.noktaId ?? null, r.tasima, r.belgeNo,
+      r.arac === null ? [r.depo?.arac ?? null, r.depo?.sofor ?? null] : [r.arac.id, r.arac.seferNo, r.arac.sofor]]);
+    const grup = gruplar.get(anahtar);
+    if (grup === undefined) gruplar.set(anahtar, { fason, cikti: cikis !== null, tarih, kalemler: [x] });
+    else grup.kalemler.push(x);
+  }
+  return [...gruplar.values()];
+}
+export function firmaAdresMetni(f: { adres: string | null; postaKodu: string | null; ilce: string | null; il: string | null }): string | null {
+  const dolu = (l: readonly (string | null)[]) => l.filter((x): x is string => x !== null && x.trim() !== '');
+  return dolu([f.adres, dolu([f.postaKodu, dolu([f.ilce, f.il]).join(' / ')]).join(' ')]).join('\n') || null;
 }

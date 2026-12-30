@@ -5,7 +5,7 @@ import { Menu, type MenuOgesi } from '../../ortak/arayuz/index.ts';
 import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
 import { beklemeNedeniKisa, beklemeSuresi, bekletmeBaslatmayiKapatir, degisiklikBeklemesi } from './Bekletme.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
-import { OKUYUCU, TERMINALCI, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, TERMINALCI, YAZAR, ac, filtrePaneli, json, sunucuKur } from './test-ortak.tsx';
 
 // 3050 a: bekletme durum değil işarettir. Liste ayrı "Beklemede" süzgeci ve rozet yanında işaret gösterir; emir sayfası şerit,
 // "Devam ettir", "Beklet" penceresi ve kayıt defteri satırları.
@@ -35,9 +35,9 @@ describe('3050 bekletme: liste', () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [PLANLI, BEKLEYEN, URETIMDE] } satisfies EmirlerCevabi) });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('ORN-2');
-    const cipler = screen.getByRole('group', { name: 'Duruma göre süz' });
-    expect(within(cipler).getAllByRole('button').map((b) => b.textContent))
-      .toEqual(['Tümü 3', 'Taslak 0', 'Planlı 2', 'Üretimde 1', 'Duran 0', 'Beklemede 1']);
+    const cipler = filtrePaneli();
+    const secenekler = (ad: string) => within(within(cipler).getByRole('group', { name: ad })).getAllByRole('button').map((b) => b.textContent);
+    expect([secenekler('Durum'), secenekler('İşaret')]).toEqual([['Tümü 3', 'Taslak 0', 'Planlı 2', 'Üretimde 1', 'Duran 0'], ['Beklemede 1']]);
     const satir = screen.getByText('ORN-2').closest('tr')!;
     expect(satir.querySelector('td[data-baslik="Durum"]')?.textContent).toBe('Planlı Beklemede');
     expect(satir.querySelector('td[data-baslik="Şu an"]')?.textContent).toBe('Beklemede: Müşteri onayı bekleniyorDeneme Planlamaci');

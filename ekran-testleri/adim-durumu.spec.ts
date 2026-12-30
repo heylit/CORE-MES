@@ -1,21 +1,24 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './ortak.ts';
+import { ayrintilariAc, expect, test } from './ortak.ts';
 
-// Adım Durumu (2893, 3581, 3738): tek emrin adımları tek tabloda satır satır görünür, ayrıntı satırın altında açılır. Emir ayrıntısına matristeki
-// hücre panelinin "Emri aç" bağlantısıyla girilir; "Matris" düğmesi matrise döner.
+// Adımlar (2893, 3581, 5655): tek emrin adımları emir sayfasında tek tabloda satır satır görünür, ayrıntı satırın altında açılır. Emre
+// listedeki adım penceresinin "Emri aç" bağlantısıyla girilir.
 test.use({ hesap: 'ornek.planlama' });
 
 const emriAc = async (page: Page, ac: (yol: string) => Promise<void>): Promise<void> => {
-  await ac('/adim-durumu');
-  await page.getByRole('table').getByRole('button', { name: /^\S+, OP \d+/ }).first().click();
-  const panel = page.getByRole('complementary', { name: 'Adım ayrıntısı' });
+  await ac('/uretim-emirleri');
+  const liste = page.getByRole('table', { name: 'Üretim emirleri' });
+  await expect(liste).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) < 768) await ayrintilariAc(liste);
+  await liste.getByRole('button', { name: /^\S+, OP \d+/ }).first().click();
+  const panel = page.getByRole('dialog', { name: /· OP \d+ / });
   // "Bu OP'ye özel" bölümü panel açıldıktan sonra yüklenir ve "Emri aç"ı aşağı iter; yüklenirken basılırsa tık kayar, adres değişmez.
   await expect(panel.getByRole('region', { name: 'Bu OP\'ye özel' }).getByText('Yükleniyor…')).toHaveCount(0);
   await panel.getByRole('link', { name: 'Emri aç' }).click();
-  await expect(page).toHaveURL(/emir=\d+/);
+  await expect(page).toHaveURL(/\/uretim-emirleri\/\d+/);
 };
 
-test('matristen emir açılır, adımlar ve sayaç görünür, adım ayrıntısı satırın altında açılır', async ({ page, ag, ac }) => {
+test('listeden emir açılır, adımlar ve sayaç görünür, adım ayrıntısı satırın altında açılır', async ({ page, ag, ac }) => {
   await emriAc(page, ac);
 
   const tablo = page.getByRole('table');
@@ -45,9 +48,6 @@ test('matristen emir açılır, adımlar ve sayaç görünür, adım ayrıntıs�
   await expect(ac1).toHaveAttribute('aria-expanded', 'false');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
 
-  await page.getByRole('button', { name: 'Matris' }).click();
-  await expect(page.getByRole('region', { name: 'Adım matrisi' })).toBeVisible();
-  await expect(page).not.toHaveURL(/emir=/);
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'okuma ve seçim yazmaz').toEqual([]);
 });

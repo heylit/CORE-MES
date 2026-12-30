@@ -4,7 +4,7 @@ import type { AdimliEmirCevabi, EmirAyrintiCevabi, IzlemeEmri, IzlemeListeCevabi
 import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { durumMetni, seritTonu } from './gorunum.ts';
-import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, YAZAR, ac, filtrePaneli, json, sunucuKur } from './test-ortak.tsx';
 
 // 5312: sıradaki adımına sağlam parça kalmayan emir listede ve sayfasında kırmızı "Parça kalmadı"dır; yalnız bir dalı kesilen emir asıl durumunu korur.
 const IST = { id: 3, ad: 'Deneme Tezgah 1' };
@@ -25,7 +25,7 @@ const parcalar: EmirParcalari = { sar: (i) => i, islemler: () => null, adimlar: 
 const AyrintiR = () => <EmirAyrintisi parcalar={parcalar} />;
 const ekran = [{ yol: '/uretim-emirleri', ekran: UretimEmirleri }, { yol: '/uretim-emirleri/:id', ekran: AyrintiR }];
 const rozetler = (no: string) => [...screen.getByText(no).closest('tr')!.querySelectorAll('td[data-baslik="Durum"] .tc-rozet')].map((x) => x.textContent);
-const cipler = () => within(screen.getByRole('group', { name: 'Duruma göre süz' }));
+const cipler = () => within(filtrePaneli());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('5312 parça kalmadı: liste', () => {
@@ -57,7 +57,7 @@ describe('5312 parça kalmadı: liste', () => {
     await istemci.invalidateQueries();
     const cip = await cipler().findByRole('button', { name: 'Parça kalmadı 0' });
     expect(cip.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(cipler().getByRole('button', { name: 'Tümü 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Parça kalmadı süzgecini kaldır' }));
     expect(await screen.findByText('ORN-1')).toBeTruthy();
     expect(cipler().queryByRole('button', { name: /^Parça kalmadı/ })).toBeNull();
   });

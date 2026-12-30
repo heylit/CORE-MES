@@ -36,7 +36,7 @@ describe('mal kabul alanı uyarısı', () => {
     const istekler = kur(DEPOCU, [kabul('ORN-DEP A1-B2')]);
     ac('/stok/mal-kabul');
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/konumlar?tur=kabul&sayfaBoyu=200')).toBe(true));
-    await screen.findByText('Yeni mal kabul');
+    await screen.findByRole('region', { name: 'İrsaliye' });
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByText(MAL_KABUL_ALANI_YOK, { exact: false })).toBeNull();
   });

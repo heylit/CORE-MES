@@ -229,3 +229,11 @@
   display: flex; align-items: center; gap: var(--b-2); margin: 0; padding: var(--b-2) var(--b-3);
   border-radius: var(--yari-2); background: var(--panel2); font-weight: 700;
 }
+
+/* Başlangıç penceresi (5645): yalnız form; pencere ne kadar genişlerse genişlesin tek sütundur. */
+.tc-giris-kucuk { display: grid; grid-template: minmax(100%, auto) / minmax(0, 1fr); align-items: center; padding: var(--b-4) 0; }
+.tc-giris-kucuk .tc-giris-kart {
+  justify-self: center; align-self: center; width: calc(100% - var(--b-4) * 2); max-width: var(--bildirim-genis); min-height: 0;
+  padding: var(--b-5); border: 1px solid var(--edge); border-radius: var(--yari-3);
+}
+.tc-giris-kucuk .tc-giris-kart::before { content: none; }

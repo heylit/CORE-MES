@@ -191,23 +191,31 @@ export function useIzgaraOlcusu(kap: RefObject<HTMLDivElement | null>, etkin: bo
       tablo.style.width = `${String(enler.reduce((t, g) => t + g, 0))}px`;
       tablo.setAttribute('data-genislikli', '');
     }
-    yapisikKenarlar(el, tablo, basliklar);
+    let kurulan = yapisikKenarlar(el, tablo, basliklar);
     // Odaklanabilen ayırıcı aria-valuenow ister; değer düzen uygulandıktan sonraki genişliktir (sıfırlanınca da güncel kalır).
     for (const th of basliklar) {
       const a = th.dataset.sutun;
       const g = a === undefined ? undefined : duzen.genislik[a];
       th.querySelector(':scope > .tc-tablo-genislik')?.setAttribute('aria-valuenow', String(g ?? Math.round(th.getBoundingClientRect().width)));
     }
-    const yeniden = () => { yapisikKenarlar(el, tablo, basliklar); };
+    const yeniden = () => { kurulan = yapisikKenarlar(el, tablo, basliklar); };
     window.addEventListener('resize', yeniden);
-    return () => { window.removeEventListener('resize', yeniden); };
+    // Yapışık sütunun eni sonradan da değişir (yazı tipi geç gelir, kap daralır); yanındaki yapışık sütun eski yerinde kalıp aradakini örtmesin.
+    // Tek yapışık sütunun kenarı kimsenin enine bağlı değildir, izlenmez.
+    const yapisik = (['tc-tablo-sabit-sol', 'tc-tablo-sabit-sag'] as const).map((s) => basliklar.filter((th) => th.classList.contains(s))).filter((l) => l.length > 1).flat();
+    const gozcu = yapisik.length > 0 && typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => { if (yapisik.some((th) => Math.abs((kurulan.get(th) ?? 0) - th.getBoundingClientRect().width) > 0.5)) yeniden(); }) : null;
+    for (const th of yapisik) gozcu?.observe(th);
+    return () => { gozcu?.disconnect(); window.removeEventListener('resize', yeniden); };
   }, [kap, etkin, duzen, imza, satirlar]);
 }
 
 // Yapışık sütunlar kabın en çok bu payını tutar; aşan sabit sütun yerinde durmaz, satırla kayar (aradaki sütunlara erişilsin).
 const SABIT_PAYI = 0.6;
 
-function yapisikKenarlar(kap: HTMLElement, tablo: HTMLTableElement, basliklar: readonly HTMLTableCellElement[]): void {
+// Hesapta kullandığı enleri döner.
+function yapisikKenarlar(kap: HTMLElement, tablo: HTMLTableElement, basliklar: readonly HTMLTableCellElement[]): Map<HTMLTableCellElement, number> {
+  const enler = new Map<HTMLTableCellElement, number>();
   const hucreler = (a: string) => tablo.querySelectorAll<HTMLElement>(`:scope > * > tr > [data-sutun="${CSS.escape(a)}"]`);
   // Yalnız önceki hesabın yazdığı hücreler temizlenir; büyük tabloda her hücreye dokunmak gereksiz stil hesabı doğurur (4387).
   for (const h of tablo.querySelectorAll<HTMLElement>('[data-sutun][style*="left"], [data-sutun][style*="right"], [data-sutun][data-serbest]')) {
@@ -219,6 +227,7 @@ function yapisikKenarlar(kap: HTMLElement, tablo: HTMLTableElement, basliklar: r
     for (const th of liste) {
       const a = th.dataset.sutun;
       const en = th.getBoundingClientRect().width;
+      enler.set(th, en);
       const st = getComputedStyle(th);
       if (st.position !== 'sticky' || a === undefined) { onceki = null; continue; }
       const ilk = th === basliklar.find((b) => b.dataset.sutun !== undefined);
@@ -235,6 +244,7 @@ function yapisikKenarlar(kap: HTMLElement, tablo: HTMLTableElement, basliklar: r
   };
   yan(basliklar.filter((th) => th.classList.contains('tc-tablo-sabit-sol')), 'left');
   yan(basliklar.filter((th) => th.classList.contains('tc-tablo-sabit-sag')).reverse(), 'right');
+  return enler;
 }
 
 // Başlığın sağ kenarındaki tutamak: sürükleyince genişlik canlı değişir, bırakınca saklanır; çift tık içeriğe sığdırır.

@@ -2,6 +2,9 @@
 // aynı kuralı kullanır: noktası belli kayıt işe çevrilir (yük bilinmez ve boş kalır; paleti planlayıcı durakta girer); noktasız kayıt çevrilmez.
 import type { Bekleyen, IsGovdesi } from './sozlesme/sevkiyat.ts';
 
+// 5681: tek istekte basılan sevk formuna giren en çok kalem (sözleşme ve tablodaki toplu düğme).
+export const SEVK_FORMU_KALEM_EN_COK = 100;
+
 const ONDALIK = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 export const sayiMetni = (deger: number | string): string => ONDALIK.format(Number(deger));
 // Kalemin miktarı kartın birimiyle (30 kg); birimi bilinmeyen kalem adet sayılır.

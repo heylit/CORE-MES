@@ -80,6 +80,10 @@ export function emirleriGetir(db: Db, durum: EmirDurumu | null, yalnizIstasyonlu
   );
 }
 
+export function emirleriKimlikleGetir(db: Db, idler: readonly number[]): Promise<EmirSatiri[]> {
+  return db.sorgu<EmirSatiri>(`SELECT ${EMIR} FROM uretim_emri e WHERE e.id = ANY($1::int[]) ORDER BY e.id DESC`, [[...idler]]);
+}
+
 // Açık (planlı ya da başlamış, arşivde olmayan) emirler ve üst işleri. Bütün satır okunmaz: yalnız sayılacaklar içindir.
 export const acikEmirUstleri = (db: Db): Promise<{ id: number; ustEmirId: number | null }[]> => db.sorgu(
   `SELECT e.id, e.ust_emir_id AS "ustEmirId" FROM uretim_emri e WHERE e.durum = ANY($1::text[]) AND NOT e.arsiv`, [[...ACIK_EMIR_DURUMLARI]]);

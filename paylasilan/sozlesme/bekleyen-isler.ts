@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { tarihSemasi, zamanSemasi as zaman } from '../zaman.ts';
 import { reworkOnerisi } from './rework-onerisi.ts';
+import { izlemeEmirSemasi } from './uretim-emirleri.ts';
 
 // Planlamanın bekleyen işleri: onay bekleyen rework önerisi, kararı verilmiş ama adımı doldurulmamış rework, hurda ve redle eksik kalan adet.
 export const BEKLEYEN_ISLER_YOLU = '/uretim-emirleri?gorunum=bekleyen';
@@ -24,7 +25,9 @@ export const bekleyenIs = z.object({
   kisi: z.string().nullable(), bekliyor: zaman, gecikti: z.boolean(),
   musteriTermini: tarihSemasi.nullable(),
 });
-export const bekleyenIslerCevabi = z.object({ isler: z.array(bekleyenIs) });
+// emirler: işlerin emir satırları, listedeki biçimiyle; bitmiş emir ve partilere bölünmüş kök emir açık listede olmadığı için buradan çizilir.
+// İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
+export const bekleyenIslerCevabi = z.object({ isler: z.array(bekleyenIs), emirler: z.array(izlemeEmirSemasi).optional() });
 
 // adet: ekranda görülen eksik; o arada değiştiyse reddedilir.
 export const telafiGerekmiyorGovdesi = z.object({

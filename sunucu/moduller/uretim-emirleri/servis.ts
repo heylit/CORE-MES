@@ -36,6 +36,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { AdimPayHatalilari, IstasyonDurumu, MakineAyrimi, OnculTuru, ParcaKalmadi, PlanPayi } from './kurallar.ts';
 import { gorunenIsEmirleri } from './gizli-adim.ts';
 import { hurdaTabaniniKoru } from './hurda-tabani.ts';
+import { planBitisleri } from './plan-bitisi.ts';
 import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, adimHedefleri, birlesmeAdimiBiterMi, emirdenGiren, onculSaglami, kararBeklerkenDenetle, kolAdimiBaslarMi, kolSonuysaKatil, parcaKalmayanlar, parcasizKoluKes, fasonaGidenleKoru, muayeneBekleyeniOku, muayeneBelgeKapisi, muayeneKarariniYaz, oncekiAdim, ustuOnceKilitle } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, sayimiTutanAyirma, sayimLotuBagli, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
@@ -394,28 +395,24 @@ const planZamanlari = async (db: Db, isEmriIdleri: readonly number[]): ReturnTyp
   (planZamani === null || isEmriIdleri.length === 0 ? [] : planZamani(db, isEmriIdleri));
 export const planBaslangiclari = async (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string>> =>
   new Map((await planZamanlari(db, isEmriIdleri)).map((p) => [p.isEmriId, p.baslangic]));
-export const planBitisleri = async (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string>> =>
-  new Map((await planZamanlari(db, isEmriIdleri)).map((p) => [p.isEmriId, p.bitis]));
+interface ListeEki { planBaslangic: string | null; planBitis: string | null; planEksikAdim?: number; planDonusuBilinmiyor?: boolean; termin: string | null; musteriTermini: string | null; kapanis: string | null; hataliAdet: number | null }
 
-interface ListeEki { planBaslangic: string | null; planBitis: string | null; termin: string | null; musteriTermini: string | null; kapanis: string | null; hataliAdet: number | null }
-
-// 4081: listenin planlanan zamanı (emrin adımlarının canlı plandaki ilk başlangıcı ve son bitişi), termini, kapanış anı ve hatalı adedi.
+// 4081: listenin planlanan zamanı (emrin adımlarının canlı plandaki ilk başlangıcı, emrin plan bitişi), termini, kapanış anı ve hatalı adedi.
 // Hatalı adet iş emirli emirde adımların hatalı kayıt adetlerinin toplamıdır; kaydı liste sınırına ulaşan emirde toplam bilinmez (null).
 async function listeEkleri(db: Db, satirlar: readonly EmirSatiri[], adimlar: ReadonlyMap<number, readonly sorgular.IsEmriSatiri[]>): Promise<Map<number, ListeEki>> {
   const idler = satirlar.map((s) => s.id);
   const sonuc = new Map<number, ListeEki>();
   if (idler.length === 0) return sonuc;
   const isEmriEmri = new Map([...adimlar].flatMap(([emirId, l]) => l.map((i) => [i.id, emirId] as const)));
-  const plan = new Map<number, { baslangic: string; bitis: string }>();
+  const iptaller = new Set(satirlar.filter((s) => s.durum === 'iptal').map((s) => s.id));
+  const plan = new Map<number, string>();
   for (const p of await planZamanlari(db, [...isEmriEmri.keys()])) {
     const emirId = isEmriEmri.get(p.isEmriId);
-    if (emirId === undefined) continue;
+    if (emirId === undefined || iptaller.has(emirId)) continue;
     const o = plan.get(emirId);
-    plan.set(emirId, o === undefined ? { baslangic: p.baslangic, bitis: p.bitis } : {
-      baslangic: Date.parse(p.baslangic) < Date.parse(o.baslangic) ? p.baslangic : o.baslangic,
-      bitis: Date.parse(p.bitis) > Date.parse(o.bitis) ? p.bitis : o.bitis,
-    });
+    if (o === undefined || Date.parse(p.baslangic) < Date.parse(o)) plan.set(emirId, p.baslangic);
   }
+  const bitisler = await planBitisleri(db, idler);
   const adimli = satirlar.filter((s) => s.malzemeNo !== null).map((s) => s.id);
   const adimliKume = new Set(adimli);
   const hataliSayisi = new Map((adimli.length === 0 ? [] : await sorgular.hataliKayitSayilari(db, adimli)).map((x) => [x.emirId, x.sayi]));
@@ -423,10 +420,11 @@ async function listeEkleri(db: Db, satirlar: readonly EmirSatiri[], adimlar: Rea
   for (const x of adimli.length === 0 ? [] : await sorgular.hataliAdimAdetleri(db, adimli)) hatali.set(x.emirId, (hatali.get(x.emirId) ?? 0) + x.adet);
   const musteri = await emirMusteriTerminleri(db, idler);
   for (const t of await sorgular.listeTarihleri(db, idler)) {
-    const p = plan.get(t.id);
+    const b = bitisler.get(t.id);
     const adimliMi = adimliKume.has(t.id);
     sonuc.set(t.id, {
-      planBaslangic: p?.baslangic ?? null, planBitis: p?.bitis ?? null, termin: t.termin, musteriTermini: musteri.get(t.id) ?? null, kapanis: t.kapanis,
+      planBaslangic: plan.get(t.id) ?? null, planBitis: b?.bitis ?? null, ...(b === undefined ? {} : { planEksikAdim: b.eksikAdim, planDonusuBilinmiyor: b.donusBilinmiyor }),
+      termin: t.termin, musteriTermini: musteri.get(t.id) ?? null, kapanis: t.kapanis,
       hataliAdet: !adimliMi || (hataliSayisi.get(t.id) ?? 0) >= sorgular.HATALI_LISTE_SINIRI ? null : hatali.get(t.id) ?? 0,
     });
   }
@@ -817,6 +815,15 @@ export async function izlemeListesi(
   // 4282: üst kaydın açık adımları çalışmaz; haritada ve atölye listesinde partileri görünür.
   const emirler = await izlemeyeCevir(db, await gizlileriAyikla(db, satirlar.filter((e) => !e.ustKayit || !(ACIK_EMIR_DURUMLARI as readonly EmirDurumu[]).includes(e.durum))));
   return { emirler: acikSuzgec ? emirler.filter((e) => e.durum === durum) : emirler };
+}
+
+// Kimliği verilen emirler listedeki biçimiyle, durumu ne olursa olsun; üst kaydın durumu partilerinden gelir (emirAyrintisi ile aynı).
+export async function emirSatirlari(db: Db, idler: readonly number[]): Promise<IzlemeEmri[]> {
+  if (idler.length === 0) return [];
+  const satirlar = await sorgular.emirleriKimlikleGetir(db, idler);
+  const ustler = satirlar.filter((e) => e.ustKayit).map((e) => e.id);
+  const baslamis = ustler.length === 0 ? new Set<number>() : await sorgular.partisiBaslamisUstKayitlar(db, ustler);
+  return (await izlemeyeCevir(db, satirlar)).map((e) => (ustler.includes(e.id) ? { ...e, durum: ustKaydinGorunenDurumu(e.durum, baslamis.has(e.id)) } : e));
 }
 
 // Son `gun` günde kapanan emirler, izleme biçiminde (Fabrika Haritası; karar 1613 a).

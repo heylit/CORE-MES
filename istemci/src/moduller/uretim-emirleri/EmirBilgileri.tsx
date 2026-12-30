@@ -1,7 +1,7 @@
 import { emrinParcaRevYazisi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { EmirRotasi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { BilgiListesi, Rozet, Tablo, type BilgiSatiri, type Sutun } from '../../ortak/arayuz/index.ts';
-import { gunMetni, parcaRevMetni, zamanMetni } from './gorunum.ts';
+import { gunMetni, parcaRevMetni, planBitisiMetni, zamanMetni } from './gorunum.ts';
 import { useParcaRevizyonlari } from './ParcaRevizyonuSeridi.tsx';
 
 // 4484, 4710: "Emir bilgileri" sekmesi. Emrin künyesi ve açıldığı rota ile parça revizyonu, bugün geçerli olanla yan yana. Parça
@@ -33,7 +33,7 @@ function bilgiSatirlari(emir: IzlemeEmri): BilgiSatiri[] {
     ['Emir adedi', String(emir.adet)],
     ['İstasyon', emir.istasyon?.ad ?? null],
     // 4702: hesaplanan gün planın bitişidir; sipariş termini yalnız bilgidir, emrin teslimiyle aynı olsa da ayrı adla yazılır.
-    ['Planlanan bitiş', zamanMetni(emir.planBitis ?? null) ?? (emir.bitis === null && emir.iptal === null ? 'Planda yok' : null)],
+    ['Planlanan bitiş', planBitisiMetni(emir)],
     ['Sipariş termini', emir.musteriTermini == null ? null : gunMetni(emir.musteriTermini)],
     ['Emrin teslimi', emir.termin == null ? null : gunMetni(emir.termin)],
     ['Açan', emir.acan.ad],

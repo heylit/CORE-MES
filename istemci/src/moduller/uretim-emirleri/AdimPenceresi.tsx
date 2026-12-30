@@ -1,31 +1,27 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { ElleYazilanStatu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { CokSatir, Dugme, Rozet, Secim, Simge } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, Pencere, Simge } from '../../ortak/arayuz/index.ts';
 import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
-import { ELLE_YAZILIR, STATU, STATU_KAYNAGI } from './adim-durumu.ts';
+import { STATU, STATU_KAYNAGI } from './adim-durumu.ts';
 import { useAdimKomutu } from './adim-komutu.ts';
 import { GEREKCE_EN_AZ, hedefMesaji } from './adim-tablosu.ts';
 import {
-  emirKapali, gerekceYeterli, gorunenStatu, hazirlikOzeti, maddeleriAyir, hazirlikOzetMetni, maddeDugmeleri, maddeGeriAlKomutu, maddeIslemi, statuKisaAdi,
+  emirKapali, farkMetni, gerekceYeterli, hazirlikOzeti, maddeleriAyir, maddeDugmeleri, maddeGeriAlKomutu, maddeIslemi,
   type Kalem, type MatrisMaddesi,
 } from './adim-matrisi.ts';
-import { HazirlikCubugu } from './HazirlikCubugu.tsx';
 import { MADDE, halGorunumu } from './hazirlik-bilgisi.ts';
 import { OpOzelBolumu } from './OpOzelBolumu.tsx';
-import { useYapisikBoy } from './yapisik-boy.ts';
-import { adimAdedi } from './gorunum.ts';
+import { adimAdedi, type ListedenGelis } from './gorunum.ts';
+import { SonDurumHucresi, StatuHucresi } from './DurumHucreleri.tsx';
+import './adim-matrisi.css';
 
-// 3738: hücre paneli. Seçili adımın statüsü (elle yaz, otomatiğe dön) ve hazırlık maddeleri tek yerde; maddeler tek tek onaylanır, elle eksik
-// işaretlenir, elle değer geri alınır. Komutlar Adım Durumu'ndakilerle aynıdır (adim-tablosu.ts) ve aynı uçlara gider; yazma yetkisi aynıdır.
+// 3738, 5655: adımın penceresi. Durumu, son durumu ve hazırlık maddeleri tek yerde; maddeler tek tek onaylanır, elle eksik işaretlenir, elle değer
+// geri alınır. Durum ve son durum listedeki hücrelerin kendisidir; komutlar emir sayfasındakilerle aynı uçlara gider.
 interface Ozellikler {
   kalem: Kalem;
   yazabilir: boolean;
-  // Dar ekranda panel alttaki yapışan şeridin içinde katlanır.
-  katli: boolean;
-  // Hücreden statü yazımı: çalışan adımda uyarı ve onay planı matrisin kendisindedir.
-  statuYaz: (k: Kalem, hedef: ElleYazilanStatu | null) => void;
-  mesgul: boolean;
+  // Biten listede emrin sayfasından gelinmiş gibi Geri çalışsın diye listenin adresi.
+  liste: string;
   kapat: () => void;
   yenile: () => Promise<void>;
 }
@@ -46,16 +42,14 @@ const altSatir = (m: MatrisMaddesi): string => {
   return 'Sistem bu maddeyi denetlemiyor';
 };
 
-export function HucrePaneli({ kalem, yazabilir, katli, statuYaz, mesgul, kapat, yenile }: Ozellikler) {
+export function AdimPenceresi({ kalem, yazabilir, liste, kapat, yenile }: Ozellikler) {
   const { emir, adim } = kalem;
-  const g = gorunenStatu(adim);
   const kapali = emirKapali(emir);
   const duzenler = yazabilir && !kapali;
   const baslik = `${emir.emirNo} · OP ${String(adim.opNo)} ${adim.ad}`;
   const komut = useAdimKomutu(emir.emirId, adim.isEmriId, () => undefined);
   // Gerekçe isteyen madde: durduran maddenin elle onayı ya da elle eksiği (2893-2 b).
   const [gerekceli, gerekceliYaz] = useState<{ madde: MatrisMaddesi['madde']; hedef: 'hazir' | 'eksik' } | null>(null);
-  const panelBoyu = useYapisikBoy('--am-panel-boy');
   const [gerekce, gerekceYaz] = useState('');
   const sonra = () => { void yenile(); };
   const kapatGerekce = () => { gerekceliYaz(null); gerekceYaz(''); };
@@ -116,36 +110,24 @@ export function HucrePaneli({ kalem, yazabilir, katli, statuYaz, mesgul, kapat, 
 
   const ozet = hazirlikOzeti(adim);
   const { gerekli, gerekmez } = maddeleriAyir(adim.maddeler);
-  // 4076-1: panel matrisin altında tam genişlikte açılır; solda emir ve statü, sağda hazırlık maddeleri. Gerekmeyen maddeler tek satırda katlıdır.
-  const icerik = (
-    <div className="tc-am-panel-ic">
+  return (
+    <Pencere acik tur="yan" kapat={kapat} baslik={baslik} altBaslik={`${emir.urun.ad}${emir.teslim === null ? '' : ` · termin ${tarihMetni(emir.teslim)}`}`} alt={<Dugme onClick={kapat}>Kapat</Dugme>}>
+      <div className="tc-am-panel-ic">
       <div className="tc-am-panel-sol">
-        {/* Başlığın hemen altında: geç yüklenen "Bu OP'ye özel" bölümü aşağıda büyür, bağlantı yerinden kaymaz. */}
-        <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal tc-am-emri-ac" to={`/uretim-emirleri?gorunum=adim-durumu&emir=${String(emir.emirId)}`}>Emri aç</Link>
-        <p className="tc-emir-not">{emir.urun.ad}{emir.teslim === null ? '' : ` · termin ${tarihMetni(emir.teslim)}`}</p>
-        <div className="tc-am-panel-durum">
-          <Rozet ton={STATU[g].ton}><Simge ad={STATU[g].simge} boyut="k" />{katli ? statuKisaAdi(g, STATU[g].ad) : STATU[g].ad}</Rozet>
-          <Rozet ton="pasif">{adim.elle === null ? 'otomatik' : 'elle yazıldı'}</Rozet>
-          <span className="tc-am-panel-hz" aria-label={hazirlikOzetMetni(ozet)}><HazirlikCubugu adim={adim} /></span>
+        <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal tc-am-emri-ac" to={`/uretim-emirleri/${String(emir.emirId)}`} state={{ liste } satisfies ListedenGelis}>Emri aç</Link>
+        <div className="tc-am-panel-hucreler">
+          <span className="tc-emir-alt-satir">Durum</span>
+          <StatuHucresi emirId={emir.emirId} emirNo={emir.emirNo} emirDurumu={emir.durum} adim={adim} yazilir={yazabilir} />
+          <span className="tc-emir-alt-satir">Son durum</span>
+          {<SonDurumHucresi emirId={emir.emirId} emirNo={emir.emirNo} isEmriId={adim.isEmriId} baslik={baslik} sonDurum={adim.sonDurum} yazilir={yazabilir} />}
+          <span className="tc-emir-alt-satir">Hazırlık</span>
+          <span>{ozet.toplam === 0 ? 'Gerekli madde yok' : `${String(ozet.tamam)} / ${String(ozet.toplam)} hazır${ozet.eksik > 0 ? `, ${String(ozet.eksik)} eksik` : ''}`}{adim.sablondanFark > 0 && <small className="tc-emir-alt-satir">{farkMetni(adim.sablondanFark)}</small>}</span>
         </div>
-        {duzenler && (
-          <div className="tc-am-panel-statu">
-            <Secim etiket="Statü değiştir" bosSecenek="Otomatik (sistem)" value={adim.elle?.statu ?? ''} disabled={mesgul}
-              onChange={(o) => {
-                const v = o.target.value as ElleYazilanStatu | '';
-                if (v === '') { if (adim.elle !== null) statuYaz(kalem, null); } else statuYaz(kalem, v);
-              }}
-              secenekler={ELLE_YAZILIR.map((x) => ({ deger: x, baslik: STATU[x].ad }))} />
-            <Dugme simge="rotate" disabled={mesgul || adim.elle === null} onClick={() => { statuYaz(kalem, null); }}>Otomatiğe dön</Dugme>
-          </div>
-        )}
         <dl className="tc-am-ayrinti">
           <dt>Sistem</dt><dd>{STATU[adim.sistemStatusu].ad}<small>{STATU_KAYNAGI[adim.sistemStatusu]}</small></dd>
           <dt>İlerleme</dt><dd>{adimAdedi(adim)}</dd>
-          <dt>Elle</dt>
-          <dd>{adim.elle === null ? 'Yok (otomatik)' : <>{STATU[adim.elle.statu].ad}<small>{adim.elle.kisiAdi ?? 'Kişi'} · {zamanMetni(adim.elle.zaman)}{adim.elle.not === null || adim.elle.not === '' ? '' : ` · ${adim.elle.not}`}</small></>}</dd>
         </dl>
-        {kapali && <p className="tc-emir-not">Emir bitti; elle statü ve hazırlık yazılmaz.</p>}
+        {kapali && <p className="tc-emir-not">Emir bitti; elle durum ve hazırlık yazılmaz.</p>}
         {!yazabilir && <p className="tc-emir-not"><Simge ad="lock" boyut="k" /> Yazma yetkiniz yok.</p>}
       </div>
       <div className="tc-am-panel-sag">
@@ -163,26 +145,7 @@ export function HucrePaneli({ kalem, yazabilir, katli, statuYaz, mesgul, kapat, 
         </section>
         <OpOzelBolumu emirId={emir.emirId} isEmriId={adim.isEmriId} duzenler={duzenler} maddeler={adim.maddeler} yenile={yenile} />
       </div>
-    </div>
-  );
-  if (katli) {
-    return (
-      <aside className="tc-am-panel tc-am-panel-katli" aria-label="Adım ayrıntısı">
-        <details open>
-          <summary tabIndex={-1} data-ilk-odak>{baslik}</summary>
-          {icerik}
-        </details>
-        <Dugme simge="x" aria-label="Ayrıntıyı kapat" onClick={kapat} />
-      </aside>
-    );
-  }
-  return (
-    <aside className="tc-am-panel" ref={panelBoyu} aria-label="Adım ayrıntısı">
-      <div className="tc-am-panel-ust">
-        <h3 tabIndex={-1} data-ilk-odak>{baslik}</h3>
-        <Dugme simge="x" aria-label="Ayrıntıyı kapat" onClick={kapat} />
       </div>
-      {icerik}
-    </aside>
+    </Pencere>
   );
 }

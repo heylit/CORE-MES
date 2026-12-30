@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { MiniPanoKutucugu } from './MiniPano.tsx';
+import { MiniPanoKutucugu, MiniPanoSeridi } from './MiniPano.tsx';
 
 function Adres() {
   const { pathname, search } = useLocation();
@@ -30,6 +30,22 @@ describe('MiniPanoKutucugu', () => {
     unmount();
     ciz(4, 'dikkat');
     expect(screen.getByRole('button', { name: /Geciken teslim/ }).dataset.ton).toBe('dikkat');
+  });
+
+  it('listesi olmayan sayi basilmaz', () => {
+    render(<MemoryRouter><MiniPanoKutucugu baslik="Bugün biten" simge="check" sayi={12} altMetin="sağlam parça" /></MemoryRouter>);
+    expect(screen.getByText('12')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('seritte sayi birimiyle durur; bilinmeyen tire, ton yalniz sifirdan buyukken', () => {
+    const { container, rerender } = render(<MiniPanoSeridi sayi={3} birim="geciken" ton="dikkat" />);
+    expect(container.textContent).toBe('3geciken');
+    expect(container.querySelector('[data-ton="dikkat"]')).toBeTruthy();
+    rerender(<MiniPanoSeridi sayi={0} birim="geciken" ton="dikkat" />);
+    expect(container.querySelector('[data-ton]')).toBeNull();
+    rerender(<MiniPanoSeridi sayi={null} birim="geciken" ton="dikkat" />);
+    expect(container.textContent).toBe('—');
   });
 
   it('tiklaninca ana pencerede listeyi acar ve ana pencereyi one getirir', () => {

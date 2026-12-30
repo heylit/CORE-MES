@@ -77,7 +77,7 @@ export function IsHazirligi({ sablonAc }: { sablonAc: () => void }) {
   const telefon = useTelefon();
   const yetki = useYetki();
   const istemci = useQueryClient();
-  const veri = useQuery({ queryKey: anahtarlar.adimMatrisi(false), queryFn: () => api.get<AdimMatrisiCevabi>('/adimli-emirler/adim-matrisi') });
+  const veri = useQuery({ queryKey: anahtarlar.adimMatrisi(), queryFn: () => api.get<AdimMatrisiCevabi>('/adimli-emirler/adim-matrisi') });
   const [kutu, kutuYaz] = useState<Kutu | null>(null);
   const [ara, araYaz] = useAdresAramasi();
   const [makine, makineYaz] = useState('');
