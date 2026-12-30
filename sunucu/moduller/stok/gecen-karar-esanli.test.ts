@@ -103,7 +103,7 @@ describe('5401 karar ve sayım aynı anda (gerçek PostgreSQL)', { timeout: 240_
     await defter();
   });
 
-  test('G19: karar bekleyeni ve reddi olmayan işin sayımı, hurdası ve azaltması parçanın geçtiği adımları okumaz', async () => {
+  test('G19: karar bekleyeni ve reddi olmayan işin sayımı yalnız bunu sorar, hurdası ve azaltması hiç sormaz', async () => {
     const e = await ac({ adimlar: 2 }), vt = o().vt, { tx } = vt;
     await adimaSay(e, 10, 8);
     await gecir(e, 8);
@@ -122,7 +122,8 @@ describe('5401 karar ve sayım aynı anda (gerçek PostgreSQL)', { timeout: 240_
       return [/AS "ayirmaId",\s+extract/, /SELECT EXISTS \(SELECT 1 FROM stok_hareketi h WHERE h\.uretim_emri_id = \$1 AND \(\(h\.kaynak_kalite_durumu = 'karar_bekliyor'/].map((m) => sorgular.filter((s) => m.test(s)).length);
     };
     try {
-      assert.deepEqual(await okunan(() => adimaSay(e, 20, 5)), [0, 0]);
+      // Sayım bir kez sorar: kararı ya da reddi olan satır yoksa ürünün hesabı (5494) da okunmaz.
+      assert.deepEqual(await okunan(() => adimaSay(e, 20, 5)), [1, 0]);
       assert.deepEqual(await okunan(() => adimaSay(e, 20, -2)), [0, 1]);
       assert.deepEqual(await okunan(() => hurdaSay(e, 20, 2)), [0, 0]);
       assert.deepEqual(await okunan(() => hurdaSay(e, 20, -1)), [0, 1]);

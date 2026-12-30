@@ -68,6 +68,7 @@ import { enAzi, kararsiz } from './miras.ts';
 import { besledigiEmreAyir } from './rezerve.ts';
 import { verileniGeriAl } from './alt-parca.ts';
 import { statuCevir, uretimGirisiniDus } from './statu-cevirme.ts';
+import { sayimdaRedineYetistir, urunHesabi } from './urun-hesabi.ts';
 import {
   type HurdaYansimasi,
   type KararBorclari,
@@ -147,7 +148,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     await korumali(async () => {
       if (fark > 0n) {
         const ondenGelen = bilgi === null || g.isEmriId === null ? null : await ondenGelenKusur(db, bilgi, plan, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir });
-        await uretimAdiminiYaz(db, { ...y, ondenGelen }, plan, z);
+        const hesap = bilgi === null || g.isEmriId === null || parca !== undefined ? null : await urunHesabi(db, bilgi, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir });
+        await uretimAdiminiYaz(db, { ...y, ondenGelen, hesaptan: hesap?.kusur ?? null }, plan, z);
+        for (const ileti of hesap === null ? [] : await sayimdaRedineYetistir(db, hesap, g.kisiId)) y.uyarilar!.add(ileti);
         await sayilincaGidisEksisiniKapat(db, z, { kisiId: g.kisiId, urunNo: malzemeId, konumId, aciklama });
         return;
       }

@@ -19,6 +19,7 @@ import { type AyrilabilirParca, parcaKalitesiniCevir, type ParcaKalitesiIstegi }
 import { korumali } from './ortak.ts';
 import { besledigiEmreAyir } from './rezerve.ts';
 import { type BekleyenHal, type KararIsleyici, kararIsleyicisi } from './uygunsuzluk-karari.ts';
+import { rettedeRedineYetistir } from './urun-hesabi.ts';
 import { kartOnce } from './yazim-tipleri.ts';
 
 // ---- Kalite kararı (131 b, 136 a) ----------------------------------------------------------------------------------------------
@@ -117,10 +118,16 @@ async function kararaBagla(
 export async function kaliteKarariYansit(db: Db, g: KaliteKarariYansimasi): Promise<{ uyari: string | null }> {
   const { gecis, isEmriId } = g;
   const iletiler = await korumali(() => (gecis == null || isEmriId === null || gecis.yalnizAdimda(isEmriId) ? adimdakiKarar(db, g) : gecenKarar(db, {
-    ...g, gecis, isEmriId, neden: g.karar === 'ret' ? ILK_PARCA_RETI : `${KALITE_KARARI}: onay`, isle: () => { gecis.kararVer(isEmriId, g.karar === 'ret'); },
+    ...g, gecis, isEmriId, neden: g.karar === 'ret' ? ILK_PARCA_RETI : `${KALITE_KARARI}: onay`, isle: () => { gecis.kararVer(isEmriId, g.karar === 'ret'); }, ...(g.karar === 'ret' ? { urunuYetistir: rettenSonra(db, gecis, g, isEmriId) } : {}),
   })));
   if (g.karar === 'onay') await onaylananlaGidisEksisiniKapat(db, g.kisiId, g.uretimEmriId);
   return { uyari: tekSatir(iletiler) };
+}
+// Stokla uzlaştırılmış hesap, sırası bozuk işte stoktaki kaymayı da taşır: ürünün reddi sayımların kendisinden okunur.
+function rettenSonra(db: Db, gecis: AdimGecisi, g: { uretimEmriId: number; kisiId: number }, isEmriId: number): () => Promise<number> {
+  const temiz = gecis.stoktakiUrune();
+  temiz.kararVer(isEmriId, true);
+  return () => rettedeRedineYetistir(db, temiz, g);
 }
 const tekSatir = (iletiler: readonly string[]): string | null => (iletiler.length === 0 ? null : iletiler.join(' '));
 
@@ -210,6 +217,8 @@ interface GecenKarar {
   neden: string;
   // Kararı hesaba işler. kendiHaric: adımda duranı da kendisi çevirir.
   isle: () => Promise<void> | void; kendiHaric?: true;
+  // Ürün satırları işlendikten sonra: ürünün eksik kalan reddini serbestten alır, aldığı adedi döner (5494). İzlenmeyen işte sorulmaz.
+  urunuYetistir?: () => Promise<number>;
 }
 async function stogaGirmeyen(db: Db, gecis: AdimGecisi, haller: readonly Hal[]): Promise<number> {
   const adimlar = haller.flatMap((h) => h.adimlar).map((a) => gecis.esleri(a).map((id) => ({ id, sayilan: gecis.sayilanlar(id).reduce((t, x) => t + x.adet, 0) })));
@@ -265,7 +274,7 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
   }
 
   const iletiler: string[] = [];
-  let ilerideRed = 0, serbestUrun = 0n;
+  let ilerideRed = 0, serbestUrun = 0n, yetisenler = 0;
   for (const [i, h] of haller.entries()) {
     if (h.kendi && g.kendiHaric === true) continue;
     const d = dagilim.haller[i]!, isleyici = isleyiciler.get(h)!, s = stok.get(h)!, urun = h.malzemeId === urunun.malzemeNo;
@@ -289,14 +298,16 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
       if (adet > 0) await kararaBagla(db, await isleyiciAc(h, sonuc, aciklama), sonuc, cevrilmeyen, [{ kart: undefined, kalan: miktari(adet) }], sahip, sonuc === 'serbest' ? sarti(h) : null);
     }
     if (d.serbestten > 0) await serbestteniCevir(db, h, 'red', { kisiId, sahip, miktar: h.miktari(BigInt(Math.round(d.serbestten * 1000))), aciklama: `${g.neden} · emir ${emir.emirNo}${h.kendi || opNo === undefined ? '' : ` · OP ${String(opNo)}`}` });
+    const yetisen = urun && haller.some((x) => x.malzemeId !== urunun.malzemeNo) ? await g.urunuYetistir?.() ?? 0 : 0;
+    yetisenler += yetisen;
     const uygunsuzlukta = adedi(isleyici.uygunsuzluktan()), yolda = adedi(yoldaKalan), bulunamayan = isleyici.uygunsuzlukVar ? adedi(kalan - yoldaKalan) : 0;
     if (uygunsuzlukta > 0) iletiler.push(uygunsuzluktaKararIletisi(g.karar, String(uygunsuzlukta)));
     if (yolda > 0) iletiler.push(yoldaKararsizIletisi(String(yolda)));
     if (bulunamayan > 0) iletiler.push(bulunamayanKararIletisi(String(bulunamayan)));
-    iletiler.push(...serbesttenRedIletileri({ ...d, urun, teslimler: s.yoldakiler }), ...kuskuluIletisi(d.kuskulu, urun), ...malzemesiniBeklerIletisi(d.malzemesiniBekler, urun));
+    iletiler.push(...serbesttenRedIletileri({ ...d, serbestten: d.serbestten + yetisen, urun, teslimler: s.yoldakiler }), ...kuskuluIletisi(d.kuskulu, urun), ...malzemesiniBeklerIletisi(d.malzemesiniBekler, urun));
   }
   // Küsurlu adette (dallı rotada oran) yuvarlama artığı bulunamamış sayılmaz.
-  let bulunamayan = dagilim.bulunamayan > 1e-6 ? Math.max(0, dagilim.bulunamayan - await stogaGirmeyen(db, gecis, haller)) : 0;
+  let bulunamayan = dagilim.bulunamayan - yetisenler > 1e-6 ? Math.max(0, dagilim.bulunamayan - yetisenler - await stogaGirmeyen(db, gecis, haller)) : 0;
   const kendi = haller.find((h) => h.kendi);
   if (bulunamayan > 0 && kendi !== undefined && g.kendiHaric !== true) {
     const cevrilen = await sahipsiziCevir(isleyiciler.get(kendi)!, sahip, karantina.konumlar, kendi.miktari(BigInt(Math.round(bulunamayan * 1000))));

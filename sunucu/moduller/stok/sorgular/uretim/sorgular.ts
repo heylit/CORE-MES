@@ -985,6 +985,43 @@ export const kusurluIlerlediMi = async (db: Db, uretimEmriId: number, ek: string
      AND (h.tur = 'cikis' OR (h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id)))
      OR (h.kaynak_kalite_durumu = 'red' AND ((h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf') OR (h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id)))
      OR right(h.aciklama, length($2)) = $2)) AS var`, [uretimEmriId, ek]))!.var;
+// İşin ürününe sayımla ya da verilen başlıklı kararla yazılmış kırmızı, sayımla geri alınanı düşülmüş (5494). Elle yazılan çıkışın (fire, sarf) açıklaması
+// sayımınkine benzese de sayılmaz: sayım ürünü yalnız giriş, geri alma ve kalite değişikliğiyle yazar.
+export const urununYazilmisReddi = async (db: Db, g: { uretimEmriId: number; urunNo: number; kararlar: readonly string[] }): Promise<string> => (await db.tek<{ miktar: string }>(
+  `SELECT COALESCE(sum(CASE WHEN h.hedef_kalite_durumu = 'red' THEN h.miktar ELSE -h.miktar END), 0)::text AS miktar FROM stok_hareketi h
+    WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_statu_id IS NULL AND h.hedef_statu_id IS NULL
+      AND (h.kaynak_kalite_durumu = 'red') IS DISTINCT FROM (h.hedef_kalite_durumu = 'red')
+      AND ((h.hedef_kalite_durumu = 'red' AND ((h.tur = 'giris' AND h.giris_kaynagi = 'uretim') OR h.tur = 'transfer') AND EXISTS (SELECT 1 FROM unnest($3::text[]) b(baslik) WHERE starts_with(h.aciklama, b.baslik)))
+        OR (h.kaynak_kalite_durumu = 'red' AND h.tur IN ('geri_alma', 'transfer') AND starts_with(h.aciklama, $4)))`,
+  [g.uretimEmriId, g.urunNo, [URETIM_SAYIMI, ...g.kararlar], URETIM_SAYIMI]))!.miktar;
+// Kalitenin üründe elle çevirdiği, dönenler düşülmüş (5494). bekleyen: işin son kararından beri bekler hâlinden çıkardığı, hesapta hâlâ bekler görünür. red: son
+// onaydan beri bekler hâlinden kırmızıya aldığı, beklenen reddin yerine geçer; eksiyse kırmızıdan yeniden beklere aldığı, yazılmış ret olmaktan çıkar.
+// basliklar: işin kendi yazdıkları. Elle karar lota verilir, iş yazılı olmayabilir; uygunsuzluktan geri alma da elle açılanın dönüşüdür.
+export const urundeElleCevrilen = async (db: Db, g: { uretimEmriId: number; urunNo: number; basliklar: readonly string[]; karar: string; onay: string }): Promise<{ bekleyen: string; red: string }> => (await db.tek<{ bekleyen: string; red: string }>(
+  `WITH son AS (SELECT COALESCE(max(id) FILTER (WHERE starts_with(aciklama, $4)), 0) AS karar, COALESCE(max(id) FILTER (WHERE starts_with(aciklama, $5)), 0) AS onay FROM stok_hareketi WHERE uretim_emri_id = $1),
+        elle AS (SELECT h.id, h.miktar * ((h.kaynak_kalite_durumu = 'karar_bekliyor')::int - (h.hedef_kalite_durumu = 'karar_bekliyor')::int) AS cikan,
+                        h.miktar * ((h.hedef_kalite_durumu = 'red')::int - (h.kaynak_kalite_durumu = 'red')::int) AS kirmizi
+          FROM stok_hareketi h JOIN stok_parti p ON p.id = h.parti_id
+         WHERE p.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.tur = 'transfer' AND h.kaynak_statu_id IS NULL AND h.hedef_statu_id IS NULL
+           AND h.kaynak_kalite_durumu <> h.hedef_kalite_durumu AND NOT EXISTS (SELECT 1 FROM unnest($3::text[]) b(baslik) WHERE starts_with(COALESCE(h.aciklama, ''), b.baslik))),
+        toplam AS (SELECT COALESCE(sum(cikan) FILTER (WHERE elle.id > son.karar), 0) AS bekleyen, COALESCE(sum(cikan) FILTER (WHERE elle.id > son.onay), 0) AS cikan,
+                          COALESCE(sum(kirmizi) FILTER (WHERE elle.id > son.onay), 0) AS kirmizi FROM elle CROSS JOIN son)
+   SELECT GREATEST(bekleyen, 0)::text AS bekleyen, (GREATEST(LEAST(cikan, kirmizi), 0) + LEAST(GREATEST(cikan, kirmizi), 0))::text AS red FROM toplam`,
+  [g.uretimEmriId, g.urunNo, [...g.basliklar], g.karar, g.onay]))!;
+// Sayım hesabının bilmediği bir kusur işe girmiş mi: kırmızı ya da kararını bekleyen ham madde ve yan malzeme alınmış, ya da ürüne varmadan parçanın kalitesi
+// işin kendi kararları (basliklar) dışında değişmiş (lot reddi, uygunsuzluk, fason dönüşünün reddi). Karar lota verildiyse iş yazılı olmaz, lottan bulunur.
+export const baskaKusurVar = async (db: Db, g: { uretimEmriId: number; urunNo: number; basliklar: readonly string[] }): Promise<boolean> => (await db.tek<{ var: boolean }>(
+  `WITH isin AS (SELECT * FROM stok_hareketi WHERE uretim_emri_id = $1 AND malzeme_id <> $2),
+        yaptigi AS (SELECT DISTINCT malzeme_id FROM isin WHERE tur = 'giris' AND giris_kaynagi = 'uretim')
+   SELECT EXISTS (SELECT 1 FROM isin h WHERE h.kaynak_statu_id IS NULL AND h.kaynak_kalite_durumu IN ('red', 'karar_bekliyor') AND h.malzeme_id NOT IN (SELECT malzeme_id FROM yaptigi)
+             AND (h.cikis_nedeni = 'uretime_sarf' OR (h.tur = 'transfer' AND h.hedef_statu_id IS NOT NULL)))
+       OR EXISTS (SELECT 1 FROM stok_hareketi h
+           WHERE (h.uretim_emri_id = $1 OR h.parti_id IN (SELECT parti_id FROM isin WHERE hedef_statu_id IS NOT NULL OR malzeme_id IN (SELECT malzeme_id FROM yaptigi)))
+             AND h.malzeme_id IN (SELECT malzeme_id FROM isin) AND (h.kaynak_statu_id IS NOT NULL OR h.malzeme_id IN (SELECT malzeme_id FROM yaptigi))
+             AND h.tur = 'transfer' AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND h.kaynak_kalite_durumu IS DISTINCT FROM h.hedef_kalite_durumu
+             AND (h.kaynak_kalite_durumu = 'red' OR h.hedef_kalite_durumu IN ('red', 'karar_bekliyor'))
+             AND NOT EXISTS (SELECT 1 FROM unnest($3::text[]) b(baslik) WHERE starts_with(COALESCE(h.aciklama, ''), b.baslik))) AS var`,
+  [g.uretimEmriId, g.urunNo, [...g.basliklar]]))!.var;
 // 5383: işin kararla (ilk parça, ölçüm) kırmızıya alınmış miktarı, hâl hâl. haric: reddi daha önce işlenmiş ya da reddedildiği bilinmeyen parçanınkiler.
 export const islenmisRetler = (db: Db, emirler: readonly number[], basliklar: readonly string[], haric: readonly string[]): Promise<{ malzemeId: number; statuId: number | null; miktar: string }[]> =>
   db.sorgu(

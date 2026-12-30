@@ -48,7 +48,7 @@ export interface HalKarari {
 }
 
 const arti = (n: number): number => Math.max(0, n);
-const enAzi = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+export const enAzi = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const topla = (l: readonly HesaptakiParca[], uyar: (p: HesaptakiParca) => boolean): number => l.reduce((t, p) => t + (uyar(p) ? p.adet : 0), 0);
 const bekleyeni = (l: readonly HesaptakiParca[]): number => topla(l, (p) => p.hal === 'bekleyen');
 const birliktesi = (l: readonly HesaptakiParca[]): number => topla(l, (p) => p.hal === 'serbest' && p.birlikte);

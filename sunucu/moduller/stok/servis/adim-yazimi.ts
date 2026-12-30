@@ -384,6 +384,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     }
     if (tam.tasinan === true) for (const h of ['bekleyen', 'red'] as const) kusur[h] = kusurluAdet(dusulen[h], { giris: plan.sayim?.adet ?? tam.miktar, miktar: tam.miktar });
   }
+  if (y.hesaptan != null) Object.assign(kusur, y.hesaptan);
   if (plan.giris !== null) {
     const malzemeId = plan.giris.malzemeId ?? y.malzemeId;
     // Parça taşınan malzemenin kartıyla ilerler (4706): çok harcanan yan malzeme (vida, burç) parçayı kendi kartına çekmez.

@@ -290,6 +290,7 @@ export class AdimGecisi {
   readonly gecKarar = { onay: false, ret: false };
   private readonly ilkParcaSayimi = new Map<number, number>();
   private readonly bekleyenAzaltma: Olay | null = null;
+  private readonly stoktaki: boolean;
   private readonly tanim: readonly GecisAdimi[];
   private readonly satirlar: readonly GecisSayimi[];
   // Stokta iki yerde göründüğü için geçtiği adımda da durur sayılanlar (ikizle).
@@ -300,7 +301,8 @@ export class AdimGecisi {
   private readonly katilmis = new Map<number, number>();
 
   // adimlar rota sırasıyla verilir: öncül hep öndedir. azaltmaBekler: son satır bir azaltmaysa işlenmez, dönenleri azaltmadanDonen söyler.
-  constructor(adimlar: readonly GecisAdimi[], satirlar: readonly GecisSayimi[], azaltmaBekler = false, aile: GecisAilesi = TEK_EMIR) {
+  constructor(adimlar: readonly GecisAdimi[], satirlar: readonly GecisSayimi[], azaltmaBekler = false, aile: GecisAilesi = TEK_EMIR, stoktaki = false) {
+    this.stoktaki = stoktaki;
     this.tanim = adimlar;
     this.satirlar = satirlar;
     this.aile = aile;
@@ -538,7 +540,7 @@ export class AdimGecisi {
     };
     cikar(gelen, false);
     // Gelenden fazlası adımın kendi saydığından çıkar.
-    const kendinden = al(d.duran, o.adet - gelen, this.elindekiSirasi(o.kart, alan));
+    const kendinden = this.stoktaki && d.ardil === null ? [] : al(d.duran, o.adet - gelen, this.elindekiSirasi(o.kart, alan));
     for (const x of kendinden) koy(d.kendiHurda, x.katman, x.adet);
     cikar(o.adet - gelen - toplam(kendinden), true);
   }
@@ -628,7 +630,7 @@ export class AdimGecisi {
     return [d.duran, d.kolda, ...sonrakiler(d).flatMap((x) => [x.duran, x.kolda, x.hurda, x.kendiHurda])].flat().flatMap((o) => icindeki(o.katman, o.adet));
   }
   // Son satır yazılmadan önceki hesap.
-  sonSatirsiz(): AdimGecisi { return new AdimGecisi(this.tanim, this.satirlar.slice(0, -1), false, this.aile); }
+  sonSatirsiz(): AdimGecisi { return new AdimGecisi(this.tanim, this.satirlar.slice(0, -1), false, this.aile, this.stoktaki); }
   // İşlenmeyi bekleyen azaltma adımınsa, ondan dönen parçalar: döndükleri adım (hurdada adımın kendisi de olur) ve oradaki bugünkü hâlleri. Bir kez okunur.
   // alinan: stoğun adımdan aldığı parçaların hâli; dönen, hesabın sıradaki parçası değil gerçekten alınandır. null: bilinmiyor.
   azaltmadanDonen(isEmriId: number, alinan: HalAdetleri | null): DonenParca[] {
@@ -689,6 +691,20 @@ export class AdimGecisi {
   }
   // Adımlarda sayılmış adet, hurdası ve hatalısı da içinde.
   sayilani(isEmriIdleri: readonly number[]): number { return this.satirlar.reduce((t, s) => (isEmriIdleri.includes(s.isEmriId) ? t + s.adet : t), 0); }
+  // Aynı sayımların, ürünün stoktaki adedine göre hesabı; sonradan verilen karar ve uzlaştırma işlenmemiştir. Son adımın hurdası stokta ürünü eksiltmez,
+  // öncülün parçasındandır (sonradan sayılacak olsa da).
+  stoktakiUrune(): AdimGecisi { return new AdimGecisi(this.tanim, this.satirlar, false, this.aile, true); }
+  // Bir adım, öncülünde sayılmış adetten çok sayılmış oldu mu; sonradan yetişilmiş olsa da. Kararın ve ölçümle ayırmanın satırları yeni sayım değildir.
+  siraDisi(): boolean {
+    const sayilan = new Map<number, number>();
+    return this.satirlar.some((s) => {
+      if (s.karar || s.ayirmaId !== null) return false;
+      sayilan.set(s.isEmriId, (sayilan.get(s.isEmriId) ?? 0) + s.adet);
+      return this.tanim.some((a) => a.onculler.some((o) => (sayilan.get(a.id) ?? 0) * o.oran + o.cikan - o.giren > (sayilan.get(o.id) ?? 0) + 1e-9 && (sayilan.get(a.id) ?? 0) > 0));
+    });
+  }
+  // Kolu, birleşmesi ve katılan kolu olmayan, her adımda bir adede bir parça giren rota.
+  duzRota(): boolean { return !this.katilan && this.birebir() && new Set(this.dugumler.map((d) => d.id)).size === this.dugumler.length && this.tanim.every((a) => a.onculler.every((o) => o.cikan === 0)) && this.tanim.filter((a) => a.onculler.length === 0).length === 1; }
   // Her adımda bir adede öncülün bir adedi girer.
   birebir(): boolean { return this.dugumler.every((d) => d.onculler.every((o) => o.oran === 1)); }
   // Adımdan ileri geçen parça yok, kararını bekleyenin başka kararı da yok: karar yalnız adımın kendi parçasınındır. Önceki adımda bekleyen ya da
