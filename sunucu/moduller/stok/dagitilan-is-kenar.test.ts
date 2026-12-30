@@ -68,6 +68,18 @@ describe('5476 dağıtılan işin kararı, kenar durumlar (gerçek PostgreSQL)',
     await olur(t.karar(a.id, { karar: 'saglam', adet: 6 }));
     assert.deepEqual([await ayrilanlar([e, ...p]), await halde(10)], [[0, 10, 16], [26, 0, 0, 0]]);
   });
+  test('D10: reddedilen parça şartlı kabul edilince ayrılan değişmez, partiler saydığında ürün kırmızı değildir', async () => {
+    for (const sira of [[0, 1], [1, 0]]) {
+      const { e, p } = await kur([10, 16]);
+      await yurut(e, '10ret');
+      await t.araCevir(e, 10, 'sartli', 9, 'red');
+      assert.deepEqual(await ayrilanlar([e, ...p]), [0, 10, 16]);
+      for (const op of [20, 30]) for (const i of sira) await say(p[i]!, op, [10, 25][i]!);
+      const [a, b] = await urunleri(p);
+      // Şartlı 9 hangi partide sayılırsa sayılsın kalan 26 serbesttir.
+      assert.deepEqual([a!.map((x, i) => x + b![i]!), await halde(10), await halde(20)], [[26, 0, 0], BOS, BOS], String(sira));
+    }
+  });
   test('D10: uygunsuzluktayken onaylanan parça, uygunsuzluğu "kullan" diye kapanınca partilere ayrılır', async () => {
     const { e, p } = await kur([10, 16]);
     const parti = await t.ekle("SELECT parti_id::int AS id FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND kalite_durumu = 'karar_bekliyor' AND miktar > 0 ORDER BY id DESC LIMIT 1", [yer.hm, t.statu.get(10)!]);

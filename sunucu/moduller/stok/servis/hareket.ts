@@ -251,8 +251,8 @@ export async function kaliteDegistir(db: Db, kisiId: number, d: KaliteDegisimi):
   await bakiyeDegistir(db, { ...anahtar, kaliteDurumu: d.hedef, fark: d.miktar, ilkGiris: b?.ilkGiris ?? null });
   const izlenen = d.miktar - (d.izlenmeyen ?? 0n);
   await besledigiIzlesin(db, kisiId, { ...d, miktar: izlenen });
-  // Reddedilmiş parça sonradan kabul edilince ayrılanı, onaylanmış gibi partilerin olur (5720).
-  const isi = d.statuId === null || d.kaynak !== 'red' || (d.hedef !== 'serbest' && d.hedef !== 'sartli') || izlenen <= 0n ? null
+  // Reddedilmiş parça sonradan kabul edilince ayrılanı, onaylanmış gibi partilerin olur (5720). Ara operasyonda ayrılan yalnız serbest parçayı tutar.
+  const isi = d.statuId === null || d.kaynak !== 'red' || d.hedef !== 'serbest' || izlenen <= 0n ? null
     : d.uretimEmriId ?? (d.partiId === null ? null : (await sorgular.partiBul(db, d.partiId))?.uretimEmriId ?? null);
   if (isi !== null) await onaylananiPartilereAyir(db, { uretimEmriId: isi, kisiId }, { malzemeId: d.malzemeId, statuId: d.statuId, miktar: izlenen });
   return id;
