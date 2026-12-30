@@ -9,7 +9,8 @@ export interface GecisAdimi { id: number; onculler: readonly GecisOnculu[] }
 // 5386: ana emre katılmış ya da katılacak kol onunla tek hesapta yürür. adimlar: kolun adımından ana emrin aynı adımına; karar, sayan adımın kendi
 // numarasıyla aranır. katildigi: katıldığı emir ve o andan sonra yazılmış ilk satırın sırası.
 export interface GecisKolu { emir: number; adimlar: ReadonlyMap<number, number>; katildigi: { emir: number; sira: number } | null }
-export interface GecisAilesi { kok: number; kollar: readonly GecisKolu[] }
+// numaralar: sonradan numarası değişen lotun kartı ve bugünkü kartı; ikisi aynı lottur. Satırlar bugünküyle verilir.
+export interface GecisAilesi { kok: number; kollar: readonly GecisKolu[]; numaralar?: ReadonlyMap<number, number> }
 // emir'in elinden öncülle adım arasında çıkan ve eline giren. hedef: ayrıldığı kol; null: hesabın dışındaki kol.
 export interface KolPayi { emir: number; hedef: number | null; cikan: number; giren: number }
 const TEK_EMIR: GecisAilesi = { kok: 0, kollar: [] };
@@ -749,7 +750,7 @@ export class AdimGecisi {
   ayrilaniOnayla(isEmriId: number, ayirmaId: number, { duran, gecen }: Readonly<Record<'duran' | 'gecen', readonly { kart: number | null; adet: number }[]>>): void {
     const isaret = ayrilanIsareti(isEmriId, ayirmaId);
     for (const d of this.adimin(isEmriId)) {
-      for (const [yerler, kartlar] of [[[d], duran], [sonrakiler(d), gecen]] as const) for (const { kart, adet } of kartlar) this.ayrilaniKapat({ d, yerler, isaret, kart, red: false }, adet);
+      for (const [yerler, kartlar] of [[[d], duran], [sonrakiler(d), gecen]] as const) for (const { kart, adet } of kartlar) this.ayrilaniKapat({ d, yerler, isaret, kart: kart === null ? null : this.aile.numaralar?.get(kart) ?? kart, red: false }, adet);
     }
   }
 

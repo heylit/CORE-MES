@@ -5,6 +5,11 @@ import { adetOnculleri, kolunGetirdigi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import type { IsEmriSatiri } from './sorgular.ts';
 
+// Lotun bugünkü kartı: numarası değişince önce ve sonra sayılan parçalar aynı lottandır, ayrı kart sayılsalar biri ötekinin parçasını almazdı.
+export type KartNumaralariCozucusu = (db: Db, kartlar: readonly number[]) => Promise<Map<number, number>>;
+let numaraCozucusu: KartNumaralariCozucusu | null = null;
+export function kartNumaralariCozucusuKaydet(c: KartNumaralariCozucusu | null): void { numaraCozucusu = c; }
+
 const carpan = (i: IsEmriSatiri): number => i.adetCarpani ?? 1;
 // Kol katıldıktan sonra yazılan ilk satırın sırası; kolun kendi sayımları katılmasından öncedir.
 function katilmaSirasi(satirlar: readonly s.GecisSatiri[], adimlar: ReadonlyMap<number, number>, an: number): number {
@@ -24,8 +29,10 @@ function paylariTopla(l: readonly KolPayi[]): KolPayi[] {
 // bekleyen ya da kararla reddedilen yoksa null. verilmisler: bekleyenlerinin hepsi onaylanmış iş, kararsiz: hiç kararı olmamış iş de okunur. sayimda: hesap emrin son satırında biter, o
 // anda sayan öteki partiyi görmez. azaltmaBekler, AdimGecisi'nde.
 export async function adimGecisi(db: Db, emirId: number, { verilmisler = false, sayimda = false, azaltmaBekler = false, kararsiz = false } = {}): Promise<AdimGecisi | null> {
-  const satirlar = await s.gecisSayimlari(db, emirId, { verilmisler, sayimda, kararsiz });
-  if (satirlar.length === 0) return null;
+  const okunan = await s.gecisSayimlari(db, emirId, { verilmisler, sayimda, kararsiz });
+  if (okunan.length === 0) return null;
+  const kartlar = [...new Set(okunan.flatMap((x) => (x.kart === null ? [] : [x.kart])))], numaralar = numaraCozucusu === null || kartlar.length === 0 ? new Map<number, number>() : await numaraCozucusu(db, kartlar);
+  const satirlar = okunan.map((x) => (x.kart === null ? x : { ...x, kart: numaralar.get(x.kart) ?? x.kart }));
   const emirler = satirlar[0]!.emirler ?? [{ id: emirId, dondugu: null, katildi: null }], kok = emirler[0]!.id, sirasi = new Map(emirler.map((e, i) => [e.id, i]));
   const hepsi = await s.isEmirleriGetir(db, emirler.map((e) => e.id)), kokun = hepsi.filter((i) => i.uretimEmriId === kok);
   // Emrin, kökün adımına karşılık gelen adımı.
@@ -63,7 +70,7 @@ export async function adimGecisi(db: Db, emirId: number, { verilmisler = false, 
     return [{ id: o.id, oran: carpan(o) / carpan(hedef), cikan, giren, kollar: kollarda, atlanan }];
   });
   const adimlar = kokun.filter((i) => sayilanlar.has(i.id)).sort((a, b) => a.sira - b.sira);
-  return new AdimGecisi(adimlar.map((i) => ({ id: i.id, onculler: [...new Map(onculleri(i, i, []).map((o) => [o.id, o])).values()] })), satirlar, azaltmaBekler, { kok, kollar });
+  return new AdimGecisi(adimlar.map((i) => ({ id: i.id, onculler: [...new Map(onculleri(i, i, []).map((o) => [o.id, o])).values()] })), satirlar, azaltmaBekler, { kok, kollar, numaralar });
 }
 
 // 5386: işlerden hesabı başka işin altında yürüyenler; değeri hesabın köküdür.

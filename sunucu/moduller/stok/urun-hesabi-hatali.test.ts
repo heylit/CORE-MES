@@ -82,6 +82,30 @@ describe('5630 hatalı çıkan parçadan sonra ret (gerçek PostgreSQL)', { time
     }
     await denge();
   });
+  test('hatalı parça ayrılırken yanında duran reddedilen ya da bekleyen, hatalı diye alınmaz', async () => {
+    for (const lotlu of [false, true]) for (const [olaylar, urun] of [
+      ['10+4 20+2 30+2 M30 20?2 20ret H2 10+5 20+5 30+7', [5, 0, 2]], ['10+8 20+5 30+5 M30 20?3 20ret H3 S1 S1 10+1 20+1 30+4', [3, 0, 3]],
+      ['10+4 20+2 30+2 M30 20?2 10?5 10ret 20ret H2 20+5 30+7', [0, 0, 7]], ['10+8 20+5 30+5 M30 20?3 H3 20ret S1 10+1 20+1 30+4', [2, 1, 3]],
+      ['10+4 20+4 30+4 M30 10?5 20+3 20+2 H3 10ret 30+4 30+1', [0, 1, 5]],
+      // Ayrılan geri gelirken iki kaliteye dağılır; eski akışta biri fazladan bekler ya da kırmızı kalır.
+      ['10+8 20+5 30+5 M30 20?3 30+1 10?1 20ret H4 20+1 30+3 10ret', lotlu ? [0, 1, 4] : [0, 2, 3]],
+      ['10+7 20+4 30+4 M30 20?2 30+1 10?2 30+1 H1 H2 20+1 20ret S1 10ret 20?1 30+2 20ret 20?1 20ret', lotlu ? [2, 0, 3] : [1, 0, 4]],
+    ] as const) {
+      const e = await ac(lotlu ? { lotlu: true } : {});
+      assert.deepEqual((await kos(e, olaylar)).urun, urun, `${olaylar} ${lotlu ? 'yeni' : 'eski'}`);
+    }
+    await denge();
+  });
+  test('hatalı ayrılınca lotun numarası değişse de önce ve sonra sayılan parçalar karışmaz', async () => {
+    for (const lotlu of [false, true]) for (const [elle, olaylar, urun] of [
+      [false, '10+6 20+3 30+3 M30 H3 10?3 20?3 20ret 20+1 20+2 30+6 10ret', [0, 0, 6]], [true, '10+7 20+5 30+5 M30 H4 S1 10?2 10ret 20?2 20ret 20+2 30+4', [1, 0, 4]],
+    ] as const) {
+      const e = await ac(lotlu ? { lotlu: true } : {});
+      if (elle) await elleVer(e, 35);
+      assert.deepEqual((await kos(e, olaylar)).urun, urun, `${olaylar} ${lotlu ? 'yeni' : 'eski'}`);
+    }
+    await denge();
+  });
   test('5646: sonraki partinin reddi ölçüm kararını bekleyen üründen alınmaz; ölçüm kararı verilince o kadarı serbest kalır', async () => {
     for (const lotlu of [false, true]) for (const [olaylar, urun, saglam] of [
       ['10+4 20+4 30+4 M30 10?4 20+4 30+4 10onay H1 30+1 20+1 10?1 10ret', [4, 3, 1], [7, 0, 1]], ['30+4 20?4 10+4 20ret 10+4 20+4 30+4 M30 H1 30+3 20+3 10?3 10ret', [0, 3, 7], [3, 0, 7]],
