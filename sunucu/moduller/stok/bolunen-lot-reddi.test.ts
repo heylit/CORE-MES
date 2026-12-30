@@ -55,6 +55,15 @@ describe('bölünen lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () 
       assert.deepEqual([[r.serbest, r.sartli, r.red].join('/'), r.ayrilan], [beklenen, ayrilan], `${d}: ${r.lotlar}`);
     }
   });
+  // 5606: kolun kabul edilmiş parçasından ayrılanın bırakan kararı, kolun kabul edilmemiş parçasını kaldırmaz.
+  test('5606: kolda ayrılan parçanın kararı kolun reddedilmiş kalanını bırakmaz (iki ayar)', async () => {
+    for (const lotlu of [true, false]) for (const [d, beklenen] of [
+      ['J8 R8 M3 mK3 mH1 dK', '3/0/5'], ['J8 R8 D6 mM3 mK3 mH1 dK', '3/0/5'], ['J8 R8 M3 mH1 dK mK2', '3/0/5'], ['J8 R8 D6 mM3 mH1 dK mK2', '3/0/5'], ['J8 R8 D6 mM3 mK3 mH1 dS', '2/1/5'],
+    ] as const) {
+      const r = await kos(lotlu, d);
+      assert.equal([r.serbest, r.sartli, r.red].join('/'), beklenen, `${d} ${String(lotlu)}: ${r.lotlar}`);
+    }
+  });
   // Ayrılan, başka işe "boşta" görünen parçayı da belirler: kırmızı, kimin payıysa onun ayrılanından düşer. Sayılanın ayrılanı sonraki operasyondadır.
   for (const lotlu of [true, false]) test(`5641: reddedilen lot bölününce ayrılan, kırmızı kimin payıysa ondan düşer${lotlu ? '' : ' (üretim lotu akışı kapalı)'}`, async () => {
     const olan: Record<string, string> = {}, beklenen: Record<string, string> = {

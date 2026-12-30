@@ -49,11 +49,11 @@ async function ayrilanHatalilar(db: Db, malzemeNo: number, g: { uretimEmriId: nu
   const sonuc: AyrilanPay[] = [];
   const ayrilanlar = await adimdaAyrilanHatalilar(db, g.isEmriId, redDahil);
   const payiGecen = new Set(await sorgular.payiAyrilanKayitlar(db, ayrilanlar.filter((a) => !a.kararli).map((a) => a.id)));
-  const adim = ayrilanlar.length > 0 && await planlamaKoluVar(db, g.uretimEmriId) ? await adimBilgisi(db, g.isEmriId) : null;
+  const adim = ayrilanlar.length > 0 && await bolunmusMu(db, g.uretimEmriId) ? await adimBilgisi(db, g.isEmriId) : null;
   for (const a of ayrilanlar.filter((x) => !payiGecen.has(x.id))) {
     const yerler = (await adiminGirdisi(db, malzemeNo, g.uretimEmriId, g.isEmriId, BigInt(a.adet) * 1000n, 0n))?.yerler ?? [];
     const redler = a.kararli || yerler.length === 0 ? [] : await sorgular.lotReddiNetleri(db, g.konum, [...new Set(yerler.map((y) => y.malzemeId))], g.emirler, a.zaman);
-    // 5625: iş bölünmüşse netin bir kısmı kolundur; işin kaldırmadığını aşan pay bu parçanın değildir.
+    // 5625: iş bölünmüşse netin bir kısmı öteki payındır; işin ya da kolun kaldırmadığını aşan pay bu parçanın değildir.
     const acik = adim === null || redler.length === 0 ? null : await kaldirmadigi(db, {
       emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum: g.konum, malzemeler: [...new Set(yerler.map((y) => y.malzemeId))], girdi: yerler[0]!, once: a.zaman,
       ayrilan: ayrilanlar.filter((x) => x.id >= a.id).reduce((t, x) => t + BigInt(x.adet) * 1000n, 0n),
