@@ -9,10 +9,10 @@ import { KOD_KENAR_MODUL, SABLON_TURLERI, SATIR_ARALIGI, type Sablon } from '#pa
 import { yaziciAgiOku } from './ag.ts';
 import { seritEni } from './kod-yaz.ts';
 import { KOD_ALTI_EN_KUCUK_YAZI, KOD_MODUL_EN_AZ_MM, YAZI_EN_AZ_MM, enKucukOlcu, kopyaDegerleri, okunurluk, olcekle, kodAltiYeri, kodModulu } from './kurallar.ts';
-import { basilmamaIletisi, BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, hataliEtiketHalleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri, uretimEtiketiDegerleri } from './kurallar.ts';
+import { basilmamaIletisi, BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, hataliEtiketHalleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri, uretimEtiketiDegerleri } from './kurallar.ts';
 import { malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, alanDegeri, baskiEngeli, dogrudanBaskiDurumu, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, kayitSablonTuru, malzemeDegerleri, metinGenisligi, noktaya, rafDegerleri, refakatDegerleri, refakatPartisiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, kodDikdortgenleri, sablonHatalari, sadelestir, SATIR_BASI, satirlaraBol, sigdirilmisYazi, yerlesim } from './kurallar.ts';
 import { BUYUK_KODLU_TABANLAR, DAR_BASMA_ILETISI, basimIzi, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli } from './kurallar.ts';
-import { KUNYE_CIZIMLERI } from './kunye-cizimi.ts';
+import { ORTAK_CIZIMLER } from './tablo-cizimleri.ts';
 import { malzemeKunyesi } from './kunye-kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { gkkSonucu, malzemeBandi, malzemeEtiketiDegerleri, type AlanDegerleri, type MalzemeEtiketiGirdisi, type MalzemeGirisOzeti } from './kurallar.ts';
@@ -96,10 +96,10 @@ describe('etiket-merkezi kuralları', () => {
     assert.ok(q2?.tur === 'kod' && q2.boyut < 20 && q2.boyut >= 20 - 2.5 && q2.y === 2);
     assert.ok(y2?.tur === 'metin' && y2.satirlar.join('') === 'LOC:A01-02-3' && y2.y + y2.yaziMm <= 22 + 1e-9);
     // 3758 b: dar etikette (50x25) şeride sığmayan uzun kod 1,8 mm'ye iner, yine sığmazsa kesilmeden iki satıra geçer.
-    const dar = HAZIR_SABLONLAR.find((x) => x.anahtar === 'konum-50x25');
+    const dar = HAZIR_SABLONLAR.find((x) => x.anahtar === 'deneme-50x25');
     assert.ok(dar);
     const uzunKod = 'LOC:ABCDEFGHIJ-123456789';
-    const darYerlesim = yerlesim(dar, { ...ORNEK_DEGERLER.konum, qr: uzunKod }, false).filter((o) => o.tur === 'metin' && o.mono === true);
+    const darYerlesim = yerlesim(dar, { ...ORNEK_DEGERLER.deneme, qr: uzunKod }, false).filter((o) => o.tur === 'metin' && o.mono === true);
     assert.ok(darYerlesim.length === 2 && darYerlesim.every((o) => o.tur === 'metin' && o.yaziMm >= 1.8 - 1e-9), 'iki satır, en az 1,8 mm');
     assert.equal(darYerlesim.map((o) => (o.tur === 'metin' ? o.satirlar.join('') : '')).join(''), uzunKod);
     // Yasak: QR'sız (boş değer) etikete kod yazılmaz.
@@ -131,7 +131,7 @@ describe('etiket-merkezi kuralları', () => {
     assert.deepEqual(yer, [['konum-100x100', 'Yer 100x100', 'konum'], ['istasyon-100x100', 'Yer 100x100 · Teslim yeri', 'istasyon'], ['konum-50x25', 'Yer 50x25', 'konum'], ['konum-100x50', 'Yer 100x50', 'konum'], ['istasyon-100x50', 'Yer 100x50 · Teslim yeri', 'istasyon']]);
     const istasyon = HAZIR_SABLONLAR.find((s) => s.anahtar === 'istasyon-100x50')!;
     const metinler = istasyon.ogeler.flatMap((o) => (o.tur === 'metin' && o.alan.startsWith('=') ? [o.alan.slice(1)] : []));
-    assert.ok(metinler.filter((m) => m === 'TESLİM YERİ').length === 2, metinler.join(', '));
+    assert.deepEqual(metinler, ['TESLİM YERİ', 'AD']);
     assert.ok(istasyon.ogeler.some((o) => o.tur === 'kod' && o.alan === 'qr'));
   });
 
@@ -253,23 +253,21 @@ describe('etiket-merkezi kuralları', () => {
     assert.deepEqual(satirlaraBol('ABCDEFGHIJ', 9, 20, 3), ['ABCD', 'EFGH', 'IJ'], 'ayıraç yoksa satır sonundan');
   });
 
-  test('4602 a: varsayılan raf şablonu 100x100; üstte depo, ortada büyük raf no, altında ortada QR; raf no ve QR yatayda ortalı', () => {
+  test('4602 a, 5702: varsayılan raf şablonu 100x100; üstte ortada büyük raf no, altında büyük QR; salon, depo, ad ve bölme × kat solda', () => {
     const raf = HAZIR_SABLONLAR.find((s) => s.tur === 'raf');
     assert.equal(raf?.anahtar, 'raf-100x100');
     assert.ok(raf);
     const ogeler = yerlesim(raf, ORNEK_DEGERLER.raf, false);
     const kare = ogeler.find((o) => o.tur === 'kod');
-    assert.ok(kare?.tur === 'kod' && kare.boyut >= raf.genislik * 0.55, 'QR uzaktan okunur boyda');
-    assert.ok(Math.abs(kare.x + kare.boyut / 2 - raf.genislik / 2) < 0.01, 'QR ortada');
+    assert.ok(kare?.tur === 'kod' && kare.boyut >= raf.genislik * 0.5 && kare.simge === 'qr', 'QR uzaktan okunur boyda');
     const yazi = (deger: string) => ogeler.find((o) => o.tur === 'metin' && o.satirlar.join(' ') === deger);
     const no = yazi(ORNEK_DEGERLER.raf['kod']!);
-    assert.ok(no?.tur === 'metin' && no.yaziMm >= 20 && no.y + no.yaziMm < kare.y, 'raf no büyük ve QR\'ın üstünde');
-    assert.ok(no.x > 2 && no.genislik < 96 && Math.abs(no.x + no.genislik / 2 - raf.genislik / 2) < 0.01, `raf no ortada (x ${no.x}, en ${no.genislik})`);
-    const depo = yazi(ORNEK_DEGERLER.raf['depo']!);
-    assert.ok(depo?.tur === 'metin' && depo.y < no.y, 'depo üstte');
-    assert.ok(yazi(ORNEK_DEGERLER.raf['bolmeKatKisa']!), 'bölme × kat basılır');
-    const bolumsuz = yerlesim(raf, { ...ORNEK_DEGERLER.raf, depo: null }, false).flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
-    assert.ok(!bolumsuz.includes('DEPO'), 'bölümsüz rafta DEPO başlığı basılmaz');
+    assert.ok(no?.tur === 'metin' && no.yaziMm >= 17 && no.y + no.yaziMm < kare.y, 'raf no büyük ve QR\'ın üstünde');
+    assert.ok(Math.abs(no.x + no.genislik / 2 - raf.genislik / 2) < 0.01, `raf no ortada (x ${no.x}, en ${no.genislik})`);
+    for (const deger of ['SALON1', 'Örnek hammadde deposu', 'Örnek palet rafı', '6×4']) {
+      const o = yazi(deger);
+      assert.ok(o?.tur === 'metin' && o.y > no.y + no.yaziMm && o.x < kare.x, deger);
+    }
   });
 
   test('4602: ortalanan metin ölçülen genişlikle kaydırılır; ortalanmayan sola yaslı kalır', () => {
@@ -429,8 +427,8 @@ describe('etiket-merkezi kuralları', () => {
     const sablon = HAZIR_SABLONLAR.find((s) => s.anahtar === 'konum-100x50');
     assert.ok(sablon);
     const ogeler = yerlesim(sablon, d, false);
-    // Sabit tür adı ve alt başlık basılır; değeri olmayan ad ve yer de başlıkları da basılmaz (EM-4, EM-26).
-    assert.deepEqual(ogeler.filter((o) => o.tur === 'metin').map((o) => o.satirlar), [['KOD'], ['LOC:R1-02-3-1'], ['KONUM'], ['Basım 19.10.2026'], ['KONUM'], ['R1-02-3-1']]);
+    // Tür adı, kod ve kodun altında elle girilecek kimlik basılır; stokta olmayan ad ve yerin başlığı da yoktur.
+    assert.deepEqual(ogeler.filter((o) => o.tur === 'metin').map((o) => o.satirlar), [['YER'], ['R1-02-3-1'], ['LOC:R1-02-3-1']]);
     assert.equal(ogeler.find((o) => o.tur === 'kod')?.veri, 'CM1/LOC:R1-02-3-1/BT:261019');
     // Stoktaki en uzun kod (20 karakter) konum ve istasyon şablonlarında kesilmez.
     const uzun = 'ABCDEFGHIJ-123456789';
@@ -475,8 +473,8 @@ describe('etiket-merkezi kuralları', () => {
 
   test('EM-20: raf etiketi raf kodunu RAF önekiyle basar; kodla aynı ad ve bilinmeyen ölçü basılmaz (#116)', () => {
     assert.deepEqual(rafDegerleri({ kod: 'A12', ad: 'Palet rafı', salonKodu: 'SALON1', bolmeSayisi: 6, katSayisi: 4 }, B),
-      { qr: 'CM1/RAF:A12/AD:PALET RAFI/YER:SALON1 6X4/BT:261019', kod: 'A12', ad: 'Palet rafı', yer: 'SALON1 · 6 bölme × 4 kat', depo: null, bolmeKatKisa: '6×4' });
-    assert.deepEqual(rafDegerleri({ kod: 'A12', ad: 'A12', salonKodu: null, bolmeSayisi: 0, katSayisi: 0 }, B), { qr: 'CM1/RAF:A12/BT:261019', kod: 'A12', ad: null, yer: null, depo: null, bolmeKatKisa: null });
+      { qr: 'CM1/RAF:A12/AD:PALET RAFI/YER:SALON1 6X4/BT:261019', kod: 'A12', ad: 'Palet rafı', yer: 'SALON1 · 6 bölme × 4 kat', salon: 'SALON1', depo: null, bolmeKatKisa: '6×4' });
+    assert.deepEqual(rafDegerleri({ kod: 'A12', ad: 'A12', salonKodu: null, bolmeSayisi: 0, katSayisi: 0 }, B), { qr: 'CM1/RAF:A12/BT:261019', kod: 'A12', ad: null, yer: null, salon: null, depo: null, bolmeKatKisa: null });
     assert.equal(rafDegerleri({ kod: 'A12', ad: 'A12', depo: 'Örnek depo', salonKodu: null, bolmeSayisi: 0, katSayisi: 0 }, B)['depo'], 'Örnek depo');
   });
 
@@ -549,12 +547,9 @@ describe('etiket-merkezi kuralları', () => {
     assert.equal(refakatPartisiDegerleri({ ...k, adimlar: islemler(13) }, { qr: 'RP:12345', etiket: 'x' }, lot1, BASIM)['kartKodu'], null, '14. satır (çıkış) kutuyla çakışır');
     const kart = HAZIR_SABLONLAR.find((x) => x.anahtar === 'refakat-100x150');
     assert.ok(kart);
-    // Kutu 13. satırın çizgisinin altında, alt çizginin üstündedir.
-    const kutuOgesi = kart.ogeler.find((o) => o.tur === 'kutu' && o.kosul === 'kartKodu');
-    assert.ok(kutuOgesi?.tur === 'kutu' && kutuOgesi.y >= 65 + 12 * 5.2 + 4.4 + 0.2 + 0.6 && kutuOgesi.y + kutuOgesi.yukseklik <= 143.4 - 0.6, 'çizgilere en az 0,6 mm boşluk (düşük dpi)');
-    const kutulu = yerlesim(kart, { ...ORNEK_DEGERLER.refakat, kartKodu: 'RP 1 234 567' }, false).filter((o) => o.tur === 'metin' && o.mono === true && o.y > 100);
-    assert.ok(kutulu.length === 1 && kutulu[0]?.tur === 'metin' && kutulu[0].satirlar.join('') === 'RP 1 234 567' && kutulu[0].yaziMm >= 3.5, 'yedi haneli kod kutuya kesilmeden sığar');
-    assert.equal(yerlesim(kart, { ...ORNEK_DEGERLER.refakat, kartKodu: null }, false).some((o) => o.tur === 'metin' && o.satirlar.join('').startsWith('REFAKAT KODU')), false);
+    // 5702: elle yazılacak kod işlem satırlarının altında kendi yerindedir; rota ne kadar uzun olursa olsun basılır.
+    const kodYazisi = yerlesim(kart, { ...ORNEK_DEGERLER.refakat, kKartKodu: 'RP 1 234 567' }, false).filter((o) => o.tur === 'metin' && o.mono === true);
+    assert.ok(kodYazisi.length === 1 && kodYazisi[0]?.tur === 'metin' && kodYazisi[0].satirlar.join('') === 'RP 1 234 567' && kodYazisi[0].yaziMm >= 3.5, 'yedi haneli kod kesilmeden sığar');
     assert.deepEqual([kayitSablonTuru('refakat-partisi'), kayitSablonTuru('mal-kabul')], ['refakat', 'lot']);
     assert.equal(kayitUyumHatasi('refakat', 'refakat-partisi'), null, 'refakat partisi refakat şablonuyla basılır');
   });
@@ -563,35 +558,29 @@ describe('etiket-merkezi kuralları', () => {
     const s = HAZIR_SABLONLAR.find((x) => x.anahtar === 'refakat-100x150')!;
     const ogeler = yerlesim(s, ORNEK_DEGERLER.refakat, false);
     const metinler = ogeler.flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
-    for (const m of ['10', 'Torna', 'Örnek tezgâh', '20', 'Kaplama', 'Örnek fason · fason', '30', 'Son kontrol', REFAKAT_CIKIS_SATIRI, 'LT-000123', 'Döküm D-01 · Sertifika S-01']) {
+    for (const m of ['10', 'Torna', 'Örnek tezgâh', '20', 'Kaplama', 'Örnek fason · fason', '30', 'Son kontrol', REFAKAT_CIKIS_SATIRI, 'LT-000123', 'Örnek çelik mil Ø20 Döküm D-01 · Sert. S-01']) {
       assert.ok(metinler.includes(m), m);
     }
     // 2907-1 a: adım başına imza kutusu yok; 2932: elle kayıt kutusu da yok. "Parti" sözcüğü ana emirde basılmaz.
     assert.equal(metinler.filter((m) => m.includes('İMZA')).length, 0);
     assert.equal(metinler.filter((m) => m.startsWith('ELLE KAYIT')).length, 0);
     assert.equal(metinler.filter((m) => m.includes('Parti')).length, 0);
-    // 4348 A2: refakat partisinin kartında adet kutusu kartın adedidir, emir adedi altında; hammadde adı lot bandında.
-    for (const m of ['KART ADEDİ', '40', 'Emir adedi 40', 'Örnek çelik mil Ø20']) assert.ok(metinler.includes(m), m);
-    // Atölye D1: emrin kendi kartında (UE) başlık emir adedidir, altında ikinci satır yok.
-    const emirKarti = yerlesim(s, { ...ORNEK_DEGERLER.refakat, adetBaslik: 'EMİR ADEDİ', adetEmir: null, lotMalzeme: null }, false).flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
-    assert.ok(emirKarti.includes('EMİR ADEDİ') && !emirKarti.some((m) => m.startsWith('Emir adedi')));
-    // 2932: on beş işlem satırı; QR boyutu okutma mesafesi için sabit. Son satır alt çizginin (REFAKAT_ALT_CIZGI) üstünde biter.
+    // 4348 A2: adet kartın adedidir, emrin adedi altındadır.
+    for (const m of ['40 adet', 'Emir adedi 40']) assert.ok(metinler.includes(m), m);
+    // 2932: on beş işlem satırı; QR boyutu okutma mesafesi için sabit. Son satır elle yazılacak kodun üstünde biter.
     assert.equal(REFAKAT_ADIM_SAYISI, 15);
     const satirAd = s.ogeler.find((o) => o.tur === 'metin' && o.alan === `adim${REFAKAT_ADIM_SAYISI}Ad`);
-    assert.ok(satirAd?.tur === 'metin' && satirAd.y + 4.4 < REFAKAT_ALT_CIZGI);
+    assert.ok(satirAd?.tur === 'metin' && satirAd.y + satirAd.yukseklik < s.ogeler.find((o) => o.tur === 'metin' && o.alan === 'kKartKodu')!.y - 2);
     assert.equal(ogeler.find((o) => o.tur === 'kod')?.boyut, 28);
     // İşaret yalnız fason satırında ve çıkış satırında; boş satırın çizgisi basılmaz.
-    assert.deepEqual(ogeler.filter((o) => o.tur === 'simge').map((o) => o.tur === 'simge' && `${o.karo}:${o.ad}`), ['siyah:refakat', 'siyah:fason', 'siyah:bayrak']);
+    assert.deepEqual(ogeler.filter((o) => o.tur === 'simge').map((o) => o.tur === 'simge' && `${o.karo}:${o.ad}`), ['siyah:fason', 'siyah:bayrak']);
     assert.equal(ogeler.filter((o) => o.tur === 'kutu' && o.yukseklik === 0.2).length, 4, 'dolu üç işlem ve çıkış satırının çizgisi');
-    // Lotsuz kart (emrin kendi kartı): siyah lot bandı ve LOT başlığı basılmaz.
-    const lotsuz = yerlesim(s, { ...ORNEK_DEGERLER.refakat, lotNo: null, lotEk: null }, false);
-    assert.equal(lotsuz.filter((o) => o.tur === 'kutu' && o.genislik === 100).length, 0);
-    assert.ok(!lotsuz.some((o) => o.tur === 'metin' && o.satirlar.join(' ') === 'LOT'));
     const qr = ogeler.find((o) => o.tur === 'kod');
     assert.ok(qr?.tur === 'kod');
     const modul = qr.boyut / (qr.kareler.length + 2 * KOD_KENAR_MODUL);
     const kenar = KOD_KENAR_MODUL * modul;
-    const kutular = s.ogeler.filter((o) => o.tur !== 'kod').map((o) => (o.tur === 'simge' ? { x: o.x, y: o.y, g: o.boyut, h: o.boyut } : { x: o.x, y: o.y, g: o.genislik, h: o.yukseklik }));
+    // Dış çerçeve kodu içine alır; çizgisi uzaktadır.
+    const kutular = s.ogeler.flatMap((o) => (o.tur === 'kod' ? [] : [o])).filter((o) => !(o.tur === 'kutu' && o.kalinlik < 1 && o.x < qr.x && o.y < qr.y && o.x + o.genislik > qr.x + qr.boyut && o.y + o.yukseklik > qr.y + qr.boyut)).map((o) => (o.tur === 'simge' ? { x: o.x, y: o.y, g: o.boyut, h: o.boyut } : { x: o.x, y: o.y, g: o.genislik, h: o.yukseklik }));
     const bosluk = Math.min(qr.x, qr.y, s.genislik - qr.x - qr.boyut, s.yukseklik - qr.y - qr.boyut, ...kutular.map((k) => {
       const dx = Math.max(k.x - (qr.x + qr.boyut), qr.x - (k.x + k.g), 0);
       const dy = Math.max(k.y - (qr.y + qr.boyut), qr.y - (k.y + k.h), 0);
@@ -649,7 +638,7 @@ describe('etiket-merkezi kuralları', () => {
   });
 
   test('3562: her hazır şablonda tek piktogram var: 100 enlide şeridin tabanında, 50x25\'te ve 100x100 karede sağ üstte, büyük kodlu karede sol üstte (yazıcı denemesi ve künye etiketleri hariç)', () => {
-    for (const s of HAZIR_SABLONLAR.filter((x) => (x.yerlesim === 'kod-seridi' || x.yerlesim === 'serit') && x.tur !== 'deneme' && x.anahtar !== 'raf-100x100' && !KUNYE_CIZIMLERI.has(x.anahtar))) {
+    for (const s of HAZIR_SABLONLAR.filter((x) => (x.yerlesim === 'kod-seridi' || x.yerlesim === 'serit') && x.tur !== 'deneme' && x.anahtar !== 'raf-100x100' && !ORTAK_CIZIMLER.has(x.anahtar))) {
       const ogeler = yerlesim(s, ORNEK_DEGERLER[s.tur], false);
       const e = seritEni(s.genislik, s.yukseklik);
       const buyuk = BUYUK_KODLU_TABANLAR.has(s.anahtar);
@@ -875,24 +864,13 @@ describe('2929 a: refakat kartı kopyaları', () => {
 });
 
 describe('2907 D4: refakat kartında revizyon kodu', () => {
-  test('Rev kopya satırında kendi kutusunda: uzun kod (Atölye N2: Rev 03-A1, Rev 2024-07-A1) ve Kopya 10/10 tam basılır, çakışmaz, karoya taşmaz; parça no tam genişlikte; kodsuz kartta Rev yok', () => {
+  test('Rev parçanın altında, kopya sırası altta: uzun kod (Rev 2024-07-A1) ve Kopya 10/10 tam basılır; kodsuz kartta Rev yok', () => {
     const s = HAZIR_SABLONLAR.find((x) => x.anahtar === 'refakat-100x150')!;
-    const ogeler = yerlesim(s, { ...ORNEK_DEGERLER.refakat, urunKod: 'Parça no: ORN-FLANS-GOVDE-0001-ABCDE-XYZ', revizyon: 'Rev 03-A1', kopya: 'Kopya 10/10' }, false);
-    const metinler = ogeler.flatMap((o) => (o.tur === 'metin' ? [o] : []));
-    const rev = metinler.find((m) => m.satirlar.join(' ') === 'Rev 03-A1');
-    const kopya = metinler.find((m) => m.satirlar.join(' ') === 'Kopya 10/10');
-    const parca = metinler.find((m) => m.satirlar.join(' ').startsWith('Parça no:'));
-    assert.ok(rev && kopya && parca, 'Rev, kopya ve parça no birlikte basılır');
-    const kutu = (m: typeof rev) => ({ x0: m!.x, x1: m!.x + m!.genislik, y0: m!.y, y1: m!.y + m!.satirlar.length * m!.yaziMm * SATIR_ARALIGI });
-    const kesisir = (a: ReturnType<typeof kutu>, b: ReturnType<typeof kutu>) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-    for (const [a, b] of [[rev, kopya], [rev, parca], [kopya, parca]] as const) assert.ok(!kesisir(kutu(a), kutu(b)), `${a!.satirlar[0]} ile ${b!.satirlar[0]}`);
-    assert.ok(kutu(rev).x1 <= s.genislik - 1.5, 'etiketin sağ kenarına taşmaz');
-    assert.equal(parca!.genislik, 60.5, 'parça no satırı gövde eninde, daralmaz');
-    const enUzun = yerlesim(s, { ...ORNEK_DEGERLER.refakat, revizyon: 'Rev 2024-07-A1', kopya: 'Kopya 10/10' }, false);
-    assert.ok(enUzun.some((o) => o.tur === 'metin' && o.satirlar.join(' ') === 'Rev 2024-07-A1'), 'on dört karakterlik kod da tam');
+    const metinleri = (d: AlanDegerleri) => yerlesim(s, { ...ORNEK_DEGERLER.refakat, ...d }, false).flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
+    const l = metinleri({ kParcaAlt: 'Rev 2024-07-A1', kopya: 'Kopya 10/10' });
+    assert.ok(l.includes('Rev 2024-07-A1') && l.includes('Kopya 10/10'));
     assert.ok(ALANLAR.refakat.some((a) => a.anahtar === 'revizyon'), 'kullanıcı şablonu revizyon alanını seçebilir');
-    const kodsuz = yerlesim(s, { ...ORNEK_DEGERLER.refakat, revizyon: null }, false);
-    assert.ok(!kodsuz.some((o) => o.tur === 'metin' && o.satirlar.join(' ').startsWith('Rev')));
+    assert.ok(!metinleri({ kParcaAlt: null }).some((m) => m.startsWith('Rev ') && m !== 'Rev B'), 'yalnız rotanın revizyonu kalır');
   });
 });
 

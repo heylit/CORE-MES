@@ -512,11 +512,10 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.deepEqual(rc.kayitlar, [{ id: acik, baslik: `${e.emirNo}-P1` }]);
     assert.deepEqual(rc.eksikler, [iptal, 2147483004]);
     assert.equal(kimlikOf((rc.onizleme.find((o) => o.tur === 'kod') as { veri: string } | undefined)?.veri), `RP:${acik}`);
-    // 2907: lot no siyah bantta büyük ve ters; döküm, sertifika ve tedarikçi partisi yanında, aynı kutuda.
+    // Kartın lotu siyah gözde büyük ve ters; ham maddenin adı, döküm, sertifika ve tedarikçi partisi altında.
     const lotNo = rc.onizleme.find((o) => o.tur === 'metin' && o.satirlar.join(' ') === `LT-ETK-${e.id}`);
     assert.ok(lotNo?.tur === 'metin' && lotNo.ters === true && lotNo.kalin);
-    const lotEk = rc.onizleme.find((o) => o.tur === 'metin' && o.satirlar[0]?.startsWith('Döküm D-01'));
-    assert.equal(lotEk?.tur === 'metin' && lotEk.satirlar.join(' '), 'Döküm D-01 · Sertifika S-01 · Tedarikçi partisi P-9');
+    assert.ok(rc.onizleme.some((o) => o.tur === 'metin' && o.ters === true && o.satirlar.join(' ') === 'Deneme flanş Döküm D-01 · Sert. S-01 · Parti P-9'), JSON.stringify(rc.onizleme));
     assert.match(rc.komut, new RegExp(`LT-ETK-${e.id}`));
     // EM-27: işlem satırı no kutusu ve adıyla ayrı basılır.
     assert.match(rc.komut, /\^FD10\^FS/);
@@ -559,7 +558,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.deepEqual(yc.sayfalar.map((sf) => sf.flatMap((o) => (o.tur === 'metin' ? o.satirlar : [])).find((t) => t.startsWith('Kopya'))), ['Kopya 1/2', 'Kopya 2/2']);
   });
 
-  test('EM-U16b (4348 A2): refakat partisinin kartı stoktaki kartın kendi adedini ve hammaddenin adını basar; aynı emrin iki kartı kendi adedini, adetsiz eski kart boş kutu', async () => {
+  test('EM-U16b (4348 A2): refakat partisinin kartı stoktaki kartın kendi adedini ve hammaddenin adını basar; aynı emrin iki kartı kendi adedini, adetsiz eski kartta yazılmamış', async () => {
     const e = await emirAc();
     const sahip = ortam!.sahip;
     const lotAc = async (ek: string) => (await sahip.tek<{ id: number }>(
@@ -574,18 +573,16 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
       return (r.json() as KayitCiktiCevabi).onizleme.flatMap((o) => (o.tur === 'metin' ? [{ yazi: o.satirlar.join(' '), ters: o.ters === true }] : []));
     };
     const [m1, m2, m3] = [await metinler(k1), await metinler(k2), await metinler(eski)];
-    // Emir 12 adet; kartlar 5 ve 7. Sayı kutuda büyük, emir adedi altında küçük.
+    // Emir 12 adet; kartlar 5 ve 7. Sayı gözde büyük, emir adedi altında küçük.
     for (const [m, adet] of [[m1, '5'], [m2, '7']] as const) {
-      assert.ok(m.some((x) => x.yazi === 'KART ADEDİ'), 'başlık kart adedi');
-      assert.ok(m.some((x) => x.yazi === adet), `kart adedi ${adet}`);
+      assert.ok(m.some((x) => x.yazi === `${adet} adet`), `kart adedi ${adet}`);
       assert.ok(m.some((x) => x.yazi === 'Emir adedi 12'));
-      assert.ok(!m.some((x) => x.yazi === '12'), 'emrin adedi kutuda büyük basılmaz');
-      // Hammaddenin adı lot bandında (ters) kendi satırında.
-      assert.ok(m.some((x) => x.ters && x.yazi === 'Deneme flanş'), 'hammadde adı lot bandında');
+      assert.ok(!m.some((x) => x.yazi === '12 adet'), 'emrin adedi gözde büyük basılmaz');
+      assert.ok(m.some((x) => x.ters && x.yazi === 'Deneme flanş'), 'ham maddenin adı lotunun altında');
     }
-    // Adedi yazılmamış eski kart: kutu boş, sıfır ya da emrin adedi uydurulmaz.
-    assert.ok(m3.some((x) => x.yazi === 'KART ADEDİ'));
-    assert.ok(!m3.some((x) => x.yazi === '0' || x.yazi === '12'));
+    // Adedi yazılmamış eski kartta sıfır ya da emrin adedi uydurulmaz.
+    assert.ok(m3.some((x) => x.yazi === 'Yazılmamış'));
+    assert.ok(!m3.some((x) => x.yazi === '0 adet' || x.yazi === '12 adet'));
   });
 
   test('EM-U18 (1285 a): hatalı parça etiketi Üretim Emirleri kaydından çıkar; durum karardan gelir; QR parçanın emri; deftere kayıt olarak bağlanır; oku yetkisi olmayan göremez', async () => {
@@ -835,14 +832,14 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.deepEqual(t.eksikler, [2147483004]);
     assert.equal(kimlikOf((t.onizleme.find((o) => o.tur === 'kod') as { veri: string } | undefined)?.veri), `UE:${e.id}`);
     // EM-28: adet ve koli sırası büyük sayı; tek kolide başlık koli içidir.
-    assert.deepEqual(metinler(t).filter((m) => ['Deneme Koli Müşteri', 'KOLİ İÇİ', 'KALEM TOPLAMI', '200', '1/1', '02.05.2031 · Belge DNM-K1'].includes(m)),
-      ['Deneme Koli Müşteri', 'KOLİ İÇİ', '200', '1/1', '02.05.2031 · Belge DNM-K1']);
+    assert.deepEqual(metinler(t).filter((m) => ['Deneme Koli Müşteri', 'KOLİ İÇİ', 'KALEM TOPLAMI', '200 adet', '1/1', '02.05.2031', 'DNM-K1', e.emirNo].includes(m)),
+      ['DNM-K1', e.emirNo, 'Deneme Koli Müşteri', '1/1', 'KOLİ İÇİ', '200 adet', '02.05.2031']);
 
     const koli = await al(yonetici, adres('&koliSayisi=4&koliIci=50'));
     assert.equal(koli.statusCode, 200, koli.body);
     const k = koli.json() as KayitCiktiCevabi;
     assert.equal(k.kayitlar.length, 4, 'koli başına bir etiket');
-    assert.ok(metinler(k).includes('KOLİ İÇİ') && metinler(k).includes('50'), metinler(k).join(' | '));
+    assert.ok(metinler(k).includes('KOLİ İÇİ') && metinler(k).includes('50 adet'), metinler(k).join(' | '));
     assert.ok(metinler(k).includes('1/4'));
     assert.match(k.komut, /\^FD4\/4\^FS/);
     const toplam = (await al(yonetici, adres('&koliSayisi=2'))).json() as KayitCiktiCevabi;
@@ -864,20 +861,19 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.deepEqual(kayitlar, [{ kaynak_tur: 'sevk-koli', kaynak_id: kalem }]);
   });
 
-  test('EM-U46 (5313): sevk koli etiketi müşteri sipariş no, emre seçilen revizyon ve lotu kayıttan basar; kayıt yoksa alan boş, çok lotta "Birden çok lot"; QR değişmez', async () => {
+  test('EM-U46 (5313): sevk koli etiketi müşteri sipariş no, emre seçilen revizyon ve lotu kayıttan basar; kayıt yoksa nedeni yazar, çok lotta "Birden çok lot"; QR değişmez', async () => {
     const e = await emirAc();
     const sahip = ortam!.sahip;
     const ekle = async (sql: string, p: unknown[]): Promise<number> => (await sahip.tek<{ id: number }>(sql, p))!.id;
     const firma = await ekle("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Koli Siparişli', 'musteri', $1) RETURNING id", [yoneticiId]);
     const kalem = await ekle("INSERT INTO sevkiyat_bekleyen (kaynak, yon, firma_id, uretim_emri_id, malzeme_no, adet) VALUES ('urun', 'gidis', $1, $2, $3, 12) RETURNING id", [firma, e.id, e.malzemeNo]);
     const elle = await ekle("INSERT INTO sevkiyat_bekleyen (kaynak, yon, firma_id, malzeme_no, adet, aciklama, elle_turu) VALUES ('elle', 'gidis', $1, $2, 3, 'Deneme', 'diger') RETURNING id", [firma, e.malzemeNo]);
-    const BASLIKLAR = ['MÜŞTERİ SİPARİŞ NO', 'REV', 'LOT'];
     const oku = async (id: number) => {
       const c = await al(yonetici, `/etiket-merkezi/sablonlar/sevk-koli-100x100/kayit-cikti?dil=zpl&dpi=203&tur=sevk-koli&id=${id}`);
       assert.equal(c.statusCode, 200, c.body);
       const ogeler = (c.json() as KayitCiktiCevabi).onizleme;
       const m = ogeler.flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
-      const alanlar = Object.fromEntries(BASLIKLAR.flatMap((b) => (m.includes(b) ? [[b, m[m.indexOf(b) + 1]]] : [])));
+      const alanlar = { siparis: m[m.indexOf('MÜŞTERİ SİPARİŞ NO') + 1], rev: m.find((x) => x.startsWith('Rev ')) ?? null, lot: m[m.indexOf('LOT NO') + 1] };
       return { alanlar, qr: ogeler.flatMap((o) => (o.tur === 'kod' ? [o.veri.replace(/\/BT:[^/]*/, '')] : [])).join('|') };
     };
 
@@ -888,9 +884,10 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     await sahip.sorgu("INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, 'pdf', $2)", [ozet, yoneticiId]);
     const rev = await ekle("INSERT INTO belge_merkezi_revizyon (belge_id, sira, ozet, dosya_turu, antet_rev, yukleyen_id) VALUES ($1, 1, $2, 'pdf', 'REV C', $3) RETURNING id", [cizim, ozet, yoneticiId]);
     await sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'yayinda', yayinlayan_id = $2, yayinlandi = now() WHERE id = $1", [rev, yoneticiId]);
+    const YOK = { siparis: 'Kayıtta yok', rev: null, lot: 'Lot bilinmiyor' };
     const bos = await oku(kalem);
-    assert.deepEqual(bos.alanlar, {}, 'siparişsiz, revizyonu seçilmemiş, stoğu olmayan emir');
-    assert.deepEqual((await oku(elle)).alanlar, {}, 'elle sevk');
+    assert.deepEqual(bos.alanlar, YOK, 'siparişsiz, revizyonu seçilmemiş, stoğu olmayan emir');
+    assert.deepEqual((await oku(elle)).alanlar, YOK, 'elle sevk');
 
     const siparis = await ekle(
       `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani, musteri_siparis_no)
@@ -905,13 +902,13 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     };
     await lotAc('ORN-UL-1', 91);
     const dolu = await oku(kalem);
-    assert.deepEqual(dolu.alanlar, { 'MÜŞTERİ SİPARİŞ NO': 'ORN-PO-5313', REV: 'C', LOT: 'ORN-UL-1' });
+    assert.deepEqual(dolu.alanlar, { siparis: 'ORN-PO-5313', rev: 'Rev C', lot: 'ORN-UL-1' });
     await lotAc('ORN-UL-2', 92);
     const cok = await oku(kalem);
-    assert.equal(cok.alanlar['LOT'], 'Birden çok lot');
+    assert.equal(cok.alanlar.lot, 'Birden çok lot');
     assert.deepEqual([dolu.qr, cok.qr], [bos.qr, bos.qr], 'okutulan kod yeni alanlardan etkilenmez');
     assert.ok(cok.qr.startsWith(`CM1/UE:${e.id}`) && !/ORN-PO|ORN-UL|LOT:/.test(cok.qr), cok.qr);
-    assert.deepEqual((await oku(elle)).alanlar, {}, 'aynı parçanın elle sevkine emrin bilgisi yazılmaz');
+    assert.deepEqual((await oku(elle)).alanlar, YOK, 'aynı parçanın elle sevkine emrin bilgisi yazılmaz');
   });
 
   test('EM-U47 (5323): araca konmamış ürün sevkinin koli etiketinde müşteri emrin siparişinden gelir; varış noktasının ya da kalemin firması varsa o yazar', async () => {
@@ -930,7 +927,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
       const c = await al(yonetici, `/etiket-merkezi/sablonlar/sevk-koli-100x100/kayit-cikti?dil=zpl&dpi=203&tur=sevk-koli&id=${kalem}`);
       assert.equal(c.statusCode, 200, c.body);
       const cevap = c.json() as KayitCiktiCevabi;
-      return { baslik: cevap.kayitlar[0]!.baslik, etiket: JSON.stringify(cevap.onizleme) };
+      return { baslik: cevap.kayitlar[0]!.baslik, etiket: cevap.onizleme.flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : [])).join(' | ') };
     };
     const no = (await oku(null, null)).baslik;
     assert.doesNotMatch(no, /Firma/, 'siparişsiz emrin müşterisi yoktur');
@@ -1378,8 +1375,9 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.deepEqual(cevap.kayitlar, [{ id: r1, baslik: 'E1' }, { id: r2, baslik: 'E2' }]);
     assert.deepEqual(cevap.eksikler, [pasif, yok]);
     assert.equal(kimlikOf((cevap.onizleme.find((o) => o.tur === 'kod') as { veri: string } | undefined)?.veri), 'RAF:E1');
-    assert.match(cevap.komut, /ETKSALON · 3 bölme × 2/);
-    assert.match(cevap.komut, /Etiket palet rafı/);
+    assert.match(cevap.komut, /ETKSALON/);
+    assert.match(cevap.komut, /3×2/);
+    assert.match(cevap.komut, /Etiket palet[\s\S]*rafı/);
     // 4602: 100x100 raf etiketinde DEPO rafın Fabrika Haritası bölümünün adıdır; bölme × kat kısa yazılır.
     const kare = (await al(yonetici, `/etiket-merkezi/sablonlar/raf-100x100/kayit-cikti?dil=zpl&dpi=203&tur=raf&id=${r1}`)).json() as KayitCiktiCevabi;
     const kareMetin = kare.onizleme.flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));

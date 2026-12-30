@@ -1,8 +1,11 @@
-import type { HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { OnizlemeOgesi, Sablon } from '#paylasilan/sozlesme/etiket-merkezi.ts';
+import type { HataliKaydiOzeti, RefakatKartiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { TeslimEtiketi } from '../stok/disari.ts';
-import { hataliKunyesi, malzemeKunyesi, uretimKunyesi, type EtiketIsi, type KaynakGirdisi, type KaynakLotu } from './kunye-kurallar.ts';
+import { IZGARALAR } from './kunye-cizimi.ts';
+import { adliKunye, hataliKunyesi, koliKunyesi, malzemeKunyesi, rafKunyesi, refakatKunyesi, uretimKunyesi, type EtiketIsi, type KaynakGirdisi, type KaynakLotu } from './kunye-kurallar.ts';
 import {
-  acilisSatiriDegerleri, basimGunu, hataliParcaDegerleri, kaliteDurumDegerleri, malzemeEtiketiDegerleri, teslimDegerleri, type AlanDegerleri, type MalzemeEtiketiGirdisi, type MalzemeGirisOzeti,
+  acilisSatiriDegerleri, basimGunu, hataliParcaDegerleri, istasyonDegerleri, kaliteDurumDegerleri, konumDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, metinGenisligi, rafDegerleri, refakatPartisiDegerleri,
+  sevkKoliDegerleri, teslimDegerleri, type AlanDegerleri, type MalzemeEtiketiGirdisi, type MalzemeGirisOzeti,
 } from './kurallar.ts';
 
 // Künyeli etiketlerin uydurma kayıtlardan örnekleri: çizim testi ve ekran denemesi aynı listeyi kullanır.
@@ -98,3 +101,70 @@ export const KUNYE_ORNEKLERI: readonly (readonly [tasarim: string, ad: string, d
   ...Object.entries(KAYNAKLAR).slice(1).map(([ad, k]) => ['hatali-parca', `hatalı, ${ad}`, hataliOrnegi(null, k)] as const),
   ['hatali-parca', 'hatalı, uzun', hataliOrnegi('red', TEK, UZUN_HATALI, UZUN_IS)], ['hatali-parca', 'hatalı, bölünmüş işin uzun numarası', hataliOrnegi('hurda', TEK, UZUN_HATALI, COK_UZUN_IS)],
 ];
+
+// ---- Yer, raf, malzeme kodu, koli ve refakat örnekleri: anahtar, örneğin adı, alan değerleri. ----------------------------------------------
+type Ornek = readonly [anahtar: string, ad: string, degerler: AlanDegerleri];
+const her = (tur: string, boylar: readonly string[], ad: string, d: AlanDegerleri): Ornek[] => boylar.map((b) => [`${tur}-${b}`, `${ad} ${b}`, basimli(d)] as const);
+const UC_BOY = ['100x100', '100x50', '50x25'], IKI_BOY = ['100x100', '100x50'];
+const rafli = (r: Parameters<typeof rafDegerleri>[0]): AlanDegerleri => { const d = rafDegerleri(r, BASIM); return { ...d, ...rafKunyesi(d) }; };
+const adli = (d: AlanDegerleri): AlanDegerleri => ({ ...d, ...adliKunye(d) });
+
+type Koli = Parameters<typeof sevkKoliDegerleri>[0];
+export const KOLI: Koli = { musteriSiparisNo: 'ORN-PO-2026-118', revizyon: 'B', lotlar: ['UL-2600001'], firmaAdi: 'Örnek Müşteri', tarih: '2026-12-30', belgeNo: 'ORN-1', adet: '200', aciklama: null, uretimEmriId: 4512 };
+export const koliOrnegi = (e: Partial<Koli> = {}, is: EtiketIsi | null = IS, parca = { ad: 'Örnek flanş', kod: 'ORN-FL-01' }, ici: number | null = 50): AlanDegerleri => {
+  const k = { ...KOLI, ...e }, d = sevkKoliDegerleri(k, is?.emirNo ?? null, parca, 1, 4, ici, BASIM);
+  return { ...d, ...koliKunyesi(d, { is, belgeNo: k.belgeNo, tarih: k.tarih }) };
+};
+
+export const REFAKAT: RefakatKartiCevabi = {
+  emirId: 4512, qr: 'UE:4512', emirNo: IS.emirNo, urun: { kod: 'ORN-FL-01', ad: 'Örnek flanş' }, revizyon: 'C', adet: 40, teslim: '2027-01-15', parti: { ustEmirNo: null, bolunmeSira: null },
+  adimlar: [{ opNo: 10, ad: 'Torna', yer: 'Örnek tezgâh', fason: false }, { opNo: 20, ad: 'Kaplama', yer: 'Örnek fason', fason: true }, { opNo: 30, ad: 'Son kontrol', yer: null, fason: false }],
+};
+const UL = { no: 'UL-2600001', mamulRevizyonu: 'C', rotaRevizyonu: 'B' };
+const LOTU = { lotNo: 'LT-000123', tedarikciPartiNo: 'ORN-P-01', dokumNo: 'ORN-D-01', sertifikaNo: 'ORN-S-01' };
+const LOTSUZ = { lotNo: null, tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null };
+export const refakatOrnegi = (k: RefakatKartiCevabi = REFAKAT, lot: typeof LOTU | typeof LOTSUZ = LOTU, e: { is?: EtiketIsi; ul?: typeof UL | null; adet?: number | null; kaynak?: KaynakGirdisi } = {}): AlanDegerleri => {
+  const ul = e.ul === undefined ? UL : e.ul, is = e.is ?? IS;
+  const d = refakatPartisiDegerleri(k, { qr: 'RP:1234567', etiket: `${is.emirNo}-P2`, adet: e.adet === undefined ? 25 : e.adet, malzemeAd: 'Örnek çelik mil Ø50', uretimLot: ul }, lot, BASIM);
+  return { ...d, kopya: 'Kopya 1/2', ...refakatKunyesi(d, { is, urunKod: k.urun.kod, kod: 'RP:1234567', emirAdedi: k.adet, rotaRevizyonu: ul?.rotaRevizyonu ?? null, kaynak: e.kaynak ?? TEK }) };
+};
+const UZUN_KART: RefakatKartiCevabi = {
+  ...REFAKAT, emirNo: UZUN_IS.emirNo, urun: { kod: 'ORN-FL-0001-02-REV', ad: 'Örnek uzun adlı bağlantı flanşı arka kapak' }, revizyon: '2024-07-A1', adet: 12500, teslim: null,
+  adimlar: Array.from({ length: 17 }, (_, i) => ({ opNo: (i + 1) * 10, ad: 'Örnek uzun adlı hassas frezeleme', yer: 'Örnek 5 eksen işleme merkezi 12', fason: i === 3 })),
+};
+const UZUN_AD = 'Örnek uzun adlı sıcak çekilmiş ıslah çeliği yuvarlak mil Ø50';
+
+export const TABLO_ORNEKLERI: readonly Ornek[] = [
+  ...her('konum', UC_BOY, 'yer', konumDegerleri('A01-02-3', BASIM)), ...her('konum', UC_BOY, 'yer, en uzun kod', konumDegerleri('ABCDEFGHIJ-123456789', BASIM)),
+  ...her('istasyon', IKI_BOY, 'teslim yeri', adli(istasyonDegerleri('IST-CNC-01', 'Örnek CNC tezgâhı', BASIM))),
+  ...her('istasyon', IKI_BOY, 'teslim yeri, uzun', adli(istasyonDegerleri('ABCDEFGHIJ-123456789', 'Örnek 5 eksen işleme merkezi 12', BASIM))),
+  ...her('istasyon', IKI_BOY, 'teslim yeri, adı yok', adli(istasyonDegerleri('IST-CNC-01', null, BASIM))),
+  ...her('raf', UC_BOY, 'raf', rafli({ kod: 'A12', ad: 'Örnek palet rafı', depo: 'Örnek hammadde deposu', salonKodu: 'SALON1', bolmeSayisi: 6, katSayisi: 4 })),
+  ...her('raf', UC_BOY, 'raf, gözü ve deposu yok', rafli({ kod: 'A12', ad: 'A12', salonKodu: null, bolmeSayisi: 0, katSayisi: 0 })),
+  ...her('raf', UC_BOY, 'raf, uzun', rafli({ kod: 'ORN-RAF-000012', ad: 'Örnek ağır yük palet rafı', depo: 'Örnek yarı mamul ara deposu', salonKodu: 'SALON-BATI-2', bolmeSayisi: 12, katSayisi: 10 })),
+  ...her('malzeme', ['100x100', '50x25'], 'malzeme kodu', adli(malzemeDegerleri({ id: 1001, kod: 'ORN-0001', ad: 'Örnek çelik mil Ø20' }, BASIM))),
+  ...her('malzeme', ['100x100', '50x25'], 'malzeme kodu, uzun', adli(malzemeDegerleri({ id: 1234567, kod: 'ORN-HM-42CRMO4-050-3000', ad: UZUN_AD }, BASIM))),
+  ...her('malzeme', ['100x100', '50x25'], 'malzeme kodu, adı yok', adli(malzemeDegerleri({ id: 1001, kod: 'ORN-0001', ad: null }, BASIM))),
+  ...([['koli', koliOrnegi()], ['koli, kalem toplamı', koliOrnegi({}, IS, undefined, null)], ['koli, birden çok lot', koliOrnegi({ lotlar: ['UL-2600001', 'UL-2600002'] })],
+    ['koli, işi yok', koliOrnegi({ uretimEmriId: null, revizyon: null, lotlar: [], musteriSiparisNo: null, firmaAdi: null, tarih: null, belgeNo: null, adet: null }, null, undefined, null)],
+    ['koli, uzun', koliOrnegi({ firmaAdi: 'Örnek Uzun Unvanlı Makina Sanayi ve Ticaret A.Ş.', musteriSiparisNo: 'ORN-SATINALMA-2026-000000118/KALEM-00012', revizyon: 'R12-2026/10-EK-00012', belgeNo: 'ORN-IRS-2026-000118', lotlar: ['UL-2600001-A-12'] }, COK_UZUN_IS, { kod: 'ORN-FL-0001-02-REV', ad: 'Örnek uzun adlı bağlantı flanşı arka kapak' }, 12500)],
+  ] as const).flatMap(([ad, d]) => her('sevk-koli', ['100x100', '100x75'], ad, d)),
+  ...([['refakat', refakatOrnegi()], ['refakat, emir partisi', refakatOrnegi(REFAKAT, LOTU, { ul: null, adet: null })], ['refakat, lotu bilinmeyen', refakatOrnegi(REFAKAT, LOTSUZ, { kaynak: KAYNAKLAR['lotu yazılmamış']! })],
+    ['refakat, alt parçalı', refakatOrnegi(REFAKAT, LOTSUZ, { kaynak: KAYNAKLAR['alt parçalı']! })], ['refakat, uzun', refakatOrnegi(UZUN_KART, LOTU, { is: COK_UZUN_IS, ul: null })],
+  ] as const).flatMap(([ad, d]) => her('refakat', ['100x150'], ad, d)),
+];
+
+// ---- Çizim denetimi: kesik, küçük, taşan ve üst üste binen yazılar ------------------------------------------------------------------------
+type Metin = Extract<OnizlemeOgesi, { tur: 'metin' }>;
+export const metinler = (l: readonly OnizlemeOgesi[]): Metin[] => l.flatMap((o) => (o.tur === 'metin' ? [o] : []));
+export const boyu = (s: Pick<Sablon, 'genislik' | 'yukseklik'>) => IZGARALAR[`${s.genislik}x${s.yukseklik}` as keyof typeof IZGARALAR];
+// kesilebilir: sonundan kesilmesi sorun olmayan adlar (kod ve numara değil).
+export function yaziKusurlari(s: Sablon, ogeler: readonly OnizlemeOgesi[], kesilebilir: (metin: string) => boolean = () => false): string[] {
+  const l = metinler(ogeler).map((o) => ({ o, ne: o.satirlar.join(' / '), x1: o.x + Math.max(...o.satirlar.map((m) => metinGenisligi(m, o.yaziMm, o.kalin))), y1: o.y + o.satirlar.length * o.yaziMm * 1.2 }));
+  const kenar = boyu(s).olcu.kenar;
+  return l.flatMap(({ o, ne, x1, y1 }) => [
+    ...(o.satirlar.some((x) => x.endsWith('...')) && !kesilebilir(ne) ? [`${ne}: kesik`] : []), ...(o.yaziMm < 1.4 - 1e-9 ? [`${ne}: ${o.yaziMm} mm`] : []),
+    ...(x1 > s.genislik - kenar + 0.01 || y1 > s.yukseklik - kenar + 0.01 ? [`${ne}: taşıyor`] : []),
+    ...l.filter((b) => b.o !== o && o.y <= b.o.y && o.x < b.x1 - 0.05 && b.o.x < x1 - 0.05 && b.o.y < y1 - 0.3).map((b) => `"${ne}" ile "${b.ne}" üst üste`),
+  ]);
+}
