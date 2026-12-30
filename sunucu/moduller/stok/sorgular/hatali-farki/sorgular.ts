@@ -23,6 +23,7 @@ export const hataliPayHareketleri = (db: Db, lotId: number): Promise<HataliPayHa
 // Hatalı lotun ayrıldığı lot ve onun sonraki numaraları; kardes: aynı lottan ayrılan öteki hatalı lotlar.
 const LOTLAR = `z(id) AS (
       SELECT ust_refakat_partisi_id FROM stok_uretim_lotu_soyu WHERE alt_refakat_partisi_id = $1 AND tur = 'karantina'
+      UNION SELECT unnest($3::int[])
       UNION SELECT r.birlestigi_refakat_partisi_id FROM z JOIN stok_refakat_partisi r ON r.id = z.id WHERE r.birlestigi_refakat_partisi_id IS NOT NULL),
     lot(id, kim) AS (
       SELECT $1::int, 'hatali' UNION SELECT id, 'ust' FROM z
@@ -36,7 +37,7 @@ const AYNI_SAYIM = (a: string, b: string): string => `${a}.sayim AND ${b}.sayim 
 export interface SayimKarsiligiHam {
   hataliHareketId: number; hataliMiktar: string; fazla: boolean; hareketId: number; malzemeId: number; statuId: number | null; konumId: number; kalite: KaliteDurumu; miktar: string; kullanilan: string;
 }
-export const sayimKarsiliklari = (db: Db, lotId: number): Promise<SayimKarsiligiHam[]> =>
+export const sayimKarsiliklari = (db: Db, lotId: number, otekiLotlar: readonly number[]): Promise<SayimKarsiligiHam[]> =>
   db.sorgu(`WITH RECURSIVE ${LOTLAR},
     s AS (
       SELECT h.id, lot.kim, COALESCE(f.kaynak, 'sayim') = 'sayim' AS sayim, h.tur, h.miktar, h.malzeme_id AS malzeme, COALESCE(h.hedef_konum_id, h.kaynak_konum_id) AS konum,
@@ -50,7 +51,7 @@ export const sayimKarsiliklari = (db: Db, lotId: number): Promise<SayimKarsiligi
            LEAST(k.miktar, GREATEST(k.miktar + (SELECT COALESCE(sum(CASE WHEN n.tur = k.tur THEN n.miktar ELSE -n.miktar END), 0) FROM sonraki n WHERE n.id > k.id AND n.malzeme = k.malzeme), 0))::text AS miktar,
            (SELECT COALESCE(sum(t.miktar), 0) FROM stok_hareketi t WHERE t.malzeme_id = k.malzeme AND t.tur = 'transfer' AND t.id > k.id AND starts_with(t.aciklama, $2::text || k.id || ' '))::text AS kullanilan
       FROM s a JOIN s k ON a.kim = 'hatali' AND k.kim = 'ust' AND a.tur <> k.tur AND ${AYNI_SAYIM('a', 'k')}
-     ORDER BY a.id DESC, k.id`, [lotId, KARSILIK_ONEKI]);
+     ORDER BY a.id DESC, k.id`, [lotId, KARSILIK_ONEKI, [...otekiLotlar]]);
 // Hatalı lotta eksik yazılan parçanın son durduğu yer.
 export const sonEksikYeri = (db: Db, lotId: number, malzemeId: number, statuId: number | null): Promise<{ konumId: number; kalite: KaliteDurumu; partiId: number } | null> =>
   db.tek(`SELECT h.kaynak_konum_id AS "konumId", COALESCE(h.kaynak_kalite_durumu, 'serbest') AS kalite, h.parti_id::int AS "partiId" FROM stok_hareketi h JOIN stok_parti p ON p.id = h.parti_id

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { type LotSatiri, payKalemleri } from './hatali-pay-kurallar.ts';
+import { type LotSatiri, payAyrimi, payKalemleri } from './hatali-pay-kurallar.ts';
 
 const satir = (kaliteDurumu: KaliteDurumu, miktar: number, konumId = 1): LotSatiri => ({ malzemeId: 1, partiId: 1, konumId, statuId: 20, kaliteDurumu, miktar: BigInt(miktar) });
 const sec = (adet: number, satirlar: LotSatiri[], donen: LotSatiri[] = []): string => {
@@ -26,5 +26,16 @@ describe('hatalı parçanın payı', () => {
     assert.equal(sec(4, [satir('red', 2), satir('serbest', 3), satir('karar_bekliyor', 2)], [satir('serbest', 3), satir('karar_bekliyor', 1)]), 'serbest@1=3 karar_bekliyor@1=1');
     assert.equal(sec(4, [satir('serbest', 3), satir('karar_bekliyor', 2)], [satir('serbest', 3)]), 'eksik');
     assert.equal(sec(4, [satir('serbest', 3), satir('serbest', 3, 7)]), 'eksik');
+  });
+  test('takılan: lotun malzemesi olmayan, ya da işlenmiş parça lottayken lotta hiç olmayan hâl', () => {
+    const k = (malzemeId: number, statuId: number | null) => ({ malzemeId, statuId, miktar: 2n });
+    const ayrim = (pay: ReturnType<typeof k>[], satirlar: LotSatiri[]) => {
+      const { kendi, takilan } = payAyrimi(pay, satirlar, new Set([1]));
+      return [kendi, takilan].map((l) => l.map((x) => `${String(x.malzemeId)}/${String(x.statuId)}`));
+    };
+    assert.deepEqual(ayrim([k(1, 20), k(2, null)], [satir('serbest', 5)]), [['1/20'], ['2/null']]);
+    assert.deepEqual(ayrim([k(1, 20), k(1, 30)], [satir('serbest', 5)]), [['1/20'], ['1/30']]);
+    assert.deepEqual(ayrim([k(1, 20), k(1, null)], [satir('serbest', 1)]), [['1/20'], ['1/null']], 'yetmeyen parça da kendisidir');
+    assert.deepEqual(ayrim([k(1, 20), k(1, null)], [{ ...satir('serbest', 5), statuId: null }]), [['1/20', '1/null'], []], 'işlenmiş parça lotta yoksa eksiktir');
   });
 });
