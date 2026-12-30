@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { BitenEmirlerCevabi, Emir, EmirlerCevabi, IzlemeEmri, IzlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
+import { emirSutunlari } from './emir-sutunlari.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, ac, filtrePaneli, json, sunucuKur } from './test-ortak.tsx';
 
@@ -59,14 +60,19 @@ describe('4070 Üretim emirleri ızgarası', () => {
     expect(basliklar).not.toContain('Kapanış');
   });
 
-  it('planlanan bitişi hesaplanamayan emirde nedeni yazar; biten emirde ve planı olanda yazmaz', async () => {
-    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [
+  it('planlanan bitişi hesaplanamayan emirde nedeni yazar, CSV\'de de; planı olmayan biten ve iptal emirde çizgi, CSV\'de boş', async () => {
+    const emirler = [
       { ...EKIM, planBitis: null, planEksikAdim: 2, planDonusuBilinmiyor: true }, { ...KASIM, planEksikAdim: 0 }, { ...EKIM, id: 6, emirNo: 'UE-6', planBitis: null },
-    ] } satisfies IzlemeListeCevabi) });
+      { ...BITMIS, planBitis: null }, { ...EKIM, id: 7, emirNo: 'UE-7', durum: 'iptal', iptal: '2026-10-06T08:00:00+00:00', planBitis: null },
+    ] satisfies IzlemeEmri[];
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler } satisfies IzlemeListeCevabi) });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('UE-1');
-    const bitis = (no: string) => screen.getByText(no).closest('tr')!.querySelector('td[data-baslik="Planlanan bitiş"]')?.textContent;
-    expect(['UE-1', 'UE-2', 'UE-6'].map(bitis)).toEqual(['2 adım planda değil; fasondan dönüş tarihi belli değil', new Date(KASIM.planBitis).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }), 'Planda yok']);
+    const beklenen = ['2 adım planda değil; fasondan dönüş tarihi belli değil', new Date(KASIM.planBitis).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }), 'Planda yok', null, null];
+    expect(emirler.map((e) => screen.getByText(e.emirNo).closest('tr')!.querySelector('td[data-baslik="Planlanan bitiş"]')?.textContent)).toEqual(beklenen.map((b) => b ?? '—'));
+    const sutun = emirSutunlari({ resimler: new Map(), smartes: null, biten: false, yetki: { okur: false, yazar: false }, adimlar: null, bekleyen: null }).find((x) => x.anahtar === 'planBitis');
+    const csv = sutun?.csv;
+    expect(emirler.map((e) => (typeof csv === 'function' ? csv(e) : undefined))).toEqual(beklenen);
   });
 
   it('4702: Termin hücresi günün sipariş termini olup olmadığını yazar; farklıysa sipariş terminini de; siparişsiz emirde yalnız gün; geçmiş termin "Gecikti"', async () => {
