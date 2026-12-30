@@ -5,7 +5,7 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type {
-  AcikSiparisSatirlariCevabi, FasonFazlasiKalemi, KabulAsimi, KaliteDurumu, HareketCevabi, MalKabulAyrintiCevabi, MalKabulCevabi, MalKabulDuzeltKomutu, MalKabulKomutu, MalKabullerListesi, MalKabulOzeti, UretimGirisiKomutu,
+  AcikSiparisSatirlariCevabi, FasonFazlasiKalemi, KabulAsimi, KaliteDurumu, HareketCevabi, MalKabulAyrintiCevabi, MalKabulCevabi, MalKabulDuzeltKomutu, MalKabulKomutu, MalKabullerListesi, MalKabulOzeti, MalzemeOzetiCevabi, UretimGirisiKomutu,
 } from '#paylasilan/sozlesme/stok.ts';
 import { belgeAcVeBagla, kaydaBagla } from '../../belge-merkezi/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
@@ -14,7 +14,7 @@ import { gkkGerekenKartlar, malzemeBirimDonusumleri, malzemeKullanilabilirMi, ma
 import { siparisSatirlari, siparisSatirlarininEmri, siparisSatirlarininRezerveSecimi, onaylananFazlalariYaz, siparisNetTeslimleri, stokBirimiBasinaKg, siparisTeslimleriniKilitle, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl, type TeslimDuzeltmesi, type SiparisSatiri as SiparisSatiriOkuma } from '../../satin-alma/disari.ts';
 import { almaIsleriniKapat, almaIsleriniKilitle, aracKunyesi, depoKabulunuGeriAl, emirsizKabulKalemleri, emirsizKabulKaydiYaz, getirenAraciDenetle, satirlarinKabulleri, type AlmaKilidi, type AlmaSuzgeci } from '../../sevkiyat/disari.ts';
 import { projeAdlari } from '../../projeler/disari.ts';
-import { donmemisParcaHali, fasonEmirleriniKilitle, fasonFazlaBildirimleri, fasonParcaHalleri, fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinProjeleri, isEmriOzetleri, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
+import { donmemisParcaHali, fasonEmirleriniKilitle, fasonFazlaBildirimleri, fasonParcaHalleri, fasonYoluOku, ihtiyaciBitenEmirler, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinProjeleri, isEmriOzetleri, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, partiDenetimi, partiEtiketi, partiGereksinimi, stoklanirMi, siparisBagiEngeli, siparisMalzemeEngeli, malKabulSatirTuru, farkliKartOnayiGerekir, fasonDonusKonumuEngeli,
   karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
@@ -38,8 +38,10 @@ import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import { isFazlaOzetleri, malKabulDuzeltmeEngeli, siparisFazlaOzetleri } from './fazla.ts';
 import { fasonDonusleriniKilitle, fasonDonusuEkle, fasonFazlalariniSonuclandir, type FasonDonusleri } from './fason-fazlasi.ts';
 import { karantinaEksigiNedeni } from './depo.ts';
+import { malzemeOzetiOku } from './malzeme.ts';
 import { partiBelgeleri } from './pano.ts';
 import { yenidenGirenler, type YenidenGirenler } from './yeniden-giris.ts';
+import { siparisFasonIsleri } from './siparis-fason-isi.ts';
 import { emirVarDenetle, bekleyenlereDagit, rezerveFisiAc, type RezerveFisi } from './uretim.ts';
 import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSatiriniDenetle, iadeSatirlari, iadeSevkleriniKilitle, iadeSikayetBaglari, iadeUygunsuzluklariniAc } from './musteri-iadesi.ts';
 import { baslangicAyrintisi } from './baslangic.ts';
@@ -538,6 +540,11 @@ export async function kartDonusumBilgileri(db: Db, nolar: number[]): Promise<Map
     return [no, { stokBirimi: b.stokBirimi, kgBasina: stokBirimiBasinaKg(b.stokBirimi, b.birimKg), birimKg: b.birimKg, alisBirimi: a?.alisBirimi ?? null, alisKatsayisi: a?.katsayi ?? null }];
   }));
 }
+// Kartsız sipariş kaleminde seçilen kartın özeti ve sipariş birimiyle dönüşümü.
+export async function siparisIcinMalzemeOzeti(db: Db, id: number, siparisBirimi: string | undefined): Promise<MalzemeOzetiCevabi> {
+  const ozet = await malzemeOzetiOku(db, id);
+  return siparisBirimi === undefined ? ozet : { ...ozet, donusum: malKabulDonusumu(siparisBirimi, (await kartDonusumBilgileri(db, [id])).get(id)) };
+}
 // 3332-2 a: teslimin sipariş birimindeki miktarı. Depocunun yazdığı (tartılan kg gibi) önce gelir; yoksa karttan çevrilir; birimler
 // farklı ve dönüşüm yoksa satır reddedilir (stok birimindeki sayı sipariş birimine yazılmaz).
 async function teslimMiktari(db: Db, ss: { birim: string; malzemeNo: number | null }, malzemeId: number, miktar: string, verilen: string | undefined, alan: string, ad: string): Promise<{ miktar: string; stokMiktar: string }> {
@@ -603,10 +610,13 @@ export async function acikSiparisSatirlari(db: Db): Promise<AcikSiparisSatirlari
   // 2881: revizyonun kartı fasonda uygulanacak parçadır (satın almanın revizyonMalzemeNo'su); eşleşme malzemeNo ile kalır.
   const yururlukte = await yururluktekiRevizyonlar(db, l.flatMap((x) => (x.revizyonMalzemeNo === null || x.parcaRevizyonu === null ? [] : [x.revizyonMalzemeNo])));
   const haller = await fasonParcaHalleri(db, l.flatMap((x) => (x.isEmriId === null || x.isEmriId === undefined ? [] : [x.isEmriId])));
+  const fasonIsleri = await siparisFasonIsleri(db, l.flatMap((x) => (x.isEmriId === null || isTuru(x) !== 'hizmet' ? [] : [x.isEmriId])));
+  const iptaller = await ihtiyaciBitenEmirler(db, emirler.filter((e): e is number => e !== null));
   return { satirlar: l.map((x, i) => {
     const hal = x.isEmriId == null ? undefined : haller.get(x.isEmriId);
     const emirId = emirler[i] ?? null;
     const projeId = projeler[i] ?? null;
+    const is = isTuru(x) !== 'hizmet' || x.isEmriId === null ? undefined : fasonIsleri.get(x.isEmriId);
     // Siparişte revizyon yoksa karşılaştırılacak bir şey yoktur; yürürlükteki de yazılmaz.
     const yur = x.revizyonMalzemeNo === null || x.parcaRevizyonu === null ? null : yururlukte.get(x.revizyonMalzemeNo) ?? null;
     return {
@@ -619,6 +629,8 @@ export async function acikSiparisSatirlari(db: Db): Promise<AcikSiparisSatirlari
       // Kartın özeti okunamazsa da bağ döner: sunucu denetimi ham numarayla çalışır, istemci onayı sunabilmeli.
       uygulananMalzeme: isTuru(x) !== 'hizmet' || x.uygulananMalzemeNo === null ? null
         : ((no, k) => (k ? { no, kod: k.kod, ad: k.ad } : { no, kod: `#${no}`, ad: null }))(x.uygulananMalzemeNo, uygulananKartlari.get(x.uygulananMalzemeNo)),
+      hizmetAdi: isTuru(x) !== 'hizmet' || x.malzemeNo === null ? null : kartlar.get(x.malzemeNo)?.ad ?? null,
+      fasonIsi: is === undefined ? null : { emirNo: is.emirNo, opNo: is.opNo, adim: is.adim, gonderilen: is.gonderilen, cikacak: is.cikacak, donen: is.donen, hurda: is.hurda, firmada: is.firmada }, emirIptal: emirId !== null && iptaller.has(emirId),
       revizyonUyusmuyor: revizyonUyusmuyor(x.parcaRevizyonu, yur), ...(hal === undefined ? {} : { parcaHali: donmemisParcaHali(hal) }),
     };
   }) };

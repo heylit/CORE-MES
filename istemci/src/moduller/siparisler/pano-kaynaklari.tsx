@@ -17,13 +17,13 @@ export function terminKalemleri(o: SiparisOzetiCevabi): IsKalemi[] {
   if (o.gecikenSiparis > 0) {
     kalemler.push({
       anahtar: 'geciken', baslik: `${sayi(o.gecikenSiparis)} siparişin termini geçti`, ayrinti: 'Onaylı, kapanmamış', aciliyet: 'gecikmis',
-      sonTarih: null, yol: '/siparisler', eylem: 'Listele', neden: 'Müşteriye yeni termin bildirilmeli.',
+      sonTarih: null, yol: '/siparisler', eylem: 'Listele', neden: 'Müşteriye yeni termin bildirilmeli.', adet: o.gecikenSiparis,
     });
   }
   if (o.yaklasanTermin > 0) {
     kalemler.push({
       anahtar: 'yaklasan', baslik: `${sayi(o.yaklasanTermin)} siparişin termini 7 gün içinde`, ayrinti: 'Onaylı', aciliyet: 'hafta',
-      sonTarih: null, yol: '/siparisler', eylem: 'Listele', neden: null,
+      sonTarih: null, yol: '/siparisler', eylem: 'Listele', neden: null, adet: o.yaklasanTermin,
     });
   }
   return kalemler;
@@ -34,7 +34,7 @@ export function teklifKalemi(o: SiparisOzetiCevabi): IsKalemi[] {
   if (o.acikTeklif === 0) return [];
   return [{
     anahtar: 'acik-teklif', baslik: `${sayi(o.acikTeklif)} teklif yanıt bekliyor`, ayrinti: 'Reddedilmemiş, siparişe dönmemiş', aciliyet: 'hafta',
-    sonTarih: null, yol: '/siparisler/teklifler', eylem: 'Takip et', neden: null,
+    sonTarih: null, yol: '/siparisler/teklifler', eylem: 'Takip et', neden: null, adet: o.acikTeklif,
   }];
 }
 

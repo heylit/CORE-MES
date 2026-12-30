@@ -1,11 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { AcKapa, Dugme, DurumKutusu, IsaretKutusu, Kart, useBildirim } from '../../ortak/arayuz/index.ts';
+import { masaustuResmiHazirla, useCamAyari } from '../../ortak/arayuz/widget/cam.ts';
 import type { Dizilim } from '../../ortak/arayuz/widget/dizilim.ts';
 import { usePanelAyari } from '../../ortak/arayuz/widget/panel-ayari.ts';
 import { useDuzenleme } from '../../ortak/arayuz/widget/duzenleme.tsx';
 import { baslangiciAc } from '../../ortak/rota/program-penceresi.tsx';
+import { FOTO_KABUL } from '../../ortak/veri/foto-hazirla.ts';
+import { DosyaHatasi } from '../../ortak/veri/dosya-aktarimi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { useWidgetAyari, widgetVerilirMi } from './widget-ayari.ts';
 
@@ -27,6 +30,40 @@ function Secim({ ayar, dizilim }: { ayar: Ayar; dizilim: Dizilim }) {
   );
 }
 
+// Cam görünümü yalnız bu bilgisayarda ve bu kişide geçerlidir; resim sunucuya gitmez.
+function Gorunum({ kisiId }: { kisiId: number }) {
+  const [cam, degistir] = useCamAyari(kisiId);
+  const [hata, hataYaz] = useState<string | null>(null);
+  const [suruyor, suruyorYaz] = useState(false);
+  const dosya = useRef<HTMLInputElement>(null);
+  const sec = async (d: File) => {
+    suruyorYaz(true);
+    hataYaz(null);
+    try {
+      const resim = await masaustuResmiHazirla(d);
+      if (!degistir({ resim })) hataYaz('Resim saklanamadı: tarayıcının bu adres için ayırdığı yer dolu ya da kapalı.');
+    } catch (h) { hataYaz(h instanceof DosyaHatasi ? h.message : 'Resim açılamadı; dosya bozuk olabilir.'); } finally { suruyorYaz(false); }
+  };
+  return (
+    <fieldset className="tc-profil-widgetlar tc-profil-cam">
+      <legend className="tc-profil-soluk">Cam görünümü</legend>
+      <label className="tc-profil-cam-saydam">
+        <span>Saydamlık</span>
+        <input type="range" min={0} max={100} step={10} value={cam.saydam} onChange={(o) => { degistir({ saydam: Number(o.target.value) }); }} />
+        <b className="mono">%{cam.saydam}</b>
+      </label>
+      <p className="tc-profil-soluk">Masaüstünüzün resmini seçerseniz pencere masaüstünün üstünde saydam görünür. Resim yalnız bu bilgisayarda kalır.</p>
+      <div className="tc-profil-widget-satir">
+        {cam.resim !== null && <img src={cam.resim.adres} alt="Seçili masaüstü resmi" />}
+        <Dugme disabled={suruyor} onClick={() => { dosya.current?.click(); }}>{cam.resim === null ? 'Masaüstü resmini seç' : 'Resmi değiştir'}</Dugme>
+        {cam.resim !== null && <Dugme onClick={() => { hataYaz(null); degistir({ resim: null }); }}>Resmi kaldır</Dugme>}
+        <input ref={dosya} type="file" hidden accept={FOTO_KABUL} aria-label="Masaüstü resmi" onChange={(o) => { const [d] = o.target.files ?? []; o.target.value = ''; if (d !== undefined) void sec(d); }} />
+      </div>
+      {hata !== null && <p role="alert">{hata}</p>}
+    </fieldset>
+  );
+}
+
 function Icerik({ kullanici }: { kullanici: Kullanici }) {
   const ayar = useWidgetAyari(kullanici);
   const [, panelAyarla] = usePanelAyari(kullanici.id);
@@ -37,8 +74,10 @@ function Icerik({ kullanici }: { kullanici: Kullanici }) {
   const hazir = !ayar.yok && ayar.tercih !== undefined;
   useEffect(() => {
     if (!hazir || hash !== `#${KART_KIMLIGI}`) return;
-    kutu.current?.scrollIntoView({ block: 'center' });
-    kutu.current?.querySelector<HTMLElement>('[role="switch"]')?.focus({ preventScroll: true });
+    // Kart ekrandan uzundur: kart ortalanırsa anahtar üst çubuğun altında kalır.
+    const anahtar = kutu.current?.querySelector<HTMLElement>('[role="switch"]');
+    anahtar?.scrollIntoView({ block: 'center' });
+    anahtar?.focus({ preventScroll: true });
   }, [hazir, hash, key]);
   if (ayar.yok) return null;
   const { masaustunde, acik, acikYaz, okunamadi, yenidenOku, dizilim } = ayar;
@@ -64,6 +103,7 @@ function Icerik({ kullanici }: { kullanici: Kullanici }) {
                 <Dugme onClick={() => { if (!baslangiciAc()) bildir('hata', 'Tarayıcı pencereyi engelledi; bu adrese izin verip yeniden basın.'); }}>Başlangıç penceresi</Dugme>
               </div>
             )}
+            {acik && masaustunde && <Gorunum kisiId={kullanici.id} />}
             {acik && dizilim !== undefined && <Secim ayar={ayar} dizilim={dizilim} />}
           </>
         )}

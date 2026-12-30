@@ -8,7 +8,7 @@ import { terminalGecisYaz } from '../../../uretim-emirleri/disari.ts';
 // 4273 madde 6 (FARK 3): terminalin kendi sorduğu engel (hedef aşımı, eksik bitirme, talimat eksiği) "Gerekçeyle geç" iken gerekçe ister;
 // gerekçe, kişi ve an CORE'a yazılınca iş sürer. Yazılamazsa pencere açık kalır, iş yapılmaz (Risk w). İşin CORE emri yoksa gerekçe
 // yazılacak yer olmadığından bugünkü onay düğmesi kalır.
-export interface GecisHedefi { emirId: number | null; isEmriId: number | null; kural: IstemciGecisKurali; eylem: 'baslat' | 'sayim' | 'bitir'; ayrinti: string; girenAsimi?: boolean }
+export interface GecisHedefi { emirId: number | null; isEmriId: number | null; kural: IstemciGecisKurali; eylem: 'baslat' | 'sayim' | 'bitir'; ayrinti: string; girenAsimi?: boolean; eklenmedi?: boolean }
 
 interface Ozellikler {
   baslik: string;
@@ -39,7 +39,7 @@ export function GerekceliOnay({ baslik, kapat, onayEtiketi, simge, gecis, komutY
     if (!yazilir) { devam(istenir ? gerekce.trim() : ''); return; }
     yaziliyorYaz(true);
     hataYaz(null);
-    terminalGecisYaz(gecis.emirId!, { isEmriId: gecis.isEmriId!, kural: gecis.kural, eylem: gecis.eylem, gerekce: gerekce.trim(), ayrinti: gecis.ayrinti.slice(0, 1000), ...(gecis.girenAsimi === true ? { girenAsimi: true } : {}) })
+    terminalGecisYaz(gecis.emirId!, { isEmriId: gecis.isEmriId!, kural: gecis.kural, eylem: gecis.eylem, gerekce: gerekce.trim(), ayrinti: gecis.ayrinti.slice(0, 1000), ...(gecis.girenAsimi === true ? { girenAsimi: true } : {}), ...(gecis.eklenmedi === true ? { eklenmedi: true } : {}) })
       .then(() => { yaziliyorYaz(false); devam(gerekce.trim()); }, (h: unknown) => { yaziliyorYaz(false); hataYaz(hataIletisi(h, 'Gerekçe CORE\'a yazılamadı.')); });
   };
   return (

@@ -5,6 +5,7 @@ import type { DepoSevkCevabi, EmirsizFasonCevabi } from '#paylasilan/sozlesme/st
 import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { alimYansit } from '../sevkiyat/disari.ts';
 import type { Cevap } from './fason-iki-adim-ortak.test.ts';
+import { siparisFasonIsleri } from './servis/siparis-fason-isi.ts';
 import { depoGonderimOrtami, type Hata, type Yuk } from './depo-gonderim-ortak.test.ts';
 
 // 5416: depo, gidişi taşıma yüzünden beklemeden tek pencereden gönderir. Bırakma, taşıma, işten ayrılma ve stok çıkışı tek işlemdedir. Veriler uydurmadır.
@@ -350,6 +351,15 @@ describe('depodan gönderim (gerçek PostgreSQL)', () => {
     assert.deepEqual([await y.giden(), (await bilgi({ kalemId: k })).is?.id], [0, is]);
     tamam(await gonder({ kalemId: k, gorulenIsId: is, tasima: 'firma', adet: 5 }));
     assert.deepEqual([await y.giden(), await isi(is).then((x) => x.iptal)], [5, true]);
+  });
+
+  test('5696 çıkışı geri alınan gidiş depoda bekler: siparişin işi onu gönderilmiş sayar, firmada saymaz', async () => {
+    const y = await fasonYuku(5);
+    const isi = () => o().vt.tx(async (db) => { const x = (await siparisFasonIsleri(db, [y.isEmriId!])).get(y.isEmriId!)!; return [x.gonderilen, x.cikacak, x.firmada]; });
+    const c = tamam(await gonder({ birak: y.birak, tasima: 'firma', adet: 5 }));
+    assert.deepEqual(await isi(), [5, 0, 5]);
+    tamam(await geriAl(c.kalemId));
+    assert.deepEqual(await isi(), [5, 5, 0]);
   });
 
   test('"Araç planına bırak": stok değişmez, satır Gönder ile durur; firma alırdan araca döner; zaten bekleyen reddedilir', async () => {

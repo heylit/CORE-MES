@@ -6,6 +6,8 @@ import { miktar, sayi, tarih, YOK, zaman } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { RR_ANAHTARI, useRrBaglami, type RrDurumu } from '../veri.ts';
 import { IkameNotu } from '../../../uretim-emirleri/disari.ts';
+import { secilenLotlar, useBolmeLotlari, type BolmeKomutu } from './LotDagilimi.tsx';
+import { BekleyenLotlar, useIsinLotlari } from './BekleyenLotlar.tsx';
 import {
   AdimSeridi, altEmirRotalari, altEmirTeslimleri, altEmirTurleri, BolmePaneli, bolmeSonucu, bosBolme, EK_TURLERI, partiRotasiReddi, takvimliBolme, type BolmeDurumu,
   type PartiRotaKaynagi,
@@ -337,9 +339,8 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
     dagitilacak: hedef.dagitilacak, islenen: hedef.islenen,
   };
 
-  const bol = async () => {
-    const r = bolmeSonucu(girdi, bolme);
-    if (!r?.hazir) { komut.bildir('hata', r?.ileti ?? r?.ipucu ?? 'Bölmeyi tamamlayın.'); return; }
+  // Bölme komutu; lot önerisi de aynı gövdeyle sorulur.
+  const bolmeKomutu = (r: NonNullable<ReturnType<typeof bolmeSonucu>>): BolmeKomutu => {
     const ekAdimlar = bolme.ekler.map((e) => ({
       tur: e.tur, sonra: e.sonra, ad: e.ad.trim() || (d.opdefs?.find((x) => x.id === e.opId)?.name ?? ''), operasyonTipiId: e.opId,
       ayarSuresiDk: sureMetni(e.ayar), birimSureDk: sureMetni(e.birim), aciklama: e.aciklama.trim(),
@@ -349,21 +350,37 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
     const teslimler = altEmirTeslimleri(bolme, r.siralar);
     const turu = (i: number) => { const t = turler[i]; return t === undefined ? {} : { emirTuru: t }; };
     if (bolme.tur === 'kol') {
-      const c = await komut.calistir('emir-bol', { id: o.id, adet: r.partiler[0], kolN: bolme.n, kolM: bolme.m, surum: o.surum, ekAdimlar, ...turu(0) },
+      return { ad: 'emir-bol', govde: { id: o.id, adet: r.partiler[0], kolN: bolme.n, kolM: bolme.m, surum: o.surum, ekAdimlar, ...turu(0) }, adlar: ['Kol'] };
+    }
+    const partiler = r.partiler.map((adet, i) => {
+      const rotaId = rotalar[i];
+      return { adet, ...turu(i), ...(rotaId === undefined ? {} : { rotaId }), ...teslimler[i] };
+    });
+    return { ad: 'emir-partilere-dagit', govde: { id: o.id, surum: o.surum, partiler }, adlar: r.siralar.map((i) => `Parti ${String(i + 1)}`) };
+  };
+  const isinLotlari = useIsinLotlari(o.id, o.surum ?? null, acik && yetki.emirBol && (islem === 'bol' || altlar.length > 0));
+  const bolunen = islem === 'bol' && o.ustKayit !== true ? bolmeSonucu(girdi, bolme) : null;
+  const lotlar = useBolmeLotlari(o.id, isinLotlari.data?.cokLotlu === true, bolunen?.hazir === true && bolunen.engel === null ? bolmeKomutu(bolunen) : null);
+  const bol = async () => {
+    const r = bolmeSonucu(girdi, bolme);
+    if (!r?.hazir) { komut.bildir('hata', r?.ileti ?? r?.ipucu ?? 'Bölmeyi tamamlayın.'); return; }
+    if (lotlar.engel !== null) { komut.bildir('hata', lotlar.engel); return; }
+    const { ad, govde } = bolmeKomutu(r);
+    if (bolme.tur === 'kol') {
+      const c = await komut.calistir(ad, { ...govde, ...secilenLotlar(lotlar, 0) },
         `Kol ${sayi(r.partiler[0])} adetle ${String(bolme.n)}. adımdan sonra ayrıldı, ${String(bolme.m)}. adımda ${o.no} emrine yeniden bağlanır.`);
-      if (c.tamam) bolmeKapat();
+      if (c.tamam) bolmeKapat(); else lotlar.yenile();
       return;
     }
     if (r.engel !== null) { komut.bildir('hata', r.engel); return; }
     // 4282: bütün partiler tek istekte açılır; biri reddedilirse hiçbiri açılmaz, adetler formda kalır. Sunucu rotayı yürürlükte
     // bulmadıysa (başkası yürürlükten kaldırmış olabilir) rota listesi yenilenir; hangi partinin rotası olduğu iletide söylenmez, ilk elle
     // rotalı partinin alanının altında gösterilir.
-    const partiler = r.partiler.map((adet, i) => {
-      const rotaId = rotalar[i];
-      return { adet, ...turu(i), ...(rotaId === undefined ? {} : { rotaId }), ...teslimler[i] };
-    });
-    const c = await komut.calistir('emir-partilere-dagit', { id: o.id, surum: o.surum, partiler });
+    const rotalar = altEmirRotalari(bolme, r.siralar);
+    const partiler = (govde['partiler'] as object[]).map((p, i) => ({ ...p, ...secilenLotlar(lotlar, i) }));
+    const c = await komut.calistir(ad, { ...govde, partiler });
     if (!c.tamam) {
+      lotlar.yenile();
       if (c.hata !== undefined && partiRotasiReddi(c.hata)) {
         void urunRotalari.refetch();
         const elle = r.siralar.find((_, k) => rotalar[k] !== undefined);
@@ -429,6 +446,7 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
         </div>
       )}
       {altlar.length > 0 && <p className="tc-rr3-ipucu">{altlar.length} alt emir listede bu emrin altında görünür.</p>}
+      {acik && yetki.emirBol && altlar.length > 0 && <BekleyenLotlar emirId={o.id} surum={o.surum ?? null} bekleyen={isinLotlari.data?.bekleyen ?? []} />}
       {o.ustKayit === true ? (
         <p className="tc-rr3-ipucu" data-ust-kayit="">
           Bu emir partilere dağıtıldı: üretmez, partilerin üst kaydıdır. Adımlar partilerde yürür; durumu partilerinden gelir, son parti kapanınca kapanır.
@@ -442,7 +460,7 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
           <BolmePaneli
             yeni={false} anaTur={o.tur} girdi={girdi} adimlar={adimlar} baslamis={baslamis} opdefs={d.opdefs} istasyonlar={d.stations} deger={bolme} degistir={setBolme}
             gonder={() => { void bol(); }} vazgec={bolmeKapat} mesgul={komut.mesgul}
-            rota={rotaKaynagi} anaTeslim={o.due ?? null} takvim={takvim}
+            rota={rotaKaynagi} anaTeslim={o.due ?? null} takvim={takvim} lotlar={lotlar}
             yeniEmirAc={(t, adet, rotaId) => { void yonlen(`/uretim-emirleri?${new URLSearchParams({ yeni: '1', urun: o.itemId, tur: t, adet, ...(rotaId === null ? {} : { rota: String(rotaId) }) }).toString()}`); }}
           />
         </div>

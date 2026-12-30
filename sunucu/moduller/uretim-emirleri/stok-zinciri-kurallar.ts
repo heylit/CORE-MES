@@ -57,7 +57,8 @@ function devral(ust: readonly Dugum[], alt: readonly Dugum[], g: { bolunmeSira: 
   const kaynaklar = new Map(ust.flatMap((x) => { const k = kopya.get(x.id); return k === undefined ? [] : [[k.id, x] as const]; }));
   return sonuc.map((x) => {
     const kaynak = kaynaklar.get(x.id);
-    const eksik = (kaynak?.onculler ?? []).map((o) => kalanlar.has(o) ? o : ustun.find((u) => u.id === o)?.hataliAdimId ?? o).filter((o) => kalanlar.has(o));
+    // Kopyası bu işte olan öncülün bağı kopyadadır; yerine geçtiği hatalı adım da eklenirse aynı parça iki öncülden sayılır (5601).
+    const eksik = (kaynak?.onculler ?? []).filter((o) => !kopya.has(o)).map((o) => kalanlar.has(o) ? o : ustun.find((u) => u.id === o)?.hataliAdimId ?? o).filter((o) => kalanlar.has(o));
     return x.onculler === null || eksik.length === 0 ? x : { ...x, onculler: [...x.onculler, ...eksik] };
   });
 }

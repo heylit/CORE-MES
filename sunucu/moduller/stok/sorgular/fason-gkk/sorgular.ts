@@ -137,9 +137,9 @@ export const partilerinFasonDonusleri = (db: Db, partiIdler: readonly number[]):
 
 // Fason dönüşü GKK'sı yapılan (en az bir kararı olan) emir ve op çiftleri, zaman aralığında; Yapılan sekmesi içindir.
 export const fasonGkkKararlari = (db: Db, a: { baslangic: string; bitis: string; sinir: number }): Promise<{
-  uretimEmriId: number; opNo: number; hedef: string; miktar: string; kisiId: number; zaman: string;
+  hareketId: number; uretimEmriId: number; opNo: number; hedef: string; miktar: string; kisiId: number; zaman: string;
 }[]> => db.sorgu(
-  `SELECT k.uretim_emri_id AS "uretimEmriId", substring(k.aciklama from ' · OP ([0-9]+)')::int AS "opNo", k.hedef_kalite_durumu AS hedef, k.miktar::text AS miktar,
+  `SELECT k.id::int AS "hareketId", k.uretim_emri_id AS "uretimEmriId", substring(k.aciklama from ' · OP ([0-9]+)')::int AS "opNo", k.hedef_kalite_durumu AS hedef, k.miktar::text AS miktar,
           k.kisi_id AS "kisiId", ${zamanMetni('k.zaman')} AS zaman
      FROM stok_hareketi k
     WHERE k.aciklama LIKE '${FASON_GKK_ACIKLAMASI}%' AND k.kaynak_kalite_durumu = 'karar_bekliyor' AND k.uretim_emri_id IS NOT NULL

@@ -53,6 +53,15 @@ describe('F4 ayar komutları', () => {
     expect(k.uc.includes(':id')).toBe(k.parametre !== undefined);
   });
 
+  it('5707: devir tarihi ile birikmiş tutar yazıldığı gibi gider, boş tutar sıfır olmaz', () => {
+    const govde = (devirTarihi: string, devirBirikmis: string) => kiymetEkleKomutu({
+      ad: 'Torna', makineKodu: '', alisTarihi: '2026-01-01', bedel: '1000', pb: 'TRY', kur: '', omurAy: '120', yontem: 'normal', kalinti: '0', devirTarihi, devirBirikmis, aciklama: '',
+    }).govde;
+    expect(govde('2026-10-01', '')).toMatchObject({ devirTarihi: '2026-10-01', devirBirikmisTl: null });
+    expect(govde('', '300')).toMatchObject({ devirTarihi: null, devirBirikmisTl: 300 });
+    expect(govde('2026-10-01', '0')).toMatchObject({ devirTarihi: '2026-10-01', devirBirikmisTl: 0 });
+  });
+
   it('gövdeler', () => {
     const b = Object.fromEntries(KOMUTLAR.map(([ad, k]) => [ad, k]));
     expect(b['düzenli güncelle']!.govde).toMatchObject({ ad: 'Kira', tutar: 9000, surum: 1, aktif: true });

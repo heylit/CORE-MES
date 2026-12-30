@@ -3,6 +3,7 @@ import type { CihazDurumu } from '#paylasilan/sozlesme/oturum.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import type { KuyrukSilinmesi } from '../../../../ortak/veri/baglanti.ts';
 import { tohumla } from '../../baglanti.ts';
+import type { BitisEksigi, SayarakBitirIstegi, SayarakBitirSonucu } from '../../../../../../arkon/web/src/data/bitis-eksigi.ts';
 import type { AnomaliDonemi, AnomaliIstatistigi, AnomaliOlaylari, Anomaliler, EksikIsler, EksikIslerim } from '../../../../../../arkon/web/src/data/anomali.ts';
 import type { BekleyenKayit } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import type { CagriEkiplerim } from '../../../../../../arkon/web/src/data/cagri-ekiplerim.ts';
@@ -73,6 +74,8 @@ export interface ArkonDeposu {
     anomaliOlaylari(): Promise<AnomaliOlaylari>;
     eksikIsler(): Promise<EksikIsler>;
     eksikIslerim(): Promise<EksikIslerim>;
+    bitisEksigi(paket: string): Promise<{ eksik: BitisEksigi | null }>;
+    sayarakBitir(g: SayarakBitirIstegi): Promise<SayarakBitirSonucu>;
     anomaliIstatistigi(donem: AnomaliDonemi, tarih: string): Promise<AnomaliIstatistigi>;
     operatorOzeti(donem: OzetDonemi, kisiId?: number | null): Promise<OperatorOzeti>;
     makineAyrimlari(emirId: number, paket?: string): Promise<MakineAyrimlari | undefined>;

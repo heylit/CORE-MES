@@ -1,33 +1,33 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { etiketMerkeziAdresi, type KararEtiketi } from '#paylasilan/etiket-sabitleri.ts';
-import { Dugme, OnayPenceresi, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { Dugme, OnayPenceresi, Rozet, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { Simge } from '../../../ortak/arayuz/Simge.tsx';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { basilmadiMetni, useDogrudanBasim, type BasimSonucu } from '../../etiket-merkezi/disari.ts';
 
 // Kalite tablolarının etiket düğmesi: bu cihazın yazıcısına doğrudan basar; yazıcı seçili değilse Etiket Merkezi kayıt seçili açılır.
-// Etiket Merkezi sayfasını açamayan kişi düğmeyi görmez. Bağlantı düğme gibi çizilir (düğme sınıfları); içinde düğme öğesi yoktur.
-export function EtiketSimgesi({ tur, id, ad: kayit, ikon = false }: { tur: KararEtiketi['tur'] | 'lot'; id: number; ad: string; ikon?: boolean }) {
+// `basildi`: etiketi az önce kendiliğinden basıldı; ikinci kâğıt çıkmasın diye düğme geri planda durur. Etiket Merkezi sayfasını açamayan kişi düğmeyi görmez. Bağlantı düğme gibi çizilir (düğme sınıfları); içinde düğme öğesi yoktur.
+export function EtiketSimgesi({ tur, id, ad: kayit, ikon = false, basildi = false }: { tur: KararEtiketi['tur'] | 'lot'; id: number; ad: string; ikon?: boolean; basildi?: boolean }) {
   const izinli = (useOturum().data?.islemler ?? []).includes('sayfa.etiket-merkezi');
   const { yazici, bas, basiyor } = useDogrudanBasim(tur);
   // Aynı anda gelen iki dokunuş, düğme kapanmadan ikisi de basılmış sayılır.
   const suruyor = useRef(false);
   if (!izinli) return null;
-  const ad = `${kayit} etiketini bas`;
+  const ad = `${kayit} etiketini ${basildi ? 'yeniden ' : ''}bas`, geride = ikon || basildi, yazi = ikon ? null : basildi ? 'Yeniden bas' : 'Etiketi bas';
   if (yazici !== null) {
     return (
-      <Dugme tur={ikon ? 'ikincil' : 'birincil'} simge="printer" yukleniyor={basiyor} aria-label={ad} title={`${ad} · ${yazici.yaziciAd}`}
+      <Dugme tur={geride ? 'ikincil' : 'birincil'} simge="printer" yukleniyor={basiyor} aria-label={ad} title={`${ad} · ${yazici.yaziciAd}`}
         className={ikon ? 'tc-km-gkk-ikon-dugme' : undefined}
-        onClick={(e) => { e.stopPropagation(); if (suruyor.current) return; suruyor.current = true; bas([id], () => { suruyor.current = false; }); }}>{ikon ? null : 'Etiketi bas'}</Dugme>
+        onClick={(e) => { e.stopPropagation(); if (suruyor.current) return; suruyor.current = true; bas([id], () => { suruyor.current = false; }); }}>{yazi}</Dugme>
     );
   }
   return (
     <Link
       to={etiketMerkeziAdresi(tur, [id])} aria-label={ad} title={ad} onClick={(e) => { e.stopPropagation(); }}
-      className={ikon ? 'tc-dugme tc-dugme-ikincil tc-dugme-normal tc-km-gkk-etiket-dugme tc-km-gkk-ikon-dugme' : 'tc-dugme tc-dugme-birincil tc-dugme-normal tc-km-gkk-etiket-dugme'}
+      className={`tc-dugme tc-dugme-${geride ? 'ikincil' : 'birincil'} tc-dugme-normal tc-km-gkk-etiket-dugme${ikon ? ' tc-km-gkk-ikon-dugme' : ''}`}
     >
-      <Simge ad="printer" />{ikon ? null : 'Etiketi bas'}
+      <Simge ad="printer" />{yazi}
     </Link>
   );
 }
@@ -48,7 +48,7 @@ const basilmadi = (b: Baski, s: BasimSonucu): string => basilmadiMetni(`${b.tur 
 // 5678: karar yazılınca parçanın yeni etiketi kendiliğinden basılır. Baskı kararın cevabında bir kez başlar ve bileşenden bağımsız yürür:
 // panel sıradaki işe geçse, kapansa ya da yeniden çizilse de ikinci kez basılmaz. Yazıcının cevabı kararı geri almaz.
 // Basma izni olmayana kararın etiketi yalnız `izinsizeDe` istenince söylenir: parça bölününce etiketin bekletilmemesi gerekir.
-export function useKararEtiketi(): { panele: (e: readonly KararEtiketi[] | undefined, izinsizeDe?: boolean) => { dugme?: ReactNode }; bildirimle: (e: readonly KararEtiketi[] | undefined) => void } {
+export function useKararEtiketi(): { panele: (e: readonly KararEtiketi[] | undefined, izinsizeDe?: boolean) => { dugme?: ReactNode }; bildirimle: (e: readonly KararEtiketi[] | undefined, basilinca?: () => void) => void } {
   const basimlar: Record<KararEtiketi['tur'], Basim> = {
     'hatali-parca': useDogrudanBasim('hatali-parca', { sessiz: true }), 'kalite-durum': useDogrudanBasim('kalite-durum', { sessiz: true }), teslim: useDogrudanBasim('teslim', { sessiz: true }),
   };
@@ -57,20 +57,20 @@ export function useKararEtiketi(): { panele: (e: readonly KararEtiketi[] | undef
     const kendi = etiketler.filter((e) => e.tur === tur), idler = kendi.map((e) => e.id), basim = basimlar[tur];
     return { tur, idler, ad: adlar(kendi), basim, sonuc: basim.yazici === null ? null : basim.gonder(idler) };
   });
-  const izle = async (b: Baski): Promise<void> => {
+  const izle = async (b: Baski, basilinca?: () => void): Promise<void> => {
     if (b.sonuc === null) { bildir('uyari', basilamaz(b)); return; }
     const s = await b.sonuc;
     let yinelendi = false;
-    if (s.durum === 'gitti') bildir('tamam', basildi(b));
+    if (s.durum === 'gitti') { bildir('tamam', basildi(b)); basilinca?.(); }
     // Sonucu bilinmeyen baskı bildirimden yinelenmez: parçanın iki etiketi olabilir. Kaydın kendi düğmesi durur.
-    else bildir('hata', basilmadi(b, s), s.durum === 'belirsiz' ? undefined : { eylem: { etiket: 'Yeniden bas', yap: () => { if (!yinelendi) { yinelendi = true; void izle({ ...b, sonuc: b.basim.gonder(b.idler) }); } } } });
+    else bildir('hata', basilmadi(b, s), s.durum === 'belirsiz' ? undefined : { eylem: { etiket: 'Yeniden bas', yap: () => { if (!yinelendi) { yinelendi = true; void izle({ ...b, sonuc: b.basim.gonder(b.idler) }, basilinca); } } } });
   };
   return {
     panele: (e = [], izinsizeDe = false) => {
       const baskilar = basla(e).filter((b) => izinsizeDe || b.basim.eksik !== 'yetki');
       return baskilar.length === 0 ? {} : { dugme: <>{baskilar.map((b) => <BaskiSonucu key={b.tur} b={b} />)}</> };
     },
-    bildirimle: (e = []) => { for (const b of basla(e)) if (b.basim.eksik !== 'yetki') void izle(b); },
+    bildirimle: (e = [], basilinca) => { for (const b of basla(e)) if (b.basim.eksik !== 'yetki') void izle(b, basilinca); },
   };
 }
 
@@ -88,8 +88,9 @@ function BaskiSonucu({ b }: { b: Baski }) {
   if (b.sonuc === null) {
     return (
       <div className="tc-km1-son-etiket">
+        <Rozet ton="uyari">Basılmadı</Rozet>
         <span>{basilamaz(b)}</span>
-        {b.basim.eksik === 'yazici' && git !== null && <Dugme simge="printer" onClick={() => { git(etiketMerkeziAdresi(b.tur, b.idler)); }}>Etiketi bas</Dugme>}
+        {b.basim.eksik === 'yazici' && git !== null && <Dugme simge="printer" onClick={() => { git(etiketMerkeziAdresi(b.tur, b.idler)); }}>Etiket Merkezi'nde aç</Dugme>}
       </div>
     );
   }
@@ -103,6 +104,7 @@ function BaskiSonucu({ b }: { b: Baski }) {
   };
   return (
     <div className="tc-km1-son-etiket">
+      {sonuc !== null && sonuc.durum !== 'gitti' && <Rozet ton="uyari">{sonuc.durum === 'belirsiz' ? 'Yazıcıya bakın' : 'Basılmadı'}</Rozet>}
       <span>{sonuc === null ? `Etiket basılıyor: ${b.ad}` : sonuc.durum === 'gitti' ? basildi(b) : basilmadi(b, sonuc)}</span>
       {sonuc !== null && sonuc.durum !== 'gitti' && <Dugme simge="printer" onClick={() => { if (sonuc.durum === 'belirsiz') soruYaz(true); else yeniden(); }}>Yeniden bas</Dugme>}
       <OnayPenceresi acik={soru} baslik="Etiket yazıcıdan çıktı mı?" onayMetni="Çıkmadı, yeniden bas" vazgecMetni="Çıktı" onayla={yeniden} vazgec={() => { soruYaz(false); }}>

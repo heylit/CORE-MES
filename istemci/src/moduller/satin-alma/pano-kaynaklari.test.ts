@@ -12,6 +12,12 @@ const DOLU: SatinAlmaOzetiCevabi = {
 };
 
 describe('satın alma rol panosu kaynakları (4594 D3)', () => {
+  // Masaüstü kartı sayıyı `adet`ten okur, başlıktan çıkarmaz.
+  it('başlıkta yazan sayı kaleme de yazılır (5699 K5)', () => {
+    const kalemler = [...satinAlmaKalemleri(DOLU), ...onayKalemi(DOLU), ...malKabulKalemi(DOLU)];
+    expect(kalemler.length).toBeGreaterThan(0);
+    expect(kalemler.map((k) => [k.anahtar, k.adet])).toEqual(kalemler.map((k) => [k.anahtar, Number(/\d+/.exec(k.baslik)?.[0])]));
+  });
   it('geciken teslim ve ihtiyacı geçen talep gecikmiş, karar ve sipariş bugün, bu hafta gelecekler haftalık', () => {
     const k = satinAlmaKalemleri(DOLU);
     expect(k.map((x) => [x.anahtar, x.aciliyet])).toEqual([

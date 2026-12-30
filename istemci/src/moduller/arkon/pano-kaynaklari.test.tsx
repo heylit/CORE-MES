@@ -7,7 +7,7 @@ describe('arkon pano kaynaklari (kart 1585)', () => {
   const k = { baslik: (n: number) => `${n} is`, ayrinti: null, aciliyet: 'bugun' as const, yol: '/arkon/hazirlik', eylem: 'Hazırla' };
 
   it('sayi varsa tek kalem verir; sifir ya da yetkisiz (null) kalem vermez', () => {
-    expect(ozetKalemi(ozet, 'hazirlikBekleyen', k)).toEqual([expect.objectContaining({ baslik: '3 is', yol: '/arkon/hazirlik', aciliyet: 'bugun' })]);
+    expect(ozetKalemi(ozet, 'hazirlikBekleyen', k)).toEqual([expect.objectContaining({ baslik: '3 is', adet: 3, yol: '/arkon/hazirlik', aciliyet: 'bugun' })]);
     expect(ozetKalemi(ozet, 'kaliteBekleyen', k)).toEqual([]);
     expect(ozetKalemi(ozet, 'bakimAcik', k)).toEqual([]);
   });

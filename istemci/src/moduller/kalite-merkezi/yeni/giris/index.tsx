@@ -11,6 +11,7 @@ import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { varsayilanAql } from '../aql.ts';
 import { YOK, zamanKisa } from '../bicim.ts';
 import { useYapilanMuayeneler } from '../../../uretim-emirleri/disari.ts';
+import { EtiketSimgesi } from '../karar-etiketi.tsx';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { FasonKarari } from './FasonKarari.tsx';
@@ -193,6 +194,7 @@ const FASON_YAPILAN_SUTUNLARI: Sutun<KmFasonGkkKarari>[] = [
   { anahtar: 'durum', baslik: 'Sonuç', hucre: (k) => <Rozet ton={FASON_SONUC[k.sonuc].ton}>{FASON_SONUC[k.sonuc].ad}</Rozet>, csv: (k) => FASON_SONUC[k.sonuc].ad },
   { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (k) => miktarMetni(k.miktar) },
   ...parcaVeIsSutunlari<KmFasonGkkKarari>((k) => ({ parcaNo: k.parcaNo ?? null, emirNo: `${k.emirNo ?? YOK} · OP ${String(k.opNo)}`, musteriAdi: k.musteriAdi ?? null, projeKodu: k.projeKodu ?? null, firmaAdi: k.firmaAdi ?? null })),
+  { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false, hucre: (k) => (k.etiket ? <EtiketSimgesi {...k.etiket} ikon /> : null) },
 ];
 
 // Telefonda kısa kayıt: ne geldi, ne kadar, kimden, ne zaman; kalan sütunlar "Ayrıntı"dadır.

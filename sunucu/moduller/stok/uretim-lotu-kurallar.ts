@@ -2,6 +2,7 @@
 // göre) gelir; bölme ve birleşme kökün harf sayacından, kalite ayrımı kökün K/H/W sayacından ek alır. Ek uzamaz: UL-2600123-C bölününce
 // -D ve -E doğar, -C1 doğmaz; geçmiş soy tablosundadır (T5).
 
+import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { bindenMetin, iptalKartIletisi, KALITE_DURUMU_ADI } from './kurallar.ts';
 import type { IptalKart } from './kurallar.ts';
 
@@ -134,6 +135,13 @@ export function lotDagilimi(adimlar: readonly LotAdimi[], istekler: readonly Lot
   return [...parcalar.values()];
 }
 export const LOT_AKISI_ESKI_YOL = 'Bu emirde malzeme kartı verişte kendiliğinden açılır; malzemeyi Teslim et ile verin.';
+// Lot akışındaki işe verilemeyen parçanın nedeni: karar bekleyen ve reddedilmiş malzemeden, işlenmiş parçadan lot doğmaz.
+export function lotDogmazNedeni(t: { statuId?: number | null; kalite?: KaliteDurumu }): string {
+  if (t.kalite === 'karar_bekliyor') return 'Kararı bekleyen malzeme bu işe verilemez; önce kalite kararı verilsin.';
+  if (t.kalite === 'red') return 'Reddedilmiş malzeme bu işe verilemez; önce kalite kararı verilsin.';
+  if (t.statuId !== undefined && t.statuId !== null) return 'İşlenmiş parça bu işe malzeme olarak verilemez; parça işin kendi malzeme kartıyla taşınır.';
+  return LOT_AKISI_ESKI_YOL;
+}
 export const LOT_HEDEFI_ISTASYON = 'Üretim lotu depoda hazırlanır; teslim yerini depo konumu seçin. İstasyona Okut > Teslim et ile gider.';
 export const LOT_KARISIK_LISTE = 'Üretim lotu istekleri ile eski akıştaki istekler aynı listede hazırlanmaz; ayrı liste açın.';
 

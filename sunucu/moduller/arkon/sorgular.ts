@@ -195,6 +195,9 @@ export async function bitisiYazilmamisPaketler(db: Db, kimlikler: readonly strin
   return new Set(satirlar.map((s) => s.kimlik));
 }
 
+export const kayitYazildiMi = async (db: Db, tur: ArkonKayitTuru, cid: string): Promise<boolean> =>
+  (await db.tek('SELECT 1 FROM arkon_kayit_cid WHERE tur = $1 AND cid = $2', [tur, cid])) !== null;
+
 export async function kayitEkle(
   db: Db, tur: ArkonKayitTuru, s: KayitSutunlari, govde: unknown, kisiId: number, kimlikler: KonumKimlikleri,
 ): Promise<number | null> {

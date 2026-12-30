@@ -39,6 +39,8 @@ import { kullanilabilirMi } from '../alis-sirasi-kurallar.ts';
 import type { OndekiKarar } from '../bas-operasyon-kurallar.ts';
 import { KARARINI_BEKLER } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { altParcayiLotaGecir } from './alt-parca.ts';
+import { uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import { paylaraBol } from './kol-emri.ts';
 import { lotsuzAcik } from './eksi-kapat.ts';
 import { type ElleZinciri, birimi, havuzMahsubu } from './elle-payi.ts';
@@ -353,7 +355,9 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     for (const a of satirlar.sort((x, z) => kaliteSirasi(x.kaliteDurumu, z.kaliteDurumu))) {
       await kilitliYeter(db, { malzemeId: c.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: c.kaynakStatuId, kaliteDurumu: a.kaliteDurumu }, gorunenMiktar(a));
       await kilitliPayYeter(db, y, c.malzemeId, c.kaynakStatuId, a);
-      for (const { karar, ...p } of ayir(a)) await cevir(p, kalite, karar);
+      const partiId = a.partiId === null || c.kaynakStatuId !== null || a.kaliteDurumu !== 'serbest' || a.ortulu !== undefined ? a.partiId
+        : await altParcayiLotaGecir(db, y.kisiId, { uretimEmriId: y.uretimEmriId, lotId: y.kart?.id ?? null, malzemeId: c.malzemeId, konumId: a.konumId, partiId: a.partiId, miktar: a.miktar });
+      for (const { karar, ...p } of ayir(a)) await cevir({ ...p, partiId }, kalite, karar);
       birakilan = kaliteyeIsle(a, birakilan);
     }
     if (c.kaynakStatuId === null && c.tasinan !== true) hamdanAl(c.malzemeId, satirlar);
@@ -474,7 +478,7 @@ async function kaliteTavani(
 async function cevirmeyiGeriAl(db: Db, y: UretimYazimi, c: Cevirme & { miktar: bigint }, azalis: AzalisIstegi | null): Promise<bigint> {
   const q = y.kalite ?? 'serbest';
   const kollar = await emrinBirlesmisKollari(db, y.uretimEmriId);
-  const duran = async (): Promise<GirdiKaynagi[]> => (await sorgular.uretimGirdiKaynaklari(db, c.malzemeId, c.hedefStatuId, y.konumId, y.uretimEmriId, false, true, kollar)).filter((k) => k.konumId === y.konumId);
+  const duran = async (): Promise<GirdiKaynagi[]> => (await uretimGirdiKaynaklari(db, c.malzemeId, c.hedefStatuId, y.konumId, y.uretimEmriId, false, true, kollar)).filter((k) => k.konumId === y.konumId);
   // 4883: gönderim ile geri alma aynı satırları kilitler; miktar kilitten sonra okunur. Kaynak statünün partisiz satırı (emrinAcikEksiPayi) da
   // aynı sırada kilitlenir: sonra tek başına kilitlense satırları kimlik sırasıyla alan başka işlemle kilitlenme olurdu.
   await sorgular.bakiyeleriKilitle(db, [

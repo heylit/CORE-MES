@@ -391,11 +391,11 @@ export function kardeseAyrilanHatalilar(db: Db, isEmriIdleri: readonly number[])
 
 // 5381: emirlerden kola ayrılmış hatalı parçaların ayrıldığı adım ve kolun kapandığı an (açık kolda null). Geri alınmış kayıt da döner:
 // kolu bekleyerek yarım kalan fason, kayıt sonradan geri alınınca da onu beklemiştir.
-export interface AyrilanKol { emirId: number; isEmriId: number; kapandi: string | null }
+export interface AyrilanKol { emirId: number; isEmriId: number; kolId: number; kapandi: string | null }
 export function ayrilanHataliKollar(db: Db, emirIdleri: readonly number[]): Promise<AyrilanKol[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu(
-    `SELECT h.uretim_emri_id AS "emirId", h.is_emri_id AS "isEmriId", ${NULLU_ISO('COALESCE(k.iptal, k.bitis)')} AS kapandi
+    `SELECT h.uretim_emri_id AS "emirId", h.is_emri_id AS "isEmriId", h.hedef_emir_id AS "kolId", ${NULLU_ISO('COALESCE(k.iptal, k.bitis)')} AS kapandi
        FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emri k ON k.id = h.hedef_emir_id
       WHERE h.uretim_emri_id = ANY($1::int[]) AND h.hedef_emir_id <> h.uretim_emri_id ORDER BY h.id`, [[...emirIdleri]]);
 }

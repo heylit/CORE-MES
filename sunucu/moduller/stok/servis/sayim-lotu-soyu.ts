@@ -3,6 +3,7 @@ import { emirAdimlari, hataliKaydi, type LotSoyuBagi } from '../../uretim-emirle
 import { binde } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { bolunenSayildiMi, type AdimCiktisi } from '../uretim-lotu-kurallar.ts';
+import { cozumKapsaminda } from './adim-okumasi.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { adimBilgileri } from './uretim.ts';
 
@@ -38,7 +39,8 @@ async function karardaSayilanlar(db: Db, g: SayimLotuSoyuIstegi, kayitIdler: rea
 }
 
 // Emrin adımlarının çıktıları: sayan, verilen adımdan geçmiş parçadır (adımın kendisi ya da sonrası).
-async function adimCiktilari(db: Db, uretimEmriId: number, isEmriId: number): Promise<AdimCiktisi[]> {
+const adimCiktilari = (db: Db, uretimEmriId: number, isEmriId: number): Promise<AdimCiktisi[]> => cozumKapsaminda(db, () => ciktilariOku(db, uretimEmriId, isEmriId));
+async function ciktilariOku(db: Db, uretimEmriId: number, isEmriId: number): Promise<AdimCiktisi[]> {
   const adimlar = await emirAdimlari(db, [uretimEmriId]);
   const opNo = adimlar.find((a) => a.isEmriId === isEmriId)?.opNo;
   const bilgiler = await adimBilgileri(db, adimlar.map((a) => a.isEmriId));

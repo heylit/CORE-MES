@@ -22,11 +22,11 @@ describe('stok: biten işin artanı, dallı ve elle malzemeli iş (gerçek Postg
   const satirlar = async (x: FasonIsi) => (await o().sahip.sorgu<{ y: string; h: number; l: boolean; m: number }>(
     `SELECT CASE WHEN k.firma_id IS NOT NULL THEN 'firma' ELSE k.tur END AS y, split_part(s.kaynak_adim, '-o', 2)::int AS h, b.parti_id IS NOT NULL AS l, sum(b.miktar)::float8 AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
        JOIN recete_rota_statu s ON s.id = b.statu_id WHERE b.malzeme_id = $1 AND b.miktar <> 0 GROUP BY 1, 2, 3 ORDER BY 2, 1, 3 DESC`, [x.k.ham])).map((r) => [r.h, r.y, r.l ? 'lot' : 'lotsuz', r.m]);
-  test('kabul 11: dallı işte dalın artanı aynı dalın eksisini kapatır, öteki dalın parçası durur', async () => {
+  for (const donusler of [[6], [3, 3]]) test(`kabul 11: dallı işte dalın artanı aynı dalın eksisini kapatır, öteki dalın parçası durur (dönüş ${donusler.join(' + ')})`, async () => {
     const { x, p1, y } = await dalli((i) => o().sahip.sorgu(
       `WITH p AS (INSERT INTO stok_parti (malzeme_id, acan_kisi_id, lot_no) VALUES ($1, $2, 'ORN-LOT-' || $1::int) RETURNING id) UPDATE stok_bakiye SET parti_id = (SELECT id FROM p) WHERE malzeme_id = $1`, [i.k.ham, t.yonetici()]));
     assert.equal(await gidis(y, 6, { engelOnayi: true }), 0);
-    await donusYazildi(y, 6);
+    for (const n of donusler) await donusYazildi(y, n);
     assert.deepEqual(await satirlar(x), [[10, 'istasyon', 'lot', 25], [10, 'istasyon', 'lotsuz', -10], [10, 'kabul', 'lotsuz', 10], [15, 'kabul', 'lot', 20], [20, 'istasyon', 'lot', 25]]);
     await say(p1, 1, 0, 15);
     await say(p1, 1, 0, 30);

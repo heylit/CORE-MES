@@ -23,7 +23,7 @@ import * as belgeKaydi from './belge-kaydi/servis.ts';
 import * as uygunlukBelgesi from './belge-kaydi/uygunluk.ts';
 import { kmBelgeCikarCevabi, kmBelgeCikarGovdesi, kmBelgeEmriParametresi, kmCikanBelgeParametresi, kmFaiCevabi, kmFaiCikarGovdesi, kmFaiSorgusu, kmOlcumRaporuCevabi, kmUygunlukCevabi, kmUygunlukCikarGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import { ayirmaKarari } from './ayirma/karar.ts';
-import { etiketleriyle } from './karar-etiketi/servis.ts';
+import { etiketleriyle, girisEtiketiyle } from './karar-etiketi/servis.ts';
 import * as ayirma from './ayirma/servis.ts';
 import * as olcumCevabi from './olcum-cevabi/servis.ts';
 import * as olcumIsleri from './olcum-isleri/servis.ts';
@@ -722,7 +722,7 @@ export const uclar: Uc[] = [
     cevap: kmGirisCevabi,
     // 4589 b: dolu GKK formu Ortak Dosyalar'a; yazılamazsa GKK sürer, açılamayan listesine düşer.
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
-      const cevap = await servis.girisGkk(db, kullanici, parametre.malKabulSatirId, govde);
+      const cevap = await girisEtiketiyle(db, servis.girisGkk(db, kullanici, parametre.malKabulSatirId, govde));
       await gkkOrtakDosyayaYazmayiDene(db, kullanici, parametre.malKabulSatirId, denetimEki);
       return cevap;
     },
@@ -737,7 +737,7 @@ export const uclar: Uc[] = [
     cevap: kmGirisCevabi,
     // 4589 b: dolu GKK formu Ortak Dosyalar'a; yazılamazsa GKK sürer, açılamayan listesine düşer.
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
-      const cevap = await servis.girisKarari(db, kullanici, parametre.malKabulSatirId, govde);
+      const cevap = await girisEtiketiyle(db, servis.girisKarari(db, kullanici, parametre.malKabulSatirId, govde));
       await gkkOrtakDosyayaYazmayiDene(db, kullanici, parametre.malKabulSatirId, denetimEki);
       return cevap;
     },
@@ -752,7 +752,7 @@ export const uclar: Uc[] = [
     govde: kmIadeKarariGovdesi,
     cevap: kmGirisCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
-      const cevap = await iadeKarari.iadeKarariVer(db, kullanici, parametre.malKabulSatirId, govde);
+      const cevap = await girisEtiketiyle(db, iadeKarari.iadeKarariVer(db, kullanici, parametre.malKabulSatirId, govde));
       await gkkOrtakDosyayaYazmayiDene(db, kullanici, parametre.malKabulSatirId, denetimEki);
       return cevap;
     },
@@ -766,7 +766,7 @@ export const uclar: Uc[] = [
     govde: kmIadeYenidenKontrolGovdesi,
     cevap: kmGirisCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
-      const cevap = await iadeKarari.iadeYenidenKontrol(db, kullanici, parametre.malKabulSatirId, govde);
+      const cevap = await girisEtiketiyle(db, iadeKarari.iadeYenidenKontrol(db, kullanici, parametre.malKabulSatirId, govde));
       await gkkOrtakDosyayaYazmayiDene(db, kullanici, parametre.malKabulSatirId, denetimEki);
       return cevap;
     },

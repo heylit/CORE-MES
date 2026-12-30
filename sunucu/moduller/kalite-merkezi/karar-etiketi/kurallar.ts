@@ -1,4 +1,5 @@
 import type { KararEtiketi } from '#paylasilan/etiket-sabitleri.ts';
+import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 
 export interface DegisenSatir { bakiyeId: number; lotNo: string; konumKod: string; reddedilenKayitId: number | null }
 
@@ -11,3 +12,6 @@ export function kararinEtiketleri(satirlar: readonly DegisenSatir[], once: reado
   }
   return [...sonuc.values()];
 }
+
+// Girişte reddedilen kısım stoktan çıkar; kırmızı duran satır kararını bekleyen hatalıdır. Etiketi "RED" yazar, karar verilmeden basılmaz.
+export const girisinSatirlari = <S extends { kaliteDurumu: KaliteDurumu }>(satirlar: readonly S[]): S[] => satirlar.filter((s) => s.kaliteDurumu !== 'red');

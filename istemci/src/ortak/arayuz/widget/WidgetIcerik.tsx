@@ -13,16 +13,16 @@ import { KaynakYeri, MiniPanoYeri, type KaynakDurumu, type KaynakVerileri } from
 
 const saatMetni = (zaman: number): string => new Date(zaman).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 const EN_COK_IS = 4;
-const ACIL_ADI: Readonly<Record<Aciliyet, string>> = { gecikmis: 'Gecikmiş', bekliyor: 'Bekliyor', bugun: 'Bugün', hafta: 'Bu hafta' };
+export const ACIL_ADI: Readonly<Record<Aciliyet, string>> = { gecikmis: 'Gecikmiş', bekliyor: 'Bekliyor', bugun: 'Bugün', hafta: 'Bu hafta' };
 type Veriler = KaynakVerileri['veriler'];
 
-const isSatirlari = (tanim: WidgetTanimi, veriler: Veriler, masaustu: boolean): IsSatiri[] =>
+export const isSatirlari = (tanim: WidgetTanimi, veriler: Veriler, masaustu: boolean): IsSatiri[] =>
   islerSirala(tanim.kaynaklar.flatMap((kaynak) => {
     const kalemler = (veriler.get(kaynak.anahtar) ?? []) as readonly IsKalemi[];
     return (masaustu ? masaustuKalemleri(kaynak, kalemler) : kalemler).map((kalem) => ({ kalem, kaynak }));
   }));
 // Hepsi gelmeden "iş yok" denmez; hepsi düştüyse alınamadı.
-function isDurumu(tanim: WidgetTanimi, veriler: Veriler): null | undefined | true {
+export function isDurumu(tanim: WidgetTanimi, veriler: Veriler): null | undefined | true {
   const gelen = tanim.kaynaklar.map((k) => veriler.get(k.anahtar));
   return gelen.includes(undefined) ? undefined : gelen.every((v) => v === null) ? null : true;
 }

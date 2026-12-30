@@ -14,7 +14,7 @@ import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
 import { fazlaSevkOnayi, IS_DURUMU, KALEM_KAYNAGI, SON_YAZAN_YERI, TASIMA } from './sevkiyat.ts';
 import { kontrolDoldurma, kontrolMaddesiSemasi } from './sevkiyat-kontrol.ts';
 import { hataliSonrakiYeri, hataliYeri } from './hatali-yeri.ts';
-import { emirDurumu, HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
+import { bolmeLotGrubu, emirDurumu, HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
 
 // ---- Sabitler -------------------------------------------------------------------------------------------------
 // Kart türleri malzemelerin sözleşmesinden okunur (sahibi malzemeler); stok kopya tutmaz.
@@ -421,6 +421,9 @@ export type RafDuzenleGovdesi = z.input<typeof rafDuzenleGovdesi>;
 
 // ---- Malzeme gözüyle stok -----------------------------------------------------------------------------------------
 // Kart özeti malzemeler/disari.ts'ten gelir (kimlik kartın sayı kimliği `no`); ad ve birim kartta yoksa null (birim uydurulmaz).
+// Sipariş birimi verilirse kartın o birimle dönüşümü de gelir (siparişi kartsız kalemde kart mal kabulde seçilir).
+export const malzemeOzetiSorgusu = z.object({ siparisBirimi: z.string().trim().min(1).max(40).optional() });
+const birimDonusumu = z.object({ siparisKatsayisi: ondalikMetinSemasi.nullable(), kgBasina: ondalikMetinSemasi.nullable(), parcaKg: ondalikMetinSemasi.nullable() });
 export const malzemeOzetiCevabi = z.object({
   ozet: z.object({
     id: z.number().int(),
@@ -435,6 +438,7 @@ export const malzemeOzetiCevabi = z.object({
     // 4579: kart son kullanma takipli; mal kabulde lotun tarihi zorunlu (sunucu sktGirisEngeli), form parti bölümünü açık getirir.
     sktTakipli: z.boolean().optional(),
   }),
+  donusum: birimDonusumu.nullable().optional(),
 });
 export type MalzemeOzetiCevabi = z.output<typeof malzemeOzetiCevabi>;
 
@@ -1096,7 +1100,7 @@ export const acikSiparisSatiri = z.object({
   // 3332: kartın stok birimi ve sipariş birimiyle dönüşümü (stok kurallar malKabulDonusumu). Sipariş katsayısı 1 sipariş biriminin kaç
   // stok birimi olduğu, kgBasina stok biriminin kg'ı, parcaKg kg stoklu kartta bir parçanın kg'ı; bilinmeyen null. Kartsız satırda donusum null.
   stokBirimi: z.string().nullable().optional(),
-  donusum: z.object({ siparisKatsayisi: ondalikMetinSemasi.nullable(), kgBasina: ondalikMetinSemasi.nullable(), parcaKg: ondalikMetinSemasi.nullable() }).nullable().optional(),
+  donusum: birimDonusumu.nullable().optional(),
   // Mal kabul araması: satırın üretim emri (talebin ya da kalemin kaynak talebinin emri; fason satırında iş emrinin emri) ve
   // emrin projesi; emirsiz satırda talebin kendi projesi (4615). Emre ve projeye bağlı olmayan satırda hepsi null. Sunucu hep yazar; seçimli
   // olmaları bu satırı kuran başka modül fikstürlerinin (plan) değişmemesi için.
@@ -1114,6 +1118,14 @@ export const acikSiparisSatiri = z.object({
   uygulananMalzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string().nullable() }).nullable().optional(),
   // 5455: işlenen parçanın hangi operasyondan çıktığı; fason iş emri olmayan satırda alan gelmez.
   parcaHali: fasonParcaHaliSemasi.optional(),
+  // Hizmet kartının adı; hizmet olmayan satırda null. kalemAdi talebi açanın serbest metnidir.
+  hizmetAdi: z.string().nullable().optional(),
+  // Fason hizmet satırının işi ve sayıları (bölünen işte partilerin toplamı); firmada, gidip dönmemiş adettir. İş emri olmayan satırda null.
+  fasonIsi: z.object({
+    emirNo: z.string(), opNo: z.number().int(), adim: z.string().nullable(), gonderilen: z.number().int(), cikacak: z.number().int(), donen: z.number().int(), hurda: z.number().int(), firmada: z.number().int(),
+  }).nullable().optional(),
+  // Satırın emri iptal edildi ve ihtiyacı başka emirde sürmüyor (birleşen emir iptal sayılmaz).
+  emirIptal: z.boolean().optional(),
 });
 export type AcikSiparisSatiri = z.output<typeof acikSiparisSatiri>;
 export const acikSiparisSatirlariCevabi = z.object({ satirlar: z.array(acikSiparisSatiri) });
@@ -3453,6 +3465,12 @@ export type UretimLotuSatiri = z.output<typeof uretimLotuSatiri>;
 // akisAcik: stok.uretim-lotu-akisi ayarı. Kapalıyken de var olan lotlar listelenir (yarım emirler kendi akışıyla biter).
 export const uretimLotlariCevabi = z.object({ akisAcik: z.boolean(), lotlar: z.array(uretimLotuSatiri), sinirda: z.boolean() });
 export type UretimLotlariCevabi = z.output<typeof uretimLotlariCevabi>;
+// 5500: üretim emri sayfası. cokLotlu: işin aynı hâldeki parçası birden çok lotta (bölme penceresi öneri ister). bekleyen: partilerin hâlâ
+// işin lotunda duran payı.
+export const isinLotlariCevabi = z.object({ cokLotlu: z.boolean(), bekleyen: z.array(bolmeLotGrubu) });
+export type IsinLotlariCevabi = z.output<typeof isinLotlariCevabi>;
+export const lotAyirCevabi = isinLotlariCevabi.extend({ acilanKartlar: z.array(acilanKart) });
+export type LotAyirCevabi = z.output<typeof lotAyirCevabi>;
 // 4620 D5: elle bölme. Lotta stoklu tek malzeme varsa malzemeId gerekmez.
 export const uretimLotuBolGovdesi = z.object({ miktar: miktarSemasi, malzemeId: kimlik.optional() });
 export type UretimLotuBolGovdesi = z.input<typeof uretimLotuBolGovdesi>;
