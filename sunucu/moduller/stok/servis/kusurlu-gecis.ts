@@ -66,31 +66,55 @@ export async function kusurluGecisiYaz(db: Db, g: Isi): Promise<string[]> {
   }
   return iletiler;
 }
-// 5831: sırasız sayımda ürün, parçası gelmeden serbest ya da bekler girer; şartı sonradan gelen parçanındır. Sağlam malzemeden çıkabilecekten çok serbest
-// duran, şartlı malzemenin parçasıdır: ürünün serbesti şartlı olur, şartı yazılı olmayan bekleyenine şart yazılır. Şartını kalitenin kaldırdığı sağlamdır.
-export async function sirasizinSartiniYaz(db: Db, g: Isi): Promise<void> {
-  const alinanlar = (await sorgular.kusurluAlinanlar(db, [g.uretimEmriId])).filter((x) => Number(x.sartli) > 0);
-  if (alinanlar.length === 0) return;
+// 5831: sırasız sayımda ürün, parçası gelmeden serbest ya da bekler girer; kalitesi sonradan gelen parçanındır. İşte duran, alınan malzemeden çıkabilecekten iyi
+// olamaz: fazlası üründe kırmızıya (taşınmadan sayılmış alt parça, 5830), beklere ya da şartlıya alınır. Kalitenin elle iyileştirdiği düşülür.
+export async function sirasizinKalitesiniYaz(db: Db, g: Isi): Promise<void> {
+  const sartlilar = (await sorgular.kusurluAlinanlar(db, [g.uretimEmriId])).filter((x) => Number(x.sartli) > 0), eksiden = await sorgular.eksidenKusurluAlinan(db, g.uretimEmriId);
+  if (sartlilar.length + eksiden.length === 0) return;
   const gecis = await adimGecisi(db, g.uretimEmriId, { kararsiz: true });
   if (gecis === null || !gecis.duzRota() || !gecis.siraDisi() || (await emirAilesi(db, [g.uretimEmriId])).uyeler.length > 1) return;
   const haller = await isinHalleri(db, gecis, null, gecis.butunAdimlar()), sahip = tekIsinPayi(g.uretimEmriId), urun = haller.at(-1);
   if (urun === undefined) return;
   await halleriKilitle(db, haller);
-  const kalkanlar = await sorgular.sartiKalkanlar(db, { uretimEmriId: g.uretimEmriId, basliklar: [...ISIN_BASLIKLARI, KUSURLU_GECIS] });
-  const sartsizi = async (h: Hal | Hal['sonrasi'][number]): Promise<number> => {
-    const kalkan = topla(kalkanlar.filter((x) => x.malzemeId === h.malzemeId && x.statuId === h.statuId), (x) => binde(x.miktar));
-    const m = -kalkan + await netSerbest(db, h, sahip) - await duranToplami(db, h, 'sartli', g.uretimEmriId) + sifirdan(await duranToplami(db, h, 'karar_bekliyor', g.uretimEmriId) - (await bekleyeninSartlisi(db, h, [g.uretimEmriId])).bekleyen);
-    return m < 0n ? -h.olcek.adede(-m) : h.olcek.adede(m);
+  const iyilesenler = await sorgular.elleIyilesenler(db, { uretimEmriId: g.uretimEmriId, basliklar: [...ISIN_BASLIKLARI, KUSURLU_GECIS] });
+  const duranlar = async (h: Hal | Hal['sonrasi'][number]) => {
+    const adedi = (m: bigint): number => (m < 0n ? -h.olcek.adede(-m) : h.olcek.adede(m)), oku = (k: Kusur): Promise<bigint> => duranToplami(db, h, k, g.uretimEmriId);
+    const iyilesen = (nereden: readonly KaliteDurumu[], nereye: readonly KaliteDurumu[]): bigint =>
+      topla(iyilesenler.filter((x) => x.malzemeId === h.malzemeId && x.statuId === h.statuId && nereden.includes(x.nereden) && nereye.includes(x.nereye)), (x) => binde(x.miktar));
+    const sartli = await oku('sartli'), bekleyen = await oku('karar_bekliyor'), kullanilabilir = await netSerbest(db, h, sahip);
+    const sartiYazili = (await bekleyeninSartlisi(db, h, [g.uretimEmriId])).bekleyen;
+    return {
+      kirmiziOlmayan: adedi(kullanilabilir + bekleyen - iyilesen(['red'], ['karar_bekliyor', 'sartli', 'serbest'])),
+      kullanilabilir: adedi(kullanilabilir - iyilesen(['red', 'karar_bekliyor'], ['sartli', 'serbest'])),
+      sartsiz: adedi(kullanilabilir - sartli + sifirdan(bekleyen - sartiYazili) - iyilesen(['red', 'karar_bekliyor', 'sartli'], ['serbest'])),
+    };
   };
-  // Aradaki sayılmamış operasyonun eksisi, ondan önceki hâlindir.
-  const sartsizlar: number[] = [];
-  for (const h of haller) { let n = 0; for (const x of [h, ...h.sonrasi]) n += await sartsizi(x); sartsizlar.push(n); }
+  // Hâlden sonrasında duran; aradaki sayılmamış operasyonun eksisi, ondan önceki hâlindir.
+  const sonrasi = async (yeri: number, ne: 'kirmiziOlmayan' | 'kullanilabilir' | 'sartsiz'): Promise<number> => {
+    let n = 0;
+    for (const h of haller.slice(yeri)) for (const x of [h, ...h.sonrasi]) n += (await duranlar(x))[ne];
+    return n;
+  };
+  const urunuAl = async (hedef: Kusur, adet: number): Promise<bigint> => {
+    const istenen = urun.miktari(BigInt(Math.max(0, adet)) * 1000n), alinabilir: readonly KaliteDurumu[] = hedef === 'sartli' ? ['serbest'] : ['serbest', 'sartli'];
+    let duran = 0n;
+    for (const k of istenen > 0n ? alinabilir : []) duran += topla(await duranPay(db, urun, k, sahip), (x) => x.alinan);
+    const miktar = enAzi(istenen, duran);
+    if (miktar > 0n) await serbestteniCevir(db, urun, hedef, { kisiId: g.kisiId, sahip, miktar, aciklama: KUSURLU_GECIS });
+    return istenen - miktar;
+  };
   let fazla = 0;
-  for (const x of sartliGirenler(alinanlar, haller, gecis)) fazla = Math.max(fazla, sartsizlar.slice(x.yeri).reduce((t, n) => t + n, 0) - x.saglam);
-  if (fazla <= 0) return;
-  const istenen = urun.miktari(BigInt(fazla) * 1000n), serbesti = enAzi(istenen, topla(await duranPay(db, urun, 'serbest', sahip), (x) => x.alinan));
-  if (serbesti > 0n) await serbestteniCevir(db, urun, 'sartli', { kisiId: g.kisiId, sahip, miktar: serbesti, aciklama: KUSURLU_GECIS });
-  await bekleyeniSartliYaz(db, g, urun, urun, istenen - serbesti);
+  for (const x of eksiden) {
+    const yeri = haller.findIndex((h) => h.statuId === x.statuId);
+    if (yeri < 0) continue;
+    const sayilan = gecis.sayilani(haller[yeri]!.adimlar.flatMap((a) => gecis.esleri(a))), adedi = (m: string): number => Math.ceil(sayilan * Number(m) / Number(x.hepsi) - 1e-9);
+    const red = adedi(x.red), bekleyen = adedi(x.bekleyen);
+    if (red > 0) await urunuAl('red', await sonrasi(yeri, 'kirmiziOlmayan') - (sayilan - red));
+    if (bekleyen > 0) await urunuAl('karar_bekliyor', await sonrasi(yeri, 'kullanilabilir') - (sayilan - red - bekleyen));
+    if (Number(x.sartli) > 0) fazla = Math.max(fazla, await sonrasi(yeri, 'sartsiz') - (sayilan - red - bekleyen - adedi(x.sartli)));
+  }
+  for (const x of sartliGirenler(sartlilar, haller, gecis)) fazla = Math.max(fazla, await sonrasi(x.yeri, 'sartsiz') - x.saglam);
+  await bekleyeniSartliYaz(db, g, urun, urun, await urunuAl('sartli', fazla));
 }
 const duranToplami = async (db: Db, h: ParcaHali, kalite: Kusur, uretimEmriId: number): Promise<bigint> => topla(await duranPay(db, h, kalite, tekIsinPayi(uretimEmriId)), (x) => x.alinan);
 // 5802: serbestin eksisini şartlı parça da kapatıyorsa giden odur; kırmızı ve bekleyen, ikisinin de yetmediği kadardır.
