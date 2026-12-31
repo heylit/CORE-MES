@@ -1,8 +1,10 @@
 // 5511: firmaya giden ve firmadan dönen parçada girdinin sırası. Adetler [serbest, bekleyen, red].
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { alisSirasiOrtami, DUZENLER } from './alis-sirasi-ortak.test.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
+import { teslimYaz } from './servis/ortak.ts';
 
 describe('5511 fasonda girdinin sırası (gerçek PostgreSQL)', { timeout: 300_000 }, () => {
   const t = alisSirasiOrtami('stok_alis_sirasi_fason');
@@ -36,7 +38,13 @@ describe('5511 fasonda girdinin sırası (gerçek PostgreSQL)', { timeout: 300_0
       // Sağlamı mal kabulde, kalanı karantinada duran parça sonraki operasyonun istasyonuna taşınır; kırmızısı önce.
       for (const [kaliteDurumu, adet] of [['red', 3], ['karar_bekliyor', 3], ['serbest', 10]] as const) {
         const konumId = await t.ekle('SELECT konum_id::int AS id FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND kalite_durumu = $3', [t.yer.hm, t.statu.get(20), kaliteDurumu]);
-        await t.alindi(await t.gonder(e, adet, { statuId: t.statu.get(20)!, kaliteDurumu, kaynak: { konumId } }), adet);
+        if (kaliteDurumu === 'serbest') { await t.alindi(await t.gonder(e, adet, { statuId: t.statu.get(20)!, kaliteDurumu, kaynak: { konumId } }), adet); continue; }
+        // Kararsız ve kırmızı parça karantinadan elle gönderilmez (5829); yol kural gelmeden yazılmış teslimdir.
+        const { id: gonderen } = await t.kisi('yonetici'), partiId = await t.ekle('SELECT parti_id::int AS id FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND kalite_durumu = $3', [t.yer.hm, t.statu.get(20), kaliteDurumu]);
+        const id = await t.tx((db) => teslimYaz(db, {
+          no: `ORN-${randomUUID().slice(0, 8)}`, kaynakKimligi: randomUUID(), malzemeId: t.yer.hm, miktar: String(adet), partiId, statuId: t.statu.get(20)!, kaliteDurumu, kaynakKonumId: konumId, hedefKonumId: t.yer.freze.konum,
+          uretimEmriId: e.id, istekId: null, aciklama: null, gonderenKisiId: gonderen, aliciKisiId: null, itirazSonu: null }));
+        await t.olur(t.istek('alan', 'POST', `/stok/teslimler/${String(id)}/teslim-al`, { surum: 1, alinan: String(adet) }));
       }
       assert.deepEqual(await op20(), [10, 3, 3]);
       await adimaBasla(e, 30);

@@ -44,6 +44,7 @@ import {
   istekGecisEngeli,
   istekliTeslimEngeli,
   istenenFazlaNotu,
+  karantinaEngeli,
   kartFazlaNotu,
   kartGerekir,
   kartLotuSec,
@@ -369,6 +370,10 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     } else if (!refakat && !takimhane) acilan = await emreKartiSagla(db, k.id, { uretimEmriId, partiId, malzemeId, statuId, kalite, kapaliEksisine });
     // Risk 4595 not 1: null "kart zaten açık" da olabilir; zorunlu kart gerçekten yoksa teslim geri döner.
     if (kartKarari?.zorunlu === true && acilan === null && await sorgular.acikRefakatPartisi(db, uretimEmriId!, partiId!) === null) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
+    // Kararı verilmiş (serbest, şartlı) parça karantinada duruyorsa buradan çıkar; kararsız ve kırmızı parçanın yolu Kalite Merkezi kararıdır.
+    // Lotlu işe verilirken bunu önce kart açılışı söyler.
+    const karantina = planaSayilirMi(kalite) ? null : karantinaEngeli((await sorgular.konumBul(db, kaynak))!.tur, { hedefTuru: (await sorgular.konumBul(db, hedef))!.tur });
+    if (karantina !== null) throw dogrulama(karantina, 'kaynak');
     return teslimYaz(db, {
       no: await belgeNo(db, 'stok.teslim-no', 'stok_teslim'), kaynakKimligi, malzemeId, miktar: g.miktar, partiId, statuId, kaliteDurumu: kalite, kaynakKonumId: kaynak, hedefKonumId: hedef,
       uretimEmriId, istekId, aciklama: notuBasa(baskasinin, birak ? (aciklama === null ? birakmaNotu(alici !== null) : `${birakmaNotu(alici !== null)} · ${aciklama}`).slice(0, 200) : aciklama),
