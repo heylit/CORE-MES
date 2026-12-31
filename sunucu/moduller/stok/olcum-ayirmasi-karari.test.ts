@@ -1,16 +1,19 @@
 // 5642: ölçümle ayrılıp hatalı çıkan parça önceki adımda kararını bekler; ret dışındaki karar onu bırakır, sağlam parça beklemeye alınmaz.
 // Rota OP 10, 20, 30. Adetler [serbest, bekleyen, red, şartlı]. Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import type { HataliKarari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { basOperasyonOrtami } from './bas-operasyon-ortak.test.ts';
 import { hataliPayiniAyir } from './servis/kaliteye-teslim.ts';
+import { tutanlarTamam } from './tutan-olcum-ortak.test.ts';
 import type { Emir, Kayit } from './karar-eksisi-ortak.test.ts';
 
 describe('5642 ölçümle ayrılan hatalı parçanın kararı (gerçek PostgreSQL)', { timeout: 380_000 }, () => {
   const t = basOperasyonOrtami('stok_olcum_karari');
   const { ac, denge, dogru, halde, istek, o, olc, olur, yurut } = t;
+  // 5563: bekletilen parçayı hatalı kaydı tutar, karar onu bırakır; her denemenin sonunda kayıt stokla aynıdır.
+  afterEach(() => tutanlarTamam(o()));
   const isEmri = async (id: number, op: number): Promise<{ id: number; makine: number }> => (await o().vt.tek<{ id: number; makine: number }>(
     'SELECT id::int AS id, makine_id::int AS makine FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2 ORDER BY sira DESC LIMIT 1', [id, op]))!;
   const urun = async (e: Emir): Promise<number[]> => {
@@ -47,7 +50,9 @@ describe('5642 ölçümle ayrılan hatalı parçanın kararı (gerçek PostgreSQ
       await yurut(e, '10+9');
       await t.adimaBasla(e, 20);
       await yurut(e, '20+3');
-      return { e, k: await ayrilan(e, 20, 3) };
+      const k = await ayrilan(e, 20, 3);
+      await tutanlarTamam(o(), 'hatalı kararından sonra');
+      return { e, k };
     };
     // Reddedilen kırmızıdır: lot akışında hatalı lotunda, lotsuz işte önceki operasyonda (5717).
     const reddedilen = [6, 0, 3, 0];
