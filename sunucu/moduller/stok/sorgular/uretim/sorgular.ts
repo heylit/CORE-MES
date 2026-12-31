@@ -416,6 +416,13 @@ export const hataliPaylari = (db: Db, malzemeIdler: readonly number[]): Promise<
       WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id IS NOT NULL AND b.miktar > 0 AND b.kalite_durumu = 'karar_bekliyor' AND r.hatali_kaydi_id IS NOT NULL
         AND p.uretim_emri_id IS NOT NULL
       GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`, [malzemeIdler]);
+// 5728: emirlerin hatalı parçalarının -H lotunda bu hâlde bekleyen ya da reddedilmiş payı, kayıt başına.
+export const hatalidaDuranlar = (db: Db, emirler: readonly number[], malzemeId: number, statuId: number | null): Promise<{ kayitId: number; miktar: string; red: boolean }[]> => db.sorgu(
+  `SELECT r.hatali_kaydi_id::int AS "kayitId", sum(b.miktar)::text AS miktar, bool_and(b.kalite_durumu = 'red') AS red
+     FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id JOIN stok_bakiye b ON b.parti_id = p.id
+    WHERE r.uretim_emri_id = ANY($1::int[]) AND r.hatali_kaydi_id IS NOT NULL AND b.malzeme_id = $2 AND b.statu_id IS NOT DISTINCT FROM $3::int
+      AND b.kalite_durumu IN ('karar_bekliyor', 'red') AND b.miktar > 0
+    GROUP BY 1 ORDER BY 1`, [emirler, malzemeId, statuId]);
 // 5116: emirlerin birlikte kullanılamayanı. Emirsiz hareketle red olan partide emirlerin tek tek tahmini aynı parçayı iki kez sayabilir; partide durandan
 // çok olamaz.
 export const birlikteKullanilamayan = async (db: Db, malzemeId: number, statuId: number, emirler: readonly number[]): Promise<string> => (await db.tek<{ miktar: string }>(
