@@ -68,6 +68,15 @@ export async function disaridanGirenler(
   const orayaKadar = (hangi: 'bekleyen' | 'sartli' | 'sonraSartli'): number[] => haller.map((h) => parcalar.reduce((t, p) => (p.yeri <= Math.max(...h.adimlar.map((a) => sira.indexOf(a))) ? t + p[hangi] : t), 0));
   return { bekleyenVar: girenler.some((x) => Number(x.bekleyen) > 0), bekleyen: orayaKadar('bekleyen'), sartli: orayaKadar('sartli'), sonraSartli: orayaKadar('sonraSartli') };
 }
+// Şartlı malzemenin girdiği hâl (yeri) ve orada sağlam malzemeden yapılmış olabilecek adet.
+export function sartliGirenler(alinanlar: readonly sorgular.KusurluAlinan[], haller: readonly Hal[], gecis: AdimGecisi): { yeri: number; saglam: number }[] {
+  const isinki = isinHaliMi(haller);
+  return alinanlar.filter((x) => !isinki(x)).flatMap((x) => {
+    const adim = x.isEmriId === null ? undefined : gecis.asilAdim(x.isEmriId);
+    const yeri = haller.findIndex((h) => (adim === undefined ? ayniHal(h, { malzemeId: x.malzemeId, statuId: x.hedefStatuId }) : h.adimlar.includes(adim)));
+    return yeri < 0 ? [] : [{ yeri, saglam: Math.floor(gecis.sayilani(haller[yeri]!.adimlar.flatMap((a) => gecis.esleri(a))) * (1 - Number(x.sartli) / Number(x.hepsi)) + 1e-9) }];
+  });
+}
 // Hepsi kilitlenir: bekleyen teslimler, sonra satırlar; aynı işin iki kararı birbirini ters sırada beklemez. Aynı malzemeyi o anda yazan başka iş ters
 // sırada beklerse veritabanı birini keser, komut yeniden denenir (kilitlenmedeYinele).
 export async function halleriKilitle(db: Db, haller: readonly Hal[]): Promise<Map<Hal, YoldakiBekleyen[]>> {

@@ -2,13 +2,13 @@
 // kadarı orada duran kırmızı ya da bekleyendir: geçiş onlardan yeniden yazılır, parça vardığı yerde de serbest kalmaz.
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { adimGecisi } from '../../uretim-emirleri/disari.ts';
+import { adimGecisi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { gecenKusurlu, type GirdiKusuru, oncekiKararIletileri, reddiBulunamayanIletisi, serbesttenRedIletileri } from '../gecen-karar-kurallar.ts';
 import { binde, bindenMetin, enKotuKalite } from '../kurallar.ts';
 import { ILK_PARCA_RETI, KALITE_KARARI, KUSURLU_GECIS, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { tekIsinPayi } from './aile-payi.ts';
-import { disaridanGirenler, type Hal, halleriKilitle, isinHalleri } from './isin-halleri.ts';
+import { disaridanGirenler, type Hal, halleriKilitle, isinHalleri, sartliGirenler } from './isin-halleri.ts';
 import { duranPay, netSerbest, type ParcaHali, serbestteniCevir } from './isin-payi.ts';
 import { bekleyeninSartlisi } from './bekleyen-sarti.ts';
 import { kaliteDegistir } from './hareket.ts';
@@ -18,7 +18,7 @@ import { bakiyeDegistir, hareket } from './ortak.ts';
 import type { DonusenCikis, DonusumGirisi } from '../tutan-kurallar.ts';
 import { statuTasi } from './rezerve.ts';
 import { sayimDonusumleriniYaz, tutmaDonusumunuYaz } from './tutan.ts';
-import { type Ondeki, urununKusurAcigi } from './urun-hesabi.ts';
+import { ISIN_BASLIKLARI, type Ondeki, urununKusurAcigi } from './urun-hesabi.ts';
 
 interface Isi { uretimEmriId: number; kisiId: number }
 type Kusur = 'red' | 'karar_bekliyor' | 'sartli';
@@ -68,6 +68,63 @@ export async function kusurluGecisiYaz(db: Db, g: Isi): Promise<string[]> {
   }
   return iletiler;
 }
+// 5831: sırasız sayımda ürün, parçası gelmeden serbest ya da bekler girer; kalitesi sonradan gelen parçanındır. İşte duran, alınan malzemeden çıkabilecekten iyi
+// olamaz: fazlası üründe kırmızıya (taşınmadan sayılmış alt parça, 5830), beklere ya da şartlıya alınır. Kalitenin elle iyileştirdiği düşülür.
+export async function sirasizinKalitesiniYaz(db: Db, g: Isi): Promise<void> {
+  const sartlilar = (await sorgular.kusurluAlinanlar(db, [g.uretimEmriId])).filter((x) => Number(x.sartli) > 0), eksiden = await sorgular.eksidenKusurluAlinan(db, g.uretimEmriId);
+  if (sartlilar.length + eksiden.length === 0) return;
+  const gecis = await adimGecisi(db, g.uretimEmriId, { kararsiz: true });
+  if (gecis === null || !gecis.duzRota() || !gecis.siraDisi() || (await emirAilesi(db, [g.uretimEmriId])).uyeler.length > 1) return;
+  const haller = await isinHalleri(db, gecis, null, gecis.butunAdimlar()), sahip = tekIsinPayi(g.uretimEmriId), urun = haller.at(-1);
+  // Son operasyon henüz sayılmadıysa hesabın sonu ara parçadır: ona dokunulmaz, ürünü yoktur.
+  if (urun === undefined || urun.malzemeId !== (await uretimEmriOzeti(db, g.uretimEmriId))?.malzemeNo) return;
+  await halleriKilitle(db, haller);
+  const iyilesenler = await sorgular.elleIyilesenler(db, { uretimEmriId: g.uretimEmriId, basliklar: [...ISIN_BASLIKLARI, KUSURLU_GECIS] });
+  const duranlar = async (h: Hal | Hal['sonrasi'][number]) => {
+    const adedi = (m: bigint): number => (m < 0n ? -h.olcek.adede(-m) : h.olcek.adede(m)), oku = (k: Kusur): Promise<bigint> => duranToplami(db, h, k, g.uretimEmriId);
+    const iyilesen = (nereden: readonly KaliteDurumu[], nereye: readonly KaliteDurumu[]): bigint =>
+      sifirdan(topla(iyilesenler.filter((x) => x.malzemeId === h.malzemeId && x.statuId === h.statuId && nereden.includes(x.nereden) && nereye.includes(x.nereye)), (x) => binde(x.miktar)));
+    // Kalite işi yazmadan lota karar verince parça işin hesabında öteki kalitede görünür; işin kendi lotunda duran sayılır.
+    const elleGiren = async (k: KaliteDurumu): Promise<bigint> => {
+      const satirlar = (await sorgular.kaliteBakiyeleri(db, h.malzemeId, h.statuId, [k], g.uretimEmriId)).filter((x) => x.partiEmriId === g.uretimEmriId), kendi = new Set(satirlar.map((x) => x.partiId));
+      return sifirdan(topla(satirlar, (x) => binde(x.serbest)) - topla((await duranPay(db, h, k, sahip)).filter((x) => kendi.has(x.partiId)), (x) => x.alinan));
+    };
+    const elleSartli = await elleGiren('sartli'), sartli = await oku('sartli') + elleSartli, bekleyen = await oku('karar_bekliyor') + await elleGiren('karar_bekliyor');
+    const kullanilabilir = await netSerbest(db, h, sahip) + elleSartli + await elleGiren('serbest');
+    const sartiYazili = (await bekleyeninSartlisi(db, h, [g.uretimEmriId])).bekleyen;
+    return {
+      kirmiziOlmayan: adedi(kullanilabilir + bekleyen - iyilesen(['red'], ['karar_bekliyor', 'sartli', 'serbest'])),
+      kullanilabilir: adedi(kullanilabilir - iyilesen(['red', 'karar_bekliyor'], ['sartli', 'serbest'])),
+      sartsiz: adedi(kullanilabilir - sartli + sifirdan(bekleyen - sartiYazili) - iyilesen(['red', 'karar_bekliyor', 'sartli'], ['serbest'])),
+    };
+  };
+  // Hâlden sonrasında duran; aradaki sayılmamış operasyonun eksisi, ondan önceki hâlindir.
+  const sonrasi = async (yeri: number, ne: 'kirmiziOlmayan' | 'kullanilabilir' | 'sartsiz'): Promise<number> => {
+    let n = 0;
+    for (const h of haller.slice(yeri)) for (const x of [h, ...h.sonrasi]) n += (await duranlar(x))[ne];
+    return n;
+  };
+  const urunuAl = async (hedef: Kusur, adet: number): Promise<bigint> => {
+    const istenen = urun.miktari(BigInt(Math.max(0, adet)) * 1000n), alinabilir: readonly KaliteDurumu[] = hedef === 'sartli' ? ['serbest'] : ['serbest', 'sartli'];
+    let duran = 0n;
+    for (const k of istenen > 0n ? alinabilir : []) duran += topla(await duranPay(db, urun, k, sahip), (x) => x.alinan);
+    const miktar = enAzi(istenen, duran);
+    if (miktar > 0n) await serbestteniCevir(db, urun, hedef, { kisiId: g.kisiId, sahip, miktar, tutan: null, aciklama: KUSURLU_GECIS });
+    return istenen - miktar;
+  };
+  let fazla = 0;
+  for (const x of eksiden) {
+    const yeri = haller.findIndex((h) => h.statuId === x.statuId);
+    if (yeri < 0) continue;
+    const sayilan = gecis.sayilani(haller[yeri]!.adimlar.flatMap((a) => gecis.esleri(a))), adedi = (m: string): number => Math.ceil(sayilan * Number(m) / Number(x.hepsi) - 1e-9);
+    const red = adedi(x.red), bekleyen = adedi(x.bekleyen);
+    if (red > 0) await urunuAl('red', await sonrasi(yeri, 'kirmiziOlmayan') - (sayilan - red));
+    if (bekleyen > 0) await urunuAl('karar_bekliyor', await sonrasi(yeri, 'kullanilabilir') - (sayilan - red - bekleyen));
+    if (Number(x.sartli) > 0) fazla = Math.max(fazla, await sonrasi(yeri, 'sartsiz') - (sayilan - red - bekleyen - adedi(x.sartli)));
+  }
+  for (const x of sartliGirenler(sartlilar, haller, gecis)) fazla = Math.max(fazla, await sonrasi(x.yeri, 'sartsiz') - x.saglam);
+  await bekleyeniSartliYaz(db, g, urun, urun, await urunuAl('sartli', fazla));
+}
 const duranToplami = async (db: Db, h: ParcaHali, kalite: Kusur, uretimEmriId: number): Promise<bigint> => topla(await duranPay(db, h, kalite, tekIsinPayi(uretimEmriId)), (x) => x.alinan);
 // 5802: serbestin eksisini şartlı parça da kapatıyorsa giden odur; kırmızı ve bekleyen, ikisinin de yetmediği kadardır.
 async function gecenMiktar(db: Db, uretimEmriId: number, h: Hal): Promise<Gecenler> {
@@ -110,7 +167,9 @@ async function varistaAl(db: Db, g: Isi, h: Hal, varis: Hal, gecen: Gecenler, tu
 async function bekleyeniSartliYaz(db: Db, g: Isi, h: Hal, varis: Hal, sartli: bigint): Promise<void> {
   if (sartli <= 0n) return;
   const sahip = tekIsinPayi(g.uretimEmriId), duranlar = await duranPay(db, varis, 'karar_bekliyor', sahip), yazili = (await bekleyeninSartlisi(db, varis, [g.uretimEmriId])).bekleyen;
-  let kalan = enAzi(varis.miktari(BigInt(h.olcek.adede(sartli)) * 1000n), sifirdan(topla(duranlar, (x) => x.alinan) - yazili));
+  const yazilacak = enAzi(varis.miktari(BigInt(h.olcek.adede(sartli)) * 1000n), sifirdan(topla(duranlar, (x) => x.alinan) - yazili));
+  // Şartlıya çıkan, önce şartı yazılı olandır (bekleyendekiSartli): o da birlikte çevrilmezse yazılan artmaz.
+  let kalan = yazilacak > 0n ? yazilacak + yazili : 0n;
   for (const { konumId, partiId, alinan } of duranlar) {
     const miktar = enAzi(alinan, kalan), yer = { malzemeId: varis.malzemeId, statuId: varis.statuId, konumId, partiId, miktar, uretimEmriId: g.uretimEmriId, aciklama: KUSURLU_GECIS };
     if (miktar <= 0n) return;
