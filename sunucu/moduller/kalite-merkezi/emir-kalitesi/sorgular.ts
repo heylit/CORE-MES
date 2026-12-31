@@ -51,3 +51,6 @@ export async function terminalLotKararlari(db: Db, uretimEmriIdleri: readonly nu
 export function resimKunyeleri(db: Db, resimIdleri: readonly number[]): Promise<{ id: number; ad: string; merkezBelgeId: number; ozet: string }[]> {
   return db.sorgu('SELECT id, ad, merkez_belge_id AS "merkezBelgeId", ozet FROM kalite_merkezi_resim WHERE id = ANY($1::int[]) ORDER BY id', [resimIdleri]);
 }
+
+export const adimdaOlcumVarMi = async (db: Db, isEmriId: number): Promise<boolean> =>
+  (await db.tek<{ var: boolean }>('SELECT EXISTS (SELECT 1 FROM kalite_merkezi_olcum WHERE is_emri_id = $1) AS var', [isEmriId]))?.var === true;

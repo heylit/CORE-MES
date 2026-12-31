@@ -598,6 +598,7 @@ const tezgahAdi = (deger: Nesne, m: string): string => {
   const t = (Array.isArray(D.tezgahlar) ? D.tezgahlar : []).find((x): x is Nesne => nesne(x) && String(x.id) === m);
   return t === undefined ? m : String(t.kod ?? t.ad ?? m);
 };
+const LOTLU_ADIM_BOLUNMEZ = 'Kalite adımı kontrol lotlarına bölünmüş; planda ayrıca bölünmez.';
 // paralel: rotada "paralel böl" (motor kayıt yokken adımı kendisi böler).
 export function elleBolAdimi(deger: Nesne, isId: string): { adet: number; tezgahlar: string[]; calisan: CalisanBilgisi | null; paralel: boolean } | string {
   if (isId.includes('~')) return 'Adımın kendisi bölünür, payı değil.';
@@ -608,6 +609,7 @@ export function elleBolAdimi(deger: Nesne, isId: string): { adet: number; tezgah
   const o = emirRotasi(D, emirId).find((x) => String(x.k) === k);
   if (o === undefined) return 'Adım emrin rotasında yok.';
   if (o.fason === true || (typeof o.fason === 'string' && o.fason !== '')) return 'Fason adım elle bölünmez.';
+  if (nesne(D.opLotlu) && D.opLotlu[isId] !== undefined) return LOTLU_ADIM_BOLUNMEZ;
   const opAdet = nesne(D.opAdet) ? D.opAdet[isId] : undefined;
   const adet = typeof opAdet === 'number' && Number.isFinite(opAdet) ? opAdet : typeof s.adet === 'number' ? s.adet : NaN;
   if (!Number.isInteger(adet) || adet < 2) return 'Adımın adedi bölmeye yetmiyor (en az 2).';

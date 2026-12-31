@@ -14,26 +14,26 @@ const HATALI_LOTU = (parti: string): string =>
 // önceki operasyonda sayılmış parça, işlenmemiş ham maddeden önce; sonra en eski giriş). Emrin partisindeki parça bakiyenin kendisidir;
 // emirsiz partidekini (satın alma lotu ya da partisiz) emrin hareketleri ve yoldaki teslimi verir. İkisi de satırın yoldaki teslimlerden kalanını
 // aşmaz; başka emrin partisi girmez. aile: emrinKonumdakiNeti'ndeki gibi, kardeş kolun fazladan aldığı düşülür.
-const EMRIN_NETI = `WITH e AS (
+const emrinNeti = (kalite: 'serbest' | 'sartli'): string => `WITH e AS (
        SELECT CASE WHEN a.emir = ANY($3::int[]) THEN NULL ELSE x.birim END AS birim, a.malzeme, a.parti, a.statu, sum(a.m) AS m
          FROM (${EMIRLI_AKIS_SQL}) a LEFT JOIN unnest($4::int[], $5::int[]) AS x(emir, birim) ON x.emir = a.emir
-        WHERE a.konum = $2 AND a.kalite = 'serbest' AND a.emir = ANY($3::int[] || $4::int[]) GROUP BY 1, 2, 3, 4),
+        WHERE a.konum = $2 AND a.kalite = '${kalite}' AND a.emir = ANY($3::int[] || $4::int[]) GROUP BY 1, 2, 3, 4),
      n AS (SELECT malzeme, parti, statu, sum(CASE WHEN birim IS NULL THEN m ELSE LEAST(m, 0) END) AS m FROM e GROUP BY 1, 2, 3)
 `;
 export interface EmirSerbesti { malzemeId: number; partiId: number | null; statuId: number | null; miktar: string }
 export const konumdakiEmirSerbesti = (
-  db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[], aile: readonly { emirId: number; birimId: number }[],
+  db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[], aile: readonly { emirId: number; birimId: number }[], kalite: 'serbest' | 'sartli' = 'serbest',
 ): Promise<EmirSerbesti[]> =>
   db.sorgu(
-    `${EMRIN_NETI}
+    `${emrinNeti(kalite)}
      SELECT x.malzeme_id AS "malzemeId", x.parti_id AS "partiId", x.statu_id AS "statuId", x.m::text AS miktar FROM (
        SELECT b.id, b.ilk_giris, COALESCE(p.uretim_emri_id = ($3::int[])[1], false) AS kendi, b.malzeme_id, b.parti_id, b.statu_id,
               LEAST(CASE WHEN p.uretim_emri_id IS NULL THEN COALESCE(n.m, 0) ELSE b.miktar END,
                     b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
-                                           AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = 'serbest'), 0)) AS m
+                                           AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0)) AS m
          FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
          LEFT JOIN n ON n.malzeme = b.malzeme_id AND n.parti IS NOT DISTINCT FROM b.parti_id AND n.statu IS NOT DISTINCT FROM b.statu_id
-        WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = 'serbest' AND b.miktar > 0
+        WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = '${kalite}' AND b.miktar > 0
           AND (p.uretim_emri_id IS NULL OR p.uretim_emri_id = ANY($3::int[]))) x WHERE x.m > 0 ORDER BY x.kendi DESC, x.statu_id IS NULL, x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
 // 5383: emirlerin parçasının durduğu ya da geldiği kırmızı satırlar. net: emirlerin satırdaki serbest neti; parça kırmızıya emir yazılmadan çevrildiyse düşmez.
 export interface EmirKirmizisi { malzemeId: number; partiId: number; statuId: number | null; emrinLotu: boolean; hatalinin: boolean; net: string }
@@ -41,7 +41,7 @@ export const konumdakiEmirKirmizisi = (
   db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[], aile: readonly { emirId: number; birimId: number }[],
 ): Promise<EmirKirmizisi[]> =>
   db.sorgu(
-    `${EMRIN_NETI}
+    `${emrinNeti('serbest')}
      SELECT b.malzeme_id AS "malzemeId", b.parti_id::int AS "partiId", b.statu_id AS "statuId", p.uretim_emri_id IS NOT NULL AS "emrinLotu", ${HATALI_LOTU('b.parti_id')} AS hatalinin, COALESCE(n.m, 0)::text AS net
        FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
        LEFT JOIN n ON n.malzeme = b.malzeme_id AND n.parti = b.parti_id AND n.statu IS NOT DISTINCT FROM b.statu_id

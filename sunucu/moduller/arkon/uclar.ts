@@ -11,13 +11,14 @@ import {
 } from '#paylasilan/sozlesme/arkon.ts';
 import { ARKON_SAYFA_ISLEMLERI } from '#paylasilan/sozlesme/arkon.ts';
 import { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
-import { kontrolLotlariCevabi, kontrolLotuKararCevabi, kontrolLotuKararGovdesi, kontrolLotuParametresi } from '#paylasilan/sozlesme/kontrol-lotu.ts';
+import { kontrolLotlariCevabi, kontrolLotuBolmeCevabi, kontrolLotuBolmeGovdesi, kontrolLotuKararCevabi, kontrolLotuKararGovdesi, kontrolLotuParametresi } from '#paylasilan/sozlesme/kontrol-lotu.ts';
 import { gunlukHedefCevabi, gunlukHedefSorgusu } from '#paylasilan/sozlesme/gunluk-hedef.ts';
 import { isTakibiCevabi, isTakibiSorgusu } from '#paylasilan/sozlesme/is-takibi.ts';
 import { uretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { isAdimlari, makineCizelgesi, panoIsiParametresi, panoMakineParametresi } from '#paylasilan/sozlesme/uretim-panosu-ayrinti.ts';
 import { anomaliOlaylari } from './anomali-zaman.ts';
-import { kontrolLotlari, kontrolLotunaKararVer } from './emir-lot-karari.ts';
+import { adiminKontrolLotlari, kontrolLotunaKararVer } from './emir-lot-karari.ts';
+import { kontrolLotlarinaBol, kontrolLotlariniTekLotYap, lotBolmeHali } from './lot-bolme.ts';
 import { gunlukHedefleri } from './gunluk-hedef.ts';
 import { isTakibi } from './is-takibi.ts';
 import { eksikIsler, eksikIslerim } from './eksik-is/servis.ts';
@@ -145,7 +146,28 @@ export const uclar = [
     yetki: 'kalite-merkezi.oku',
     parametre: kontrolLotuParametresi,
     cevap: kontrolLotlariCevabi,
-    isle: async ({ db, parametre }) => ({ lotlar: await kontrolLotlari(db, parametre) }),
+    isle: async ({ db, parametre }) => ({ lotlar: await adiminKontrolLotlari(db, parametre), bolme: await lotBolmeHali(db, parametre) }),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/arkon/kontrol-lotlari/:uretimEmriId/:isEmriId/bol',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    parametre: kontrolLotuParametresi,
+    govde: kontrolLotuBolmeGovdesi,
+    cevap: kontrolLotuBolmeCevabi,
+    isle: ({ db, kullanici, parametre, govde, gunluk }) => kontrolLotlarinaBol(db, kullanici, parametre, govde, gunluk),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/arkon/kontrol-lotlari/:uretimEmriId/:isEmriId/birlestir',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    parametre: kontrolLotuParametresi,
+    cevap: kontrolLotuBolmeCevabi,
+    isle: ({ db, parametre, gunluk }) => kontrolLotlariniTekLotYap(db, parametre, gunluk),
   }),
   uc({
     yontem: 'POST',

@@ -46,7 +46,7 @@ export async function azaltmadaDonenler(db: Db, { uretimEmriId, isEmriId }: { ur
       stokta[h] += adedi(hal, gelen[h]);
       const miktar = gelmeyen[h] <= 0n ? 0n : enAzi(gelmeyen[h], hal.miktari(BigInt(Math.max(0, -fazlasi(h))) * 1000n));
       if (miktar <= 0n) continue;
-      await serbestteniCevir(db, hal, hedef, { kisiId: y.kisiId, sahip, miktar, aciklama: `${aciklama} · ${y.aciklama}`.slice(0, 200) });
+      await serbestteniCevir(db, hal, hedef, { kisiId: y.kisiId, sahip, miktar, tutan: null, aciklama: `${aciklama} · ${y.aciklama}`.slice(0, 200) });
       stokta[h] += adedi(hal, miktar);
     }
   };

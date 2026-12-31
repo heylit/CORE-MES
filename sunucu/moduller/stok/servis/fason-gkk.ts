@@ -8,6 +8,7 @@ import * as sorgular from '../sorgular.ts';
 import { cozumKapsaminda } from './adim-okumasi.ts';
 import { fasonDonenKartlari, fasonDonusMiktari, fasonYariMiktari } from './dis-akis.ts';
 import { aktifKonum, bakiyeDegistir, hareket, kabulKonumu, siraliKilitle } from './ortak.ts';
+import { fasonDonusuKaydi, tutmaHareketiniYaz } from './tutan.ts';
 
 // 3809: fason dönüşünün GKK'sı Kalite Merkezi'ndedir. Satır fason adımı (emir ve OP) başınadır: aynı adımın birden çok dönüşü tek satırda
 // birikir. Miktar dönen kartın stok birimindedir; karar adetle verilir ve adet başına miktarla (yarı parçanın birimi, dönüş planı) stoğa çevrilir.
@@ -221,11 +222,13 @@ export async function fasonGkkKarari(db: Db, kisiId: number, g: { isEmriId: numb
     const hedefKonum = hedefKonumId ?? x.konumId;
     const anahtar = { malzemeId: x.malzemeId, partiId: x.partiId, statuId: x.statuId };
     const onceki = await sorgular.bakiyeKilitle(db, x.malzemeId, x.konumId, x.partiId, x.statuId, 'karar_bekliyor');
-    hareketIdler.push(await sorgular.hareketYaz(db, hareket({
+    const hareketId = await sorgular.hareketYaz(db, hareket({
       tur: 'transfer', malzemeId: x.malzemeId, miktar: bindenMetin(miktar), kisiId, partiId: x.partiId, partiSecimi: x.partiId === null ? null : 'kisi',
       kaynakKonumId: x.konumId, hedefKonumId: hedefKonum, kaynakStatuId: x.statuId, hedefStatuId: x.statuId,
       kaynakKaliteDurumu: 'karar_bekliyor', hedefKaliteDurumu: g.sonuc, uretimEmriId: is.uretimEmriId, isEmriId: g.isEmriId, aciklama,
-    })));
+    }));
+    await tutmaHareketiniYaz(db, { ...fasonDonusuKaydi(is.uretimEmriId, is.opNo), olay: g.sonuc === 'serbest' ? 'birak' : 'tut', hareketId, kisiId });
+    hareketIdler.push(hareketId);
     await bakiyeDegistir(db, { ...anahtar, konumId: x.konumId, kaliteDurumu: 'karar_bekliyor', fark: -miktar });
     await bakiyeDegistir(db, { ...anahtar, konumId: hedefKonum, kaliteDurumu: g.sonuc, fark: miktar, ilkGiris: onceki?.ilkGiris ?? null });
   }

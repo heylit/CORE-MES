@@ -735,19 +735,47 @@ export async function paketSayilani(db: Db, paketId: string): Promise<{ saglam: 
   return satir ?? { saglam: 0, hurda: 0 };
 }
 
+// 5682: kontrol lotlarının karar ve sayımı; ikisi de olmayan paket haritada yoktur.
+export async function lotPaketiKayitlari(db: Db, paketler: readonly string[]): Promise<Map<string, { kararli: boolean; kabul: boolean; saglam: number; hurda: number }>> {
+  if (paketler.length === 0) return new Map();
+  const satirlar = await db.sorgu<{ kimlik: string; kararli: boolean; kabul: boolean; saglam: number; hurda: number }>(
+    `SELECT p.kimlik, coalesce(b.govde #>> '{lotKarari,kayit,karar}' IN ('Kabul', 'Ret'), false) AS kararli,
+            coalesce(b.govde #>> '{lotKarari,kayit,karar}' = 'Kabul', false) AS kabul, coalesce(s.saglam, 0) AS saglam, coalesce(s.hurda, 0) AS hurda
+       FROM unnest($1::text[]) p(kimlik)
+       LEFT JOIN arkon_belge b ON b.depo = 'results' AND b.kimlik = p.kimlik
+       LEFT JOIN LATERAL (
+         SELECT GREATEST(sum((govde->>'delta')::int) FILTER (WHERE govde->>'kind' = 'good'), 0)::int AS saglam,
+                GREATEST(sum((govde->>'delta')::int) FILTER (WHERE govde->>'kind' = 'scrap'), 0)::int AS hurda
+           FROM arkon_kayit WHERE tur = 'counts' AND paket_id = p.kimlik AND govde->>'delta' ~ '^-?[0-9]{1,9}$') s ON true`, [[...paketler]]);
+  return new Map(satirlar.filter((x) => x.kararli || x.saglam > 0 || x.hurda > 0).map(({ kimlik, ...k }) => [kimlik, k]));
+}
+// Operasyonun terminaldeki izi: ölçüm, sayım, karar, istenmiş numune. Lotlara bölme ve birleştirme iz varken yapılmaz; başlatma ve duruş iz sayılmaz.
+export async function adimPaketIziVarMi(db: Db, isEmriPaketi: string): Promise<boolean> {
+  const satir = await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM arkon_kayit WHERE tur IN ('counts', 'meas') AND (paket_id = $1 OR paket_id LIKE $1 || '-p%'))
+         OR EXISTS (SELECT 1 FROM arkon_belge WHERE depo = 'requests' AND (govde->>'pkgId' = $1 OR govde->>'pkgId' LIKE $1 || '-p%'))
+         OR EXISTS (SELECT 1 FROM arkon_belge WHERE depo = 'results' AND (kimlik = $1 OR kimlik LIKE $1 || '-p%')
+                     AND (govde ? 'lotKarari' OR coalesce(govde->'meas', '{}'::jsonb) NOT IN ('{}'::jsonb, 'null'::jsonb))) AS var`, [isEmriPaketi]);
+  return satir?.var === true;
+}
+
 // Bölünmüş işin paylarının kabul edilmiş son olayı (5438): CORE'un reddettiği ve henüz işlemediği kayıt sayılmaz, CORE'da karşılığı olmayan
 // sayılır. `secilen` ve `varsayilan` payın kabul edilmiş son başlatmasında seçilen makine ve terminalin o andaki iş makinesidir. Olayı olmayan
 // pay listede yoktur.
 const KABUL_EDILEN = `arkon_kayit k LEFT JOIN arkon_tmi_yansima y ON y.kayit_id = k.id
      WHERE k.tur = 'events' AND coalesce(y.sonuc, '') NOT IN ('reddedildi', 'bekliyor', 'hatali')`;
-const PAY_KAYITLARI_SQL = `SELECT s.paket_id AS "paketId", s.durum, s.neden, b.secilen, b.varsayilan FROM (
-    SELECT DISTINCT ON (k.paket_id) k.paket_id, k.govde->>'state' AS durum, y.neden FROM ${KABUL_EDILEN} AND k.paket_id = ANY($1::text[])
+const PAY_KAYITLARI_SQL = `SELECT s.paket_id AS "paketId", s.durum, s.kisi_id AS "kisiId", s.neden, b.secilen, b.varsayilan FROM (
+    SELECT DISTINCT ON (k.paket_id) k.paket_id, k.govde->>'state' AS durum, k.kisi_id, y.neden FROM ${KABUL_EDILEN} AND k.paket_id = ANY($1::text[])
      ORDER BY k.paket_id, k.id DESC) s
   LEFT JOIN LATERAL (
     SELECT k.govde->'mcs'->>0 AS secilen, k.govde->>'mc' AS varsayilan FROM ${KABUL_EDILEN} AND k.paket_id = s.paket_id AND k.govde->>'state' = 'running'
      ORDER BY k.id DESC LIMIT 1) b ON true`;
-export interface PayKaydiSatiri { paketId: string; durum: string | null; neden: string | null; secilen: string | null; varsayilan: string | null }
+export interface PayKaydiSatiri { paketId: string; durum: string | null; kisiId: number | null; neden: string | null; secilen: string | null; varsayilan: string | null }
 export const payKayitlari = (db: Db, paketler: readonly string[]): Promise<PayKaydiSatiri[]> => db.sorgu<PayKaydiSatiri>(PAY_KAYITLARI_SQL, [[...paketler]]);
+
+// Paketlerden en son bitirileni. Sonuç belgesinin sürümü bunu söylemez: bitişten sonraki karar, not ve ölçüm de onu yeniler.
+export const sonBitirilenPaket = async (db: Db, paketler: readonly string[]): Promise<string | null> =>
+  (await db.tek<{ paketId: string }>(`SELECT k.paket_id AS "paketId" FROM ${KABUL_EDILEN} AND k.paket_id = ANY($1::text[]) AND k.govde->>'state' = 'done' ORDER BY k.id DESC LIMIT 1`, [[...paketler]]))?.paketId ?? null;
 
 export async function payPaketleri(db: Db, onek: string): Promise<string[]> {
   return (await db.sorgu<{ paketId: string }>("SELECT DISTINCT paket_id AS \"paketId\" FROM arkon_kayit WHERE tur = 'events' AND paket_id LIKE $1 || '%'", [onek])).map((k) => k.paketId);

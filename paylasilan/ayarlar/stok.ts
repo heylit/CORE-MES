@@ -63,7 +63,7 @@ export const STOK_AYARLARI = {
   // 5202: kullanıcı kararı 26.12, bekleyen stok düzeltmeleri kurulduktan sonra açılır.
   'stok.gece-is-karsilastirmasi': {
     modul: 'stok', tur: 'boolean', varsayilan: false, baslik: 'Gece iş ve stok karşılaştırması',
-    aciklama: 'Açıkken her gece 02:00\'den sonra her işin sayımlarından olması gereken stok yeniden hesaplanır; yazılan stokla farkı Malzemeler, Defter farkları görünümünde listelenir. Hiçbir kaydı değiştirmez. Kapalıyken (varsayılan) hesap yapılmaz, liste görünmez.',
+    aciklama: 'Açıkken her gece 02:00\'den sonra her işin sayımlarından olması gereken stok yeniden hesaplanır; yazılan stokla farkı Malzemeler, Defter farkları görünümünde listelenir. Karar bekleyen ya da reddedilen parçayı hangi kararın tuttuğu da aynı gece stokla karşılaştırılır. Hiçbir kaydı değiştirmez. Kapalıyken (varsayılan) hesap yapılmaz, liste görünmez.',
   },
   // 5247: kullanıcı kararı 26.12, iki hafta yazılıp bugünkü hesapla karşılaştırılır; hiçbir ekran okumaz.
   'stok.parca-sahibi': {

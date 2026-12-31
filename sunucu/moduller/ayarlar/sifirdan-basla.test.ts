@@ -126,6 +126,7 @@ describe('sıfırdan başla (gerçek PostgreSQL)', () => {
     const siniflanmamis = [...ilkDolu.keys()].filter((t) => !korunan.has(t));
     assert.deepEqual(siniflanmamis, [], 'ilk kurulum satırı olan tablo SIFIRLAMA_SISTEM listesine girmeli');
     const var_ = new Set((await sayilar()).keys());
+    assert.deepEqual([...SIFIRLAMA_SISTEM, ...SIFIRLAMA_TANIM].filter((t) => t.startsWith('stok_tutan')), [], 'silinen stokun tutma kaydı ve gece sayıları kalmaz (5563)');
     for (const t of [...SIFIRLAMA_SISTEM, ...SIFIRLAMA_TANIM, ...SIFIRLAMA_DENETIM, ...SIFIRLAMA_KISI, ...SIFIRLAMA_HER_ZAMAN_KISMI]) {
       assert.ok(var_.has(t), `${t} tablosu yok`);
     }

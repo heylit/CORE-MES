@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { kontrolLotu } from '../../../../../../arkon/web/src/data/parca.ts';
 import { Orb, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { saat, sayi } from '../cekirdek/bicim.ts';
@@ -17,6 +18,7 @@ import './is-ekrani.css';
 export function DurumBandi({ is, oz, since, adim, makine, ac, rotaAc, children }: { is: Is; oz: DurumOzeti; since: number | null; adim: { sira: number; toplam: number } | null; makine: string | null; ac: () => void; rotaAc: () => void; children?: ReactNode }) {
   if (is.empty) return <section className="tc-ie-bant" data-durum="sirada" aria-label="Aktif iş emri"><p className="tc-ie-is"><b>{BOS_ISTASYON.t}</b><small>{BOS_ISTASYON.d}</small></p>{children}</section>;
   const rev = is.pkg?.rev ? (/^rev\b/i.test(is.pkg.rev.trim()) ? is.pkg.rev.trim() : `Rev ${is.pkg.rev}`) : null;
+  const lot = kontrolLotu(is.pkg);
   return (
     <section className="tc-ie-bant" data-durum={oz.durum} aria-label="Aktif iş emri">
       <div className="tc-ie-hal" role="status">
@@ -30,7 +32,7 @@ export function DurumBandi({ is, oz, since, adim, makine, ac, rotaAc, children }
         <div className="tc-ie-kimlik">
           <h2><IsNo is={is} /></h2>
           <button type="button" onClick={rotaAc} aria-label={`Operasyon ${is.op || '—'} · rotayı aç`}>{is.op || '—'}{adim ? <span> · adım {adim.sira}/{adim.toplam}</span> : null}</button>
-          {makine ? <span>{makine}</span> : null}{is.pkg?.proje ? <span className="tc-ie-proje">Proje {is.pkg.proje}</span> : null}
+          {lot ? <strong>Lot {lot.sira} / {lot.toplam}</strong> : null}{makine ? <span>{makine}</span> : null}{is.pkg?.proje ? <span className="tc-ie-proje">Proje {is.pkg.proje}</span> : null}
         </div>
       </div>
       {children}

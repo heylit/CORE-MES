@@ -13,6 +13,7 @@ import { emirAilesi, istemeyenUstler } from './kol-emri.ts';
 import { emrinDuranEksisi } from './rezerv-emri.ts';
 import { bakiyeDegistir, hareket, icAkista, siraliKilitle } from './ortak.ts';
 import { adimBilgisi, adimGirdiPayi } from './uretim.ts';
+import { tutmaDonusumunuYaz } from './tutan.ts';
 
 // 4748: teslim alınmadan sayılan parça istasyonda emrin adına lotsuz eksiye düşer; teslim alınınca lotlu satıra yazılır ve ikisi birbirini
 // görmez. Açık kalırsa sayılmış parça sonraki emre boşta görünür. Emrin parçası istasyona alınırken emrin aynı malzeme ve statüdeki açık eksisi
@@ -552,10 +553,10 @@ async function cevirmeyiKapat(
       const m = urun < y.miktar ? urun : y.miktar;
       if (m <= 0n) continue;
       type Yeri = { konumId: number; statuId: number | null; kalite: UrunYeri['kaliteDurumu'] };
-      const tasi = async (parti: number | null, kaynak: Yeri, hedef: Yeri, kimin: number, not: string): Promise<void> => {
+      const tasi = async (parti: number | null, kaynak: Yeri, hedef: Yeri, kimin: number, not: string): Promise<number | null> => {
         // Kolun parçası eksinin yerinde de durabilir: olduğu yere taşıma yazılmaz.
-        if (kaynak.konumId === hedef.konumId && kaynak.statuId === hedef.statuId && kaynak.kalite === hedef.kalite) return;
-        await sorgular.hareketYaz(db, hareket({
+        if (kaynak.konumId === hedef.konumId && kaynak.statuId === hedef.statuId && kaynak.kalite === hedef.kalite) return null;
+        const id = await sorgular.hareketYaz(db, hareket({
           tur: 'transfer', malzemeId, miktar: bindenMetin(m), kisiId, partiId: parti, partiSecimi: parti === null ? null : 'kisi', uretimEmriId: kimin, aciklama: not,
           kaynakKonumId: kaynak.konumId, kaynakStatuId: kaynak.statuId, kaynakKaliteDurumu: kaynak.kalite, hedefKonumId: hedef.konumId, hedefStatuId: hedef.statuId, hedefKaliteDurumu: hedef.kalite,
           // Geri gelen ve yeniden giden parça depolar arasında yer değiştirmemiştir; Logo'ya ambar fişi çıkmaz.
@@ -563,22 +564,26 @@ async function cevirmeyiKapat(
         }));
         await bakiyeDegistir(db, { malzemeId, konumId: kaynak.konumId, partiId: parti, statuId: kaynak.statuId, kaliteDurumu: kaynak.kalite, fark: -m });
         await bakiyeDegistir(db, { malzemeId, konumId: hedef.konumId, partiId: parti, statuId: hedef.statuId, kaliteDurumu: hedef.kalite, fark: m, ilkGiris });
+        return id;
       };
       await lotuGetir(db, kisiId, gelen, { konumId: y.konumId, miktar: m }, e.konumId, aciklama);
       const eksiYeri = { konumId: e.konumId, statuId: t.statuId, kalite: 'serbest' as const };
       const urunYeri = { konumId: u.konumId, statuId: u.statuId, kalite: u.kaliteDurumu };
       const lotYeri = { ...eksiYeri, kalite: t.kaliteDurumu }, lotluUrun = { ...urunYeri, kalite: lotunKalitesi(t, u.kaliteDurumu) };
       const donusNotu = parcanin.bag === null ? aciklama : eksiKapanisiCikisNotu(t.no, parcanin.bag);
+      let giden: number | null, gelenId: number | null;
       if (parcanin.uretimEmriId === uretimEmriId) {
-        await tasi(null, urunYeri, eksiYeri, uretimEmriId, donusNotu);
-        await tasi(partiId, lotYeri, lotluUrun, uretimEmriId, donusNotu);
+        giden = await tasi(null, urunYeri, eksiYeri, uretimEmriId, donusNotu);
+        gelenId = await tasi(partiId, lotYeri, lotluUrun, uretimEmriId, donusNotu);
       } else {
         const cevrildigiYer = { ...eksiYeri, statuId: u.statuId };
-        await tasi(null, urunYeri, cevrildigiYer, parcanin.uretimEmriId, donusNotu);
+        giden = await tasi(null, urunYeri, cevrildigiYer, parcanin.uretimEmriId, donusNotu);
         await tasi(null, cevrildigiYer, eksiYeri, uretimEmriId, aciklama);
         await tasi(partiId, lotYeri, { ...lotYeri, statuId: u.statuId }, uretimEmriId, aciklama);
-        await tasi(partiId, { ...lotYeri, statuId: u.statuId }, lotluUrun, parcanin.uretimEmriId, donusNotu);
+        gelenId = await tasi(partiId, { ...lotYeri, statuId: u.statuId }, lotluUrun, parcanin.uretimEmriId, donusNotu);
       }
+      // Parça yerinden ayrılmamıştır: tutan kayıtları lotuna kavuşan parçada sürer (5563). Yazılmayan taşıma yalnız serbest parçadadır.
+      if (u.kaliteDurumu !== 'serbest' && giden !== null && gelenId !== null) await tutmaDonusumunuYaz(db, { cikisHareketId: giden, girisHareketId: gelenId, miktar: bindenMetin(m), urunMiktari: bindenMetin(m) });
       kapanan.set(y.konumId, (kapanan.get(y.konumId) ?? 0n) + m);
       y.miktar -= m;
       urun -= m;

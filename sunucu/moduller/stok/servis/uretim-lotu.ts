@@ -724,7 +724,7 @@ export async function karantinaBol(db: Db, g: { hataliKaydiId: number; ayrilanKa
   const yoldaki = await acikHataliTeslimleriKapat(db, g.kisiId, g.hataliKaydiId, KARAR_BOLDU);
   const duzeltmeler = await payiTamamla(db, g.kisiId, hataliLot(k, k.uretimLotNo), await ustLotuKilitle(db, k.id), null);
   await sorgular.karantinaBaginiCoz(db, k.id);
-  const yeni: { id: number; lotNo: string; uretimEmriId: number; adet: number }[] = [];
+  const yeni: { id: number; lotNo: string; uretimEmriId: number; adet: number; kayitId: number }[] = [];
   for (const [kayitId, adet] of [[g.ayrilanKayitId, g.ayrilan], [g.hataliKaydiId, g.kalan]] as const) {
     const kok = await sorgular.kokSayaclariKilitle(db, kokId);
     if (kok === null) throw cakisma(KARANTINA_BOLUNEMEZ(k.uretimLotNo));
@@ -736,9 +736,9 @@ export async function karantinaBol(db: Db, g: { hataliKaydiId: number; ayrilanKa
     await sorgular.soyYaz(db, { ustId, altId: id, tur: 'karantina', miktar: String(adet), kisiId: g.kisiId });
     await sorgular.karantinaBagla(db, id, kayitId);
     await sorgular.bolunenLotuYaz(db, id, k.id);
-    yeni.push({ id, lotNo, uretimEmriId: k.uretimEmriId, adet });
+    yeni.push({ id, lotNo, uretimEmriId: k.uretimEmriId, adet, kayitId });
   }
-  await payBol(db, g.kisiId, k.id, yeni[0]!, yeni[1]!);
+  await payBol(db, g.kisiId, k.id, g.hataliKaydiId, yeni[0]!, yeni[1]!);
   await hataliyiYenidenYolla(db, yoldaki, g.ayrilanKayitId, yeni[0]!);
   await hataliyiYenidenYolla(db, yoldaki, g.hataliKaydiId, yeni[1]!);
   if ((await sorgular.refakatPartisiIptal(db, k.id, k.surum, g.kisiId)) === null) throw cakisma(KARANTINA_BOLUNEMEZ(k.uretimLotNo));

@@ -7,6 +7,7 @@ import * as sorgular from '../sorgular.ts';
 import { girisiAyri, hesaplariylaOku, isleriyle, type PaySahibi } from './aile-payi.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { type OkunanRedler, soyluPaylar } from './kirmizi-soyu.ts';
+import { type TutanKaydi, tutmaHareketiniYaz } from './tutan.ts';
 
 // 5383: uygunsuzluğa alınmış parçanın kaynağı ve uygunsuzluk sürerken verilen kararın o parçaya işlenmesi.
 
@@ -14,7 +15,7 @@ import { type OkunanRedler, soyluPaylar } from './kirmizi-soyu.ts';
 // hiçbir kırmızı parça uygunsuzluğun sayılmaz.
 // birakmaz: uygunsuzluk bırakmayan bir kararla (Hurda gibi) kapanmış ya da silinmiş.
 export type KarantinaSahibiCozucusu = (db: Db, hareketIdler: readonly number[]) => Promise<ReadonlyMap<number, { kimlik: string; birakmaz: boolean; acik?: boolean }>>;
-export type KarantinaDefteriYazicisi = (db: Db, ncrKimlik: string, hareketId: number, kisiId: number) => Promise<void>;
+export type KarantinaDefteriYazicisi = (db: Db, ncrKimlik: string, hareketId: number, kisiId: number, olay: 'cek' | 'tut') => Promise<void>;
 let sahibiCozucu: KarantinaSahibiCozucusu | null = null;
 let defterYazici: KarantinaDefteriYazicisi | null = null;
 export function karantinaSahibiCozucusuKaydet(c: KarantinaSahibiCozucusu | null): void { sahibiCozucu = c; }
@@ -80,16 +81,16 @@ export async function uygunsuzluksuzOku(db: Db, { malzemeId, statuId }: Parca, p
 }
 
 // Hareketin sahibi uygunsuzluk olarak kalır; defterde yoksa parça kapanışta bırakılamaz.
-async function payiYaz(db: Db, kisiId: number, malzemeId: number, p: LotPayi, kaynak: KaliteDurumu, hedef: KaliteDurumu, miktar: bigint, aciklama: string): Promise<void> {
+async function payiYaz(db: Db, kisiId: number, malzemeId: number, p: LotPayi, olay: 'cek' | 'tut', kaynak: KaliteDurumu, hedef: KaliteDurumu, miktar: bigint, aciklama: string): Promise<void> {
   const id = await kaliteDegistir(db, kisiId, {
     malzemeId, statuId: p.statuId, konumId: p.konumId, partiId: p.partiId, kaynak, hedef, miktar, uretimEmriId: p.uretimEmriId, aciklama, azOnceKondu: kaynak !== 'red', izlenmeyen: miktar,
   });
-  await defterYazici!(db, p.sahip!, id, kisiId);
+  await defterYazici!(db, p.sahip!, id, kisiId, olay);
 }
 export const uygunsuzluktanCek = (db: Db, kisiId: number, malzemeId: number, p: LotPayi, miktar: bigint, hedef: KaliteDurumu, ek: string): Promise<void> =>
-  payiYaz(db, kisiId, malzemeId, p, 'red', hedef, miktar, `${KARAR_ICIN_ALINDI}${ek}`);
+  payiYaz(db, kisiId, malzemeId, p, 'cek', 'red', hedef, miktar, `${KARAR_ICIN_ALINDI}${ek}`);
 export const uygunsuzlugaGeriVer = (db: Db, kisiId: number, malzemeId: number, p: LotPayi, miktar: bigint, kaynak: KaliteDurumu, aciklama: string): Promise<void> =>
-  payiYaz(db, kisiId, malzemeId, p, kaynak, 'red', miktar, aciklama);
+  payiYaz(db, kisiId, malzemeId, p, 'tut', kaynak, 'red', miktar, aciklama);
 // Verilen hareketlerin uygunsuzluğu ve hâli. acik: sürüyor; birakmaz: bırakmayan kararla kapanmış.
 export async function sahipleriyle<H extends { id: number }>(db: Db, hareketler: readonly H[]): Promise<(H & { sahip: string; acik: boolean; birakmaz: boolean })[]> {
   const sahipler = sahibiCozucu === null || hareketler.length === 0 ? null : await sahibiCozucu(db, hareketler.map((h) => h.id));
@@ -110,6 +111,8 @@ export interface KararIsleyici {
 }
 export async function kararIsleyicisi(db: Db, g: Parca & {
   kisiId: number; sahip: PaySahibi; emirNo: string; hedef: KaliteDurumu;
+  // Kararı bekleyen parçanın tutma kaydı (5563); onay bırakır, ret tutar. null: kararın kendi kaydı yoktur.
+  tutan: TutanKaydi | null;
   // Emir numarası sona eklenir.
   aciklama: string;
   // Karantinada giriş kontrolünü bekleyen fason dönüşleri; karar onlara işlemez.
@@ -144,11 +147,12 @@ export async function kararIsleyicisi(db: Db, g: Parca & {
         // Onaylananı üst işe kararın kendisi ayırır.
         const izlenmeyen = hedef !== 'red' || x.miktar < geriDonecek ? x.miktar : geriDonecek;
         geriDonecek -= izlenmeyen;
-        await kaliteDegistir(db, g.kisiId, { ...yer, kaynak, hedef, ...x, aciklama: `${g.aciklama}${emirEki}`, azOnceKondu: cekilen.length > 0, izlenmeyen });
+        const hareketId = await kaliteDegistir(db, g.kisiId, { ...yer, kaynak, hedef, ...x, aciklama: `${g.aciklama}${emirEki}`, azOnceKondu: cekilen.length > 0, izlenmeyen });
+        if (g.tutan !== null) await tutmaHareketiniYaz(db, { ...g.tutan, olay: hedef === 'red' ? 'tut' : 'birak', hareketId, kisiId: g.kisiId });
       }
       for (const c of cekilen) {
         uygunsuzluktan += c.miktar;
-        if (hedef !== 'red') await payiYaz(db, g.kisiId, malzemeId, c.pay, hedef, 'red', c.miktar, `${g.aciklama}${UYGUNSUZLUK_SURUYOR}${emirEki}`);
+        if (hedef !== 'red') await payiYaz(db, g.kisiId, malzemeId, c.pay, 'tut', hedef, 'red', c.miktar, `${g.aciklama}${UYGUNSUZLUK_SURUYOR}${emirEki}`);
       }
     },
   };

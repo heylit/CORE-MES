@@ -15,6 +15,7 @@ import { acikEmirUstleri, bilesenIkameleri, emirMalzemeIhtiyaci, uretimEmriOzeti
 import { binde, bindenMetin, girdiSec, kartAdediEngeli, kartAdediOnerisi, receteDisiLot, receteDisiMetni, refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli } from '../kurallar.ts';
 import { isStokKarsilastirmasi } from '../gece-karsilastirma.ts';
 import { lotSayaclari } from '../lot-sayaclari.ts';
+import { tutanKaydiKarti } from '../tutan-gece.ts';
 import { ilkParcaKararIzleri } from '../karar-izi.ts';
 import { siparissizTeslimler } from '../siparissiz-teslim.ts';
 import { parcaSahibiKarsilastirmasi } from '../pay-gece.ts';
@@ -361,7 +362,7 @@ export async function defterFarklari(db: Db, kararIzi = true): Promise<DefterFar
   const k = await sorgular.sonDefterKarsilastirmasi(db);
   return { kararIzleri: kararIzi ? await ilkParcaKararIzleri(db) : [], isler: await isStokKarsilastirmasi(db), parcaSahibi: await parcaSahibiKarsilastirmasi(db), karsilastirma: k, farklar: k === null ? [] : await sorgular.defterFarklari(db, k.id), stokSatiri: await sorgular.stokSatiriSay(db) };
 }
-export const defterFarklariSayfasi = async (db: Db): Promise<DefterFarklariCevabi> => ({ ...(await defterFarklari(db)), siparissizTeslimler: await siparissizTeslimler(db), lotSayilari: await lotSayilari(db), lotSayaclari: await lotSayaclari(db), elleVeris: await elleVerisSayilari(db) });
+export const defterFarklariSayfasi = async (db: Db): Promise<DefterFarklariCevabi> => ({ ...(await defterFarklari(db)), siparissizTeslimler: await siparissizTeslimler(db), lotSayilari: await lotSayilari(db), lotSayaclari: await lotSayaclari(db), tutanKaydi: await tutanKaydiKarti(db), elleVeris: await elleVerisSayilari(db) });
 // 5512: yalnız sayı döner; ad ve numara yoktur.
 export const LOT_SAYISI_KABUL_GUNU = 30;
 async function lotSayilari(db: Db): Promise<LotSayilari> {

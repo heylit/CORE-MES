@@ -9,6 +9,7 @@ import * as sorgular from '../sorgular.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
 import { bakiyeDegistir, hareket, kilitliOlan, siraliKilitle } from './ortak.ts';
 import { depoIstasyonlari } from './rafa.ts';
+import { ilkParcaKaydi, type TutanKaydi, tutmaHareketiniYaz } from './tutan.ts';
 import { type AdimBilgisi, adimBilgileri, oncekiSayilan, statuCevir } from './uretim.ts';
 
 // 3871 a, 5231: girdisiz rotada fasondan dönen parça zaten stoktadır; son adımın sayımı onu yeni ürün olarak yazmaz, yoksa stok iki kez sayılır.
@@ -16,8 +17,10 @@ import { type AdimBilgisi, adimBilgileri, oncekiSayilan, statuCevir } from './ur
 // giriş yazılmaz. Bulunan son istasyona alınır: önce istasyonda duran, sonra işin, sonra üst işin adıyla kabulde, depoda
 // ve öteki istasyonlarda duran.
 // onceki: son adımın bu sayımdan önceki sağlam (kabul edilen hatalı dahil), karar bekleyen ve red toplamı. emirler: iş ve ona katılmış kolları (4335).
+// bekletenKarar: sayım isEmriId adımının kendi ilk parça ya da ölçüm kararını bekliyor (önceki adımın kararını bekleyen sayılmaz).
 export interface DonenSayimi {
   malzemeId: number; konumId: number; uretimEmriId: number; statuId: number | null; kalite: KaliteDurumu; aciklama: string; emirler: readonly number[]; onceki: bigint;
+  isEmriId: number | null; bekletenKarar: TutanKaydi | null;
 }
 export const enAz = (...x: bigint[]): bigint => x.reduce((a, b) => (b < a ? b : a));
 export const art = (x: bigint): bigint => (x > 0n ? x : 0n);
@@ -202,6 +205,17 @@ export async function depoPaylari(
 }
 
 // Alınan döner. cevrilen: bu sayımın istasyonda başka statüden çevirdiği kadarı.
+// 5563: sayım kendi adımının kararını bekliyorsa çevrilen parçayı o karar tutar; sayım azaltılınca tutma hiç olmamış sayılır.
+type Cevirme = Parameters<typeof statuCevir>[2];
+export async function sayimaCevir(db: Db, kisiId: number, d: Pick<DonenSayimi, 'bekletenKarar'>, c: Cevirme): Promise<void> {
+  const hareketId = await statuCevir(db, kisiId, c);
+  if (d.bekletenKarar !== null && c.hedefKalite === 'karar_bekliyor') await tutmaHareketiniYaz(db, { ...d.bekletenKarar, olay: 'tut', hareketId, kisiId });
+}
+export async function sayimdanGeriCevir(db: Db, kisiId: number, d: Pick<DonenSayimi, 'bekletenKarar' | 'uretimEmriId' | 'isEmriId'>, c: Cevirme): Promise<void> {
+  const hareketId = await statuCevir(db, kisiId, c);
+  if ((c.kaynakKalite ?? 'serbest') !== 'serbest') await tutmaHareketiniYaz(db, { ...(d.bekletenKarar ?? ilkParcaKaydi(d.uretimEmriId, d.isEmriId)), olay: 'vazgec', hareketId, kisiId });
+}
+
 export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, giris: bigint, cevrilen: bigint): Promise<bigint> {
   const havuz = await donenHavuzu(db, d), duran = havuz?.sayilmamis ?? null;
   const miktar = duran === null ? giris : enAz(giris, art(duran - cevrilen));
@@ -223,7 +237,7 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
       baskasininGideni -= art(al - kendi);
       const hedefKalite = enKotuKalite(d.kalite, b.kaliteDurumu);
       if (hedefKalite !== b.kaliteDurumu) {
-        await statuCevir(db, kisiId, { ...d, partiId: b.partiId!, kaynakStatuId: d.statuId, hedefStatuId: d.statuId, kaynakKalite: b.kaliteDurumu, hedefKalite, miktar: al });
+        await sayimaCevir(db, kisiId, d, { ...d, partiId: b.partiId!, kaynakStatuId: d.statuId, hedefStatuId: d.statuId, kaynakKalite: b.kaliteDurumu, hedefKalite, miktar: al });
       }
       kalan -= al;
       istasyondaki -= al;
@@ -244,7 +258,7 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
     await bakiyeDegistir(db, { ...anahtar, konumId: d.konumId, fark: alinan, ilkGiris: new Date().toISOString() });
     const hedefKalite = enKotuKalite(d.kalite, b.kaliteDurumu);
     if (b.statuId !== d.statuId || hedefKalite !== b.kaliteDurumu) {
-      await statuCevir(db, kisiId, { ...d, aciklama, partiId: b.partiId, kaynakStatuId: b.statuId, hedefStatuId: d.statuId, kaynakKalite: b.kaliteDurumu, hedefKalite, miktar: alinan });
+      await sayimaCevir(db, kisiId, d, { ...d, aciklama, partiId: b.partiId, kaynakStatuId: b.statuId, hedefStatuId: d.statuId, kaynakKalite: b.kaliteDurumu, hedefKalite, miktar: alinan });
     }
     kalan -= alinan;
   };
@@ -285,7 +299,7 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
       if (al <= 0n) continue;
       const hedefKalite = enKotuKalite(d.kalite, b.kaliteDurumu);
       if (statuId !== d.statuId || hedefKalite !== b.kaliteDurumu) {
-        await statuCevir(db, kisiId, { ...d, partiId: b.partiId!, kaynakStatuId: statuId, hedefStatuId: d.statuId, kaynakKalite: b.kaliteDurumu, hedefKalite, miktar: al });
+        await sayimaCevir(db, kisiId, d, { ...d, partiId: b.partiId!, kaynakStatuId: statuId, hedefStatuId: d.statuId, kaynakKalite: b.kaliteDurumu, hedefKalite, miktar: al });
       }
       kalan -= al;
     }
@@ -371,7 +385,7 @@ export async function donenParcayiGeriTasi(db: Db, kisiId: number, d: DonenSayim
     const tasinacak = enAz(cevrildi ? cevrilen : art(binde(a.miktar) - cevrilen), kalan, yerde);
     if (tasinacak <= 0n) continue;
     if (cevrildi) {
-      await statuCevir(db, kisiId, { ...d, aciklama, partiId: a.partiId, kaynakStatuId: d.statuId, hedefStatuId: a.statuId, kaynakKalite: istasyonKalitesi, hedefKalite: a.kaliteDurumu, miktar: tasinacak });
+      await sayimdanGeriCevir(db, kisiId, d, { ...d, aciklama, partiId: a.partiId, kaynakStatuId: d.statuId, hedefStatuId: a.statuId, kaynakKalite: istasyonKalitesi, hedefKalite: a.kaliteDurumu, miktar: tasinacak });
     }
     const anahtar = { malzemeId: d.malzemeId, partiId: a.partiId, statuId: a.statuId, kaliteDurumu: a.kaliteDurumu };
     await siraliKilitle(db, { ...anahtar, konumId: d.konumId }, { ...anahtar, konumId: a.konumId });
@@ -409,7 +423,7 @@ export async function donenParcayiGeriTasi(db: Db, kisiId: number, d: DonenSayim
   for (const x of donecek) {
     const m = enAz(cevrilecek, x.miktar);
     if (m <= 0n) continue;
-    await statuCevir(db, kisiId, { ...d, aciklama, partiId: x.partiId, kaynakStatuId: x.statuId, hedefStatuId: x.onceki.statuId, kaynakKalite: x.kalite, hedefKalite: x.onceki.kalite, miktar: m });
+    await sayimdanGeriCevir(db, kisiId, d, { ...d, aciklama, partiId: x.partiId, kaynakStatuId: x.statuId, hedefStatuId: x.onceki.statuId, kaynakKalite: x.kalite, hedefKalite: x.onceki.kalite, miktar: m });
     cevrilecek -= m;
   }
   return { geri: miktar - kalan + yerindeki, havuzda };

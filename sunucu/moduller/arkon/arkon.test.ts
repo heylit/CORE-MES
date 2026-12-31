@@ -282,7 +282,7 @@ describe('arkon (gerçek PostgreSQL)', () => {
     assert.deepEqual(uclar.find((u) => u.yol === '/arkon/son-olaylar')?.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.atolye'] });
     for (const u of okuma) assert.deepEqual(u.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] }, u.yol);
     // Kontrol lotu (5682) Kalite Merkezi'nin emir sayfasındadır: kapısı o modülün okuma ve onay işlemidir.
-    assert.deepEqual(uclar.filter((u) => u.yol.startsWith('/arkon/kontrol-lotlari/')).map((u) => [u.yontem, u.yetki]), [['GET', 'kalite-merkezi.oku'], ['POST', 'kalite-merkezi.onayla']]);
+    assert.deepEqual(uclar.filter((u) => u.yol.startsWith('/arkon/kontrol-lotlari/')).map((u) => [u.yontem, u.yetki]), [['GET', 'kalite-merkezi.oku'], ...['bol', 'birlestir', 'karar'].map(() => ['POST', 'kalite-merkezi.onayla'])]);
     const yazma = uclar.filter((u) => u.yontem === 'POST' && !u.yol.startsWith('/arkon/tmi-yansimalari') && !u.yol.startsWith('/arkon/kontrol-lotlari/') && !u.yol.startsWith('/arkon/kuyruk-sira/') && !u.yol.startsWith('/arkon/saha-atamasi/') && !u.yol.startsWith('/arkon/hazirlik-maddeleri') && !u.yol.startsWith('/arkon/operator-hazirligi/'));
     assert.equal(yazma.length, 16);
     // Operatör hazırlığı işareti (4272) terminalde üretim işlemine bağlıdır; ayrıntı operator-hazirligi.test.ts.
@@ -1024,6 +1024,8 @@ describe('arkon (gerçek PostgreSQL)', () => {
     { yontem: 'GET', yol: '/arkon/ben' },
     { yontem: 'GET', yol: '/arkon/gonderme-kurallari' },
     { yontem: 'GET', yol: '/arkon/kontrol-lotlari/999999999/999999999' },
+    { yontem: 'POST', yol: '/arkon/kontrol-lotlari/999999999/999999999/bol', govde: { adet: 4, adetler: [2, 2] } },
+    { yontem: 'POST', yol: '/arkon/kontrol-lotlari/999999999/999999999/birlestir' },
     { yontem: 'POST', yol: '/arkon/kontrol-lotlari/999999999/999999999/karar', govde: { parti: null, karar: 'kabul', bulunan: { Kritik: 0, Majör: 0, Minör: 0 }, not: null, onceki: null, lotAdedi: 2, kabulAdedi: 0 } },
     { yontem: 'GET', yol: '/arkon/eksik-islerim' },
     { yontem: 'GET', yol: '/arkon/bitis-eksigi?paket=tmi-ie-999999999' },

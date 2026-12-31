@@ -284,6 +284,9 @@ describe('Uygunsuzluk kapanınca parça önceki hâline döner', { timeout: 300_
     assert.deepEqual([await listede(f), await notlar('orn-t29b')], [false, ['8 adet kararını bekliyordu; iş emri kapandığı için karar verilemez, serbest kalır.']]);
     assert.match(await tamir('orn-t29b'), /8 adet kararını bekliyordu; iş emri kapandığı için karar verilemez, serbest bırakıldı\./);
     assert.deepEqual(await stok(f), { serbest: 8 });
+    // Serbest bırakan hareket ilk parçanın tutmasını da bırakır: o karar artık verilemez (5563).
+    assert.deepEqual((await o().sahip.sorgu<{ tur: string }>(`SELECT DISTINCT b.tur FROM stok_tutan_olayi b JOIN stok_tutan_olayi u ON u.hareket_id = b.hareket_id
+      WHERE u.kayit = 'orn-t29b' AND u.olay = 'birak' AND b.olay = 'birak' ORDER BY b.tur`)).map((s) => s.tur), ['ilk_parca', 'uygunsuzluk']);
     await denk(f);
   });
 

@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import { bolunenKararOrtami } from './bolunen-karar-ortak.test.ts';
 import { DUZ, ONCULLU } from './gec-karar-ortak.test.ts';
 import type { IsMalzemeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { emirBaslat, emirSayim, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
+import { tutanlarTamam } from './tutan-olcum-ortak.test.ts';
 import type { Is } from './malzemesiz-ilk-adim-ortak.test.ts';
 
 // 5717: kendi lotuna ayrılamayan malzemede "red" denen parça serbest kalmaz. Parça başına 5 birim, iş 9 parça. Veriler uydurmadır.
 describe('stok: lotsuz işte reddedilen ayrılmış parça (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
   const t = bolunenKararOrtami('ayrilan_red', false);
+  // 5563: kırmızıya alınan parçayı reddedilen hatalı kaydı tutar; her denemenin sonunda kayıt stokla aynıdır.
+  afterEach(() => tutanlarTamam(t.o()));
   const uyariOf = async (is: Promise<{ uyari: string | null }>): Promise<string> => (await is).uyari ?? '';
   const redler = async (x: Is): Promise<number> => (await t.o().sahip.tek<{ m: number }>(
     "SELECT COALESCE(sum(miktar), 0)::float8 AS m FROM stok_bakiye WHERE malzeme_id = $1 AND kalite_durumu = 'red'", [x.ham]))!.m;

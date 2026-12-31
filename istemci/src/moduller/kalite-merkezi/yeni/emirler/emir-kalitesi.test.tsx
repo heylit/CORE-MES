@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmEmirKalitesi, KmEmirPlani, KmEmirPlaniGovdesi, KmParcaOlcumu } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
-import type { KontrolLotu, KontrolLotuKararGovdesi, KontrolLotuKarari } from '#paylasilan/sozlesme/kontrol-lotu.ts';
+import type { KontrolLotlariCevabi, KontrolLotu, KontrolLotuBolmeGovdesi, KontrolLotuKararGovdesi, KontrolLotuKarari } from '#paylasilan/sozlesme/kontrol-lotu.ts';
 import type { KmBalon, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { kmAc, MUAYENECI, MUHENDIS, OKUYAN, type TestKullanicisi } from '../test-ortak.tsx';
 import { ornekAdim, ornekEmir, ornekListe, ornekParti, ornekSatir } from './emir-ornek.ts';
@@ -24,18 +24,20 @@ const olcum = (id: number, balonId: number, ek: Partial<KmParcaOlcumu> = {}): Km
   ({ id, balonId, deger: '10', nitel: null, uygun: true, kaynak: 'kalite', kisi: 'Deneme Ölçen', zaman: '2026-12-04T06:40:00.000Z', ...ek });
 
 const LOT_KARARI: KontrolLotuKarari = { no: 'LOT-26-0007', karar: 'Kabul', kisi: 'Deneme Mühendis', bulunan: { Kritik: 0, Majör: 0, Minör: null }, not: null, redde: null, serbest: null, uyari: null };
-const kontrolLotu = (ek: Partial<KontrolLotu> = {}): KontrolLotu => ({ parti: null, adet: 10, kalan: 10, ayrilan: 0, engel: null, sunum: null, kararlar: [], ...ek });
+const kontrolLotu = (ek: Partial<KontrolLotu> = {}): KontrolLotu => ({ parti: null, lot: null, adet: 10, kalan: 10, ayrilan: 0, gelmeyen: 0, engel: null, sunum: null, kararlar: [], ...ek });
 const KARARCI: TestKullanicisi = { ...MUHENDIS, kullanici: { ...MUHENDIS.kullanici, islemler: [...MUHENDIS.kullanici.islemler, 'arkon.kalite'] } };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
-function kur(emir: KmEmirKalitesi, k: TestKullanicisi = MUAYENECI, ek: { olcumler?: Record<string, KmParcaOlcumu[]>; yaz?: () => Response | null; plan?: KmEmirPlani[]; planYaz?: () => Response | null; lotlar?: KontrolLotu[]; karar?: () => Response } = {}) {
-  const giden: unknown[] = [], okunan: string[] = [], planlar: KmEmirPlaniGovdesi[] = [], kararlar: KontrolLotuKararGovdesi[] = [], baslatilan: unknown[] = [];
+function kur(emir: KmEmirKalitesi, k: TestKullanicisi = MUAYENECI, ek: { olcumler?: Record<string, KmParcaOlcumu[]>; yaz?: () => Response | null; plan?: KmEmirPlani[]; planYaz?: () => Response | null; lotlar?: KontrolLotu[]; karar?: () => Response; bolme?: KontrolLotlariCevabi['bolme']; bol?: () => Response } = {}) {
+  const giden: unknown[] = [], okunan: string[] = [], planlar: KmEmirPlaniGovdesi[] = [], kararlar: KontrolLotuKararGovdesi[] = [], baslatilan: unknown[] = [], bolmeler: [string, KontrolLotuBolmeGovdesi | null][] = [];
   let sayfa = emir;
   kmAc('is-emirleri', k, {}, {
     parcalar: [{ malzemeNo: 12, kod: 'P-1', ad: 'Deneme Mil', aktif: true }], studyo: { parcalar: { 12: PARCA } },
     uc: (yontem, yol, govde) => {
       if (yontem === 'POST' && yol === '/kalite-merkezi/studyo/olcumler/yaz') { giden.push(govde); return ek.yaz?.() ?? json(200, { olcumler: [] }); }
       if (yol.startsWith('/arkon/kontrol-lotlari/1/')) {
-        if (yontem === 'GET') return json(200, { lotlar: ek.lotlar ?? [] });
+        if (yontem === 'GET') return json(200, { lotlar: ek.lotlar ?? [], bolme: ek.bolme ?? null });
+        const bolme = /\/(bol|birlestir)$/.exec(yol);
+        if (bolme) { bolmeler.push([bolme[1]!, (govde as KontrolLotuBolmeGovdesi | undefined) ?? null]); return ek.bol?.() ?? json(200, { lotSayisi: 3 }); }
         kararlar.push(govde as KontrolLotuKararGovdesi);
         return ek.karar?.() ?? json(200, { karar: LOT_KARARI, sayilan: 10 });
       }
@@ -53,7 +55,7 @@ function kur(emir: KmEmirKalitesi, k: TestKullanicisi = MUAYENECI, ek: { olcumle
       return json(200, yol === '/kalite-merkezi/uretim-emirleri/1' ? sayfa : ornekListe([ornekSatir({ is: emir.is, olcu: 2, planli: 1, olculen: 2 })]));
     },
   });
-  return { giden, okunan, planlar, kararlar, baslatilan, degis: (e: KmEmirKalitesi) => { sayfa = e; } };
+  return { giden, okunan, planlar, kararlar, baslatilan, bolmeler, degis: (e: KmEmirKalitesi) => { sayfa = e; } };
 }
 async function pencereAc(op = 10): Promise<HTMLElement> {
   fireEvent.click(await screen.findByText('UE-1'));
@@ -202,6 +204,80 @@ describe('5682 ölçüm penceresi', () => {
   });
 });
 
+describe('5682 kontrol lotlarına bölme', () => {
+  const AQL = { seviye: 'II', kr: '%100', mj: '1.0', mn: '2.5' } as const;
+  // Seviye II, AQL 1,0: 500 ve 200 parçada 50, 100 parçada 13 parça ölçülür.
+  const parti500 = ornekParti({ adet: 500, siniflar: [{ sinif: 'Majör', n: 50, ac: 1, bulunan: 0 }], numuneler: Array.from({ length: 50 }, (_, i) => ({ sira: i + 1, kume: 0, hal: 'bos' as const, eksik: 2 })) });
+  const adim500 = ornekAdim({ tur: 'kalite', adet: 500, plan: { kaynak: 'genel', kurallar: [], aql: AQL, siddet: 'Normal', tabanGecti: false }, partiler: [parti500] });
+  const BOLME = { adet: 500, bolunmus: false, eksik: 0, engel: null };
+  const bolAc = async (): Promise<HTMLElement> => {
+    fireEvent.click(await within(await pencereAc()).findByRole('button', { name: 'Lotlara böl' }));
+    return screen.findByRole('dialog', { name: /^Lotlara böl/ });
+  };
+  const yaz = (k: HTMLElement, ad: string, deger: string) => { fireEvent.change(within(k).getByLabelText(ad), { target: { value: deger } }); };
+
+  it('lotları önerir, her lotun ölçülecek parçasını ve toplam yükü bölmeden önce yazar; değişen adet toplamı tutmadan gönderilmez', async () => {
+    const { bolmeler } = kur({ ...EMIR, adet: 500, adimlar: [adim500] }, KARARCI, { bolme: BOLME });
+    const p = await bolAc(), bol = within(p).getByRole<HTMLButtonElement>('button', { name: 'Böl' });
+    expect(bol.disabled).toBe(true);
+    yaz(p, 'Her lotta kaç parça', '200');
+    const satirlar = within(within(p).getByRole('table', { name: 'Kontrol lotları' })).getAllByRole('row').slice(1);
+    expect(satirlar.map((s) => [within(s).getByRole<HTMLInputElement>('textbox').value, s.lastElementChild!.textContent])).toEqual([['200', '50'], ['200', '50'], ['100', '13']]);
+    expect(within(p).getByRole('status').textContent).toBe('Toplam 500 parça. Bugün 50 parça ölçülür, böyle 113.');
+    yaz(p, 'Lot 1 parça sayısı', '150');
+    expect([within(p).getByRole('status').textContent, bol.disabled]).toEqual(['Lotların toplamı 450, operasyonun adedi 500; ikisi eşit olmalı.', true]);
+    yaz(p, 'Lot 3 parça sayısı', '150');
+    fireEvent.click(bol);
+    await waitFor(() => { expect(bolmeler).toEqual([['bol', { adet: 500, adetler: [150, 200, 150] }]]); });
+    expect(await screen.findByText('Operasyon 3 kontrol lotuna bölündü.')).toBeTruthy();
+  });
+
+  it('son lota 1 parça kalırsa önceki lota eklenir ve söylenir; sunucunun reddi pencerede yazar', async () => {
+    kur({ ...EMIR, adet: 500, adimlar: [adim500] }, KARARCI, { bolme: { ...BOLME, adet: 401 }, bol: () => json(409, { kod: 'CAKISMA', mesaj: 'Operasyonda sayım var.' }) });
+    const p = await bolAc();
+    yaz(p, 'Her lotta kaç parça', '200');
+    expect(within(p).getByText('Artan 1 parça son lota eklendi.')).toBeTruthy();
+    expect(within(p).getByLabelText<HTMLInputElement>('Lot 2 parça sayısı').value).toBe('201');
+    fireEvent.click(within(p).getByRole('button', { name: 'Böl' }));
+    expect(await within(p).findByText('Operasyonda sayım var.')).toBeTruthy();
+    expect(within(p).getByLabelText<HTMLInputElement>('Lot 1 parça sayısı').value).toBe('200');
+  });
+
+  const lotlu = (n: number, adet: number, ek: Partial<Parameters<typeof ornekParti>[0]> = {}) => ornekParti({ no: 1000 + n, lot: { sira: n, toplam: 3 }, adet, ...ek });
+  const KARAR = { no: 'LOT-26-0007', sonuc: 'Kabul' as const, kisi: null, tarih: null };
+  it('bölünmüş operasyon: lot sırasıyla yazar, terminaldeki numara görünmez, karar bekleyen lotla açılır; onaylanınca tek lot olur', async () => {
+    const adim = ornekAdim({ tur: 'kalite', partiler: [lotlu(1, 4, { karar: KARAR }), lotlu(2, 4), lotlu(3, 2)] });
+    const { bolmeler } = kur({ ...EMIR, adimlar: [adim] }, KARARCI, { bolme: { adet: 10, bolunmus: true, eksik: 0, engel: null }, lotlar: [kontrolLotu({ parti: 1002, lot: { sira: 2, toplam: 3 }, adet: 4 })] });
+    fireEvent.click(await screen.findByText('UE-1'));
+    expect((await screen.findAllByText('3 lot, 2 karar bekliyor')).length).toBeGreaterThan(0);
+    fireEvent.click(await screen.findByRole('button', { name: 'OP 10 aç' }));
+    const p = await screen.findByRole('dialog', { name: /^OP 10 / });
+    expect(within(p).getByRole('tab', { selected: true }).textContent).toMatch(/^Lot 2 \/ 3: 4 parça/);
+    expect(p.textContent).not.toMatch(/100[123]/);
+    fireEvent.click(await within(p).findByRole('button', { name: 'Lotları değiştir' }));
+    const b = await screen.findByRole('dialog', { name: /^Lotları değiştir/ });
+    expect(within(b).getByRole<HTMLButtonElement>('button', { name: 'Kaydet' }).disabled).toBe(true);
+    expect(within(b).getByText('Yazarsanız lotlar yeniden dağıtılır.')).toBeTruthy();
+    fireEvent.click(within(b).getByRole('button', { name: 'Tek lot yap' }));
+    expect(bolmeler).toEqual([]);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Tek lot yap' })).getByRole('button', { name: 'Tek lot yap' }));
+    await waitFor(() => { expect(bolmeler).toEqual([['birlestir', null]]); });
+  });
+
+  it('kayıt girilmişse düğme yerine nedeni yazar; onay yetkisi olmayana ikisi de görünmez; kararlı lotların fazlası söylenir', async () => {
+    kur({ ...EMIR, adimlar: [adim500] }, KARARCI, { bolme: { ...BOLME, engel: 'kayit-var', eksik: 3 } });
+    const p = await pencereAc();
+    expect(await within(p).findByText('Kayıt girildi, lotlar artık değişmez')).toBeTruthy();
+    expect(within(p).queryByRole('button', { name: 'Lotlara böl' })).toBeNull();
+    expect(within(p).getByText('Lotların toplamı gelen parçadan 3 fazla')).toBeTruthy();
+    cleanup();
+    kur({ ...EMIR, adimlar: [adim500] }, MUAYENECI, { bolme: BOLME });
+    const q = await pencereAc();
+    await within(q).findByRole('region', { name: 'Lot kararı' });
+    expect([within(q).queryByRole('button', { name: 'Lotlara böl' }), within(q).queryByText(/lotlar artık değişmez/)]).toEqual([null, null]);
+  });
+});
+
 describe('5682 lot kararı', () => {
   const SINIFLAR = [{ sinif: 'Kritik' as const, n: 10, ac: 0, bulunan: 0 }, { sinif: 'Majör' as const, n: 10, ac: 2, bulunan: 1 }];
   const kalite = (ek: Parameters<typeof ornekParti>[0] = {}) => ({ ...EMIR, adimlar: [ornekAdim({ tur: 'kalite', partiler: [ornekParti({ siniflar: SINIFLAR, olculecek: 0, ...ek })] })] });
@@ -228,6 +304,19 @@ describe('5682 lot kararı', () => {
     await waitFor(() => { expect(kararlar).toEqual([{ parti: null, karar: 'kabul', bulunan: { Kritik: 0, Majör: 1, Minör: null }, not: null, lotAdedi: 10, onceki: null, kabulAdedi: 8 }]); });
     expect(await screen.findByText('LOT-26-0007: lot kabul edildi, 10 parça sağlam sayıldı.')).toBeTruthy();
     await waitFor(() => { expect(okunan.length).toBeGreaterThan(once); });
+  });
+
+  it('parçası gelmemiş lotta nedeni baştan yazar, ne kabul ne ret verilebilir; ölçüm açık kalır', async () => {
+    kur({ ...EMIR, adimlar: [ornekAdim({ tur: 'kalite', partiler: [ornekParti({ siniflar: SINIFLAR })] })] }, KARARCI, { lotlar: [kontrolLotu({ gelmeyen: 4 })] });
+    const p = await olcumAc();
+    const b = within(p).getByRole('region', { name: 'Lot kararı' });
+    expect(await within(b).findByText(/^Bu lotun 4 parçası daha gelmedi; hepsi istasyona gelince karar verilir\./)).toBeTruthy();
+    expect(within(b).queryByText(/lot kabul edilebilir|daha ölçülmedi|Kabul edilirse/)).toBeNull();
+    expect(within(b).getByRole<HTMLButtonElement>('button', { name: 'Lotu kabul et' }).disabled).toBe(true);
+    fireEvent.change(alan(b, MAJOR), { target: { value: '3' } });
+    fireEvent.change(within(b).getByLabelText(/^Ret gerekçesi/), { target: { value: 'çapak' } });
+    expect(within(b).getByRole<HTMLButtonElement>('button', { name: 'Lotu reddet' }).disabled).toBe(true);
+    await waitFor(() => { expect(within(p).getByLabelText<HTMLInputElement>(ALAN1).disabled).toBe(false); });
   });
 
   it('ret: sayı sınırı aşınca düğme rete döner ve gerekçe ister; ölçümde bulunandan azı yazılamaz; ret iletisi formu silmez', async () => {

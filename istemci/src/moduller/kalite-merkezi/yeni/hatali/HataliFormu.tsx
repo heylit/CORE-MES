@@ -220,6 +220,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
             <div><dt>Çıktığı makine</dt><dd>{k.makine ? makineMetni(k) : 'Bilinmiyor'}</dd></div>
             <div><dt>Operatör</dt><dd>{k.kisi.ad ?? YOK}</dd></div>
             <Bilgi ad="Geldiği lot" deger={k.lot?.kaynak ?? null} mono />
+            <Bilgi ad="Kontrol lotu" deger={k.kontrolLotu ? `${String(k.kontrolLotu.sira)} / ${String(k.kontrolLotu.toplam)}` : null} />
             <Bilgi ad="Parçanın yeri" deger={yerCumlesi(k)} />
             <Bilgi ad="Hatalının lotu" deger={lotNo} mono />
             <Bilgi ad="Sağlamların lotu" deger={c.saglam?.lotNo ?? null} mono />

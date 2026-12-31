@@ -1,5 +1,5 @@
 import type { KmKarantinaPartileriCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import type { BirakmaPayi, LotunRedi, RedPayi } from '../stok/disari.ts';
+import type { BirakmaPayi, KapanisEnCok, LotunRedi, RedPayi } from '../stok/disari.ts';
 import type { KapanisPayi, SayanMiktar } from './sayilan-kirmizi-kurallar.ts';
 import { bindeMetni } from './kurallar.ts';
 
@@ -37,6 +37,19 @@ const satirinda = (lot: KapanisLotu) => lot.satirlar.map((s) => ({
 
 // Yoldaki teslime ayrılan kırmızı bırakılamaz.
 export const enCokBirakilir = (lot: KapanisLotu): bigint => satirinda(lot).reduce((t, { satir, birakilir }) => t + enAz(birakilir, satir.kullanilabilir), 0n);
+// Tutma kaydının gece karşılaştırması için (5563): bırakmadan önce her satırda neyin bırakılabileceği. Hesap yukarıdakidir, burada yalnız dökülür.
+export const enCokDokumu = (lotlar: readonly KapanisLotu[]): KapanisEnCok['lotlar'] => lotlar.map((lot) => ({
+  parti: lot.partiId, belirsiz: bindeMetni(lot.belirsiz),
+  satirlar: satirinda(lot).map(({ satir, birakilir }) => {
+    const burada = (p: RedPayi): boolean => p.konumId === satir.konumId && p.statuId === satir.statuId, acilan = lot.birakilan.filter((p) => burada(p) && p.hal !== 'reddedilmis'), enCok = enAz(birakilir, satir.kullanilabilir);
+    const m = (l: readonly { miktar: bigint }[]): string => bindeMetni(topla(l));
+    return {
+      konum: satir.konumId, statu: satir.statuId, enCok: bindeMetni(enCok), yolda: bindeMetni(birakilir - enCok), sayim: m(acilan.filter((p) => p.tur === 'sayim')),
+      bekleyen: m(acilan.filter((p) => p.hal === 'karar_bekliyor' || p.hal === 'giris_kontrolu')), sayilan: m(lot.kalan.filter((p) => burada(p) && p.sayan !== undefined)),
+      kontrolsuz: m(acilan.filter((p) => p.onceki === 'karar_bekliyor' && p.hal !== 'karar_bekliyor' && p.hal !== 'giris_kontrolu')),
+    };
+  }),
+}));
 export const yoldaKalan = (lot: KapanisLotu): bigint => satirinda(lot).reduce((t, { satir, birakilir }) => t + sifirdan(birakilir - satir.kullanilabilir), 0n);
 export const sayimdaBulunan = (l: readonly BirakmaPayi[]): bigint => topla(l.filter((p) => p.tur === 'sayim'));
 

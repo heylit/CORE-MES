@@ -113,7 +113,7 @@ export async function ayrilaniHataliKaydet(
       for (const { emirId, zaman, adet: n, ...grup } of g.satirlar) await s.ayrilandanDus(db, emirId, grup, zaman, n, g.ayirmaId, an, kullanici.id);
       for (const istasyonId of new Set(g.satirlar.map((x) => x.istasyonId))) {
         const fark = -g.satirlar.reduce((t, x) => t + (x.istasyonId === istasyonId ? x.adet : 0), 0);
-        const uyari = await saglamSayimiBildir(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, istasyonId, kisiId: kullanici.id, fark, kaliteDurumu: 'karar_bekliyor', refakatPartisiId, olcumleAyrilan: true });
+        const uyari = await saglamSayimiBildir(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, istasyonId, kisiId: kullanici.id, fark, kaliteDurumu: 'karar_bekliyor', ayirmaId: g.ayirmaId, refakatPartisiId, olcumleAyrilan: true });
         if (uyari !== null) uyarilar.push(uyari);
       }
       return [...new Set(uyarilar)].join(' ') || null;
