@@ -451,6 +451,11 @@ export const konumdakiEmirLotlari = async (db: Db, emirler: number[], konumId: n
         AND EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id
                      WHERE p.refakat_partisi_id = r.id AND b.konum_id = $2 AND b.miktar > 0)
       ORDER BY r.id`, [emirler, konumId])).map((r) => r.id);
+// Emirlerin kendi üretim lotlarında bu hâlde duran, her yerde; toplam her kalitede, hatalı lotu (-H) da içinde.
+export const emirlerinLotundaDuran = (db: Db, malzemeId: number, statuId: number, emirler: readonly number[]): Promise<{ uretimEmriId: number; serbest: string; toplam: string }[]> =>
+  db.sorgu(`SELECT r.uretim_emri_id::int AS "uretimEmriId", COALESCE(sum(b.miktar) FILTER (WHERE b.kalite_durumu = 'serbest'), 0)::text AS serbest, sum(b.miktar)::text AS toplam
+              FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+             WHERE b.malzeme_id = $1 AND b.statu_id = $2 AND b.miktar > 0 AND r.lot_no IS NOT NULL AND r.uretim_emri_id = ANY($3::int[]) GROUP BY 1`, [malzemeId, statuId, emirler]);
 // konumdakiEmirLotlari'nın her yerdeki biçimi.
 export const emirlerinDoluLotlari = async (db: Db, emirler: number[]): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(
