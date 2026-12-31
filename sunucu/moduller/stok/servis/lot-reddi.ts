@@ -306,7 +306,8 @@ async function ustRetleri(db: Db, g: { uretimEmriId: number; isEmriId: number | 
         if (!devralan && !reddeden.has(u.emirId)) continue;
         const yer = { emirId: u.emirId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi }, tuttugu = await kaldirmadigi(db, yer);
         if (devralan || (await adetinOlaylari(db, u.emirId, yer.opNo)).olaylar.some((o) => o.tur === 'katil')) { toplami += tuttugu; continue; }
-        const kizaran = topla((await sorgular.lotReddiHareketleri(db, konum, malzemeler, u.emirId, 'infinity')).map((h) => (h.ret ? parcaAdedi(yer, h) : -parcaAdedi(yer, h))));
+        const kizaran = topla((await sorgular.lotReddiHareketleri(db, konum, malzemeler, u.emirId, 'infinity')).map((h) => (h.ret ? parcaAdedi(yer, h) : -parcaAdedi(yer, h))))
+          - topla((await sorgular.kirmizidanAyrilanlar(db, konum, malzemeler, u.emirId)).map((h) => parcaAdedi(yer, h)));
         // 5734: bölmeden sonra yeniden kızarttığı bu retlerde değildir, kolun kabulünden düşülmez. Ret sorulurken sayılır: yoksa üst işin kırmızısı kolun sanılır.
         const kararlar = kabulde ? await sorgular.lotReddiHareketleri(db, konum, malzemeler, u.emirId, u.sinir) : [];
         const sonradan = kararlar.filter((h) => !h.once).reduce((t, h) => enCogu(t + (h.ret ? parcaAdedi(yer, h) : -parcaAdedi(yer, h)), 0n), 0n);

@@ -117,6 +117,16 @@ export async function lotunKalkani(db: Db, konumId: number, malzemeIdler: readon
       WHERE ret OR (kendi AND id > COALESCE((SELECT max(id) FROM h WHERE ret AND kendi), 0)) GROUP BY 1, 2, 3, 4`, [malzemeIdler, konumId, emirler, [...redler, ...kalkanlar]]);
   return bolunmus || satirlar.some((x) => x.ret && !x.kendi) ? satirlar.filter((x) => !x.ret).map(({ malzemeId, statuId, miktar }) => ({ malzemeId, statuId, miktar })) : null;
 }
+// 5759: emrin hatalı ayrılan parçalarında lotun kırmızısından çıkan pay: kırmızıdan ayrılan, eksi lota kırmızı dönen. Hurdanınki dönse de aynı kararda çıkar. Kısmi kararda bölünen lot kaydını yeni lotlara bırakır, o da sayılır.
+export const kirmizidanAyrilanlar = (db: Db, konumId: number, malzemeIdler: readonly number[], emirId: number): Promise<{ malzemeId: number; miktar: string }[]> =>
+  db.sorgu(
+    `WITH p AS (SELECT p.id, r.kalite_karari AS karar FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id WHERE r.uretim_emri_id = $3
+       AND (r.hatali_kaydi_id IS NOT NULL OR EXISTS (SELECT 1 FROM stok_refakat_partisi k WHERE k.bolunen_refakat_partisi_id = r.id AND k.hatali_kaydi_id IS NOT NULL)))
+     SELECT h.malzeme_id AS "malzemeId", sum(CASE WHEN h.hedef_parti_id IN (SELECT id FROM p) THEN h.miktar ELSE -h.miktar END)::text AS miktar FROM stok_hareketi h
+      WHERE h.tur = 'transfer' AND h.malzeme_id = ANY($1::int[])
+        AND (h.kaynak_konum_id = $2 AND h.kaynak_kalite_durumu = 'red' AND h.hedef_parti_id IN (SELECT id FROM p) AND h.parti_id NOT IN (SELECT id FROM p)
+          OR h.hedef_konum_id = $2 AND h.hedef_kalite_durumu = 'red' AND h.parti_id IN (SELECT id FROM p WHERE karar IS DISTINCT FROM 'hurda') AND h.hedef_parti_id NOT IN (SELECT id FROM p))
+      GROUP BY h.malzeme_id`, [malzemeIdler, konumId, emirId]);
 // Sayımı geri alınıp konuma, sayımdan önceki hâline dönen parça, eskiden yeniye.
 export const sayimdanDonenler = (db: Db, konumId: number, malzemeId: number, emirId: number): Promise<{ malzemeId: number; miktar: string; zaman: string }[]> =>
   db.sorgu(
