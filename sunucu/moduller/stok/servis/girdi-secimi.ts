@@ -263,6 +263,21 @@ async function kararinParcasiOnce(db: Db, y: UretimYazimi, malzemeId: number, st
   const sira = (a: DusumAdayi): number => (kullanilabilirMi(a.kaliteDurumu) && donen.some((d) => d.malzemeId === malzemeId && d.statuId === statuId && d.partiId === a.partiId && d.konumId === a.konumId && d.kalite === a.kaliteDurumu) ? 0 : 1);
   return [...adaylar].sort((a, b) => sira(a) - sira(b));
 }
+// Hurda kararında çıkan, ayrılan parçanın kendisidir: kırmızısı kırmızıdan, serbesti serbestten, her satırdan döndüğü kadar. Fazlası bugünkü sırayladır.
+export async function hurdaninParcasiOnce(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, adaylar: readonly DusumAdayi[]): Promise<readonly DusumAdayi[]> {
+  if (y.parcaninAdimi === undefined || adaylar.length < 2) return adaylar;
+  const donen = (await sorgular.islemdeDonenler(db, [...new Set(adaylar.flatMap((a) => (a.partiId === null ? [] : [a.partiId])))])).filter((d) => d.malzemeId === malzemeId && d.statuId === statuId)
+    .map((d) => ({ ...d, kalan: binde(d.miktar) }));
+  const once: DusumAdayi[] = [], sonra: DusumAdayi[] = [];
+  for (const a of adaylar) {
+    const d = donen.find((x) => x.konumId === a.konumId && x.partiId === a.partiId && x.kalite === a.kaliteDurumu), duran = binde(a.serbest);
+    const kendisi = d === undefined ? 0n : d.kalan < duran ? d.kalan : duran;
+    if (d !== undefined) d.kalan -= kendisi;
+    if (kendisi > 0n) once.push({ ...a, serbest: bindenMetin(kendisi) });
+    if (duran > kendisi) sonra.push({ ...a, serbest: bindenMetin(duran - kendisi) });
+  }
+  return [...once, ...sonra];
+}
 // 5076: öncülün istasyonunda duran parçanın emre ayrılmış kısmı kendi payıdır; başka işin eksisi yalnız kalanın hakkını azaltır (girdiSec). hak:
 // emrin statüdeki payından başka yerlerde kendi payı sayılmamış olanı; emrin eksiye düşerek saydığı parça hâlâ burada durur ama bir daha sayılmaz.
 async function onculdekiKendiPayi(db: Db, y: UretimYazimi, malzemeId: number, statuId: number, satirlar: readonly GirdiKaynagi[], hak: bigint): Promise<DusumAdayi[]> {
