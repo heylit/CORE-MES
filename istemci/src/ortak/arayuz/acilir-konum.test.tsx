@@ -9,8 +9,8 @@ afterEach(() => { cleanup(); });
 const kutu = (top: number, bottom: number, left = 100) =>
   ({ top, bottom, left, right: left + 200, width: 200, height: bottom - top, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
-function Deneme({ ust, alt }: { ust: number; alt: number }) {
-  const { capa, katman } = useAcilirKonum<HTMLButtonElement, HTMLDivElement>(true);
+function Deneme({ ust, alt, beklenen }: { ust: number; alt: number; beklenen?: number }) {
+  const { capa, katman } = useAcilirKonum<HTMLButtonElement, HTMLDivElement>(true, beklenen);
   return (
     <>
       <button type="button" ref={(el) => { if (el) { el.getBoundingClientRect = () => kutu(ust, alt); } (capa as MutableRefObject<HTMLButtonElement | null>).current = el; }}>Aç</button>
@@ -58,5 +58,25 @@ describe('useAcilirKonum (kart 2094)', () => {
     const k = document.querySelector<HTMLElement>('[data-testid="katman"]')!;
     expect(k.dataset.yon).toBe('yukari');
     pencere.remove();
+  });
+
+  it.each([['altta duran çubuk', 400, 'yukari'], ['yanda duran özet', 0, 'asagi']])('özetli formda %s: liste Kaydet düğmesine binmez', (_ad, ozetUst, yon) => {
+    const form = document.createElement('form');
+    form.className = 'tc-ozf';
+    const ana = document.createElement('div'), ozet = document.createElement('aside');
+    ozet.className = 'tc-ozf-ozet';
+    ozet.getBoundingClientRect = () => kutu(ozetUst, 460);
+    form.append(ana, ozet);
+    document.body.append(form);
+    render(<Deneme ust={300} alt={330} />, { container: ana });
+    expect(document.querySelector<HTMLElement>('[data-testid="katman"]')!.dataset.yon).toBe(yon);
+    form.remove();
+  });
+
+  it('sonradan dolan liste beklenen boyuna göre yön seçer', () => {
+    document.documentElement.style.setProperty('--b-6', '64px');
+    const { getByTestId } = render(<Deneme ust={window.innerHeight - 370} alt={window.innerHeight - 340} beklenen={9} />);
+    expect(getByTestId('katman').dataset.yon).toBe('yukari');
+    document.documentElement.style.removeProperty('--b-6');
   });
 });

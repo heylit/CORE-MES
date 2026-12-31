@@ -56,7 +56,7 @@ export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasi
   const [aranan, arananYaz] = useState('');
   const [sayfa, sayfaYaz] = useState(1);
   const kok = useRef<HTMLDivElement>(null);
-  const { capa, katman } = useAcilirKonum<HTMLButtonElement, HTMLDivElement>(acik);
+  const { capa, katman } = useAcilirKonum<HTMLButtonElement, HTMLDivElement>(acik, 9);
   const kimlik = useId();
 
   useEffect(() => {

@@ -12,8 +12,10 @@ export function acilirYonu(altBosluk: number, ustBosluk: number, katmanBoyu: num
 
 const pikselDegiskeni = (el: Element, ad: string): number => Number.parseFloat(getComputedStyle(el).getPropertyValue(ad)) || 0;
 
+// `beklenenBoy`: listesi sonradan yüklenen katmanın dolunca varacağı boy (--b-6 katı); yön yüklenmemiş kısa haline göre seçilirse dolan
+// liste dar yerde kalırdı.
 // Çapa açan düğmedir; katman `createPortal(..., document.body)` ile çizilen listedir ve `tc-acilir-katman` sınıfını taşır.
-export function useAcilirKonum<C extends HTMLElement, K extends HTMLElement>(acik: boolean): { capa: RefObject<C>; katman: RefObject<K> } {
+export function useAcilirKonum<C extends HTMLElement, K extends HTMLElement>(acik: boolean, beklenenBoy = 0): { capa: RefObject<C>; katman: RefObject<K> } {
   const capa = useRef<C>(null);
   const katman = useRef<K>(null);
 
@@ -28,17 +30,20 @@ export function useAcilirKonum<C extends HTMLElement, K extends HTMLElement>(aci
       const pay = pikselDegiskeni(k, '--b-2');
       const ekranBoyu = window.innerHeight;
       const ekranEni = document.documentElement.clientWidth;
-      // Pencere içindeki çapada liste pencerenin alt düğmelerine (Vazgeç, Kaydet) binmez: alttaki yer düğme şeridinde biter (3978).
-      const pencereAlti = c.closest('.tc-pencere')?.querySelector(':scope > .tc-pencere-alt')?.getBoundingClientRect().top;
+      // Liste alt düğmelere (Vazgeç, Kaydet) binmez: alttaki yer pencerenin düğme şeridinde ya da özetli formun alt çubuğunda biter (3978).
+      // Yanda duran özet çapanın altında başlamaz, sayılmaz.
+      const serit = c.closest('.tc-ozf')?.querySelector(':scope > .tc-ozf-ozet') ?? c.closest('.tc-pencere')?.querySelector(':scope > .tc-pencere-alt');
+      const pencereAlti = serit?.getBoundingClientRect().top;
       const altSinir = pencereAlti !== undefined && pencereAlti > r.bottom ? Math.min(pencereAlti, ekranBoyu) : ekranBoyu;
       const alt = altSinir - r.bottom - pay * 2;
       const ust = r.top - pay * 2;
-      yon ??= acilirYonu(alt, ust, k.offsetHeight);
+      yon ??= acilirYonu(alt, ust, Math.max(k.offsetHeight, pikselDegiskeni(k, '--b-6') * beklenenBoy));
       k.dataset.yon = yon;
       k.style.setProperty('--tc-acilir-x', `${String(Math.max(pay, Math.min(r.left, ekranEni - k.offsetWidth - pay)))}px`);
       k.style.setProperty('--tc-acilir-ust', `${String(r.bottom)}px`);
       k.style.setProperty('--tc-acilir-alt', `${String(ekranBoyu - r.top)}px`);
-      k.style.setProperty('--tc-acilir-sigar', `${String(Math.max(yon === 'asagi' ? alt : ust, 0))}px`);
+      // Kesirli boy, listenin sonuna kayan satırın kenarını keserdi.
+      k.style.setProperty('--tc-acilir-sigar', `${String(Math.max(Math.floor(yon === 'asagi' ? alt : ust), 0))}px`);
     };
     yerlestir();
     window.addEventListener('resize', yerlestir);
@@ -47,7 +52,7 @@ export function useAcilirKonum<C extends HTMLElement, K extends HTMLElement>(aci
       window.removeEventListener('resize', yerlestir);
       window.removeEventListener('scroll', yerlestir, true);
     };
-  }, [acik]);
+  }, [acik, beklenenBoy]);
 
   return { capa, katman };
 }
