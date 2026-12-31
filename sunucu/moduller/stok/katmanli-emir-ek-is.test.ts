@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { AdimMatrisiCevabi, AdimliEmirCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
+import { isEmriDugumleri, testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { katmanliOrtam, type K } from './katmanli-emir-ortak.test.ts';
 
 // 5773: çok katmanlı emre elle eklenen iş önündeki işin parçasındadır; alt parça ancak son işi bitince montaja hazırdır. 9 ürün: 9 ALT1, 18 ALT2.
@@ -57,6 +57,8 @@ for (const lotlu of [true, false]) describe(`çok katmanlı emre eklenen iş, lo
     assert.deepEqual(dallar(m.emirler.find((e) => e.emirId === k.id)!.adimlar), beklenen);
     const ozet = await t.olur(t.istek<{ ilerleme: { adimlar: { opNo: number; dal: string | null; rotaOpNo?: number }[] } }>('yonetici', 'GET', `/uretim-emirleri/${String(k.id)}`));
     assert.deepEqual(ozet.ilerleme.adimlar.filter((x) => x.dal === 'K1').map((x) => [x.opNo, x.rotaOpNo]), [[1010, 10], [1015, undefined], [1020, 20]]);
+    const idler = a.emir.isEmirleri.filter((x) => x.opNo > 1000 && x.opNo < 2000).map((x) => x.id), dugumler = await t.tx((db) => isEmriDugumleri(db, idler));
+    assert.deepEqual(idler.map((id) => dugumler.get(id)?.kaynakOpNo), [10, null, 20]);
   });
 
   test('montaj, eklenen işten sonraki iş sayılmadan sayılamaz', async () => {
