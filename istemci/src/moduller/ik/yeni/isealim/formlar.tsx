@@ -157,14 +157,14 @@ export function useIseAlim(o: IkEkranOzellikleri): { baslat: (a: Aday) => void; 
   const pencere = aday ? (
     <PersonelFormu
       acik onDolu={iseGirisTaslagi(aday, pozisyonBul(o.depo, aday.jobId) ?? undefined, bugun())} kapat={() => { adayYaz(null); }}
-      kaydedildi={(p) => {
+      kaydedildi={(p, baskaSayfa = false) => {
         const a = adayBul(o.depo, aday.id) ?? aday;
         adayYaz(null);
         void (async () => {
           await komut.kaydet({ ...a, asama: ISE_ALINDI, empId: p.id, ...(p.iseGiris ? { iseAlimTarihi: p.iseGiris } : {}), teklifYanit: 'Kabul etti' });
           for (const g of o.depo.tur('intv').filter((x) => x.candId === a.id && x.durum === 'Planlandı')) await komut.kaydet({ ...g, durum: 'İptal' });
           bildir('tamam', 'Aday personele dönüştürüldü.');
-          o.git('calisan', p.id);
+          if (!baskaSayfa) o.git('calisan', p.id);
         })().catch(() => { bildir('hata', 'Personel kaydedildi ama aday güncellenemedi; aday dosyasından aşamayı güncelleyin.'); });
       }}
     />
