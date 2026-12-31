@@ -263,8 +263,9 @@ async function sablondanKur(onek: string, k: Kurucu): Promise<TestVeritabani> {
     await kurucu.sorgu(`GRANT CONNECT, CREATE ON DATABASE ${vtAdi} TO ${temel.goc.kullanici}`);
     // Test tabloları birkaç satırdır: PostgreSQL saklanan planı pahalı bulup sık koşan özyineli sorguları her çağrıda yeniden planlar ve
     // veritabanı süresinin çoğu buna gider. Yalnız test kopyasında plan bir kez kurulur. Dönen satırlar değişmez; değere özel planın
-    // planlama sırasında verdiği hata (girilmeyen CASE dalında sıfıra bölme) burada görülmez, ekran ve gece koşuları doğal planla koşar.
-    await kurucu.sorgu(`ALTER DATABASE ${vtAdi} SET plan_cache_mode = force_generic_plan`);
+    // planlama sırasında verdiği hata (girilmeyen CASE dalında sıfıra bölme) burada görülmez; ekran ve gece koşuları doğal planla koşar,
+    // sunucu testleri haftada bir gece TMIV2_TEST_DOGAL_PLAN=1 ile (test-gecesi.yml).
+    if (process.env['TMIV2_TEST_DOGAL_PLAN'] !== '1') await kurucu.sorgu(`ALTER DATABASE ${vtAdi} SET plan_cache_mode = force_generic_plan`);
   } finally {
     await kurucu.kapat();
   }
