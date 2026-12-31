@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { KmKarantinaPartileriCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { hataliLotOrtami, type Karar, type Kurulum } from './hatali-lot-ortak.test.ts';
-import { hataliKaydi, tutmaHareketiniYaz } from './servis/tutan.ts';
-import { lotaDevret, lotPartisiSagla } from './servis/uretim-lotu.ts';
 import { tutanGeceIsi, tutanKaydiKarti } from './tutan-gece.ts';
 import { dilimOzeti, tutanlarTamam } from './tutan-olcum-ortak.test.ts';
 
@@ -134,15 +132,13 @@ describe('5563 hatalı kaydının tuttuğu parça (gerçek PostgreSQL)', { timeo
     for (const lotta of [false, true]) {
       const x = await kur({ adet: 10, statulu: true, girdiler: ['5', '0.2'] });
       await basla(x.e, x.lot.id);
-      const h = await hatali(x.e, 3, x.lot), hm2 = x.hmler[1]!;
-      // Bugün ayrı lota yalnız lotun kendi malzemesi geçer; ikincisi aynı yoldan elle geçirilir.
-      if (lotta) await o().vt.tx(async (db) => {
-        const lot = h.hLot!, { kisiId } = (await db.tek<{ kisiId: number }>('SELECT min(id) AS "kisiId" FROM kisi'))!;
-        const b = (await db.tek<{ konum: number; parti: number }>('SELECT b.konum_id AS konum, b.parti_id::int AS parti FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE b.malzeme_id = $1 AND p.uretim_emri_id = $2 AND b.miktar > 0', [hm2, x.e]))!;
-        const hedefParti = await lotPartisiSagla(db, kisiId, { ...lot, uretimEmriId: x.e, malzemeId: x.hm }, hm2);
-        const hareketId = await lotaDevret(db, kisiId, { malzemeId: hm2, konumId: b.konum, kaynakParti: b.parti, hedefParti, miktar: '0.6', uretimEmriId: x.e, lotNo: lot.lotNo, statuId: null, kalite: 'serbest', hedefKalite: 'karar_bekliyor' });
-        await tutmaHareketiniYaz(db, { ...hataliKaydi(h.kayit), olay: 'tut', hareketId, kisiId });
-      });
+      const hm2 = x.hmler[1]!;
+      // Takılan malzeme parçayla birlikte tutulur (5713); istasyonda yetmiyorsa lota girmez.
+      if (!lotta) {
+        const b = (await o().vt.tek<{ konumId: number; partiId: number; miktar: string }>('SELECT b.konum_id AS "konumId", b.parti_id::int AS "partiId", (b.miktar - 0.5)::text AS miktar FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE b.malzeme_id = $1 AND p.uretim_emri_id = $2 AND b.miktar > 0', [hm2, x.e]))!;
+        await tamam(istek('yonetici', 'POST', '/stok/cikis', { malzemeId: hm2, ...b, cikisNedeni: 'diger', aciklama: 'ORN çıkış', uretimEmriId: x.e }));
+      }
+      const h = await hatali(x.e, 3, x.lot);
       assert.equal((await ozet(x)).join(), 'karar_bekliyor 15 [hatali:acik]');
       assert.equal((await dilimOzeti(o(), hm2)).join(), lotta ? 'karar_bekliyor 0.6 [hatali:acik]' : '');
       assert.deepEqual([await gece(), await gece()], [[], []]);
