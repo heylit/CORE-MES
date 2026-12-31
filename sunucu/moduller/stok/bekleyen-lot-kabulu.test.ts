@@ -24,7 +24,7 @@ const DENEMELER: readonly (readonly [string, string, string, BasIsi?])[] = [
   ['kırmızının kalanı kabul edilir: sayılan, teslim alınınca kırmızı olmuştur (5771)', '10+3 R3 Gr3 20+1 A r>k2', 'OP10 serbest 2, OP20 red 1'],
   ['bekleyen lot reddedilir: sayılan da kırmızıdır (5771)', '10+3 B3 Gb3 20+2 A b>r3', 'OP10 red 1, OP20 red 2'],
   ['azaltılır ve yeniden sayılır', '10+3 B3 Gb3 20+1 A b>k3 20-1 20+3 30+3', 'ürün serbest 3'],
-  ['hurda ham maddeden düşmüştür, lot tam kalır', '10+3 B3 Gb3 20h1 A b>s3', 'OP10 sartli 3'],
+  ['hurda, gelen lotun parçasından düşer (5739)', '10+3 B3 Gb3 20h1 A b>s3', 'OP10 sartli 2'],
   ['1,3333 kg', '10+3 B4 Gb4 20+1 A b>k4', 'OP10 serbest 2.666, OP20 serbest 1.334', { birim: '1.3333' }],
   ['0,0175 kg', '10+400 B7 Gb7 20+1 A b>k7', 'OP10 serbest 6.982, OP20 serbest 0.018', { birim: '0.0175' }],
   // Eksik alınan teslim: alınmayan parça önceki istasyondadır, eksi onu bekler ve o gelince kapanır.

@@ -558,10 +558,11 @@ async function karantinaLotuAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaA
     const bulunan = await bul([...konumdakiler.map((k) => [k, false] as const), ...g.adimKartlari.map((k) => [k, true] as const)]);
     const artikta = bulunan.size < 2 || konumId === null ? new Set<number>()
       : artikLotlar(await sorgular.konumdakiLotMiktarlari(db, [...bulunan].filter(([, l]) => !l.sayildi).map(([id]) => id), konumId), parcada, g.adet);
-    let adaylar = hataliLotAdaylari(bulunan, uygun, artikta);
+    let lotlar = bulunan, adaylar = hataliLotAdaylari(bulunan, uygun, artikta);
     // 5748: parça önceki istasyondan taşınmadan ayrılmıştır: aday, işin nerede olursa olsun stoğu olan lotlarıdır.
     if (adaylar.size === 0 && konumId !== null && g.refakatPartisiId === null) {
-      adaylar = hataliLotAdaylari(await bul((await sorgular.konumdakiEmirLotlari(db, emirler, null)).map((k) => [k, false] as const)), uygun);
+      lotlar = await bul((await sorgular.konumdakiEmirLotlari(db, emirler, null)).map((k) => [k, false] as const));
+      adaylar = hataliLotAdaylari(lotlar, uygun);
       baskaYerde = true;
     }
     if (adaylar.size === 0) return bulunan.size === 0 && g.refakatPartisiId === null ? yok : { ...yok, uyari: KARANTINA_LOTU_YOK };
@@ -573,7 +574,7 @@ async function karantinaLotuAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaA
       } satisfies HataliLotSecimi);
     }
     lotId = [...adaylar.keys()][0]!;
-    lotId = await kolunKendiLotu(db, { emirler: kendi, lotId, kendisi: bulunan.get(lotId)!.kendi, konumId, parcada }) ?? lotId;
+    lotId = await kolunKendiLotu(db, { emirler: kendi, lotId, kendisi: lotlar.get(lotId)!.kendi, konumId, parcada }) ?? lotId;
     if (g.refakatPartisiId !== null) yonlendi = parcaLotundan(adaylar.get(lotId) ?? (await sorgular.etkinRefakatPartisiBul(db, lotId))!.uretimLotNo!);
   }
   const ust = await lotKilitle(db, lotId);
