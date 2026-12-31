@@ -41,7 +41,7 @@ import { projeKodAdlari } from '../projeler/disari.ts';
 import { reworkSecenekleri } from '../rota/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
-  type KapanisEnCok, ayrilanBekleyenPartiMi, birakilacakHaller, firmadakiniRedYap, firmadakiRediBirak, serbestKalanAdet, fasonAcikKaldi, fasonDonusunuIsle, GIRIS_KONTROLU, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, kirmizisiDuranLotlar, lotlarinGkkSatirlari, lotlarinRedPaylari, type LotunRedi, type RedPayi, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, iadeSatirlari, partilerinIadeSatirlari, uygunsuzlukLotlariniKilitle, uygunsuzluktanBirak,
+  type KapanisEnCok, ayrilanBekleyenPartiMi, kapanisUyarilariAl, birakilacakHaller, firmadakiniRedYap, firmadakiRediBirak, serbestKalanAdet, fasonAcikKaldi, fasonDonusunuIsle, GIRIS_KONTROLU, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, kirmizisiDuranLotlar, lotlarinGkkSatirlari, lotlarinRedPaylari, type LotunRedi, type RedPayi, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, iadeSatirlari, partilerinIadeSatirlari, uygunsuzlukLotlariniKilitle, uygunsuzluktanBirak,
   benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, lottanDoganlar, sonStokHareketi, urunuBekleyenIsler, ustIstekiKirmizilar, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
 } from '../stok/disari.ts';
 import {
@@ -640,6 +640,7 @@ async function karantinadanSerbestBirak(
     const acikKaldi = await fasonDonusunuIsle(db, kisiId, id);
     if (acikKaldi !== null) uyarilar.add(fasonAcikKaldi(acikKaldi));
   }
+  for (const u of kapanisUyarilariAl(db)) uyarilar.add(u);
   return { uyari: uyarilar.size === 0 ? null : [...uyarilar].join(' '), enCok };
 }
 

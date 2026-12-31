@@ -14,8 +14,7 @@ export function bolunenKirmiziOrtami(ad: string) {
     const kimlik = `orn-bk-${String(++sira)}`;
     await t.olur(t.istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde: { no: kimlik.toUpperCase(), durum: 'Açık', lot, emir: '' }, surum: null }));
   };
-  const say = async (e: Emir, op: number, adet: number): Promise<void> => {
-    const { konum: _k, id: istasyon } = t.yer.freze;
+  const say = async (e: Emir, op: number, adet: number, { id: istasyon }: { id: number } = t.yer.freze): Promise<void> => {
     await t.o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET makine_id = $3, istasyon_id = $4 WHERE uretim_emri_id = $1 AND op_no = $2 AND durum = 'bekliyor'", [e.id, op, await t.makineEkle(istasyon), istasyon]);
     if ((await t.o().vt.tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [e.id, op]))!.d === 'bekliyor') await t.adimaBasla(e, op);
     await t.yurut(e, `${String(op)}+${String(adet)}`);

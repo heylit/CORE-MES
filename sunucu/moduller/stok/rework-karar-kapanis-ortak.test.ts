@@ -50,7 +50,7 @@ export function kararlaKapanisDenemeleri(sema: string, lotlu: boolean): void {
     assert.equal(await durum(kol), 'planli');
     await t.kalaniSay(kol, 2);
     await t.kalaniSay(x.id, 9);
-    await t.urun(x, { serbest: 9 });
+    await t.urun(x, lotlu && k === 'sartli_kabul' ? { serbest: 7, sartli: 2 } : { serbest: 9 });
   });
   test('tekrar operasyonunda iki parçadan biri yine hatalı, hurda: öteki parça işe döner', async () => {
     const x = await t.isAc(ONCULLU, 'ret');

@@ -34,7 +34,7 @@ async function kaydaUyanlar(db: Db, kimlik: string, govde: Govde, gelinen: Reado
 async function kaydaKat(db: Db, kisiId: number, kayit: { kimlik: string; govde: Govde }, uretimEmriId: number | null, donenler: readonly GeriDonen[]): Promise<void> {
   for (const d of donenler) {
     const cevir = (kalite: GeriDonen['kalite'], hedef: 'red' | 'sartli', aciklama: string, emirId: number | null) => partiKaliteDurumuYap(db, kisiId, {
-      partiId: d.partiId, hedef, aciklama, uretimEmriId: emirId, satirlar: [{ konumId: d.konumId, statuId: d.statuId, kaliteDurumu: kalite, miktar: bindeMetni(d.miktar) }],
+      araAdim: hedef === 'sartli', partiId: d.partiId, hedef, aciklama, uretimEmriId: emirId, satirlar: [{ konumId: d.konumId, statuId: d.statuId, kaliteDurumu: kalite, miktar: bindeMetni(d.miktar) }],
     });
     // Şartlı kabul sayımda yazılırdı; kırmızı parçada yazılamaz.
     const once = d.sartliKabul === true ? 'sartli' : d.kalite;

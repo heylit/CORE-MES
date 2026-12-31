@@ -34,6 +34,8 @@ describe('bölünen lotun reddinde sayım ve ayırma (gerçek PostgreSQL)', { ti
       ['J8 R8 M3 mH1 K5 T5', '5/0/3', 'ana 5'], ['J8 R8 M3 mH1 dK K5 T5', '6/0/2', 'ana 6'], ['J8 R8 M3 K5 mH1 dK T5', '6/0/2', 'ana 6'], ['J8 R8 M3 mH1 dS K5 T5', '5/1/2', 'ana 6'],
       ['J8 R8 M3 mH1 dW K5 T5', '6/0/2', 'ana 5, kol 1'], ['J8 R8 M3 mH2 mK1 K5 T5', '6/0/2', 'ana 5, kol 1'], ['J8 R8 M3 mH1 K5 T5 dR mK2 mT2', '7/0/1', 'ana 5, kol 2'],
       ['J8 R8 M3 mH1 K5 T5 dK mK2 mY2', '8/0/0', 'ana 6, kol 2'], ['J8 R8 M3 mH1 mH1 dK K5 T5 dR', '6/0/2', 'ana 6'], ['J8 R8 M3 M2 mH1 K3 T3', '3/0/5', 'ana 3'],
+      // 5795: kolda ayrılıp kabul edilen parça üst işin sayımına girmiştir; üst iş onun yerine kırmızı saymaz.
+      ['J8 R8 M3 mH1 dK K5 T5 mK2 mT3', '8/0/0', 'ana 6, kol 3'],
     ] as const) {
       const r = await kos(lotlu, d);
       assert.deepEqual([[r.serbest, r.sartli, r.red].join('/'), r.ayrilan], [beklenen, ayrilan], `${d}: ${r.lotlar}`);

@@ -52,8 +52,8 @@ export async function geriDoneniAyir(db: Db, kisiId: number, eskiler: readonly (
 
 // 5504: ayrılmış hatalı parça kararla ya da kaydı geri alınınca lotuna döner; ayrıyken açılan uygunsuzluk onu almamıştır. Kararın sayımından ve rework
 // lotu payını almadan önce çağrılır; çağıran, dönüşten önce lotun kilidini alır. ayrildi: hatalı lotunun açıldığı zaman.
-export const donenPayinLotunuKilitle = async (db: Db, lotIdler: readonly number[]): Promise<void> => {
-  const partiler: number[] = [];
+export const donenPayinLotunuKilitle = async (db: Db, lotIdler: readonly number[], lotsuzlar: readonly number[] = []): Promise<void> => {
+  const partiler: number[] = [...lotsuzlar];
   for (const id of lotIdler) partiler.push(...(await sorgular.lotPartileri(db, id)).map((p) => p.partiId));
   await sorgular.uygunsuzlukLotuKilidi(db, partiler);
 };

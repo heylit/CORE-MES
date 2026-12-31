@@ -27,11 +27,11 @@ export async function duranPay(db: Db, { malzemeId, statuId }: ParcaHali, kalite
   });
   return kararPayi(satirlar, netler, tasimalar, sahip.kok, enCok);
 }
-// İşin bu hâlde serbest duranından verilen kadarı bulunduğu yerde bekler ya da kırmızı olur. Döner: yazılan hareketler.
-export async function serbestteniCevir(db: Db, { malzemeId, statuId }: ParcaHali, hedef: 'karar_bekliyor' | 'red', g: { kisiId: number; sahip: PaySahibi; miktar: bigint; aciklama: string; tutan: TutanKaydi | null }): Promise<DonusumGirisi[]> {
+// İşin bu hâlde serbest duranından verilen kadarı bulunduğu yerde bekler, kırmızı ya da şartlı olur. Döner: yazılan hareketler.
+export async function serbestteniCevir(db: Db, { malzemeId, statuId }: ParcaHali, hedef: 'karar_bekliyor' | 'red' | 'sartli', g: { kisiId: number; sahip: PaySahibi; miktar: bigint; aciklama: string; tutan: TutanKaydi | null }): Promise<DonusumGirisi[]> {
   const cevrilenler: DonusumGirisi[] = [];
   let kalan = g.miktar;
-  for (const kimin of kendisiOnce(g.sahip)) for (const kaynak of ['serbest', 'sartli'] as const) {
+  for (const kimin of kendisiOnce(g.sahip)) for (const kaynak of hedef === 'sartli' ? ['serbest'] as const : ['serbest', 'sartli'] as const) {
     if (kalan <= 0n) return cevrilenler;
     for (const { konumId, partiId, alinan } of await duranPay(db, { malzemeId, statuId }, kaynak, kimin, kalan)) {
       const yer = { malzemeId, statuId, konumId, partiId };

@@ -18,7 +18,7 @@ describe('5401 malzemesi kararını bekleyen ve kola ayrılan parça (gerçek Po
     const e = await ac({ op30: await istasyon('talasli'), ...ek, ...(adimlar === undefined ? {} : { adimlar }) });
     return { e, op20: () => (adimlar === undefined ? lotun(e.parti, 20) : urunu(e)) };
   };
-  const MALZEMESI = '2 adet (ürün|parça) serbest kalmadı: malzemesi karar beklerken sayılmış\\. Malzeme kabul edilince sayımını azaltıp yeniden girin\\.';
+  const MALZEMESI = '2 adet (ürün|parça) serbest kalmadı: malzemesi karar beklerken sayılmış\\. Malzeme kabul edilince sayımını azaltıp yeniden girin; kabul yazılamıyorsa ürünün lotuna uygunsuzluk açın\\.';
 
   for (const [ad, adimlar] of ROTALAR) {
     test(`yan malzemesi karar beklerken sayılan parça (${ad}): önceki adımın onayı serbest bırakmaz, reddi bulur; malzeme kabul edilip yeniden girilince serbesttir`, async () => {
@@ -40,8 +40,8 @@ describe('5401 malzemesi kararını bekleyen ve kola ayrılan parça (gerçek Po
         await defter();
       }
     });
-    test(`hammaddesi karar beklerken sayılan parça (${ad}): adımın kararı kendi ilk parçasını bağlar, kalanı malzemesini bekler`, async () => {
-      for (const [ne, sonuc] of [['onay', [2, 4, 0]], ['ret', [0, 4, 2]]] as const) {
+    test(`hammaddesi karar beklerken sayılan parça (${ad}): ret kendi ilk parçasını bağlar, onaylanan da kalan gibi malzemesini bekler`, async () => {
+      for (const [ne, sonuc] of [['onay', [0, 6, 0]], ['ret', [0, 4, 2]]] as const) {
         const { e, op20 } = await isAc(adimlar);
         await malzemeyi(e.parti, e.ist, 'serbest', 'karar_bekliyor');
         await adimaSay(e, 10, 4);
@@ -81,7 +81,7 @@ describe('5401 malzemesi kararını bekleyen ve kola ayrılan parça (gerçek Po
     }
   });
   test('hammaddesi karar beklerken sayılan parça, sayısı ya da hurdası azaltılınca adımın sonradan verilmiş kararıyla serbest kalmaz', async () => {
-    for (const [ad, adimlar] of ROTALAR) for (const [ne, op20nin, op10un] of [['onay', [2, 4, 0], [2, 3, 0]], ['ret', [0, 4, 2], [0, 3, 2]]] as const) {
+    for (const [ad, adimlar] of ROTALAR) for (const [ne, op20nin, op10un] of [['onay', [0, 6, 0], [0, 5, 0]], ['ret', [0, 4, 2], [0, 3, 2]]] as const) {
       const { e, op20 } = await isAc(adimlar);
       await malzemeyi(e.parti, e.ist, 'serbest', 'karar_bekliyor');
       await adimaSay(e, 10, 4);

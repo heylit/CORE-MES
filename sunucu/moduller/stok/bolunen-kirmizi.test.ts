@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { bakilacakIsleriHesapla } from './bakilacak-isler.ts';
 import { bolunenKirmiziOrtami } from './bolunen-kirmizi-ortak.test.ts';
 import { partiKaliteDurumuYap } from './disari.ts';
@@ -45,6 +46,42 @@ describe('bölünen işte üst işin kırmızı parçası', { timeout: 420_000 }
     assert.equal(await t.parcalar(ust, kol), 'OP10 red 30, OP20 red 3, ürün red 2');
     await t.say(kol, 30, 3);
     assert.equal(await t.parcalar(ust, kol), 'OP10 red 30, ürün red 5');
+    await t.defter();
+  });
+
+  // Hatalı ayırma üst işin lotunu ayırır; kolun önceden saydığı parça yeni partiye üst işin adıyla geçer. baska: OP 30 başka istasyondadır.
+  for (const [ad, sira, baska] of [
+    ['kol sayar', 'k25 k>28 u5 u>5', false], ['üst iş önce sayar', 'k25 u5 u>5 k>28', false], ['iki kez ayrılır', 'k10 a k15 k>28 u5 u>5', false],
+    ['kol kısım kısım sayar', 'k>2 k25 k>26 u5 u>5', false], ['OP 30 başka istasyonda', 'k25 u5 u>5 k>28', true], ['OP 30 başka istasyonda, kısım kısım', 'k>2 k25 k>26 u5 u>5', true],
+  ] as const) test(`kolda parça hatalı ayrılınca kolun saydığı kırmızı kalır: ${ad}`, async () => {
+    const { ust, kol } = await t.bol(true);
+    const ayir = async (): Promise<void> => {
+      await t.olur(t.istek('operator', 'POST', `/uretim-emirleri/${String(kol.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: 1, isEmriId: await t.isEmriNo(kol.id, 20) }));
+      const { id } = (await t.o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1', [kol.id]))!, kisi = await t.kisi('yonetici');
+      await t.tx((db) => hataliKarariVer(db, kisi, id, { karar: 'red', not: 'ORN', ncrKimlik: null, beklenenAdet: 1 }));
+    };
+    const yer = baska ? await t.istasyon('talasli') : undefined;
+    await t.say(kol, 20, 3);
+    await ayir();
+    for (const x of sira.split(' ')) {
+      const m = /^([ku])(>?)(\d+)$/.exec(x);
+      if (m === null) await ayir();
+      else await t.say(m[1] === 'k' ? kol : ust, m[2] === '' ? 20 : 30, Number(m[3]), m[2] === '' ? undefined : yer);
+    }
+    assert.equal(await t.parcalar(ust, kol), 'OP10 red 2, ürün red 33');
+    await t.defter();
+  });
+
+  test('kolda parça hatalı ayrılınca kolun saydığı bekleyen parça beklemede kalır', async () => {
+    const { ust, kol } = await t.bol(false, async (e) => {
+      const { id } = await t.kisi('yonetici');
+      await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId: e.parti, hedef: 'karar_bekliyor', aciklama: 'ORN karar' }));
+    });
+    await t.olur(t.istek('yonetici', 'POST', `/adimli-emirler/${String(kol.id)}/birlesme-plani`, { birlesmeOpNo: null, surum: await t.surumu(kol.id) }));
+    await t.say(kol, 20, 3);
+    await t.olur(t.istek('operator', 'POST', `/uretim-emirleri/${String(kol.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: 1, isEmriId: await t.isEmriNo(kol.id, 20) }));
+    await t.say(kol, 30, 3);
+    assert.equal(await t.parcalar(ust, kol), 'OP10 karar_bekliyor 32, ürün karar_bekliyor 3');
     await t.defter();
   });
 

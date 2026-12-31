@@ -111,7 +111,7 @@ describe('hatalı ayrılanın yanında bekleyen ya da reddedilmiş parça (gerç
       });
     }
   }
-  // İkinci malzemesi kalmamış lotun hatalı lotu paysız doğar; payı sonradan ayrılınca da yandaki bekleyenden alınmaz.
+  // İkinci malzemesi yetmeyen lotun hatalı lotu paysız doğar; payı sonradan ayrılınca da yandaki bekleyenden alınmaz.
   test('paysız doğan hatalı lotu, yanında 4 bekleyen: pay sonradan ayrılır, ret yalnız ayrılana işler', async () => {
     const e = await ac({ es: true, baslat: 10, lotlu: true });
     await yurut(e, '10+3');
@@ -120,8 +120,10 @@ describe('hatalı ayrılanın yanında bekleyen ya da reddedilmiş parça (gerç
     const is = await isEmri(e.id), eksik = (await o().vt.tek<{ m: number }>('SELECT malzeme_no::int AS m FROM uretim_emri WHERE id = $1', [e.id]))!.m;
     await o().sahip.sorgu("INSERT INTO stok_parti (malzeme_id, lot_no, refakat_partisi_id, acan_kisi_id, uretim_emri_id) SELECT $1, 'ORN-BOS-' || id, refakat_partisi_id, acan_kisi_id, uretim_emri_id FROM stok_parti WHERE id = $2", [eksik, e.parti]);
     await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar) VALUES ($1, $2, 1)', [is.id, eksik]);
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) SELECT p.malzeme_id, b.konum_id, p.id, 'serbest', 1, b.ilk_giris FROM stok_parti p, stok_bakiye b WHERE p.lot_no = 'ORN-BOS-' || $1::int AND b.parti_id = $1 AND b.miktar > 0 LIMIT 1", [e.parti]);
     const k = await ayir(e, 'ölçüm'), hatalida = async (): Promise<number> => (await o().vt.tek<{ m: number }>(
       `SELECT COALESCE(sum(b.miktar), 0)::float AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE r.hatali_kaydi_id = $1`, [k.kayit]))!.m;
+    await o().sahip.sorgu("DELETE FROM stok_bakiye b USING stok_parti p WHERE p.id = b.parti_id AND p.lot_no = 'ORN-BOS-' || $1::int", [e.parti]);
     await o().sahip.sorgu('DELETE FROM uretim_emirleri_is_emri_bileseni WHERE is_emri_id = $1 AND malzeme_no = $2', [is.id, eksik]);
     assert.deepEqual([await hatalida(), await durum()], [0, [[0, 7, 0, 0], [0, 0, 0, 0]]]);
     const yonetici = await t.kisi('yonetici');
