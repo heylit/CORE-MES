@@ -11,6 +11,8 @@ for (const lotlu of [true, false]) describe(`elle verilmiş işte önceki operas
     'E40 10:9 A1 20:9 K 30:8', 'E45 10:9 20:9 A2 H 30:7',
     'E20 10:9 20:4 30:4 A2 K 20:5 30:3', 'E20 10:1 A2 K 10:8 20:9 30:7',
     'E10 10:9 A1 A1 H K 20:4 20:5 30:7',
+    // İkinci karar geldiğinde stoktan gelecek pay bitmiştir.
+    'E40 10:9 A1 A1 H H 20:9 30:7', 'E40 10:9 A1 H A1 H 20:9 30:7', 'E30 10:9 A1 A2 A1 H H K 20:9 30:5',
   ]) test(`${rota}: ${dizi}`, async () => {
     assert.equal(await t.duran(await t.kurVeYurut(dizi, g)), 'ham 20');
   });
