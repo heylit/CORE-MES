@@ -260,7 +260,13 @@ const takvimleriOku = (db: Db, simdi: number, istekler: readonly TakvimKaynagi[]
 function takvimleriCevir(okunan: Awaited<ReturnType<typeof takvimleriOku>>, simdi: number) {
   const takvimler = new Map<string, Aralik[] | null>();
   const takvimsizKapali = new Map<string, Aralik[]>();
-  const dakikasi = (iso: string) => (Date.parse(iso) - simdi) / DK;
+  // Aynı düzendeki kaynakların anları aynıdır: her an bir kez çözülür.
+  const dakikalar = new Map<string, number>();
+  const dakikasi = (iso: string): number => {
+    let x = dakikalar.get(iso);
+    if (x === undefined) dakikalar.set(iso, x = (Date.parse(iso) - simdi) / DK);
+    return x;
+  };
   for (const [anahtar, t] of okunan) {
     const tanimsiz = vardiyasiTanimsiz(t);
     takvimler.set(anahtar, tanimsiz || t === null ? null : t.araliklar.map((a) => ({ baslangic: dakikasi(a.baslangic), bitis: dakikasi(a.bitis) })));
