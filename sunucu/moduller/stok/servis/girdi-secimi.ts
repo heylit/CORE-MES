@@ -25,7 +25,7 @@ import { aileSiniri, emrinDuranEksisi, emrinSatirPayi, emrinStatuPayi } from './
 import { hesapKapsaminda } from './adim-okumasi.ts';
 import type { ParcaHali } from './isin-payi.ts';
 import { adimGirdiPayi, adimStatusu } from './adim-plani.ts';
-import { type MirasKabulu, adimHedefi, adimSayilanlari, kabulYok } from './miras.ts';
+import { type MirasKabulu, adimHedefi, adimSayilanlari, kabulYok, kararlarinEksisi } from './miras.ts';
 import { musteriyeGore } from './parti-sahibi.ts';
 import { emrinHakki, rezerveDegistir, stokHakki } from './rezerve.ts';
 import {
@@ -139,7 +139,26 @@ async function gorunmeyenPay(db: Db, y: UretimYazimi, yer: { malzemeId: number; 
   const ortulu = (await ortuluParcalar(db, [yer.malzemeId]))(yer, emirler, gorunen);
   if (ortulu >= eksik) return eksik;
   const kalan = eksik - ortulu - await mirastan();
-  return kalan <= 0n ? ortulu : ortulu + await hesapKapsaminda(db, () => fazlaninOrttugu(db, y, yer, kalan, gorunen + ortulu));
+  if (kalan <= 0n) return ortulu;
+  return ortulu + await hesapKapsaminda(db, async () => {
+    const karardan = await kararinOrttugu(db, y, yer, kalan, gorunen + ortulu);
+    return karardan + (karardan >= kalan ? 0n : await fazlaninOrttugu(db, y, yer, kalan - karardan, gorunen + ortulu + karardan));
+  });
+}
+// 5739: kardeşin ayırdığı parçanın kararı, önceki operasyonu sayılmadan verilince eksi bırakır; kardeş sayınca kapanır. O arada işin kendi parçası
+// satırda eksik görünür: işin (ayırdıklarıyla) bıraktığı, o eksinin örttüğü kadar alınır.
+async function kararinOrttugu(db: Db, y: UretimYazimi, yer: { malzemeId: number; konumId: number; statuId: number | null }, eksik: bigint, alinan: bigint): Promise<bigint> {
+  if (yer.statuId === null || y.parcaninAdimi !== undefined) return 0n;
+  const eksiler = await kararlarinEksisi(db, y.uretimEmriId, yer.malzemeId, yer.statuId);
+  if (eksiler.oteki <= 0n) return 0n;
+  const { uyeler } = await emirAilesi(db, [y.uretimEmriId]), kendi = [y.uretimEmriId, ...await emrinBirlesmisKollari(db, y.uretimEmriId), ...eksiler.kendiKollari];
+  let duran = 0n, isin = 0n;
+  for (const n of await sorgular.satirdakiOtekiNetler(db, { ...yer, partiId: null, statuId: yer.statuId, emirler: [] })) {
+    if (uyeler.includes(n.uretimEmriId)) duran += binde(n.net);
+    if (kendi.includes(n.uretimEmriId)) isin += binde(n.net);
+  }
+  const acilan = [duran + eksiler.oteki, isin].reduce((a, b) => (b < a ? b : a)) - alinan;
+  return acilan <= 0n ? 0n : [acilan, eksiler.oteki, eksik].reduce((a, b) => (b < a ? b : a));
 }
 async function fazlaninOrttugu(db: Db, y: UretimYazimi, yer: { malzemeId: number; konumId: number; statuId: number | null }, eksik: bigint, alinan: bigint): Promise<bigint> {
   const { malzemeId, konumId, statuId } = yer;
