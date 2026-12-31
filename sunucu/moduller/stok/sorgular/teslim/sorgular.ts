@@ -126,6 +126,11 @@ export const kaynagindaKalanTeslimler = (db: Db, dakika: number): Promise<{ uret
   db.sorgu(`SELECT uretim_emri_id AS "uretimEmriId", malzeme_id AS "malzemeId", max(kapatan_kisi_id) AS "kisiId" FROM stok_teslim t
              WHERE kapanis > now() - $1 * interval '1 minute' AND uretim_emri_id IS NOT NULL AND parti_id IS NOT NULL AND (durum IN ('iptal', 'red') OR alinan < miktar) AND ${HATALI_TESLIMI_DEGIL_SQL('t')}
              GROUP BY 1, 2 ORDER BY 2, 1`, [dakika]);
+// Son dakikalarda istasyonda kullanılabilir hâle gelen partiler, kararı yazanla.
+export const kabulEdilenPartiler = (db: Db, dakika: number): Promise<{ partiId: number; kisiId: number }[]> =>
+  db.sorgu(`SELECT h.parti_id::int AS "partiId", max(h.kisi_id)::int AS "kisiId" FROM stok_hareketi h JOIN stok_konum k ON k.id = h.hedef_konum_id AND k.tur IN ('istasyon', 'ara_alan')
+             WHERE h.zaman > now() - $1 * interval '1 minute' AND h.tur = 'transfer' AND h.parti_id IS NOT NULL AND h.hedef_konum_id = h.kaynak_konum_id
+               AND h.kaynak_kalite_durumu IN ('karar_bekliyor', 'red') AND h.hedef_kalite_durumu IN ('serbest', 'sartli') GROUP BY 1 ORDER BY 1`, [dakika]);
 export const teslimAraAlanlari = (db: Db): Promise<{ id: number; kod: string; ad: string | null }[]> =>
   db.sorgu("SELECT id, kod, ad FROM stok_konum WHERE aktif AND tur = 'ara_alan' ORDER BY kod");
 export const konumdakiPartiler = async (db: Db, malzemeId: number, konumId: number, statuId: number | null, kalite: KaliteDurumu = 'serbest'): Promise<(number | null)[]> =>

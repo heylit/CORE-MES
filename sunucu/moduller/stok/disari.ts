@@ -106,6 +106,8 @@ export const lotlarinRedPaylari = (db: Db, partiIdler: readonly number[]): Promi
 // 5398: lotların kırmızı parçasından yapılmış ya da onu almış lotlar.
 export { birakilanUrunuAyir, kirmizidanYapilanLotlar, urunuBekleyenIsler } from './servis/kirmizi-soyu.ts';
 export const birakilacakHaller = (...g: Parameters<typeof servis.birakilacakHaller>): ReturnType<typeof servis.birakilacakHaller> => servis.birakilacakHaller(...g);
+// 5754: kabulle kapanan eksinin şartı yazılamayan ürünü; karar bütün yazmalarından sonra bir kez okunur.
+export const kapanisUyarilariAl = (db: Db): string[] => servis.kapanisUyarilariAl(db);
 export const uygunsuzluktanBirak = (...g: Parameters<typeof servis.uygunsuzluktanBirak>): ReturnType<typeof servis.uygunsuzluktanBirak> =>
   akistan(g[0], 'kalite', () => servis.uygunsuzluktanBirak(...g));
 // 5399: defterdeki hareketlerinden uygunsuzluğun kendi ayırdığı (kapanışta bırakılan eksi); lotlarda ayrılmadan kalan; yazılışı farklı aynı lot no.
