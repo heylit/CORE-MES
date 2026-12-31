@@ -8,7 +8,7 @@ import type { Emir } from './karar-eksisi-ortak.test.ts';
 
 // 5795: kol üst işin lotundan saydıktan sonra lotun kararı değişir. Kolun sonraki operasyonu ve ürünü yeni kararı taşır, üst iş yalnız kendi parçasını alır.
 // k kol (30), u üst iş (5): k30 OP 20'yi, k>30 OP 30'u sayar. qR lotun hepsi, yR12 son yerden başlayarak 12'si; B karar bekliyor, R red, o şartlı, S serbest.
-// a: kolda bir parça hatalı ayrılır, hurda olur. u-5 sayımdan 5 düşer. İki kollu dizide (M) kol 20, ikinci kol m 10.
+// ka2K: kolda iki parça hatalı ayrılır ve kabul edilir (H hurda, R red); a, ka1H'dir. X: iş bölünmez, u hepsidir. u-5 sayımdan 5 düşer. İki kollu dizide (M) kol 20, ikinci kol m 10.
 const KALITE = { B: 'karar_bekliyor', R: 'red', o: 'sartli', S: 'serbest' } as const satisfies Record<string, KaliteDurumu>;
 describe('bölünen işte lotun sonradan değişen kararı', { timeout: 420_000 }, () => {
   const t = bolunenKirmiziOrtami('stok_bolunen_karar');
@@ -25,21 +25,21 @@ describe('bölünen işte lotun sonradan değişen kararı', { timeout: 420_000 
       await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId: b.p, hedef, aciklama: 'ORN karar', satirlar: [{ konumId: b.k, statuId: b.s, kaliteDurumu: b.q, miktar: String(m) }] }));
     }
   };
-  const ayir = async (kol: Emir): Promise<void> => {
-    await t.olur(t.istek('operator', 'POST', `/uretim-emirleri/${String(kol.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: 1, isEmriId: await t.isEmriNo(kol.id, 20) }));
-    const { id } = (await t.o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1', [kol.id]))!, kisi = await t.kisi('yonetici');
-    await t.tx((db) => hataliKarariVer(db, kisi, id, { karar: 'hurda', not: 'ORN', ncrKimlik: null, beklenenAdet: 1 }));
+  const ayir = async (is: Emir, adet: number, karar: 'hurda' | 'kabul' | 'red'): Promise<void> => {
+    await t.olur(t.istek('operator', 'POST', `/uretim-emirleri/${String(is.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet, isEmriId: await t.isEmriNo(is.id, 20) }));
+    const { id } = (await t.o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1', [is.id]))!, kisi = await t.kisi('yonetici');
+    await t.tx((db) => hataliKarariVer(db, kisi, id, { karar, not: 'ORN', ncrKimlik: null, beklenenAdet: adet }));
   };
   const kos = async (dizi: string, baska: boolean): Promise<string> => {
-    const [ilk, ...adimlar] = dizi.split(' '), ikiKollu = adimlar[0] === 'M';
+    const [ilk, ...adimlar] = dizi.split(' '), ikiKollu = adimlar[0] === 'M', butun = adimlar[0] === 'X';
     const isler: Record<string, Emir> = {};
-    if (ikiKollu) {
+    if (ikiKollu || butun) {
       const e = await t.ac({ lotlu: true, ayri: true, baslat: 10 });
       await t.yurut(e, '10+35');
       await t.bitir(e, 10);
       await cevir(KALITE[ilk as keyof typeof KALITE], 35);
       isler['u'] = e;
-      for (const [ad, adet] of [['k', 20], ['m', 10]] as const) {
+      for (const [ad, adet] of butun ? [] : [['k', 20], ['m', 10]] as const) {
         const { altEmirId } = await t.olur(t.istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${String(e.id)}/bol`, { adimSira: 2, adet, birlesmeOpNo: 30, surum: await t.surumu(e.id) }));
         isler[ad] = { ...e, id: altEmirId };
       }
@@ -49,9 +49,11 @@ describe('bölünen işte lotun sonradan değişen kararı', { timeout: 420_000 
     }
     for (const [ad, e] of Object.entries(isler)) if (ad !== 'u') await t.olur(t.istek('yonetici', 'POST', `/adimli-emirler/${String(e.id)}/birlesme-plani`, { birlesmeOpNo: null, surum: await t.surumu(e.id) }));
     const yer = baska ? await t.istasyon('talasli') : undefined;
-    for (const x of adimlar.slice(ikiKollu ? 1 : 0)) {
+    for (const x of adimlar.slice(ikiKollu || butun ? 1 : 0)) {
+      const h = /^([kum])a(\d)([HKR])$/.exec(x);
+      if (h !== null) { await ayir(isler[h[1]!]!, Number(h[2]), ({ H: 'hurda', K: 'kabul', R: 'red' } as const)[h[3] as 'H' | 'K' | 'R']); continue; }
       const m = /^([kumqya])(>?)([BRoS]?)(-?\d*)$/.exec(x)!;
-      if (m[1] === 'a') await ayir(isler['k']!);
+      if (m[1] === 'a') await ayir(isler['k']!, 1, 'hurda');
       else if (m[1] === 'q' || m[1] === 'y') await cevir(KALITE[m[3] as keyof typeof KALITE], m[1] === 'q' ? 35 : Number(m[4]));
       else if (m[4]!.startsWith('-')) await t.yurut(isler[m[1]!]!, `${m[2] === '' ? '20' : '30'}${m[4]!}`);
       else await t.say(isler[m[1]!]!, m[2] === '' ? 20 : 30, Number(m[4]), m[2] === '' ? undefined : yer);
@@ -78,6 +80,15 @@ describe('bölünen işte lotun sonradan değişen kararı', { timeout: 420_000 
       ['S u5 u-5 k30 u5 k>30 u>5', 'ürün serbest 35'], ['S u5 u-5 k30 u5 qR k>30 u>5', 'ürün red 35'], ['S u5 u-2 k30 u2 qR u>5 k>30', 'ürün red 35'],
       ['S k30 u5 k-10 k10 qR k>30 u>5', 'ürün red 35'], ['S u5 u-5 k10 u5 k20 qo u>5 k>30', 'ürün sartli 35'], ['S M m10 m-10 k20 m10 u5 qR m>10 k>20 u>5', 'ürün red 35'],
       ['S M u5 u-5 m10 k20 u5 qR m>10 k>20 u>5', 'ürün red 35'],
+    ] as const) assert.equal(await kos(dizi, baska), beklenen, dizi);
+  });
+  // 5804: kolda ayrılan hatalı parça kolun kendi lotundandır, üst işin payı eksilmez. Kabul edilen, teslim alınmadan işlenmiş parça işlendiği istasyonda durur:
+  // sonraki operasyon onu bulur, sonradan gelen karar ona da işler.
+  for (const baska of [false, true]) test(`5804: hatalı ayrılan parça kararını ve yerini korur${baska ? ' (OP 30 başka istasyonda)' : ''}`, async () => {
+    for (const [dizi, beklenen] of [
+      ['B k10 qo ka1H k19 k>29 u5 u>5', 'ürün sartli 34'], ['B k10 qo ka1K k19 u5 u>5 k>30', 'ürün sartli 35'], ['B k10 qo ka2R k18 u5 k>28 u>5', 'OP10 red 2, ürün sartli 33'],
+      ['B k10 qo ka3K ka1H k16 k>29 u5 u>5', 'ürün sartli 34'], ['S k10 ka2K k18 u5 qR k>30 u>5', 'ürün red 35'], ['B M m5 qo ma1H k20 m4 u5 k>20 m>9 u>5', 'ürün sartli 34'],
+      ['S X u10 ua2K u23 u>35', 'ürün serbest 35'], ['S X u10 ua2K u23 qR u>35', 'ürün red 35'],
     ] as const) assert.equal(await kos(dizi, baska), beklenen, dizi);
   });
 });

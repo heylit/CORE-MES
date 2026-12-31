@@ -508,6 +508,18 @@ export async function karantinaAyir(db: Db, g: KarantinaIstegi): Promise<Karanti
 }
 const parcadakiPay = async (db: Db, g: KarantinaIstegi): Promise<GirdiPayi[]> =>
   (await adimdakiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet) ?? await reworktekiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet) ?? []).filter((x) => x.miktar > 0n);
+// 5804: kolun istasyonunda yalnız üst işin lotu duruyorsa (kol bölünmeden kalan lottan saydı) ve orada bu parça yoksa, sayılmamış parça kolun önceki
+// istasyondaki kendi lotundadır; üst işin lotundan alınsaydı üst işin payı eksilir, kolun lotunda sahipsiz parça kalırdı.
+async function kolunKendiLotu(db: Db, g: { emirler: number[]; lotId: number; kendisi: boolean; konumId: number | null; parcada: readonly GirdiPayi[] }): Promise<number | null> {
+  if (g.kendisi || g.konumId === null || g.parcada.length === 0) return null;
+  const yeter = async (lot: number, konumId: number | null): Promise<boolean> => {
+    const satirlar = await kaynakSatirlari(db, lot, konumId);
+    return g.parcada.every((k) => satirlar.some((b) => b.malzemeId === k.malzemeId && b.statuId === k.statuId && b.miktar >= k.miktar));
+  };
+  if (await yeter(g.lotId, g.konumId)) return null;
+  for (const lot of await sorgular.emirlerinDoluLotlari(db, g.emirler)) if (await yeter(lot, null)) return lot;
+  return null;
+}
 async function karantinaLotuAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaAyirmasi> {
   const yok = { lot: null, saglam: null, uyari: null };
   // Aday: işin ve ona katılmış partilerin lotu; payı bekleyen partide bütün üst işlerin lotu da.
@@ -561,7 +573,8 @@ async function karantinaLotuAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaA
       } satisfies HataliLotSecimi);
     }
     lotId = [...adaylar.keys()][0]!;
-    if (g.refakatPartisiId !== null) yonlendi = parcaLotundan(adaylar.get(lotId)!);
+    lotId = await kolunKendiLotu(db, { emirler: kendi, lotId, kendisi: bulunan.get(lotId)!.kendi, konumId, parcada }) ?? lotId;
+    if (g.refakatPartisiId !== null) yonlendi = parcaLotundan(adaylar.get(lotId) ?? (await sorgular.etkinRefakatPartisiBul(db, lotId))!.uretimLotNo!);
   }
   const ust = await lotKilitle(db, lotId);
   if (ust === null || ust.uretimLotNo === null) throw dogrulama('Malzeme kartı bulunamadı.', 'refakatPartisiId');
@@ -844,7 +857,11 @@ async function karantinaLotuKarari(db: Db, g: KarantinaKarariIstegi, dondu: (don
   if (!(await sorgular.kaliteKarariYaz(db, k.id, g.karar))) throw cakisma(`${k.uretimLotNo} lotunun kalite kararı verilmiş.`);
   const karantina = { id: k.id, lotNo: k.uretimLotNo };
   const istasyonKonumId = donen[0]?.konumId;
-  const parca = istasyonKonumId === undefined || kaynak === null ? null : { kaynakId: kaynak.id, istasyonKonumId, yerler: yerAdetleri(anaOnce(duran, donen), g.adet, istasyonKonumId), donen: donen.filter((d) => d.takilan === undefined), once: new Map<string, bigint>() };
+  // 5804: pay, teslim alınmadan işlenen parçada önceki istasyondan ayrılır; oradan hiç gitmediyse parça götürülmemiştir, sayılınca istasyondadır. Geri
+  // konsaydı sonraki operasyon onu bulamaz, eksiden sayardı.
+  const kokenler = g.karar === 'rework' ? [] : await sorgular.hataliPayiKokeni(db, k.id);
+  const goturulen = duran.filter((t) => !kokenler.some((x) => x.malzemeId === t.malzemeId && x.statuId === t.statuId && x.konumId === t.konumId));
+  const parca = istasyonKonumId === undefined || kaynak === null ? null : { kaynakId: kaynak.id, istasyonKonumId, yerler: yerAdetleri(anaOnce(goturulen, donen), g.adet, istasyonKonumId), donen: donen.filter((d) => d.takilan === undefined), once: new Map<string, bigint>() };
   // 4694 b: hurdada -H kendisi hurda lotudur, ikinci lot doğmaz.
   // Uygunsuzluğa katılan parça sonraki istasyona gitmez; nedeni uyarıdadır.
   if (g.karar !== 'hurda' && g.karar !== 'rework') return { ...yok, karantina, kaynak, parca: katildi ? null : parca, uyari: uyariyla(null) };
