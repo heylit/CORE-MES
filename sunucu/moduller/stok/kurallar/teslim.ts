@@ -117,8 +117,9 @@ export function teslimFazlasi(gonderilen: string, alinan: string): string | null
   return f > 0n ? bindenMetin(f) : null;
 }
 // Kısmi karşılanan isteğin kalanı (kart #1410, kullanıcı kararı "Kalanla açık"): istek karşılananla kapanır, kalan yeni istekle açık kalır.
-export function istekKalani(istenen: string, karsilanan: string): string | null {
-  const k = binde(istenen) - binde(karsilanan);
+// 5769: teslimi geri alınıp yeniden eksik kapanan istekte, iptal olmamış önceki kalan kendi miktarını zaten istiyor; eksiği kadar açılır.
+export function acilacakKalan(istenen: string, karsilanan: string, oncekiler: readonly { durum: MalzemeIstegiDurumu; miktar: string }[]): string | null {
+  const k = oncekiler.reduce((t, x) => (x.durum === 'iptal' ? t : t - binde(x.miktar)), binde(istenen) - binde(karsilanan));
   return k > 0n ? bindenMetin(k) : null;
 }
 // 4746: isteğe daha gönderilebilecek miktar; yoldaki de alınan da isteği karşılar.
