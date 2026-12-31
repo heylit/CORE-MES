@@ -61,12 +61,12 @@ export const uygunsuzlugaDonenler = (db: Db, konumId: number, partiIdler: readon
     [konumId, partiIdler, RET_KALKINCA_VERILDI]);
 // 5383: konumun kırmızı satırından başka yere, başka lota ya da stoktan (stoktan) çıkan parça; geri alınmış çıkış sayılmaz.
 // hedefPartiId: aynı yerde ve operasyonda geçtiği öteki lot; hatalı ayrılanın lotuysa hataliya. Başka yere gittiyse null.
-export interface KirmizidanCikan { hareketId: number; partiId: number; statuId: number | null; miktar: string; stoktan: boolean; hedefPartiId: number | null; hataliya: boolean; sarfEden: number | null }
+export interface KirmizidanCikan { hareketId: number; partiId: number; statuId: number | null; miktar: string; stoktan: boolean; hedefPartiId: number | null; hataliya: boolean; sarfEden: number | null; emirId: number | null; zaman: string }
 export const kirmizidanCikanlar = (db: Db, konumId: number, partiIdler: readonly number[]): Promise<KirmizidanCikan[]> =>
   db.sorgu(
     `SELECT h.id::int AS "hareketId", h.parti_id::int AS "partiId", h.kaynak_statu_id AS "statuId", h.miktar::text, h.hedef_konum_id IS NULL AS stoktan, CASE WHEN h.cikis_nedeni = 'uretime_sarf' THEN h.uretim_emri_id END AS "sarfEden",
             CASE WHEN h.hedef_konum_id = $1 AND h.hedef_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id THEN h.hedef_parti_id END::int AS "hedefPartiId",
-            h.hedef_parti_id <> h.parti_id AND ${HATALI_LOTU('h.hedef_parti_id')} AS hataliya FROM stok_hareketi h
+            h.hedef_parti_id <> h.parti_id AND ${HATALI_LOTU('h.hedef_parti_id')} AS hataliya, h.uretim_emri_id AS "emirId", h.zaman::text AS zaman FROM stok_hareketi h
       WHERE h.parti_id = ANY($2::bigint[]) AND h.kaynak_konum_id = $1 AND h.kaynak_kalite_durumu = 'red'
         AND (h.hedef_konum_id IS DISTINCT FROM $1 OR COALESCE(h.hedef_parti_id, h.parti_id) <> h.parti_id)
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [konumId, partiIdler]);

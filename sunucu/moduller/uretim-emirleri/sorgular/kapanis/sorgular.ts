@@ -412,11 +412,11 @@ export function ayrilanHataliKollar(db: Db, emirIdleri: readonly number[]): Prom
 }
 
 // 4823: adımda hatalı ayrılıp kararı bekleyen ya da reworke giden, kolu (ya da emrin kendisi) açık parça: kararı lot kararı değil kendi kararıdır.
-// redDahil (5572): reddine karar verilenler de, kolu kapansa bile. kararli: rework.
-export interface AyrilanHatali { id: number; hedefEmirId: number; adet: number; kararli: boolean; zaman: string }
+// redDahil (5572): reddine karar verilenler de, kolu kapansa bile. kararli: rework. redZamani: red kararının anı.
+export interface AyrilanHatali { id: number; hedefEmirId: number; adet: number; kararli: boolean; zaman: string; redZamani: string | null }
 export const adimdaAyrilanHatalilar = (db: Db, isEmriId: number, redDahil = false): Promise<AyrilanHatali[]> =>
   db.sorgu(
-    `SELECT h.id, h.hedef_emir_id AS "hedefEmirId", h.adet, h.karar IS NOT DISTINCT FROM 'rework' AS kararli, h.zaman::text AS zaman
+    `SELECT h.id, h.hedef_emir_id AS "hedefEmirId", h.adet, h.karar IS NOT DISTINCT FROM 'rework' AS kararli, h.zaman::text AS zaman, CASE WHEN h.karar = 'red' THEN h.karar_zamani::text END AS "redZamani"
        FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emri k ON k.id = h.hedef_emir_id
       WHERE h.is_emri_id = $1 AND h.iptal_zamani IS NULL AND (((h.karar IS NULL OR h.karar = 'rework') AND k.durum IN ('taslak', 'planli', 'basladi')) OR ($2 AND h.karar = 'red'))
       ORDER BY h.id`, [isEmriId, redDahil]);

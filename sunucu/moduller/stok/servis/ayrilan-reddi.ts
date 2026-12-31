@@ -16,6 +16,7 @@ import { korumali, siraliKilitle } from './ortak.ts';
 import { aileSiniri } from './rezerv-emri.ts';
 import { rezerveDegistir, stokHakki } from './rezerve.ts';
 import { ustPayiniGecir } from './emir-kapanisi.ts';
+import { ayrilaninKirmizisi } from './lot-reddi.ts';
 import { elleVerilenleriOku } from './uretim-hazirligi.ts';
 import { kilitliYeter, sayimKarti, type UretimYazimi } from './yazim-tipleri.ts';
 
@@ -36,13 +37,20 @@ async function acikPayOkuyucu(db: Db, konumId: number | null, kayitlar: readonly
     if (!paylar.has(anahtar)) paylar.set(anahtar, await adimdakiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet) ?? await reworktekiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet));
     const pay = (paylar.get(anahtar) ?? []).filter((p) => yalniz === undefined || p.malzemeId === yalniz);
     const cikanlar = hepsi?.filter((c) => c.kayitId === g.hataliKaydiId) ?? await sorgular.ayrilanReddiCikanlari(db, [g.hataliKaydiId], [...new Set(pay.map((p) => p.malzemeId))]);
-    return pay.flatMap(({ malzemeId, statuId, miktar }) => {
+    const acik = pay.flatMap(({ malzemeId, statuId, miktar }) => {
       const bu = cikanlar.find((c) => c.malzemeId === malzemeId && c.statuId === statuId);
       // Kola ayrılan parçanın elle verilen payı kola geçmiştir; kol kapanınca ana işe döner.
       const kolda = verilen(sahibi(g), malzemeId, statuId);
       const v = (kolda?.elle ?? 0n) > 0n || (kolda?.aile?.elleGecen ?? 0n) > 0n ? kolda : verilen(g.uretimEmriId, malzemeId, statuId);
       const istenen = bu?.ayrildi === true ? 0n : istasyondanBeklenen(miktar, v) - binde(bu?.kirmizi ?? '0');
       return istenen > 0n ? [{ malzemeId, statuId, konumId, istenen }] : [];
+    });
+    // Ayrılmadan önce lotuyla reddedilmiş pay zaten kırmızıdır; serbestten alınsaydı lotun kabul edilen parçası da kırmızı olurdu.
+    const lotla = acik.length === 0 ? null : await ayrilaninKirmizisi(db, { ...g, konumId, kayitId: g.hataliKaydiId });
+    if (lotla === null) return acik;
+    return acik.flatMap((p) => {
+      const n = lotla.yerler.findIndex((y) => y.malzemeId === p.malzemeId && (y.statuler === null || y.statuler.includes(p.statuId))), istenen = p.istenen - (lotla.red[n] ?? 0n);
+      return istenen > 0n ? [{ ...p, istenen }] : [];
     });
   };
 }
