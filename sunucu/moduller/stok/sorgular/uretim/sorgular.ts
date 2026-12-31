@@ -951,7 +951,7 @@ export const islerinSartlisi = (
                                 AND t.parti_id = b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
      FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
     WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND b.kalite_durumu = 'sartli' AND b.miktar > 0 AND p.uretim_emri_id = ANY($3::int[])
-      AND NOT k.firma_yeri AND k.tur NOT IN (${AYRILMIS_SQL}) AND ${HATALI_PAYI_DEGIL_SQL('b')}
+      AND NOT k.firma_yeri AND k.tur NOT IN (${AYRILMIS_SQL})
     ORDER BY b.ilk_giris, b.id`, [g.malzemeId, g.statuId, [...g.isler]]);
 // 5476: işlerin bu hâlde kırmızıyken yerinde kabul edilen parçası.
 export const kabulEdilenKirmizi = async (db: Db, g: { malzemeId: number; statuId: number | null; aile: readonly number[] }): Promise<string> => (await db.tek<{ miktar: string }>(
