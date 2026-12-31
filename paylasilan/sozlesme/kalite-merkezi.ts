@@ -81,6 +81,9 @@ export const kmKarantinaPartileriCevabi = z.object({ partiler: z.array(karantina
 // Aynı kararlarla kapanmış uygunsuzluklardan, kendi ayırdığı parçası hâlâ kırmızı duranlar.
 export const kmKirmiziKalanlarCevabi = z.object({ kalanlar: z.array(z.object({ kimlik: z.string(), miktar: z.string() })) });
 export type KmKirmiziKalanlarCevabi = z.output<typeof kmKirmiziKalanlarCevabi>;
+// 5678: uygunsuzluğun ayırdığı ya da bıraktığı parçadan yerinde ve durumunda duranların etiketleri.
+export const kmUygunsuzlukEtiketleriCevabi = z.object({ kayitlar: z.array(z.object({ kimlik: z.string(), etiketler: z.array(kararEtiketi) })) });
+export type KmUygunsuzlukEtiketleriCevabi = z.output<typeof kmUygunsuzlukEtiketleriCevabi>;
 // 5380: bırakılacak bir partinin miktarı bildirilmediyse ya da pencere açıkken değiştiyse kapanış yazılmaz, 409 ONAY_GEREKLI bu ayrıntıyla döner; kişi
 // miktarları yazınca aynı istek `serbestMiktarlar` ile yinelenir. Liste boşsa bırakılacak parça kalmamıştır.
 export const kmKarantinaSorusu = z.object({ karantinaPartileri: z.array(karantinaPartisi) });
@@ -110,7 +113,7 @@ export type KmDofKapatGovdesi = z.output<typeof kmDofKapatGovdesi>;
 export const kmSurumCevabi = z.object({ surum: z.number().int().nonnegative() });
 // uyari: kapanan NCR partiyi serbest bırakamadıysa nedeni; açık NCR kaydedilince stokta istenen ayrılmadıysa nedeni (5399). bilgi: istenen
 // ayrıldıysa ne ayrıldığı. İkisi tek satırdır; kayıt yazılmıştır.
-export const kmOnaylaCevabi = kmSurumCevabi.extend({ uyari: z.string().optional(), bilgi: z.string().optional() });
+export const kmOnaylaCevabi = kmSurumCevabi.extend({ uyari: z.string().optional(), bilgi: z.string().optional(), etiketler: z.array(kararEtiketi).optional() });
 export type KmOnaylaCevabi = z.infer<typeof kmOnaylaCevabi>;
 
 // Dosya içeriği ortak dosya deposuna (`/dosyalar`) yüklenir; bu uç onu uygulamanın dosya kimliğine bağlar.

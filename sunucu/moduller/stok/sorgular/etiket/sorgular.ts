@@ -35,18 +35,25 @@ const KENDI_KAGIDI_YOK = `NOT (right(coalesce(h.aciklama, ''), ${String(AYRILAN_
 // Kalite durumunu değiştiren yer içi hareket (karantina, karar, şartlı, red, serbest bırakma) ve onun vardığı dolu bakiye satırı.
 // Girişte kabulde basılmaz (897 b): yalnız iki konumlu (kaynaklı) hareket sayılır. Aynı durumda yer değiştirme sayılmaz.
 // Aynı yerdeki başka hâl (işlenmemiş malzeme) karardan geçmemiştir, satırı ayrıdır.
+// Bir kısmı kararla çıkan kırmızının kalanı da değişmiş sayılır: kâğıdındaki adet eskidi. Parça bırakılmadan önce aynı işlemde (aynı zaman)
+// eski yerine taşındıysa kalan, taşımanın kaynağındadır.
 export const etiketKaliteDegisimleri = (db: Db, baslangic: string): Promise<EtiketKaliteDegisimi[]> => db.sorgu(
-  `WITH d AS (
-     SELECT h.parti_id, h.hedef_konum_id, h.hedef_statu_id, coalesce(h.hedef_kalite_durumu, 'serbest') AS kalite, max(h.zaman) AS z
-       FROM stok_hareketi h
+  `WITH h AS (
+     SELECT h.* FROM stok_hareketi h
       WHERE h.zaman >= $1::timestamptz AND h.parti_id IS NOT NULL AND h.kaynak_konum_id IS NOT NULL AND h.hedef_konum_id IS NOT NULL
-        AND coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest') AND ${KENDI_KAGIDI_YOK}
+        AND coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest')
+   ), d AS (
+     SELECT y.parti_id, y.konum, y.statu, y.kalite, max(y.zaman) AS z
+       FROM (SELECT h.parti_id, h.hedef_konum_id AS konum, h.hedef_statu_id AS statu, coalesce(h.hedef_kalite_durumu, 'serbest') AS kalite, h.zaman FROM h WHERE ${KENDI_KAGIDI_YOK}
+             UNION ALL SELECT m.parti_id, m.kaynak_konum_id, m.kaynak_statu_id, 'red', m.zaman FROM h
+               JOIN stok_hareketi m ON m.parti_id = h.parti_id AND m.zaman = h.zaman AND m.kaynak_kalite_durumu = 'red' AND m.kaynak_konum_id IS NOT NULL
+              WHERE h.kaynak_kalite_durumu = 'red') y
       GROUP BY 1, 2, 3, 4
    )
    SELECT b.id::int AS "bakiyeId", p.lot_no AS "lotNo", b.malzeme_id AS "malzemeId", k.kod AS "konumKod", b.miktar::text AS miktar,
           b.kalite_durumu AS "kaliteDurumu", ${zamanMetni('d.z')} AS degisim,
           (SELECT r.hatali_kaydi_id::int FROM stok_refakat_partisi r WHERE r.id = p.refakat_partisi_id AND ${REDDI_DURUYOR}) AS "reddedilenKayitId"
-     FROM d JOIN stok_bakiye b ON b.parti_id = d.parti_id AND b.konum_id = d.hedef_konum_id AND b.statu_id IS NOT DISTINCT FROM d.hedef_statu_id AND b.kalite_durumu = d.kalite
+     FROM d JOIN stok_bakiye b ON b.parti_id = d.parti_id AND b.konum_id = d.konum AND b.statu_id IS NOT DISTINCT FROM d.statu AND b.kalite_durumu = d.kalite
      JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
     WHERE b.miktar > 0
     ORDER BY d.z DESC, b.id DESC LIMIT ${String(EN_COK)}`, [baslangic]);
@@ -55,17 +62,18 @@ export const reddiBozulanKayitlar = async (db: Db, kayitIdler: readonly number[]
   new Set((kayitIdler.length === 0 ? [] : await db.sorgu<{ id: number }>(
     `SELECT r.hatali_kaydi_id::int AS id FROM stok_refakat_partisi r WHERE r.hatali_kaydi_id = ANY($1::int[]) AND r.kalite_karari = 'red' AND ${REDDI_BOZULDU}`, [[...kayitIdler]])).map((x) => x.id));
 
-// 5678: bu işlemin (kararın) kalitesini değiştirdiği dolu satırlar ve bir kısmı karardan geçen satırda karar bekleyen kalan: kâğıdındaki adet
-// eskidi. Hatalı denen parça karar beklerken ayrılır, kalitesi değişmez; kalanı yine sayılır. Hareketi işlemine fişi bağlar.
+// 5678: bu işlemin (kararın) kalitesini değiştirdiği dolu satırlar ve bir kısmı karardan geçen satırda karar bekleyen ya da kırmızı kalan:
+// kâğıdındaki adet eskidi. Hatalı denen parça karar beklerken ayrılır, bırakılan kırmızı önce eski yerine taşınır: bu hareketlerde kalite
+// değişmez, kalan yine sayılır. Hareketi işlemine fişi bağlar.
 export const islemdeKalitesiDegisenler = (db: Db): Promise<Omit<EtiketKaliteDegisimi, 'degisim' | 'malzemeId'>[]> => db.sorgu(
   `WITH h AS (
      SELECT h.* FROM stok_hareket_fisi f JOIN stok_hareket_fisi_satiri s ON s.fis_id = f.id JOIN stok_hareketi h ON h.id = s.hareket_id
       WHERE f.islem_kimligi = pg_current_xact_id() AND h.kaynak_konum_id IS NOT NULL AND h.hedef_konum_id IS NOT NULL
-        AND (coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest') OR h.kaynak_kalite_durumu = 'karar_bekliyor')),
+        AND (coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest') OR h.kaynak_kalite_durumu IN ('karar_bekliyor', 'red'))),
    y AS (
      SELECT coalesce(h.hedef_parti_id, h.parti_id) AS parti, h.hedef_konum_id AS konum, h.hedef_statu_id AS statu, coalesce(h.hedef_kalite_durumu, 'serbest') AS kalite, 0 AS sira FROM h
       WHERE coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest') AND ${KENDI_KAGIDI_YOK}
-     UNION ALL SELECT h.parti_id, h.kaynak_konum_id, h.kaynak_statu_id, 'karar_bekliyor', 1 FROM h WHERE h.kaynak_kalite_durumu = 'karar_bekliyor')
+     UNION ALL SELECT h.parti_id, h.kaynak_konum_id, h.kaynak_statu_id, h.kaynak_kalite_durumu, 1 FROM h WHERE h.kaynak_kalite_durumu IN ('karar_bekliyor', 'red'))
    SELECT b.id::int AS "bakiyeId", p.lot_no AS "lotNo", k.kod AS "konumKod", b.miktar::text AS miktar, b.kalite_durumu AS "kaliteDurumu",
           (SELECT r.hatali_kaydi_id::int FROM stok_refakat_partisi r WHERE r.id = p.refakat_partisi_id AND ${REDDI_DURUYOR}) AS "reddedilenKayitId"
      FROM (SELECT parti, konum, statu, kalite, min(sira) AS sira FROM y GROUP BY 1, 2, 3, 4) y

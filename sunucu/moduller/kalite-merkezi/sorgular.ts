@@ -156,6 +156,9 @@ export const karantinaHareketleri = async (db: Db, ncrKimlik: string): Promise<n
 export const karantinaDefterleri = async (db: Db, ncrKimlikler: readonly string[]): Promise<{ ncrKimlik: string; hareketId: number }[]> => ncrKimlikler.length === 0 ? []
   : (await db.sorgu<{ ncrKimlik: string; hareketId: string | number }>('SELECT ncr_kimlik AS "ncrKimlik", stok_hareketi_id AS "hareketId" FROM kalite_merkezi_karantina WHERE ncr_kimlik = ANY($1::text[])', [[...ncrKimlikler]]))
     .map((k) => ({ ncrKimlik: k.ncrKimlik, hareketId: Number(k.hareketId) }));
+export const karantinaDefteri = async (db: Db): Promise<{ ncrKimlik: string; hareketId: number }[]> =>
+  (await db.sorgu<{ ncrKimlik: string; hareketId: string | number }>('SELECT ncr_kimlik AS "ncrKimlik", stok_hareketi_id AS "hareketId" FROM kalite_merkezi_karantina ORDER BY stok_hareketi_id'))
+    .map((k) => ({ ncrKimlik: k.ncrKimlik, hareketId: Number(k.hareketId) }));
 // 5411: değişiklik emri kararlarından türetilmiş uygunsuzluklar (kimlik `ncr-degisiklik-<karar>` ve sıra eki); silinmişte gövde null.
 export const degisiklikKayitlari = async (db: Db, kararIdler: readonly number[]): Promise<{ kararId: number; kimlik: string; govde: Record<string, unknown> | null; surum: number }[]> =>
   (await db.sorgu<{ karar: string; kimlik: string; govde: Record<string, unknown> | null; surum: number }>(

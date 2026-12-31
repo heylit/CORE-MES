@@ -11,6 +11,7 @@ import { adimSayisi } from '../dof/dof-kurallari.ts';
 import { Ekler } from '../Ekler.tsx';
 import { GecmisPenceresi } from '../GecmisPenceresi.tsx';
 import { bugun, ciddiyetTonu, kilitliMi } from '../kurallar.ts';
+import { useKararEtiketi } from '../karar-etiketi.tsx';
 import { Damga } from '../KayitListesi.tsx';
 import { useKarantinaSorulari } from '../ncr/KarantinaSorulari.tsx';
 import { NcrBelgesi } from '../ncr/NcrBelgesi.tsx';
@@ -112,6 +113,7 @@ type Belge = { kol: 'ncr' | 'capa' | 'vir'; kayit: Ncr | Dof | Vir; no: string }
 export function KayitPenceresi({ veri, yetki, o, kapat }: { veri: KmVerisi; yetki: KmYetkisi; o: Olay; kapat: () => void }) {
   const komut = useKmKomutu();
   const { bildir } = useBildirim();
+  const { bildirimle: etiketle } = useKararEtiketi();
   const onizle = useOnizleme();
   const sorular = useKarantinaSorulari();
   const kutu = useRef<HTMLDivElement>(null);
@@ -138,6 +140,7 @@ export function KayitPenceresi({ veri, yetki, o, kapat }: { veri: KmVerisi; yetk
     if (sonuc === null) return null;
     if (sonuc.uyari) bildir('hata', sonuc.uyari);
     if (sonuc.bilgi) bildir('tamam', sonuc.bilgi, { sure: AYIRMA_BILGISI_MS });
+    etiketle(sonuc.etiketler);
     return sonuc;
   };
   const ncrKapat = async (kayit: Ncr) => {
