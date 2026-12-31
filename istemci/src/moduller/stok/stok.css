@@ -1114,12 +1114,12 @@ button.tc-stok-bekleyen { cursor: pointer; }
   .tc-stok-depo-isleri .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sag { position: sticky; }
   .tc-stok-depo-isleri .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-sabit-sag { right: 0; z-index: 3; }
 }
-/* 5823: tablette satırın başı; ad kesilmez, alt satıra iner. */
-.tc-stok-tablet-is { display: grid; gap: var(--b-1); inline-size: 11rem; white-space: normal; overflow-wrap: anywhere; }
-.tc-stok-tablet-is > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-2); }
-.tc-stok-tablet-is b { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tc-stok-tablet-is small { color: var(--muted); font-size: var(--yazi-s); }
-.tc-stok-tablet-is .tc-stok-tablet-no { font-family: var(--font-mono); }
+/* 5823: dar tabloda satırın başı; ad kesilmez, alt satıra iner. */
+.tc-stok-dar-is { display: grid; gap: var(--b-1); inline-size: 11rem; white-space: normal; overflow-wrap: anywhere; }
+.tc-stok-dar-is > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-2); }
+.tc-stok-dar-is b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tc-stok-dar-is small { color: var(--muted); font-size: var(--yazi-s); }
+.tc-stok-dar-is .tc-stok-dar-no { font-family: var(--font-mono); }
 
 /* 4489: Elimdekiler kartları. Kartta ne, kaç, durum ve tek eylem; ayrıntı katlı. Bölümler başlıklı. */
 .tc-stok-elimde-bolum { display: grid; gap: var(--b-2); }
