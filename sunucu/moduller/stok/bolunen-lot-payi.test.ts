@@ -1,4 +1,4 @@
-// 5641, 5606, 5686: lotu reddedilen iş bölününce sayım ve hatalı ayırma yalnız kendi payının parçasını alır. Veriler uydurmadır (ORN-).
+// 5641, 5606, 5686, 5755: lotu reddedilen iş bölününce sayım ve hatalı ayırma yalnız kendi payının parçasını alır. Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { type AyaraGore, ayiklamaOrtami } from './ayiklanan-lot-ortak.test.ts';
@@ -64,6 +64,18 @@ describe('bölünen lotun reddinde sayım ve ayırma (gerçek PostgreSQL)', { ti
     ] as const) {
       const r = await kos(true, d);
       assert.equal([r.serbest, r.sartli, r.red].join('/'), beklenen, `${d}: ${r.lotlar}`);
+    }
+  });
+  // 5755: hurda kararında çıkan, ayrılan parçaların kendisidir; kabul edilmişin yanında ayrılan reddedilmiş parçanın yerine ikinci sağlam düşmez.
+  test('5755: hurda kararında ayrılan her parça kendi satırından çıkar (iki ayar)', async () => {
+    for (const lotlu of [true, false]) for (const [d, beklenen] of [
+      ['J8 R8 M3 mK2 mH2 dH', '1/0/5'], ['J8 R8 M3 mK2 mH1 dH', '2/0/5'], ['J8 R8 M3 mK1 mH2 dH', '1/0/5'], ['J8 R8 M3 mK2 mH3 dH', '0/0/5'],
+      ['J8 R8 M3 mK2 mH2 dH1k dK', '2/0/5'], ['J8 R8 M3 mK2 mH2 dK1k dH', '2/0/5'], ['J8 R8 M3 mK2 mH2 dH mK1 K5', '6/0/0'],
+      // Bölünmemiş iş: sağlamı yeten ayırma reddedileni almaz, yetmeyen kalanını alır.
+      ['J8 R3 H4 dH', '1/0/3'], ['J8 R3 H6 dH', '0/0/2'], ['J8 R3 H6 dH K1', '1/0/1'],
+    ] as const) {
+      const r = await kos(lotlu, d);
+      assert.equal([r.serbest, r.sartli, r.red].join('/'), beklenen, `${d} ${String(lotlu)}: ${r.lotlar}`);
     }
   });
 });
