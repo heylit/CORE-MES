@@ -4766,8 +4766,7 @@ async function acikAdimlar<R extends number | null>(
   }
   // Bekleme bir öncülün yolunda aranır: adım yalnız o öncülü bekliyormuş gibi okunur.
   const fasonOnculleri = (emrin: IsEmriSatiri[], i: IsEmriSatiri): NonNullable<PlanIsEmri['fasonOnculleri']> => adimOnculleri(emrin, i).flatMap((o) => {
-    const l = (i.onculler ?? []).filter((x) => x.id === o.adim.id);
-    if (l.length === 0) return [];
+    const l = i.onculler == null ? [{ id: o.adim.id, tur: o.tur, devirAdedi: o.devirAdedi }] : i.onculler.filter((x) => x.id === o.adim.id);
     const tekli = { ...i, onculler: l }, dal = emrin.map((x) => (x.id === i.id ? tekli : x));
     const tahmin = (x: { sira: number }) => tahminler.get(`${i.uretimEmriId}|${x.sira}`) ?? null, gelis = (x: { id?: number }) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null);
     const sure = (bitenKalani: boolean) => motorFasonBeklemesi(dal, i.sira, tahmin, simdi, gelis, fasonGun, bitenKalani);

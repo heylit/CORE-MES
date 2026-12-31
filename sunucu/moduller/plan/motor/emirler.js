@@ -367,8 +367,24 @@ function fasonBeklemeleriniEkle(D, istek, opOf) {
       /* 4194 a: öncül rotadaki fasonsa motor onun süresini bilir; yalnız geri kalanı (muayeneGun: kaynağında muayene, elle eklenen fason) ek bekleme olur */
       /* Önündeki iş bitmişse hangi rota fasonunun ardında olduğu geçilen adımlardan bellidir; öteki dalın fasonu alınmaz */
       const ardinda = q => o.hepsi || (o.a ? fasonZinciri(y.u, q).includes(o.a.k) : o.gecilen.includes(y.sid + '.' + q));
-      const fas = bag.find(([q]) => adimi(y.u, q).fason && ardinda(String(q))), gun = fas ? o.muayeneGun : o.gun;
-      if (!(gun > 0)) return;
+      /* 5810: elle eklenen işin bağı rotadaki fasona değil onun önündeki işedir; yolundaki rota fasonuna bağlanır, süresini (firmaya çıkış
+         günü dahil) rotadaki ardıl gibi motordan alır */
+      const gecilenler = o.hepsi ? [] : y.u.rota.filter(r => r.fason && !String(r.fason).startsWith('~') && o.gecilen.includes(y.sid + '.' + r.k)), gecilenFason = gecilenler.at(-1);
+      /* Rota fasonunun önüne eklenen işi fason da bekler; motor onu yalnız rotadaki önceki işe bağlı bilir */
+      if (gecilenFason && o.a && !fasonZinciri(y.u, gecilenFason.k).includes(o.a.k)) {
+        const u = emreOzel(y.sid, y.s, y.u), i = u.rota.findIndex(r => r.k === gecilenler[0].k);
+        u.rota[i] = Object.assign({}, u.rota[i], { bag: [...(u.rota[i].bag || []), [o.a.k, 'b']] });
+        y.u = u;
+      }
+      const fas = bag.find(([q]) => adimi(y.u, q).fason && ardinda(String(q))) || (gecilenFason && [gecilenFason.k, 'b']), gun = fas ? o.muayeneGun : o.gun;
+      if (!(gun > 0)) {
+        if (fas && !bag.some(([q]) => String(q) === String(fas[0]))) {
+          const u = emreOzel(y.sid, y.s, y.u), i = u.rota.findIndex(r => String(r.k) === k);
+          u.rota[i] = Object.assign({}, u.rota[i], { bag: [...(u.rota[i].bag || []), fas] });
+          y.u = u;
+        }
+        return;
+      }
       const once = fas && !o.hepsi ? [fas] : o.a ? [bag.find(([q]) => String(q) === o.a.k) || [o.a.k, 'b']]
         : o.hepsi ? bag : [];
       const u = emreOzel(y.sid, y.s, y.u), i = u.rota.findIndex(r => String(r.k) === k), fk = 'f' + k + (n ? '_' + n : '');
