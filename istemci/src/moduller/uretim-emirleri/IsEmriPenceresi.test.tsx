@@ -118,7 +118,7 @@ describe('5767 iş emri penceresi: açılış ve geçiş', () => {
     const dal = (ad: string, op: number) => ({ dal: { ad, malzeme: { id: 7, kod: `ORN-${ad}`, ad: `Örnek parça ${ad}` }, kaynakOpNo: op } });
     const isler = [isEmri(1010, { sira: 1, ...dal('K1', 10), kismiKatilimOpNo: 10 }), isEmri(1020, { sira: 2, ...dal('K2', 10), kismiKatilimOpNo: 1030 }), isEmri(1030, { sira: 3, ...dal('K2', 20), kismiKatilimOpNo: 10 }), isEmri(10, { sira: 4, eksikAltParcalar: [dal('K1', 10).dal] })];
     await kur({ isler: () => isler, adimlar: () => [adim(1010), adim(1020), adim(1030, { sistemStatusu: 'onceki', nedenler: ['Önceki adım bitmedi'] }), adim(10)] });
-    const p = await bas(1030, 'K2 OP 20 (iş 1030) Örnek iş 1030');
+    const p = await bas(1030, 'K2 OP 20 Örnek iş 1030 (iş 1030)');
     const nav = within(p).getByRole('navigation', { name: 'Emrin operasyonları' });
     expect([...nav.querySelectorAll('.tc-ip-grup')].map((x) => [x.querySelector('.tc-ip-grup-bas')?.textContent, x.querySelectorAll('li').length])).toEqual([['K1 Örnek parça K1', 1], ['K2 Örnek parça K2', 2], ['Mamul Örnek flanş', 1]]);
     expect((await simdi(p)).textContent).toBe('OP 10 Örnek iş 1020 bitince başlar');
