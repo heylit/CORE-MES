@@ -36,7 +36,7 @@ import { fasonSiparisTarihleri, fasonSuresiTahminleri } from '../satin-alma/disa
 import { siparisKilitliAyrinti, siparisSatiriOzetleri, taslakSiparisAc } from '../siparisler/disari.ts';
 import { dusukStokSayisi } from '../stok/disari.ts';
 import {
-  adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirlerinDugumleri, emirlerinIsEmriIdleri, emirlerinPatlatmalari, emirOnceligiYaz, isEmriKaynagiYaz, isEmriZamanlari, smartesYonetilenEmirler, isEmriVarliklari, makineYetkinlikIhlali,
+  adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirlerinDugumleri, emirlerinIsEmriIdleri, emirlerinPatlatmalari, emirOnceligiYaz, isEmriKaynagiYaz, isEmriZamanlari, kontrolLotluAdimlar, smartesYonetilenEmirler, isEmriVarliklari, makineYetkinlikIhlali,
   emirSonlari, emirSonuDonusu, payYerleriDegisirken, planlanacakIsEmirleri, rotadanAdimAdetleri, toplamEmirleriniKilitle,
 } from '../uretim-emirleri/disari.ts';
 import { basladigiGunTakvimleri, calismaTakvimleri, gunlerinVardiyaTanimlari, gunYaz, isMerkeziKisiPaylari, planDuzenleri, takvimAnahtari, takvimGunleri, type TakvimKaynagi } from '../vardiya/disari.ts';
@@ -4146,6 +4146,14 @@ export async function canliyaAlOnizlemesi(db: Db, k: Kullanici, id: number): Pro
   };
 }
 
+// 5682: kontrol lotlarına bölünmüş kalite adımı planda ayrıca bölünmez; taslak, adım lotlara bölünmeden önce açılmış olabilir. Lota bölme de emri
+// kilitler: ikisi aynı anda geçmez.
+async function lotluAdimBolunmesin(db: Db, b: Baglam, bolunen: readonly number[]): Promise<void> {
+  if (bolunen.length === 0) return;
+  await toplamEmirleriniKilitle(db, bolunen);
+  const lotlu = [...await kontrolLotluAdimlar(db, bolunen)];
+  if (lotlu.length > 0) throw cakisma(`Kontrol lotlarına bölünmüş kalite adımı planda ayrıca bölünmez: ${lotlu.map((x) => isMetni(b, x)).join(', ')}. Taslakta bölmeyi kaldırın ya da lotları birleştirin.`);
+}
 export async function canliyaAl(db: Db, k: Kullanici, id: number, g: { surum: number; cakismalariKabul: boolean; acilMusteriler?: readonly { degisiklikId: number; firmaId: number }[]; baslayanlar?: 'sabitle'; dortSaatGerekcesi?: string | null; kapaliSaatKabul?: readonly number[] | undefined }): Promise<CanliyaAlCevabi> {
   // Kilit sırası: önce plan sürümü, sonra taslak (502 a). Eşzamanlı ikinci canlıya alma birincinin bitmesini bekler; birinci onun taslağını
   // kardeş olarak kapattıysa ikinci anlamlı 409 alır. Ters sıra kilitlenme ya da zamanlamaya bağlı sonuç verirdi.
@@ -4248,6 +4256,7 @@ export async function canliyaAl(db: Db, k: Kullanici, id: number, g: { surum: nu
       { neden: KAPALI_SAAT, isler: kapaliSaat } satisfies KapaliSaatAyrintisi);
   }
   const kapaliSaatKaydi = kapaliSaat.length > 0 ? `Kapalı saatte yayınlanan iş (${String(kapaliSaat.length)}): ${kapaliSaatOzeti(kapaliSaat, 3)}`.slice(0, 240) : null;
+  await lotluAdimBolunmesin(db, b, [...new Set([...yersizler, ...taslak.filter((y) => bolunmus(y)).map((y) => y.isEmriId)])].filter((x) => x > 0 && gecen.has(x) && !canli.some((y) => y.isEmriId === x && bolunmus(y))));
   await payYerleriDegisirken(db, idler.filter((x) => x > 0), () => s.canliyaYaz(db, id, idler, k.id));
   // Planlanandan önce başlamış işin canlı satırı gerçek yerine çekilir ki satırı doğrudan okuyan ekranlar da onu görsün. Başka tezgâhta süren işin
   // saati planlandığı tezgâha yazılmaz; bütün adedi başlama anında sayılmış işin süresi yoktur.

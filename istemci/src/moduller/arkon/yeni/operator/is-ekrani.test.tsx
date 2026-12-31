@@ -206,4 +206,12 @@ describe('sayaç ve bant', () => {
     expect(screen.getByRole('button', { name: /rotayı aç/ }).textContent).toBe('Op 10 · adım 2/4');
     expect(screen.getByRole('region').textContent).toContain('ORN-CNC-1');
   });
+  it('kontrol lotuna bölünmüş işte bant hangi lotta çalışıldığını yazar; planda bölünmüş işte yazmaz', () => {
+    const bant = (parca: object) => render(<DurumBandi adim={null} is={{ ...is, pkg: { tmi: { parca } } as never }} oz={{ durum: 'calisiyor', simge: 'play', kelime: 'Çalışıyor', neden: null, adim: null, adimKisa: null }} since={null} makine={null} ac={() => undefined} rotaAc={() => undefined} />);
+    const lotlu = bant({ no: 1002, adet: 15, toplam: 3, lot: { sira: 2, toplam: 3 } });
+    expect(lotlu.container.textContent).toContain('Lot 2 / 3');
+    expect(lotlu.container.textContent).not.toContain('1002');
+    lotlu.unmount();
+    expect(bant({ no: 2, adet: 15, toplam: 3 }).container.textContent).not.toContain('Lot');
+  });
 });

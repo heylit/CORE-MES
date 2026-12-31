@@ -2275,6 +2275,8 @@ export const yerdekiStokCevabi = z.object({
     statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(), miktar: ondalikMetinSemasi,
     // 4494 D1: satırın emri (partiden ya da 4481 D2 rezerv payından); gönderim bununla yapılır.
     uretimEmriId: z.number().int().nullable().optional(), emirNo: z.string().nullable().optional(), rezervPayi: z.boolean().optional(), kapaliIs: kapaliIs.optional(), birAdet: z.number().positive().optional(),
+    // 5835: adetle sayılmayan malzemenin birimi (kg, metre); yoksa sayı adettir.
+    birim: z.string().optional(),
     // 5427: satırdaki hatalı pay, ayrıldığı istasyon başına; miktarın dışındadır ve yalnız o istasyona gönderilir. Kendi istasyonunda gelmez.
     hatali: z.array(z.object({ istasyonId: z.number().int(), ad: z.string(), miktar: ondalikMetinSemasi })).optional(),
   })),
@@ -3037,6 +3039,27 @@ export const lotSayaclari = z.object({
   }).nullable(),
 });
 export type LotSayaclari = z.output<typeof lotSayaclari>;
+// 5563 3b-1c: tutulan parçanın kaydı her gece stokla karşılaştırılır; ölçümdür, hiçbir kural okumaz. Miktarlar stok birimlerinin toplamıdır.
+// ilk: karşılaştırılacak önceki gece yok. bos: bakılacak parça yok. yeniden: sunucu gün içinde yeniden başladı. yarim: işlenemeyen var. farkli: nedeni bilinmeyen fark var.
+export const TUTAN_GECE_DURUMLARI = ['ilk', 'temiz', 'bos', 'yeniden', 'yarim', 'farkli'] as const;
+export const TUTAN_FARK_TURLERI = ['kayitsiz', 'stokta-yok', 'serbestte', 'bilinmeyen', 'tutmayani-birakan', 'hatali-adedi'] as const;
+export type TutanFarkTuru = typeof TUTAN_FARK_TURLERI[number];
+const tutanKaydiFarki = z.object({
+  tur: z.enum(TUTAN_FARK_TURLERI), malzemeId: z.number().int().nullable(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(), konumKod: z.string().nullable(), lotNo: z.string().nullable(),
+  kaliteDurumu: z.enum(KALITE_DURUMLARI).nullable(), stokta: ondalikMetinSemasi, kayitta: ondalikMetinSemasi, miktar: ondalikMetinSemasi, hareketler: z.array(z.number().int()),
+});
+export type TutanKaydiFarki = z.output<typeof tutanKaydiFarki>;
+export const tutanKaydiKarti = z.object({
+  zaman: zamanSemasi.nullable(), guncel: z.boolean(),
+  sonuc: z.object({
+    durum: z.enum(TUTAN_GECE_DURUMLARI), artArda: lotSayisi, gece: lotSayisi,
+    // Bütün gecelerin kapanışları. esit: bütünü bırakıldı ve satır satır aynı; ölçüte yalnız o girer.
+    kapanis: z.object({ esit: lotSayisi, kismi: lotSayisi, aciklanan: lotSayisi, bekleyen: lotSayisi, fark: lotSayisi, karsilastirilamadi: lotSayisi, birakmayan: lotSayisi }), bekleyenKapanis: lotSayisi,
+    bakilanParca: ondalikMetinSemasi, kayitli: ondalikMetinSemasi, partisiz: ondalikMetinSemasi, onceden: ondalikMetinSemasi, olaysiz: ondalikMetinSemasi, takaslanan: ondalikMetinSemasi, donusumden: ondalikMetinSemasi, islenemeyen: lotSayisi, yutulan: lotSayisi,
+    turler: z.array(z.object({ tur: z.enum(TUTAN_FARK_TURLERI), satir: lotSayisi, miktar: ondalikMetinSemasi })), farkSayisi: lotSayisi, farklar: z.array(tutanKaydiFarki),
+  }).nullable(),
+});
+export type TutanKaydiKarti = z.output<typeof tutanKaydiKarti>;
 // 5515: yazılım hatasından etkilenmiş olabilecek işler; gece hesaplanır, kesin sonuç değildir. miktar en çok adettir, birim doluysa stok birimiyledir.
 // once: beklemeden bakılacak. elde: parçanın sevk edilmemiş kısmı var. zaman null: henüz hesaplanmadı; guncel false: son gecenin hesabı yapılamadı, liste zaman'ınkidir.
 export const BAKILACAK_IS_NEDENLERI = ['karismis', 'hurda', 'gecmis', 'erken', 'alis-lotu', 'kararda', 'takili', 'girmeyen', 'eksik-teslim', 'donen-malzeme', 'eksik-dal', 'atlanan-kirmizi'] as const;
@@ -3071,6 +3094,8 @@ export const defterFarklariCevabi = z.object({
   siparissizTeslimler: z.array(siparissizTeslim).optional(),
   // null: ayar kapalı (stok.gece-is-karsilastirmasi).
   lotSayaclari: lotSayaclari.nullable().optional(),
+  // null: ayar kapalı (stok.gece-is-karsilastirmasi).
+  tutanKaydi: tutanKaydiKarti.nullable().optional(),
   elleVeris: elleVerisSayilari.optional(),
 });
 // Elle istenen karşılaştırma (5110 D4). `kostu` false: az önce yapılmış karşılaştırmanın sonucu, yenisi yazılmadı.

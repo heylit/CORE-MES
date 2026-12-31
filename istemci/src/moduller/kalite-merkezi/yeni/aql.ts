@@ -1,3 +1,4 @@
+import { gecmiseGirenLotlar } from '#paylasilan/kontrol-lotu-gecmisi.ts';
 import type { KmAyarlari, Lot } from './tipler.ts';
 
 // ISO 2859-1 / ANSI-ASQ Z1.4 tek örneklemeli planlar: tablolar uygulamadakiyle aynı (kod harfi, ana tablo, ok kuralı, sıkılık geçişi).
@@ -97,8 +98,8 @@ const lotSirasi = (l: Lot): string => (l.tip === 'reset' && l.sonLotNo !== undef
 // Sıkılık geçişi: normalde 5 lotta 2 ret sıkılaştırır; sıkılaştırılmışta 5 ardışık kabul normale döndürür, 5 ret durdurur. Yeniden
 // başlatma (`tip: reset`) sıkılaştırılmıştan başlatır; yeniden sunum sayılmaz.
 export function gecisDurumu(lotlar: readonly Lot[], anahtar: string, haric?: string): GecisDurumu {
-  const L = lotlar.filter((l) => l.anahtar === anahtar && l._id !== haric)
-    .sort((a, b) => (a.tarih || '').localeCompare(b.tarih || '') || lotSirasi(a).localeCompare(lotSirasi(b)));
+  const L = gecmiseGirenLotlar(lotlar.filter((l) => l.anahtar === anahtar && l._id !== haric)
+    .sort((a, b) => (a.tarih || '').localeCompare(b.tarih || '') || lotSirasi(a).localeCompare(lotSirasi(b))));
   let st = 'Normal';
   let pencere: boolean[] = [];
   let sKabul = 0;

@@ -80,7 +80,7 @@ export async function ayirmaKarari(db: Db, kullanici: Kullanici, ayirmaId: numbe
     return { ...cevap, karar: 'hatali', acik: acik - g.adet, uyari: h.uyari, hedefEmir: h.hedefEmir,
       etiketler: [{ tur: 'hatali-parca', id: h.kayitId, ad: h.karantinaLotu?.lotNo ?? h.hedefEmir.emirNo }] };
   }
-  const parca = await parcaKalitesiniCevir(db, { ...kalite, kaynak: 'karar_bekliyor', hedef: 'red', aciklama: `${OLCUM_KARARI} (balon ${String(a.balonNo)}): kalite reddetti` });
+  const parca = await parcaKalitesiniCevir(db, { ...kalite, ayirmaId, kaynak: 'karar_bekliyor', hedef: 'red', aciklama: `${OLCUM_KARARI} (balon ${String(a.balonNo)}): kalite reddetti` });
   // Adet kilitten sonra yeniden okunur; bu arada giden parça reddedilmez.
   if (topla(parca.kartlar) < g.adet) throw cakisma(await yerindeYok(db, uretimEmriId, isEmriId, topla(parca.kartlar)));
   await ayrilaniSonuclandir(db, { uretimEmriId, isEmriId, ayirmaId, kisiId: kullanici.id, karar: 'red', satirlar: lotlaraGoreKes(secilen.map((x) => ({ ...x, gecmis: false })), parca.kartlar).map(({ gecmis: _, ...x }) => x) });

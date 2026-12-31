@@ -48,7 +48,7 @@ export function hataliFormuKagidi({ inceleme: c, kanit, kurul = null }: HataliFo
         { baslik: 'Parça ve hata', ogeler: [{ tur: 'ad', metin: `${k.uretimEmri.parcaNo} ${k.uretimEmri.parcaAd}`.trim() },
           bilgi([['Hatalı', `${k.adet} adet`], ['Neden', k.hurdaNedeni.ad], ['Operasyon', `OP ${k.isEmri.opNo} ${k.isEmri.ad}`],
             ['Çıktığı makine', k.makine ? `${k.makine.kod} ${k.makine.ad}` : 'Bilinmiyor'], ['Operatör', k.kisi.ad], ['Operatörün notu', k.aciklama]])] },
-        { baslik: 'Lotlar', ogeler: [bilgi([['Geldiği lot', k.lot?.kaynak], ['Hatalının lotu', lotNo], ['Sağlamların lotu', c.saglam?.lotNo],
+        { baslik: 'Lotlar', ogeler: [bilgi([['Geldiği lot', k.lot?.kaynak], ['Kontrol lotu', k.kontrolLotu ? `${k.kontrolLotu.sira} / ${k.kontrolLotu.toplam}` : null], ['Hatalının lotu', lotNo], ['Sağlamların lotu', c.saglam?.lotNo],
           ['Lottaki sağlam', c.saglam?.adet == null ? null : `${c.saglam.adet} adet`], ['Reworkün lotu', k.lot?.dogan]]),
         ...(lotNo === null ? [{ tur: 'satir', metin: 'Lot numarası yok.', soluk: true } as const] : [])] },
       ] },

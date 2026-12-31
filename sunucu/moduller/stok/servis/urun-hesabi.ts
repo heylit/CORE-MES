@@ -12,6 +12,7 @@ import type { AdimBilgisi } from './adim-plani.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { urunHalleri } from './izlenmeyen-urun.ts';
 import { emirAilesi } from './kol-emri.ts';
+import { ilkParcaKaydi, olcumKaydi, type TutanKaydi, tutmaHareketiniYaz } from './tutan.ts';
 
 type Sayim = Parameters<typeof urunHalleri>[1];
 interface IsinUrunu { uretimEmriId: number; urunNo: number; sonAdim: number }
@@ -68,6 +69,13 @@ async function urundekiKusur(db: Db, isin: IsinUrunu, hedef: UrunHedefi, duran: 
 }
 const hedefi = (isin: IsinUrunu, gecis: AdimGecisi, yansiyan: bigint | null): UrunHedefi => urunHedefi(gecis.sayilanlar(isin.sonAdim), yansiyan);
 
+// 5563: sayım geçmişinin kırmızı dediği parçanın tutma kaydı; düşülen stok satırı serbest ya da eksidir, kaydı taşımaz. İşi birden çok karar reddettiyse çok olanınki: ret bırakmaz, hangisinin
+// yazıldığı parçanın hâlini değiştirmez.
+export function reddedenKaydi(gecis: AdimGecisi | null, g: { uretimEmriId: number; isEmriId: number }): TutanKaydi | null {
+  const r = gecis?.reddeden(g.isEmriId) ?? null;
+  return r === null ? null : r.ayirmaId === null ? ilkParcaKaydi(g.uretimEmriId, r.isEmriId) : olcumKaydi(r.ayirmaId);
+}
+export const sayilaniReddeden = async (db: Db, g: { uretimEmriId: number; isEmriId: number }): Promise<TutanKaydi | null> => reddedenKaydi(await adimGecisi(db, g.uretimEmriId, { sayimda: true }), g);
 // Sayımın hareketleri yazılmadan sorulur. null: iş kapsamda değil. kusur null: son operasyon değil, ürün girmiyor.
 export async function urunHesabi(db: Db, bilgi: AdimBilgisi, g: Sayim): Promise<UrunHesabi | null> {
   const okunan = await adimGecisi(db, g.uretimEmriId), isin = okunan === null ? null : await kapsamdakiUrun(db, g.uretimEmriId, okunan);
@@ -86,7 +94,7 @@ export async function urunHesabi(db: Db, bilgi: AdimBilgisi, g: Sayim): Promise<
 
 // Red, ürün serbest girdikten sonra ortaya çıktıysa (geç karar, sonradan sayılan ara operasyon) o kadarı üründe kırmızıya alınır. cikmis: ürün stoktan
 // çıktığı için aranmadı.
-async function redineYetistir(db: Db, { isin, gecis, yansiyan }: Omit<UrunHesabi, 'kusur'>, kisiId: number): Promise<{ cevrilen: bigint; yolda: bigint; cikmis: boolean }> {
+async function redineYetistir(db: Db, { isin, gecis, yansiyan }: Omit<UrunHesabi, 'kusur'>, kisiId: number, tutan: TutanKaydi | null): Promise<{ cevrilen: bigint; yolda: bigint; cikmis: boolean }> {
   const hedef = hedefi(isin, gecis, yansiyan), yok = { cevrilen: 0n, yolda: 0n, cikmis: false };
   if (hedef.red <= 0n) return yok;
   const duran = await urununDurani(db, isin), yazilmis = (await urundekiKusur(db, isin, hedef, duran)).red;
@@ -95,9 +103,10 @@ async function redineYetistir(db: Db, { isin, gecis, yansiyan }: Omit<UrunHesabi
   const yoldakiler = await sorgular.serbestYoldaki(db, isin.urunNo, null, [isin.uretimEmriId]);
   const { cevrilecek, yolda } = yetisilecekRed(hedef, { yazilmisRed: yazilmis, serbest: duran.serbest, yolda: topla(yoldakiler, (x) => x.miktar) });
   for (const s of kaynaklardanAl(duran.serbestler, cevrilecek)) {
-    await kaliteDegistir(db, kisiId, {
+    const hareketId = await kaliteDegistir(db, kisiId, {
       malzemeId: isin.urunNo, statuId: null, konumId: s.konumId, partiId: s.partiId, kaynak: s.kaliteDurumu, hedef: 'red', miktar: s.miktar, uretimEmriId: isin.uretimEmriId, aciklama: `${ILK_PARCA_RETI} · önceki operasyonun parçası`,
     });
+    if (tutan !== null) await tutmaHareketiniYaz(db, { ...tutan, olay: 'tut', hareketId, kisiId });
   }
   return { cevrilen: cevrilecek, yolda, cikmis: false };
 }
@@ -105,7 +114,7 @@ const yoldakiNolar = async (db: Db, { urunNo, uretimEmriId }: IsinUrunu): Promis
 
 // Sayımın hareketleri yazıldıktan sonra. Döner: sayanın göreceği iletiler.
 export async function sayimdaRedineYetistir(db: Db, h: UrunHesabi, kisiId: number): Promise<string[]> {
-  const { cevrilen, yolda, cikmis } = await redineYetistir(db, h, kisiId);
+  const { cevrilen, yolda, cikmis } = await redineYetistir(db, h, kisiId, reddedenKaydi(h.gecis, { uretimEmriId: h.isin.uretimEmriId, isEmriId: h.isin.sonAdim }));
   if (cikmis) {
     // Son operasyon kendi reddini kendi girişine yazdı; ara operasyonun yükselttiği red bulunamaz.
     if (h.kusur !== null) return [];
@@ -115,11 +124,11 @@ export async function sayimdaRedineYetistir(db: Db, h: UrunHesabi, kisiId: numbe
   return serbesttenRedIletileri({ serbestten: adedi(cevrilen), yolda: adedi(yolda), uygunsuzlukta: 0, urun: true, teslimler: yolda > 0n ? await yoldakiNolar(db, h.isin) : [] });
 }
 // Ret işlendikten sonra. gecis: ürünün reddi işlenmiş hesabı (stoktakiUrune). Döner: kararın kendi çevirdiğinden artan, ürünün adediyle.
-export async function rettedeRedineYetistir(db: Db, gecis: AdimGecisi, g: { uretimEmriId: number; kisiId: number }): Promise<number> {
+export async function rettedeRedineYetistir(db: Db, gecis: AdimGecisi, g: { uretimEmriId: number; isEmriId: number; kisiId: number }): Promise<number> {
   const isin = await kapsamdakiUrun(db, g.uretimEmriId, gecis);
   if (isin === null) return 0;
   const yansiyan = (await stogaYansiyanlari(db, [isin.sonAdim])).get(isin.sonAdim);
-  return adedi((await redineYetistir(db, { isin, gecis, yansiyan: yansiyan === undefined ? null : BigInt(yansiyan) * 1000n }, g.kisiId)).cevrilen);
+  return adedi((await redineYetistir(db, { isin, gecis, yansiyan: yansiyan === undefined ? null : BigInt(yansiyan) * 1000n }, g.kisiId, ilkParcaKaydi(g.uretimEmriId, g.isEmriId))).cevrilen);
 }
 // Üründe kusurlu olması gerekip henüz öyle yazılmamış olan; red: kırmızısı. İşin bütün kusurlusu (sayım geçmişinin bildiği ile kararların dışında alınan), ara
 // operasyonlarda duran düşülünce üründedir: sayım, düştüğü satır serbestken de hesaptan bilip kırmızı girmiş olabilir. ondeki: ara operasyonların ve aradaki fasonun stoğu.

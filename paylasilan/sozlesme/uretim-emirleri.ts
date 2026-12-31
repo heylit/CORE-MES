@@ -1605,6 +1605,8 @@ export const hataliKaydiSemasi = z.object({
   // 4620 D8: hatalı parçanın kendi lotu (-H; 4694 öncesi -K) ve kararla doğan -W (eski -K'de -H) lotu; eski akışta ya da lot bilinmezse null (uydurulmaz).
   // kaynak (4694): hatalı parçanın ayrıldığı lot.
   lot: z.object({ karantina: z.string().nullable(), dogan: z.string().nullable(), kaynak: z.string().nullable().optional() }).optional(),
+  // 5682: kalite operasyonu kontrol lotlarına bölünmüşse parçanın ayrıldığı lotun sırası.
+  kontrolLotu: z.object({ sira: z.number().int(), toplam: z.number().int() }).nullable().optional(),
   // 4988: bu kaydın önceki operasyonda hâlâ sayılmamış adedi; sonradan sayılırsa null. nedenYok: kayıt nedensizse neden (SmartES'ten gelmiş ya da bu
   // bilgi yazılmaya başlamadan önceki kayıt).
   sayilmayan: z.object({

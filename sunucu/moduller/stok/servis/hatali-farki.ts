@@ -11,6 +11,7 @@ import * as sorgular from '../sorgular.ts';
 import type { KaliteKarariLotu } from '../sorgular.ts';
 import { duranPay, kaynakSatirlari } from './hatali-pay.ts';
 import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
+import { hataliKaydi, tutmaHareketiniYaz } from './tutan.ts';
 import { lotaDevret, lottaDuran, lotPartisiSagla } from './uretim-lotu.ts';
 
 // 5395: kararı bekleyen parça sayımda eksik ya da fazla yazılmış, stoktan çıkarılmış olabilir. Karar düşümü hiç ayrılmamış parça üzerinden
@@ -57,13 +58,19 @@ async function fazlaSatirlari(db: Db, hataliId: number, f: PayFarki, miktar: big
     return alinan > 0n ? [{ ...t, miktar: alinan }] : [];
   });
 }
+// 5563: hatalı lota geri gelen parçayı kaydı tutar, üst lota geçeni bırakır.
+async function tutmaYaz(db: Db, kisiId: number, hataliId: number, hareketId: number, olay: 'tut' | 'birak'): Promise<void> {
+  const kayitId = await sorgular.lotunHataliKaydi(db, hataliId);
+  if (kayitId !== null) await tutmaHareketiniYaz(db, { ...hataliKaydi(kayitId), olay, hareketId, kisiId });
+}
 async function eksigiYaz(db: Db, kisiId: number, hatali: HataliLot, f: PayFarki, miktar: bigint, aciklama: string): Promise<void> {
   const yer = await sorgular.sonEksikYeri(db, hatali.id, f.malzemeId, f.statuId);
   if (yer === null) return;
-  await sorgular.hareketYaz(db, hareket({
+  const hareketId = await sorgular.hareketYaz(db, hareket({
     tur: 'sayim_fazla', malzemeId: f.malzemeId, miktar: bindenMetin(miktar), kisiId, partiId: yer.partiId, partiSecimi: 'kisi', hedefKonumId: yer.konumId, hedefStatuId: f.statuId, hedefKaliteDurumu: yer.kalite, aciklama,
   }));
   await bakiyeDegistir(db, { malzemeId: f.malzemeId, konumId: yer.konumId, partiId: yer.partiId, statuId: f.statuId, kaliteDurumu: yer.kalite, fark: miktar });
+  await tutmaYaz(db, kisiId, hatali.id, hareketId, 'tut');
 }
 
 // Karşılığı üst lotta bulunan eksik: sayan parçayı sağlamların arasında saymıştır, parça oradan geri gelir. Dönen, taşınan ile üst lotta
@@ -78,10 +85,11 @@ async function ustLottanAl(db: Db, kisiId: number, hatali: HataliLot, ust: UstLo
     for (const b of satirlar) {
       const alinan = b.miktar < kalan ? b.miktar : kalan;
       if (alinan <= 0n) break;
-      await lotaDevret(db, kisiId, {
+      const hareketId = await lotaDevret(db, kisiId, {
         malzemeId: f.malzemeId, konumId: b.konumId, kaynakParti: b.partiId, hedefParti, miktar: bindenMetin(alinan), uretimEmriId: hatali.uretimEmriId, aciklama: karsilikAciklamasi(aday.hareketId, hatali.lotNo),
         statuId: f.statuId, kalite: b.kaliteDurumu, hedefKalite: 'karar_bekliyor',
       });
+      await tutmaYaz(db, kisiId, hatali.id, hareketId, 'tut');
       kalan -= alinan;
     }
     tasinan += miktar - kalan;
@@ -94,10 +102,11 @@ async function ustLotaVer(db: Db, kisiId: number, hatali: HataliLot, ust: UstLot
   for (const { aday, miktar } of karsilikPayi(f.sayim, adaylar)) {
     const hedefParti = await lotPartisiSagla(db, kisiId, ust, f.malzemeId);
     for (const t of await fazlaSatirlari(db, hatali.id, f, miktar)) {
-      await lotaDevret(db, kisiId, {
+      const hareketId = await lotaDevret(db, kisiId, {
         malzemeId: f.malzemeId, konumId: t.konumId, hedefKonumId: aday.konumId, kaynakParti: t.partiId, hedefParti, miktar: bindenMetin(t.miktar), uretimEmriId: hatali.uretimEmriId,
         aciklama: karsilikAciklamasi(aday.hareketId, hatali.lotNo), statuId: f.statuId, kalite: t.kalite, hedefKalite: aday.kalite,
       });
+      await tutmaYaz(db, kisiId, hatali.id, hareketId, 'birak');
     }
     verilen += miktar;
   }

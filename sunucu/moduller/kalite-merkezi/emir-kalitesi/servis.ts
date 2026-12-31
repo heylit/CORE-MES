@@ -10,7 +10,7 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirlerinTakipLotlari } from '../../stok/disari.ts';
 import {
-  acikEmirKimlikleri, adimHedefleri, adimUretilenleri, bitenEmirKimlikleri, emirAdimlari, gizliAdimlar, isEmriOzeti, kapanisSonuclari, uretimEmriOzetleri, type EmirAdimi, type UretimEmriOzeti,
+  acikEmirKimlikleri, adimHedefleri, adimUretilenleri, bitenEmirKimlikleri, emirAdimlari, gizliAdimlar, isEmriOzeti, kapanisSonuclari, kontrolLotuNumarasiMi, uretimEmriOzetleri, type EmirAdimi, type UretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import { adimTerminalHalleri, type AdimTerminalHali } from '../adim-terminali.ts';
 import { ilkParcaResimleri } from '../ilk-parca-olcusu/servis.ts';
@@ -38,7 +38,7 @@ const grupla = <T>(l: readonly T[], anahtar: (x: T) => number): Map<number, T[]>
 
 // Bölünmemiş adım tek, numarasız partidir.
 const adiminPartileri = (hal: AdimTerminalHali | undefined, adet: number, sayilan: number | null): AdimPartisi[] =>
-  (hal !== undefined && hal.partiler.length > 0 ? hal.partiler.map((p) => ({ no: p.no, adet: p.adet, sayilan: p.sayilan })) : [{ no: null, adet, sayilan }]);
+  (hal !== undefined && hal.partiler.length > 0 ? hal.partiler.map((p) => ({ no: p.no, adet: p.adet, sayilan: p.sayilan, lot: p.lot ?? null })) : [{ no: null, adet, sayilan, lot: null }]);
 
 const lotRetleri = (lotlar: ReadonlyMap<number, readonly LotGecmisi[]>): sorgular.LotReddi[] =>
   [...lotlar].flatMap(([isEmriId, l]) => l.flatMap((x) => x.retler.map((an) => ({ isEmriId, parti: x.karar.parti, an }))));
@@ -105,8 +105,8 @@ async function hesapla(db: Db, emirIdleri: readonly number[]): Promise<EmirHesab
     const adiminOlcumleri = olcumler.get(a.isEmriId) ?? [], adiminSirasizlari = sirasizlar.get(a.isEmriId) ?? [], adiminLotlari = lotlar.get(a.isEmriId) ?? [];
     let durduruldu = false, tabanGecti = false, aqlPlani: MuayenePlani | null = null;
     const satirlar: KmEmirAdimi['partiler'] = [];
-    const lotPlani = (N: number, yenidenSunum: boolean) =>
-      muayenePlaniOner(db, { parcaNo: parca?.kod ?? '', N, ayar: null, aqlKurali: aql?.ayar ?? null, ...(yenidenSunum ? { yenidenSunum: true as const } : {}) }, okuma);
+    const lotPlani = (no: number | null, N: number, yenidenSunum: boolean) =>
+      muayenePlaniOner(db, { parcaNo: parca?.kod ?? '', N, ayar: null, aqlKurali: aql?.ayar ?? null, ...(kontrolLotuNumarasiMi(no) ? { kontrolLotu: { isEmriId: a.isEmriId, no } } : {}), ...(yenidenSunum ? { yenidenSunum: true as const } : {}) }, okuma);
     const lotOlculeri = async (plan: MuayenePlani | null) =>
       lotOlcuSecimi(gecenLotKurali, (plan?.siddet ?? lotSikiligi(await okuma.lotlar(), lotAnahtari(parca?.kod ?? '', ''))) === AQL_SIKI, balonlar);
     const hesap = (parti: AdimPartisi, lot: LotGecmisi | undefined, tur1: number, plan: MuayenePlani | null, numuneler: ReturnType<typeof lotNumuneleri>, istenen?: readonly KaliteBalonu[]) => partiHesabi({
@@ -117,7 +117,7 @@ async function hesapla(db: Db, emirIdleri: readonly number[]): Promise<EmirHesab
       const lot = adiminLotlari.find((l) => l.karar.parti === p.no), lotAdedi = lot?.adet ?? p.adet;
       let plan: MuayenePlani | null = null;
       if (tur === 'kalite') {
-        const oneri = await lotPlani(lotAdedi, lot?.adet != null);
+        const oneri = await lotPlani(p.no, lotAdedi, lot?.adet != null);
         if ('durduruldu' in oneri) durduruldu = true;
         if ('plan' in oneri) {
           plan = oneri.plan;
@@ -132,7 +132,7 @@ async function hesapla(db: Db, emirIdleri: readonly number[]): Promise<EmirHesab
       // Ayıklanan lot yeniden karara sunulur: numunesi ve ölçümü kalan adet için baştan alınır, reddedilen turun ölçümü durur.
       const sunulan = a.durum === 'tamam' ? null : sunulanAdet(p, lot, hal);
       if (sunulan === null || lot === undefined) { satirlar.push(satir); continue; }
-      const oneri = await lotPlani(sunulan, true), yeniPlan = 'plan' in oneri ? oneri.plan : null, yeniOlculer = (await lotOlculeri(yeniPlan)).balonlar;
+      const oneri = await lotPlani(p.no, sunulan, true), yeniPlan = 'plan' in oneri ? oneri.plan : null, yeniOlculer = (await lotOlculeri(yeniPlan)).balonlar;
       const { siniflar: s, kumeler, numuneler: n, yapilan, sinirDisi, olculecek } = hesap({ ...p, adet: sunulan }, undefined, lot.retler.length, yeniPlan, lotNumuneleri(yeniPlan, yeniOlculer, sunulan), yeniOlculer);
       satirlar.push({ ...satir, yeniden: { onceki: lot.karar.no, adet: sunulan, siniflar: s, kumeler, numuneler: n, yapilan, sinirDisi, olculecek } });
     }
@@ -255,3 +255,4 @@ export async function olcumYeriVar(db: Db, g: { uretimEmriId: number; isEmriId: 
 }
 const adiminAdedi = async (db: Db, g: { uretimEmriId: number; isEmriId: number }): Promise<number> =>
   (await adimHedefleri(db, [g.uretimEmriId])).get(g.isEmriId) ?? (await uretimEmriOzetleri(db, [g.uretimEmriId])).get(g.uretimEmriId)?.adet ?? 0;
+export const adimdaOlcumVarMi = (db: Db, isEmriId: number): Promise<boolean> => sorgular.adimdaOlcumVarMi(db, isEmriId);

@@ -15,6 +15,8 @@ import { emirBaslat, emirSayim, uretimEmriAc } from '../../uretim-emirleri/disar
 import type { IsEmriGirdisi } from '../../uretim-emirleri/disari.ts';
 import { lotKarariYaz } from '../disari.ts';
 import { STUDYO_ILETILER } from '../kurallar.ts';
+import { lotOlcumBasi } from '../sorgular.ts';
+import { adimdaOlcumVarMi } from './servis.ts';
 
 // 5682: emrin kalite sayfası. OP 10 talaşlı (ilk parça ve her 5), OP 20 kalite istasyonu, OP 30 fason. Veri uydurmadır.
 describe('üretim emrinin kalite sayfası (5682, gerçek PostgreSQL)', () => {
@@ -150,6 +152,25 @@ describe('üretim emrinin kalite sayfası (5682, gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("INSERT INTO kalite_merkezi_olcum_cevabi (olcum_id, cevap, kisi_id) VALUES ($1, 'yanlis-yazim', $2)", [son, kisi.id]);
     const a = (await sayfa(e.id)).adimlar[0]!;
     assert.deepEqual([a.partiler[0]!.numuneler[0]!.hal, a.halAdedi], ['eksik', 1]);
+  });
+
+  test('yanlış yazım diye düşürülen ölçüm lotlara bölmeyi durdurmaz, lotun ölçümünü başlatmış sayılmaz', async () => {
+    const e = await emirAc(), is = e.isler[0]!;
+    const olcum = (parti: number | null, zaman: string) => ekle(
+      "INSERT INTO kalite_merkezi_olcum (balon_id, uretim_emri_id, deger, uygun, kaynak, kisi_id, is_emri_id, parti, parca_sirasi, zaman) VALUES ($1, $2, '10.3', false, 'kalite', $3, $4, $5, 1, $6) RETURNING id::int AS id",
+      [balonlar[0], e.id, kisi.id, is, parti, zaman]);
+    const dusur = (id: number) => o().sahip.sorgu("INSERT INTO kalite_merkezi_olcum_cevabi (olcum_id, cevap, kisi_id) VALUES ($1, 'yanlis-yazim', $2)", [id, kisi.id]);
+    const hal = async () => [await tx((db) => adimdaOlcumVarMi(db, is)), Date.parse(await tx((db) => lotOlcumBasi(db, is, 7)) ?? '')];
+    assert.deepEqual(await hal(), [false, NaN]);
+    const lotsuz = await olcum(null, '2026-12-01T08:00:00Z');
+    assert.deepEqual(await hal(), [true, NaN]);
+    await dusur(lotsuz);
+    assert.deepEqual(await hal(), [false, NaN]);
+    const ilk = await olcum(7, '2026-12-01T09:00:00Z');
+    await olcum(7, '2026-12-01T10:00:00Z');
+    assert.deepEqual(await hal(), [true, Date.parse('2026-12-01T09:00:00Z')]);
+    await dusur(ilk);
+    assert.deepEqual(await hal(), [true, Date.parse('2026-12-01T10:00:00Z')]);
   });
 
   test('numunede yanlış yazım diye düşürülen ölçü yalnız kendi parçasını düşürür: öteki parçanın sınır dışı ölçüsü karara kalır', async () => {

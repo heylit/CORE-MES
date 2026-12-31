@@ -5,6 +5,7 @@ import * as sorgular from '../sorgular.ts';
 import type { EmirSerbesti, LotReddiKalani, LotReddiSatiri, ReddeCekilen } from '../sorgular/lot-reddi/sorgular.ts';
 import { buYerin, duranHurda, geriVerilecekPaylar, kalkabilen, oteKaydinSaydigi, tutulanSatirlar } from '../tutulan-red-kurallar.ts';
 import { kaliteDegistir } from './hareket.ts';
+import { type TutanKaydi, tutmaHareketiniYaz } from './tutan.ts';
 import { lotlarinRedPaylari, sahipleriyle, uygunsuzluktanCek } from './uygunsuzluk-karari.ts';
 import { kapaliKaydinSaydigi } from './uygunsuzluk-tutar.ts';
 
@@ -35,11 +36,12 @@ export type TutulanSatir = EmirSerbesti & { pay: LotPayi };
 export const emrinTutulani = async (db: Db, konumId: number, kirmizilar: readonly sorgular.EmirKirmizisi[], emirler: readonly number[], serbestler: readonly EmirSerbesti[]): Promise<TutulanSatir[]> =>
   (kirmizilar.length === 0 ? [] : tutulanSatirlar(kirmizilar, await tutulanSerbest(db, konumId, [...new Set(kirmizilar.map((k) => k.partiId))]), emirler, serbestler));
 
-export async function tutulaniReddet(db: Db, kisiId: number, pay: LotPayi, miktar: bigint, g: { malzemeId: number; uretimEmriId: number | null; aciklama: string }): Promise<void> {
+export async function tutulaniReddet(db: Db, kisiId: number, pay: LotPayi, miktar: bigint, g: { malzemeId: number; uretimEmriId: number | null; aciklama: string; tutan: TutanKaydi }): Promise<void> {
   await uygunsuzluktanCek(db, kisiId, g.malzemeId, pay, miktar, 'serbest', ` · ${g.aciklama}`);
-  await kaliteDegistir(db, kisiId, {
+  const hareketId = await kaliteDegistir(db, kisiId, {
     malzemeId: g.malzemeId, konumId: pay.konumId, partiId: pay.partiId, statuId: pay.statuId, kaynak: 'serbest', hedef: 'red', miktar, uretimEmriId: g.uretimEmriId, aciklama: g.aciklama, azOnceKondu: true, izlenmeyen: miktar,
   });
+  await tutmaHareketiniYaz(db, { ...g.tutan, olay: 'tut', hareketId, kisiId });
 }
 
 // Lot reddi kalkınca da serbest kalmayacak parça ya reddedilirken bir uygunsuzluktan çekilmiştir (5383) ya da reddedilmişken kayda sayılmıştır (5565).

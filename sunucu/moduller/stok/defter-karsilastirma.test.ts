@@ -71,7 +71,7 @@ describe('stok gece defter karşılaştırması (gerçek PostgreSQL)', () => {
     assert.equal(bos.durum, 200, JSON.stringify(bos.govde));
     const { parcaSahibi, lotSayilari: _, ...defter } = defterFarklariCevabi.parse(bos.govde);
     delete (defter as { elleVeris?: unknown }).elleVeris;
-    assert.deepEqual(defter, { kararIzleri: [], isler: null, lotSayaclari: null, karsilastirma: null, farklar: [], stokSatiri: 0, siparissizTeslimler: [] });
+    assert.deepEqual(defter, { kararIzleri: [], isler: null, lotSayaclari: null, karsilastirma: null, farklar: [], stokSatiri: 0, siparissizTeslimler: [], tutanKaydi: null });
     assert.equal(parcaSahibi?.zaman, null, 'parça sahibi de henüz karşılaştırılmadı');
     const once = isKutusuCevabi.parse((await istek('mudur', 'GET', '/stok/is-kutusu')).govde);
     assert.equal(once.defterFarki ?? null, null, 'hiç karşılaştırma yokken sıfır uydurulmaz');
@@ -125,10 +125,11 @@ describe('stok gece defter karşılaştırması (gerçek PostgreSQL)', () => {
     const d = defterDenetimiCevabi.parse(c.govde);
     assert.deepEqual([d.kostu, d.farklar.length, d.karsilastirma?.farkSayisi, d.stokSatiri], [true, 1, 1, 1]);
     assert.deepEqual(bildirilen, [{ denetim: 'stok-defter', farkSayisi: 1 }]);
-    const { lotSayilari, lotSayaclari, siparissizTeslimler, elleVeris: _e, ...liste } = defterFarklariCevabi.parse((await istek('mudur', 'GET', '/stok/defter-farklari')).govde);
+    const { lotSayilari, lotSayaclari, siparissizTeslimler, tutanKaydi, elleVeris: _e, ...liste } = defterFarklariCevabi.parse((await istek('mudur', 'GET', '/stok/defter-farklari')).govde);
     assert.deepEqual({ ...liste, kostu: true }, d, 'Stok Merkezi aynı sonucu gösterir');
     assert.equal(lotSayilari?.malKabul.gun, 30, 'lot sayıları yalnız sayfanın okumasında gelir');
     assert.equal(lotSayaclari, null, 'gece karşılaştırması kapalıyken sayaç yoktur');
+    assert.equal(tutanKaydi, null, 'tutma kaydının gece karşılaştırması kapalıyken sonucu yoktur');
     assert.deepEqual(siparissizTeslimler, [], 'siparişsiz teslimler de yalnız sayfanın okumasında gelir');
     const ikinci = (await denetle()).govde;
     assert.deepEqual([ikinci.kostu, ikinci.karsilastirma, bildirilen.length], [false, d.karsilastirma, 1]);

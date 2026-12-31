@@ -133,7 +133,7 @@ export function siparislerBaglari(): Bag[] {
     bag('teklif denemesi -> siparişler (planlama motoru)', teklifDenemeCozucusu, teklifDene),
     bag('RFQ toplantıları -> siparişler (4001-7)', rfqToplantiCozucusu, toplantiRfqToplantilari),
     // 2103-2 b: satıra bağlı emirlere siparişten açılan projelerin emirleri eklenir (iş emri olmayan emir proje okumasında yoktur).
-    bag('bağlı emirler -> sipariş iptali', bagliEmirCozucusu, uretimEmirleri.siparisSatirlarininEmirleri && projeler.siparisinProjeleri && uretimEmirleri.dokunulmamisEmirIdleri && (async (
+    bag('bağlı emirler -> sipariş iptali', bagliEmirCozucusu, uretimEmirleri.siparisSatirlarininEmirleri && projeler.siparisinProjeleri && uretimEmirleri.dokunulmamisEmirIdleri && uretimEmirleri.baskaSiparisinEmirleri && (async (
       db: Db, g: { siparisId: number; satirIdleri: readonly number[] },
     ) => {
       const idler = [...(await uretimEmirleri.siparisSatirlarininEmirleri(db, g.satirIdleri)).values()].flat();
@@ -141,8 +141,11 @@ export function siparislerBaglari(): Bag[] {
       const nolar = await uretimEmirleri.emirNolari(db, idler);
       const emirler = new Map(idler.flatMap((id) => { const durum = durumlar.get(id); return durum === undefined ? [] : [[id, { emirNo: nolar.get(id) ?? String(id), durum }] as const]; }));
       for (const p of await projeler.siparisinProjeleri(db, g.siparisId)) {
-        for (const ie of await uretimEmirleri.projeninIsEmirleri(db, p.id)) {
-          if (!emirler.has(ie.uretimEmriId)) emirler.set(ie.uretimEmriId, { emirNo: ie.emirNo, durum: ie.emirDurumu });
+        const isler = await uretimEmirleri.projeninIsEmirleri(db, p.id);
+        // 5827: ortak projedeki başka siparişin işi bu siparişin iptalini durdurmaz (2103-2 b yalnız sahibi bilinmeyen emirde sürer).
+        const baskasinin = await uretimEmirleri.baskaSiparisinEmirleri(db, g.siparisId, isler.map((x) => x.uretimEmriId));
+        for (const ie of isler) {
+          if (!baskasinin.has(ie.uretimEmriId) && !emirler.has(ie.uretimEmriId)) emirler.set(ie.uretimEmriId, { emirNo: ie.emirNo, durum: ie.emirDurumu });
         }
       }
       // 3272-3 a: siparişten açılmış, dokunulmamış emir iptali kilitlemez; sipariş iptalinde o emir de iptal olur.

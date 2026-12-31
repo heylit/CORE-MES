@@ -23,7 +23,7 @@ import { kurlar } from '../finans/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { musteriArzlari } from '../stok/disari.ts';
-import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirIsaretleri, emirlerinProjeleri, emirlerinSonDurumu, emirSiparisBaglari, planAcikEmirleri, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
+import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirIsaretleri, emirlerinProjeleri, emirlerinSonDurumu, emirSiparisBaglari, kontrolLotluAdimlar, planAcikEmirleri, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { calismaTakvimleri, isMerkeziKisiPaylari, makinePlanliDuruslari, planDuzenleri } from '../vardiya/disari.ts';
 import { bakimAraliklariOku } from './bakim/servis.ts';
@@ -376,6 +376,8 @@ async function kaynakOkuKur(db: Db, kullanici: Kullanici): Promise<KaynakOkumasi
     const a = `${i.emirNo}|${String(i.opNo)}`;
     return [[esle.get(a) ?? a, { n: x.n, N: x.N, siddet: x.siddet, ...x.ayar, kaynak: x.kaynak, basamaklar: x.basamaklar }]];
   })) : null;
+  const lotlu = emirOkur ? await kontrolLotluAdimlar(db, acik.map((i) => i.id)) : null;
+  const lotluAdimlar = lotlu === null ? null : acik.filter((i) => lotlu.has(i.id)).map((i) => { const a = `${i.emirNo}|${String(i.opNo)}`; return esle.get(a) ?? a; });
   // 4744: emre sonradan eklenen adım (rework, tamir, ek) rotada yoktur; girdi.js onu tezgâhın dolu saati ve ardılının beklemesi yapar. Bağlam okuması
   // pahalı olduğundan yalnız ek adım varsa. Emri ya da makineyi okuyamayanda null: çalışmadaki satırlara dokunulmaz.
   const ekAdimlar = !emirOkur || !yetkiliMi(kullanici, ISTASYON_OKUMA) ? null
@@ -397,7 +399,7 @@ async function kaynakOkuKur(db: Db, kullanici: Kullanici): Promise<KaynakOkumasi
       ...(d.adimAdetleri == null ? {} : { adimAdetleri: adimAdetleriMotora(d.adimAdetleri, esle) }),
       ...(d.calisanAdimlar == null ? {} : { calisanAdimlar: d.calisanAdimlar.map((c) => ({ ...c, anahtar: esle.get(c.anahtar) ?? c.anahtar })) }),
       ...(d.emirler == null ? {} : { emirler: { ...d.emirler, malzemeKalan } }) }, await dugumRevizyonHaritasi(db, d.emirler?.orders ?? [])),
-    ek: { takvim: null, makineNotu, kisiGorevi: gorev, insanliIstasyonlar, ekipUyeleri: ekipUyeleriEki, kapasite: await kapasite(db, kullanici), malzemeFiyatlari: null, ...sa, siparisBedelleri: await siparisBedelleri(db, kullanici), siparisBedeliGizli: !yetkiliMi(kullanici, KAYNAK_OKUMA.emir) || !yetkiliMi(kullanici, SIPARIS_FIYATI_OKUMA), bakimlar, planliDuruslar, planliDurusSonu, ikincil, numuneAdetleri, ekAdimlar },
+    ek: { takvim: null, makineNotu, kisiGorevi: gorev, insanliIstasyonlar, ekipUyeleri: ekipUyeleriEki, kapasite: await kapasite(db, kullanici), malzemeFiyatlari: null, ...sa, siparisBedelleri: await siparisBedelleri(db, kullanici), siparisBedeliGizli: !yetkiliMi(kullanici, KAYNAK_OKUMA.emir) || !yetkiliMi(kullanici, SIPARIS_FIYATI_OKUMA), bakimlar, planliDuruslar, planliDurusSonu, ikincil, numuneAdetleri, lotluAdimlar, ekAdimlar },
   };
 }
 

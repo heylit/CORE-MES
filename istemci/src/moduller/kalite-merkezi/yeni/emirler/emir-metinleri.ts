@@ -84,8 +84,13 @@ export function kuralAyrintisi({ tur, plan }: Pick<KmEmirAdimi, 'tur' | 'plan'>)
   const buyuk = (y: string): string => y.charAt(0).toLocaleUpperCase('tr') + y.slice(1);
   return new Set(satirlar.map((s) => s.fazla)).size === 1 ? [buyuk(satirlar[0]!.fazla)] : satirlar.map((s) => `${buyuk(s.ad)}: ${s.fazla}`);
 }
-export const kontrolLotuYazisi = ({ adet, partiler }: Pick<KmEmirAdimi, 'adet' | 'partiler'>): string =>
-  (partiler.length > 1 ? `${String(partiler.length)} parti, kararı ayrı` : `Emrin tamamı, ${sayiMetni(adet)} parça`);
+export function kontrolLotuYazisi({ adet, partiler }: Pick<KmEmirAdimi, 'adet' | 'partiler'>): string {
+  if (partiler.length <= 1) return `Emrin tamamı, ${sayiMetni(adet)} parça`;
+  if (partiler.every((p) => p.lot === null)) return `${String(partiler.length)} parti, kararı ayrı`;
+  const bekleyen = partiler.filter((p) => p.karar === null || p.yeniden !== null).length;
+  return `${String(partiler.length)} lot, ${bekleyen === 0 ? 'hepsinin kararı verildi' : `${String(bekleyen)} karar bekliyor`}`;
+}
+export const partiAdi = ({ no, lot }: Pick<KmEmirPartisi, 'no' | 'lot'>): string => (lot === null ? `Parti ${String(no)}` : `Lot ${String(lot.sira)} / ${String(lot.toplam)}`);
 export const olcumToplami = (partiler: readonly KmEmirPartisi[]): { yapilan: number; toplam: number; sinirDisi: number; olculecek: number } => partiler.reduce(
   (t, p) => ({ yapilan: t.yapilan + p.yapilan, toplam: t.toplam + p.numuneler.length, sinirDisi: t.sinirDisi + p.sinirDisi, olculecek: t.olculecek + p.olculecek }),
   { yapilan: 0, toplam: 0, sinirDisi: 0, olculecek: 0 },

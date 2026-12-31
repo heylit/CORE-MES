@@ -7,6 +7,7 @@ import { emirOzeti } from './adim-okumasi.ts';
 import { adimGirdiPayi } from './adim-plani.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { enAzi } from './miras.ts';
+import { hataliKaydi, tutmaHareketiniYaz } from './tutan.ts';
 
 // 5642: ölçümle ayrılıp hatalı çıkan parça önceki adıma serbest döner. Hatalı lotuna geçiyorsa orada bekler; geçmiyorsa durduğu yerde, hatalı
 // kaydının adıyla bekletilir. Ret dışındaki karar yalnız o kaydın parçasını bırakır; bırakılmazsa kararın ve kolun sayımı işin sağlamını alır,
@@ -25,8 +26,10 @@ async function duranlar(db: Db, s: Satir, kalite: KaliteDurumu, enCok: bigint): 
   }
   return sonuc;
 }
-const cevir = (db: Db, g: { kisiId: number; uretimEmriId: number; aciklama: string }, s: Duran, kaynak: KaliteDurumu, hedef: KaliteDurumu): Promise<unknown> =>
-  kaliteDegistir(db, g.kisiId, { ...s, kaynak, hedef, uretimEmriId: g.uretimEmriId, aciklama: g.aciklama });
+async function cevir(db: Db, g: { kisiId: number; uretimEmriId: number; kayitId: number; aciklama: string }, s: Duran, kaynak: KaliteDurumu, hedef: KaliteDurumu): Promise<void> {
+  const hareketId = await kaliteDegistir(db, g.kisiId, { ...s, kaynak, hedef, uretimEmriId: g.uretimEmriId, aciklama: g.aciklama });
+  await tutmaHareketiniYaz(db, { ...hataliKaydi(g.kayitId), olay: hedef === 'karar_bekliyor' ? 'tut' : 'birak', hareketId, kisiId: g.kisiId });
+}
 const emirNosu = async (db: Db, id: number): Promise<string> => (await emirOzeti(db, id))?.emirNo ?? String(id);
 
 export async function ayrilaniBeklet(db: Db, g: { kisiId: number; uretimEmriId: number; kayitId: number }): Promise<void> {

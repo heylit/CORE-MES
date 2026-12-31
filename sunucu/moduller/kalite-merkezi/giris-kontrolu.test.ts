@@ -22,6 +22,7 @@ import { kmTedarikciHataliParcaCevabi } from '#paylasilan/sozlesme/kalite-merkez
 import { girisLotAdetleri } from './disari.ts';
 import { kararOzetleri } from './karar-ozetleri/servis.ts';
 import * as sorgular from './sorgular.ts';
+import { dilimleriIsle } from '../stok/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { izleriDenetle } from './izler/iz-tam-ortak.test.ts';
 
@@ -258,6 +259,10 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
       assert.deepEqual([await bakiye(k.partiId), await gkkBekler(k)], [son, false]);
       const hareket = await o().sahip.tek<{ a: string }>('SELECT aciklama AS a FROM stok_hareketi WHERE parti_id = $1 ORDER BY id DESC LIMIT 1', [k.partiId]);
       assert.match(hareket!.a, /MRB kararı: Tamir.* · giriş kontrolsüz 3$/);
+      // 5563: serbest kalan 3 parçayı mal kabul satırı da tutmaz; hatalı çıkanı tutar.
+      const no = (await o().sahip.tek<{ no: number }>('SELECT malzeme_id::int AS no FROM stok_parti WHERE id = $1', [k.partiId]))!.no;
+      await o().vt.tx((db) => dilimleriIsle(db, no));
+      assert.deepEqual(await o().sahip.sorgu("SELECT kalite_durumu AS k, sum(miktar)::float8 AS m FROM stok_tutan_dilim WHERE malzeme_id = $1 GROUP BY 1", [no]), hatali === '0' ? [] : [{ k: 'red', m: 2 }]);
     });
   }
 
@@ -574,7 +579,7 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
   test('3118: GKK numara alır, şablonlu kontrol listesi ve hatalının kararı tek istekte yazılır; değişen şablon 409, zorunlu alan 400', async () => {
     const hm = await kabulEt(await kart('hammadde', null, { form: 'cubuk', dims: { d: 40, l: 3000 }, grade: 'DNM-1' }), '4');
     const oku = async (id: number) => kmGirisCevabi.parse((await istek('kaliteci', 'GET', `/kalite-merkezi/giris/${id}`)).json());
-    const yil = String(new Date().getFullYear());
+    const yil = tesisGunu(Date.now()).slice(0, 4);
     const once = await oku(hm.malKabulSatirId);
     assert.deepEqual([once.kayit.gkkTuru, once.kayit.gkkNo, once.ayrinti.kartTuruKodu, once.ayrinti.gkkNoBicimi], ['hammadde', null, 'hammadde', `GKK-${yil}-0001`]);
     assert.deepEqual(once.ayrinti.olculer, [{ ad: 'Çap', deger: '40 mm' }, { ad: 'Boy', deger: '3000 mm' }]);
