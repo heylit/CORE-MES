@@ -226,6 +226,12 @@ export const retteKirmizi = async (db: Db, y: { urun: number; emirler: readonly 
             (SELECT COALESCE(sum(miktar), 0) FROM h WHERE malzeme_id = $3 AND kaynak_statu_id IS NOT DISTINCT FROM $4 AND is_emri_id = $6 AND tur = 'cikis' AND cikis_nedeni = 'uretime_sarf' AND parti_id IS NOT NULL
                AND kaynak_kalite_durumu IN ('karar_bekliyor', 'red'))::text AS sarf`,
     [y.urun, y.emirler, y.malzemeId, y.statuId, y.partiId, y.isEmriId]))!;
+// Operasyonun, öteki malzemelerinin (öteki dalın parçası dahil) kırmızısından düştüğü.
+export const oburKirmiziSarflar = (db: Db, isEmriId: number, y: { malzemeId: number; statuId: number | null }): Promise<{ malzemeId: number; statuId: number | null; miktar: string }[]> => db.sorgu(
+  `SELECT h.malzeme_id AS "malzemeId", h.kaynak_statu_id AS "statuId", sum(h.miktar)::text AS miktar FROM stok_hareketi h
+    WHERE h.is_emri_id = $1 AND (h.malzeme_id <> $2 OR h.kaynak_statu_id IS DISTINCT FROM $3::int) AND h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.kaynak_kalite_durumu = 'red'
+      AND h.parti_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+    GROUP BY h.malzeme_id, h.kaynak_statu_id`, [isEmriId, y.malzemeId, y.statuId]);
 export const sayimGirisliPartiler = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<number[]> => (await db.sorgu<{ id: number }>(
   `SELECT DISTINCT h.parti_id::int AS id FROM stok_hareketi h
     WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.aciklama LIKE '${URETIM_SAYIMI}%'

@@ -462,22 +462,29 @@ const PAY_ARTIGI = 3n;
 // Bir adedin payı yukarı yuvarlanır, küçük kiloda fark adet adet birikir: birim çok adetten okunur.
 const OLCEK = 10_000;
 // İlk parça reddi, parçası henüz gelmemiş ürünü de kırmızıya alır; reddi biliniyorken önden sayılan ürün kırmızı girer. Parça sonra gelince ürünü zaten kırmızıdır, bir ürün daha alınmaz.
-async function redliUrunPayi(db: Db, c: { urun: number; emirler: readonly number[]; malzemeId: number; statuId: number | null; partiId: number; isEmriId: number; miktar: bigint; olcekte: bigint }, istenen: bigint): Promise<bigint> {
-  const r = await sorgular.retteKirmizi(db, c), adede = (m: bigint, ek: bigint): bigint => ((m * BigInt(OLCEK) + ek) / c.olcekte) * 1000n;
-  const giren = binde(r.giren), sahipsiz = binde(r.urun) + giren - adede(binde(r.sarf) - c.miktar, c.olcekte - 1n), lotta = adede(binde(r.lotta), c.olcekte / 2n);
+// Kırmızı girişin öteki malzemenin kırmızısından yapılan kadarı bu redde sayılmaz.
+type GirdiPayi = { malzemeId: number; statuId: number | null; miktar: bigint };
+async function redliUrunPayi(db: Db, c: { urun: number; emirler: readonly number[]; malzemeId: number; statuId: number | null; partiId: number; isEmriId: number; miktar: bigint; olcekte: bigint }, paylar: readonly GirdiPayi[], istenen: bigint): Promise<bigint> {
+  const r = await sorgular.retteKirmizi(db, c), adede = (m: bigint, ek: bigint, olcekte = c.olcekte): bigint => ((m * BigInt(OLCEK) + ek) / olcekte) * 1000n;
+  const oburden = (await sorgular.oburKirmiziSarflar(db, c.isEmriId, c)).map((o) => {
+    const pay = paylar.find((k) => k.malzemeId === o.malzemeId && k.statuId === o.statuId)?.miktar ?? 0n;
+    return pay <= 0n ? 0n : adede(binde(o.miktar), pay - 1n, pay);
+  }).reduce((x, y) => (y > x ? y : x), 0n);
+  const girenler = binde(r.giren), giren = girenler > oburden ? girenler - oburden : 0n;
+  const sahipsiz = binde(r.urun) + giren - adede(binde(r.sarf) - c.miktar, c.olcekte - 1n), lotta = adede(binde(r.lotta), c.olcekte / 2n);
   const pay = [sahipsiz, lotta + giren, istenen].reduce((x, y) => (y < x ? y : x));
   return pay > 0n ? pay : 0n;
 }
 // Parça lotu gelmeden ürün olmuşsa lotun şartını ya da reddini ürün taşır; gönderilmek üzere ayrılmış ya da stoktan çıkmış ürün değişmez.
 async function urunuLotaUydur(db: Db, kisiId: number, c: { uretimEmriId: number; isEmriId: number; malzemeId: number; statuId: number | null; partiId: number; miktar: bigint }, aciklama: string, hedef: 'sartli' | 'red'): Promise<bigint> {
   const urun = (await adimBilgisi(db, c.isEmriId))?.sonAdim === true ? (await uretimEmriOzeti(db, c.uretimEmriId))?.malzemeNo ?? null : null;
-  const olcekte = urun === null ? undefined : (await adimGirdiPayi(db, c.uretimEmriId, c.isEmriId, OLCEK))?.find((k) => k.malzemeId === c.malzemeId && k.statuId === c.statuId)?.miktar;
-  if (urun === null || olcekte === undefined || olcekte <= 0n) return 0n;
+  const paylar = urun === null ? null : await adimGirdiPayi(db, c.uretimEmriId, c.isEmriId, OLCEK), olcekte = paylar?.find((k) => k.malzemeId === c.malzemeId && k.statuId === c.statuId)?.miktar;
+  if (urun === null || paylar == null || olcekte === undefined || olcekte <= 0n) return 0n;
   // Şartlı payı yarım parçalık da olsa ürün şartlıdır; yuvarlama artığı pay sayılmaz.
   const pay = c.miktar - (olcekte > 2n * PAY_ARTIGI * BigInt(OLCEK) ? PAY_ARTIGI : 0n);
   let kalan = pay <= 0n ? 0n : ((pay * BigInt(OLCEK) + olcekte - 1n) / olcekte) * 1000n;
   const emirler = [c.uretimEmriId, ...await emrinBirlesmisKollari(db, c.uretimEmriId)];
-  if (hedef === 'red') kalan -= await redliUrunPayi(db, { ...c, urun, emirler, olcekte }, kalan);
+  if (hedef === 'red') kalan -= await redliUrunPayi(db, { ...c, urun, emirler, olcekte }, paylar, kalan);
   const partiler = await sorgular.sayimGirisliPartiler(db, urun, emirler);
   const satirlar = (await sorgular.malzemeBakiyeleri(db, urun)).filter((x) => x.partiId !== null && partiler.includes(x.partiId) && binde(x.miktar) > 0n);
   const duran = async (y: { konumId: number; partiId: number | null; statuId: number | null }, kalite: 'serbest' | 'sartli' | 'karar_bekliyor'): Promise<bigint> =>
