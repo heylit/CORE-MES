@@ -33,6 +33,10 @@ const YENILEME_MS = 60_000;
 export const sayi = (x: string | number): string => Number(x).toLocaleString('tr-TR', { maximumFractionDigits: 3 });
 export const miktar = (x: string | number, birim: string | null): string => (birim === null ? sayi(x) : `${sayi(x)}\u00a0${birim}`);
 export const sureYaz = (dk: number | null | undefined): string => (dk == null ? '' : gunluSure(dk) ?? '');
+// Adet başı süre: bir dakikadan kısa çevrim saniyeyle yazılır.
+export const birimYaz = (dk: number): string => (dk < 1 ? `${sayi(Math.round(dk * 60))} sn` : `${sayi(Math.round(dk * 10) / 10)} dk`);
+// Aynı anda başlatılıp bitirilen işin süresi ölçülmemiştir; sıfır yazılmaz.
+export const olculenBirim = (dk: number | null | undefined): number | null => (dk == null || Math.round(dk * 60) <= 0 ? null : dk);
 
 const ESIT_DK = 15;
 export interface Fark { metin: string; ton: 'uyari' | 'tamam' }
@@ -157,7 +161,7 @@ export function useIsVerisi(g: IsGirdisi) {
     // null: satın almayı göremiyor.
     alimlar: ihtiyac.data?.satinAlmaGorunur === true ? ihtiyac.data.emirler.flatMap((e) => [...e.hammadde, ...e.eksikler]) : null,
     akis, olcu: akis.data?.adimlar.find((x) => x.isEmriId === a.isEmriId), kaliteSorgusu: kalite, kalite: kalite.data?.adimlar.find((x) => x.isEmriId === a.isEmriId),
-    ...isSayilari(a, is, bu), birimDk: is?.gecmisGiris != null ? null : sure.data?.netBirimDk ?? sure.data?.brutBirimDk ?? null, onceki: oncekiIsler(is, g.isler, g.adimlar),
+    ...isSayilari(a, is, bu), birimDk: is?.gecmisGiris != null ? null : olculenBirim(sure.data?.netBirimDk ?? sure.data?.brutBirimDk), onceki: oncekiIsler(is, g.isler, g.adimlar),
     // Cümleyi değiştirebilecek okuma bitmeden cümle kurulmaz; hata veren okuma beklenmez.
     cumleBekliyor: malzeme.isLoading || (suruyor && sure.isLoading) || (duruyorMu(a) && emriOkur && (kayit.isLoading || emir.isLoading)),
   };

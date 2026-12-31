@@ -42,6 +42,16 @@ describe('Sekmeler kaydırma işareti', () => {
     expect(kenarlar(serit)).toEqual({ sol: true, sag: false });
   });
 
+  it('sekme kalkıp şerit sığınca işaret de kalkar; kutunun ölçüsü değişmez', () => {
+    const { rerender } = render(<Sekmeler etiket="Örnek" sekmeler={SEKMELER} secili="a" sec={() => undefined} />);
+    const serit = screen.getByRole('tablist', { name: 'Örnek' });
+    olcu(serit, { kap: 300, icerik: 340, kaydirma: 0 });
+    expect(kenarlar(serit).sag).toBe(true);
+    Object.defineProperty(serit, 'scrollWidth', { configurable: true, value: 300 });
+    rerender(<Sekmeler etiket="Örnek" sekmeler={SEKMELER.slice(0, 2)} secili="a" sec={() => undefined} />);
+    expect(kenarlar(serit)).toEqual({ sol: false, sag: false });
+  });
+
   it('işaret ekran okuyucuya gizli, sekme sayılmaz ve sekme sırasına girmez', () => {
     const serit = ciz();
     expect(screen.getAllByRole('tab')).toHaveLength(3);

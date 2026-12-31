@@ -6,12 +6,11 @@ import { Dugme, DurumKutusu, Rozet, Simge, type RozetTonu } from '../../ortak/ar
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { Bilgi, Bolum } from './IsBolumleri.tsx';
-import { duruslar, duruyorMu, isAnlari, kayitCokMu, planFarki, sayi, sureYaz, yuzdeFarki, type Fark, type IsGirdisi, type IsVerisi } from './is-verisi.ts';
+import { birimYaz, duruslar, duruyorMu, isAnlari, kayitCokMu, planFarki, sayi, sureYaz, yuzdeFarki, type Fark, type IsGirdisi, type IsVerisi } from './is-verisi.ts';
 import { COK_BUYUK, Hareket, gunu } from './KayitRefakati.tsx';
 
 // 5767: iş emri penceresinin adetleri, süreleri, sayımları, duruşları, ölçümleri ve hareketleri.
 const YOK = '—';
-const yuvarla = (x: number, b = 1): number => Math.round(x * b) / b;
 const kayitlarYolu = (emirId: number): string => `/uretim-emirleri/${String(emirId)}?sekme=kayitlar`;
 
 interface Pay { ad: string; deger: number; ton: string; metin: string }
@@ -41,10 +40,11 @@ function planKutusu(ad: string, plan: string | null | undefined, gecince = true)
 export function Adetler({ g, v }: { g: IsGirdisi; v: IsVerisi }) {
   const { is, a } = g;
   const n = is === null ? null : isAnlari(is);
+  const islenmeyen = v.hedef - v.saglam - v.bekleyen - v.hurda;
   const planSuresi = is === null ? 0 : Number(is.ayarSuresiDk ?? 0) + Number(is.birimSureDk ?? 0) * v.hedef;
   const hizFarki = is === null || v.birimDk === null ? null : yuzdeFarki(v.birimDk, is.birimSureDk);
   const kutular: (Kutu | null)[] = is === null || n === null ? [] : a.durum !== 'bekliyor' && !a.fason ? [
-    v.birimDk === null ? null : { ad: 'Adet başı süre', deger: `${sayi(yuvarla(v.birimDk, 10))} dk`, alt: is.birimSureDk === null ? null : `plan ${sayi(is.birimSureDk)} dk${hizFarki === null ? '' : `, ${hizFarki.metin}`}`, uyari: hizFarki?.ton === 'uyari' },
+    v.birimDk === null ? null : { ad: 'Adet başı süre', deger: birimYaz(v.birimDk), alt: is.birimSureDk === null ? null : `plan ${sayi(is.birimSureDk)} dk${hizFarki === null ? '' : `, ${hizFarki.metin}`}`, uyari: hizFarki?.ton === 'uyari' },
     saatKutusu('Başladı', n.baslamaMetni, planFarki(n.baslama, is.planBaslangic)),
     a.durum === 'calisiyor' ? planKutusu('Planlanan bitiş', is.planBitis) : saatKutusu('Bitti', n.bitisMetni, planFarki(n.bitis, is.planBitis)),
     is.gecmisGiris == null ? null : { ad: 'Kayıt', deger: 'Geçmiş giriş', alt: null, uyari: false },
@@ -59,6 +59,8 @@ export function Adetler({ g, v }: { g: IsGirdisi; v: IsVerisi }) {
         <PayCubugu etiket="Adetler" paylar={[
           { ad: 'Sağlam', deger: v.saglam, ton: 'saglam', metin: sayi(v.saglam) }, ...(v.bekleyen > 0 ? [{ ad: 'Karar bekleyen', deger: v.bekleyen, ton: 'bekleyen', metin: sayi(v.bekleyen) }] : []),
           ...(v.hurda > 0 ? [{ ad: 'Hurda', deger: v.hurda, ton: 'hurda', metin: sayi(v.hurda) }] : []), ...(v.kalan !== null && v.kalan > 0 ? [{ ad: 'Kalan', deger: v.kalan, ton: 'kalan', metin: sayi(v.kalan) }] : []),
+          // Kalanı okunamayan işin çubuğu dolmuş görünmesin.
+          ...(v.kalan === null && islenmeyen > 0 ? [{ ad: a.durum === 'iptal' ? 'Yapılmayan' : 'Kalan', deger: islenmeyen, ton: 'kalan', metin: a.durum === 'iptal' ? sayi(islenmeyen) : '—' }] : []),
         ]} />
       </div>
       <dl className="tc-ip-kutular">{kutular.map((k) => k !== null && <div key={k.ad} data-ton={k.uyari ? 'uyari' : undefined}><dt>{k.ad}</dt><dd>{k.deger}</dd>{k.alt !== null && <dd className="tc-ip-alt">{k.alt}</dd>}</div>)}</dl>
@@ -110,7 +112,7 @@ export function PlanGercek({ is, v }: { is: IsEmri; v: IsVerisi }) {
     { ad: 'Bitiş', plan: planSaati(is.planBitis), gercek: n.bitisMetni, fark: planFarki(n.bitis, is.planBitis) },
     { ad: 'Makine', plan: paylar !== undefined ? `${String(paylar.length)} pay` : is.planlanan?.ad ?? null, gercek: is.kaynak?.ad ?? null, fark: baskaMakine ? { metin: 'başka makine', ton: 'uyari' } : null },
     { ad: 'Ayar', plan: is.ayarSuresiDk === null ? null : `${sayi(is.ayarSuresiDk)} dk`, gercek: ayar === null ? null : `${sayi(Math.round(ayar))} dk`, fark: ayar === null ? null : yuzdeFarki(ayar, is.ayarSuresiDk) },
-    { ad: 'Adet başı', plan: is.birimSureDk === null ? null : `${sayi(is.birimSureDk)} dk`, gercek: v.birimDk === null ? null : `${sayi(yuvarla(v.birimDk, 10))} dk`, fark: v.birimDk === null ? null : yuzdeFarki(v.birimDk, is.birimSureDk) },
+    { ad: 'Adet başı', plan: is.birimSureDk === null ? null : `${sayi(is.birimSureDk)} dk`, gercek: v.birimDk === null ? null : birimYaz(v.birimDk), fark: v.birimDk === null ? null : yuzdeFarki(v.birimDk, is.birimSureDk) },
   ];
   return (
     <>

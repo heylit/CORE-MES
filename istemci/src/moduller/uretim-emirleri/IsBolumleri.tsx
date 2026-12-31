@@ -25,16 +25,20 @@ export const Bilgi = ({ satirlar }: { satirlar: Satirlar }) => <dl className="tc
 const sorumlu = (sahip: string): string | null => (sahip === 'Elle onay' ? null : `Sorumlu: ${sahip}`);
 // Başlamamış işin önündekiler. Malzeme eksiği burada yinelenmez, kendi bölümündedir. hazirlikAc null: düğme yukarıdaki bantta zaten var.
 export function Bekleyen({ g, v, hazirlikAc }: { g: IsGirdisi; v: IsVerisi; hazirlikAc: (() => void) | null }) {
-  const eksik = hazirlikOzeti(g.a, g.mg.acik).sorunlu.filter((m) => m.madde !== 'malzeme');
+  const bekliyor = g.a.durum === 'bekliyor';
+  const eksik = bekliyor ? hazirlikOzeti(g.a, g.mg.acik).sorunlu.filter((m) => m.madde !== 'malzeme') : [];
+  const tedarik = bekliyor ? g.a.tedarik : [];
+  const altParcalar = g.is?.eksikAltParcalar ?? [];
   // Başlayabilen iş önceki operasyonu beklemez; gelecek parçayı Malzeme'deki "Kalanı" satırı yazar.
-  const baslar = g.a.sistemStatusu === 'baslayabilir' && eksik.every((m) => MADDE[m.madde].uyarir);
+  const baslar = !bekliyor || (g.a.sistemStatusu === 'baslayabilir' && eksik.every((m) => MADDE[m.madde].uyarir));
   const oncekiler = baslar ? [] : v.onceki.bitmeyen;
-  if (oncekiler.length === 0 && eksik.length === 0 && g.a.tedarik.length === 0) return null;
+  if (oncekiler.length === 0 && eksik.length === 0 && tedarik.length === 0 && altParcalar.length === 0) return null;
   return (
     <Bolum ad={baslar ? 'Eksikler' : 'Neyi bekliyor'} sag={eksik.length > 0 && hazirlikAc !== null ? <Dugme onClick={hazirlikAc}>Hazırlığı aç</Dugme> : undefined}>
       <ul className="tc-ip-bekleyen">
         {oncekiler.map((o) => <li key={o.ad}><Simge ad="clock" boyut="k" /><span><b>{o.ad}</b> {verdigi(o)}</span></li>)}
-        {g.a.tedarik.map((t) => <li key={`${t.talepNo}-${tedarikMetni(t)}`}><Simge ad="cart" boyut="k" /><span>{tedarikMetni(t)}</span></li>)}
+        {altParcalar.map((x) => <li key={x.ad} data-ton="uyari"><Simge ad="alert" boyut="k" /><span><b>{x.ad} {x.malzeme.kod ?? x.malzeme.ad}</b> alt parçası bitmedi</span></li>)}
+        {tedarik.map((t) => <li key={`${t.talepNo}-${tedarikMetni(t)}`}><Simge ad="cart" boyut="k" /><span>{tedarikMetni(t)}</span></li>)}
         {eksik.map((m) => {
           const { uyarir, ad, sahip } = MADDE[m.madde];
           return (
@@ -106,18 +110,18 @@ function Girdi({ g, v, bu, m }: { g: IsGirdisi; v: IsVerisi; bu: MalzemeIsi; m: 
   );
 }
 // Önceki operasyon hiç parça vermediyse bunu "Neyi bekliyor" söyler; burada boş satır yinelenmez.
-const gosterilen = (bu: MalzemeIsi | undefined): IsMalzemesi[] => bu?.malzemeler.filter((m) => !(m.tasinan && eldekiMalzeme(m) === 0 && m.yerler.length === 0)) ?? [];
+export const gosterilen = (bu: MalzemeIsi | undefined): IsMalzemesi[] => bu?.malzemeler.filter((m) => !(m.tasinan && eldekiMalzeme(m) === 0 && m.yerler.length === 0)) ?? [];
 
 export function MalzemeBolumu({ g, v }: { g: IsGirdisi; v: IsVerisi }) {
   if (g.a.durum === 'tamam') {
-    const giren = v.satirlar.find((s) => s.giren?.miktar != null)?.giren;
+    const giren = (v.satirlar.find((s) => s.giren?.miktar != null) ?? v.satirlar.find((s) => s.giren !== null))?.giren;
     if (giren == null || g.a.fason) return null;
     // Rota girdisi olmayan malzeme önceki operasyondan taşınan parçadır.
     const tasinan = v.onceki.verenler.length > 0 && girenOp(g, giren.malzemeId) === 0;
     const l = tasinan ? [] : kartlari(g, v, giren.malzemeId);
     return (
       <Bolum ad="Kullanılan malzeme">
-        <Bilgi satirlar={[[tasinan ? 'Parça' : 'Malzeme', `${tasinan ? kaynagi(v.onceki.verenler) : giren.ad}, ${miktar(giren.miktar!, giren.birim)}`], l.length === 0 ? null : ['Lot', <Lotlar key="l" kartlar={l} />]]} />
+        <Bilgi satirlar={[[tasinan ? 'Parça' : 'Malzeme', `${tasinan ? kaynagi(v.onceki.verenler) : giren.ad}${giren.miktar === null ? '' : `, ${miktar(giren.miktar, giren.birim)}`}`], l.length === 0 ? null : ['Lot', <Lotlar key="l" kartlar={l} />]]} />
       </Bolum>
     );
   }

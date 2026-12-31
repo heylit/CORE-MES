@@ -114,7 +114,7 @@
 .tc-at-sar { display: contents; }
 /* Tablet ve telefon dokunmatik sayılır: satırdaki ve ayrıntıdaki düğmeler parmak boyunda (Arayüz N2). */
 @media (max-width: 1023px) {
-  .tc-at-acilim .tc-dugme, .tc-iet-pencere .tc-dugme { min-height: var(--dokunma); }
+  .tc-at-acilim .tc-dugme, .tc-ip .tc-dugme { min-height: var(--dokunma); }
   .tc-at-yuvalar .tc-dugme { min-height: var(--dokunma); min-width: var(--dokunma); }
   .tc-at-cip { min-height: var(--dokunma); }
 }
