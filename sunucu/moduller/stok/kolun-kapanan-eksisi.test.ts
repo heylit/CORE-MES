@@ -151,6 +151,18 @@ describe('sayılmadan ayrılan parçanın eksisi (gerçek PostgreSQL)', { timeou
     await t.say(ayiran, 30, 4);
     assert.deepEqual(await t.duran(x), []);
   });
+  for (const sira of ['OP 20 sayılmadan', 'OP 20 sayıldıktan sonra'] as const) for (const [elle, adet, k] of [['5', 1, 'kabul'], ['20', 2, 'kabul'], ['20', 2, 'hurda']] as const) test(`${elle} kg elle verilmiş işte ${String(adet)} parça ${sira} ${k}: kalanın sayımı durmaz, satır kalmaz`, async () => {
+    const x = await kur();
+    await t.verildi(x, elle);
+    await t.say(x.id, 10, 9);
+    const h = await t.ayir(x.id, 30, adet), once = sira === 'OP 20 sayılmadan';
+    if (once) await t.karar(h.kayit, k);
+    await t.say(x.id, 20, 9);
+    if (!once) await t.karar(h.kayit, k);
+    assert.deepEqual(await t.duran(x), [`OP20 ${String(45 - Number(elle) - 5 * adet)}`]);
+    await t.say(x.id, 30, 9 - adet);
+    assert.deepEqual(await t.duran(x), []);
+  });
   for (const ayiran of ['bölüm', 'üst iş'] as const) for (const k of ['kabul', 'hurda'] as const) test(`bölünmüş işte ${ayiran} ayırır, ${k}: öteki OP 20 sayınca eksi durur, ayıran sayınca kendi parçasıyla kapanır`, async () => {
     const x = await kur();
     await t.say(x.id, 10, 9);
