@@ -135,8 +135,8 @@ describe('UE-SA kuralları (saf)', () => {
   });
 
   test('UE-SA-05: çözülmüş emir aynı malzeme ve türdeki eksik partiye açılış sırasıyla bağlanır; eşsiz emir iptal, eşsiz parti yeni emir', () => {
-    const eksik = [{ malzemeNo: 1, emirTuru: 'seri' as const, k: 'a' }, { malzemeNo: 1, emirTuru: 'fai' as const, k: 'b' }, { malzemeNo: 2, emirTuru: 'seri' as const, k: 'c' }];
-    const r = yenidenEsle(eksik, [{ id: 9, malzemeNo: 1, emirTuru: 'seri' }, { id: 5, malzemeNo: 1, emirTuru: 'seri' }, { id: 6, malzemeNo: 3, emirTuru: 'seri' }]);
+    const eksik = [{ malzemeNo: 1, emirTuru: 'seri' as const, adet: 1, k: 'a' }, { malzemeNo: 1, emirTuru: 'fai' as const, adet: 1, k: 'b' }, { malzemeNo: 2, emirTuru: 'seri' as const, adet: 1, k: 'c' }];
+    const r = yenidenEsle(eksik, [{ id: 9, malzemeNo: 1, emirTuru: 'seri', adet: 2 }, { id: 5, malzemeNo: 1, emirTuru: 'seri', adet: 2 }, { id: 6, malzemeNo: 3, emirTuru: 'seri', adet: 2 }]);
     assert.deepEqual(r.bagla.map((x) => [x.parti.k, x.emirId]), [['a', 5]]);
     assert.deepEqual(r.ac.map((x) => x.k), ['b', 'c']);
     assert.deepEqual(r.iptal, [6, 9]);
