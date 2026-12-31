@@ -1167,7 +1167,7 @@ export const elleIyilesenler = (db: Db, g: { uretimEmriId: number; basliklar: re
         WHERE COALESCE(h.uretim_emri_id, p.uretim_emri_id) = $1 AND h.tur = 'transfer' AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND h.kaynak_kalite_durumu <> h.hedef_kalite_durumu
           AND NOT EXISTS (SELECT 1 FROM unnest($2::text[]) b(baslik) WHERE starts_with(COALESCE(h.aciklama, ''), b.baslik)))
      SELECT malzeme_id AS "malzemeId", kaynak_statu_id AS "statuId", ($3::text[])[GREATEST(k, v)] AS nereden, ($3::text[])[LEAST(k, v)] AS nereye, sum(CASE WHEN v < k THEN miktar ELSE -miktar END)::text AS miktar
-       FROM x GROUP BY 1, 2, 3, 4 HAVING sum(CASE WHEN v < k THEN miktar ELSE -miktar END) > 0`, [g.uretimEmriId, [...g.basliklar], ['serbest', 'sartli', 'karar_bekliyor', 'red']]);
+       FROM x GROUP BY 1, 2, 3, 4`, [g.uretimEmriId, [...g.basliklar], ['serbest', 'sartli', 'karar_bekliyor', 'red']]);
 // İşlerin bir alt parçadan aldığı, girdiği yer (sarfın adımı ya da hâl), partisi ve o andaki kalitesiyle; sayımla geri dönen düşülür. Partisi null olan
 // taşınmadan sayılmıştır (5830): kalitesini eksidenKusurluAlinan'daki gibi açıklaması ve girdiği kalite söyler.
 export interface AltParcaAlinani { emirId: number; isEmriId: number | null; hedefStatuId: number | null; partiId: number | null; kalite: KaliteDurumu; miktar: string }

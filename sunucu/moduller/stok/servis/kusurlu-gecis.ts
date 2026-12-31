@@ -82,7 +82,7 @@ export async function sirasizinKalitesiniYaz(db: Db, g: Isi): Promise<void> {
   const duranlar = async (h: Hal | Hal['sonrasi'][number]) => {
     const adedi = (m: bigint): number => (m < 0n ? -h.olcek.adede(-m) : h.olcek.adede(m)), oku = (k: Kusur): Promise<bigint> => duranToplami(db, h, k, g.uretimEmriId);
     const iyilesen = (nereden: readonly KaliteDurumu[], nereye: readonly KaliteDurumu[]): bigint =>
-      topla(iyilesenler.filter((x) => x.malzemeId === h.malzemeId && x.statuId === h.statuId && nereden.includes(x.nereden) && nereye.includes(x.nereye)), (x) => binde(x.miktar));
+      sifirdan(topla(iyilesenler.filter((x) => x.malzemeId === h.malzemeId && x.statuId === h.statuId && nereden.includes(x.nereden) && nereye.includes(x.nereye)), (x) => binde(x.miktar)));
     // Kalite işi yazmadan lota karar verince parça işin hesabında öteki kalitede görünür; işin kendi lotunda duran sayılır.
     const elleGiren = async (k: KaliteDurumu): Promise<bigint> => {
       const satirlar = (await sorgular.kaliteBakiyeleri(db, h.malzemeId, h.statuId, [k], g.uretimEmriId)).filter((x) => x.partiEmriId === g.uretimEmriId), kendi = new Set(satirlar.map((x) => x.partiId));

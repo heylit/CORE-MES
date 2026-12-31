@@ -35,14 +35,15 @@ describe('şartlı malzemeyle sırasız sayımda ürünün şartı (gerçek Post
     await t.yurut(e, d);
     assert.deepEqual(await urunu(e), beklenen);
   });
-  // Kalitenin üründe elle yazdığı: E1 bir parçanın şartını kaldırır, G1 aynı lotta geri koyar. Sonda i: karara iş de yazılmıştır.
+  // Kalitenin üründe elle yazdığı: E1 bir parçanın şartını kaldırır, G1 aynı lotta geri koyar; K1 serbesti kırmızıya alır, D1 kırmızıyı şartlı bırakır. Sonda i: karara iş de yazılmıştır.
+  const ELLE_KARAR: Record<string, readonly [KaliteDurumu, KaliteDurumu]> = { E: ['sartli', 'serbest'], G: ['serbest', 'sartli'], K: ['serbest', 'red'], D: ['red', 'sartli'] };
   const elle = async (e: Emir, adim: string): Promise<void> => {
-    const nereden = adim.startsWith('E') ? 'sartli' : 'serbest', isle = adim.endsWith('i'), { id } = await t.kisi('yonetici');
+    const [nereden, hedef] = ELLE_KARAR[adim[0]!]!, isle = adim.endsWith('i'), { id } = await t.kisi('yonetici');
     const [yer] = await t.o().vt.sorgu<{ partiId: number; konumId: number }>(
       `SELECT b.parti_id::int AS "partiId", b.konum_id::int AS "konumId" FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
         WHERE p.uretim_emri_id = $1 AND b.malzeme_id <> $2 AND b.statu_id IS NULL AND b.kalite_durumu = $3 AND b.miktar > 0
         ORDER BY EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.parti_id = b.parti_id AND h.aciklama = 'ORN karar') DESC, b.parti_id LIMIT 1`, [e.id, t.yer.hm, nereden]);
-    await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId: yer!.partiId, hedef: nereden === 'sartli' ? 'serbest' : 'sartli', aciklama: 'ORN karar', satirlar: [{ konumId: yer!.konumId, statuId: null, kaliteDurumu: nereden, miktar: String(parseInt(adim.slice(1), 10)) }], ...(isle ? { uretimEmriId: e.id } : {}) }));
+    await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId: yer!.partiId, hedef, aciklama: 'ORN karar', satirlar: [{ konumId: yer!.konumId, statuId: null, kaliteDurumu: nereden, miktar: String(parseInt(adim.slice(1), 10)) }], ...(isle ? { uretimEmriId: e.id } : {}) }));
   };
   // Kaldırılan şart sonraki sayımda ve kararda geri gelmez; geri konan ise kaldırılmamış gibidir. İkisi de kaldırılmayan parçanın şartını silmez.
   const ELLE: readonly (readonly [string, readonly number[]])[] = [
@@ -53,12 +54,15 @@ describe('şartlı malzemeyle sırasız sayımda ürünün şartı (gerçek Post
     ['20+3 30+2 20+2 30+3 10+3 20+1 30?2 10+4 20+1 E3 30onay', [3, 4, 0, 0]],
     ['20+3 30+2 20+2 30+3 10+3 20+1 30?2 10+4 20+1 E3 G3 30onay', [0, 7, 0, 0]],
     ['20+3 30+2 20+2 30+3 10+3 20+1 30?2 10+4 20+1 E3i 30onay', [3, 4, 0, 0]],
+    // Üç adımda başa dönen karar da kaldırılmamış gibidir.
+    ['20+2 30+3 20+3 10+3 20+2 30+3 E1 K1 D1 10?1 30+1 10+3 10onay', [0, 7, 0, 0]],
+    ['10+1 10+1 20+1 20+3 30+2 E2 K2 D2 20+1 30+2 30?3 20+2 10+5 30onay', [0, 7, 0, 0]],
   ];
   for (const lotlu of [false, true]) for (const [d, beklenen] of ELLE) test(`elle kaldırılan ve geri konan şart: ${d} (lot akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
     const e = await t.ac(lotlu ? { lotlu: true } : {});
     await t.hamHali(e, 'sartli', 7);
     await t.hamKalsin(e, 0);
-    for (const adim of d.split(' ')) await (/^[EG]/.test(adim) ? elle(e, adim) : t.yurut(e, adim));
+    for (const adim of d.split(' ')) await (/^[EGKD]/.test(adim) ? elle(e, adim) : t.yurut(e, adim));
     assert.deepEqual(await urunu(e), beklenen);
   });
   // İş karardan önce bölünürse ürünün hesabı bir daha yapılmaz: bekleyenin şartı geldiği anda yazılmış olmalıdır.
