@@ -30,6 +30,7 @@ import { paneliAc, type PanelIstegi } from './panel-olayi.ts';
 import { MalKabul } from './MalKabul.tsx';
 import { ParcaHazirlaPenceresi } from './ParcaHazirla.tsx';
 import { RafaYerlestirPenceresi } from './RafaYerlestir.tsx';
+import { useTablet } from './tablet.ts';
 import { UretimeVerPenceresi } from './UretimeVer.tsx';
 import type { HazirLot } from './teslim-plani.ts';
 import { Sepet } from './Sepet.tsx';
@@ -330,6 +331,7 @@ const malzemeKimligi = (s: IsSatiri): { metin: string; ipucu: string } | null =>
 // 5455: fason satırında parçanın hangi operasyondan çıktığı; kart adı ve kodu bunu söylemez.
 export const parcaStatusu = (s: IsSatiri): string | null => (s.parcaHali === undefined ? null : parcaStatusuMetni(s.parcaHali));
 
+const malzemeMetni = (s: IsSatiri): string | null => [s.malzeme, parcaStatusu(s), malzemeAltYazisi(s)?.metin].filter(Boolean).join(' · ') || null;
 const miktarMetni = (s: IsSatiri): string | null => (s.miktar === null ? null : birimliMiktar(s.miktar, s.birim));
 const durumMetni = (s: IsSatiri): string => (s.emirIptal ? 'Emri iptal' : s.durum);
 
@@ -361,6 +363,27 @@ const SIRA_DEGERI = {
   ...Object.fromEntries(ADETLER.map((a) => [a.anahtar, a.deger])),
 };
 
+// 5823: tablette yapışık iki sütunun arasına ancak bir sütun sığar. Satırın kimliği ne ve ne kadardır: malzeme, miktar ve no tek hücrede
+// başta durur; No sütunu yinelenmesin diye sondadır. Malzemesi olmayan işte (sayım, özet uyarısı) işin konusu yazar.
+function tabletSutunlari(l: readonly Sutun<IsSatiri>[]): Sutun<IsSatiri>[] {
+  const bul = (a: string) => l.filter((s) => s.anahtar === a);
+  const [malzeme, no, islem] = [bul('malzeme'), bul('no'), bul('islem')];
+  const onde = [...bul('tur'), ...bul('durum')];
+  const kimlik = malzeme.map((s): Sutun<IsSatiri> => ({ ...s, baslik: 'Malzeme ve no', kes: false, bossaGizle: false, sabit: 'sol',
+    // Satırın seçim kutusu adını buradan alır: aynı malzemenin iki işi numarasıyla ayrılır.
+    csv: (x) => [malzemeMetni(x) ?? x.ozet, ozetSatiri(x) ? null : x.no].filter(Boolean).join(' · '),
+    suzgecMetni: malzemeMetni,
+    hucre: (x) => (
+      <span className="tc-stok-tablet-is">
+        <strong>{x.malzeme ?? x.ozet}</strong>
+        {parcaStatusu(x) !== null && <small>{parcaStatusu(x)}</small>}
+        {!ozetSatiri(x) && <span>{x.miktar !== null && <b>{miktarMetni(x)}</b>}<small className="tc-stok-tablet-no">{x.no}</small></span>}
+      </span>
+    ) }));
+  const basta = new Set(['malzeme', 'no', 'islem', 'tur', 'durum']);
+  return [...kimlik, ...onde, ...l.filter((s) => !basta.has(s.anahtar)), ...no.map(({ sabit: _sabit, ...s }) => s), ...islem];
+}
+
 const SON_GELEN_ONCE: Siralama = { alan: 'zaman', yon: 'azalan' };
 
 const emirParametresi = (p: URLSearchParams): number | null => { const n = Number(p.get('emir')); return Number.isInteger(n) && n > 0 ? n : null; };
@@ -377,6 +400,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
   const harita = useQuery({ queryKey: [...anahtarlar.hepsi, 'harita-ozeti'], queryFn: () => api.get<HaritaOzetiCevabi>('/stok/harita-ozeti'), enabled: tanimlar });
   const eslenmemis = tanimlar ? harita.data?.eslenmemis ?? 0 : 0;
   const telefon = useTelefon();
+  const tablet = useTablet();
   // Aracı onaylayabilen kişi satırları işaretleyip araç ve şoförü bir kez seçer. Telefonda seçim kartları uzatır; tablo menüsünden açılır.
   const cikisYapar = useIslem('stok.cikis'), planYazar = useIslem('sevkiyat.plan-yaz'), aracOnaylar = useIslem('sevkiyat.onayla');
   const topluVar = cikisYapar && planYazar && aracOnaylar;
@@ -416,7 +440,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     const sayilar = telefon ? '' : ADETLER.filter((a) => (a.anahtar === 'hazir' || a.anahtar === 'firmada') && a.deger(s) !== null).map((a) => `${a.baslik} ${String(a.deger(s))}`).join(' · ');
     return <>{dugmeler}{sayilar !== '' && <span className="tc-stok-neden tc-stok-eylem-adet">{sayilar}</span>}{neden}</>;
   };
-  const sutunlar: Sutun<IsSatiri>[] = [
+  const tamSutunlar: Sutun<IsSatiri>[] = [
     // Özet satırının (pano:) "no"su kayıt sayısıdır, belge no gibi gösterilmez.
     { anahtar: 'no', baslik: 'No', mono: true, kirilmaz: true, sabit: 'sol', sirala: true, csv: (s) => (ozetSatiri(s) ? null : s.no),
       hucre: (s) => (ozetSatiri(s) ? <span className="tc-stok-alt">—</span> : s.no) },
@@ -435,7 +459,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: durumMetni, hucre: (s) => <Rozet ton={s.emirIptal ? 'uyari' : s.ton}>{durumMetni(s)}</Rozet> },
     // Depocunun ilk baktığı ne ve ne kadar: 1280'de Malzeme ve Miktar ilk ekranda, uzun Konu kesilerek sonra.
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true,
-      csv: (s) => [s.malzeme, parcaStatusu(s), malzemeAltYazisi(s)?.metin].filter(Boolean).join(' · ') || null,
+      csv: malzemeMetni,
       hucre: (s) => {
         const alt = malzemeAltYazisi(telefon ? s : { ...s, birakilan: undefined }), statu = parcaStatusu(s);
         return alt === null && statu === null ? s.malzeme : <span className="tc-stok-islenen-hucre">{s.malzeme}{statu !== null && <small className="tc-stok-parca-statusu">{statu}</small>}{alt !== null && <small title={alt.ipucu}>{alt.metin}</small>}</span>;
@@ -469,6 +493,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
       : <EtiketMerkeziDugmesi tur="lot" idler={[s.etiket.partiId]} ad={`${s.etiket.no} etiketi`}>{s.etiket.no}</EtiketMerkeziDugmesi>) },
     { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false, hucre: eylemDugmeleri },
   ];
+  const sutunlar = tablet ? tabletSutunlari(tamSutunlar) : tamSutunlar;
   const izgara = useIzgaraListesi<IsSatiri>({ anahtar: 'stok-depo-isleri', sutunlar, satirlar, degerListesi: true, siraDegeri: SIRA_DEGERI, ilkSiralama: SON_GELEN_ONCE,
     arama: { yerTutucu: 'No, emir, iş emri, malzeme adı ya da kodu, proje, konum' } });
   // Satır sınırı aşılınca bazı işler listede yoktur; sessizce eksilmesin. Gerçek sayı bilinmiyorsa yalnız gösterilen yazılır.

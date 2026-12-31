@@ -102,6 +102,8 @@ for (const buyuk of [false, true]) {
       await expect(masraf.locator('+ dd')).toContainText('50');
       // KDV %20 ile 204; onay tutarı bütün maliyettir, 290.
       await expect(p.locator('.sa-sv-genel').last()).toContainText('204');
+      // 5823: tablette ve telefonda parmakla basılır.
+      if (page.viewportSize()!.width < 1280) expect((await p.getByRole('button', { name: 'İkinci firmaya böl' }).first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expect(p.locator('.sa-sv-ozet')).toContainText(/290.*290.*başkasına ödenen masraf dahil/);
       await masraf.scrollIntoViewIfNeeded();
       await tasmasiz(page, bilgi, 'siparis-ver');
