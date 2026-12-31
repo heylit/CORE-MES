@@ -234,6 +234,7 @@ describe('5767 iş emri penceresi: yetki, hata ve okuma sırası', () => {
       return sonuc;
     };
     expect(await bak(TAM)).toEqual([[1, 1, 1, 1, 1, 1, 1, 1], ['Özet', 'Malzeme1 (1)', 'Üretim', 'Kalite2 (2)', 'Hazırlık', 'Hareketler', 'Bilgi']]);
+    expect((await bak(TAM.filter((i) => i !== 'recete-rota.oku')))[0], 'reçeteyi okuyamayan malzemenin satın almasını sormaz').toEqual([1, 1, 1, 1, 1, 1, 0, 1]);
     expect(await bak(['sayfa.uretim-emirleri'])).toEqual([[1, 1, 0, 0, 0, 0, 0, 1], ['Özet', 'Üretim', 'Kalite2 (2)', 'Hazırlık', 'Hareketler', 'Bilgi']]);
     expect(await bak(['sayfa.adim-durumu']), 'iş emrini okuyamayan kişi').toEqual([[0, 0, 0, 0, 0, 0, 0, 0], ['Özet', 'Hazırlık', 'Bilgi']]);
   });
