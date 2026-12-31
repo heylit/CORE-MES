@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { MOTOR_HAZIRLANIYOR } from '../motor.ts';
 import type * as MotorModulu from '../motor.ts';
@@ -10,7 +10,9 @@ vi.mock('../motor.ts', async (asil) => ({ ...await asil<typeof MotorModulu>(), m
 // Rota IkYeni'yi, IkYeni de parçayı tembel yükler; ilk testin findBy beklemesi (1 sn) soğuk dönüşümü de ödemesin diye
 // modüller testlerden önce yüklenir.
 beforeAll(async () => { await Promise.all([import('../IkYeni.tsx'), import('./index.tsx')]); });
-afterEach(cleanup);
+// Örnek izin 2026'dadır ve liste bu yıl ve sonrasıyla açılır.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-20T09:00:00') }); });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('P2 motorsuz', () => {
   it('bakiye ve form "hazırlanıyor" der, sıfır yazmaz', async () => {

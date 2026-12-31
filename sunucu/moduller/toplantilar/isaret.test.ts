@@ -18,7 +18,9 @@ import { kayitKlasoruAc, silmeDortGozOkuyucuKaydet } from '../ortak-dosyalar/dis
 // 4129-3 (TOP-23): toplantı çizimi üzerine işaret ve not. Dosyalar sentetiktir (imza + rastgele bayt), ad ORN-.
 const PAROLA = 'dogru-parola-1';
 const GUN_MS = 86_400_000;
-const gun = (fark: number): string => tesisGunu(Date.now() + fark * GUN_MS);
+// Gün bir kez okunur: gece yarısını geçen koşuda kurulan tarih ile beklenen tarih ayrışmasın.
+const BASLANGIC = Date.now();
+const gun = (fark: number): string => tesisGunu(BASLANGIC + fark * GUN_MS);
 const an = (g: string, saat: string): string => `${g}T${saat}:00+03:00`;
 const pdf = (): Buffer => Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(2000)]);
 const step = (): Buffer => Buffer.concat([Buffer.from('ISO-10303-21;\nHEADER;\n'), randomBytes(1500)]);

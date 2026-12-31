@@ -37,8 +37,9 @@ for (const buyuk of [false, true]) {
     await ac('/kalite-merkezi/hatali-parcalar');
     const satir = (id: number) => page.getByRole('row').filter({ hasText: `ORN-UE-020${String(id)}` });
     await expect(satir(1)).toContainText('Freze 1, teslim edilmedi');
-    await expect(satir(2)).toContainText('Freze 1, 24.12 11:20');
-    await expect(satir(3)).toContainText('teslim alındı 24.12 12:05');
+    // Başka yılın tarihine yılı da yazılır.
+    await expect(satir(2)).toContainText(/Freze 1, 24\.12(\.2026)? 11:20/);
+    await expect(satir(3)).toContainText(/teslim alındı 24\.12(\.2026)? 12:05/);
     expect((await tasmaOlc(page)).belge).toBe(0);
 
     await satir(1).getByRole('button', { name: 'İncele' }).click();

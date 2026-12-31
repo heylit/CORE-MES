@@ -23,7 +23,7 @@ const CEVAP = islerCevabi.parse({
   ],
   sayilar: { mal_kabul: 0, sevk: 0, transfer: 0, istek: 0, teslim: 0, fason: 0, sayim: 0, uyari: 5, uretim: 0, fazla: 0 }, okunamayanlar: [],
 });
-const lot = { malzemeId: HM, kod: 'ORN-K-1', ad: 'ORN çelik mil Ø40', partiId: LOT, partiEtiketi: 'ORN-L-9', statuId: null, miktar: '40' };
+const lot = { malzemeId: HM, kod: 'ORN-K-1', ad: 'ORN çelik mil Ø40', partiId: LOT, partiEtiketi: 'ORN-L-9', statuId: null, miktar: '40', birim: 'kg' };
 async function kur(page: Page): Promise<void> {
   const oku = (yol: string, json: object) => page.route((u) => u.pathname === `/api${yol}`, (r) => r.fulfill({ json }));
   await oku('/stok/isler', CEVAP);
@@ -55,8 +55,9 @@ for (const buyuk of [false, true]) test(`5812: satır işi, miktarı ve nedeni s
   await resim('1-liste');
   await satir(201).getByRole('button', { name: 'Gönder', exact: true }).click();
   const panel = page.getByRole('dialog', { name: 'Malzeme ver' });
-  for (const [etiket, secili] of [['Üretim emri', 'ORN-UE-0201'], ['Operasyon', 'OP 10'], ['Nereden', 'ORN-R1-04'], ['Malzeme', 'ORN çelik mil Ø40']] as const) await expect(panel.getByRole('button', { name: new RegExp(`^${etiket}: (?!QR)`) })).toContainText(secili);
+  for (const [etiket, secili] of [['Üretim emri', 'ORN-UE-0201'], ['Operasyon', 'OP 10'], ['Nereden', 'ORN-R1-04'], ['Malzeme', '20,5 kg']] as const) await expect(panel.getByRole('button', { name: new RegExp(`^${etiket}: (?!QR)`) })).toContainText(secili);
   await expect(panel.getByRole('textbox', { name: /^Miktar/ })).toHaveValue('20,5');
+  await expect(panel.getByText('Burada 20,5 kg var')).toBeVisible();
   await expect(panel.getByText(/Bu iş bitti ama eksiği kaldı/)).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await panel.getByRole('textbox', { name: /^Miktar/ }).scrollIntoViewIfNeeded();

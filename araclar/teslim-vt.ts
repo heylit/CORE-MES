@@ -356,7 +356,12 @@ const STYLELINT = 'node_modules/stylelint/bin/stylelint.mjs';
 // "test:modul <ad> (taraf) · komşu" olur ve teslim kontrolünün komşu test şartını karşılar.
 // 4253: eşlik tablosu (teslim-eslik.ts) değişen dosyaya bağlı, yalnız CI'da kırılan testleri ekler; içeriğe bakan satır için
 // `icerikOku` uygulanmış ağaçtan okur, verilmezse içerik şartlı satır tetiklenmez.
-export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => boolean, yalnizIstemci = false, komsular: readonly string[] = [], icerikOku: (yol: string) => string | null = () => null): TestAdimi[] {
+// 5102 (D41): `kokTestleri` verilirse stoğun sunucu testleri koşan dilimde sunucu kökündeki ortak testlerin hepsi koşar: birden çok modülü
+// birlikte sınarlar, düştükleri yoksa ancak pakette görülür.
+export function testPlani(
+  dosyalar: readonly string[], varMi: (yol: string) => boolean, yalnizIstemci = false, komsular: readonly string[] = [],
+  icerikOku: (yol: string) => string | null = () => null, kokTestleri: readonly string[] = [],
+): TestAdimi[] {
   const adimlar: TestAdimi[] = [];
   const moduller = new Set<string>();
   for (const f of dosyalar) {
@@ -378,10 +383,12 @@ export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => b
   // Modül başına bağ dosyası (sunucu/kablolama/<modül>.ts) kablolamanın parçasıdır; onun testi koşar.
   if (!yalnizIstemci && dosyalar.some((f) => /^sunucu\/kablolama\/[^/]+\.ts$/.test(f)) && varMi('sunucu/kablolama.test.ts')) aracTestleri.add('sunucu/kablolama.test.ts');
   for (const t of [...aracTestleri].sort()) adimlar.push({ ad: t, argv: [...NODE_TEST, t] });
+  const ortak = !yalnizIstemci && moduller.has('stok') ? kokTestleri.filter((t) => !aracTestleri.has(t)) : [];
+  if (ortak.length > 0) adimlar.push({ ad: `ortak sunucu testleri (${String(ortak.length)} dosya)`, argv: [...NODE_TEST, ...ortak] });
   const cekirdek = adimlar.some((a) => a.ad === 'çekirdek testleri');
   const paylasilan = adimlar.some((a) => a.ad === 'paylaşılan testleri');
   const kosanModul = new Set([...moduller, ...komsu]);
-  const kapsanan = (hedef: string): boolean => aracTestleri.has(hedef)
+  const kapsanan = (hedef: string): boolean => aracTestleri.has(hedef) || ortak.includes(hedef)
     || (cekirdek && hedef.startsWith('sunucu/cekirdek/'))
     || (paylasilan && hedef.startsWith('paylasilan/'))
     || (!yalnizIstemci && kosanModul.has(/^sunucu\/moduller\/([a-z][a-z0-9-]*)\//.exec(hedef)?.[1] ?? ''))
@@ -394,10 +401,13 @@ export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => b
   return adimlar;
 }
 
+// Listesi elle tutulmaz: köke eklenen test kendiliğinden girer.
+const kokTestleriBul = (agac: string): string[] => dosyaBulucu(agac)('sunucu/*.test.ts').map((d) => d.replaceAll('\\', '/')).sort();
+
 // Denemenin ve GitHub koşusunun sunucu adımları aynı işlevden, aynı git farkından çıkar: iki liste ayrışamaz.
 export function sunucuTestPlani(agac: string, taban: string): TestAdimi[] {
   const dosyalar = execFileSync('git', ['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', taban, 'HEAD'], { cwd: agac, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean);
-  return testPlani(dosyalar, (y) => existsSync(join(agac, y)), false, [], (y) => (existsSync(join(agac, y)) ? readFileSync(join(agac, y), 'utf8') : null)).filter(bulutAdimiMi);
+  return testPlani(dosyalar, (y) => existsSync(join(agac, y)), false, [], (y) => (existsSync(join(agac, y)) ? readFileSync(join(agac, y), 'utf8') : null), kokTestleriBul(agac)).filter(bulutAdimiMi);
 }
 
 const ISTEMCI_YAPILANDIRMASI = 'istemci/vite.config.ts';
@@ -897,7 +907,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     // Ortak sözleşmeye dokunan yamada 33 komşu yerel denemeyi iki saate çıkarıyordu (4213-2).
     const komsular = komsuModuller(dosyalar, depoKaynaklari(agac)).map((k) => k.modul);
     if (komsular.length) yaz(`Komşu modüller (ithal eden): ${komsular.join(', ')}${g.tam ? '' : ' (CI\'da koşar; yerelde --tam)'}`);
-    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa || ekranDilimi, g.tam ? komsular : [], (y) => (existsSync(join(agac, y)) ? readFileSync(join(agac, y), 'utf8') : null)), ...(ekranDilimi && !karar.kisa ? okuyanTestAdimi([...ekraniOkuyanTestler(agac, dosyalar), ...(dosyalar.some((f) => f.startsWith(BENZETIM_KOKU)) ? globSync(`${BENZETIM_KOKU}**/*.test.ts`, { cwd: agac }).map((d) => d.replaceAll('\\', '/')).sort() : [])]) : [])];
+    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa || ekranDilimi, g.tam ? komsular : [], (y) => (existsSync(join(agac, y)) ? readFileSync(join(agac, y), 'utf8') : null), kokTestleriBul(agac)), ...(ekranDilimi && !karar.kisa ? okuyanTestAdimi([...ekraniOkuyanTestler(agac, dosyalar), ...(dosyalar.some((f) => f.startsWith(BENZETIM_KOKU)) ? globSync(`${BENZETIM_KOKU}**/*.test.ts`, { cwd: agac }).map((d) => d.replaceAll('\\', '/')).sort() : [])]) : [])];
     if (g.bulut) plan.splice(0, plan.length, ...plan.filter((a) => !bulutAdimiMi(a)));
     if (plan.length === 0) yaz(kisa ? 'Değişen modülde koşulacak istemci testi yok (modül klasörü kalmamış).' : 'Değişen yerde koşulacak test yok; yalnız göç denemesi.');
     modulDosyalari = plan.filter((a) => araAdimiMi(a.argv)).flatMap((a) => dosyaBulucu(agac)(a.argv.at(-1) ?? '')).map((d) => d.replaceAll('\\', '/'));

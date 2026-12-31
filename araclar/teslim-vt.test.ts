@@ -191,6 +191,18 @@ test('testPlani: sunucu kökünde değişen test kendisi, kaynak yanındaki test
   assert.deepEqual(testPlani(['sunucu/akis-sagligi.test.ts'], (y) => var_.has(y))[0]?.argv.slice(-1), ['sunucu/akis-sagligi.test.ts']);
 });
 
+test('testPlani: stok sunucu testleri koşan dilimde kökteki ortak testlerin hepsi bir kez girer; öteki dilimin planı değişmez (5102 D41)', () => {
+  const kok = ['sunucu/akis-plan.test.ts', 'sunucu/kablolama.test.ts', 'sunucu/yeni.test.ts'];
+  const plan = (d: string[], k: readonly string[] = kok, kisa = false, komsu: string[] = []) => testPlani(d, () => true, kisa, komsu, () => null, k);
+  const kostur = (d: string[]) => plan(d).flatMap((a) => a.argv.filter((x) => kok.includes(x))).sort();
+  assert.deepEqual(kostur(['sunucu/moduller/stok/servis.ts']), kok);
+  // Kendi dosyası da değişmiş ortak test ikinci kez koşmaz.
+  assert.deepEqual(kostur(['sunucu/moduller/stok/servis.ts', 'sunucu/kablolama/stok.ts', 'sunucu/yeni.test.ts']), kok);
+  for (const [d, kisa, komsu] of [[['sunucu/moduller/satinalma/servis.ts', 'sunucu/kablolama.ts'], false, ['stok']], [['paylasilan/a.ts'], false, []], [['istemci/src/moduller/stok/A.tsx'], true, []]] as [string[], boolean, string[]][]) {
+    assert.deepEqual(plan(d, kok, kisa, komsu), plan(d, [], kisa, komsu), d.join());
+  }
+});
+
 test('testPlani: değişen istemci CSS dosyalarında stylelint koşar; silinen, istemci dışı ve .css olmayan dosya eklemez', () => {
   const var_ = new Set(['istemci/src/ortak/tasarim/tokens.css', 'istemci/src/moduller/plan/planlama/kokpit/kokpit.css']);
   const plan = testPlani([
@@ -753,14 +765,24 @@ test('bulut-plan: listeyi parçalara böler, stok değişmeyen dalı reddeder', 
   for (const f of [T1, T2]) writeFileSync(join(kok, f), '');
   git('add', '.'); git('commit', '-q', '-m', 'ilk');
   const taban = git('rev-parse', 'HEAD');
-  const kos = () => spawnSync(process.execPath, [join(import.meta.dirname, 'teslim-vt.ts'), 'bulut-plan', taban, 'plan'], { cwd: kok, encoding: 'utf8' });
+  const kos = (uc = taban) => spawnSync(process.execPath, [join(import.meta.dirname, 'teslim-vt.ts'), 'bulut-plan', uc, 'plan'], { cwd: kok, encoding: 'utf8' });
   assert.notEqual(kos().status, 0);
   writeFileSync(join(kok, 'sunucu/moduller/stok/kurallar.ts'), 'export const a = 1;\n');
   git('add', '.'); git('commit', '-q', '-m', 'dilim');
   const plan = kos();
   assert.equal(plan.status, 0, plan.stderr);
   assert.equal(plan.stdout.trim(), 'matris=[1,2]');
-  assert.deepEqual([1, 2].map((n) => readFileSync(join(kok, `plan/sunucu-${String(n)}.txt`), 'utf8').trim()).sort(), [T1, T2]);
+  const kosan = (parca = [1, 2]) => parca.flatMap((n) => readFileSync(join(kok, `plan/sunucu-${String(n)}.txt`), 'utf8').trim().split('\n')).sort();
+  assert.deepEqual(kosan(), [T1, T2]);
+  // Köke eklenen ortak test, adı hiçbir yere yazılmadan plana girer; alt klasördeki girmez (5102 D41).
+  mkdirSync(join(kok, 'sunucu/cekirdek'));
+  for (const f of ['sunucu/yeni.test.ts', 'sunucu/cekirdek/b.test.ts']) writeFileSync(join(kok, f), '');
+  git('add', '.'); git('commit', '-q', '-m', 'kök testleri');
+  const kokTabani = git('rev-parse', 'HEAD');
+  writeFileSync(join(kok, 'sunucu/moduller/stok/kurallar.ts'), 'export const a = 2;\n');
+  git('add', '.'); git('commit', '-q', '-m', 'ikinci dilim');
+  assert.equal(kos(kokTabani).status, 0);
+  assert.deepEqual(kosan([1, 2, 3]), [T1, T2, 'sunucu/yeni.test.ts'].sort());
 });
 
 test('bulutBekle: ardışık dört okunamayan cevap yutulur, beşincisi ve dolan süre "okunamadı"dır', async () => {
