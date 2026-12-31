@@ -17,7 +17,7 @@ import {
 import type { DepoAkisi } from './DepoKarti.tsx';
 import { depoKartiMi } from './depo-karti-kurallar.ts';
 import { kartEkraniMi } from './kart-ekrani-kurallar.ts';
-import { BaskaSepetler, Birakma, SEPET_ANAHTARI, useSepeteAt, useTasimaSepeti } from './TasimaSepeti.tsx';
+import { BaskaSepetler, Birakma, SEPET_ANAHTARI, useSepeteAt, useSepettenCikariliyor, useTasimaSepeti } from './TasimaSepeti.tsx';
 import { bilinenHedefler, okutulanSatirlar, type BilinenHedef } from './birakma-secimi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { OkutmaSonucu, stokKodCozAnahtari, type Okunan } from './OkutmaSonucu.tsx';
@@ -333,7 +333,8 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   );
   const nereye = (sec: (h: OkutHedefi) => void) => <Nereye kutu={kutu} acik={listeAcik} ac={listeDegistir} kisi={kisiyeVer} kisiSec={() => { setListeAcik(null); setKisiyeVer(!kisiyeVer); if (!kisiyeVer) kodAlaninaOdak(); }} sec={sec} />;
   // Eklenen satır sepette görünmeden basılan düğme malzemeyi sepetsiz gönderir, satır sepette kalırdı.
-  const sepetBekliyor = sepeteAt.komut.isPending || geriAl.isPending;
+  const cikariliyor = useSepettenCikariliyor();
+  const sepetBekliyor = sepeteAt.komut.isPending || geriAl.isPending || cikariliyor;
   const sepeteDustu = terminal && sepeteAlinan && (
     <p className="tc-stok-sepette tc-stok-sepette-sade" role="status">
       <Simge ad="check" />

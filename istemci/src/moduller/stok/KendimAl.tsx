@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { OkutarakAlCevabi, OkutarakAlGovdesi, OkutCozCevabi, TeslimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, KodOkuyucu, Simge, useOkutmaGecmisi, type KomutIsleyici } from '../../ortak/arayuz/index.ts';
@@ -23,13 +23,19 @@ import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 // yenisiyle değişir). Komutlar: Kaydet alır, Geri al son okutulanı siler, Miktar alınan miktarı yazar; bilinmeyen komut `komut`a (panel) gider.
 type Ne = Extract<OkutCozCevabi, { tur: 'malzeme' }>;
 type Yer = Extract<OkutCozCevabi, { tur: 'yer' }>;
+type Satir = OkutarakAlCevabi['satirlar'][number];
+const satirAnahtari = (x: Satir): string => [x.partiId, x.statuId, x.uretimEmriId].map(String).join(':');
 interface Okutulan<C> { kod: string; c: C }
 export function KendimAl({ kutu, istasyonId, baslangic = null, komut: ustKomut }: { kutu: TeslimKutusuCevabi; istasyonId: number | null; baslangic?: Okunan | null; komut?: KomutIsleyici }) {
   const statuAdi = useStatuAdi();
-  const [ne, setNe] = useState<Okutulan<Ne> | null>(() => (baslangic?.cevap.tur === 'malzeme' ? { kod: baslangic.kod, c: baslangic.cevap } : null));
-  const [yer, setYer] = useState<Okutulan<Yer> | null>(() => (baslangic?.cevap.tur === 'yer' ? { kod: baslangic.kod, c: baslangic.cevap } : null));
-  const [satir, setSatir] = useState(0);
-  const [miktar, setMiktar] = useState('');
+  const [ne, neYaz] = useState<Okutulan<Ne> | null>(() => (baslangic?.cevap.tur === 'malzeme' ? { kod: baslangic.kod, c: baslangic.cevap } : null));
+  const [yer, yerYaz] = useState<Okutulan<Yer> | null>(() => (baslangic?.cevap.tur === 'yer' ? { kod: baslangic.kod, c: baslangic.cevap } : null));
+  // Kişinin seçtiği lot ve yazdığı miktar o satırındır: liste yenilenince ne lot ne yazılan sayı kendiliğinden değişir.
+  const [satir, setSatir] = useState<string | null>(null);
+  const [yazilan, setYazilan] = useState<{ satir: string; miktar: string } | null>(null);
+  const birak = () => { setSatir(null); setYazilan(null); };
+  const setNe = (x: Okutulan<Ne> | null) => { neYaz(x); birak(); };
+  const setYer = (x: Okutulan<Yer> | null) => { yerYaz(x); birak(); };
   const [secilen, setSecilen] = useState('');
   const [ileti, setIleti] = useState<string | null>(null);
   const [alinan, setAlinan] = useState<{ ne: string; yer: string } | null>(null);
@@ -43,10 +49,10 @@ export function KendimAl({ kutu, istasyonId, baslangic = null, komut: ustKomut }
     enabled: hazir, retry: false,
   });
   const o = hazir ? onizleme.data : undefined;
-  const secili = o?.satirlar[satir];
+  const secili = satir === null ? o?.satirlar[0] : o?.satirlar.find((x) => satirAnahtari(x) === satir);
   // Orada duranın tamamı yazılı gelir; azı alınacaksa eksiltilir.
-  const duran = secili?.miktar;
-  useEffect(() => { setMiktar(duran === undefined ? '' : kutuyaMiktar(duran)); }, [duran, satir]);
+  const miktar = secili === undefined ? '' : yazilan?.satir === satirAnahtari(secili) ? yazilan.miktar : kutuyaMiktar(secili.miktar);
+  const setMiktar = (m: string) => { if (secili) { setSatir(satirAnahtari(secili)); setYazilan({ satir: satirAnahtari(secili), miktar: m }); } };
   // Alınan istasyona götürülmez; panelin istasyonu odur ya da seçilmemişse kişi seçer.
   const hedefler = kutu.istasyonlar.filter((i) => i.id !== yer?.c.yer.istasyonId);
   const varsayilan = istasyonId ?? kutu.buradakiIstasyonId ?? (kutu.istasyonlar.length === 1 ? kutu.istasyonlar[0]!.id : null);
@@ -58,7 +64,7 @@ export function KendimAl({ kutu, istasyonId, baslangic = null, komut: ustKomut }
     etiketle(cevaptakiTeslimler(c), { on: 'Alındı.' });
     setAlinan({ ne: `${ad}, ${birimliMiktar(g.miktar, o?.malzeme.birim)}`, yer: o?.yer.ad ?? '' });
     return c;
-  }), null, () => { setKimlik(yeniIstekKimligi()); setNe(null); setYer(null); setSatir(0); });
+  }), null, () => { setKimlik(yeniIstekKimligi()); setNe(null); setYer(null); });
   const ad = ne === null ? '' : ne.c.malzeme.ad ?? ne.c.malzeme.kod ?? ne.kod;
   const coz = useMutation({
     mutationFn: (kod: string) => api.get<OkutCozCevabi>(`/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(kod)}`),
@@ -67,12 +73,11 @@ export function KendimAl({ kutu, istasyonId, baslangic = null, komut: ustKomut }
       const yanlis = (m: string) => { bildir(kod, 'hata', m); setIleti(m); };
       setIleti(null);
       setAlinan(null);
-      if (c.tur === 'malzeme') { bildir(kod, 'tamam', 'Malzeme'); setNe({ kod, c }); setSatir(0); return; }
+      if (c.tur === 'malzeme') { bildir(kod, 'tamam', 'Malzeme'); setNe({ kod, c }); return; }
       if (c.tur !== 'yer' || c.yer.istasyonId === null) { yanlis(ne === null ? 'Malzemenin ya da lotun etiketini okutun.' : 'Malzemeyi aldığınız istasyonun etiketini okutun.'); return; }
       if (kutu.istasyonlar.length === 1 && kutu.istasyonlar[0]!.id === c.yer.istasyonId) { yanlis('Bu sizin istasyonunuz. Malzemeyi aldığınız istasyonu okutun.'); return; }
       bildir(kod, 'tamam', 'Aldığınız yer');
       setYer({ kod, c });
-      setSatir(0);
     },
   });
   const alinabilir = secili !== undefined && hedef !== null && miktar.trim() !== '';
@@ -93,7 +98,9 @@ export function KendimAl({ kutu, istasyonId, baslangic = null, komut: ustKomut }
         if (yer !== null) { setYer(null); return { ton: 'tamam', metin: 'Yer silindi' }; }
         if (ne !== null) { setNe(null); return { ton: 'tamam', metin: 'Malzeme silindi' }; }
         return { ton: 'uyari', metin: 'Geri alınacak yok' };
-      case 'MIKTAR': setMiktar(String(k.miktar)); return { ton: 'tamam', metin: `Miktar ${k.miktar}` };
+      case 'MIKTAR':
+        if (!secili) return { ton: 'uyari', metin: 'Önce malzeme ve yer' };
+        setMiktar(String(k.miktar)); return { ton: 'tamam', metin: `Miktar ${k.miktar}` };
       case 'ARTI': case 'EKSI': case 'EVET': case 'VAZGEC': case 'MOD': return ustKomut?.(k) ?? null;
     }
   };
@@ -112,18 +119,19 @@ export function KendimAl({ kutu, istasyonId, baslangic = null, komut: ustKomut }
           {ne && <Kalem simge={turSimgesi(ne.c.malzeme.tur)} ad={ad} alt={!yer && nerede !== '' ? <><Simge ad="makine" boyut="k" /> {nerede}</> : ne.c.parti?.etiket ?? ne.c.malzeme.kod} sag={sil(ad, () => setNe(null))} />}
           {yer && <Kalem simge="makine" ad={yer.c.yer.ad ?? yer.c.yer.kod} alt={o && secili ? `Burada ${birimliMiktar(secili.miktar, o.malzeme.birim)} var` : 'Aldığınız yer'} sag={sil(yer.c.yer.ad ?? yer.c.yer.kod, () => setYer(null))} />}
           {hazir && (onizleme.isPending ? <DurumKutusu durum="yukleniyor" /> : onizleme.isError ? <Soz simge="alert" ton="hata">{hataMetni(onizleme.error)}</Soz>
-            : !o || !secili ? <Soz simge="alert" ton="hata">{yer.c.yer.ad ?? yer.c.yer.kod} istasyonunda bu malzemeden serbest yok.</Soz> : (
+            : !o || o.satirlar.length === 0 ? <Soz simge="alert" ton="hata">{yer.c.yer.ad ?? yer.c.yer.kod} istasyonunda bu malzemeden serbest yok.</Soz> : (
               <>
-                {o.satirlar.length > 1 && (
+                {!secili && <Soz simge="alert" ton="uyari">Seçtiğiniz lot artık orada değil. Başka lot seçin.</Soz>}
+                {(o.satirlar.length > 1 || !secili) && (
                   <div className="tc-okp-izgara" data-sutun="2" role="group" aria-label="Hangi lot">
-                    {o.satirlar.map((x, i) => <Kutucuk key={`${String(x.partiId)}-${String(x.statuId)}-${String(i)}`} simge="tag" ad={x.partiEtiketi ?? 'Lotsuz'} alt={[birimliMiktar(x.miktar, o.malzeme.birim), statuAdi(x.statuId)].filter(Boolean).join(' · ')} secili={i === satir} tikla={() => setSatir(i)} />)}
+                    {o.satirlar.map((x, i) => <Kutucuk key={`${String(x.partiId)}-${String(x.statuId)}-${String(i)}`} simge="tag" ad={x.partiEtiketi ?? 'Lotsuz'} alt={[birimliMiktar(x.miktar, o.malzeme.birim), statuAdi(x.statuId)].filter(Boolean).join(' · ')} secili={x === secili} tikla={() => { setSatir(satirAnahtari(x)); setYazilan(null); }} />)}
                   </div>
                 )}
                 {(istasyonId === null || hedef === null || secilen !== '') && (
                   <OkutSecici etiket="Götürdüğünüz istasyon" bos="İstasyon seçin" deger={hedef === null ? '' : String(hedef.id)} sec={setSecilen} secenekler={hedefler.map((i) => ({ deger: String(i.id), baslik: i.ad, alt: i.kod }))} />
                 )}
                 <div className="tc-okp-son">
-                  <Adet etiket="Alınan miktar" deger={miktar} yaz={setMiktar} birim={o.malzeme.birim} enCok={Number(secili.miktar)} />
+                  <Adet etiket="Alınan miktar" deger={miktar} yaz={setMiktar} birim={o.malzeme.birim} enCok={secili ? Number(secili.miktar) : 0} />
                   <Dugme tur="birincil" simge="check" type="submit" yukleniyor={al.komut.isPending} disabled={!alinabilir}>Al</Dugme>
                 </div>
                 <small><Simge ad="bell" boyut="k" /> {o.yer.ad} istasyonuna haber gider</small>

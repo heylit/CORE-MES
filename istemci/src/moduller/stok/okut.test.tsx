@@ -797,6 +797,35 @@ describe('Sepetten bırakma (5768)', () => {
     await waitFor(() => expect(gonderilen(istekler)).toEqual([[{ satirId: 2, hedef: { istasyonId: 2 } }]]));
   });
 
+  it('çarpıyla çıkarılan kalem silinirken bırakılamaz; silinince liste yenilenmesini beklemeden sepetten ve düğmelerden düşer', async () => {
+    let silindi = false, silme: (() => void) | null = null;
+    const RAF = { konumId: 32, kod: 'A-02-01', ad: null, istasyonId: null };
+    const bekleyen = (cevap: () => Response, al: (coz: () => void) => void) => new Promise<Response>((r) => { al(() => r(cevap())); }) as unknown as Response;
+    const istekler = ciz(DEPOCU, {
+      // Silmeden sonraki okuma hiç dönmez: satırın düşmesi silme cevabındandır.
+      'GET /stok/sepet': () => (silindi ? bekleyen(() => json(200, { satirlar: [] }), () => undefined) : json(200, { satirlar: [satir(1, { hedef: RAF, kaynakKonumId: 30 }), satir(2)] })),
+      'POST /stok/sepet/satirlar/1/sil': () => bekleyen(() => { silindi = true; return json(200, { satirlar: [satir(2)] }); }, (c) => { silme = c; }),
+      'POST /stok/tasima': () => json(200, {}),
+    });
+    const pencere = await pencereAc();
+    await sepette(pencere, 2);
+    const birakRafa = () => within(pencere).queryByRole<HTMLButtonElement>('button', { name: 'A-02-01: bırak (1)' });
+    expect(birakRafa()!.disabled).toBe(false);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'ORN malzeme 1 sepetten çıkar' }));
+    await waitFor(() => expect(birakRafa()!.disabled).toBe(true));
+    // Silme sürerken okutulan yerin formu da göndermez.
+    await okut(pencere, 'T2');
+    const form = await birakmaFormu(pencere);
+    expect(within(form).getByRole<HTMLButtonElement>('button', { name: /^Torna 2: bırak/ }).disabled).toBe(true);
+    fireEvent.submit(form);
+    fireEvent.click(within(form).getByRole('button', { name: 'Başka yer seç' }));
+    await waitFor(() => expect(silme).not.toBeNull());
+    silme!();
+    await sepette(pencere, 1);
+    expect(birakRafa()).toBeNull();
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.yol)).toEqual(['/stok/sepet/satirlar/1/sil']);
+  });
+
   it('iki rafta duran malzemede raf sorulur; seçilen raftan sepete girer, vazgeçince sepete bir şey girmez', async () => {
     const istekler = ciz(DEPOCU);
     const pencere = await pencereAc();

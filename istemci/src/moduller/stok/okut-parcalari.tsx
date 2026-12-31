@@ -18,7 +18,7 @@ export const kutuyaMiktar = (m: string | number): string => miktarMetni(String(m
 // Eldivenle basılan artı ve eksi; sayı elle de yazılır.
 export function Adet({ etiket, deger, yaz, birim, enCok }: { etiket: string; deger: string; yaz: (d: string) => void; birim?: string | null | undefined; enCok?: number | undefined }) {
   const n = Number(miktarGirdisi(deger)) || 0;
-  const git = (y: number) => yaz(kutuyaMiktar(Math.round(Math.max(1, enCok === undefined ? y : Math.min(enCok, y)) * 1000) / 1000));
+  const git = (y: number) => yaz(kutuyaMiktar(Math.round(Math.min(enCok ?? Infinity, Math.max(1, y)) * 1000) / 1000));
   return (
     <span className="tc-okp-adet">
       <button type="button" aria-label={`Azalt: ${etiket.toLocaleLowerCase('tr')}`} disabled={n <= 1} onClick={() => git(n - 1)}><Simge ad="minus" /></button>

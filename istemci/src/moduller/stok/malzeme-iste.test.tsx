@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
@@ -22,6 +22,7 @@ const girdi = (malzemeId: number, ek: Partial<Is['malzemeler'][number]> = {}): I
 const is = (id: number, malzemeler: Is['malzemeler'], ek: Partial<Is> = {}): Is => ({ uretimEmriId: id, emirNo: `ORN-UE-${String(id)}`, urunAd: `ORN parça ${String(id)}`, opNo: 20, adimAd: 'ORN adım', calisiyor: false, kalanAdet: 10, malzemeler, ...ek });
 const EKSIK = 'İşinizde eksik';
 
+let sorgular: QueryClient;
 function ciz(isler: Is[], yollar: Parameters<typeof sunucuKur>[1] = {}, kutu: Partial<TeslimKutusuCevabi> = {}) {
   const istekler = sunucuKur(OPERATOR, {
     'GET /stok/teslim-kutusu': () => json(200, { ...KUTU, ...kutu }), 'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, { isler }), 'GET /stok/teslim-kutusu/sepet/gelecek': () => json(200, { satirlar: [] }),
@@ -29,6 +30,7 @@ function ciz(isler: Is[], yollar: Parameters<typeof sunucuKur>[1] = {}, kutu: Pa
   });
   // Ekran teslim kutusu okunduktan sonra çizilir; istasyon adı ilk çizimde bellidir.
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  sorgular = istemci;
   istemci.setQueryData(TESLIM_KUTUSU, { ...KUTU, ...kutu });
   render(<MemoryRouter><QueryClientProvider client={istemci}><BildirimSaglayici>
     <MalzemeIste kutu={{ ...KUTU, ...kutu }} okunan={null} istasyonId={2} /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
@@ -132,6 +134,37 @@ describe('Malzeme iste: kendim alıyorum', () => {
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ kod: 'MLZ:7', yerKodu: 'LOC:T1', istasyonId: 2, partiId: 2, miktar: '3' }));
     expect(await screen.findByText(/ORN mil, 3 adet\. ORN Torna istasyonuna haber gitti/)).toBeTruthy();
     expect(adimlar()).toEqual(['simdi', 'bekliyor', 'bekliyor']);
+  });
+
+  it('yazılan miktar ve seçilen lot yenilemede değişmez; lot oradan kalkarsa söyler, başka lot seçilince o lotun miktarı gelir', async () => {
+    const sira = [malzeme('ORN mil'), yer(1, 'ORN Torna')];
+    let satirlar = [satir(1, '10'), satir(2, '0.5')];
+    ciz([], {
+      'GET /stok/teslim-kutusu/kod-coz': () => json(200, sira.shift()),
+      'GET /stok/teslim-kutusu/okutarak-al': () => json(200, { malzeme: { id: 7, kod: 'ORN-7', ad: 'ORN mil', birim: 'kg' }, yer: { konumId: 30, istasyonId: 1, kod: 'T1', ad: 'ORN Torna' }, satirlar }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Kendim alıyorum' }));
+    okut('MLZ:7');
+    await screen.findByText('ORN mil');
+    okut('LOC:T1');
+    const kac = await screen.findByLabelText<HTMLInputElement>('Alınan miktar');
+    const yenile = async (s: typeof satirlar) => { satirlar = s; await act(async () => { await sorgular.invalidateQueries({ queryKey: TESLIM_KUTUSU }); }); };
+    // Yazılmamışsa kutu oradaki miktarı izler.
+    await yenile([satir(1, '9'), satir(2, '0.5')]);
+    await waitFor(() => expect(kac.value).toBe('9'));
+    fireEvent.change(kac, { target: { value: '3' } });
+    await yenile([satir(2, '0.5'), satir(1, '8')]);
+    await screen.findByText('Burada 8 kg var');
+    expect(kac.value).toBe('3');
+    await yenile([satir(2, '0.5')]);
+    expect((await screen.findByRole('alert')).textContent).toBe('Seçtiğiniz lot artık orada değil. Başka lot seçin.');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Al' }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /ORN-LT-2/ }));
+    expect(kac.value).toBe('0,5');
+    // Birden az duranda artırma oradakini aşmaz.
+    fireEvent.change(kac, { target: { value: '0,2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Artır: alınan miktar' }));
+    expect(kac.value).toBe('0,5');
   });
 
   it('oradaki serbest değilse söyler; çarpı ile yer silinince okuyucu geri gelir, malzeme kalır', async () => {
