@@ -17,8 +17,18 @@ export function payBirlesik(pay: readonly GirdiPayi[]): GirdiPayi[] {
 
 export const ayniSatir = (k: PayKalemi, b: LotSatiri): boolean => k.malzemeId === b.malzemeId && k.statuId === b.statuId && k.partiId === b.partiId && k.konumId === b.konumId && k.kalite === b.kaliteDurumu;
 
+// Ayrılan parçayla birlikte tutulan malzemenin hareketi böyle biter: ana parça da işin öteki lotundan gelebilir, lotu ikisini ayırt etmez.
+export const BIRLIKTE_TUTULDU = ' · parçayla birlikte tutuldu';
 // Ayrılan `adet` parçanın `red` kadarı kırmızı, kalanı değildir.
 export interface KarmaPay { red: bigint; adet: bigint }
+// Adımın payından parçanın kendisi ve ona takılan. Takılan lotun malzemesi değildir; aynı malzemedense (iki dal bir malzemeden, ya da malzeme adımda
+// yeniden giriyor) o hâli lotta hiç yoktur. Lotta işlenmiş parça durmuyorsa bulunmayan hâl takılan değil, eksiktir.
+export function payAyrimi(pay: readonly GirdiPayi[], satirlar: readonly LotSatiri[], lotMalzemeleri: ReadonlySet<number>): { kendi: GirdiPayi[]; takilan: GirdiPayi[] } {
+  const birlesik = payBirlesik(pay), lotta = (k: GirdiPayi): boolean => satirlar.some((b) => b.malzemeId === k.malzemeId && b.statuId === k.statuId && b.miktar > 0n);
+  const islenmisVar = birlesik.some((k) => k.statuId !== null && lotta(k));
+  const takilanMi = (k: GirdiPayi): boolean => !lotMalzemeleri.has(k.malzemeId) || (islenmisVar && !lotta(k));
+  return { kendi: birlesik.filter((k) => !takilanMi(k)), takilan: birlesik.filter(takilanMi) };
+}
 
 // Payın her kalemi lotun yeten tek satırından alınır. Lotta hiç olmayan malzeme (lot dışı girdi) paya girmez; lotta olup
 // yetmeyen varsa hiçbiri alınmaz: yarım pay, kararın düşümünü ikiye bölerdi.

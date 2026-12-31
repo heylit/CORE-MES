@@ -48,6 +48,7 @@ import { bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
 import { aileSiniri } from './rezerv-emri.ts';
 import { istasyonKonumuBul } from './teslim.ts';
 import {
+  adimGirdiPayi,
   type AdimBilgisi,
   adimBilgileri,
   adimBilgisi,
@@ -181,6 +182,27 @@ export async function reworktekiParcaPayi(db: Db, uretimEmriId: number, isEmriId
   if (hatali === null || hatali === bilgi || malzemeNo === null) return null;
   const { parcalar } = await adimaGelenParcalar(db, malzemeNo, hatali, uretimEmriId, null);
   return parcalar.map((p) => ({ malzemeId: p.malzemeId, statuId: p.statuler[0] ?? null, miktar: birikimliMiktar(BigInt(adet) * 1000n, 0n, p.miktar, p.bolen, p.oran) }));
+}
+
+// Rework'ün ara adımındaki parçaya hatalı adımda giren girdi.
+export async function reworktekiGirdiPayi(db: Db, uretimEmriId: number, isEmriId: number, adet: number): Promise<{ malzemeId: number; statuId: number | null; miktar: bigint }[]> {
+  const bilgi = await adimBilgisi(db, isEmriId);
+  if (bilgi === null || !bilgi.zincirDisi) return [];
+  const birakanlar = await parcayiBirakanEmirler(db, uretimEmriId), opNo = (await reworkYerleri(db, birakanlar))(isEmriId, bilgi);
+  if (opNo === null) return [];
+  for (const emirId of [uretimEmriId, ...birakanlar]) {
+    const adimlar = await adimBilgileri(db, (await emirlerinIsEmriIdleri(db, [emirId])).get(emirId) ?? []);
+    const adim = [...adimlar].find(([, b]) => !b.zincirDisi && (b.yerineOpNo ?? b.opNo) === opNo);
+    if (adim !== undefined) return await adimGirdiPayi(db, emirId, adim[0], adet) ?? [];
+  }
+  return [];
+}
+// Hatalı parçanın hurdası yazılırken sayımın kendisinin düştüğü malzemeler; adımda takılan öteki girdi bunların dışındadır (5713).
+export async function hurdasiDusenler(db: Db, uretimEmriId: number, isEmriId: number): Promise<{ malzemeId: number; statuId: number | null }[]> {
+  const bilgi = await adimBilgisi(db, isEmriId), malzemeNo = (await emirOzeti(db, uretimEmriId))?.malzemeNo ?? null;
+  if (bilgi === null || malzemeNo === null) return [];
+  const { parcalar } = await adimaGelenParcalar(db, malzemeNo, await reworktekiParcaninAdimi(db, isEmriId, bilgi), uretimEmriId, null);
+  return parcalar.map((p) => ({ malzemeId: p.malzemeId, statuId: p.statuler[0] ?? null }));
 }
 
 export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promise<{ uyari: string | null }> {
