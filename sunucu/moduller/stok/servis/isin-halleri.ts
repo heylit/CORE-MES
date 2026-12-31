@@ -8,6 +8,7 @@ import { OLCEK_TABANI, type ParcaOlcegi, parcaOlcegi } from '../olcum-ayirmasi-k
 import { ayniLot, ILK_PARCA_RETI, type LotYeri, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { kirmiziNedenleri, type KirmiziNedenleri } from '../uygunsuzluk-kapanisi-kurallar.ts';
+import { alinanKusurlular } from './alt-parca-bugun.ts';
 import { hesabinPayi, type PaySahibi, teslimleriyle } from './aile-payi.ts';
 import { adimParcasiBirimi, type AdimParcasi } from './dis-akis.ts';
 import { butunNetler, duranPay, HEPSI, isinEksisi, type ParcaHali } from './isin-payi.ts';
@@ -44,7 +45,7 @@ export async function isinHalleri(db: Db, gecis: AdimGecisi, isEmriId: number | 
 const isinHaliMi = (haller: readonly Hal[]) => (x: ParcaHali): boolean => haller.some((h) => ayniHal(h, x) || h.sonrasi.some((a) => ayniHal(a, x)));
 // İşin aldığı malzeme hâlâ karar bekliyor ya da alındıktan sonra şartlı kabul edilmiş mi: ilk parça onayı o parçayı serbest yapamaz (5787).
 export async function malzemesiSerbestDegil(db: Db, emirler: readonly number[], gecis: AdimGecisi): Promise<boolean> {
-  const alinanlar = (await sorgular.kusurluAlinanlar(db, emirler)).filter((x) => Number(x.bekleyen) > 0 || Number(x.sonraSartli) > 0);
+  const alinanlar = (await alinanKusurlular(db, emirler)).filter((x) => Number(x.bekleyen) > 0 || Number(x.sonraSartli) > 0);
   if (alinanlar.length === 0) return false;
   const isinki = isinHaliMi(await isinHalleri(db, gecis, null, gecis.butunAdimlar()));
   return alinanlar.some((x) => !isinki(x));
@@ -57,7 +58,7 @@ export async function disaridanGirenler(
   db: Db, g: { sahip: PaySahibi; isEmriId: number | null; haller: readonly Hal[]; gecis: AdimGecisi; retMi?: boolean },
 ): Promise<{ bekleyenVar: boolean; bekleyen: number[]; sartli: number[]; sonraSartli: number[] }> {
   const { haller, gecis } = g, isinki = isinHaliMi(haller), butun = await isinHalleri(db, gecis, null, gecis.butunAdimlar()), oncekiHali = isinHaliMi(butun);
-  const girenler = (await sorgular.kusurluAlinanlar(db, g.sahip.uyeler)).filter((x) => !isinki(x)), sira = gecis.adimlar(), kararin = g.isEmriId === null ? -1 : sira.indexOf(gecis.asilAdim(g.isEmriId));
+  const girenler = (await alinanKusurlular(db, g.sahip.uyeler)).filter((x) => !isinki(x)), sira = gecis.adimlar(), kararin = g.isEmriId === null ? -1 : sira.indexOf(gecis.asilAdim(g.isEmriId));
   const parcalar = girenler.flatMap((x) => {
     // Adımı yazılmamış girdi kararın hemen ardındaki adımda girmiş sayılır.
     const adim = x.isEmriId === null ? [...haller, ...butun].find((h) => ayniHal(h, { malzemeId: x.malzemeId, statuId: x.hedefStatuId }))?.adimlar[0] ?? sira[kararin + 1] : gecis.asilAdim(x.isEmriId), yeri = adim === undefined ? -1 : sira.indexOf(adim);

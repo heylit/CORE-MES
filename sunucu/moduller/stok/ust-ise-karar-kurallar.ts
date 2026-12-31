@@ -1,0 +1,25 @@
+// 5834: üst işin, kararını beklerken aldığı alt parçanın bugünkü kararı (saf). Hangi parçanın alındığı yazılı değildir: yalnız başka türlü olamayacak kadarı
+// karar almış sayılır, gerisi bekler.
+export interface Kararli { kabul: bigint; sartli: bigint; red: bigint }
+export const YOK: Kararli = { kabul: 0n, sartli: 0n, red: 0n };
+const enAz = (...l: bigint[]): bigint => l.reduce((a, b) => (b < a ? b : a));
+const sifirdan = (x: bigint): bigint => (x < 0n ? 0n : x);
+
+// Taşınmadan sayılmış: parça hâlâ alt işte durur görünür. duran: oradakiler; bilinen: aynı yoldan sağlam, şartlı ve kırmızı alındığı zaten yazılı olan.
+export function tasinmayaninKarari(bekleyen: bigint, duran: { serbest: bigint; sartli: bigint; bekleyen: bigint; red: bigint }, bilinen: Kararli): Kararli {
+  const serbest = sifirdan(duran.serbest - bilinen.kabul), sartli = sifirdan(duran.sartli - bilinen.sartli), red = sifirdan(duran.red - bilinen.red);
+  const kesin = (kendisi: bigint, otekiler: bigint): bigint => enAz(sifirdan(bekleyen - otekiler), kendisi);
+  return { kabul: kesin(serbest, sartli + red + duran.bekleyen), sartli: kesin(sartli, serbest + red + duran.bekleyen), red: kesin(red, serbest + sartli + duran.bekleyen) };
+}
+// Taşınmış: parça alt işten çıkmıştır; karar alt işin hesabından, elinde duran (duran), başka yere çıkan (cikan) ve üst işin sağlam ya da kırmızı aldığı
+// (bilinen) düşülerek okunur. enAz ve enCok: iki kararın aynı parçaya mı ayrı parçalara mı düştüğü bilinmez.
+export interface AltIsinKarari { toplam: bigint; bekleyen: { enAz: bigint; enCok: bigint }; red: { enAz: bigint; enCok: bigint } }
+type Yerdeki = { kullanilabilir: bigint; bekleyen: bigint; red: bigint };
+export function tasinaninKarari(bekleyen: bigint, is: AltIsinKarari, duran: Yerdeki, cikan: Yerdeki, bilinen: Yerdeki): Pick<Kararli, 'kabul' | 'red'> {
+  const cozulen = sifirdan(bekleyen - sifirdan(is.bekleyen.enCok - duran.bekleyen));
+  const dusulen = (ne: 'kullanilabilir' | 'red'): bigint => duran[ne] + cikan[ne] + bilinen[ne];
+  const enCokRed = sifirdan(is.red.enCok - dusulen('red')), enCokKabul = sifirdan(is.toplam - is.red.enAz - is.bekleyen.enAz - dusulen('kullanilabilir'));
+  return { kabul: enAz(sifirdan(cozulen - enCokRed), enCokKabul), red: enAz(sifirdan(cozulen - enCokKabul), enCokRed) };
+}
+// Reddedilen alt parçayla yapılmış ama üst işin elinde bekler bulunamayan: sevk edilmiş, başka işe verilmiş ya da kalitenin elle çevirdiği.
+export const bulunamayanUrunIletisi = (emirNo: string, adet: number): string => `Reddedilen alt parçadan ${emirNo} işinde ${String(adet)} adet yapılmıştı, bekleyenler arasında bulunamadı; bakın.`;

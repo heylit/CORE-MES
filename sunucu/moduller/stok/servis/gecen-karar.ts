@@ -62,7 +62,7 @@ interface Sart {
   bekleyen: (kimin: PaySahibi) => Promise<bigint>; malzemesi?: bigint; sonradan?: bigint;
   yerinde?: (yer: { konumId: number; partiId: number | null; bekleyen: bigint }, miktar: bigint, kimin: PaySahibi) => Promise<bigint>;
 }
-async function kararaBagla(
+export async function kararaBagla(
   db: Db, isleyici: KararIsleyici, hedef: KaliteDurumu, teslimler: readonly YoldakiBekleyen[], kalanlar: readonly KartKalani[], sahip: PaySahibi, sart: Sart | null, hurdada = 0n,
 ): Promise<{ cevrilmeyen: YoldakiBekleyen[]; aranmayan: bigint }> {
   let aranmayan = 0n, cevrilmeyen = [...teslimler], malzemesi = sart?.malzemesi ?? 0n, sonradan = sart?.sonradan ?? 0n;

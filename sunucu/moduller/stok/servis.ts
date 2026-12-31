@@ -24,6 +24,7 @@ export * from './servis/dis-akis.ts';
 export * from './servis/depo-gonderim.ts';
 export * from './servis/aracla-gonderim.ts';
 export * from './servis/gecen-karar.ts';
+export { ustIsiHazirla } from './servis/ust-ise-karar.ts';
 export * from './servis/uygunsuzluk-karari.ts';
 export { type GeriDonenAyirici, geriDonenAyiriciKaydet } from './servis/geri-donen.ts';
 export * from './servis/uygunsuzluk-kapanisi.ts';

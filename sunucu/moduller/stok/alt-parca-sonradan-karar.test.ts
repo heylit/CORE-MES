@@ -1,0 +1,30 @@
+// 5834: alt parçaya sonradan verilen karar, onu kararını beklerken saymış üst işin parçasına ve ürününe de işler.
+// Dizinin yazımı alt-parca-karari-ortak'tadır; baştaki sayı alt işin sağlam adedidir. Veriler uydurmadır (ORN-).
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { kararliAltParcaOrtami } from './alt-parca-karari-ortak.test.ts';
+
+const DIZILER: readonly (readonly [string, string])[] = (process.env['DIZI']?.split(';').map((d) => d.split('=') as [string, string])) ?? [
+  ['0 G u10+6 u20+6 u30+6 Aonay', '6/0/0/0'], ['0 G u10+6 u20+6 u30+6 Aret', '0/0/0/6'],
+  ['0 u10+6 u20+6 u30+6 Aonay', '6/0/0/0'], ['0 u10+6 u20+6 u30+6 Aret', '0/0/0/6'],
+  ['0 G u10+6 u20+6 u30+3 Aonay u30+3', '6/0/0/0'], ['0 G u10+6 u20+6 u30+3 Aret u30+3', '0/0/0/6'],
+  ['0 u10+6 u20+6 u30+3 Aonay u30+3', '6/0/0/0'], ['0 u10+6 u20+6 u30+3 Aret u30+3', '0/0/0/6'],
+  ['1 G u10+6 u20+6 u30+6 Aret', '1/0/0/5'], ['1 u10+6 u20+6 u30+6 Aret', '1/0/0/5'], ['1 u10+6 u20+6 u30+6 Aonay', '6/0/0/0'],
+  ['0 G u10+4 u20+4 u30+4 Aonay', '4/0/0/0'], ['0 G u10+4 u20+4 u30+4 Aret', '0/0/0/4'], ['0 u10+4 u20+4 u30+4 Aret', '0/0/0/4'],
+  ['0 G u10?6 u20+6 u30+6 Aonay', '0/0/6/0'], ['0 G u10?6 u20+6 u30+6 Aonay Uonay', '6/0/0/0'], ['0 G u10?6 u20+6 u30+6 Aonay Uret', '0/0/0/6'], ['0 G u10?6 u20+6 u30+6 Uonay Aonay', '6/0/0/0'],
+  ['0 u10?6 u20+6 u30+6 Aonay Uonay', '6/0/0/0'], ['0 u10?6 u20+6 u30+6 Uonay Aret', '0/0/0/6'], ['0 G u10?6 u20+6 u30+6 Aret', '0/0/0/6'],
+  ['0 u10+4 Aret u10+2 u20+6 u30+6', '0/0/0/6'], ['0 u10+4 Aonay u10+2 u20+6 u30+6', '6/0/0/0'],
+  ['0 G u10+6 h10+1 u20+5 u30+5 Aret', '0/0/0/5'], ['0 G u10+6 h10+1 u20+5 u30+5 Aonay', '5/0/0/0'],
+  ['0 u30+3 u10+6 u20+6 Aonay u30+3', '6/0/0/0'], ['0 u30+3 u10+6 u20+6 Aret u30+3', '0/0/0/6'], ['0 u30+3 u10+6 u20+6 u30+3 Aonay', '6/0/0/0'],
+  ['0 G u10+6 u20+6 u30+6 Aret u30-2 u30+2', '0/0/0/6'], ['0 G u10+6 u20+6 u30+6 Aonay u30-2 u30+2', '6/0/0/0'], ['0 u10+6 u20+6 u30+6 Aonay u30-6 u20-6 u10-6 u10+6 u20+6 u30+6', '6/0/0/0'],
+];
+
+describe('alt parçaya sonradan verilen karar', { timeout: 280_000 }, () => {
+  const { adim, defter, hal, kur } = kararliAltParcaOrtami('alt_parca_sonradan');
+  for (const lotlu of [true, false]) for (const [dizi, beklenen] of DIZILER) test(`lot akışı ${lotlu ? 'açık' : 'kapalı'}: ${dizi}`, async () => {
+    const [saglam, ...adimlar] = dizi.split(' '), c = await kur(lotlu, Number(saglam)), iz: string[] = [];
+    for (const o of adimlar) { await adim(c, o); iz.push(`${o}: ${await hal(c)}`); }
+    assert.equal((await hal(c)).split(' ')[0], beklenen, iz.join(' | '));
+    await defter();
+  });
+});

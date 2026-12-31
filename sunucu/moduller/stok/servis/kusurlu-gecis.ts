@@ -8,6 +8,7 @@ import { binde, bindenMetin, enKotuKalite } from '../kurallar.ts';
 import { ILK_PARCA_RETI, KALITE_KARARI, KUSURLU_GECIS, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { tekIsinPayi } from './aile-payi.ts';
+import { alinanKusurlular, eksidenAlinanlar } from './alt-parca-bugun.ts';
 import { disaridanGirenler, type Hal, halleriKilitle, isinHalleri, sartliGirenler } from './isin-halleri.ts';
 import { duranPay, netSerbest, type ParcaHali, serbestteniCevir } from './isin-payi.ts';
 import { bekleyeninSartlisi } from './bekleyen-sarti.ts';
@@ -69,7 +70,7 @@ export async function kusurluGecisiYaz(db: Db, g: Isi): Promise<string[]> {
 // 5831: sırasız sayımda ürün, parçası gelmeden serbest ya da bekler girer; kalitesi sonradan gelen parçanındır. İşte duran, alınan malzemeden çıkabilecekten iyi
 // olamaz: fazlası üründe kırmızıya (taşınmadan sayılmış alt parça, 5830), beklere ya da şartlıya alınır. Kalitenin elle iyileştirdiği düşülür.
 export async function sirasizinKalitesiniYaz(db: Db, g: Isi): Promise<void> {
-  const sartlilar = (await sorgular.kusurluAlinanlar(db, [g.uretimEmriId])).filter((x) => Number(x.sartli) > 0), eksiden = await sorgular.eksidenKusurluAlinan(db, g.uretimEmriId);
+  const sartlilar = (await alinanKusurlular(db, [g.uretimEmriId])).filter((x) => Number(x.sartli) > 0), eksiden = await eksidenAlinanlar(db, g.uretimEmriId);
   if (sartlilar.length + eksiden.length === 0) return;
   const gecis = await adimGecisi(db, g.uretimEmriId, { kararsiz: true });
   if (gecis === null || !gecis.duzRota() || !gecis.siraDisi() || (await emirAilesi(db, [g.uretimEmriId])).uyeler.length > 1) return;

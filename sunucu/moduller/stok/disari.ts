@@ -485,9 +485,10 @@ export async function karantinaKarari(db: Db, g: servis.KarantinaKarariIstegi): 
 }
 // İlk parça kararı (131 b): emrin karar bekleyen parçası serbest ya da red olur.
 export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<{ uyari: string | null }> => servis.kaliteAkisinda(db, g.kisiId, async () => {
-  const sonuc = await servis.kaliteKarariYansit(db, g);
+  const usteIsle = await servis.ustIsiHazirla(db, g.uretimEmriId), sonuc = await servis.kaliteKarariYansit(db, g);
   if (g.karar === 'ret') await partilerinKirmizisiniGeriKoy(db, { uretimEmriId: g.uretimEmriId, isEmriId: null, kisiId: g.kisiId });
-  return sonuc;
+  const iletiler = [...(sonuc.uyari === null ? [] : [sonuc.uyari]), ...await usteIsle(g.kisiId)];
+  return { uyari: iletiler.length === 0 ? null : iletiler.join(' ') };
 });
 // 4877 D3c: sınır dışı ölçümde emrin ayrılabilir parçası (salt okunur) ve yerinde kalite değişimi; sayımın eşi Kalite Merkezi'nde, aynı işlemdedir.
 export type { AyrilabilirParca } from './servis.ts';

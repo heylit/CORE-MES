@@ -1,0 +1,127 @@
+// 5834: işin aldığı kusurlu malzeme, alt parçada bugünkü kararıyla. Üst işe bakan bütün kurallar kararı buradan okur.
+import type { Db } from '#cekirdek/db.ts';
+import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { adimGecisi, bolunmeAilesi } from '../../uretim-emirleri/disari.ts';
+import { binde, bindenMetin } from '../kurallar.ts';
+import { KALITE_KARARI, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
+import * as sorgular from '../sorgular.ts';
+import { type AltIsinKarari, type Kararli, tasinaninKarari, tasinmayaninKarari, YOK } from '../ust-ise-karar-kurallar.ts';
+import { altIsleri } from './girdi-kaynaklari.ts';
+
+const topla = <T>(l: readonly T[], f: (x: T) => bigint): bigint => l.reduce((t, x) => t + f(x), 0n);
+const enAzi = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+const sifirdan = (x: bigint): bigint => (x < 0n ? 0n : x);
+type Kaliteler = Record<KaliteDurumu, bigint>;
+const kaliteleri = (l: readonly { kalite: KaliteDurumu; miktar: string }[]): Kaliteler => {
+  const k: Kaliteler = { serbest: 0n, sartli: 0n, karar_bekliyor: 0n, red: 0n };
+  for (const x of l) k[x.kalite] += binde(x.miktar);
+  return k;
+};
+// Bir yere girmiş alt parça; bekleyen: kararı bugün de verilmemiş olan. sonraSartli: beklerken alınıp sonradan şartlı kabul edilmiş.
+export interface AltParcaGirdisi { emirId: number; malzemeId: number; isEmriId: number | null; hedefStatuId: number | null; red: bigint; bekleyen: bigint; sartli: bigint; sonraSartli: bigint; hepsi: bigint }
+
+// Alt işlerin bitmiş parçasının sayım hesabındaki kararı. null: hesabı yok.
+async function altIsinKarari(db: Db, malzemeId: number, altIsler: readonly number[]): Promise<AltIsinKarari | null> {
+  const sonuc = { toplam: 0n, bekleyen: { enAz: 0n, enCok: 0n }, red: { enAz: 0n, enCok: 0n } };
+  const hesaplar = new Set<number>();
+  for (const is of altIsler) {
+    const gecis = await adimGecisi(db, is, { kararsiz: true });
+    if (gecis === null) return null;
+    if (hesaplar.has(gecis.kok)) continue;
+    hesaplar.add(gecis.kok);
+    const son = gecis.butunAdimlar().at(-1), adet = (hal?: string): bigint => BigInt(Math.round(gecis.yerler().reduce((t, y) => (y.adim === son && (hal === undefined || y.hal === hal) ? t + y.adet : t), 0) * 1000));
+    const toplam = adet(), malzemeden = (await alinanKusurlular(db, gecis.emirler())).filter((x) => x.statuId === null);
+    const orani = (x: sorgular.KusurluAlinan): bigint => (binde(x.hepsi) <= 0n ? toplam : (toplam * binde(x.bekleyen) + binde(x.hepsi) - 1n) / binde(x.hepsi));
+    sonuc.toplam += toplam;
+    sonuc.bekleyen.enAz += adet('bekleyen');
+    sonuc.bekleyen.enCok += enAzi(toplam, adet('bekleyen') + topla(malzemeden, orani));
+    sonuc.red.enAz += adet('red');
+    sonuc.red.enCok += await sorgular.baskaKusurVar(db, { uretimEmriId: is, urunNo: malzemeId, basliklar: [sorgular.URETIM_SAYIMI, KALITE_KARARI, OLCUM_KARARI] }) ? toplam : adet('red');
+  }
+  return sonuc;
+}
+
+// Taşınmadan sayılanın eksisi sonradan kapandıysa yerine gelen parça kendi kalitesiyle yazılmıştır; kapanan önce kararını bekleyendir.
+function acikKalan(k: Kaliteler): Kaliteler {
+  const sonuc = { ...k };
+  let kapanan = sifirdan(-k.serbest);
+  sonuc.serbest = sifirdan(k.serbest);
+  for (const ne of ['karar_bekliyor', 'red', 'sartli'] as const) {
+    const d = enAzi(sonuc[ne], kapanan);
+    sonuc[ne] -= d;
+    kapanan -= d;
+  }
+  return sonuc;
+}
+// İşlerin bir alt parçadan aldığı; karar bölünmenin bütün işlerinin aldığı üstünden okunur, işlere aldıkları sırayla düşer.
+export async function altParcaGirdileri(db: Db, emirler: readonly number[], malzemeId: number, altIsler: readonly number[]): Promise<AltParcaGirdisi[]> {
+  const aile = [...new Set([...emirler, ...(await bolunmeAilesi(db, emirler[0]!)).map((x) => x.emirId)])];
+  const alinanlar = await sorgular.altParcaAlinanlari(db, aile, malzemeId);
+  const yeri = (x: sorgular.AltParcaAlinani): string => `${String(x.emirId)}|${String(x.isEmriId)}|${String(x.hedefStatuId)}`;
+  const girdiler = [...new Set(alinanlar.map(yeri))].map((k) => {
+    const l = alinanlar.filter((x) => yeri(x) === k);
+    return { ilk: l[0]!, eksiden: acikKalan(kaliteleri(l.filter((x) => x.partiId === null))), lottan: kaliteleri(l.filter((x) => x.partiId !== null)) };
+  });
+  const eksiden = (ne: KaliteDurumu): bigint => topla(girdiler, (g) => g.eksiden[ne]), lottan = (ne: KaliteDurumu): bigint => topla(girdiler, (g) => sifirdan(g.lottan[ne]));
+  let tasinmayan: Kararli = YOK, tasinan: Pick<Kararli, 'kabul' | 'red'> = YOK;
+  if (eksiden('karar_bekliyor') > 0n) {
+    const d = kaliteleri((await sorgular.besleyeninDuranlari(db, malzemeId, altIsler, -1)).map((x) => ({ kalite: x.kaliteDurumu, miktar: x.serbest })));
+    tasinmayan = tasinmayaninKarari(eksiden('karar_bekliyor'), { ...d, bekleyen: d.karar_bekliyor }, { kabul: eksiden('serbest'), sartli: eksiden('sartli'), red: eksiden('red') });
+  }
+  const is = lottan('karar_bekliyor') > 0n ? await altIsinKarari(db, malzemeId, altIsler) : null;
+  if (is !== null) {
+    const yerler = await sorgular.altParcaninYerleri(db, { malzemeId, altIsler, ustIsler: aile });
+    const yerdeki = (cikti: boolean) => { const k = kaliteleri(yerler.filter((y) => y.cikti === cikti)); return { kullanilabilir: k.serbest + k.sartli, bekleyen: k.karar_bekliyor, red: k.red }; };
+    tasinan = tasinaninKarari(lottan('karar_bekliyor'), is, yerdeki(false), yerdeki(true), { kullanilabilir: lottan('serbest') + lottan('sartli'), bekleyen: 0n, red: lottan('red') });
+  }
+  const kalan = { tasinmayan: { ...tasinmayan }, tasinan: { ...tasinan, sartli: 0n } };
+  const pay = (k: Kararli, bekleyen: bigint): Kararli => {
+    const sonuc = { ...YOK };
+    let acik = bekleyen;
+    for (const ne of ['kabul', 'sartli', 'red'] as const) { const m = enAzi(acik, k[ne]); sonuc[ne] = m; k[ne] -= m; acik -= m; }
+    return sonuc;
+  };
+  return girdiler.map(({ ilk, eksiden: e, lottan: l }) => {
+    const a = pay(kalan.tasinmayan, e.karar_bekliyor), b = pay(kalan.tasinan, sifirdan(l.karar_bekliyor)), sonraSartli = a.sartli + b.sartli;
+    return {
+      emirId: ilk.emirId, malzemeId, isEmriId: ilk.isEmriId, hedefStatuId: ilk.hedefStatuId, red: e.red + sifirdan(l.red) + a.red + b.red, sonraSartli, sartli: e.sartli + sifirdan(l.sartli) + sonraSartli,
+      bekleyen: e.karar_bekliyor + sifirdan(l.karar_bekliyor) - topla([a, b], (x) => x.kabul + x.sartli + x.red), hepsi: topla([e, l], (k) => k.serbest + k.sartli + k.karar_bekliyor + k.red),
+    };
+  }).filter((g) => emirler.includes(g.emirId) && g.hepsi > 0n);
+}
+const besleyenler = async (db: Db, emirler: readonly number[], malzemeler: readonly number[]): Promise<Map<number, number[]>> => {
+  const sonuc = new Map<number, number[]>();
+  for (const m of new Set(malzemeler)) { const l = await altIsleri(db, emirler, m); if (l.length > 0) sonuc.set(m, l); }
+  return sonuc;
+};
+// sorgular.kusurluAlinanlar, alt parçanın bugünkü kararıyla.
+export async function alinanKusurlular(db: Db, emirler: readonly number[]): Promise<sorgular.KusurluAlinan[]> {
+  const alinanlar = await sorgular.kusurluAlinanlar(db, emirler), alt = await besleyenler(db, emirler, alinanlar.filter((x) => x.statuId === null && Number(x.bekleyen) > 0).map((x) => x.malzemeId));
+  if (alt.size === 0) return alinanlar;
+  const girdiler: AltParcaGirdisi[] = [];
+  for (const [m, isler] of alt) girdiler.push(...await altParcaGirdileri(db, emirler, m, isler));
+  const birlestir = (l: readonly AltParcaGirdisi[]): AltParcaGirdisi[] => l.reduce<AltParcaGirdisi[]>((t, g) => {
+    const x = t.find((y) => y.malzemeId === g.malzemeId && y.isEmriId === g.isEmriId && y.hedefStatuId === g.hedefStatuId);
+    if (x === undefined) t.push({ ...g });
+    else for (const ne of ['red', 'bekleyen', 'sartli', 'sonraSartli', 'hepsi'] as const) x[ne] += g[ne];
+    return t;
+  }, []);
+  return [
+    ...alinanlar.filter((x) => x.statuId !== null || !alt.has(x.malzemeId)),
+    ...birlestir(girdiler).filter((g) => g.bekleyen + g.sartli > 0n).map((g) => ({
+      malzemeId: g.malzemeId, statuId: null, isEmriId: g.isEmriId, hedefStatuId: g.hedefStatuId, bekleyen: bindenMetin(g.bekleyen), sartli: bindenMetin(g.sartli), sonraSartli: bindenMetin(g.sonraSartli), hepsi: bindenMetin(g.hepsi),
+    })),
+  ];
+}
+// sorgular.eksidenKusurluAlinan, alt parçanın bugünkü kararıyla.
+export async function eksidenAlinanlar(db: Db, uretimEmriId: number): ReturnType<typeof sorgular.eksidenKusurluAlinan> {
+  const eksiden = await sorgular.eksidenKusurluAlinan(db, uretimEmriId);
+  if (eksiden.every((x) => Number(x.bekleyen) <= 0)) return eksiden;
+  const sonuc: typeof eksiden = [];
+  for (const x of eksiden) {
+    const isler = await altIsleri(db, [uretimEmriId], x.malzemeId);
+    const g = isler.length === 0 ? undefined : (await altParcaGirdileri(db, [uretimEmriId], x.malzemeId, isler)).find((y) => y.hedefStatuId === x.statuId);
+    sonuc.push(g === undefined ? x : { malzemeId: x.malzemeId, statuId: x.statuId, red: bindenMetin(g.red), bekleyen: bindenMetin(g.bekleyen), sartli: bindenMetin(g.sartli), hepsi: bindenMetin(g.hepsi) });
+  }
+  return sonuc;
+}
