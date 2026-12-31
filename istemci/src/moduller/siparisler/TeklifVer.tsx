@@ -92,7 +92,7 @@ function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; tek
 
   if (verilen !== null) {
     const son = verilen.surumler.at(-1) ?? null;
-    const bekleyenler = son === null || !surumOnayiBekler(verilen) ? [] : onayNedenleri(son, verilen.paraBirimi);
+    const bekleyenler = son === null || !surumOnayiBekler(verilen) ? [] : onayNedenleri(son, verilen.paraBirimi, verilen.surumler.slice(0, -1));
     const bekler = verilen.durum === 'onay-bekliyor' || surumOnayiBekler(verilen);
     return (
       <section className="tc-sp">

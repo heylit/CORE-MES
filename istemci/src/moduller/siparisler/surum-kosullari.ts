@@ -28,11 +28,15 @@ export const surumVerilmez = (t: TeklifAyrintiCevabi, v: Surum): boolean =>
   onaysiz(v) || (t.durum === 'onay-bekliyor' && v.surumNo === t.sonSurumNo);
 
 // Sürümün onay istemesinin nedenleri, sayısıyla; fiyat görmeyene sunucu neden göndermez (boş liste).
-export function onayNedenleri(v: Surum, paraBirimi: string): string[] {
+// oncekiler: teklifin bu sürümden önceki sürümleri; onaylısı varsa ölçü ondan başlar ve cümle bunu söyler.
+export function onayNedenleri(v: Surum, paraBirimi: string, oncekiler: readonly Surum[]): string[] {
   const { indirim, tutar } = v.onay;
+  // Oran son iki sürümün farkı değildir: iskonto düşülmüş yeni fiyat, son onaydan bu yana verilmiş en yüksek fiyatla ölçülür (sunucu fiyatIndirimi).
+  const iskontolu = v.iskontoOrani !== null && Number(v.iskontoOrani) > 0;
+  const dayanak = oncekiler.some((x) => x.iskontoOnayAni !== null) ? 'son onaylı sürümden bu yana verilen' : 'önce verilen';
   return [
     ...(v.iskontoOrani !== null && Number(v.iskontoOrani) > ISKONTO_ONAY_ESIGI ? [`iskonto %${miktarMetni(v.iskontoOrani)}, sınır %${String(ISKONTO_ONAY_ESIGI)}`] : []),
-    ...(indirim === null ? [] : [`fiyat önceki sürüme göre %${miktarMetni(indirim)} düşük, sınır %${String(ISKONTO_ONAY_ESIGI)}`]),
+    ...(indirim === null ? [] : [`${iskontolu ? 'iskonto düşülmüş fiyat' : 'fiyat'}, ${dayanak} en yüksek fiyatın %${miktarMetni(indirim)} altında, sınır %${String(ISKONTO_ONAY_ESIGI)}`]),
     ...(tutar === null ? [] : [tutarNedeni(tutar, paraBirimi)]),
   ];
 }

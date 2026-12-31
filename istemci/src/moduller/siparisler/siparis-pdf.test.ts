@@ -41,6 +41,13 @@ describe('Sipariş onayı kâğıdı (4457)', () => {
     expect(siparisDosyaAdi(VERI)).toBe('Satış siparişi SS-2026-0007');
   });
 
+  it('5820: "Onaylayan" kutusunda siparişi onaylayanın adı yazar; onaysız siparişte tire', () => {
+    const ad = (onaylayan?: string | null) => siparisKagidi({ ...VERI, ...(onaylayan === undefined ? {} : { onaylayan }) }, KURUM).alt
+      .flatMap((x) => (x.tur === 'kutular' ? x.kutular : [])).find((x) => x.baslik === 'Onaylayan')?.ogeler[0];
+    expect(ad('ORN Kisi A')).toEqual({ tur: 'ad', metin: 'ORN Kisi A' });
+    for (const x of [undefined, null, ' ']) expect(ad(x)).toEqual({ tur: 'ad', metin: '—' });
+  });
+
   it('4763: eksik belgenin kâğıdı başlıkta, girişte ve dosya adında "EKSİK" der; tam siparişte ibare yoktur', () => {
     const eksik = { ...VERI, eksik: '2 malzeme, firma' };
     const k = siparisKagidi(eksik, KURUM);

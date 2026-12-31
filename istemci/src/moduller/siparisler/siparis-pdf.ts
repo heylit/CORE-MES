@@ -22,6 +22,8 @@ export interface KagitVerisi {
   kalemler: readonly KagitKalemi[];
   ozet: SiparisOzeti;
   fiyatGorur: boolean;
+  // Siparişi onaylayan kişi; onaysız siparişte ve kaydedilmemiş formda boştur, kâğıtta "—" basılır.
+  onaylayan?: string | null;
   // 4763: Logo'dan eksik gelen belge ya da siparişte neyin eksik olduğu ("2 malzeme, firma"). Doluysa kâğıt "EKSİK BELGE" basılır.
   eksik?: string | null;
 }
@@ -145,7 +147,7 @@ export function siparisKagidi(
         ...(sartlar.length > 0 ? [{ baslik: 'Sipariş şartları', ogeler: [{ tur: 'liste', maddeler: sartlar, numarali: false } as KutuOgesi] }] : []),
       ] }]),
       { tur: 'kutular', kutular: [
-        imza('Hazırlayan', imzaAdi(icerik?.imza1 ?? '') || kurum.unvan, [], 'İmza'), imza('Onaylayan', '—', [], 'İmza'),
+        imza('Hazırlayan', imzaAdi(icerik?.imza1 ?? '') || kurum.unvan, [], 'İmza'), imza('Onaylayan', veri.onaylayan?.trim() || '—', [], 'İmza'),
         imza('Müşteri onayı', imzaAdi(icerik?.imza2 ?? '') || firma, [{ tur: 'satir', metin: 'Ad Soyad / Tarih', soluk: true }], 'Kaşe / İmza'),
       ] },
     ],

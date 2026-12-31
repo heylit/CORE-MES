@@ -77,6 +77,18 @@ describe('Teklif formu kâğıdı ve PDF (4457)', () => {
     expect(teklifDosyaAdi(VERI)).toBe('Teklif TK-2026-0012 S3');
   });
 
+  it('5820: geçerlilik tarihi boşsa onu anan cümle müşteriye giden forma girmez, kalan metin kalır; tarih varsa cümle durur', () => {
+    const giris = 'Sayın {YETKILI},\n{TEKLIF_NO} numaralı teklifimiz aşağıdadır. Teklifimiz {GECERLILIK} tarihine kadar geçerlidir.';
+    const paragraf = (f: FormKagidi) => f.giris.flatMap((b) => (b.tur === 'paragraf' ? b.parcalar.map((p) => p.metin) : []));
+    const bos = { ...VERI, gecerlilik: null };
+    expect(paragraf(kagit({ icerik: { ...ICERIK, giris }, veri: bos }))).toEqual(['Sayın ORN Musteri B yetkilisi,\nTK-2026-0012 numaralı teklifimiz aşağıdadır.']);
+    expect(paragraf(kagit({ icerik: { ...ICERIK, giris } }))[0]).toContain('Teklifimiz 15.12.2026 tarihine kadar geçerlidir.');
+    const en = kagit({ dil: 'en', icerik: { ...ICERIK, giris: 'Dear {YETKILI},\nPlease find our quotation {TEKLIF_NO} below. It is valid until {GECERLILIK}.', alt: 'Valid until {GECERLILIK}' }, veri: bos });
+    expect(paragraf(en)).toEqual(['Dear ORN Musteri B,\nPlease find our quotation TK-2026-0012 below.']);
+    expect(kagitMetinleri(en).join(' ')).not.toContain('{GECERLILIK}');
+    expect(JSON.stringify(en.alt)).not.toMatch(/valid until/i);
+  });
+
   it('5044: kalemde yazılan müşteri kodu ve açıklama tanımın altında, şablonun dilinde; kart kodu yerinde kalır, yazılmayan kalemde ek yok', () => {
     const [x, y] = VERI.satirlar;
     const veri = { ...VERI, satirlar: [{ ...x!, aciklama: 'Sert eloksal', musteriKodu: 'ORN-MK-1' }, { ...y!, aciklama: null, musteriKodu: 'ORN-MK-2' }, y!] };
