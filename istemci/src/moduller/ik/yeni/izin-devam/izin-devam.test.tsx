@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { IkIzinOnayi, IkPuantajCevabi } from '#paylasilan/sozlesme/ik.ts';
 import { IK_OKUYAN, IK_YONETICI, ikAc, izinOnayi, ornekVeri, type Yazma } from '../test-ortak.tsx';
@@ -6,7 +6,9 @@ import { IK_OKUYAN, IK_YONETICI, ikAc, izinOnayi, ornekVeri, type Yazma } from '
 // Rota IkYeni'yi, IkYeni de parçayı tembel yükler; ilk testin findBy beklemesi (1 sn) soğuk dönüşümü de ödemesin diye
 // modüller testlerden önce yüklenir.
 beforeAll(async () => { await Promise.all([import('../IkYeni.tsx'), import('./index.tsx')]); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+// Örnek izin 2026'dadır ve liste bu yıl ve sonrasıyla açılır; takvim yılı değişince liste boş kalmasın.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-20T09:00:00') }); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 // Puantaj ve izin gunu uclari ortak sinama duzeninde yok; yalniz bu testte, ortak cevabin onune konur.
 function puantajSun(veri: IkPuantajCevabi): Yazma[] {
