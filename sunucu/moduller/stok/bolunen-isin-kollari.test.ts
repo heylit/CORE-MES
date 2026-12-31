@@ -140,4 +140,19 @@ describe('bölünen işin kollarında yeşil ve kırmızı pay (gerçek PostgreS
       ['J8 R8 M6 mK4 mH4 dK mK2 K2 R2', '6/0/2 4,0,2'],
     ]);
   });
+  // Üst işin bölmeden sonra kızarttığı, kolun kaldırdığı eski retlerden düşülmez; kol kendi payının hepsini kaldırır.
+  for (const lotlu of [true, false]) test(`5734: üst iş bölmeden sonra yeniden reddedince kolun kabulü eksik kalmaz (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
+    await dene(lotlu, [
+      ['J8 R1 M4 mR4 R4 mK4', '4/0/4 4'],
+      ['J8 R1 M4 K2 mR3 mR4 R4 mK4', '4/0/4 1,4'],
+      ['J8 R4 M3 mK1 mR2 mR2 mR3 R5 mK3', '3/0/5 0,3'],
+      ['J8 R1 M4 R4 K2 mR4 mK4', '6/0/2 2,4', true],
+      // Üst işin bölmeden önce kaldırıp sonra yeniden kızarttığı, eski retin satırında durur; kol onu kaldırmaz.
+      ['J8 R2 K3 M5 R3 mK3 mR5 R3 mK5', '5/0/3 2,0,5'],
+    ]);
+  });
+  // Doğrusu 4/0/4: üretim lotu akışı kapalıyken kolun kolu bir parçayı fazla kaldırır. Akış açıkken olmaz.
+  test('5734: bilinen sınır, akış kapalıyken kolun kolunda bir parça fazla kalkar', async () => {
+    await olcul(false, ['J8 R1 R6 M5 R3 mK5 mM4 K3 @2 mR1 R1 R3 @1 mR1 @2 mR4 @2 mK4', '5/0/3 5,3,4']);
+  });
 });
