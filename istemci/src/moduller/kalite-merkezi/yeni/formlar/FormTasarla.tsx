@@ -38,7 +38,7 @@ function TasarimIcerigi({ veri, yetki, form: acilanForm, acik, kapat }: Ozellikl
   const [ayarlar] = useState(veri.ayarlar);
   // Alanlar da açılıştaki kayıttan kurulur; "Kaydı yenile" formu güncel kayıttan başlatır.
   const form = useMemo(() => (kayit?.kod === undefined ? acilanForm : formBul(formListesi([kayit], ayarlar), kayit.kod)), [kayit, ayarlar, acilanForm]);
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const [t, tYaz] = useState<SablonTaslagi>(() => tasarimBaslangici(form, veri.tpl, bugun()));
   const [acilis] = useState(() => JSON.stringify(t));

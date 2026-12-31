@@ -5,6 +5,7 @@ import {
 } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { trd, YOK } from '../bicim.ts';
+import { arsivlikMi } from '../arsiv.ts';
 import { KayitListesi } from '../KayitListesi.tsx';
 import { useOnizleme } from '../Onizleme.tsx';
 import { INSP_TUR } from '../sabitler.ts';
@@ -37,7 +38,7 @@ type Form = { kayit: Muayene | null; on?: Partial<Muayene> } | null;
 
 function Muayeneler({ veri, yetki, gecis, gecisTamam, git, biten }: EkranOzellikleri & { biten: boolean }) {
   const gitAdres = useNavigate();
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const onizle = useOnizleme();
   const [form, formYaz] = useState<Form>(null);
@@ -62,7 +63,7 @@ function Muayeneler({ veri, yetki, gecis, gecisTamam, git, biten }: EkranOzellik
   const rapor = (i: Muayene) => { onizle(`${i.no ?? ''} raporu`, `Muayene_${i.no ?? ''}`, <MuayeneBelgesi veri={veri} i={i} />); };
   const fai = (i: Muayene) => {
     onizle(`FAI paketi: ${i.no ?? ''}`, `FAI_paketi_${i.no ?? ''}`, <FaiPaketi veri={veri} icerik={faiIcerigi(veri, i)} komut={komut} />);
-    void komut.izYaz({ islem: 'FAI paketi oluşturma', col: 'insp', id: i._id, no: i.no });
+    void komut.faiPaketiIzi(i._id, i.no);
   };
 
   // Satır tıklaması kaydı açar; satırdaki düğme yalnız kendi işini yapsın. `kisa`: telefonda kapalı kayıtta en çok basılanlar, düzenleme
@@ -116,7 +117,7 @@ function Muayeneler({ veri, yetki, gecis, gecisTamam, git, biten }: EkranOzellik
         satirlar={muayeneSirasi(kayitlar)}
         sutunlar={sutunlar}
         kisa={kisaMuayene((i) => eylemler(i, true))}
-        arsivli
+        arsivlik={(i) => arsivlikMi('insp', i)}
         ara={(i) => muayeneAranan(i, (k) => cihazKodlari.get(k))}
         aramaYeri="Muayene, parça, lot, muayeneci veya cihaz ara"
         suzgec={{ etiket: 'Tür', ilk: '', uyar: (i, t) => i.tur === t, secenekler: [{ deger: '', baslik: 'Tüm türler' }, ...INSP_TUR.map((t) => ({ deger: t, baslik: t }))] }}

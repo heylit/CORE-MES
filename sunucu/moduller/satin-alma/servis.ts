@@ -4367,6 +4367,7 @@ export async function panoOzeti(db: Db, k: Kullanici): Promise<SatinAlmaOzetiCev
     ...(tam ? {
       gecikenTeslim: n.gecikenTeslim, buHaftaGelecekTeslim: n.buHaftaGelecekTeslim, siparisVerilecek: n.siparisVerilecek, kararVerilecek: n.kararVerilecek,
       ihtiyaciGecen: n.ihtiyaciGecen, gecikenEnEskiGun: n.gecikenEnEskiGun, ihtiyaciGecenEnEskiGun: n.ihtiyaciGecenEnEskiGun,
+      teslimler: await s.yakinTeslimler(db),
     } : {}),
     onayBekleyen: var_(ISLEM.onayla) ? n.onayBekleyen : null,
     planlamaBekleyen: var_(ISLEM.planlamaOnayi) ? n.planlamaBekleyen : null,

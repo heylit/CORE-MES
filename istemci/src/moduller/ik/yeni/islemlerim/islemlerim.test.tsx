@@ -116,8 +116,8 @@ describe('P6 İzinlerim', () => {
       return;
     }
     fireEvent.change(within(pencere).getByLabelText('İzin türü'), { target: { value: 'Hastalık / rapor' } });
-    fireEvent.change(within(pencere).getByLabelText('Başlangıç'), { target: { value: '2026-12-07' } });
-    fireEvent.change(within(pencere).getByLabelText('Bitiş'), { target: { value: '2026-12-08' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Başlangıç/), { target: { value: '2026-12-07' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Bitiş/), { target: { value: '2026-12-08' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Talebi gönder' }));
     await waitFor(() => { expect(yazmalar.map((y) => y.yol)).toEqual([expect.stringMatching(/^\/ik\/izinler\/leave_[^/]+\/talep$/)]); });
     expect(yazmalar[0]?.govde).toMatchObject({ govde: { empId: 'emp_b', tur: 'Hastalık / rapor', gun: 2, durum: 'Beklemede' } });
@@ -127,20 +127,20 @@ describe('P6 İzinlerim', () => {
     ikAc('/ik-islemlerim/izinlerim', { kullanici: CALISAN, veri: calisan() });
     fireEvent.click(await screen.findByRole('button', { name: 'İzin talep et' }));
     const pencere = await screen.findByRole('dialog', { name: 'İzin talebi' });
-    const alan = (ad: string) => within(pencere).getByLabelText(ad) as HTMLInputElement;
-    fireEvent.change(alan('Başlangıç'), { target: { value: '2026-12-07' } });
-    expect(alan('Bitiş').value).toBe('2026-12-07');
+    const alan = (ad: string | RegExp) => within(pencere).getByLabelText(ad) as HTMLInputElement;
+    fireEvent.change(alan(/^Başlangıç/), { target: { value: '2026-12-07' } });
+    expect(alan(/^Bitiş/).value).toBe('2026-12-07');
     fireEvent.change(alan('İzin türü'), { target: { value: 'Babalık izni' } });
-    expect(alan('Bitiş').value).toBe('2026-12-16');
+    expect(alan(/^Bitiş/).value).toBe('2026-12-16');
     expect(within(pencere).getByText('Kanuni süre 10 gün.')).toBeTruthy();
     fireEvent.change(alan('İzin türü'), { target: { value: 'Yıllık izin' } });
-    expect(alan('Bitiş').value).toBe('2026-12-07');
-    fireEvent.change(alan('Bitiş'), { target: { value: '2026-12-09' } });
+    expect(alan(/^Bitiş/).value).toBe('2026-12-07');
+    fireEvent.change(alan(/^Bitiş/), { target: { value: '2026-12-09' } });
     fireEvent.change(alan('İzin türü'), { target: { value: 'Babalık izni' } });
-    expect(alan('Bitiş').value).toBe('2026-12-09');
-    fireEvent.change(alan('Bitiş'), { target: { value: '' } });
-    fireEvent.change(alan('Başlangıç'), { target: { value: '2026-12-08' } });
-    expect(alan('Bitiş').value).toBe('2026-12-17');
+    expect(alan(/^Bitiş/).value).toBe('2026-12-09');
+    fireEvent.change(alan(/^Bitiş/), { target: { value: '' } });
+    fireEvent.change(alan(/^Başlangıç/), { target: { value: '2026-12-08' } });
+    expect(alan(/^Bitiş/).value).toBe('2026-12-17');
   });
 
   it('çakışan tarihte talep gönderilmez', async () => {
@@ -148,10 +148,10 @@ describe('P6 İzinlerim', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'İzin talep et' }));
     const pencere = await screen.findByRole('dialog', { name: 'İzin talebi' });
     if (!motorVar) return;
-    fireEvent.change(within(pencere).getByLabelText('Başlangıç'), { target: { value: '2026-11-03' } });
-    fireEvent.change(within(pencere).getByLabelText('Bitiş'), { target: { value: '2026-11-04' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Talebi gönder' }));
-    expect(await within(pencere).findByText('Seçtiğiniz tarihlerde başka bir izniniz var.')).toBeTruthy();
+    fireEvent.change(within(pencere).getByLabelText(/^Başlangıç/), { target: { value: '2026-11-03' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Bitiş/), { target: { value: '2026-11-04' } });
+    expect(within(pencere).getByText(/^Bu tarihlerde başka bir izniniz var: /)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Talebi gönder (1 eksik)' }));
     expect(yazmalar).toEqual([]);
   });
 });

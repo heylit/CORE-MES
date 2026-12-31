@@ -97,7 +97,7 @@ describe('Hazırla adımı: sevke hazır liste', () => {
     expect(satirlar.map((x) => within(x).queryByText('Firmanın sevkiyat noktası yok') !== null)).toEqual([false, true, false]);
     expect(within(satirlar[0]!).getByText(/Örnek Müşteri/)).toBeTruthy();
     fireEvent.click(within(satirlar[0]!).getByRole('button', { name: 'İşe çevir' }));
-    const form = await screen.findByRole('form', { name: 'İşe çevir' });
+    const form = await screen.findByRole('dialog', { name: 'İşe çevir' });
     expect((within(form).getByLabelText(/Teslim noktası/) as HTMLSelectElement).value).toBe('3');
   });
 
@@ -135,7 +135,7 @@ describe('Hazırla adımı: sevke hazır liste', () => {
     expect(within(liste).getByText('Fasona gidecek')).toBeTruthy();
     expect(within(liste).getByRole('button', { name: 'Nokta seç' })).toBeTruthy();
     fireEvent.click(within(liste).getByRole('button', { name: 'İşe çevir' }));
-    const form = await screen.findByRole('form', { name: 'İşe çevir' });
+    const form = await screen.findByRole('dialog', { name: 'İşe çevir' });
     expect((within(form).getByLabelText(/Teslim noktası/) as HTMLSelectElement).value).toBe('3');
     const turler = Array.from((within(form).getByLabelText(/İş türü/) as HTMLSelectElement).options, (o) => o.text);
     expect(turler).toEqual(expect.arrayContaining(['Gidecek', 'Gelecek']));
@@ -197,11 +197,11 @@ describe('Hazırla adımı: sevke hazır liste', () => {
     const istekler = sunucuKur(PLANCI, BEKLEYENLER.bekleyenler, { fazla: [8] });
     ac();
     fireEvent.click(within(await screen.findByRole('region', { name: 'Sevke hazır' })).getByRole('button', { name: 'İşe çevir' }));
-    await screen.findByRole('form', { name: 'İşe çevir' });
+    await screen.findByRole('dialog', { name: 'İşe çevir' });
     fireEvent.click(screen.getByRole('button', { name: 'Havuza ekle' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Siparişten fazla sevk' })).toBeNull());
-    expect(screen.getByRole('form', { name: 'İşe çevir' }).textContent).not.toContain('onay ister');
+    expect(screen.getByRole('dialog', { name: 'İşe çevir' }).textContent).not.toContain('onay ister');
     expect(yazmalar(istekler)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Havuza ekle' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Yine de sevk et' }));

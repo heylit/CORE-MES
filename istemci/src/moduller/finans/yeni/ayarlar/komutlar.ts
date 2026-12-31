@@ -76,12 +76,12 @@ export interface KiymetDegerleri {
   ad: string; makineKodu: string; alisTarihi: string; bedel: string; pb: string; kur: string; omurAy: string; yontem: 'normal' | 'azalan';
   kalinti: string; devirTarihi: string; devirBirikmis: string; aciklama: string;
 }
+// Devir tarihi ile birikmiş tutar yazıldığı gibi gider: biri boşsa sunucu geri çevirir, boş tutar sıfır sayılmaz.
 export function kiymetEkleKomutu(d: KiymetDegerleri): Komut {
-  const devir = !!d.devirTarihi;
   return komut('POST /finans/sabit-kiymetler/ekle', {
     ad: d.ad, makineKodu: d.makineKodu || null, paraBirimi: (d.pb || 'TRY').trim().toUpperCase(), bedel: sayi(d.bedel), ...(sayi(d.kur) > 0 ? { kur: sayi(d.kur) } : {}),
     alisTarihi: d.alisTarihi, omurAy: Math.round(sayi(d.omurAy)), yontem: d.yontem, kalintiDegeri: sayi(d.kalinti),
-    devirTarihi: devir ? d.devirTarihi : null, devirBirikmisTl: devir ? sayi(d.devirBirikmis) : null, aciklama: d.aciklama || null,
+    devirTarihi: d.devirTarihi || null, devirBirikmisTl: d.devirBirikmis.trim() === '' ? null : sayi(d.devirBirikmis), aciklama: d.aciklama || null,
   }, 'Sabit kıymet eklendi.', undefined, true);
 }
 export const kiymetPasifKomutu = (k: HazirVeri['sabitKiymetler'][number], pasifTarihi: string): Komut =>

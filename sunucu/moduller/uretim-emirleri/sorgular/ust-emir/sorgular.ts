@@ -254,6 +254,16 @@ export function besleyenEmirler(db: Db, emirId: number): Promise<{ id: number; e
   );
 }
 
+// 5551: işi (partiyse bölündüğü işi de) besleyen alt işler, partileriyle. İptal edilmişin girmiş parçası da işindir; bağsız alt iş gelmez.
+export const besleyenIsler = (db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; id: number; malzemeId: number }[]> => (emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
+  `WITH RECURSIVE yukari(bas, id) AS (
+     SELECT id, id FROM uretim_emri WHERE id = ANY($1::int[])
+     UNION SELECT y.bas, u.id FROM yukari y JOIN uretim_emri k ON k.id = y.id JOIN uretim_emri u ON u.id = k.ust_emir_id AND u.malzeme_no = k.malzeme_no
+   ), besleyen(bas, id) AS (
+     SELECT y.bas, a.id FROM yukari y JOIN uretim_emri a ON a.besledigi_emir_id = y.id
+     UNION SELECT b.bas, k.id FROM besleyen b JOIN uretim_emri u ON u.id = b.id JOIN uretim_emri k ON k.ust_emir_id = u.id AND k.malzeme_no = u.malzeme_no
+   ) SELECT b.bas AS "emirId", e.id, e.malzeme_no AS "malzemeId" FROM besleyen b JOIN uretim_emri e ON e.id = b.id WHERE e.malzeme_no IS NOT NULL ORDER BY b.bas, e.id`, [[...emirIdleri]]));
+
 export async function emirNoVarMi(db: Db, emirNo: string): Promise<boolean> {
   return (await db.tek('SELECT 1 FROM uretim_emri WHERE emir_no = $1', [emirNo])) !== null;
 }
@@ -578,6 +588,14 @@ export async function adimdaKatilmisKollar(db: Db, isEmriId: number): Promise<nu
   )).map((r) => r.id);
 }
 
+// Emrin katılmış partileri (içlerine katılmış olanlarla) ve emirde katıldıkları adım; elle birleştirilende adım yoktur. Hatalı parçanın kolu parti değildir.
+export const katilmisPartiler = (db: Db, emirId: number): Promise<{ id: number; isEmriId: number | null }[]> => db.sorgu(
+  `WITH RECURSIVE k AS (SELECT e.id, b.id AS is_emri_id FROM uretim_emri e LEFT JOIN uretim_emirleri_is_emri b ON b.uretim_emri_id = e.birlestigi_emir_id AND b.op_no = e.birlesme_op_no
+                         WHERE e.birlestigi_emir_id = $1
+                        UNION SELECT e.id, k.is_emri_id FROM uretim_emri e JOIN k ON e.birlestigi_emir_id = k.id)
+   SELECT id, is_emri_id AS "isEmriId" FROM k
+    WHERE NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = k.id AND h.uretim_emri_id <> k.id) ORDER BY id`, [emirId]);
+
 export function birlesmisKollar(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kolId: number }[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu(
@@ -588,20 +606,55 @@ export function birlesmisKollar(db: Db, emirIdleri: readonly number[]): Promise<
   );
 }
 
+const PARCANIN_KOMSU_EMIRLERI = (yon: 'geri' | 'ileri'): string => {
+  const [bilinen, aranan] = yon === 'geri' ? ['h', 'k'] : ['k', 'h'];
+  return `SELECT ${aranan}.id, false AS ust FROM uretim_emri k JOIN uretim_emri h ON h.id = k.birlestigi_emir_id WHERE ${bilinen}.id = z.id
+         UNION ALL
+         SELECT ${aranan}.id, true FROM uretim_emri h JOIN uretim_emri k ON k.id = h.ust_emir_id AND k.malzeme_no IS NOT DISTINCT FROM h.malzeme_no WHERE ${bilinen}.id = z.id`;
+};
 // Malzeme izi: düşüm yazıldığı emirde kalır, parça bölünme ve birleşmeyle başka emirde sürebilir. geri: verilen emirlerdeki parçanın geçmiş
 // olabileceği emirler (katılan kollar, bölünmeden önceki üst emir), ileri: bu emirlerden geçen parçanın sürebileceği emirler; ikisi birbirinin
 // tersidir. Verilenler dahildir. ust: emre yalnız üst emir üzerinden varılıyorsa true. Başka ürünü üreten üst emir izlenmez.
 export function parcaninEmirleri(db: Db, emirIdleri: readonly number[], yon: 'geri' | 'ileri'): Promise<{ id: number; ust: boolean }[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);
-  const [bilinen, aranan] = yon === 'geri' ? ['h', 'k'] : ['k', 'h'];
   return db.sorgu(
     `WITH RECURSIVE z(id, ust) AS (
        SELECT unnest($1::int[]), false
-       UNION SELECT x.id, z.ust OR x.ust FROM z CROSS JOIN LATERAL (
-         SELECT ${aranan}.id, false AS ust FROM uretim_emri k JOIN uretim_emri h ON h.id = k.birlestigi_emir_id WHERE ${bilinen}.id = z.id
-         UNION ALL
-         SELECT ${aranan}.id, true FROM uretim_emri h JOIN uretim_emri k ON k.id = h.ust_emir_id AND k.malzeme_no IS NOT DISTINCT FROM h.malzeme_no WHERE ${bilinen}.id = z.id) x)
+       UNION SELECT x.id, z.ust OR x.ust FROM z CROSS JOIN LATERAL (${PARCANIN_KOMSU_EMIRLERI(yon)}) x)
      SELECT id, bool_and(ust) AS ust FROM z GROUP BY id ORDER BY id`, [[...new Set(emirIdleri)]]);
+}
+// Aynı okumanın geriye doğru, verilen her emir için ayrı sonuç veren biçimi (5702).
+export function parcaninEmirleriAyri(db: Db, emirIdleri: readonly number[]): Promise<{ sorulan: number; id: number }[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `WITH RECURSIVE z(sorulan, id) AS (
+       SELECT x.id, x.id FROM unnest($1::int[]) x(id)
+       UNION SELECT z.sorulan, x.id FROM z CROSS JOIN LATERAL (${PARCANIN_KOMSU_EMIRLERI('geri')}) x)
+     SELECT sorulan, id FROM z ORDER BY 1, 2`, [[...new Set(emirIdleri)]]);
+}
+
+// 5702: emrin ürettiği her malzemenin (ürün ve çok katmanlı emrin alt parçaları) kendi ham maddesi: onu üreten operasyonların ilk girdisi ve o
+// girdinin emirde yerine geçen ya da yerine geçtiği kartlar. Bölünmüş işte bölünmeden önceki emrin girdisidir. altParcali: parça emrin kendi
+// alt parçalarından yapılır, tek ham maddesi yoktur.
+export interface UrunHammaddesi { uretimEmriId: number; urunNo: number; hammaddeler: number[]; altParcali: boolean }
+export function emirlerinHammaddeleri(db: Db, emirIdleri: readonly number[]): Promise<UrunHammaddesi[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `WITH RECURSIVE z(sorulan, id, ust, malzeme) AS (
+       SELECT e.id, e.id, e.ust_emir_id, e.malzeme_no FROM uretim_emri e WHERE e.id = ANY($1::int[])
+       UNION SELECT z.sorulan, u.id, u.ust_emir_id, u.malzeme_no FROM z JOIN uretim_emri u ON u.id = z.ust AND u.malzeme_no IS NOT DISTINCT FROM z.malzeme),
+     kok AS (SELECT * FROM z WHERE NOT EXISTS (SELECT 1 FROM uretim_emri u WHERE u.id = z.ust AND u.malzeme_no IS NOT DISTINCT FROM z.malzeme)),
+     ilk AS (
+       SELECT DISTINCT ON (k.sorulan, i.dugum) k.sorulan, k.id AS emir, i.dugum, COALESCE(i.dugum_malzeme_id, k.malzeme) AS urun, b.malzeme_no AS girdi
+         FROM kok k JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = k.id LEFT JOIN uretim_emirleri_is_emri_bileseni b ON b.is_emri_id = i.id
+        ORDER BY k.sorulan, i.dugum, b.id IS NULL, i.sira, b.id)
+     SELECT ilk.sorulan AS "uretimEmriId", ilk.urun AS "urunNo",
+            ARRAY(SELECT ilk.girdi WHERE ilk.girdi IS NOT NULL
+                  UNION SELECT CASE WHEN x.ana_malzeme_no = ilk.girdi THEN x.alternatif_malzeme_no ELSE x.ana_malzeme_no END
+                    FROM uretim_emirleri_bilesen_ikamesi x JOIN z ON z.sorulan = ilk.sorulan AND z.id = x.uretim_emri_id
+                   WHERE ilk.girdi IN (x.ana_malzeme_no, x.alternatif_malzeme_no) ORDER BY 1) AS hammaddeler,
+            EXISTS (SELECT 1 FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = ilk.emir AND starts_with(a.dugum, ilk.dugum || '.')) AS "altParcali"
+       FROM ilk WHERE ilk.urun IS NOT NULL ORDER BY 1, ilk.dugum NULLS FIRST`, [[...new Set(emirIdleri)]]);
 }
 
 // Emre birleşmiş kolun bugün sürdüğü emir (iç içe birleşmede sonuncusu) ve ona katıldığı adım; birleşmemiş emir listede yoktur.
@@ -830,6 +883,11 @@ export function emirIstasyonuYaz(db: Db, id: number, istasyonId: number | null):
 export function emirKaynakRevizyonuYaz(db: Db, id: number, revizyonId: number): Promise<unknown> {
   // 3272-2 a: rota uygulanan emir artık rota beklemez.
   return db.sorgu('UPDATE uretim_emri SET kaynak_rota_revizyonu_id = $2, rota_bekliyor = false, surum = surum + 1 WHERE id = $1', [id, revizyonId]);
+}
+
+// 5666: rota bekleyen emir alt parçalarıyla dolarken patlamış rotasına bağlanır; sürümü emirKaynakRevizyonuYaz ilerletir.
+export function emirPatlatmasiYaz(db: Db, id: number, revizyonId: number, patlatmaId: number): Promise<unknown> {
+  return db.sorgu('UPDATE uretim_emri SET kaynak_rota_revizyonu_id = $2, patlatma_id = $3, rota_bekliyor = false WHERE id = $1', [id, revizyonId, patlatmaId]);
 }
 
 // Biten iş emrinden sonra iş emri kalırsa emir, sıradakinin istasyonunda yeniden planlı olur (ilk sistemdeki gibi).

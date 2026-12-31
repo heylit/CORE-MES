@@ -2,13 +2,16 @@ import type { KaliteMerkeziKoleksiyonu } from '#paylasilan/sozlesme/kalite-merke
 
 // Kayıt gövdesi uygulamanın JSON nesnesidir ve sunucuda şeması yoktur (Arkon kalıbı, 204 a): alan adları uygulamanındır, hepsi
 // isteğe bağlıdır. Tip yalnız ekranın okuduğu alanları adlandırır; bilinmeyen alan kaydedilirken korunur.
-export type KmKoleksiyonu = Exclude<KaliteMerkeziKoleksiyonu, 'kullanici' | 'settings'>;
+export type KmKoleksiyonu = Exclude<KaliteMerkeziKoleksiyonu, 'kullanici' | 'settings' | 'iz'>;
 
 export interface KmKayit {
   _id: string;
   // Kaydın kişinin gördüğü sürümü; yazarken beklenen sürüm olarak gider, gövdeye girmez. Ekranın yeni açtığı kayıtta yoktur.
   _surum?: number | undefined;
+  // Son yazılışı (sunucunun saati); gövdeye girmez. Bu oturumda yazılan kayıtta akış yenilenene kadar yoktur.
+  _degisti?: string | undefined;
   guncelleme?: string;
+  // Eski "Arşive al" işlemi; yeni yazan yok, kapalı kayıtta Arşiv süzgeci okur.
   arsiv?: boolean;
   [alan: string]: unknown;
 }
@@ -102,12 +105,6 @@ export interface ParcaKarti extends KmKayit {
   parcaNo?: string; malzemeNo?: number; ad?: string; malzeme?: string; tedarikci?: string; sinif?: string; not?: string;
 }
 
-export interface IzDegisikligi { alan: string; eski: string; yeni: string }
-
-export interface IzKaydi extends KmKayit {
-  t?: string; kim?: string; rol?: string; islem?: string; col?: string; id?: string; no?: string; degisen?: IzDegisikligi[]; gerekce?: string;
-}
-
 export interface BelgeBagi { col: string; id: string; no?: string; parcaNo?: string; balon?: number | string | null }
 
 export interface BelgeKaydi extends KmKayit {
@@ -143,13 +140,13 @@ export interface KmMusteriAqli { firmaId: number; firma: string; seviye: string;
 
 export interface KmKoleksiyonTipleri {
   ncr: Ncr; capa: Dof; insp: Muayene; dev: Cihaz; sup: Tedarikci; frm: FormKaydi; lot: Lot; tpl: Sablon; spc: OlcumSerisi;
-  cizim: Resim; parca: ParcaKarti; iz: IzKaydi; belge: BelgeKaydi; emir: Emir; bayrak: Bayrak; vir: Vir;
+  cizim: Resim; parca: ParcaKarti; belge: BelgeKaydi; emir: Emir; bayrak: Bayrak; vir: Vir;
 }
 
 // Görünüm anahtarı ikinci menü yolunun son parçasıdır (paylasilan/sayfalar/kalite-merkezi.ts); Kalite işleri köktür.
 export const KM_GORUNUMLERI = [
   'bugun', 'parcalar', 'ppap', 'resimler', 'kutuphane', 'muayeneler', 'giris-kontrolu', 'hatali-parcalar', 'bakilacak-isler', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'vir', 'dof',
-  'biten-muayeneler', 'cihazlar', 'tedarikciler', 'belgeler', 'formlar', 'kullanicilar', 'terimler', 'gostergeler', 'degisiklik-izi', 'arsiv', 'ayarlar',
+  'biten-muayeneler', 'cihazlar', 'alet-turleri', 'tedarikciler', 'belgeler', 'formlar', 'terimler', 'gostergeler',
 ] as const;
 export type KmGorunum = (typeof KM_GORUNUMLERI)[number];
 

@@ -13,7 +13,7 @@ const sayi = (n: number): string => n.toLocaleString('tr-TR');
 export function kapiKalemi(k: KapiCevabi): IsKalemi[] {
   if (k.beklenen.length === 0) return [];
   return [{ anahtar: 'beklenen', baslik: `${sayi(k.beklenen.length)} ziyaretçi bekleniyor`, ayrinti: 'Bugün ve gecikmiş, giriş yapmamış', aciliyet: 'bugun',
-    sonTarih: null, yol: '/nizamiye', eylem: 'Kapıya git', neden: null }];
+    sonTarih: null, yol: '/nizamiye', eylem: 'Kapıya git', neden: null, adet: k.beklenen.length }];
 }
 
 export function kapiOlculeri(k: KapiCevabi): GidisatOlcusu[] {

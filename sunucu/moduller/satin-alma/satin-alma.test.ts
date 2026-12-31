@@ -2330,6 +2330,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     for (const cerez of [c.talep, c.depo, c.operator]) {
       const o = await ozet(cerez);
       assert.deepEqual([...sayi(o), o.gecikenEnEskiGun, o.ihtiyaciGecenEnEskiGun], [null, null, null, null, null, null, null]);
+      assert.equal('teslimler' in o, false, 'liste de gelmez (5699 K30)');
     }
     const o0 = await ozet(c.sa);
     // Değerlendirmedeki talep karar verilecektir; ihtiyaç günü geçtiği için ihtiyacı geçen de sayılır.
@@ -2358,10 +2359,31 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
       tamam(await kaydet(c.sa, { ...govde(x), karar: { ...x.karar!, siparisler: x.karar!.siparisler.map((y) => ({
         teklifId: y.teklifId, siparisNo: y.siparisNo, siparisTarihi: y.siparisTarihi, beklenenTeslim: y.teklifId === a ? g : y.beklenenTeslim, vadeBaslangici: y.vadeBaslangici })) } }));
     };
+    // 5699 K30: liste, sayıların saydığı siparişlerdir; yalnız kimlik, no ve termin taşır. T19: 20'den çoğu kesilir, sayı toplam kalır.
+    const { no: ilkNo, id: idA } = siparisi(await acilistaki(s.id), a);
+    const noA = ilkNo!;
+    // Öteki testlerin siparişleri listeyi doldurabilir: kapsam kesilmemiş listeden, kesme cevaptan ölçülür.
+    const tutarli = async (x: SatinAlmaOzetiCevabi, no: string, terminler: string[]) => {
+      const butun = await vt().tx((db) => sorgu.yakinTeslimler(db, 1000));
+      assert.equal(butun.length, x.gecikenTeslim! + x.buHaftaGelecekTeslim!);
+      assert.deepEqual(butun.filter((y) => y.no === no).map((y) => [y.id, y.termin]), terminler.map((t) => [idA, t]));
+      assert.deepEqual(butun.map((y) => y.termin), butun.map((y) => y.termin).sort());
+      assert.deepEqual(x.teslimler, butun.slice(0, 20));
+      for (const y of x.teslimler!) assert.deepEqual(Object.keys(y).sort(), ['id', 'no', 'termin']);
+    };
     await beklenen(ileri(6));
-    assert.deepEqual(fark(await ozet(c.sa), o2), [1, 1, 0, 0, 0]);
+    o = await ozet(c.sa);
+    assert.deepEqual(fark(o, o2), [1, 1, 0, 0, 0]);
+    await tutarli(o, noA, [ileri(6)]);
+    // Numarası olmayan eski sipariş özeti düşürmez: talebin numarası yazılır; elle yazılmış serbest metin pencereye çıkmaz.
+    const numara = (no: string | null, siparisNo: string) => ortam!.sahip.tx((db) => db.sorgu('UPDATE satin_alma_siparis SET no = $1, siparis_no = $2 WHERE talep_id = $3 AND teklif_id = $4', [no, siparisNo, s.id, a]));
+    await numara(null, 'ORN-ELLE-1');
+    await tutarli(await ozet(c.sa), s.no, [ileri(6)]);
+    await numara(noA, 'SA-A');
     await beklenen(ileri(7));
-    assert.deepEqual(fark(await ozet(c.sa), o2), [1, 0, 0, 0, 0]);
+    o = await ozet(c.sa);
+    assert.deepEqual(fark(o, o2), [1, 0, 0, 0, 0]);
+    await tutarli(o, noA, []);
     // Kısmi teslim açık tutar; tamamı gelince sipariş sayılmaz.
     await beklenen(ileri(-1));
     const satirA = siparisi(await acilistaki(s.id), a).satirlar[0]!.id;

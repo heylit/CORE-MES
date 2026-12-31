@@ -14,7 +14,7 @@ export const SAYFALAR: readonly RolSayfalari[] = [
   { hesap: 'ornek.operator1', telefon: ['/', '/uretim-terminali', '/proje-gorevlerim', '/formlar', '/profil', '/bildirim-merkezi', '/ik-islemlerim', '/idari-isler'], bilgisayar: ['/arkon'] },
   { hesap: 'ornek.depo', telefon: ['/stok', '/stok/mal-kabul', '/stok/okut', '/stok/malzemeler', '/stok/depo', '/stok/uretim-lotlari', '/stok/uretim-emri-isleri', '/stok?pencere=istekler', '/stok?pencere=sayim', '/sevkiyat', '/takimhane', '/malzemeler'], bilgisayar: ['/etiket-merkezi', '/logo-irsaliyeleri'] },
   { hesap: 'ornek.mudur', telefon: ['/', '/onaylar', '/satin-alma/onaylar', '/uretim-emirleri', '/uretim-emirleri/hazirlik-listesi', '/oee', '/akis', '/istasyonlar', '/istasyonlar/personel', '/istasyonlar/yetkinlik', '/atolye', '/pano', '/finans', '/toplantilar'], bilgisayar: ['/plan', '/vardiya', '/istasyonlar?suzgec=makine', '/finans/firmalar', '/personel', '/nizamiye', '/denetim'] },
-  { hesap: 'ornek.kalite', telefon: ['/', '/kalite-merkezi', '/kalite-merkezi/giris', '/kalite-merkezi/uygunsuzluklar', '/kalibrasyon'], bilgisayar: ['/denetim-hazirlik', '/markalama', '/proses', '/cizimler'] },
+  { hesap: 'ornek.kalite', telefon: ['/', '/kalite-merkezi', '/kalite-merkezi/giris', '/kalite-merkezi/uygunsuzluklar', '/kalite-merkezi/cihazlar'], bilgisayar: ['/denetim-hazirlik', '/markalama', '/proses', '/cizimler'] },
   { hesap: 'ornek.satinalma', telefon: ['/satin-alma/talepler', '/satin-alma/siparisler', '/musteri-tedarikci'], bilgisayar: ['/satin-alma/teklifler'] },
   { hesap: 'ornek.satis', telefon: ['/siparisler', '/ortak-dosyalar'], bilgisayar: ['/siparisler/teklifler'] },
   { hesap: 'ornek.planlama', telefon: ['/projeler', '/takvim'], bilgisayar: ['/recete-rota', '/cnc-kurulum', '/geometri'] },

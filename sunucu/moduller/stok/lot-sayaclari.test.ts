@@ -88,12 +88,15 @@ describe('5522 lot takibi sayaçları (gerçek PostgreSQL)', () => {
     assert.notEqual(s.eksi.enEski, null);
   });
 
-  test('dağıtılan işin lotu üst işte kalır; hatalı parçanın kolu bölünme sayılmaz. İşareti yalnız üstünde olan kol da sayılır', async () => {
+  test('dağıtılan işin lotu kendinindir; eskiden bölünmüş işte lot üst işte duruyorsa sayılır; hatalı parçanın kolu bölünme sayılmaz. İşareti yalnız üstünde olan kol da sayılır', async () => {
     const x = await lotluIs(), y = await lotluIs();
     await t.hataliylaBitir(y.id, 7, 2);
     assert.deepEqual((await hesapla(y.id)).ustLot.sayi, 0);
     const [kol] = await t.dagit(x.id, [5, 4]);
-    assert.deepEqual((await sayaclar(x.id)).ustLot, { sayi: 1, is: 1, hammadde: 1 });
+    assert.equal((await sayaclar(x.id)).ustLot, undefined);
+    // 5500'den önce bölünmüş iş: partilerin lotu üst işin numarasındadır.
+    await sahip().sorgu('UPDATE stok_refakat_partisi SET uretim_emri_id = $1, sira = sira + 100 * uretim_emri_id WHERE uretim_emri_id IN (SELECT id FROM uretim_emri WHERE ust_emir_id = $1)', [x.id]);
+    assert.deepEqual((await sayaclar(x.id)).ustLot, { sayi: 2, is: 1, hammadde: 2 });
     // SmartES'in reddettiği sayım, stokta izi olmasa da kolun işine yazılır.
     const adim = async (e: number): Promise<number> => (await sahip().tek<{ id: number }>('SELECT min(id) AS id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [e]))!.id;
     const kolAdimi = await adim(kol!), eski = await adim((await t.kur()).id);

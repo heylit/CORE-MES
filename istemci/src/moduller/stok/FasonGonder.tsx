@@ -45,7 +45,7 @@ export function isSatirindanGonderim(s: IsSatiri, kalemId: number | null): Fason
     birak: kalemId === null ? s.birak ?? null : null, kalemId, emir: s.emir ? emirAdi(s.emir.no, s.emir.opNo) : null, parca: s.malzeme, parcaHali: s.parcaHali, firma: s.nereye,
     ...(s.siparisCikisi ? { siparisKalemi: true, birim: s.siparisCikisi.birim } : s.emirsizGidis === true ? { emirsiz: true }
       : s.urunCikisi === true || s.tur === 'sevk' ? { urun: true } : { siparis: s.no === s.emir?.no ? null : s.no }),
-    adet: adetSayisi(s.miktar), adetSabit: s.adetSabit === true, erken: s.durum === 'Erken',
+    adet: s.enCokGonderilir ?? adetSayisi(s.miktar), adetSabit: s.adetSabit === true, erken: s.durum === 'Erken',
   };
 }
 export const sevkSatirindanGonderim = (s: DepoSevkSatiri): FasonGonderimi => ({

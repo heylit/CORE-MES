@@ -38,6 +38,8 @@ export interface AyirmaDurumu {
   lotlar: readonly AyirmaLotu[];
   // Kaydın artık uymayan lotlardan önceden ayırdığı, bugün kırmızı duran parça.
   eskiler: readonly { lotNo: string; birim: string; ayrilan: bigint }[];
+  // 5629: bu kayıtta ayrılanlardan üst işin yanında duranlar, söylenecek cümleyle.
+  ustIstekiler?: readonly string[];
 }
 // Sorun yoksa bilgi, varsa uyari; ikisi birlikte dolmaz.
 export type AyirmaIletisi = { bilgi: string } | { uyari: string };
@@ -144,6 +146,7 @@ export function ayirmaIletisi(d: AyirmaDurumu): AyirmaIletisi | null {
   if (d.emirTaninmadi) uyar(`${d.emirNo ?? ''} iş emri bulunamadı.`);
   if (d.parcaTaninmadi) uyar(`${d.parcaNo ?? ''} parça no'su Malzemeler'de yok, lotun hepsine bakıldı.`);
   for (const e of d.eskiler) uyar(`${e.lotNo} lotundan önce ayrılan ${sayi(e.ayrilan)} ${e.birim} kırmızı kaldı, kapanışta sorulur.`);
+  for (const cumle of d.ustIstekiler ?? []) uyar(cumle);
 
   if (cumleler.length === 0) return null;
   return sorun ? { uyari: cumleler.join(' ') } : { bilgi: cumleler.join(' ') };

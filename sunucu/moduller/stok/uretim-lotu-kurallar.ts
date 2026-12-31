@@ -2,6 +2,7 @@
 // göre) gelir; bölme ve birleşme kökün harf sayacından, kalite ayrımı kökün K/H/W sayacından ek alır. Ek uzamaz: UL-2600123-C bölününce
 // -D ve -E doğar, -C1 doğmaz; geçmiş soy tablosundadır (T5).
 
+import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { bindenMetin, iptalKartIletisi, KALITE_DURUMU_ADI } from './kurallar.ts';
 import type { IptalKart } from './kurallar.ts';
 
@@ -51,10 +52,22 @@ export function kaliteLotu(lotNo: string | null, kaliteKarari: string | null | u
 }
 // Kartsız girilen hatalı parçanın lot adayları. Kolun kendi lotu varken üst işin aynı istasyonda duran ama bu adımda sayılmamış lotu aday
 // değildir: kolun parçası kendi lotundadır, sorulsa kişi yalnız onu seçebilirdi.
-export interface HataliLotAdayi { lotNo: string; kendi: boolean; sayildi: boolean }
-export function hataliLotAdaylari(bulunan: ReadonlyMap<number, HataliLotAdayi>): Map<number, string> {
-  const kendiVar = [...bulunan.values()].some((l) => l.kendi);
-  return new Map([...bulunan].filter(([, l]) => !kendiVar || l.kendi || l.sayildi).map(([id, l]) => [id, l.lotNo]));
+export interface HataliLotAdayi { lotNo: string; kendi: boolean; sayildi: boolean; malzemeId: number }
+// İstasyonda öteki dalın ya da yan malzemenin lotu da durabilir: parçanın malzemesi biliniyorsa onlar aday değildir.
+export function hataliLotAdaylari(bulunan: ReadonlyMap<number, HataliLotAdayi>, malzemeler: ReadonlySet<number>): Map<number, string> {
+  const lotlar = [...bulunan].filter(([, l]) => malzemeler.size === 0 || malzemeler.has(l.malzemeId));
+  const kendiVar = lotlar.some(([, l]) => l.kendi);
+  return new Map(lotlar.filter(([, l]) => !kendiVar || l.kendi || l.sayildi).map(([id, l]) => [id, l.lotNo]));
+}
+// Hatalı parçanın aranacağı malzemeler: parça ilerleyen malzemenin lotundadır (4706); adımdaki parça onu içermiyorsa kendi malzemesinin. İşte
+// birbirinin yerine geçen kartlar aynı malzemedir: değişimden önce verilen lot da parçanın olabilir. Boş: parçanın malzemesi bilinmiyor.
+export function parcaninMalzemeleri(parcada: readonly number[], tasinan: number | null, ikameler: readonly { anaMalzemeNo: number; alternatifMalzemeNo: number }[]): ReadonlySet<number> {
+  const malzemeler = new Set(tasinan !== null && parcada.includes(tasinan) ? [tasinan] : parcada);
+  for (let once = -1; once !== malzemeler.size;) {
+    once = malzemeler.size;
+    for (const i of ikameler) if (malzemeler.has(i.anaMalzemeNo) || malzemeler.has(i.alternatifMalzemeNo)) malzemeler.add(i.anaMalzemeNo).add(i.alternatifMalzemeNo);
+  }
+  return malzemeler;
 }
 // 4752: hatalı ya da hurda lotuyla iş başlatılmaz, sayım girilmez; stok taşımaz, girdi sağlam lottan düşerdi. Kabul edilen parçanın
 // etiketi hatalı lotunda kalır, parça geçerlidir.
@@ -134,6 +147,13 @@ export function lotDagilimi(adimlar: readonly LotAdimi[], istekler: readonly Lot
   return [...parcalar.values()];
 }
 export const LOT_AKISI_ESKI_YOL = 'Bu emirde malzeme kartı verişte kendiliğinden açılır; malzemeyi Teslim et ile verin.';
+// Lot akışındaki işe verilemeyen parçanın nedeni: karar bekleyen ve reddedilmiş malzemeden, işlenmiş parçadan lot doğmaz.
+export function lotDogmazNedeni(t: { statuId?: number | null; kalite?: KaliteDurumu }): string {
+  if (t.kalite === 'karar_bekliyor') return 'Kararı bekleyen malzeme bu işe verilemez; önce kalite kararı verilsin.';
+  if (t.kalite === 'red') return 'Reddedilmiş malzeme bu işe verilemez; önce kalite kararı verilsin.';
+  if (t.statuId !== undefined && t.statuId !== null) return 'İşlenmiş parça bu işe malzeme olarak verilemez; parça işin kendi malzeme kartıyla taşınır.';
+  return LOT_AKISI_ESKI_YOL;
+}
 export const LOT_HEDEFI_ISTASYON = 'Üretim lotu depoda hazırlanır; teslim yerini depo konumu seçin. İstasyona Okut > Teslim et ile gider.';
 export const LOT_KARISIK_LISTE = 'Üretim lotu istekleri ile eski akıştaki istekler aynı listede hazırlanmaz; ayrı liste açın.';
 

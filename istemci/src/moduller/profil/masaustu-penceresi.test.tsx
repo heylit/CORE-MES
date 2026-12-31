@@ -164,6 +164,7 @@ describe('masaüstü penceresi', () => {
   });
 
   it('küçülünce sayılar adıyla tek satırdır, Büyüt önceki boya döner (T5, T6)', async () => {
+    tercih = { secim: ['istasyonlar-makine-grafik', 'siparisler-termin-grafik'], tuslar: null, genis: [], acik: true, surum: 1 };
     ac();
     const icerik = await masaustundeAc();
     act(() => { pencere()!.boyutla(480, 460); });
@@ -272,14 +273,48 @@ describe('masaüstü penceresi', () => {
   it('tutar, firma ve kişi adı pencerenin belgesinde hiç yoktur; sipariş kayıt no\'yla, makine kodla çıkar (T9, T21, K4)', async () => {
     ac();
     const icerik = await masaustundeAc();
-    expect(await icerik.findByText('ORN-SIP-5 onay bekliyor')).toBeTruthy();
+    const kart = within(await icerik.findByRole('region', { name: 'Sıradaki iş' }));
+    await waitFor(() => { expect(kart.queryByText(/okunuyor/)).toBeNull(); });
+    for (let i = 0; i < 9 && kart.queryByText('ORN-SIP-5 onay bekliyor') === null; i += 1) fireEvent.click(kart.getByRole('button', { name: 'Sonraki iş' }));
+    expect(kart.getByText('ORN-SIP-5 onay bekliyor')).toBeTruthy();
     expect(await icerik.findByRole('link', { name: 'ORN-CNC-1, Arızalı' })).toBeTruthy();
     expect(icerik.getByText('Bazı işler yalnız programda görünür.')).toBeTruthy();
     for (const gizli of [FIRMA, KISI, TUTAR, '987.654', ' TL', 'tahsilat', 'ödeme']) expect(metni(), gizli).not.toContain(gizli);
     expect(metni()).not.toContain('tahsilat');
   });
 
+  it('küçükken sıradaki iş kaynağıyla birlikte durur: dizilimde sonda da olsa okunur (5699 T3)', async () => {
+    tercih = { secim: ['istasyonlar-makine-grafik', 'siparisler-termin-grafik', 'siparisler-aylik-olcu', 'bugun-dikkat'], tuslar: null, genis: [], acik: true, surum: 1 };
+    ac();
+    await masaustundeAc();
+    act(() => { pencere()!.boyutla(76, 240); });
+    const kart = within(pencere()!.document.body).getByRole('region', { name: 'Sıradaki iş' });
+    await waitFor(() => { expect(within(kart).getByRole('link').textContent).toBe('Aç'); });
+    expect(pencere()!.document.querySelectorAll('.tc-wg-masa-oge')).toHaveLength(0);
+    const okunan = () => istekler.filter((i) => i === '/siparisler').length;
+    const once = okunan();
+    const saat = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 90_000);
+    await waitFor(async () => { await nabiz(); expect(okunan()).toBeGreaterThan(once); });
+    saat.mockRestore();
+  });
+
+  it('çıkışta sıradaki iş pencereyle kalkar; "Bugün dikkat" yalnız kartta, düzenlerken listede durur (5699 K15, T13)', async () => {
+    tercih = { secim: ['bugun-dikkat', 'istasyonlar-makine-grafik'], tuslar: null, genis: [], acik: true, surum: 1 };
+    const { istemci } = ac();
+    const icerik = await masaustundeAc();
+    expect(icerik.getByRole('region', { name: 'Sıradaki iş' })).toBeTruthy();
+    expect(icerik.queryByRole('region', { name: 'Bugün dikkat' })).toBeNull();
+    fireEvent.click(icerik.getByRole('button', { name: 'Düzenle' }));
+    expect(icerik.queryByRole('region', { name: 'Sıradaki iş' })).toBeNull();
+    fireEvent.click(icerik.getByRole('button', { name: 'Bugün dikkat: çıkar' }));
+    fireEvent.click(icerik.getByRole('button', { name: 'Düzenlemeyi bitir' }));
+    await waitFor(() => { expect(icerik.queryByRole('region', { name: 'Sıradaki iş' })).toBeNull(); });
+    act(() => { istemci.setQueryData(['oturum'], null); });
+    await waitFor(() => { expect(pencere()).toBeNull(); });
+  });
+
   it('alçaltılınca tek satır sayı olur, yalnız görünen kaynak okunur (T14 kuralı)', async () => {
+    tercih = { secim: ['istasyonlar-makine-grafik', 'siparisler-termin-grafik', 'siparisler-aylik-olcu'], tuslar: null, genis: [], acik: true, surum: 1 };
     ac();
     await masaustundeAc();
     act(() => { pencere()!.boyutla(90); });
@@ -520,16 +555,152 @@ describe('masaüstü penceresi', () => {
     await bekle(120);
     expect(api.istek).toBe(0);
     altW();
-    await waitFor(() => { expect(pencere()?.document.querySelector('.tc-tmp')).toBeTruthy(); });
-    expect(pencere()!.document.querySelector('.tc-tmp li')?.textContent).toContain('ORN-CNC-1');
-    expect(pencere()!.document.querySelectorAll('.tc-wg-kutu')).toHaveLength(1);
+    await waitFor(() => { expect(pencere()?.document.querySelectorAll('.tc-wg-ak-satir')).toHaveLength(1); });
+    const icerik = within(pencere()!.document.body);
+    // İş kartı olmayan kişide ilk satır onun yerindedir; dönülecek iş yoktur.
+    expect(icerik.getByRole('region', { name: 'Seçili satır' }).textContent).toContain('12 / 50 parça');
+    expect(icerik.queryByRole('button', { name: 'İşe dön' })).toBeNull();
     expect(metni()).not.toMatch(/Gizli/);
     act(() => { pencere()!.boyutla(90); });
-    expect(pencere()!.document.querySelector('.tc-wg-masa-oge')?.textContent).toContain('12 / 50');
+    expect(icerik.getByRole('region', { name: 'Üretim Terminali' }).textContent).toContain('ORN-UE-1 OP 10');
+    expect(icerik.getByRole('link', { name: 'Aç: ORN-UE-1 OP 10' }).getAttribute('href')).toBe('/uretim-terminali');
     menudenBas();
     await waitFor(() => { expect(pencere()).toBeNull(); });
     menudenBas();
     await waitFor(() => { expect(pencere()).not.toBeNull(); });
+  });
+
+  describe('canlı akış (5699 D2)', () => {
+    const AMIR = [...MUDUR, 'arkon.amir', 'plan.oku'] as Kullanici['islemler'];
+    // Akış sunucunun anından sayar, bilgisayarın saatinden değil.
+    const AN = '2026-03-04T07:00:00.000Z';
+    const BOLUM = 'tmi-widget-bolum-7';
+    const panoIsi = (id: number) => ({ isEmriId: id, emirId: id, emirNo: `ORN-UE-${String(id)}`, opNo: 10, opAd: '', parcaNo: null, parcaAd: `${KISI} parçası`, makineler: [1], kisiler: [{ id: 1, ad: KISI }], durum: 'calisiyor', bekleme: null, baslar: null, biter: null, gecikecek: false, adet: 50, biten: 10 * id });
+    const pano = (id: number) => ({
+      an: AN, isler: [panoIsi(id)], makineler: [{ id: 1, kod: 'ORN-CNC-1', ad: `${KISI} tezgâhı`, isler: [id] }, { id: 2, kod: 'ORN-CNC-2', ad: KISI, isler: [] }],
+      makine: { durumlar: [{ makineId: 1, durum: 'calisiyor', isEmriId: id, neden: null, beri: '2026-03-04T05:00:00.000Z', planliDurus: null }, { makineId: 2, durum: 'durakli', isEmriId: null, neden: `${KISI} molada`, beri: null, planliDurus: null }] },
+    });
+    const PLAN = {
+      simdi: AN, kaynaklar: [{ tur: 'makine', id: 1, kod: 'ORN-CNC-9', ad: KISI, istasyon: null }], emirler: [], yerlesmemis: [], istasyonYuku: [], gostergeler: { geciken: 0 },
+      yerlesimler: [{ uretimEmriId: 5, emirNo: 'ORN-UE-5', durum: 'planli', kaynak: { tur: 'makine', id: 1 }, baslangic: AN, bitis: '2026-03-04T08:00:00.000Z' }],
+    };
+    let ver: Record<string, () => Promise<Response>>;
+    beforeEach(() => {
+      ver = { '/arkon/uretim-panosu': async () => json(200, pano(1)), '/plan': async () => json(200, PLAN) };
+      const asil = globalThis.fetch;
+      vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+        const yol = adres.replace('/api', '');
+        if (ver[yol] === undefined) return asil(adres, secenek);
+        istekler.push(yol);
+        return ver[yol]();
+      }));
+    });
+    const satirlar = () => [...pencere()!.document.querySelectorAll('.tc-wg-ak-satir b')].map((b) => b.textContent);
+    const bolum = (icerik: ReturnType<typeof within>, ad: string) => { fireEvent.click(icerik.getByRole('button', { name: ad })); };
+    const kez = (yol: string) => istekler.filter((i) => i === yol).length;
+
+    it('basılan satır karta geçer, İşe dön geri getirir ve odak satırda kalır; işi bitince kart kendiliğinden döner (K25, K26)', async () => {
+      ac(mudur({ islemler: AMIR }));
+      const icerik = await masaustundeAc();
+      await waitFor(() => { expect(satirlar()).toEqual(['ORN-CNC-2', 'ORN-CNC-1']); });
+      // Süre sunucunun anından: bilgisayarın saati aylarca ileride olsa da iki saattir.
+      expect(icerik.getByRole('button', { name: /^ORN-CNC-1/ }).textContent).toContain('Çalışıyor, 2 sa');
+      expect(icerik.getByRole('region', { name: 'Sıradaki iş' })).toBeTruthy();
+      fireEvent.click(icerik.getByRole('button', { name: /^ORN-CNC-1/ }));
+      expect(icerik.queryByRole('region', { name: 'Sıradaki iş' })).toBeNull();
+      expect(within(icerik.getByRole('region', { name: 'Seçili satır' })).getByRole('heading').textContent).toBe('ORN-UE-1 OP 10');
+      fireEvent.click(icerik.getByRole('button', { name: 'İşe dön' }));
+      expect(icerik.getByRole('region', { name: 'Sıradaki iş' })).toBeTruthy();
+      expect(pencere()!.document.activeElement?.textContent).toContain('ORN-CNC-1');
+      fireEvent.click(icerik.getByRole('button', { name: /^ORN-CNC-1/ }));
+      ver['/arkon/uretim-panosu'] = async () => json(200, pano(2));
+      const saat = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 90_000);
+      await waitFor(async () => { await nabiz(); expect(icerik.getByRole('region', { name: 'Sıradaki iş' })).toBeTruthy(); });
+      saat.mockRestore();
+      expect(metni()).not.toMatch(/Gizli/);
+    });
+
+    it('yalnız açık bölüm okunur; yetkisi olmayan bölümün simgesi yoktur (K24, K27, T20)', async () => {
+      tercih = { secim: ['bugun-dikkat', 'istasyonlar-makine-grafik', 'plan-doluluk-olcu'], tuslar: null, genis: [], acik: true, surum: 1 };
+      ac(mudur({ islemler: AMIR }));
+      const icerik = await masaustundeAc();
+      await waitFor(() => { expect(satirlar()).toHaveLength(2); });
+      expect(within(icerik.getByRole('group', { name: 'Bölümler' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Üretim', 'Planlama', 'Sayılarım']);
+      await nabiz();
+      expect([kez('/plan'), kez('/makine-canli-durumlari')]).toEqual([0, 0]);
+      bolum(icerik, 'Planlama');
+      await waitFor(() => { expect(satirlar()).toEqual(['ORN-CNC-9']); });
+      const once = kez('/arkon/uretim-panosu');
+      const saat = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 90_000);
+      await nabiz();
+      // Planın hesabı ağırdır: bir buçuk dakikada yeniden okunmaz, seyrek aralık dolunca okunur.
+      expect([kez('/arkon/uretim-panosu'), kez('/makine-canli-durumlari'), kez('/plan')]).toEqual([once, 0, 1]);
+      saat.mockReturnValue(Date.now() + 10 * 60_000);
+      await waitFor(async () => { await nabiz(); expect(kez('/plan')).toBe(2); });
+      saat.mockRestore();
+      bolum(icerik, 'Sayılarım');
+      await waitFor(() => { expect(kez('/makine-canli-durumlari')).toBeGreaterThan(0); });
+      expect(icerik.getByRole('button', { name: 'Düzenle' })).toBeTruthy();
+    });
+
+    it('küçük hâlde iş kartı varken açık bölüm okunmaz (K27)', async () => {
+      localStorage.setItem(BOLUM, 'planlama');
+      ac(mudur({ islemler: AMIR }));
+      const icerik = await masaustundeAc();
+      await waitFor(() => { expect(satirlar()).toEqual(['ORN-CNC-9']); });
+      fireEvent.click(icerik.getByRole('button', { name: 'Küçült' }));
+      await waitFor(() => { expect(pencere()!.document.querySelector('[data-kucuk]')).toBeTruthy(); });
+      const saat = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 15 * 60_000);
+      const once = istekler.length;
+      await waitFor(async () => { await nabiz(); expect(istekler.length).toBeGreaterThan(once); });
+      await nabiz();
+      saat.mockRestore();
+      expect(kez('/plan')).toBe(1);
+    });
+
+    it('geç gelen eski bölümün cevabı açık bölümün üstüne yazılmaz (T15)', async () => {
+      let birak = () => { /* beklemede */ };
+      const kapi = new Promise<void>((r) => { birak = r; });
+      ver['/plan'] = async () => { await kapi; return json(200, PLAN); };
+      ac(mudur({ islemler: AMIR }));
+      const icerik = await masaustundeAc();
+      await waitFor(() => { expect(satirlar()).toHaveLength(2); });
+      bolum(icerik, 'Planlama');
+      expect(icerik.getByRole('region', { name: 'Planlama' }).textContent).toContain('Okunuyor…');
+      await waitFor(() => { expect(kez('/plan')).toBe(1); });
+      bolum(icerik, 'Üretim');
+      birak();
+      await bekle(60);
+      expect(satirlar()).toEqual(['ORN-CNC-2', 'ORN-CNC-1']);
+      bolum(icerik, 'Planlama');
+      await waitFor(() => { expect(satirlar()).toEqual(['ORN-CNC-9']); });
+    });
+
+    it('son bölüm hatırlanır; yetkisi kalkınca görebildiği ilk bölüm açılır, hiç yoksa sayılar gelir (T16)', async () => {
+      localStorage.setItem(BOLUM, 'planlama');
+      const { istemci } = ac(mudur({ islemler: AMIR }));
+      const icerik = await masaustundeAc();
+      await waitFor(() => { expect(satirlar()).toEqual(['ORN-CNC-9']); });
+      act(() => { istemci.setQueryData(['oturum'], mudur({ islemler: [...MUDUR, 'arkon.amir'] as Kullanici['islemler'] })); });
+      await waitFor(() => { expect(satirlar()).toEqual(['ORN-CNC-2', 'ORN-CNC-1']); });
+      act(() => { istemci.setQueryData(['oturum'], mudur()); });
+      await waitFor(() => { expect(icerik.queryByRole('group', { name: 'Bölümler' })).toBeNull(); });
+      expect(icerik.getByRole('button', { name: 'Düzenle' })).toBeTruthy();
+    });
+
+    it('okunamayan bölüm bunu yazar; sonradan düşen okumada son satırlar saatiyle durur', async () => {
+      ver['/arkon/uretim-panosu'] = async () => json(500, { kod: 'IC_HATA', mesaj: 'Hata' });
+      ac(mudur({ islemler: AMIR }));
+      const icerik = await masaustundeAc();
+      await icerik.findByText(/^Alınamadı\. Bağlantı gelince/);
+      bolum(icerik, 'Planlama');
+      await waitFor(() => { expect(satirlar()).toEqual(['ORN-CNC-9']); });
+      ver['/plan'] = async () => json(500, { kod: 'IC_HATA', mesaj: 'Hata' });
+      const saat = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6 * 60_000);
+      await waitFor(async () => { await nabiz(); expect(icerik.getByText(/^Yenilenemedi, son değer/)).toBeTruthy(); });
+      saat.mockRestore();
+      expect(satirlar()).toEqual(['ORN-CNC-9']);
+    });
   });
 
   it('terminal penceresi bir saat dokunulmayınca durduğu saati yazar, dokununca yenilenir (5645 T30)', async () => {
@@ -590,6 +761,95 @@ describe('Profilim kartı (5645)', () => {
     // Yeniden açan kişiyi önceki kapatması durdurmaz.
     fireEvent.click(await anahtar());
     await waitFor(() => { expect(pencere()).not.toBeNull(); });
+  });
+
+  describe('cam görünümü', () => {
+    const CAM = 'tmi-widget-cam-7';
+    const kayit = () => JSON.parse(localStorage.getItem(CAM) ?? 'null') as { saydam: number; resim: { adres: string } | null } | null;
+    const zemin = () => pencere()!.document.querySelector<HTMLElement>('.tc-wg-ms-cam')!;
+    const sec = async (dosya: File) => { fireEvent.change(await screen.findByLabelText('Masaüstü resmi'), { target: { files: [dosya] } }); };
+    const RESIM = new File(['x'], 'masaustu.png', { type: 'image/png' });
+    beforeEach(() => {
+      tercih = { secim: ['istasyonlar-makine-grafik'], tuslar: null, genis: [], acik: true, surum: 1 };
+      vi.stubGlobal('createImageBitmap', vi.fn(async (d: Blob) => { if (d.size === 0) throw new DOMException('açılamadı', 'InvalidStateError'); return { width: 1920, height: 1080, close: () => undefined }; }));
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: () => undefined } as unknown as GPUCanvasContext);
+      vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,AAAA');
+    });
+
+    it('seçilen resim küçültülüp bu bilgisayarda kalır, pencerenin zemini olur; kaldırınca kalkar (5699 K10, T9)', async () => {
+      ac(mudur(), '/profil');
+      await masaustundeAc();
+      const once = istekler.length;
+      expect(zemin().style.backgroundImage).toBe('');
+      await sec(RESIM);
+      await waitFor(() => { expect(zemin().style.backgroundImage).toContain('data:image/jpeg;base64,'); });
+      expect(vi.mocked(createImageBitmap).mock.calls[0]?.[1]).toEqual({ imageOrientation: 'from-image' });
+      fireEvent.change(screen.getByRole('slider', { name: /Saydamlık/ }), { target: { value: '30' } });
+      expect(zemin().style.getPropertyValue('--tc-wg-ms-saydam')).toBe('0.3');
+      expect(kayit()).toMatchObject({ saydam: 30 });
+      expect(istekler.slice(once).filter((i) => !(i in CEVAPLAR))).toEqual([]);
+      fireEvent.click(screen.getByRole('button', { name: 'Resmi kaldır' }));
+      expect(zemin().style.backgroundImage).toBe('');
+      expect(kayit()).toMatchObject({ saydam: 30, resim: null });
+    });
+
+    it('SVG, bozuk ve çok büyük dosya nedeni yazılarak reddedilir, eski resim kalır (5699 K10, T9)', async () => {
+      ac(mudur(), '/profil');
+      await sec(RESIM);
+      await waitFor(() => { expect(kayit()?.resim).toBeTruthy(); });
+      const buyuk = new File(['x'], 'b.png', { type: 'image/png' });
+      Object.defineProperty(buyuk, 'size', { value: 31 * 1024 * 1024 });
+      for (const [dosya, neden] of [[new File(['<svg/>'], 'a.svg', { type: 'image/svg+xml' }), /Yalnız PNG/], [new File([], 'a.png', { type: 'image/png' }), /bozuk olabilir/], [buyuk, /30 MB/]] as const) {
+        await sec(dosya);
+        await waitFor(() => { expect(screen.getByRole('alert').textContent).toMatch(neden); });
+        expect(kayit()?.resim).toBeTruthy();
+      }
+    });
+
+    it('resim depoyu dolduruyorsa saklanmaz, öteki tercihler yazılabilir kalır (5699 T8)', async () => {
+      ac(mudur(), '/profil');
+      await screen.findByLabelText('Masaüstü resmi');
+      const asil = Storage.prototype.setItem;
+      const dolu = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, a, d) {
+        if ((localStorage.getItem(CAM)?.length ?? 0) > 60 && a !== CAM) throw new DOMException('dolu', 'QuotaExceededError');
+        asil.call(this, a, d);
+      });
+      await sec(RESIM);
+      expect((await screen.findByRole('alert')).textContent).toMatch(/saklanamadı/);
+      expect(kayit()?.resim ?? null).toBeNull();
+      localStorage.setItem('oteki', '1');
+      expect(localStorage.getItem('oteki')).toBe('1');
+      dolu.mockRestore();
+    });
+
+    it('pencere dururken zemin yeniden çizilmez, taşınınca kayar (5699 K11, T14)', async () => {
+      ac(mudur(), '/profil');
+      await masaustundeAc();
+      const p = pencere()!;
+      Object.defineProperty(p, 'screen', { value: { width: 1920, height: 1080, availLeft: 0, availTop: 0 }, configurable: true });
+      Object.assign(p, { screenX: 0, screenY: 0 });
+      let kareler: FrameRequestCallback[] = [];
+      p.requestAnimationFrame = (is) => { kareler.push(is); return kareler.length; };
+      const kareVur = () => { const l = kareler; kareler = []; l.forEach((k) => { k(0); }); };
+      await sec(RESIM);
+      await waitFor(() => { expect(zemin().style.backgroundPosition).not.toBe(''); });
+      const ilk = zemin().style.backgroundPosition;
+      await nabiz();
+      expect(kareler).toHaveLength(0);
+      Object.assign(p, { screenX: 300 });
+      await nabiz();
+      expect(zemin().style.backgroundPosition).not.toBe(ilk);
+      for (let i = 0; i < 40; i += 1) kareVur();
+      expect(kareler).toHaveLength(0);
+    });
+
+    it('başkasının resmi ve saydamlığı gelmez (5699 K6)', async () => {
+      localStorage.setItem('tmi-widget-cam-8', JSON.stringify({ saydam: 10, resim: { adres: 'data:image/jpeg;base64,AAAA', en: 4, boy: 3 } }));
+      ac(mudur(), '/profil');
+      await masaustundeAc();
+      expect(zemin().style.backgroundImage).toBe('');
+      expect(zemin().style.getPropertyValue('--tc-wg-ms-saydam')).toBe('0.7');
+    });
   });
 
   it('gösterilecekler kartta seçilir, pencere aynı anda değişir; tek kayıt sırası sürümü ezmez', async () => {

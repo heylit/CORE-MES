@@ -17,7 +17,7 @@ import { emirKaliteCevabi } from './emirler/emir-ornek.ts';
 import type { KmKoleksiyonu } from './tipler.ts';
 
 // Testlerin ortak kurulumu: sahte sunucu (oturum, kimlik, akış, ölçü aletleri, yazma uçları) ve yeni ekranın açılışı. Veri uydurmadır.
-const KM: Islem[] = ['kalite-merkezi.oku', 'kalite-merkezi.yaz', 'kalite-merkezi.onayla', 'kalite-merkezi.geri-yukle'];
+const KM: Islem[] = ['kalite-merkezi.oku', 'kalite-merkezi.yaz', 'kalite-merkezi.onayla'];
 
 export interface TestKullanicisi { kullanici: Kullanici; yonetici: boolean }
 export const YONETICI: TestKullanicisi = { kullanici: { id: 1, ad: 'Deneme Yönetici', islemler: KM }, yonetici: true };
@@ -56,8 +56,8 @@ export function sunucuKur(k: TestKullanicisi, kayitlar: TestKayitlari = {}, sece
   for (const [koleksiyon, liste] of Object.entries(kayitlar)) {
     if (koleksiyon === 'dev') continue;
     for (const r of liste ?? []) {
-      const { _id, ...govde } = r;
-      degisiklikler.push({ koleksiyon, kimlik: String(_id), govde, surum: ++surum });
+      const { _id, _degisti, ...govde } = r;
+      degisiklikler.push({ koleksiyon, kimlik: String(_id), govde, surum: ++surum, degisti: typeof _degisti === 'string' ? _degisti : new Date().toISOString() });
     }
   }
   const cihazlar: KmOlcuAletleriCevabi['cihazlar'] = (kayitlar.dev ?? []).map(({ _id, ...govde }) => ({ kimlik: String(_id), govde }));

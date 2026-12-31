@@ -41,6 +41,9 @@ export { emreGelenSablonOzetleri, emreGelenSablonaAdimEkle } from './servis.ts';
 export { talimatListesi, talimatSablonu } from './servis.ts';
 export type { KontrolNoktasi, TalimatAdimi } from '#paylasilan/sozlesme/rota.ts';
 export { acikRevizyonSayisi, adimBilesenleri, adimIlkParcaSecimleri, adimEtkinSureleri, adimEtkinSureleriToplu, durumRevizyonlari, emreKopyala, gecerliTalimat, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, revizyonlarinOperasyonKimlikleri, girdisiEksikRevizyonlar, revizyonGetir, revizyonKunyeleri, revizyonlar, urunAgaci, yururluktekiRevizyon } from './servis.ts';
+// 5666: siparişten açılacak emrin alt parçaları (kablolama).
+export { altParcaAgaci } from './servis.ts';
+export { rotasiYazilanlar } from './sorgular.ts';
 // 3755: emrin parça revizyonu uyarısı (rotanın yürürlüğe alındığı andaki çizim); kablolamada uretim-emirleri'ne bağlanır.
 export { emirRotaKunyeleri, revizyonYururlukleri } from './servis.ts';
 // 4944: Değişiklik Yönetimi emrin revizyonunu değişen rotanın revizyonuyla karşılaştırır; revizyon -> rota. Yetki denetlemez.

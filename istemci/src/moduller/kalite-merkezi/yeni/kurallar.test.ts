@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ayEkle, devDurumu, dofGecikti, gunKaldi, icinde, izFarki, karakteristikSonucu, karantina, kilitliMi, lottanNcr, parcaDizini, parcaDurumu, tedarikciNotu,
+  ayEkle, devDurumu, dofGecikti, gunKaldi, icinde, karakteristikSonucu, karantina, kilitliMi, lottanNcr, parcaDizini, parcaDurumu, tedarikciNotu,
   tedarikciPpm, tedarikciRiski,
 } from './kurallar.ts';
 
@@ -108,15 +108,5 @@ describe('karantina ve parça dizini', () => {
   it('tedarikçi ppm; teslim yoksa null', () => {
     expect(tedarikciPpm({ lot, insp: [], ncr: [{ _id: 'n', tedarikci: 's1', tarih: '2026-03-13', miktar: 2 }] }, 30, BUGUN).toplam).toBe(20000);
     expect(tedarikciPpm({ lot: [], insp: [], ncr: [] }, 30, BUGUN).toplam).toBeNull();
-  });
-});
-
-describe('değişiklik izi', () => {
-  it('alan adlarıyla fark; damga sayılmaz, PIN gizli', () => {
-    expect(izFarki(null, { a: 1 })).toEqual([]);
-    expect(izFarki({ durum: 'Açık', guncelleme: 'x', pin: '1' }, { durum: 'Kapalı', guncelleme: 'y', pin: '2' }))
-      .toEqual([{ alan: 'Durum', eski: 'Açık', yeni: 'Kapalı' }, { alan: 'PIN', eski: '***', yeni: '***' }]);
-    expect(izFarki({ kirmiziSayilan: [{ miktar: '2' }], miktar: '2' }, { miktar: '3' }), 'sunucunun alanı kişinin değişikliği değildir')
-      .toEqual([expect.objectContaining({ eski: '2', yeni: '3' })]);
   });
 });

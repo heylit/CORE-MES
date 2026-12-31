@@ -83,6 +83,27 @@ describe('Görevler sayfası (3444 a)', () => {
     expect(yollar.some((y) => y.startsWith('/projeler?') || y.startsWith('/projeler/1'))).toBe(false);
   });
 
+  it.each([['okuma da', true], ['yalnız yazma', false]])('görev kaydı sunucuya ulaşmayınca (%s düşerse) form, yazılan ve ileti kalır; liste yeniden okunur', async (_ad, okumaDuser) => {
+    sunucuKur(PLANLAMACI);
+    const asil = globalThis.fetch;
+    let kapali = false, okuma = 0;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      if (ayar?.method === 'POST') { kapali = true; return json(503, { kod: 'SUNUCU', mesaj: 'ORN' }); }
+      if (kapali && adres.endsWith('/yonetim')) okuma += 1;
+      return kapali && okumaDuser ? json(503, { kod: 'SUNUCU', mesaj: 'ORN' }) : asil(adres, ayar);
+    }));
+    ac('/proje-gorevlerim?proje=1');
+    fireEvent.click(await screen.findByRole('button', { name: /Görev ekle/ }));
+    const yaz = (ad: RegExp, value: string) => { fireEvent.change(screen.getByLabelText(ad), { target: { value } }); };
+    yaz(/^Görev adı/, 'ORN yazdığım'); yaz(/^Plan başlangıç/, '2027-01-04'); yaz(/^Plan bitiş/, '2027-01-08');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await screen.findByText(/görev açılmış olabilir/);
+    await waitFor(() => { expect(okuma).toBeGreaterThan(0); });
+    await new Promise((c) => { setTimeout(c, 50); });
+    expect(screen.getByLabelText<HTMLInputElement>(/^Görev adı/).value).toBe('ORN yazdığım');
+    expect(screen.getByText(/görev açılmış olabilir/)).toBeTruthy();
+  });
+
   it('seçicide önce Benim görevlerim, sonra aktif projeler; proje seçilince adres ve görünüm değişir', async () => {
     const yollar = sunucuKur(PLANLAMACI);
     ac();

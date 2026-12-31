@@ -4,6 +4,12 @@ import { anaSayfaKaynaklari, aylikOlcu, onayBekleyenKalemleri, teklifKalemi, ter
 const ozet = { acikTeklif: 0, yaklasanTermin: 3, gecikenSiparis: 1, aylik: [{ ay: '2026-09', sayi: 20 }, { ay: '2026-10', sayi: 18 }] };
 
 describe('siparisler pano kaynaklari (kart 1585)', () => {
+  // Masaüstü kartı sayıyı `adet`ten okur, başlıktan çıkarmaz.
+  it('başlıkta yazan sayı kaleme de yazılır (5699 K5)', () => {
+    const kalemler = [...terminKalemleri(ozet), ...teklifKalemi({ ...ozet, acikTeklif: 4 })];
+    expect(kalemler.length).toBeGreaterThan(0);
+    expect(kalemler.map((k) => [k.anahtar, k.adet])).toEqual(kalemler.map((k) => [k.anahtar, Number(/\d+/.exec(k.baslik)?.[0])]));
+  });
   it('geciken gecikmis, yaklasan bu hafta; sifirlar kalem vermez', () => {
     expect(terminKalemleri(ozet).map((k) => k.aciliyet)).toEqual(['gecikmis', 'hafta']);
     expect(terminKalemleri({ ...ozet, yaklasanTermin: 0, gecikenSiparis: 0 })).toEqual([]);

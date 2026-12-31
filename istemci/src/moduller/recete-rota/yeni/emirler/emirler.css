@@ -62,6 +62,7 @@
 .tc-rr3-yeni .tc-rr3-parti { align-items: flex-start; }
 @media (max-width: 767px) { .tc-rr3-yeni .tc-rr3-parti > .tc-alan { flex-basis: 100%; } }
 .tc-rr3-uyari { display: flex; align-items: center; gap: var(--b-2); margin: 0; color: var(--stop); font-size: var(--yazi-s); }
+.tc-rr3-uyari[data-ton="haber"] { color: var(--hold); }
 .tc-rr3-uyari[data-bilgi] { color: var(--muted); }
 .tc-rr3-uyari-kutu {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); padding: var(--b-3) var(--b-4);
@@ -229,6 +230,12 @@ small.tc-rr3-plan-alt[data-ton="uyari"] { color: var(--hold); }
 /* 3578: Parti rotası ve sonuç tablosu. Dar ekranda sonuç satırı karta döner (yatay kayma yok); başlıklar hücrelerin önünde yazılı. */
 .tc-rr3-parti > .tc-alan { flex: 1 1 calc(var(--b-6) * 5); min-width: 0; }
 .tc-rr3-parti[data-engel] { padding: var(--b-2); border: var(--cizgi-ince) solid var(--stop); border-radius: var(--yari-1); }
+.tc-rr3-lotlar { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
+.tc-rr3-lot-baslik { margin: 0; }
+.tc-rr3-lot-parti { display: flex; flex: 0 0 calc(var(--b-6) * 4); flex-direction: column; align-self: center; min-width: 0; }
+.tc-rr3-lot-parti small { color: var(--muted); }
+.tc-rr3-parti[data-cok] > .tc-rr3-lot-parti { flex-basis: 100%; }
+.tc-rr3-lot-onay { display: flex; flex-direction: column; gap: var(--b-3); }
 .tc-rr3-parti-not { flex: 1 1 100%; margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-rr3-parti-not:empty { display: none; }
 .tc-rr3-neden { color: var(--stop); font-size: var(--yazi-s); }

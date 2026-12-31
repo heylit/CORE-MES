@@ -32,7 +32,7 @@ async function basla(page: Page): Promise<{ program: Page; widget: Page }> {
   const program = acilan.find((s) => s.url().startsWith('http'))!;
   const widget = acilan.find((s) => s !== program)!;
   await expect(program.locator('main').first()).toBeVisible();
-  await expect(widget.locator('.tc-wg-kutu').first()).toBeVisible();
+  await expect(widget.locator('.tc-wg-akis')).toBeVisible();
   return { program, widget };
 }
 

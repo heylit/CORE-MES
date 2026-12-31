@@ -130,7 +130,9 @@ import {
 } from '../kurallar.ts';
 import type { FasonKaynakYerleri, ReceteGirdisi, SevkBakiyesi, UretimAdimPlani } from '../kurallar.ts';
 import { NUMUNE_REDDI } from '../red-paylari-kurallar.ts';
+import { ustLotlariniKilitle, ustLotundaMi, ustLotundanAl } from './bolunen-lot.ts';
 import * as sorgular from '../sorgular.ts';
+import { uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import { baskasininMalindanUyarisi, firmayaCikacaklar, firmayaVerDenetle, girdiMaliUyarisi } from './musteri-mali.ts';
 import { ilerleyinceEksiyiKapat, ustunArtani } from './eksi-kapat.ts';
 import { baskasininArtani } from './artan-kapisi.ts';
@@ -168,7 +170,9 @@ import {
 import {
   type ElleStogu,
   elleHavuzunuOnceKilitle,
+  ustEmirleri,
   elleyiStogaGecir,
+  gidisEksisiniElledenTamamla,
   fasonaElleVerilen,
 } from './elle-payi.ts';
 import { elleTamamlama } from '../elle-payi-kurallar.ts';
@@ -266,7 +270,7 @@ export async function numuneTeslimi(db: Db, g: NumuneTeslimi): Promise<NumuneTes
     // Başka bitmiş işin artanı onaysız numune olmaz (4985); ayrılan kilidi altında okunur, aynı anda verilen onayla çakışmaz.
     await sorgular.rezerveKilidi(db, parca.malzemeId);
     const artan = await baskasininArtani(db, parca.malzemeId, parca.statuId, g.uretimEmriId);
-    const yer = (await sorgular.uretimGirdiKaynaklari(db, parca.malzemeId, parca.statuId, kaynak, g.uretimEmriId))
+    const yer = (await uretimGirdiKaynaklari(db, parca.malzemeId, parca.statuId, kaynak, g.uretimEmriId))
       .find((x) => x.konumId === kaynak && binde(x.serbest) - artan({ ...x, kaliteDurumu: 'serbest' }) >= parca.miktar);
     if (!yer) return null;
     const emir = await uretimEmriOzeti(db, g.uretimEmriId);
@@ -445,11 +449,11 @@ async function ilkAdimHammaddesi(db: Db, uretimEmriId: number, urunNo: number, i
   if (tasinan === null || (dalli === null && (bilgi.onculOpNolari !== null || parcaOncekileri(bilgi).length > 0))) return null;
   return { malzemeId: tasinan.malzemeNo, statuId: null, emirPartisi: false, birim: gelenBirimi(tasinan.miktar, tasinan.bolen, undefined), hammadde: true };
 }
-const isinParcasi = async (db: Db, uretimEmriId: number, urunNo: number, isEmriId: number): Promise<YariParca | null> =>
+export const isinParcasi = async (db: Db, uretimEmriId: number, urunNo: number, isEmriId: number): Promise<YariParca | null> =>
   await fasonYariParcasi(db, uretimEmriId, urunNo, isEmriId) ?? ilkAdimHammaddesi(db, uretimEmriId, urunNo, isEmriId);
 // 5057: birleştirme fasonuna her dalın parçası kendi istasyonundan, kendi miktarıyla gider. Birleştirme olmayan adımda (ve dalların parçası
 // stokta izlenmiyorsa) null: tek yarı parça ya da emrin ürünü gider. birim: birleşen bir adede bu daldan giren stok miktarı.
-interface DalParcasi extends YariParca { dalOp: number; istasyonId: number | null; istasyonKonumId: number | null }
+export interface DalParcasi extends YariParca { dalOp: number; istasyonId: number | null; istasyonKonumId: number | null }
 export async function birlesenDallar(db: Db, uretimEmriId: number, urunNo: number, isEmriId: number): Promise<DalParcasi[] | null> {
   const bilgi = await adimBilgisi(db, isEmriId);
   const dalli = bilgi === null ? null : await dalliTasima(db, urunNo, bilgi, uretimEmriId);
@@ -494,7 +498,7 @@ export async function gidistekiParcalar(db: Db, uretimEmriId: number, urunNo: nu
   return ham?.hammadde === true ? ilkAdimMalzemeleri(db, isEmriId, ham) : fasonaGidenParcalar(db, uretimEmriId, urunNo, isEmriId);
 }
 // 4298 (D4 e): dış kontrolün ardına giden yarı parçanın statüsü kontrolün fasonununkidir; fasonun çıktısı varsa parça çıktı kartıdır, statüsüz.
-async function kontrolOncesiStatu(db: Db, urunNo: number, opNo: number, uretimEmriId: number): Promise<number | null> {
+export async function kontrolOncesiStatu(db: Db, urunNo: number, opNo: number, uretimEmriId: number): Promise<number | null> {
   if (adimCiktisi !== null && (await adimCiktisi(db, { malzemeNo: urunNo, opNo, uretimEmriId })) !== null) return null;
   return adimStatusu === null ? null : adimStatusu(db, { malzemeNo: urunNo, opNo, uretimEmriId });
 }
@@ -530,7 +534,7 @@ async function kabuldenTasi(db: Db, kisiId: number, d: {
 // Yarı parçayı konumlardan sırayla, en eskiden en çok `miktar` taşır (statüsü ve kalitesi korunur); olan kadar taşınır, taşınan ve onun
 // şartlı kısmı döner. Hedef kalite verilirse parça hedefte o kaliteyle durur (fason dönüşü karar bekliyor). `pay` verilen satırdan o
 // kadarı alınır; konumla verilen kaynakta istenen kalitelerin satırları okunur.
-interface ParcaSatiri { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string; pay?: string }
+export interface ParcaSatiri { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string; pay?: string }
 interface YariTasima { tasinan: bigint; sartli: bigint; sonHareketId: number | null; lotlar: { partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }[]; lotsuz: boolean }
 async function yariParcayiTasi(
   db: Db, kisiId: number, p: YariParca,
@@ -699,7 +703,7 @@ async function depodanTasi(
   if (p.emirPartisi) kalan -= await kendiAdiylaTasi(db, kisiId, p, { ...d, miktar: kalan });
   return d.miktar - kalan;
 }
-const emrinPayi = async (db: Db, p: YariParca, emirId: number, yerler: FasonKaynakYerleri, kalite: KaliteDurumu): Promise<ParcaSatiri[]> =>
+export const emrinPayi = async (db: Db, p: YariParca, emirId: number, yerler: FasonKaynakYerleri, kalite: KaliteDurumu): Promise<ParcaSatiri[]> =>
   sartliPayla(db, p, emirId, kalite, await sorgular.emrinDepodakiPaylari(db, p.malzemeId, p.statuId, emirId, yerler, kalite));
 // Gidişin bu yerlerde bulacağı miktar: depodanTasi'nın okumaları, taşımadan. Aynı lot birkaç emrin payında görünürse satırın boşunu aşmaz.
 export async function fasonunDepodaki(db: Db, p: YariParca, adim: FasonAdimi, yerler: FasonKaynakYerleri, kalite: KaliteDurumu): Promise<bigint> {
@@ -720,7 +724,7 @@ export async function fasonunDepodaki(db: Db, p: YariParca, adim: FasonAdimi, ye
   return [...lotlar.values()].reduce((t, m) => (m > 0n ? t + m : t), 0n);
 }
 // Depo yerleri ve rotada seçilen bırakma yeri (çıkış yeri ya da akıştan bırakılan ara alan); önceki adımın istasyonu ayrıca okunur.
-async function fasonDepoYerleri(db: Db, adim: FasonAdimi, istasyonKonumu: number | null): Promise<FasonKaynakYerleri> {
+export async function fasonDepoYerleri(db: Db, adim: FasonAdimi, istasyonKonumu: number | null): Promise<FasonKaynakYerleri> {
   const konumlar = (await birakilanYerler(db, adim)).filter((k) => k !== istasyonKonumu);
   return { turler: RAFA_HEDEF_TURLERI, istasyonlar: await depoIstasyonlari(db), konumlar };
 }
@@ -764,15 +768,15 @@ const firmaKonumlari = async (db: Db, firmaId: number | null): Promise<number[]>
   return konumlar;
 };
 
-// Bölünmüş işin bu adıma henüz gitmemiş adedine, işlere ayrılı stoktan sonra gereken miktar.
-async function gitmeyeneGereken(db: Db, p: YariParca, d: FasonAdimi): Promise<bigint> {
+// Bölünmüş işin bu adıma henüz gitmemiş adedine, işlere ayrılı stoktan sonra gereken miktar. gidecek: işin kaydı henüz yazılmamış gidişi.
+export async function gitmeyeneGereken(db: Db, p: YariParca, d: FasonAdimi, gidecek = 0): Promise<bigint> {
   const adim = yuvarlamaPayi(p.birim, 1) === 0n ? null : await adimBilgisi(db, d.isEmriId);
   const aile = adim === null ? [] : (await bolunmeAilesi(db, d.uretimEmriId)).map((a) => a.emirId);
   if (adim === null || aile.length < 2) return 0n;
   const ayrili = await acikRezerveler(db, p.malzemeId, p.statuId);
   let toplam = 0n;
   for (const h of await adimHedefleri(db, aile, adim.opNo)) {
-    const giden = BigInt((await fasonFirmadaki(db, h.isEmriId)).giden) * 1000n;
+    const giden = BigInt((await fasonFirmadaki(db, h.isEmriId)).giden + (h.isEmriId === d.isEmriId ? gidecek : 0)) * 1000n;
     if (h.adet <= giden) continue;
     const stokta = (ayrili.get(h.uretimEmriId) ?? 0n) - adetMiktari(giden, p.birim);
     const eksik = adetMiktari(h.adet - giden, p.birim, 1, giden) - (stokta > 0n ? stokta : 0n);
@@ -780,7 +784,7 @@ async function gitmeyeneGereken(db: Db, p: YariParca, d: FasonAdimi): Promise<bi
   }
   return toplam;
 }
-const ortakElle = (e: ElleStogu): bigint => e.ustte.reduce((t, u) => t + u.olan, 0n);
+export const ortakElle = (e: ElleStogu): bigint => e.ustte.reduce((t, u) => t + u.olan, 0n);
 // Firmada olması gereken adet stokta yetmiyorsa eksiği, işin elle verileninden (kullanılmamış kadar) hedefe girer; giren döner.
 async function elledenTamamla(db: Db, kisiId: number, p: YariParca, d: FasonAdimi & { adet: bigint; onceki: bigint; mevcut: bigint; hedef: number; aciklama: string }): Promise<bigint> {
   const e = await fasonaElleVerilen(db, { ...d, malzemeId: p.malzemeId, statuId: p.statuId, ...(p.hammadde === undefined ? {} : { hammadde: p.hammadde }), ...(p.dalOp === undefined ? {} : { dalOp: p.dalOp }) });
@@ -903,6 +907,30 @@ async function dallariGonder(db: Db, olay: FasonHareketiOlayi, d: { h: FasonHare
   if (eksikler.length > 0) throw cakisma(birlestirmeEksikDal(h.adet, eksikler), { hazirAdet: Math.min(...eksikler.map((e) => e.giden)) });
   olay.tasinamayan = 0;
 }
+// 5432: işin parçasından fasona gidemeyen (kırmızı, kararını bekleyen) tam adet.
+export async function fasonaGidemeyenAdet(
+  db: Db, adim: FasonAdimi, p: Pick<YariParca, 'malzemeId' | 'birim'> & { statuId: number | null | undefined }, hareket: number,
+): Promise<{ is: Awaited<ReturnType<typeof isEmriOzeti>>; red: number; bekleyen: number; miktar: bigint }> {
+  const is = await isEmriOzeti(db, adim.isEmriId);
+  const kotu = await sorgular.fasonaGidemeyenler(db, {
+    malzemeId: p.malzemeId, statuId: p.statuId, emirler: await fasonPartiEmirleri(db, adim), donus: fasonDonusuAciklamasi(is?.emirNo ?? '', is?.opNo ?? 0),
+  });
+  const parca = (m: string): number => Number(tamAdetSayisi(binde(m), p.birim, hareket));
+  return { is, red: parca(kotu.red), bekleyen: parca(kotu.bekleyen), miktar: binde(kotu.red) + binde(kotu.bekleyen) };
+}
+// Önceki gidişin sayılmamış eksisini karşılayan, işin kendi lotundaki parça bu gidişle ayrılırsa eksi elle verilenden tamamlanır (5619). Bu
+// gidişin kendi fazlası ve lotsuz tutulan iş buraya girmez: onların eksisi sayımla kapanır.
+async function kalanEksiyiTamamla(db: Db, olay: FasonHareketiOlayi, g: { h: { uretimEmriId: number }; malzemeId: number; emirNo: string; yari: YariParca; kaynak: number | null }, gonder: () => Promise<number>): Promise<number> {
+  const { h: { uretimEmriId }, yari: { malzemeId, statuId }, kaynak: konumId } = g;
+  const kendiLotunda = async (): Promise<bigint> => (await sorgular.malzemeBakiyeleri(db, malzemeId))
+    .reduce((t, b) => (b.konumId === konumId && b.statuId === statuId && b.partiId !== null && b.kaliteDurumu === 'serbest' && b.uretimEmriId === uretimEmriId ? t + binde(b.miktar) : t), 0n);
+  if (konumId === null || statuId === null || !(await sorgular.gidisEksisiVarMi(db, { uretimEmriId, malzemeId, statuId, konumId }))) return gonder();
+  const lotta = await kendiLotunda(), tasinamayan = await gonder();
+  if (await kendiLotunda() < lotta) {
+    await korumali(() => gidisEksisiniElledenTamamla(db, { uretimEmriId, malzemeId, statuId, konumId, urunNo: g.malzemeId, kisiId: olay.kisiId, aciklama: `Önceki gidişin eksiği · emir ${g.emirNo}` }));
+  }
+  return tasinamayan;
+}
 const fasonDonusuAciklamasi = (emirNo: string, opNo: number): string => `Fason dönüşü · emir ${emirNo} · OP ${String(opNo)}`;
 // Bir parçayı firmanın Yolda konumuna taşır; taşınamayan adet döner.
 async function parcayiGonder(db: Db, olay: FasonHareketiOlayi, { h, malzemeId, yari, kaynak, hedef, aciklama }: Gonderim): Promise<number> {
@@ -939,13 +967,9 @@ async function parcayiGonder(db: Db, olay: FasonHareketiOlayi, { h, malzemeId, y
   // Birleşen dalın eksiğini dallariGonder reddeder.
   const kotuyleTamamlanmaz = async (eksik: number, sonEksik: number, statuId: number | null | undefined): Promise<void> => {
     if (sonEksik <= 0 || yari?.dalOp !== undefined) return;
-    const is = await isEmriOzeti(db, h.isEmriId);
-    const kotu = await sorgular.fasonaGidemeyenler(db, {
-      malzemeId: p.malzemeId, statuId, emirler: await fasonPartiEmirleri(db, adim), donus: fasonDonusuAciklamasi(is?.emirNo ?? '', is?.opNo ?? 0),
-    });
-    const parca = (m: string): number => Number(tamAdetSayisi(binde(m), p.birim, f.hareket));
+    const { is, red, bekleyen } = await fasonaGidemeyenAdet(db, adim, { ...p, statuId }, f.hareket);
     const hazirAdet = h.adet - eksik;
-    const ret = kotuParcaGitmez({ adet: h.adet, hazir: hazirAdet, red: parca(kotu.red), bekleyen: parca(kotu.bekleyen) });
+    const ret = kotuParcaGitmez({ adet: h.adet, hazir: hazirAdet, red, bekleyen });
     // Depodan çıkan işin birkaç kalemi birlikte gider; ret hangisinin olduğunu söyler.
     if (ret !== null) throw cakisma(olay.sevkKalemiId === null || is === null ? ret : `${is.emirNo} OP ${String(is.opNo)}: ${ret}`, { hazirAdet });
   };
@@ -1023,7 +1047,8 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
     if (b.yari !== null) await gidisOncesi(db, olay, h, [b.yari]);
     // Müşteri sevki aynı satırları kimlik sırasıyla kilitler (fasonPayiyla); parça birkaç yerden alınırken ters sırada beklenmesin.
     await sorgular.parcaSatirlariniKilitle(db, [b.yari ?? { malzemeId, statuId: null }], null);
-    olay.tasinamayan = await parcayiGonder(db, olay, { h, malzemeId, yari: b.yari, kaynak, hedef, aciklama });
+    const gonder = () => parcayiGonder(db, olay, { h, malzemeId, yari: b.yari, kaynak, hedef, aciklama });
+    olay.tasinamayan = b.yari === null ? await gonder() : await kalanEksiyiTamamla(db, olay, { h, malzemeId, emirNo: b.emirNo, yari: b.yari, kaynak }, gonder);
     return;
   }
   const konumlar = await firmaKonumlari(db, h.firmaId);
@@ -1089,6 +1114,7 @@ export async function fasonIsindenDonus(
   // Birleştirmede dönen adet, bütün dalların parçasının yettiği adettir (5057).
   const enAz = (l: readonly bigint[]): bigint => l.reduce((x, y) => (y < x ? y : x));
   const istenen = d.adet + BigInt(d.hasarAdet ?? 0) * 1000n;
+  if (plan.malzemesiz !== true) await eskiGidisiLotunaAl(db, kisiId, plan.parcalar, adim, konumlar, istenen);
   if (plan.dalli) {
     for (const no of [...new Set(plan.parcalar.map((p) => p.malzemeId))].sort((x, y) => x - y)) await elleHavuzunuOnceKilitle(db, is.uretimEmriId, no);
     await sorgular.parcaSatirlariniKilitle(db, plan.parcalar, konumlar);
@@ -1230,7 +1256,7 @@ export async function fasonIsindenDonus(
   const girdiler = hazir === null ? {} : { girdiSatirlari: hazir.satirlar };
   const hareketId = await uretimAdiminiYaz(db, {
     uretimEmriId: is.uretimEmriId, kisiId, konumId: d.konumId, malzemeId: plan.urun, aciklama, kalite: gkkli ? 'karar_bekliyor' : 'serbest', tasinanStokta: true,
-    donenler: tasinanlar.flatMap((x) => x.t.lotlar.map((l) => ({ ...l, malzemeId: x.p.malzemeId, statuId: x.p.statuId }))), ...girdiler,
+    donenler: tasinanlar.flatMap((x) => x.t.lotlar.map((l) => ({ ...l, malzemeId: x.p.malzemeId, statuId: x.p.statuId }))), oncekiDonen: once.saglam + once.hurda, ...girdiler,
   }, p);
   if (hareketId === null) throw dogrulama('Bu fason işinin adımı stoğa parça çıkarmıyor.', `${d.alan}.fasonIsi`);
   return { miktar: toplam ?? (p.giris !== null ? p.giris.miktar : (p.cevirme?.miktar ?? adetMiktari(adet, plan.yari.birim))), hareketId, adet, saglam, uyarilar, lotsuzKart, firmada, pay, retAyri };
@@ -1515,6 +1541,31 @@ async function birlestirmeyeDeger(db: Db, uretimEmriId: number, isEmriId: number
   const sonraki = yol.adimlar.slice(yol.adimlar.findIndex((a) => a.opNo === bilgi.opNo) + 1).find((a) => fasonlar.has(a.opNo));
   return sonraki !== undefined && sonraki === yol.adimlar.at(-1);
 }
+// 5607'den önceki gidiş, partinin parçasını firmaya üst işin lotunda yazmıştır: firmadan çıkan kadarı partinin kendi lotuna geçer. Kalanı
+// yerinde durur, gidişin düzeltmesi parçayı gittiği lotta arar.
+async function ustLotlariniOnceKilitle(db: Db, adim: FasonAdimi, malzemeId: number, partiler: () => Promise<readonly (number | null)[]>): Promise<number[] | null> {
+  const ustler = await ustEmirleri(db, adim.uretimEmriId);
+  if (ustler.length === 0 || !await ustLotundaMi(db, ustler, await partiler())) return null;
+  await elleHavuzunuOnceKilitle(db, adim.uretimEmriId, malzemeId);
+  await ustLotlariniKilitle(db, ustler);
+  return ustler;
+}
+async function eskiGidisiLotunaAl(db: Db, kisiId: number, parcalar: readonly YariParca[], adim: FasonAdimi, konumlar: readonly number[], istenen: bigint): Promise<void> {
+  const { adet: acik, saglam } = await fasonFirmadaki(db, adim.isEmriId);
+  for (const p of parcalar) {
+    const duran = () => firmadakiYariSatirlari(db, konumlar, p, adim);
+    const ustler = await ustLotlariniOnceKilitle(db, adim, p.malzemeId, async () => (await duran()).map((b) => b.partiId));
+    if (ustler === null) continue;
+    const satirlar = await duran();
+    let kalan = istenen >= BigInt(acik) * 1000n ? null : adetMiktari(istenen, p.birim, 1, BigInt(saglam) * 1000n);
+    const alinan = satirlar.flatMap((b) => {
+      const pay = binde(b.pay), miktar = kalan === null || pay < kalan ? pay : kalan;
+      if (kalan !== null) kalan -= miktar;
+      return miktar > 0n ? [{ konumId: b.konumId, partiId: b.partiId, kaliteDurumu: b.kaliteDurumu, miktar }] : [];
+    });
+    await ustLotundanAl(db, kisiId, { uretimEmriId: adim.uretimEmriId, ustler, malzemeId: p.malzemeId, statuId: p.statuId }, alinan);
+  }
+}
 type AktarilanIs = { id: number; uretimEmriId: number; emirNo: string; opNo: number };
 async function aktarilaniTamamla(db: Db, kisiId: number, is: AktarilanIs, firmaId: number, adetSayisi: number, soru: MalzemeSorusu): Promise<void> {
   const adim: FasonAdimi = { uretimEmriId: is.uretimEmriId, isEmriId: is.id };
@@ -1524,6 +1575,7 @@ async function aktarilaniTamamla(db: Db, kisiId: number, is: AktarilanIs, firmaI
   await fasonEmriniKilitle(db, is.id);
   const d = { ...adim, firmaId, emirNo: is.emirNo, adet: BigInt(adetSayisi) * 1000n };
   const firmada = async () => firmadakiYariSatirlari(db, await firmaKonumlari(db, firmaId), yari, adim);
+  await eskiGidisiLotunaAl(db, kisiId, [yari], adim, await firmaKonumlari(db, firmaId), d.adet);
   if (yari.hammadde === true) await ondekiHaliniKaldir(db, kisiId, yari, { ...adim, konumlar: await firmaKonumlari(db, firmaId), urunNo, emirNo: is.emirNo });
   await firmadakiniElledenTamamla(db, kisiId, yari, { ...d, firmada: await firmada() });
   if (yari.hammadde === true) await firmadakiniStoktanTamamla(db, kisiId, yari, { ...d, opNo: is.opNo, firmada: await firmada(), soru });
@@ -1722,6 +1774,9 @@ export async function fasonGidisiDuzeltildiYansit(db: Db, olay: FasonGidisiDuzel
     }
     return;
   }
+  const adim: FasonAdimi = { uretimEmriId: olay.uretimEmriId, isEmriId: olay.isEmriId }, { yari } = b;
+  const isinPayi = async () => (yari === null ? [] : firmadakiYariSatirlari(db, firmadakiler, yari, adim));
+  const ustler = await ustLotlariniOnceKilitle(db, adim, gidisLotlari[0]!.malzemeId, async () => [...gidisLotlari, ...await isinPayi()].map((l) => l.partiId));
   // Firmada işin kalan gidişlerinin toplamı kadar kalsın diye geri gelen, toplamların farkıdır.
   const f = await fasonFirmadaki(db, olay.isEmriId);
   const once = f.gidisler.filter((g) => g.id < olay.gidisHareketId).reduce((t, g) => t + g.net, 0);
@@ -1781,6 +1836,7 @@ export async function fasonGidisiDuzeltildiYansit(db: Db, olay: FasonGidisiDuzel
     }));
     await bakiyeDegistir(db, { ...anahtar, konumId: kaynak, fark: -m });
     await bakiyeDegistir(db, { ...anahtar, konumId: hedef, fark: m, ilkGiris: new Date().toISOString() });
+    if (ustler !== null) await ustLotundanAl(db, olay.kisiId, { uretimEmriId: olay.uretimEmriId, ustler, malzemeId: l.malzemeId, statuId: l.statuId }, [{ konumId: hedef, partiId: l.partiId, kaliteDurumu: l.kaliteDurumu, miktar: m }]);
   };
   const geriTasi = async ({ lotlar, miktar, hedef }: (typeof donusler)[number]): Promise<void> => {
     let kalan = miktar;
@@ -1800,6 +1856,14 @@ export async function fasonGidisiDuzeltildiYansit(db: Db, olay: FasonGidisiDuzel
         const m = olan < lotKalan ? olan : lotKalan;
         if (m <= 0n) continue;
         await tasi(l, hedef, kaynak, m, false);
+        lotKalan -= m;
+      }
+      // Dönüş önce partinin kendi lotunu harcar; 5607'den önceki gidişten kalan payı üst işin lotundadır ve oradan geçer (5619).
+      for (const pay of lotKalan > 0n && ustler !== null ? await isinPayi() : []) {
+        const kalanPay = binde(pay.pay), m = kalanPay < lotKalan ? kalanPay : lotKalan;
+        if (m <= 0n || pay.partiId === l.partiId || pay.kaliteDurumu !== l.kaliteDurumu || !await ustLotundaMi(db, ustler!, [pay.partiId])) continue;
+        const [gecen] = await ustLotundanAl(db, olay.kisiId, { uretimEmriId: olay.uretimEmriId, ustler: ustler!, malzemeId: l.malzemeId, statuId: l.statuId }, [{ konumId: pay.konumId, partiId: pay.partiId, kaliteDurumu: pay.kaliteDurumu, miktar: m }]);
+        await tasi({ ...l, partiId: gecen!.partiId }, hedef, pay.konumId, m, false);
         lotKalan -= m;
       }
       if (lotKalan > 0n) eksikler.push({ l, m: lotKalan, mevcut });

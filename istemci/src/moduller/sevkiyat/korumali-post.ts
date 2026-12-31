@@ -5,7 +5,10 @@ import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '..
 // denenir. Sonucu bilinmeden tükenen komutu kullanıcı elle yeniden gönderirse de aynı kimlik gider, yoksa ağ dönünce ikinci
 // iş açılırdı. Kimlik başarıda ya da sunucunun kararıyla (4xx) bırakılır.
 const sonucuBilinmeyenler = new Map<string, string>();
-export async function korumaliPost<T>(yol: string, govde?: unknown): Promise<T> {
+// `formKimligi`: kayıt açan form kimliği kendisi taşır; cevap gelmeden değiştirilen gövde aynı kimlikle gider ve sunucu onu ikinci
+// iş diye açmaz, reddeder.
+export async function korumaliPost<T>(yol: string, govde?: unknown, formKimligi?: string): Promise<T> {
+  if (formKimligi !== undefined) return tekrarKorumaliGonder((deneme) => api.post<T>(yol, govde, deneme), { istekKimligi: formKimligi });
   const anahtar = `${yol}\n${JSON.stringify(govde ?? null)}`;
   const istekKimligi = sonucuBilinmeyenler.get(anahtar) ?? yeniIstekKimligi();
   sonucuBilinmeyenler.set(anahtar, istekKimligi);

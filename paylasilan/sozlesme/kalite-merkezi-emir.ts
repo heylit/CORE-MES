@@ -58,14 +58,22 @@ export const kmEmirPartisi = z.object({
   yapilan: z.number().int(), sinirDisi: z.number().int(), olculecek: z.number().int(),
   karar: z.object({ no: z.string(), sonuc: z.enum(['Kabul', 'Ret']), kisi: z.string().nullable(), tarih: z.string().nullable() }).nullable(),
 });
-export const KM_PLAN_KAYNAKLARI = ['parca', 'musteri', 'genel'] as const;
+export const KM_PLAN_KAYNAKLARI = ['emir', 'parca', 'musteri', 'genel'] as const;
+// Numune planı artık değişmez: ret lotu yeniden sunulmayı bekliyor, bütün lotlar karara bağlandı ya da operasyon bitti.
+export const KM_PLAN_KILITLERI = ['ret', 'kararli', 'bitti'] as const;
 export const kmEmirAdimi = z.object({
   isEmriId: z.number().int(), opNo: z.number().int(), ad: z.string(), istasyon: z.string().nullable(), tur: z.enum(KM_ADIM_TURLERI), durum: z.enum(IS_EMRI_DURUMLARI),
   sayilan: z.number().int().nullable(), adet: z.number().int(),
   // Bu operasyonda ölçülecek balonlar (kimlik); resim ve sınırlar parçanın planından okunur.
   balonlar: z.array(z.number().int()), kritik: z.number().int(),
   // Bu operasyona yazılı numune planı; yoksa boş. kaynak ve aql yalnız kalite adımında anlam taşır.
-  plan: z.object({ kaynak: z.enum(KM_PLAN_KAYNAKLARI), kurallar: z.array(kmNumuneKurali), aql: kmAqlAyari.nullable(), siddet: z.string().nullable() }).nullable(),
+  // tabanGecti: parça sıkılaştırılmış muayenede ve emre özel lot kuralı daha gevşek; lotta emir olmasa geçecek kural uygulanır.
+  plan: z.object({
+    kaynak: z.enum(KM_PLAN_KAYNAKLARI), kurallar: z.array(kmNumuneKurali), aql: kmAqlAyari.nullable(), siddet: z.string().nullable(), tabanGecti: z.boolean(),
+  }).nullable(),
+  planKilidi: z.enum(KM_PLAN_KILITLERI).nullable(),
+  // Terminaldeki iş parçanın eski numune planıyla gönderilmiş; yenisini Hazırlık'ta güncellenince alır.
+  terminalEski: z.boolean(),
   terminalde: z.boolean(),
   hal: z.enum(KM_ADIM_HALLERI), halAdedi: z.number().int().nullable(),
   // Sayaca girmeyenler: hangi parçada ölçüldüğü yazılmamış ölçümler ve eski resim revizyonuyla ölçülmüş parçalar.
@@ -83,7 +91,22 @@ export const kmEmirKalitesi = z.object({
   // Ölçüm yazılamıyorsa nedeni: kapanışı onaylı, iptal ya da partilere dağıtılmış (ölçüm partinin kendi emrindedir).
   kilit: z.enum(KM_EMIR_KILITLERI).nullable(),
   is: kmKaliteIsi, adimlar: z.array(kmEmirAdimi),
+  // Bu emre özel planı yazılmış ama adımı emirden kalkmış operasyonlar: plan kullanılmıyor.
+  bostaPlanlar: z.array(z.object({ opNo: z.number().int() })),
 });
+// Adımın emre özel numune planı ve düzenleyenin gördükleri. emir.kurallar boş: kişi parçanın planına dönmüş. parcaYeri: operasyonun parçanın
+// yürürlükteki rotasındaki bugünkü yeri; yoksa plan parçaya yazılamaz. etkilenen: parçaya yazılırsa planı değişecek öteki açık emirler.
+export const kmEmirPlani = z.object({
+  emir: z.object({ kurallar: z.array(kmNumuneKurali).nullable(), surum: z.number().int().positive(), kisi: z.string().nullable(), zaman: zamanSemasi }).nullable(),
+  parca: z.object({ kurallar: z.array(kmNumuneKurali), surum: z.number().int().positive() }).nullable(),
+  parcaYeri: z.object({ opNo: z.number().int().positive(), operasyonId: z.number().int() }).nullable(),
+  etkilenen: z.number().int().nonnegative(),
+});
+export const KM_PLAN_HEDEFLERI = ['emir', 'parca'] as const;
+const surum = z.number().int().positive().max(2147483647).nullable();
+// kurallar null: emre özel plan bırakılır, parçanın planı geçer.
+export const kmEmirPlaniGovdesi = z.object({ hedef: z.enum(KM_PLAN_HEDEFLERI), kurallar: z.array(kmNumuneKurali).max(50).nullable(), emirSurumu: surum, parcaSurumu: surum })
+  .refine((g) => g.hedef === 'emir' || g.kurallar !== null, 'Parçaya kural yazılır.');
 // Tek parçanın ölçümleri, balon başına yeniden eskiye: ilki geçerli değer, kalanı düzeltilmiş eskileridir.
 export const kmParcaOlcumu = z.object({
   id: z.number().int(), balonId: z.number().int(), deger: z.string().nullable(), nitel: z.enum(KM_NITEL_SONUCLAR).nullable(), uygun: z.boolean(),
@@ -103,4 +126,7 @@ export type KmEmirPartisi = z.output<typeof kmEmirPartisi>;
 export type KmEmirAdimi = z.output<typeof kmEmirAdimi>;
 export type KmEmirKalitesi = z.output<typeof kmEmirKalitesi>;
 export type KmEmirKilidi = (typeof KM_EMIR_KILITLERI)[number];
+export type KmPlanKilidi = (typeof KM_PLAN_KILITLERI)[number];
+export type KmEmirPlani = z.output<typeof kmEmirPlani>;
+export type KmEmirPlaniGovdesi = z.output<typeof kmEmirPlaniGovdesi>;
 export type KmParcaOlcumu = z.output<typeof kmParcaOlcumu>;

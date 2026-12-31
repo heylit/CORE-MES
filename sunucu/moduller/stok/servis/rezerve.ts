@@ -14,6 +14,7 @@ import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
   UST_KAYIT_ISLEM,
   adimliEmirAyrintisi,
+  besleyenIsler,
   bolunmeAileleri,
   bolunmeAilesi,
   emirDurumlari,
@@ -384,6 +385,7 @@ export async function bekleyenlereDagit(db: Db, kisiId: number, malzemeIdler: re
 // 4309 D2 (Risk r1): kesilen alt parça emrinin çıktısı önce beslediği emre ayrılır; o emir açılışta rezerve istemese de. Yalnız onun
 // bekleyeni kadar ve yalnız bu girişin miktarı kadar ayrılır (3977 b: depodaki başka serbest parça kendiliğinden seçilmez); fazlası
 // serbest kalır. Üretimden giriş öteki bekleyen emirlere dağıtılmaz (bugünkü gibi).
+const ALT_PARCA = 'Alt parça emri';
 export async function bolunmeAltlari(db: Db, emirId: number): Promise<Set<number>> {
   const aile = await bolunmeAileleri(db, [emirId], true);
   const altlar = new Set([emirId]);
@@ -399,8 +401,92 @@ export async function besledigiEmreAyir(db: Db, kisiId: number, besledigiEmirId:
   let kalan = giris;
   for (const e of (await bekleyenEmirler(db, malzemeId, hedefler)).filter((x) => hedefler.has(x.uretimEmriId)).sort((x, y) => Number(y.uretimEmriId === besledigiEmirId) - Number(x.uretimEmriId === besledigiEmirId))) {
     if (kalan <= 0n) return;
-    kalan -= await serbesttenAyir(db, kisiId, e.uretimEmriId, malzemeId, kalan < e.bekleyen ? kalan : e.bekleyen, 'Alt parça emri');
+    kalan -= await serbesttenAyir(db, kisiId, e.uretimEmriId, malzemeId, kalan < e.bekleyen ? kalan : e.bekleyen, ALT_PARCA);
   }
+}
+// 5629: üst işe ayrılmış ürün kırmızıya alınınca ya da sayımı azaltılınca, serbestte karşılığı kalmayan kadarı o işin ayırmasından düşer ki üst iş eksiğini göstersin; kabul
+// edilince ya da yeni sağlam girince yeniden ayrılır. Karar bekleyen düşürmez: onaylanırsa yerine boşuna parça istenmiş olurdu. Üst işin yanına
+// verilmiş ya da yola çıkmış olan ayrılı kalır. Yalnız beslenen işe ve partilerine dokunulur, önce partilerinkine.
+export const KIRMIZIYA_ALINDI = 'Ayrılan ürün kırmızıya alındı', SAYIMI_AZALDI = 'Ayrılan ürünün sayımı azaltıldı';
+interface Eksilen { malzemeId: number; konumId: number; miktar: bigint }
+export async function karsiliksiziDus(db: Db, kisiId: number, besledigiEmirId: number | null, { malzemeId, konumId, miktar }: Eksilen, neden: string): Promise<void> {
+  if (besledigiEmirId === null || miktar <= 0n) return;
+  await sorgular.rezerveKilidi(db, malzemeId);
+  const hedefler = await bolunmeAltlari(db, besledigiEmirId), ayrilanlar: { uretimEmriId: number; ayrilan: bigint; verilen: bigint }[] = [];
+  let kalan = miktar;
+  for (const [uretimEmriId, ayrilan] of await acikRezerveler(db, malzemeId, null)) {
+    if (!hedefler.has(uretimEmriId)) continue;
+    const { hepsi, burada } = await sorgular.iseVerilen(db, malzemeId, uretimEmriId, konumId);
+    kalan -= binde(burada);
+    ayrilanlar.push({ uretimEmriId, ayrilan, verilen: binde(hepsi) });
+  }
+  ayrilanlar.sort((a, b) => Number(a.uretimEmriId === besledigiEmirId) - Number(b.uretimEmriId === besledigiEmirId) || b.uretimEmriId - a.uretimEmriId);
+  for (const { uretimEmriId, ayrilan, verilen } of ayrilanlar) {
+    if (kalan <= 0n) return;
+    const hak = await kullanilabilirStatu(db, malzemeId, null, uretimEmriId, ayrilan), enCok = ayrilan - (hak > verilen ? hak : verilen), dusen = enCok < kalan ? enCok : kalan;
+    if (dusen <= 0n) continue;
+    await sorgular.rezerveAzalt(db, { malzemeId, statuId: null, uretimEmriId, miktar: bindenMetin(dusen) });
+    await sorgular.rezerveKaydiYaz(db, { malzemeId, statuId: null, uretimEmriId, tur: 'kaldir', miktar: bindenMetin(dusen), neden, kisiId });
+    kalan -= dusen;
+  }
+}
+// Partideki ürünün beslediği iş. Üst işe verilen parça lot akışında onun partisine geçer (5551): orada partinin işi üreten değil, beslenendir.
+async function partininBesledigi(db: Db, partiEmriId: number, malzemeId: number): Promise<number | null> {
+  const isi = await uretimEmriOzeti(db, partiEmriId);
+  if (isi === null || isi.malzemeNo === malzemeId) return isi?.besledigiEmirId ?? null;
+  for (const b of await besleyenIsler(db, [partiEmriId])) {
+    const besledigi = b.malzemeId === malzemeId ? (await uretimEmriOzeti(db, b.id))?.besledigiEmirId ?? null : null;
+    if (besledigi !== null) return besledigi;
+  }
+  return null;
+}
+// Üst işi besleyen işlerin sağlam ürünü, üst işin partisine geçmiş olanla. Oradaki başka yoldan gelmiş parça sayılmaz.
+async function besleyenlerinSaglami(db: Db, besledigi: number, malzemeId: number, hedefler: ReadonlySet<number>): Promise<bigint> {
+  const saglamlar = await sorgular.isinSaglamUrunleri(db, malzemeId), besleyenler = (await besleyenIsler(db, [besledigi])).filter((b) => b.malzemeId === malzemeId).map((b) => b.id);
+  const ozetler = await uretimEmriOzetleri(db, [...saglamlar.map((s) => s.uretimEmriId), ...besleyenler]);
+  const besliyor = (e: number): boolean => ozetler.get(e)?.besledigiEmirId === besledigi, toplam = (l: readonly { miktar: string }[]): bigint => l.reduce((t, x) => t + binde(x.miktar), 0n);
+  const ustte = toplam(saglamlar.filter((s) => hedefler.has(s.uretimEmriId)));
+  let gecen = 0n;
+  if (ustte > 0n) for (const e of besleyenler.filter(besliyor)) gecen += toplam((await sorgular.devredilenParcalar(db, { malzemeId, uretimEmriId: e })).filter((x) => hedefler.has(x.hedefEmirId)));
+  return toplam(saglamlar.filter((s) => besliyor(s.uretimEmriId))) + (gecen < ustte ? gecen : ustte);
+}
+// Kabul edilen ürün üst işe, onu besleyen işlerin sağlam ürününden henüz ayrılmamış kadar ayrılır: kırmızıya alınırken ayırması düşmemiş
+// olabilir (başka işin serbesti karşılıktı), yeniden ayrılsa o ürün de bağlanırdı.
+export async function kabulEdileniAyir(db: Db, kisiId: number, besledigi: number, malzemeId: number, miktar: bigint): Promise<void> {
+  await sorgular.rezerveKilidi(db, malzemeId);
+  const hedefler = await bolunmeAltlari(db, besledigi), saglam = await besleyenlerinSaglami(db, besledigi, malzemeId, hedefler);
+  const kendiliginden = binde(await sorgular.kendiligindenAyrilan(db, malzemeId, [...hedefler], ALT_PARCA, [KIRMIZIYA_ALINDI, SAYIMI_AZALDI]));
+  let ayrilan = 0n;
+  for (const [emirId, m] of await acikRezerveler(db, malzemeId, null)) if (hedefler.has(emirId)) ayrilan += m;
+  const bos = saglam - (kendiliginden < ayrilan ? kendiliginden : ayrilan);
+  await besledigiEmreAyir(db, kisiId, besledigi, malzemeId, miktar < bos ? miktar : bos);
+}
+// Üretilmiş lotun kalitesi değişti: ayırma, ürünün beslediği işte izler.
+export async function besledigiIzlesin(db: Db, kisiId: number, d: Eksilen & { partiId: number | null; statuId: number | null; kaynak: KaliteDurumu; hedef: KaliteDurumu }): Promise<void> {
+  if (d.miktar <= 0n || d.statuId !== null || d.partiId === null || d.kaynak === d.hedef || d.hedef === 'karar_bekliyor' || (d.hedef !== 'red' && d.kaynak !== 'red' && d.kaynak !== 'karar_bekliyor')) return;
+  const partiEmriId = (await sorgular.partiBul(db, d.partiId))?.uretimEmriId ?? null;
+  const besledigi = partiEmriId === null ? null : await partininBesledigi(db, partiEmriId, d.malzemeId);
+  if (besledigi === null) return;
+  if (d.hedef === 'red') await karsiliksiziDus(db, kisiId, besledigi, d, KIRMIZIYA_ALINDI);
+  else await kabulEdileniAyir(db, kisiId, besledigi, d.malzemeId, d.miktar);
+}
+// Üst işin yanına verilmiş parça kırmızıya alınınca ayrılı kalır, eksik görünmez: bu işlemde alınanlar kişiye söylenir.
+export async function ustIstekiKirmizilar(db: Db): Promise<string[]> {
+  const iletiler: string[] = [];
+  for (const { malzemeId, konumId, partiEmriId, miktar } of await sorgular.simdiKirmiziOlanUrunler(db)) {
+    const besledigi = await partininBesledigi(db, partiEmriId, malzemeId);
+    if (besledigi === null) continue;
+    const hedefler = await bolunmeAltlari(db, besledigi);
+    let kalan = binde(miktar);
+    for (const uretimEmriId of (await acikRezerveler(db, malzemeId, null)).keys()) {
+      if (!hedefler.has(uretimEmriId) || kalan <= 0n) continue;
+      const burada = binde((await sorgular.iseVerilen(db, malzemeId, uretimEmriId, konumId)).burada), adet = burada < kalan ? burada : kalan;
+      if (adet <= 0n) continue;
+      kalan -= adet;
+      iletiler.push(`${String(Number(adet) / 1000)} kırmızı ürün ${(await emirNolari(db, [uretimEmriId])).get(uretimEmriId) ?? ''} işinin istasyonunda. O işte eksik görünmez; yerine sağlam ürün gönderin.`);
+    }
+  }
+  return iletiler;
 }
 // Emir açıldı olayı (sunucu/kablolama.ts bağlar).
 export async function emirAcildiYansit(db: Db, olay: { uretimEmriId: number; kisiId: number; stoktanRezerve: boolean }): Promise<void> {
@@ -411,13 +497,14 @@ export async function emirAcildiYansit(db: Db, olay: { uretimEmriId: number; kis
   await emreRezerveEt(db, olay.kisiId, olay.uretimEmriId);
 }
 
-
-export async function rezerveListesi(db: Db, malzemeId: number): Promise<RezervelerCevabi> {
-  const satirlar = await sorgular.rezerveler(db, [malzemeId]);
+export const rezerveListesi = async (db: Db, malzemeId: number): Promise<RezervelerCevabi> =>
+  ({ rezerveler: (await acikRezerveSatirlari(db, [malzemeId])).map((r) => ({ statuId: r.statuId, uretimEmriId: r.uretimEmriId, emirNo: r.emirNo, miktar: r.miktar })) });
+export async function acikRezerveSatirlari(db: Db, malzemeIdler: readonly number[]): Promise<(RezervelerCevabi['rezerveler'][number] & { malzemeId: number })[]> {
+  const satirlar = await sorgular.rezerveler(db, [...new Set(malzemeIdler)]);
   const durumlar = await emirDurumlari(db, satirlar.map((r) => r.uretimEmriId));
   const acik = satirlar.filter((r) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(r.uretimEmriId) ?? ''));
   const nolar = await emirNolari(db, acik.map((r) => r.uretimEmriId));
-  return { rezerveler: acik.map((r) => ({ statuId: r.statuId, uretimEmriId: r.uretimEmriId, emirNo: nolar.get(r.uretimEmriId) ?? null, miktar: r.miktar })) };
+  return acik.map((r) => ({ malzemeId: r.malzemeId, statuId: r.statuId, uretimEmriId: r.uretimEmriId, emirNo: nolar.get(r.uretimEmriId) ?? null, miktar: r.miktar }));
 }
 
 // 2547 a (B-2482-12): statüde durup açık hiçbir emre ayrılmamış stok. Rezervesi kaldırılan ya da emri kapanan statülü malzeme buradadır;
@@ -566,8 +653,11 @@ export async function dalParcalariniGeriAl(
 // 4492: emrin onaylı eksi çıkışı, yerinde emrin eksisi hâlâ açıkken önce geri alınır (açık eksi kadar; satırdaki başka işin parçası
 // onu örtmez); kalan bugünkü sırayla. Yerin partisiz satırı okumadan önce kilitlenir (Risk U3).
 export async function eksiOnceCikislariGeriAl(
-  db: Db, y: UretimYazimi, malzemeId: number, cikislar: sorgular.GeriAlinacakCikis[], miktar: bigint, cikisNedeni: 'uretime_sarf' | 'fire',
+  db: Db, y: UretimYazimi, malzemeId: number, okunan: sorgular.GeriAlinacakCikis[], miktar: bigint, cikisNedeni: 'uretime_sarf' | 'fire',
 ): Promise<void> {
+  // İşin birden çok lotu aynı adımda sayılmış olabilir (katılan parti): azalan kartın lotundan çıkan parça önce döner.
+  const lotunda = new Set(y.kart?.once ?? []);
+  const cikislar = [...okunan].sort((a, b) => Number(lotunda.has(b.partiId ?? 0)) - Number(lotunda.has(a.partiId ?? 0)));
   const acik = new Map<string, bigint>();
   let aile: Awaited<ReturnType<typeof bolunmeAilesi>> | null = null;
   for (const h of cikislar) {

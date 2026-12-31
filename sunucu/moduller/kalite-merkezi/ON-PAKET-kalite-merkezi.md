@@ -67,7 +67,7 @@ Aşama 1'de bunlar bağlanmaz; uygulama kendi kopyasını tutar, `UYUM-BORCU.md`
 
 ## Kapalı özellikler (TMI içinde; İK kalıbı, uygulamadan silinmez, bayrakla kapanır)
 Örnek verileri yükle, Tüm verileri sil, Yedekten geri yükle (TMI yedeği sunucuda), kendi kullanıcı/PIN girişi. "Yedek indir" açık.
-Uygulandı: dördü de açık ("özellik değişmez"); geri yükleme ayrı işlem (`kalite-merkezi.geri-yukle`).
+Uygulandı: dördü de açıktı ("özellik değişmez"); kalite yedeği indirme ve geri yükleme 5364'te kalktı, sistem yedeği hepsini alır.
 
 ## Kabul ölçütü
 Uygulamanın bütün ekranları TMI menüsünden açılır; kayıt TMI veritabanına yazılır ve ikinci kullanıcıda görünür; STEP, PDF, OCR

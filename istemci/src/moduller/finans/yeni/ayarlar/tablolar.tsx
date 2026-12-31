@@ -68,7 +68,10 @@ function HesapFormu({ finans, h, kapat }: { finans: FinansVerisi; h: Hesap | nul
     ilk: h
       ? { ad: h.ad, tur: h.tur, pb: h.paraBirimi, acilis: String(sayi(h.acilisBakiyesi)), acilisTarihi: h.acilisTarihi, bankaAdi: h.bankaAdi ?? '', logoKodu: h.logoKodu ?? '' }
       : { ad: '', tur: 'banka', pb: 'TRY', acilis: '0', acilisTarihi: finans.motor.bugun, bankaAdi: '', logoKodu: '' },
-    dogrula: (d): Record<string, string> => (d.ad.trim() ? {} : { ad: 'Hesap adı boş olamaz.' }),
+    dogrula: (d): Record<string, string> => ({
+      ...(d.ad.trim() ? {} : { ad: 'Hesap adı boş olamaz.' }),
+      ...(d.acilis.trim() ? {} : { acilis: 'Açılış bakiyesini yazın; yoksa 0 yazın.' }),
+    }),
     kaydet: async (d) => { const k = hesapKomutu(d, h); await komut.mutateAsync({ komutlar: [k], istekKimligi: yeniIstekKimligi() }); return k; },
     basarili: (k) => { bildir('tamam', k.basari); kapat(); },
     hataIletisi: 'Hesap kaydedilemedi.',
@@ -81,7 +84,7 @@ function HesapFormu({ finans, h, kapat }: { finans: FinansVerisi; h: Hesap | nul
       <Secim etiket="Tür" value={form.degerler.tur} hata={form.hata('tur')} secenekler={Object.entries(HESAP_TURU_ADI).map(([deger, baslik]) => ({ deger, baslik }))}
         onChange={(e) => form.degistir({ tur: e.target.value as Hesap['tur'] })} />
       <Girdi etiket="Para birimi" maxLength={3} {...form.alan('pb')} />
-      <Girdi etiket="Açılış bakiyesi" type="number" step="0.01" inputMode="decimal" {...form.alan('acilis')} />
+      <Girdi etiket="Açılış bakiyesi" type="number" required step="0.01" inputMode="decimal" {...form.alan('acilis')} />
       <Girdi etiket="Açılış tarihi" type="date" {...form.alan('acilisTarihi')} />
       <Girdi etiket="Banka adı" maxLength={100} {...form.alan('bankaAdi')} />
       <Girdi etiket="Logo kodu" maxLength={40} {...form.alan('logoKodu')} />
@@ -266,9 +269,9 @@ export function SabitKiymetSekmesi({ finans, yetki }: Ozellik) {
           <Girdi etiket="Faydalı ömür (ay)" type="number" min="1" max="600" step="1" required value={d.omurAy} onChange={(e) => dg({ omurAy: e.target.value })} />
           <Secim etiket="Yöntem" value={d.yontem} secenekler={[{ deger: 'normal', baslik: 'Normal (eşit tutarlar)' }, { deger: 'azalan', baslik: 'Azalan bakiyeler' }]}
             onChange={(e) => dg({ yontem: e.target.value as KiymetDegerleri['yontem'] })} />
-          <Girdi etiket="Kalıntı değer" type="number" min="0" step="0.01" inputMode="decimal" value={d.kalinti} onChange={(e) => dg({ kalinti: e.target.value })} />
-          <Girdi etiket="Devir tarihi" type="date" value={d.devirTarihi} onChange={(e) => dg({ devirTarihi: e.target.value })} />
-          <Girdi etiket="Devirde birikmiş amortisman (TL)" type="number" min="0" step="0.01" inputMode="decimal" value={d.devirBirikmis} onChange={(e) => dg({ devirBirikmis: e.target.value })} />
+          <Girdi etiket="Kalıntı değer" type="number" required min="0" step="0.01" inputMode="decimal" value={d.kalinti} onChange={(e) => dg({ kalinti: e.target.value })} />
+          <Girdi etiket="Devir tarihi" type="date" required={d.devirBirikmis !== ''} value={d.devirTarihi} onChange={(e) => dg({ devirTarihi: e.target.value })} />
+          <Girdi etiket="Devirde birikmiş amortisman (TL)" type="number" required={d.devirTarihi !== ''} min="0" step="0.01" inputMode="decimal" value={d.devirBirikmis} onChange={(e) => dg({ devirBirikmis: e.target.value })} />
           <Girdi etiket="Açıklama" maxLength={500} value={d.aciklama} onChange={(e) => dg({ aciklama: e.target.value })} />
           <div className="tc-fa-ayar-arac tc-fa-ayar-tam"><Dugme type="submit" simge="plus" yukleniyor={mesgul}>Sabit kıymet ekle</Dugme></div>
         </form>

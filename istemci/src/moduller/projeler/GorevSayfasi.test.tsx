@@ -242,6 +242,44 @@ describe('4205 D2 APQP belgesi', () => {
     await screen.findByRole('list', { name: 'Yapılacaklar' });
     expect(screen.queryByLabelText('APQP belgesi')).toBeNull();
   });
+
+  it('açık formun görevi arkada listeden düşünce form ve yazılan kalır', async () => {
+    let gorevler: Gorev[] = [gorev({})], okuma = 0;
+    sunucuKur(ayrinti(gorev({})), { ...YAPAN, islemler: [...YAPAN.islemler, 'sayfa.projeler', 'projeler.gorev-yaz', 'projeler.yaz'] });
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      if (adres.endsWith('/gorevler/7/guncelle')) { gorevler = []; return json(503, { kod: 'SUNUCU', mesaj: 'ORN' }); }
+      if (adres !== '/api/projeler/1/yonetim') return asil(adres, ayar);
+      okuma += 1;
+      return json(200, { statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler, ilerleme: null, statuler: [], serbestStatu: true, gizliGorevVar: true });
+    }));
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    const ad = await screen.findByRole<HTMLInputElement>('textbox', { name: /^Görev adı/ });
+    fireEvent.change(ad, { target: { value: 'ORN yazdığım' } });
+    const once = okuma;
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
+    await waitFor(() => { expect(okuma).toBeGreaterThan(once); });
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Kaydet/ }).disabled).toBe(false); });
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: /^Görev adı/ }).value).toBe('ORN yazdığım');
+    expect(screen.queryByText(/^Görev projenin listesinde bulunamadı/)).toBeNull();
+  });
+
+  // Bulunamayan görev eskiden boş "Yeni görev" formu açıyordu; kaydedilirse ikinci görev doğardı.
+  it('düzenlenecek görev projenin listesinde yoksa form açılmaz, nedeni yazar; yenilenince açılır', async () => {
+    let gorevler: Gorev[] = [];
+    sunucuKur(ayrinti(gorev({})), { ...YAPAN, islemler: [...YAPAN.islemler, 'sayfa.projeler', 'projeler.gorev-yaz', 'projeler.yaz'] });
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => (adres === '/api/projeler/1/yonetim'
+      ? json(200, { statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler, ilerleme: null, statuler: [], serbestStatu: true, gizliGorevVar: true }) : asil(adres, ayar))));
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    expect(await screen.findByText(/^Görev projenin listesinde bulunamadı/)).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /^Görev adı/ })).toBeNull();
+    gorevler = [gorev({})];
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /[Yy]enile|Yeniden dene/ }));
+    expect((await screen.findByRole<HTMLInputElement>('textbox', { name: /^Görev adı/ })).value).toBe('Fikstür hazırlığı');
+  });
 });
 
 acikFormSinavi('Görev formu', {

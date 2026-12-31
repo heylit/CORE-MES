@@ -14,7 +14,7 @@ const gec = (page: Page, yol: string) => page.evaluate((y) => {
 }, yol);
 
 const SAYFALAR: [string, string?][] = [
-  ['/durus-nedenleri'], ['/istasyonlar'], ['/kalibrasyon'], ['/kalite-merkezi/muayeneler'], ['/proses'], ['/personel'], ['/recete-rota/sureler'], ['/sevkiyat/tum-isler'], ['/geometri/talimat'],
+  ['/durus-nedenleri'], ['/istasyonlar'], ['/kalite-merkezi/cihazlar'], ['/kalite-merkezi/muayeneler'], ['/proses'], ['/personel'], ['/recete-rota/sureler'], ['/sevkiyat/tum-isler'], ['/geometri/talimat'],
   // Satın Alma'da sayfanın üstünde ayrıca merkezin kendi araması durur; listeninki adıyla seçilir.
   ['/satin-alma/talepler', 'Ara'], ['/satin-alma/teklifler', 'Tekliflerde ara'], ['/satin-alma/siparisler', 'Siparişlerde ara'],
   ['/satin-alma/malzemeler', 'Malzeme ara'], ['/satin-alma/tedarikciler', 'Tedarikçi ara'],

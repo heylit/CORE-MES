@@ -25,7 +25,7 @@ export function ilkParcaKalemi(c: KmIlkParcaBekleyenCevabi): IsKalemi[] {
   const emir = new Set(c.emirler.map((e) => e.uretimEmriId)).size;
   const adet = c.emirler.reduce((t, e) => t + e.kararBekleyenAdet, 0);
   return [{ anahtar: 'ilk-parca', baslik: `${sayi(emir)} emir ilk parça kararı bekliyor`, ayrinti: `${sayi(adet)} adet karar bekliyor`, aciliyet: 'bekliyor',
-    sonTarih: null, yol: BUGUN, eylem: 'Karar ver', neden: 'Kararsız ilk parçada seri üretim başlamaz.' }];
+    sonTarih: null, yol: BUGUN, eylem: 'Karar ver', neden: 'Kararsız ilk parçada seri üretim başlamaz.', adet: emir }];
 }
 
 export function hataliKalemi(c: KmHataliBekleyenCevabi): IsKalemi[] {
@@ -47,7 +47,7 @@ export function girisKalemi(c: KmGirisBekleyenCevabi): IsKalemi[] {
 export function uygunsuzlukKalemi(o: KmOzetCevabi): IsKalemi[] {
   if (o.acikUygunsuzluk === 0) return [];
   return [{ anahtar: 'uygunsuzluk', baslik: `${sayi(o.acikUygunsuzluk)} uygunsuzluk açık`, ayrinti: 'Kapanmamış kayıt', aciliyet: 'hafta',
-    sonTarih: null, yol: '/kalite-merkezi/uygunsuzluklar', eylem: 'Aç', neden: null }];
+    sonTarih: null, yol: '/kalite-merkezi/uygunsuzluklar', eylem: 'Aç', neden: null, adet: o.acikUygunsuzluk }];
 }
 
 export const uygunsuzlukOlcusu = (o: KmOzetCevabi): GidisatOlcusu[] =>

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Db } from '#cekirdek/db.ts';
 import { UygulamaHatasi, bulunamadi, cakisma, dogrulama, eskiSurum, onayGerekli, yetkiYok } from '#cekirdek/hata.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
@@ -17,7 +18,7 @@ import type { KmDofKapatGovdesi, KmEmirKaynagi, KmGirisKarari, KmEmirKaynaklariC
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import type { Siparis } from '#paylasilan/sozlesme/siparisler.ts';
-import type { KmDegisiklikCevabi, KmOlcuAletleriCevabi, KmDosyaCevabi, KmGecmisCevabi, KmIlkParcaBekleyenCevabi, KmIlkParcaCevabi, KmGeriYukleCevabi, KmKarantinaPartileriCevabi, KmKarantinaSorusu, KmKimlikCevabi, KmOnaylaCevabi, KmOnaylaGovdesi, KmOzetCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmDegisiklikCevabi, KmOlcuAletleriCevabi, KmDosyaCevabi, KmGecmisCevabi, KmIlkParcaBekleyenCevabi, KmIlkParcaCevabi, KmKarantinaPartileriCevabi, KmKarantinaSorusu, KmKimlikCevabi, KmOnaylaCevabi, KmOnaylaGovdesi, KmOzetCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { aletlerVeKayitlari } from '../kalibrasyon/disari.ts';
@@ -40,14 +41,14 @@ import { reworkSecenekleri } from '../rota/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
   ayrilanBekleyenPartiMi, birakilacakHaller, firmadakiniRedYap, firmadakiRediBirak, serbestKalanAdet, fasonAcikKaldi, fasonDonusunuIsle, GIRIS_KONTROLU, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, lotlarinGkkSatirlari, lotlarinRedPaylari, type LotunRedi, type RedPayi, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, iadeSatirlari, partilerinIadeSatirlari, uygunsuzlukLotlariniKilitle, uygunsuzluktanBirak,
-  benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, lottanDoganlar, sonStokHareketi, urunuBekleyenIsler, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
+  benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, lottanDoganlar, sonStokHareketi, urunuBekleyenIsler, ustIstekiKirmizilar, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
 } from '../stok/disari.ts';
 import {
   type FirmadaRetIslemi, muayeneninFasonAdimi, muayeneRetiSerbest,
   acikEmirler, acikMuayeneListesi, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinBirlesmisKollari, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliKaydi, hataliKaydininOnerileri, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri, fasonEmriniKilitle,
 } from '../uretim-emirleri/disari.ts';
 import {
-  CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
+  CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
   HATALI_NCR_KAYNAGI, binde, bindeMetni, ayrilacakMiktar, ncrKarantinaMiktari, HATALI_NCR_TANIM_ONEKI, kaynakEmirBagi, ncrAcikMi, ncrKapanisMaddesi, olcumKapanisMaddesi, onayAlaniVarMi, onayDegeriGecerliMi, onayDegisiklikleri, onayiGeriAlinmis, onayliFormMu, onayliFormReddi, pinsiz, sunucuOnayi,
   OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisDenetimDofuMu, kapanmisKayitMi, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
@@ -70,13 +71,13 @@ import { balonOlcumleri } from '#paylasilan/olcum-gecerliligi.ts';
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar, tarihsizAcikKayitlar as tarihsizAyikla } from './kurallar.ts';
 import type { AcikDof, DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
-import { AQL_DURDURULDU, AQL_SIKI, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotNumunesi, lotSikiligi, muayenePlani, numuneBasamaklari, musteriAqlAyarlari, siradakiLotNo, varsayilanAqlAyari } from './kurallar.ts';
-import type { AqlSiddeti, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani, NumuneBasamagi } from './kurallar.ts';
+import { AQL_DURDURULDU, AQL_SIKI, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotNumunesi, lotSikiligi, lotunAqlAyari, muayenePlani, numuneBasamaklari, musteriAqlAyarlari, siradakiLotNo, varsayilanAqlAyari } from './kurallar.ts';
+import type { AqlSiddeti, GecerliAqlAyari, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani, NumuneBasamagi } from './kurallar.ts';
 import {
   EMIR_KOLEKSIYONU, EMIR_TIPI, PARCA_KOLEKSIYONU, satinAlmaKaynagi, PARCA_TURLERI, emirBaglari, emirKaynakSirasi, emirKimligi, eskiEmirNo, eskiEmirTipi, parcaKartiMalzemeNo, parcaKartiNo, sayiMetni,
 } from './kurallar.ts';
 import { hataliAramaSonuclari, ncrAramaSonucu } from './kurallar.ts';
-import { IZ_KOLEKSIYONU, durumEtiketiReddi, icerikReddi, izGovdesi, izRolu, kapananFormReddi, lotSikilikReddi, muayeneciReddi, numaraDenetlenirMi, yeniMuayeneEmri, parcaDenetlenirMi } from './kurallar.ts';
+import { FAI_PAKETI_IZI, IZ_KOLEKSIYONU, type IzKisisi, durumEtiketiReddi, icerikReddi, izGovdesi, izRolu, izSatiri, kapananFormReddi, lotSikilikReddi, muayeneciReddi, numaraDenetlenirMi, yeniMuayeneEmri, parcaDenetlenirMi } from './kurallar.ts';
 import { PERIYODIK_BEKLIYOR, PERIYODIK_SONRA, RET_GEREKCESI, gerekceGerekliMi, ilkParcaOlculeriBirlesik } from './ilk-parca-olcusu/kurallar.ts';
 import { adimKapilari, emrinSonOlcumu, ilkParcaOlculeri, olcusuzOnayKipi, onayaIzin } from './ilk-parca-olcusu/servis.ts';
 import { ilkParcaNumuneleriniKapat, ilkParcaNumuneleriniKilitle } from './olcum-isleri/servis.ts';
@@ -151,6 +152,13 @@ type Sorulan = { cevap: readonly EtkilenenCevabi[] | undefined };
 export async function yaz(
   db: Db, kullanici: Kullanici, koleksiyon: string, kimlik: string, govde: Govde, beklenen: number | null, sorulan?: Sorulan,
 ): Promise<KmOnaylaCevabi> {
+  if (koleksiyon === IZ_KOLEKSIYONU) {
+    // Eski sekmenin yolladığı izin aslını sunucu yazmıştır: cevap döner, ikinci satır açılmaz.
+    if (govde.islem !== FAI_PAKETI_IZI) return { surum: await sorgular.sonSurum(db) };
+    const sonuc = izGovdesi(govde, await izKisisi(db, kullanici));
+    if ('ret' in sonuc) throw dogrulama(ILETILER[sonuc.ret.ileti], sonuc.ret.alan);
+    govde = sonuc.govde;
+  }
   return kayitYaz(db, kullanici, koleksiyon, kimlik, govde, beklenen, false, null, [], null, true, sorulan);
 }
 
@@ -198,6 +206,7 @@ export async function onayGeriAl(db: Db, kullanici: Kullanici, kimlik: string, b
     guncelle: () => sorgular.surumluYaz(db, 'frm', kimlik, govde, kullanici.id, beklenen),
     varMi: () => sorgular.satirVarMi(db, 'frm', kimlik),
   });
+  await iziYaz(db, kullanici, 'frm', kimlik, onceki, govde);
   return { surum };
 }
 
@@ -228,13 +237,17 @@ export async function olcuAletleri(db: Db): Promise<KmOlcuAletleriCevabi> {
   return { cihazlar: olcuAletleriListesi(aletler, await sorgular.koleksiyonKayitlari(db, CIHAZ_KOLEKSIYONU)) };
 }
 
-// KM-3 (K2 a): değişiklik izinin kişisi, rolü ve zamanı oturumdan ve sunucu saatinden yazılır; istemcinin gönderdiği değerler sayılmaz.
-async function izDamgala(db: Db, kullanici: Kullanici, govde: Govde): Promise<Govde> {
-  const yonetici = await kisiBayrakliMi(db, kullanici.id);
-  const onayla = islemVarMi(kullanici, 'kalite-merkezi.onayla');
-  const sonuc = izGovdesi(govde, { ad: kullanici.ad, rol: izRolu(yonetici, onayla), zaman: new Date().toISOString(), yonetici, onayla });
-  if ('ret' in sonuc) throw dogrulama(ILETILER[sonuc.ret.ileti], sonuc.ret.alan);
-  return sonuc.govde;
+// KM-3 (K2 a), 5364: değişiklik izinin kişisi, rolü ve zamanı oturumdan ve sunucu saatinden yazılır.
+async function izKisisi(db: Db, kullanici: Kullanici): Promise<IzKisisi> {
+  return {
+    ad: kullanici.ad, zaman: new Date().toISOString(),
+    rol: izRolu({ yonetici: await kisiBayrakliMi(db, kullanici.id), onayla: islemVarMi(kullanici, 'kalite-merkezi.onayla'), yaz: islemVarMi(kullanici, 'kalite-merkezi.yaz') }),
+  };
+}
+async function iziYaz(db: Db, kullanici: Kullanici, koleksiyon: string, kimlik: string, once: Govde | null, sonra: Govde | null): Promise<void> {
+  if (koleksiyon === IZ_KOLEKSIYONU) return;
+  const satir = izSatiri(koleksiyon, kimlik, once, sonra, await izKisisi(db, kullanici));
+  if (satir !== null) await sorgular.yeniYaz(db, IZ_KOLEKSIYONU, `iz-${randomUUID()}`, satir, kullanici.id);
 }
 
 // KM-1, KM-2, KM-4 (K2 a): kalite kararları ve kapanış koşulları sunucuda yeniden denetlenir (kurallar.ts `icerikReddi`); numara tekliği,
@@ -293,7 +306,6 @@ async function kayitYaz(
   const istemciden = yazan !== false;
   if (istemciden && dofKaynagiDegisiyor(koleksiyon, onceki, govde)) throw cakisma(ILETILER.dofKaynakDegismez);
   if (yazan !== 'dof-kapanisi' && denetimDofuKapaniyor(koleksiyon, onceki, govde)) throw yetkiYok(ILETILER.dofKapatmaIzni);
-  if (istemciden && koleksiyon === IZ_KOLEKSIYONU) govde = await izDamgala(db, kullanici, govde);
   const degisen = onayDegisiklikleri(koleksiyon, onceki, govde);
   if (!onay && degisen.length > 0) {
     throw new UygulamaHatasi('YETKI_YOK', ILETILER.onayUcu, { alan: ONAY_ALANI_HATASI, ayrinti: { alanlar: degisen } });
@@ -322,6 +334,7 @@ async function kayitYaz(
       varMi: () => sorgular.satirVarMi(db, koleksiyon, kimlik),
     });
   }
+  await iziYaz(db, kullanici, koleksiyon, kimlik, onceki, govde);
   if (koleksiyon === TEDARIKCI_KOLEKSIYONU) await tdKaliteBilgisi.eskiKaydiBagla(db, kimlik, govde, kullanici.id);
   await dofKapaninca(db, koleksiyon, onceki, govde);
   await dofGorevleri(db, kullanici, koleksiyon, kimlik, onceki, govde);
@@ -533,7 +546,7 @@ async function ayirmaIletisiOku(db: Db, kimlik: string, govde: Govde, ilk: boole
     : kalanlar.filter((k) => k.partiId === partiId));
   const ayrilmayan = miktarBos ? uretimdeki.satirlar.filter((s) => s.kalite !== 'red') : [], ayrilmayanBirimi = basliklar.get(ayrilmayan[0]?.partiId ?? 0)?.birim ?? '';
   return ayirmaIletisi({
-    ilk, ...anahtar, miktar: govde.miktar, uretimde: ayrilmayan.length === 0 ? null : { miktar: topla(ayrilmayan), birim: ayrilmayanBirimi },
+    ilk, ...anahtar, miktar: govde.miktar, ustIstekiler: ayrilanlar.length === 0 ? [] : await ustIstekiKirmizilar(db), uretimde: ayrilmayan.length === 0 ? null : { miktar: topla(ayrilmayan), birim: ayrilmayanBirimi },
     neden: uyan || (anahtar.lotNo === null && anahtar.emirNo === null) ? null : ayrilmayan.length > 0 ? { tur: 'miktar_bos' } : await eslesmemeNedeni(db, anahtar, uretimEmriId),
     emirTaninmadi: uyan && anahtar.emirNo !== null && uretimEmriId === null,
     parcaTaninmadi: uyan && anahtar.parcaNo !== null && (await malzemeNoKoddan(db, anahtar.parcaNo)) === null,
@@ -855,21 +868,9 @@ export async function sil(
     guncelle: () => sorgular.sil(db, koleksiyon, kimlik, kullanici.id, beklenen),
     varMi: () => sorgular.satirVarMi(db, koleksiyon, kimlik),
   });
+  await iziYaz(db, kullanici, koleksiyon, kimlik, onceki, null);
   await dofGorevleri(db, kullanici, koleksiyon, kimlik, onceki, null);
   return { surum };
-}
-
-// Yedek parça parça gelir; her parça yazılır, yedekte olmayan kayıtlar yalnız son parçada silinir: başlangıç sürümünden sonra
-// yazılmamış (yedekte olmayan ya da o arada başkasının yazmadığı) iz dışı kayıtlar. Yedekteki iz kayıtları alınmaz.
-export async function geriYukle(
-  db: Db, kullanici: Kullanici, baslangic: number | null, son: boolean,
-  belgeler: readonly { koleksiyon: string; kimlik: string; govde: Govde }[],
-): Promise<KmGeriYukleCevabi> {
-  await sorgular.yazmaKilidi(db);
-  const taban = baslangic ?? await sorgular.sonSurum(db);
-  for (const b of geriYuklenecekler(belgeler)) await sorgular.yaz(db, b.koleksiyon, b.kimlik, pinsiz(b.koleksiyon, b.govde), kullanici.id);
-  if (son) await sorgular.izDisiniSil(db, kullanici.id, taban);
-  return { surum: await sorgular.sonSurum(db), baslangic: taban };
 }
 
 // Kapanışla aynı kilit: dosya kaldırılırken DÖF kapanmaz.
@@ -1652,8 +1653,9 @@ export async function tarihsizAcikKayitlar(db: Db): Promise<ReturnType<typeof ta
 // 4367 D5: adımın geçerli AQL kuralı: opun kuralı (Kalite Merkezi numune planı), yoksa emrin müşterisinin kuralı (Ayarlar'daki
 // müşteri AQL listesi). Müşteri emrin sipariş satırındandır; satırı verilmeyen emirde (ya da satırsız bölünmüş kolda üst emrinkinden)
 // okunur. `isEmriId` verilen adımın kuralı iş emrinin operasyonundan bulunur (emir eski OP numarasını korur). Liste boşsa emir ve sipariş okunmaz. Kuralı olmayan adım haritada yoktur (genel ayar çağıranın). Yetki denetlemez.
-export type AqlKaynagi = 'op' | 'musteri';
-export interface EtkinAqlKurali { ayar: MuayeneAqlAyari; kaynak: AqlKaynagi }
+// 5682: bunların önünde emre özel plan vardır; `taban` o plan olmasa geçecek kuraldır (`lotunAqlAyari`).
+export type AqlKaynagi = 'emir' | 'op' | 'musteri';
+export interface EtkinAqlKurali { ayar: GecerliAqlAyari; kaynak: AqlKaynagi }
 export async function etkinAqlKurallari(
   db: Db, adimlar: readonly { anahtar: string; malzemeNo: number; opNo: number; isEmriId?: number | undefined; uretimEmriId?: number | null | undefined; siparisSatiriId?: number | null | undefined }[],
 ): Promise<Map<string, EtkinAqlKurali>> {
@@ -1662,8 +1664,10 @@ export async function etkinAqlKurallari(
   const isEmriKurallari = await isEmriAqlKurallari(db, adimlar.flatMap((a) => (a.isEmriId === undefined ? [] : [{ ...a, isEmriId: a.isEmriId }])));
   const kurallar = await aqlKurallari(db, adimlar.flatMap((a) => (a.isEmriId === undefined ? [a.malzemeNo] : [])));
   const kalan = adimlar.filter((a) => {
-    const ayar = a.isEmriId === undefined ? kurallar.get(a.malzemeNo)?.get(a.opNo) : isEmriKurallari.get(a.isEmriId);
-    if (ayar !== undefined) sonuc.set(a.anahtar, { ayar, kaynak: 'op' });
+    const adimin = a.isEmriId === undefined ? undefined : isEmriKurallari.get(a.isEmriId);
+    const ayar = a.isEmriId === undefined ? kurallar.get(a.malzemeNo)?.get(a.opNo) : adimin?.parca;
+    if (adimin?.emir !== undefined) sonuc.set(a.anahtar, { ayar: { ...adimin.emir, taban: ayar ?? null }, kaynak: 'emir' });
+    else if (ayar !== undefined) sonuc.set(a.anahtar, { ayar, kaynak: 'op' });
     return ayar === undefined && (a.siparisSatiriId != null || a.uretimEmriId != null);
   });
   if (kalan.length === 0) return sonuc;
@@ -1684,7 +1688,9 @@ export async function etkinAqlKurallari(
   for (const [anahtar, satir] of satirlar) {
     const firmaId = ozetler.get(satir)?.firmaId;
     const ayar = firmaId === undefined ? undefined : musteriler.get(firmaId);
-    if (ayar !== undefined) sonuc.set(anahtar, { ayar: { ...ayar }, kaynak: 'musteri' });
+    if (ayar === undefined) continue;
+    const emrinki = sonuc.get(anahtar);
+    sonuc.set(anahtar, emrinki === undefined ? { ayar: { ...ayar }, kaynak: 'musteri' } : { ...emrinki, ayar: { ...emrinki.ayar, taban: { ...ayar } } });
   }
   return sonuc;
 }
@@ -1707,18 +1713,19 @@ export function topluMuayeneOkumasi(db: Db): MuayeneOkumasi {
   return { genelAyar: () => (ayar ??= tekil.genelAyar()), lotlar: () => (lotlar ??= tekil.lotlar()) };
 }
 export async function muayenePlaniOner(db: Db, g: {
-  parcaNo: string; N: number; ayar: MuayeneAqlAyari | null; op?: { malzemeNo: number; opNo: number; isEmriId?: number }; uretimEmriId?: number; aqlKurali?: MuayeneAqlAyari | null;
+  parcaNo: string; N: number; ayar: MuayeneAqlAyari | null; op?: { malzemeNo: number; opNo: number; isEmriId?: number }; uretimEmriId?: number; aqlKurali?: GecerliAqlAyari | null;
   yenidenSunum?: true;
 }, okuma: MuayeneOkumasi = tekilMuayeneOkumasi(db)): Promise<MuayenePlaniSonucu> {
   const kural = g.ayar !== null ? null
     : g.aqlKurali !== undefined ? g.aqlKurali
       : g.op === undefined ? null
         : (await etkinAqlKurallari(db, [{ anahtar: '', ...g.op, uretimEmriId: g.uretimEmriId ?? null }])).get('')?.ayar ?? null;
-  const ayar = g.ayar ?? kural ?? varsayilanAqlAyari(await okuma.genelAyar());
   const sikilik = lotSikiligi(await okuma.lotlar(), lotAnahtari(g.parcaNo, ''));
   // Durdurma yeni lotu keser; muayeneyi durduran lotun ayıklanan kalanı en sıkı planla karara girer, yoksa o parçanın çıkışı kalmaz (4816).
   const siddet = sikilik === AQL_DURDURULDU && g.yenidenSunum === true ? AQL_SIKI : sikilik;
   if (siddet === AQL_DURDURULDU) return { durduruldu: true };
+  const secilen: GecerliAqlAyari = g.ayar ?? kural ?? varsayilanAqlAyari(await okuma.genelAyar());
+  const ayar = secilen.taban === undefined ? secilen : lotunAqlAyari(g.N, secilen, siddet, varsayilanAqlAyari(await okuma.genelAyar()));
   const plan = muayenePlani(g.N, ayar, siddet as AqlSiddeti);
   return plan === null ? { gecersiz: true } : { plan };
 }
@@ -1737,10 +1744,12 @@ export async function numuneAdetleri(
   const kurallilar = adimlar.flatMap((a) => { const k = kurallar.get(a.anahtar); return k === undefined ? [] : [{ ...a, ...k }]; });
   if (kurallilar.length === 0) return sonuc;
   const lotlar = (await sorgular.koleksiyonKayitlari(db, LOT_KOLEKSIYONU)).map((l) => l.govde);
+  const genel = varsayilanAqlAyari(kurallilar.some((a) => a.ayar.taban === null) ? await sorgular.kayitGovdesi(db, 'settings', 'genel') : null);
   for (const a of kurallilar) {
     const N = Math.max(0, Math.floor(a.N));
     const siddet = lotSikiligi(lotlar, lotAnahtari(a.parcaNo, ''));
-    sonuc.set(a.anahtar, { n: lotNumunesi(N, a.ayar, siddet), N, siddet, ayar: a.ayar, kaynak: a.kaynak, basamaklar: numuneBasamaklari(N, a.ayar, siddet) });
+    const ayar = lotunAqlAyari(N, a.ayar, siddet, genel);
+    sonuc.set(a.anahtar, { n: lotNumunesi(N, ayar, siddet), N, siddet, ayar, kaynak: a.kaynak, basamaklar: numuneBasamaklari(N, ayar, siddet) });
   }
   return sonuc;
 }

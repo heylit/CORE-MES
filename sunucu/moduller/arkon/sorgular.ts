@@ -53,6 +53,17 @@ export function isEmriPaketDurumlari(db: Db, isEmriIdler: readonly number[]): Pr
   );
 }
 
+// 5682: gönderilmiş paketlerin taşıdığı parça numune planının sürümü; plan alınmamış pakette ve emre özel planla giden pakette null.
+export function yayindakiNumuneSurumleri(db: Db, isEmriIdler: readonly number[]): Promise<{ isEmriId: number; surum: number | null; emir: boolean }[]> {
+  return db.sorgu(
+    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)')::int AS "isEmriId", CASE WHEN jsonb_typeof(govde#>'{kmNumune,surum}') = 'number' THEN (govde#>>'{kmNumune,surum}')::int END AS surum,
+            coalesce(govde#>'{kmNumune,emir}' = 'true'::jsonb, false) AS emir
+       FROM arkon_belge
+      WHERE depo = 'pkgs' AND govde->>'status' = 'published' AND kimlik ~ '^tmi-ie-[0-9]+(-p[0-9]+)?$' AND substring(kimlik from '^tmi-ie-([0-9]+)') = ANY($1::text[])`,
+    [isEmriIdler.map(String)],
+  );
+}
+
 // Bölünmemiş işin kayıtlı paketi: durumu ve kontrol planı. Kaydı olmayan iş emri gelmez.
 // cizimsiz: malzemenin çizimi önerildiği hâlde pakete konmamış. uyari, eksikle: son yayın satırındaki eksik maddeler. sonGonderim: geçmişin son satırı.
 export function isEmriPaketPlanlari(db: Db, isEmriIdler: readonly number[]): Promise<IsEmriPaketPlani[]> {
@@ -194,6 +205,9 @@ export async function bitisiYazilmamisPaketler(db: Db, kimlikler: readonly strin
   );
   return new Set(satirlar.map((s) => s.kimlik));
 }
+
+export const kayitYazildiMi = async (db: Db, tur: ArkonKayitTuru, cid: string): Promise<boolean> =>
+  (await db.tek('SELECT 1 FROM arkon_kayit_cid WHERE tur = $1 AND cid = $2', [tur, cid])) !== null;
 
 export async function kayitEkle(
   db: Db, tur: ArkonKayitTuru, s: KayitSutunlari, govde: unknown, kisiId: number, kimlikler: KonumKimlikleri,

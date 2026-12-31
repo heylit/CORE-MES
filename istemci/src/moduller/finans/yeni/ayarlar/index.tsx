@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type ComponentProps } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Dugme, Girdi, Kart, OnayPenceresi, Rozet, Secim, Sekmeler, type Secenek, type Sekme } from '../../../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
@@ -84,6 +84,15 @@ function useAyarKaydi(finans: FinansVerisi) {
 const secenekler = (l: readonly (readonly [number | string, string])[]): Secenek[] => l.map(([d, b]) => ({ deger: String(d), baslik: b }));
 const bosIseNull = (v: string): number | null => (v.trim() === '' ? null : Number(v));
 
+// Yazılıp çıkılınca kaydedilen sayı: boş kutu sıfır sayılmaz, kaydedilmez ve nedeni alanda yazar.
+function KayitliSayi({ kaydet, ...girdi }: Omit<ComponentProps<typeof Girdi>, 'type' | 'onBlur' | 'hata'> & { kaydet: (deger: string) => void }) {
+  const [bos, bosYaz] = useState(false);
+  return (
+    <Girdi {...girdi} type="number" {...(bos ? { hata: 'Kaydedilmedi: bir sayı yazın, yoksa 0 yazın.' } : {})}
+      onBlur={(e) => { const d = e.target.value.trim(); bosYaz(d === ''); if (d !== '') kaydet(d); }} />
+  );
+}
+
 /* ---------- Şirket ---------- */
 function SirketSekmesi({ finans, yetki, sec }: SekmeOzellikleri & { sec: (a: AyarSekmesi) => void }) {
   const { V } = finans;
@@ -120,9 +129,8 @@ function NakitSekmesi({ finans, yetki, kayitGir }: SekmeOzellikleri) {
   const duzenliler = V.duzenliOdemeler.filter((d) => d.aktif);
   const yonet = yetki.ayar;
   const duzenliYazar = yetki.duzenliOdeme;
-  const alanDegisti = (dz: DuzenliKayit, alan: DuzenliAlani) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    void gonder([duzenliGuncelleKomutu(dz, alan, e.target.value)]);
-  };
+  const alanYaz = (dz: DuzenliKayit, alan: DuzenliAlani, deger: string) => { void gonder([duzenliGuncelleKomutu(dz, alan, deger)]); };
+  const alanDegisti = (dz: DuzenliKayit, alan: DuzenliAlani) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { alanYaz(dz, alan, e.target.value); };
   return (
     <>
       <Kart baslik="Nakit" baslikEki={<span className="tc-fa-soluk">Bugünkü nakit hesapların toplamıdır; hesaplar Hesaplar sekmesinden yönetilir.</span>}>
@@ -132,9 +140,9 @@ function NakitSekmesi({ finans, yetki, kayitGir }: SekmeOzellikleri) {
             defaultValue={sayi(a.beklenenAylikSatis) || ''} onBlur={(e) => kaydet({ beklenenAylikSatis: bosIseNull(e.target.value) })} />
           <Girdi etiket="Müşteriler kaç günde öder?" type="number" min="0" max="365" step="5" disabled={!yonet} ipucu="Geçmiş yokken yeni satışların tahsil süresi için kullanılır."
             defaultValue={a.beklenenTahsilGunu ?? 30} onBlur={(e) => kaydet({ beklenenTahsilGunu: bosIseNull(e.target.value) })} />
-          <Girdi etiket="Güvenlik eşiği" type="number" min="0" step="10000" inputMode="decimal" disabled={!yonet}
+          <KayitliSayi etiket="Güvenlik eşiği" min="0" step="10000" inputMode="decimal" disabled={!yonet}
             ipucu="Nakdin altına düşmesini istemediğiniz tutar. Genellikle 1 aylık sabit gider kadar tutulması önerilir."
-            defaultValue={sayi(a.nakitEsigi)} onBlur={(e) => kaydet({ nakitEsigi: sayi(e.target.value) })} />
+            defaultValue={sayi(a.nakitEsigi)} kaydet={(v) => kaydet({ nakitEsigi: sayi(v) })} />
         </div>
         <div className="tc-fa-ayar-arac">
           <span className="tc-fa-soluk">Hesaplanan bugünkü nakit: <b>{tl(motor.cashToday())}</b>.</span>
@@ -152,11 +160,11 @@ function NakitSekmesi({ finans, yetki, kayitGir }: SekmeOzellikleri) {
             <li key={`${dz.id}-${dz.surum}`} className="tc-fa-duzenli-satir">
               <Girdi etiket="Ad" defaultValue={dz.ad} maxLength={100} disabled={!duzenliYazar} onBlur={(e) => { if (e.target.value !== dz.ad) alanDegisti(dz, 'ad')(e); }} />
               <Secim etiket="Kategori" defaultValue={dz.kategori} disabled={!duzenliYazar} secenekler={DUZENLI_KATEGORILERI} onChange={alanDegisti(dz, 'kategori')} />
-              <Girdi etiket="Tutar (KDV dahil)" type="number" min="0" step="1000" inputMode="decimal" defaultValue={sayi(dz.tutar)} disabled={!duzenliYazar}
-                onBlur={(e) => { if (sayi(e.target.value) !== sayi(dz.tutar)) alanDegisti(dz, 'tutar')(e); }} />
+              <KayitliSayi etiket="Tutar (KDV dahil)" min="0" step="1000" inputMode="decimal" defaultValue={sayi(dz.tutar)} disabled={!duzenliYazar}
+                kaydet={(v) => { if (sayi(v) !== sayi(dz.tutar)) alanYaz(dz, 'tutar', v); }} />
               <Secim etiket="İçindeki KDV" defaultValue={String(sayi(dz.kdvOrani))} disabled={!duzenliYazar} secenekler={KDV_SECENEKLERI} onChange={alanDegisti(dz, 'kdvOrani')} />
-              <Girdi etiket="Ayın günü" type="number" min="1" max="31" defaultValue={dz.ayinGunu} disabled={!duzenliYazar}
-                onBlur={(e) => { if (sayi(e.target.value) !== dz.ayinGunu) alanDegisti(dz, 'ayinGunu')(e); }} />
+              <KayitliSayi etiket="Ayın günü" min="1" max="31" defaultValue={dz.ayinGunu} disabled={!duzenliYazar}
+                kaydet={(v) => { if (sayi(v) !== dz.ayinGunu) alanYaz(dz, 'ayinGunu', v); }} />
               <div className="tc-fa-duzenli-butce">
                 <ButceAlanlari
                   kategori={dz.kategori} birim={dz.butceBirimNo === null ? '' : String(dz.butceBirimNo)} kalem={dz.butceKalemi ?? ''} pasif={!duzenliYazar}
@@ -197,9 +205,9 @@ function AnalizSekmesi({ finans, yetki }: SekmeOzellikleri) {
           ipucu="Daha fazla senaryo daha kararlı olasılıklar verir ama daha yavaş hesaplanır."
           secenekler={secenekler([[500, '500 (hızlı)'], [1000, '1.000 (önerilen)'], [3000, '3.000 (hassas)']])}
           onChange={(e) => kaydet({ simulasyonSayisi: Number(e.target.value) })} />
-        <Girdi etiket="Çek karşılıksız çıkma olasılığı (%)" type="number" min="0" max="50" step="0.5" defaultValue={sayi(a.cekKarsiliksizOlasiligi)} disabled={!yonet}
+        <KayitliSayi etiket="Çek karşılıksız çıkma olasılığı (%)" min="0" max="50" step="0.5" defaultValue={sayi(a.cekKarsiliksizOlasiligi)} disabled={!yonet}
           ipucu="Simülasyonda portföydeki her çekin karşılıksız çıkma olasılığı."
-          onBlur={(e) => kaydet({ cekKarsiliksizOlasiligi: sayi(e.target.value) })} />
+          kaydet={(v) => kaydet({ cekKarsiliksizOlasiligi: sayi(v) })} />
         <Secim etiket="Batık sayılma süresi" defaultValue={String(a.batikGunu)} disabled={!yonet}
           ipucu="Vadesinden bu kadar gün geçmiş alacak Markov modelinde tahsil edilemez kabul edilir."
           secenekler={secenekler([[120, '120 gün'], [180, '180 gün (önerilen)'], [365, '365 gün']])}
@@ -216,9 +224,9 @@ function AnalizSekmesi({ finans, yetki }: SekmeOzellikleri) {
           const alan = agirlik[k]!;
           const simdi = A.subs[k];
           return (
-            <Girdi key={k} etiket={l} type="number" min="0" max="100" step="5" disabled={!yonet} defaultValue={Number(a[alan as keyof FinansAyari])}
+            <KayitliSayi key={k} etiket={l} min="0" max="100" step="5" disabled={!yonet} defaultValue={Number(a[alan as keyof FinansAyari])}
               ipucu={`${d} · şu an ${simdi === null ? '—' : Math.round(simdi)}`}
-              onBlur={(e) => kaydet({ [alan]: Math.min(100, Math.max(0, Math.round(sayi(e.target.value)))) })} />
+              kaydet={(v) => kaydet({ [alan]: Math.min(100, Math.max(0, Math.round(sayi(v)))) })} />
           );
         })}
       </div>
@@ -325,10 +333,10 @@ function IlkKurulumSekmesi({ finans, yetki, sec }: SekmeOzellikleri & { sec: (a:
       <form className="tc-fa-ayar-izgara" aria-label="İlk kurulum" onSubmit={(e) => { e.preventDefault(); void gonder(kurulumKomutlari(V, d, motor.bugun)); }}>
         <Girdi etiket="Şirket adı" required maxLength={200} value={d.ad} readOnly={kilitli} ipucu={kilitli ? "Satın Alma > Ayarlar'dan değiştirilir." : undefined} onChange={(e) => dg({ ad: e.target.value })} />
         <Secim etiket="Sektör" value={d.sektor} secenekler={Object.entries(SECTORS).map(([k, s]) => ({ deger: k, baslik: s.ad }))} onChange={(e) => dg({ sektor: e.target.value as FinansAyari['sektor'] })} />
-        <Girdi etiket="Altına düşmek istemediğiniz nakit" type="number" step="1000" value={d.esik} onChange={(e) => dg({ esik: e.target.value })} />
+        <Girdi etiket="Altına düşmek istemediğiniz nakit" type="number" required step="1000" value={d.esik} onChange={(e) => dg({ esik: e.target.value })} />
         <Girdi etiket="Banka hesabının adı" maxLength={100} placeholder="Örn. Ana banka hesabı" value={d.bankaAd} onChange={(e) => dg({ bankaAd: e.target.value })} />
-        <Girdi etiket="Bugünkü banka bakiyesi" type="number" step="0.01" value={d.banka} onChange={(e) => dg({ banka: e.target.value })} />
-        <Girdi etiket="Bugünkü kasa" type="number" step="0.01" value={d.kasa} onChange={(e) => dg({ kasa: e.target.value })} />
+        <Girdi etiket="Bugünkü banka bakiyesi" type="number" required step="0.01" value={d.banka} onChange={(e) => dg({ banka: e.target.value })} />
+        <Girdi etiket="Bugünkü kasa" type="number" required step="0.01" value={d.kasa} onChange={(e) => dg({ kasa: e.target.value })} />
         <div className="tc-fa-ayar-arac tc-fa-ayar-tam">
           <Dugme type="submit" tur="birincil" simge="check" disabled={!(yetki.ayar && yetki.hesapYonet)} yukleniyor={mesgul}>Kurulumu tamamla</Dugme>
           {!(yetki.ayar && yetki.hesapYonet) && <span className="tc-fa-soluk">Kurulum finans yönetimi yetkisi ister.</span>}

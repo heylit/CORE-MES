@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before } from 'node:test';
 import { emirBaslat, emirSayim, kararliSayimiSonuclandir, testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { emirlereVerilen } from './disari.ts';
+import { listedekiHazir } from './fason-adet-ortak.test.ts';
 import { ellePayiOrtami, type Cevap, type Dizi, type OrtamSecenegi } from './elle-payi-ortak.test.ts';
 import { tersCevir } from './servis/hareket.ts';
 
@@ -32,8 +33,12 @@ export function fasonOrtami(ad: string, secenek: OrtamSecenegi = {}) {
     (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [emir, opNo]))!.id;
   const emri = async (isEmriId: number): Promise<number> => (await o().sahip.tek<{ e: number }>('SELECT uretim_emri_id AS e FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.e;
 
-  const gidisYaz = async (x: FasonIsi, adet: number, ek: object = {}): Promise<Gidis> =>
-    istek('yonetici', 'POST', `/adimli-emirler/${await emri(x.isEmriId)}/is-emirleri/${x.isEmriId}/fason-gidis`, { adet, ...ek });
+  const gidisYaz = async (x: FasonIsi, adet: number, ek: object = {}): Promise<Gidis> => {
+    const denk = await listedekiHazir(o().vt, x.isEmriId, adet);
+    const c: Gidis = await istek('yonetici', 'POST', `/adimli-emirler/${await emri(x.isEmriId)}/is-emirleri/${x.isEmriId}/fason-gidis`, { adet, ...ek });
+    denk(c);
+    return c;
+  };
   // Taşınamayan adet döner.
   const gidis = async (x: FasonIsi, adet: number, ek: object = {}): Promise<number> => {
     const c = await gidisYaz(x, adet, ek);
@@ -51,6 +56,18 @@ export function fasonOrtami(ad: string, secenek: OrtamSecenegi = {}) {
     const n = await gidis(x, adet);
     await degistir('NULL', `= ${String(x.isEmriId)}`);
     return n;
+  };
+  // 5701'den önce fasona gitmiş parçayla bölünmüş iş gibi: gidiş bölme anında görünmez, sonra yerine konur. Bugün bölme bunu reddeder.
+  const eskiKolAyir = async (x: FasonIsi, adet: number): Promise<number> => {
+    const son = await adimi(x.k.id, 30);
+    const tasi = (kaynak: number, hedef: number) => o().sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE uretim_emirleri_fason_hareketi DISABLE TRIGGER USER');
+      await db.sorgu("UPDATE uretim_emirleri_fason_hareketi SET is_emri_id = $2 WHERE is_emri_id = $1 AND yon = 'gidis'", [kaynak, hedef]);
+      await db.sorgu('ALTER TABLE uretim_emirleri_fason_hareketi ENABLE TRIGGER USER');
+    });
+    await tasi(x.isEmriId, son);
+    const kol = await t.kolAyir(x.k.id, 2, adet).finally(() => tasi(son, x.isEmriId));
+    return kol;
   };
   const donus = async (x: FasonIsi, adet: number, ek: { siparisSatirId?: number; [ad: string]: unknown } = {}): Promise<Cevap<{ mesaj?: string }>> => istek('yonetici', 'POST', '/stok/mal-kabul', {
     tur: 'satin_alma', satirlar: [{ malzemeId: x.k.ham, miktar: String(adet), fasonIsi: { isEmriId: x.isEmriId }, ...ek, siparisSatirId: ek.siparisSatirId ?? await t.hizmetSiparisi(x.firma) }],
@@ -178,5 +195,5 @@ export function fasonOrtami(ad: string, secenek: OrtamSecenegi = {}) {
     const c = await istek('yonetici', 'POST', `/kalite-merkezi/kaynakta-muayene/${m}/onay`, { saglam, red });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
   };
-  return { ...t, kanaliAyarla, fasonFirmasi: firmaAc, isKur, adimi, gidisYaz, gidis, eskiGidis, donus, donusYazildi, donusCevaplandi, donen, tamamla, gidisDuzelt, firmada, istasyonda, stokOzeti, firmadakiLotlar, elleSatirlari, elleKalan, sarf, gidisHareketleri, istasyonaAl, sonaErdir, lotKoy, lottanVer, uretimLotuKoy, lotaSay, geriAlinmisGibi, partiAc, firmaAc, karantinaAc, fasonKarari, muayeneOnayla };
+  return { ...t, kanaliAyarla, fasonFirmasi: firmaAc, isKur, adimi, gidisYaz, gidis, eskiGidis, eskiKolAyir, donus, donusYazildi, donusCevaplandi, donen, tamamla, gidisDuzelt, firmada, istasyonda, stokOzeti, firmadakiLotlar, elleSatirlari, elleKalan, sarf, gidisHareketleri, istasyonaAl, sonaErdir, lotKoy, lottanVer, uretimLotuKoy, lotaSay, geriAlinmisGibi, partiAc, firmaAc, karantinaAc, fasonKarari, muayeneOnayla };
 }

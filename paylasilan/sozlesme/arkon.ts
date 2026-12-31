@@ -124,6 +124,20 @@ export const kayitEkleCevabi = z.object({
   // bitenEmirId: emrin son adımı bitti ama sonucu beklenen parçası var; terminal bunu bitiş özetinde yazar, bildirim gibi silinmez.
   uyarilar: z.array(z.object({ cid: z.string(), ileti: z.string(), bitenEmirId: z.number().int().positive().optional() })),
 });
+// 5479: Bitir'e basılınca sorulan eksik: sonraki operasyonun aldığı ama burada sayılmamış parça. null: soru yok (eksik yok, ya da bu bitiş
+// operasyonu kapatmaz: payı ya da çalışması biten kişi).
+export const bitisEksigi = z.object({
+  adet: z.number().int().positive(), opNo: z.number().int(), sonrakinde: z.number().int().nonnegative(), burada: z.number().int().nonnegative(),
+});
+export const bitisEksigiSorgusu = z.object({ paket: z.string().min(1).max(200) });
+export const bitisEksigiCevabi = z.object({ eksik: bitisEksigi.nullable() });
+// Eksik adedi sayıp bitirme: iki kayıt birlikte yazılır, biri olmazsa ikisi de yazılmaz. adet operatörün gördüğüdür; arada değiştiyse
+// (`degisti`) hiçbir şey yazılmaz, güncel eksik döner.
+export const sayarakBitirGovdesi = z.object({ sayim: kayitSatiri, bitis: kayitSatiri, adet: z.number().int().positive(), kaynak }).strict();
+export const sayarakBitirCevabi = z.discriminatedUnion('sonuc', [
+  z.object({ sonuc: z.literal('yazildi'), uyari: z.string().nullable(), bitenEmirId: z.number().int().positive().optional() }),
+  z.object({ sonuc: z.literal('degisti'), eksik: bitisEksigi.nullable() }),
+]);
 // cid: devralmayı doğuran reddedilmiş başlatma kaydı; devralma yazılınca o yansıma satırı çözülmüş sayılır.
 // durdurulanEmirId: makineyi tutan iş (`doluOlan.emir.id`); verilirse onun yeni hâli de istasyonun tabletlerine iletilir.
 // 4213-2: "Sorarak geç" engeline takılan başlatmanın gerekçeyle onayı. cid reddedilen başlatma kaydıdır; komut o kaydın makine ve kart
@@ -266,6 +280,10 @@ export type YansimalarCevabi = z.output<typeof yansimalarCevabi>;
 export type MakineDoluRedAyrintisi = z.output<typeof makineDoluRedAyrintisi>;
 export type KuralGecisiRedAyrintisi = z.output<typeof kuralGecisiRedAyrintisi>;
 export type KayitEkleCevabi = z.output<typeof kayitEkleCevabi>;
+export type BitisEksigi = z.output<typeof bitisEksigi>;
+export type BitisEksigiCevabi = z.output<typeof bitisEksigiCevabi>;
+export type SayarakBitirGovdesi = z.input<typeof sayarakBitirGovdesi>;
+export type SayarakBitirCevabi = z.output<typeof sayarakBitirCevabi>;
 export type MakineDevralGovdesi = z.input<typeof makineDevralGovdesi>;
 export type KuralGecisiOnayGovdesi = z.input<typeof kuralGecisiOnayGovdesi>;
 export type CalismaDevralRedAyrintisi = z.output<typeof calismaDevralRedAyrintisi>;

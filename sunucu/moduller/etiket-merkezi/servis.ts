@@ -11,6 +11,7 @@ import {
 } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import type { HataliEtiketHali } from '#paylasilan/sozlesme/stok.ts';
 import type { HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { KOD_ONEKI, okunurKod } from '#paylasilan/kod-sozlugu.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { defterIzleri } from '../denetim/disari.ts';
 import { izleriEkle, kisiAdlari } from '../kisiler/disari.ts';
@@ -24,8 +25,12 @@ import { emirlerinParcaRevizyonlari, emirNolari, hataliKaydi, hataliKayitlari, r
 import { yaziciAgiOku } from './ag.ts';
 import { tcpGonder, type Gonderici } from './gonderici.ts';
 import {
-  BEKLEYEN_GUN, basilmamaIletisi, basimIzi, basimSayilirMi, cikmadiIsaretlenebilir, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, hataliEtiketHalleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti, malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, sonra,
+  BEKLEYEN_GUN, basilmamaIletisi, basimIzi, basimSayilirMi, cikmadiIsaretlenebilir, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, hataliEtiketHalleri, basimGunu, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeEtiketiGirdisi, malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, sonra,
 } from './kurallar.ts';
+import { gkkOzetleri } from './gkk-ozeti.ts';
+import { hataliKunyeleri, koliKunyeleri, malzemeKunyeleri, refakatKunyeleri, uretimKunyeleri, type RefakatEtiketiSatiri, type UretimEtiketiSatiri } from './kunye.ts';
+import { adliKunye, rafKunyesi } from './kunye-kurallar.ts';
+import { ORTAK_CIZIMLER } from './tablo-cizimleri.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import {
   atlamaEkle, azOnceBasilanlar, basimZamanlari, baskiEkle, dusumBaskisiOku, dusumEkle, varsayilanSablonEkle, varsayilanSablonlariOku, etiketTurleriOku, sablonOlculeriOku, sablonOlcusuEkle, sonAtlamalar, sonBaskilar, sonBasimlar, yaziciEkle, yaziciGuncelle, yaziciOku, yaziciVarMi, yaziciYazanlari, yazicilariOku, type YaziciYazimi,
@@ -50,7 +55,17 @@ async function etkinOlculer(db: Db, anahtar?: string): Promise<Map<string, { olc
 async function etkinSecenek<T extends { olcu?: OzelOlcu }>(db: Db, sablon: Sablon, secenek: T): Promise<T> {
   if (secenek.olcu !== undefined || !olcusuDegisirMi(sablon.tur)) return secenek;
   const olcu = (await etkinOlculer(db, sablon.anahtar)).get(sablon.anahtar)?.olcu ?? null;
-  return olcu === null ? secenek : { ...secenek, olcu };
+  return olcu === null || !olcuSigar(sablon, olcu) ? secenek : { ...secenek, olcu };
+}
+
+// Kayıtlı ölçü eski çizim için verilmiş olabilir: yeni çizim o ölçüde okunmuyorsa basım durmaz, tasarım ölçüsüyle sürer ve listede yazar.
+function olcuSigar(sablon: Sablon, olcu: OzelOlcu): boolean {
+  try { olcuyuDenetle(sablon, olcu); return true; } catch (h) { if (h instanceof UygulamaHatasi) return false; throw h; }
+}
+function olcuyuDenetle(sablon: Sablon, olcu: OzelOlcu): void {
+  const olcekli = olcekliSablon(sablon, olcu);
+  const degerler = ORNEK_DEGERLER[sablon.tur];
+  if (olcekli !== null) ozelOlcuBilgisiUret(sablon, olcekli, [yerlesim(olcekli.sablon, degerler, false, sablon)], degerler);
 }
 
 async function sablonListesi(db: Db, anahtar?: string): Promise<SablonListesiOgesi[]> {
@@ -60,9 +75,11 @@ async function sablonListesi(db: Db, anahtar?: string): Promise<SablonListesiOge
   return HAZIR_SABLONLAR.filter((s) => anahtar === undefined || s.anahtar === anahtar).map((s) => {
     const kayit = olculer.get(s.anahtar);
     const tasarim = { genislik: s.genislik, yukseklik: s.yukseklik };
-    const etkin = kayit?.olcu ?? tasarim;
+    const sigmayan = kayit?.olcu && !olcuSigar(s, kayit.olcu) ? kayit.olcu : null;
+    const etkin = sigmayan === null ? kayit?.olcu ?? tasarim : tasarim;
     return {
-      ...s, ...etkin, ad: kayit?.olcu ? olculuAd(s.ad, tasarim, etkin) : s.ad, tasarim,
+      ...s, ...etkin, ad: etkin === tasarim ? s.ad : olculuAd(s.ad, tasarim, etkin), tasarim,
+      ...(sigmayan === null ? {} : { okunmayanOlcu: sigmayan }),
       yerlesim: s.yerlesim ?? 'serit', taban: s.taban ?? s.anahtar, varsayilan: etkinVarsayilan(s.taban ?? s.anahtar, varsayilanlar) === s.anahtar,
       degisiklik: kayit ? { kisi: adlar.get(kayit.kisiId) ?? null, zaman: kayit.zaman } : null,
     };
@@ -103,11 +120,7 @@ export async function sablonOlcusuYaz(db: Db, kullanici: Kullanici, anahtar: str
   const sablon = sablonBul(anahtar);
   if (!olcusuDegisirMi(sablon.tur)) throw dogrulama('Yazıcı denemesinin ölçüsü değişmez.');
   const yeni = olcu === null || (olcu.genislik === sablon.genislik && olcu.yukseklik === sablon.yukseklik) ? null : olcu;
-  if (yeni !== null) {
-    const olcekli = olcekliSablon(sablon, yeni);
-    const degerler = ORNEK_DEGERLER[sablon.tur];
-    if (olcekli !== null) ozelOlcuBilgisiUret(sablon, olcekli, [yerlesim(olcekli.sablon, degerler, false, sablon)], degerler);
-  }
+  if (yeni !== null) olcuyuDenetle(sablon, yeni);
   await sablonOlcusuEkle(db, anahtar, yeni, kullanici.id);
   const [oge] = await sablonListesi(db, anahtar);
   if (!oge) throw new Error('Şablon ölçüsü okunamadı.');
@@ -187,16 +200,24 @@ async function kayitDegerleri(db: Db, k: KayitSecimi, anahtar: string, okuyan: K
   const bulunanlar = new Map([...await kaynaktanOku(db, k, anahtar, okuyan)].map(([id, d]) => [id, d.filter((x) => x.iptal !== true)]));
   const basimlar = basimSayilirMi(k.tur) ? await basimZamanlari(db, defterTuru(k.tur), [...bulunanlar.keys()]) : new Map<number, string[]>();
   const basim = new Date();
-  const bulunan = k.idler.flatMap((id) => bulunanlar.get(id) ?? []).map((d) => ({
-    ...d, degerler: { ...d.degerler, basimIzi: basimIzi(k.tur, basimlar.get(d.id) ?? [], d.esik ?? null, basim) },
-  }));
+  const bulunan = k.idler.flatMap((id) => bulunanlar.get(id) ?? []).map((d) => {
+    const iz = basimIzi(k.tur, basimlar.get(d.id) ?? [], d.esik ?? null, basim);
+    return { ...d, degerler: { ...d.degerler, basimIzi: iz, basimYazi: iz ?? basimGunu(basim) } };
+  });
   return { bulunan, eksikler: k.idler.filter((id) => (bulunanlar.get(id) ?? []).length === 0) };
 }
 
+// Üretim malzemesinin etiketi: ortak künyeli çizimde iş, proje, ham madde lotu ve GKK'sı eklenir.
+async function uretimKayitlari(db: Db, anahtar: string, okuyan: Kullanici | null, satirlar: readonly (KayitDegeri & Pick<UretimEtiketiSatiri, 'parca' | 'son'>)[]): Promise<Map<number, KayitDegeri[]>> {
+  const kunyeler = ORTAK_CIZIMLER.has(anahtar) ? await uretimKunyeleri(db, okuyan, satirlar) : [];
+  return tekli(new Map(satirlar.map(({ parca: _parca, son: _son, ...d }, i) => [d.id, { ...d, degerler: { ...d.degerler, ...kunyeler[i] } }])));
+}
+const adiyla = (d: AlanDegerleri): AlanDegerleri => ({ ...d, ...adliKunye(d) });
 const tekli = (m: Map<number, KayitDegeri>): Map<number, KayitDegeri[]> => new Map([...m].map(([id, d]) => [id, [d]]));
 
 // okuyan: müşterinin malında müşterinin adı yalnız onu görebilene yazılır.
 async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string, okuyan: Kullanici | null = null): Promise<Map<number, KayitDegeri[]>> {
+  const kunyeli = ORTAK_CIZIMLER.has(anahtar);
   if (k.tur === 'konum') {
     const kodlar = await konumAdlari(db, k.idler);
     return tekli(new Map([...kodlar].map(([id, kod]) => [id, { id, baslik: kod, degerler: konumDegerleri(kod, new Date()) }])));
@@ -206,12 +227,12 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string, okuyan: Kul
     // Konumu açılmamış istasyonun teslim kodu yoktur; boş QR basılmaz, eksik sayılır.
     const konumlar = await istasyonKonumlari(db, k.idler);
     const adlar = await istasyonAdlari(db, [...konumlar.keys()]);
-    return tekli(new Map([...konumlar].map(([id, { kod }]) => [id, { id, baslik: kod, degerler: istasyonDegerleri(kod, adlar.get(id) ?? null, new Date()) }])));
+    return tekli(new Map([...konumlar].map(([id, { kod }]) => [id, { id, baslik: kod, degerler: adiyla(istasyonDegerleri(kod, adlar.get(id) ?? null, new Date())) }])));
   }
   if (k.tur === 'kalite-durum') {
     // Kimlik bakiye satırıdır; boş, lotsuz ya da olmayan satır eksik sayılır. Deftere de bakiye satırı yazılır.
     // 3124 a: değerler malzeme etiketinin alanlarını da taşır; eski kalite şablonu kendi alanlarını basar.
-    const satirlar = await malzemeEtiketiDegerleriOku(db, { bakiyeIdler: k.idler }, okuyan);
+    const satirlar = await malzemeEtiketiDegerleriOku(db, await malzemeEtiketleri(db, { bakiyeIdler: k.idler }), okuyan, kunyeli);
     return tekli(new Map(satirlar.flatMap(({ e, degerler }) => (e.bakiyeId === null || e.konumKod === null || e.miktar === null || e.kaliteDurumu === null ? [] : [[e.bakiyeId, {
       id: e.bakiyeId, baslik: `${e.lotNo} ${e.konumKod}`,
       degerler: { ...kaliteDurumDegerleri({ ...e, konumKod: e.konumKod, miktar: e.miktar, kaliteDurumu: e.kaliteDurumu }, new Date()), ...degerler },
@@ -227,42 +248,54 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string, okuyan: Kul
     const revizyonlar = await emirlerinParcaRevizyonlari(db, emirIdler);
     const lotlar = await sevkKalemlerininLotlari(db, kalemler.flatMap((x) => (x.kaynak === 'urun' && x.uretimEmriId !== null ? [{ ...x, uretimEmriId: x.uretimEmriId }] : [])));
     const toplam = k.koli?.sayi ?? 1;
-    return new Map(kalemler.map((x) => {
+    const satirlar = kalemler.flatMap((x) => {
       const emirNo = x.uretimEmriId === null ? null : emirAdlari.get(x.uretimEmriId) ?? null;
       const kayit = { ...x, revizyon: x.uretimEmriId === null ? null : revizyonlar.get(x.uretimEmriId)?.kod ?? null, lotlar: lotlar.get(x.kalemId) ?? [] };
       const m = x.malzemeNo === null ? null : malzemeler.get(x.malzemeNo) ?? null;
       const baslik = [x.firmaAdi, emirNo ?? x.belgeNo].filter(Boolean).join(' ') || `Kalem ${x.kalemId}`;
-      return [x.kalemId, Array.from({ length: toplam }, (_, i) => ({
-        id: x.kalemId, baslik, degerler: sevkKoliDegerleri(kayit, emirNo, m, i + 1, toplam, k.koli?.ici ?? null, new Date()),
-      }))];
-    }));
+      return Array.from({ length: toplam }, (_, i) => ({
+        ...x, id: x.kalemId, baslik, degerler: sevkKoliDegerleri(kayit, emirNo, m, i + 1, toplam, k.koli?.ici ?? null, new Date()),
+      }));
+    });
+    const kunyeler = kunyeli ? await koliKunyeleri(db, okuyan, satirlar) : [];
+    const kolileri = new Map<number, KayitDegeri[]>(kalemler.map((x) => [x.kalemId, []]));
+    satirlar.forEach(({ id, baslik, degerler }, i) => kolileri.get(id)!.push({ id, baslik, degerler: { ...degerler, ...kunyeler[i] } }));
+    return kolileri;
   }
   if (k.tur === 'teslim') {
     // 4404: olmayan ve (4871) iptal edilen teslim basılmaz (eksik); deftere teslimin kimliği yazılır, başlık teslim no.
     const basim = new Date();
-    return tekli(new Map((await teslimEtiketleri(db, k.idler)).map((t) => [t.id, { id: t.id, baslik: t.no, iptal: t.durum === 'iptal', degerler: teslimDegerleri(t, basim) }])));
+    return uretimKayitlari(db, anahtar, okuyan, (await teslimEtiketleri(db, k.idler)).map((t) => ({
+      id: t.id, baslik: t.no, iptal: t.durum === 'iptal', degerler: teslimDegerleri(t, basim), parca: t, son: { ad: 'TESLİM NO', deger: t.no },
+    })));
   }
   if (k.tur === 'malzeme-karti') {
     // 4706: numarasız, iptal ve başka lota birleşmiş kart basılmaz (eksik). Deftere lotun kart kimliği yazılır, başlık lot no.
     const basim = new Date();
-    return tekli(new Map((await malzemeKartlari(db, k.idler)).map((m) => [m.id, { id: m.id, baslik: m.no, degerler: malzemeKartiDegerleri(m, basim) }])));
+    return uretimKayitlari(db, anahtar, okuyan, (await malzemeKartlari(db, k.idler)).map((m) => ({
+      id: m.id, baslik: m.no, degerler: malzemeKartiDegerleri(m, basim), parca: m, son: { ad: 'KART KODU', deger: okunurKod(`${KOD_ONEKI['refakat-partisi']}:${m.id}`) },
+    })));
   }
   if (k.tur === 'uretim-etiketi') {
     // 4570: değerler yalnız stoktaki etiket kaydından; olmayan kimlik basılmaz (eksik). Deftere etiketin kimliği yazılır, başlık etiket no.
     const basim = new Date();
-    return tekli(new Map((await uretimEtiketleri(db, k.idler)).map((t) => [t.id, { id: t.id, baslik: t.no, degerler: uretimEtiketiDegerleri(t, basim) }])));
+    return uretimKayitlari(db, anahtar, okuyan, (await uretimEtiketleri(db, k.idler)).map((t) => ({
+      id: t.id, baslik: t.no, degerler: uretimEtiketiDegerleri(t, basim), parca: t, son: { ad: 'ETİKET NO', deger: t.no },
+    })));
   }
   if (k.tur === 'acilis-satiri') {
     // 4596: iptal ve lotsuz satır basılmaz (eksik). Deftere satırın kimliği yazılır, başlık lot no ve palet.
     const basim = new Date();
-    return tekli(new Map((await acilisEtiketleri(db, k.idler)).map((e) => [e.id, {
-      id: e.id, baslik: `${e.lotNo} P${e.paletNo}`,
-      degerler: acilisSatiriDegerleri({ ...e, giris: e.zaman, girisMiktar: e.miktar }, basim),
-    }])));
+    const satirlar = (await acilisEtiketleri(db, k.idler)).map((e) => {
+      const girdi = { ...e, giris: e.zaman, girisMiktar: e.miktar };
+      return { id: e.id, baslik: `${e.lotNo} P${e.paletNo}`, degerler: acilisSatiriDegerleri(girdi, basim), partiId: null, statuId: null, siparisSatirId: null, e: { ...girdi, ...SAYIMDAN_GELEN } };
+    });
+    const kunyeler = kunyeli ? await malzemeKunyeleri(db, okuyan, satirlar, basim) : [];
+    return tekli(new Map(satirlar.map(({ id, baslik, degerler }, i) => [id, { id, baslik, degerler: { ...degerler, ...kunyeler[i] } }])));
   }
   if (k.tur === 'malzeme') {
     const ozetler = await malzemeOzetleri(db, k.idler);
-    return tekli(new Map([...ozetler].map(([id, o]) => [id, { id, baslik: o.kod, degerler: malzemeDegerleri(o, new Date()) }])));
+    return tekli(new Map([...ozetler].map(([id, o]) => [id, { id, baslik: o.kod, degerler: adiyla(malzemeDegerleri(o, new Date())) }])));
   }
   // Lot, mal kabul ve refakat kartı tek kayıt okur; sorgular sırayla gider (aynı istemciye eşzamanlı sorgu verilmez).
   const sonuc = new Map<number, KayitDegeri[]>();
@@ -270,54 +303,54 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string, okuyan: Kul
     // İptal kart, olmayan kart ve (5346) hatalı parçanın lotu basılmaz (eksik); kartın emri iptalse emrin kuralı (409) bütün baskıyı durdurur. Deftere emrin
     // refakat kartı yazılır (3598): `id` partinin kimliği (basım partiye yazılır), başlık partinin etiketi (emir no-P sıra).
     const basim = new Date();
-    for (const id of k.idler) {
+    const satirlar: (RefakatEtiketiSatiri & { id: number })[] = [];
+    for (const id of new Set(k.idler)) {
       const r = await refakatPartisi(db, id);
       if (r === null || r.durum === 'iptal' || hataliParcaLotuMu(r.uretimLot?.no ?? null)) continue;
       const kart = await refakatKarti(db, r.uretimEmriId).catch((h: unknown) => { if (h instanceof UygulamaHatasi && h.kod === 'BULUNAMADI') return null; throw h; });
-      if (kart) sonuc.set(id, [{ id, baslik: r.uretimLot?.no ?? r.etiket, degerler: refakatPartisiDegerleri(kart, r, r, basim) }]);
+      if (kart) satirlar.push({ id, r, kart, degerler: refakatPartisiDegerleri(kart, r, r, basim) });
     }
-    return sonuc;
+    const kunyeler = kunyeli ? await refakatKunyeleri(db, okuyan, satirlar) : [];
+    return tekli(new Map(satirlar.map(({ id, r, degerler }, i) => [id, { id, baslik: r.uretimLot?.no ?? r.etiket, degerler: { ...degerler, ...kunyeler[i] } }])));
   }
   if (k.tur === 'hatali-parca') {
     // Başlık parçanın emri ve işlemidir; deftere hatalı kaydın kimliği yazılır.
-    for (const id of k.idler) {
+    const satirlar: { h: HataliKaydiOzeti; degerler: AlanDegerleri }[] = [];
+    for (const id of new Set(k.idler)) {
       const h = await hataliKaydi(db, id);
-      if (h) sonuc.set(id, [{ id, baslik: `${h.uretimEmri.emirNo} OP ${h.isEmri.opNo}`, degerler: hataliParcaDegerleri(h, new Date(), await emirLotAkisinda(db, h.uretimEmri.id)), esik: h.kararZamani }]);
+      if (h) satirlar.push({ h, degerler: hataliParcaDegerleri(h, new Date(), await emirLotAkisinda(db, h.uretimEmri.id)) });
     }
-    return sonuc;
+    const kunyeler = kunyeli ? await hataliKunyeleri(db, okuyan, satirlar) : [];
+    return tekli(new Map(satirlar.map(({ h, degerler }, i) => [h.id, {
+      id: h.id, baslik: `${h.uretimEmri.emirNo} OP ${h.isEmri.opNo}`, degerler: { ...degerler, ...kunyeler[i] }, esik: h.kararZamani,
+    }])));
   }
   // 3124 a: malzeme etiketi lotun her dolu bakiye satırı için ayrı basılır (durum bakiyenindir); eski lot şablonu lot başına bir etikettir.
   // Deftere iki şablonda da lot yazılır.
-  const bakiyeBasina = MALZEME_ETIKETI_ANAHTARLARI.has(anahtar);
-  for (const id of k.idler) {
-    const a = k.tur === 'mal-kabul' ? { malKabulId: id } : { partiId: id };
-    if (bakiyeBasina) {
-      const satirlar = await malzemeEtiketiDegerleriOku(db, a, okuyan);
-      sonuc.set(id, satirlar.map(({ e, degerler }) => ({ id: e.partiId, baslik: e.konumKod === null ? e.lotNo : `${e.lotNo} ${e.konumKod}`, degerler })));
-      continue;
+  const secim = (id: number) => (k.tur === 'mal-kabul' ? { malKabulId: id } : { partiId: id });
+  if (MALZEME_ETIKETI_ANAHTARLARI.has(anahtar)) {
+    const satirlar: (MalzemeEtiketi & { secilen: number })[] = [];
+    for (const id of new Set(k.idler)) { sonuc.set(id, []); satirlar.push(...(await malzemeEtiketleri(db, secim(id))).map((e) => ({ ...e, secilen: id }))); }
+    for (const { e, degerler } of await malzemeEtiketiDegerleriOku(db, satirlar, okuyan, kunyeli)) {
+      sonuc.get(e.secilen)!.push({ id: e.partiId, baslik: e.konumKod === null ? e.lotNo : `${e.lotNo} ${e.konumKod}`, degerler });
     }
-    const lotlar = await lotEtiketleri(db, a);
+    return sonuc;
+  }
+  for (const id of k.idler) {
+    const lotlar = await lotEtiketleri(db, secim(id));
     const mallar = await etiketteMusteriMali(db, okuyan, lotlar);
     sonuc.set(id, lotlar.map((e) => ({ id: e.partiId, baslik: e.lotNo, degerler: lotDegerleri({ ...e, musteriMali: mallar.get(e.partiId) ?? null }, new Date()) })));
   }
   return sonuc;
 }
 
+// Açılış sayımının paleti mal kabulden geçmemiştir.
+const SAYIMDAN_GELEN = { kaliteDurumu: null, malKabulSatirId: null, tedarikci: null, gkkyeGirdi: null, gkk: null } as const;
 // 4602: 100x100 kare aynı ortak malzeme etiketidir (varsayılan); bakiye başına basılır.
 const MALZEME_ETIKETI_ANAHTARLARI: ReadonlySet<string> = new Set(['malzeme-etiketi-100x50', 'malzeme-etiketi-100x100']);
-// Kalite Merkezi bu modülle aynı kattadır (ADR 0006): GKK özeti ithalle değil, kablolamadaki bağla gelir. Bağsız süreç malzeme
-// etiketini basmaz; GKK'sı okunamayan etikete "Bekliyor" yazılmaz.
-export type GkkOzetiCozucusu = (db: Db, malKabulSatirIdleri: readonly number[]) => Promise<ReadonlyMap<number, MalzemeGirisOzeti>>;
-let gkkOzetiCozucusu: GkkOzetiCozucusu | null = null;
-export const gkkOzetiCozucusuKaydet = (c: GkkOzetiCozucusu | null): void => { gkkOzetiCozucusu = c; };
-function gkkOzetleri(db: Db, idler: readonly number[]): Promise<ReadonlyMap<number, MalzemeGirisOzeti>> {
-  if (gkkOzetiCozucusu === null) throw new Error('Etiket Merkezi GKK özeti çözücüsü bağlanmamış (kablolama).');
-  return gkkOzetiCozucusu(db, idler);
-}
 // 3124 a: malzeme etiketinin değerleri sahiplerinden okunur: stok (lot, bakiye, mal kabul ve GKK'ya girişi), malzemeler (kart özellikleri),
 // Kalite Merkezi (GKK özeti) ve satın alma (yalnız tedarikçi adı ve sipariş no; fiyat okunmaz). Sorgular sırayla gider.
-async function malzemeEtiketiDegerleriOku(db: Db, a: Parameters<typeof malzemeEtiketleri>[1], okuyan: Kullanici | null): Promise<{ e: MalzemeEtiketi; degerler: AlanDegerleri }[]> {
-  const satirlar = await malzemeEtiketleri(db, a);
+async function malzemeEtiketiDegerleriOku<T extends MalzemeEtiketi>(db: Db, satirlar: readonly T[], okuyan: Kullanici | null, kunyeli: boolean): Promise<{ e: T; degerler: AlanDegerleri }[]> {
   if (satirlar.length === 0) return [];
   const kartlar = [...new Set(satirlar.map((e) => e.malzemeId))];
   const ozellikler = await malzemeOzellikleri(db, kartlar);
@@ -326,15 +359,16 @@ async function malzemeEtiketiDegerleriOku(db: Db, a: Parameters<typeof malzemeEt
   const siparisler = new Map((await siparisSatirlari(db, siparisIdleri)).map((r) => [r.id, r]));
   const mallar = await etiketteMusteriMali(db, okuyan, satirlar);
   const basim = new Date();
-  return satirlar.map((e) => ({
-    e,
-    degerler: malzemeEtiketiDegerleri({
+  const okunan = satirlar.map((e) => {
+    const siparis = e.siparisSatirId === null ? undefined : siparisler.get(e.siparisSatirId);
+    const girdi: MalzemeEtiketiGirdisi = {
       ...e, musteriMali: mallar.get(e.partiId) ?? null, ozellik: ozellikler.get(e.malzemeId) ?? null,
-      gkk: e.malKabulSatirId === null ? null : girisler.get(e.malKabulSatirId) ?? null,
-      tedarikci: e.siparisSatirId === null ? null : siparisler.get(e.siparisSatirId)?.tedarikciAdi ?? null,
-      siparisNo: e.siparisSatirId === null ? null : siparisler.get(e.siparisSatirId)?.siparisNo ?? null,
-    }, basim),
-  }));
+      gkk: e.malKabulSatirId === null ? null : girisler.get(e.malKabulSatirId) ?? null, tedarikci: siparis?.tedarikciAdi ?? null, siparisNo: siparis?.siparisNo ?? null,
+    };
+    return { e: girdi, ham: e, partiId: e.partiId, statuId: e.statuId, siparisSatirId: e.siparisSatirId, degerler: malzemeEtiketiDegerleri(girdi, basim) };
+  });
+  const kunyeler = kunyeli ? await malzemeKunyeleri(db, okuyan, okunan, basim) : [];
+  return okunan.map(({ ham, degerler }, i) => ({ e: ham, degerler: { ...degerler, ...kunyeler[i] } }));
 }
 
 // Raf Fabrika Haritası'ndan okunur; bölüm kodu ve bölme/kat sayısı rafın gözlerinden çıkar (gözü olmayan rafta boş kalır).
@@ -361,7 +395,8 @@ async function rafKayitlari(db: Db, idler: readonly number[]): Promise<Map<numbe
   const secili = await kullanimdakiRaflar(db, new Set(idler));
   return new Map(secili.map((r) => {
     const o = r.olcu;
-    return [r.id, { id: r.id, baslik: r.kod, degerler: rafDegerleri({ kod: r.kod, ad: r.ad, depo: r.depo, salonKodu: o?.salonKodu ?? null, bolmeSayisi: o?.bolme ?? 0, katSayisi: o?.kat ?? 0 }, new Date()) }];
+    const degerler = rafDegerleri({ kod: r.kod, ad: r.ad, depo: r.depo, salonKodu: o?.salonKodu ?? null, bolmeSayisi: o?.bolme ?? 0, katSayisi: o?.kat ?? 0 }, new Date());
+    return [r.id, { id: r.id, baslik: r.kod, degerler: { ...degerler, ...rafKunyesi(degerler) } }];
   }));
 }
 

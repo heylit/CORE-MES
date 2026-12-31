@@ -78,7 +78,7 @@ describe('gider belgesinde birim ve bütçe kalemi', () => {
     expect(await p.findByRole('option', { name: 'Kapatılmış departman (9)' })).toBeTruthy();
     expect([p.getByLabelText<HTMLSelectElement>('Birim').value, p.getByLabelText<HTMLSelectElement>('Bütçe kalemi').value]).toEqual(['9', 'yatirim']);
     yaz(p, 'Bütçe kalemi', '');
-    fireEvent.click(p.getByRole('button', { name: 'Değişiklikleri kaydet' }));
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]!.govde).toMatchObject({ butceBirimNo: 9, butceKalemi: null });
   });
@@ -91,7 +91,7 @@ describe('gider belgesinde birim ve bütçe kalemi', () => {
     const p = within(screen.getByRole('dialog'));
     await p.findByRole('option', { name: 'ORN Bakım' });
     yaz(p, 'Birim', '4');
-    fireEvent.click(p.getByRole('button', { name: 'Değişiklikleri kaydet' }));
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(p.getByLabelText('Birim').getAttribute('aria-invalid')).toBe('true'));
   });
 
@@ -103,7 +103,7 @@ describe('gider belgesinde birim ve bütçe kalemi', () => {
     const p = within(screen.getByRole('dialog'));
     expect(p.queryByLabelText('Birim')).toBeNull();
     yaz(p, 'Açıklama', 'ORN');
-    fireEvent.click(p.getByRole('button', { name: 'Değişiklikleri kaydet' }));
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]!.govde).not.toHaveProperty('butceBirimNo');
   });

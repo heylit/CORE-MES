@@ -99,8 +99,8 @@ describe('4820 kendiliğinden doldurma form başına bir kez', () => {
   });
 
   it('kabulden sonra form boş kalır, sekme dönüşünde kalem geri gelmez, uyarı çıkmaz; pencere yeniden açılınca güncel kalanla dolar', async () => {
-    const acik = [siparis()];
-    kur({ siparisler: acik, kabul: () => { acik[0] = siparis({ kalanMiktar: '3' }); return json(200, { belge: { id: 5, no: 'ORN-MK-5' }, hareketIdler: [] }); } });
+    const acik = [siparis({ malzemeId: 901 })];
+    kur({ siparisler: acik, kabul: () => { acik[0] = siparis({ malzemeId: 901, kalanMiktar: '3' }); return json(200, { belge: { id: 5, no: 'ORN-MK-5' }, hareketIdler: [] }); } });
     const istemci = sorguIstemcisi();
     const ilk = pencereAc(41, '/stok', istemci);
     await waitFor(() => expect(kalemler()).toHaveLength(1));
@@ -178,7 +178,7 @@ describe('4820 kendiliğinden doldurma form başına bir kez', () => {
   });
 
   it('siparişin tamamı kabul edilip açık listeden düşünce sekme dönüşünde "açık siparişlerde yok" uyarısı çıkmaz', async () => {
-    const acik = [siparis()];
+    const acik = [siparis({ malzemeId: 901 })];
     kur({ siparisler: acik, kabul: () => { acik.length = 0; return json(200, { belge: { id: 6, no: 'ORN-MK-6' }, hareketIdler: [] }); } });
     pencereAc(41);
     await waitFor(() => expect(kalemler()).toHaveLength(1));

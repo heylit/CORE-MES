@@ -144,7 +144,7 @@ export function VirFormu(p: Ozellikler) {
 }
 
 function VirIcerigi({ veri, yetki, acik, on, kapat }: Omit<Ozellikler, 'rec'> & { acik: AcikKayitDegeri<Vir> }) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const { kayit: rec, kimlik: rid } = acik;
 

@@ -6,7 +6,7 @@ import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliKaynaklar, emirPlanBitisleri, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
 import { hataliMarkaHurdalari } from '../moduller/markalama/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
-import { ekAdimSartnameleriSabitle as rotaEkAdimSartnameleri, emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, emirRotaKunyeleri as rotaEmirRotaKunyeleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
+import { altParcaAgaci as rotaAltParcaAgaci, rotasiYazilanlar as rotaRotasiYazilanlar, ekAdimSartnameleriSabitle as rotaEkAdimSartnameleri, emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, emirRotaKunyeleri as rotaEmirRotaKunyeleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
 import { emirIptalYansit as satinAlmaEmirIptalYansit, emirleKapatilabilirTalepler, emirleTalepleriKapat, emirSiparisSatirlari, talepleriEmirIcinKilitle, emirTedarikDurumlari, emrinAlternatifSiparisleri, fasonSiparisTedarikcileri } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { acikIsMakineleri as smartesAcikIsMakineleri, gonderimTetigiDinleyicisi as smartesGonderimTetigi, kapanisDurumu as smartesKapanisDurumu } from '../moduller/smartes/disari.ts';
@@ -93,6 +93,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('sayımın lotu -> stok', uretimEmirleri.sayimLotuCozucusuKaydet, stok.sayimLotu),
     // Eksi sayım seçilen lotun elindekini aşamaz; lotun soyunu stok bilir (salt okunur).
     bag('eksi sayımın lot soyu -> stok', uretimEmirleri.lotSoyuCozucusuKaydet, stok.sayimLotuSoyu),
+    bag('numarası değişen lotun bugünkü kartı -> stok', uretimEmirleri.kartNumaralariCozucusuKaydet, stok.bugunkuKartlar),
     bag('emir bitti -> stok', uretimEmirleri.emirBittiDinle, stok.emirBittiYansit),
     bag('biten emir yeniden açıldı -> stok ayırmayı geri verir', uretimEmirleri.ayirmayiGeriVerenKaydet, stok.ayirmayiGeriVer),
     // 5526: kaynağında muayenenin açık randevusu işle birlikte taşınır ya da kapanır.
@@ -104,10 +105,13 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('emir birleşti -> stok', uretimEmirleri.emirBirlestiDinle, stok.emirBirlestiYansit),
     // 4641 D2 (Risk D2 koşul 2): kolun ilk adımının payı bölmeyle aynı işlemde üstün ayrılanından kola geçer.
     bag('emir bölündü -> stok', uretimEmirleri.emirBolunduDinle, stok.emirBolunduYansit),
+    bag('emir bölündü -> kalite merkezi emre özel numune planı', uretimEmirleri.emirBolunduDinle, kaliteMerkezi.emirBolunduPlani),
     bag('kolun kalan adımları değişti -> stok', uretimEmirleri.kolAdimlariDegistiDinle, stok.kolAdimlariDegistiYansit),
+    bag('kolun kalan adımları değişti -> kalite merkezi emre özel numune planı', uretimEmirleri.kolAdimlariDegistiDinle, kaliteMerkezi.kolAdimlariPlani),
     bag('hatalı kol geri alındı -> stok', uretimEmirleri.kolGeriAlindiDinle, stok.kolGeriAlindiYansit),
     // 4282 (Risk p6): dağıtılan emrin ayrılanı partilere aynı işlemde geçer.
     bag('emir partilere dağıtıldı -> stok', uretimEmirleri.emirDagitildiDinle, stok.emirDagitildiYansit),
+    bag('emir partilere dağıtıldı -> kalite merkezi emre özel numune planı', uretimEmirleri.emirDagitildiDinle, kaliteMerkezi.emirDagitildiPlani),
     // 4391: üst kaydın açık hazırlık görevleri partilere aynı işlemde geçer (eşleme OP numarasıyla).
     bag('emir partilere dağıtıldı -> projeler hazırlık görevleri', uretimEmirleri.emirDagitildiDinle, async (db: Db, o: { uretimEmriId: number; ustKayit: boolean; partiler: readonly { emirId: number }[]; kisiId: number }) => {
       if (!o.ustKayit) return;
@@ -153,6 +157,9 @@ export function uretimEmirleriBaglari(): Bag[] {
     }), [emirSiparisSatirlari, sevkiyat.acikFasonGidisiVarMi, sevkiyat.acikUrunSevkliEmirler, sevkiyat.emirlerinSevkDurumu, stok.kopmadaKaybolanlar, stok.kopmaAraParcalari, stok.kopmaAraParcaCikar]
       .every((f) => typeof f === 'function') ? kopmaEngelleri : undefined),
     bag('emir bitti -> rota gerçekleşen süre önerisi', uretimEmirleri.emirBittiDinle, rotaEmirBittiYansit),
+    // Dinleyicilerin ilki: parçası ayrılan partinin planı ve terminal iletisi yeni lotla kurulur.
+    bag('adım bitti -> stok, partilerin lot payı', uretimEmirleri.adimBittiDinle, stok.adimBittiYansit),
+    bag('fason tamamlandı -> stok, partilerin lot payı', uretimEmirleri.fasonTamamlandiDinle, stok.adimBittiYansit),
     bag('adım bitti -> rota gerçekleşen süre önerisi', uretimEmirleri.adimBittiDinle, rotaAdimBittiYansit),
     bag('iş emri kopyalandı -> rota şartname sabiti', uretimEmirleri.isEmriKopyalandiDinle, isEmriKopyalandiYansit),
     bag('fason hareketi -> sevkiyat', uretimEmirleri.fasonHareketiDinle, sevkiyat.fasonHareketiYansit),
@@ -175,7 +182,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('rota, satın alma ve stok -> sipariş açılışı', (emirBaglari: typeof siparisEmirBaglari) => uretimEmirleri.siparisAcilisiCozuculeriKaydet({
       turunRotasi: rotaSiparisAcilisiRotasi, revizyonunRotasi: rotaRevizyonunRotasi, emreKopyala: rotaEmreKopyala, emirBaglari,
       rezervesiVar: async (db, emirId) => (await stok.emrinRezerveleri(db, emirId)).size > 0,
-    }), [uretimEmirleri.siparisAcilisiCozuculeriKaydet, rotaSiparisAcilisiRotasi, rotaRevizyonunRotasi, rotaEmreKopyala, emirTedarikDurumlari, stok.emirMalzemeFisleri, stok.emrinRezerveleri]
+      altParca: { rotalilar: rotaRotasiYazilanlar, agac: rotaAltParcaAgaci, serbest: stok.yeniIseSerbest },
+    }), [uretimEmirleri.siparisAcilisiCozuculeriKaydet, rotaSiparisAcilisiRotasi, rotaRevizyonunRotasi, rotaEmreKopyala, rotaAltParcaAgaci, emirTedarikDurumlari, stok.emirMalzemeFisleri, stok.emrinRezerveleri, stok.yeniIseSerbest]
       .every((f) => typeof f === 'function') ? siparisEmirBaglari : undefined),
     // 3576: iptal olayı aynı işlemde emrin açık hazırlık görevlerini kapatır; 15 dakikalık iş yedek kalır.
     // 4877: majör ve kritikte hatalı parçanın kararı kurul imzası bekler; bekleyen kayda ikinci karar yazılmaz.

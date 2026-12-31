@@ -188,8 +188,7 @@ test.describe('yönetici', () => {
   test.describe('K4 Kaynaklar ve Raporlar', () => {
     for (const [yol, baslik] of [
       ['tedarikciler', 'Tedarikçi kalitesi'], ['belgeler', 'Belgeler ve sertifikalar'],
-      ['biten-muayeneler', 'Biten muayeneler'], ['gostergeler', 'Kalite göstergeleri'], ['degisiklik-izi', 'Değişiklik izi'],
-      ['arsiv', 'Arşiv'], ['ayarlar', 'Ayarlar ve veri'],
+      ['biten-muayeneler', 'Biten muayeneler'], ['gostergeler', 'Kalite göstergeleri'],
     ] as const) {
       test(`${baslik} açılır`, async ({ page, ac }) => {
         await ac(`/kalite-merkezi/${yol}`);
@@ -197,12 +196,53 @@ test.describe('yönetici', () => {
       });
     }
 
-    test('Ölçü aletleri bölümü ve eski cihaz adresi Ölçü Aletleri sayfasını, Kullanıcılar Sistem Yetkileri sayfasını açar (4877)', async ({ page, ag, ac }) => {
+    test('Arşiv sayfasının eski adresi Kalite işlerini açar (5364)', async ({ page, ac }) => {
+      await ac('/kalite-merkezi/arsiv');
+      await expect(page).toHaveURL(/\/kalite-merkezi$/);
+    });
+
+    // 5364: iz listesi Denetim Kaydı'ndadır; eski adres aramasıyla birlikte oraya gider.
+    for (const genislik of [360, 768, 1280]) {
+      test(`Kalite kayıtları ${genislik}: eski Değişiklik izi adresi açar, yatay taşmaz`, async ({ page, ag, ac }) => {
+        await page.setViewportSize({ width: genislik, height: 800 });
+        await ac('/kalite-merkezi/degisiklik-izi?ara=ORN');
+        await expect(page).toHaveURL(/\/denetim\/kalite-kayitlari\?ara=ORN$/);
+        await expect(page.getByRole('heading', { name: 'Kalite kayıtları' }).first()).toBeVisible();
+        await expect(page.getByRole('searchbox', { name: 'Ara' })).toHaveValue('ORN');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        expect(ag.hatalar).toEqual([]);
+      });
+    }
+
+    for (const genislik of [360, 768, 1280]) {
+      test(`Kalite ayarları ${genislik}: eski Ayarlar adresi Sistem Ayarları'nda açar, iki konu da kaydedilebilir, yatay taşmaz (5364)`, async ({ page, ag, ac }) => {
+        await page.setViewportSize({ width: genislik, height: 800 });
+        await ac('/kalite-merkezi/ayarlar');
+        await expect(page).toHaveURL(/\/ayarlar\?bolum=kalite&konu=kalite-ortak-baslik$/);
+        const baslik = page.getByRole('form', { name: 'Ortak form başlığı' });
+        await expect(baslik.getByLabel('Firma adı')).toBeVisible();
+        await expect(baslik.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+        await ac('/ayarlar?bolum=kalite&konu=kalite-aql');
+        await expect(page.getByRole('form', { name: 'Muayene seviyesi ve AQL' }).getByLabel('Majör AQL').first()).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        expect(ag.hatalar).toEqual([]);
+      });
+    }
+
+    test('Ölçü aletleri bölümü ve eski kalibrasyon adresi aletleri burada açar, menüde ayrı sayfa yoktur (5679); Kullanıcılar Sistem Yetkileri sayfasını açar (4877)', async ({ page, ag, ac }) => {
       await ac('/kalite-merkezi');
       await page.getByRole('navigation', { name: 'Kalite Merkezi menüsü' }).getByRole('link', { name: 'Ölçü aletleri' }).click();
-      await expect(page).toHaveURL(/\/kalibrasyon$/);
+      await expect(page).toHaveURL(/\/kalite-merkezi\/cihazlar$/);
+      await expect(page.getByRole('button', { name: 'Alet ekle' })).toBeVisible();
+      await page.getByRole('tab', { name: 'Alet türleri' }).click();
+      await expect(page).toHaveURL(/\/kalite-merkezi\/alet-turleri$/);
+      await expect(page.getByRole('table', { name: 'Alet türleri' })).toBeVisible();
+      await page.goBack();
       await page.goBack();
       await expect(page).toHaveURL(/\/kalite-merkezi$/);
+      await expect(page.locator('nav a[href="/kalibrasyon"]')).toHaveCount(0);
+      await ac('/kalibrasyon/turler');
+      await expect(page).toHaveURL(/\/kalite-merkezi\/alet-turleri$/);
       await ac('/kalite-merkezi/kullanicilar');
       await expect(page).toHaveURL(/\/personel\/sistem-yetkileri$/);
       expect(ag.hatalar).toEqual([]);
@@ -213,10 +253,10 @@ test.describe('yönetici', () => {
 // Her rolde görünürlük (553 2): açmak, adres değişmeden ekranın gövdesinin açılmasıdır. Stüdyo görünümleri (217 b) çerçevedir, denenmez.
 // Ölçü tek genişlikte alınır: görünürlük genişliğe bağlı değildir. "Ayarlar" yetkisizde açılmaz ama adres yerinde kalabilir; yetkisizde
 // açılmadığı birim testindedir (KaliteMerkeziYeni.test.tsx).
-const GORUNUMLER = ['', 'parcalar', 'kutuphane', 'muayeneler', 'biten-muayeneler', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'dof', 'cihazlar',
-  'tedarikciler', 'belgeler', 'formlar', 'kullanicilar', 'terimler', 'gostergeler', 'degisiklik-izi', 'arsiv'] as const;
-// Kaydı başka sayfada duran görünüm, o sayfayı açabilen kişide oraya gider (4877); açamayan burada kalır.
-const TASINAN: Readonly<Record<string, string>> = { '/kalite-merkezi/cihazlar': '/kalibrasyon', '/kalite-merkezi/kullanicilar': '/personel/sistem-yetkileri' };
+const GORUNUMLER = ['', 'parcalar', 'kutuphane', 'muayeneler', 'biten-muayeneler', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'dof', 'cihazlar', 'alet-turleri',
+  'tedarikciler', 'belgeler', 'formlar', 'kullanicilar', 'terimler', 'gostergeler', 'degisiklik-izi'] as const;
+// Kaydı başka sayfada duran görünüm, o sayfayı açabilen kişide oraya gider (4877).
+const TASINAN: Readonly<Record<string, string>> = { '/kalite-merkezi/kullanicilar': '/personel/sistem-yetkileri', '/kalite-merkezi/degisiklik-izi': '/denetim/kalite-kayitlari' };
 const kapali = (page: Page) => page.getByRole('heading', { name: 'Yetkiniz yok' })
   .or(page.getByText('Bu sayfa bulunamadı ya da size açık değil.'))
   .or(page.getByText("Kalite Merkezi'ni görme yetkiniz yok."));
@@ -238,11 +278,12 @@ async function acilir(page: Page, isaret: ReturnType<Page['locator']>, adres: st
 // Liste eski görünümle yapılan eşitlik ölçümünün (582, 681) sonucudur; eski görünüm kalktı (979 a), liste değişirse görünürlük değişmiştir.
 const ACILAN: Readonly<Record<Hesap, readonly string[]>> = {
   'ornek.yonetici': GORUNUMLER,
-  'ornek.mudur': GORUNUMLER,
+  // Kullanıcılar yalnız yetki sayfasını açabilende vardır (5364).
+  'ornek.mudur': GORUNUMLER.filter((g) => g !== 'kullanicilar'),
   'ornek.planlama': [],
   'ornek.operator1': [],
   'ornek.operator2': [],
-  'ornek.kalite': GORUNUMLER,
+  'ornek.kalite': GORUNUMLER.filter((g) => g !== 'kullanicilar'),
   'ornek.depo': [],
   'ornek.satis': [],
   'ornek.satinalma': [],

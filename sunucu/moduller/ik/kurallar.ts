@@ -1,5 +1,6 @@
 import type { VeriIslemi } from '#paylasilan/islemler.ts';
 import type { IkAlani, IkRolu, IkTuru, PuantajDurumu } from '#paylasilan/sozlesme/ik.ts';
+import { PUANTAJ_FAZLA_TURLERI } from '#paylasilan/sozlesme/ik.ts';
 import { BES_GIRIS_TURLERI } from '#paylasilan/sozlesme/ik-bes.ts';
 import type { BesTuru } from '#paylasilan/sozlesme/ik-bes.ts';
 
@@ -431,6 +432,14 @@ export function iletisimDenetle(kimlik: string, benimPersonel: string | null): K
 export function kesinlestirmeDenetle(kesinlesmisVar: boolean, islemler: readonly string[], donem: string, bugun: string): KuralHatasi | null {
   if (donem > bugun.slice(0, 7)) return gecersiz('Gelecek ayın bordrosu kesinleştirilemez.');
   return kesinlesmisVar && !islemler.includes('ik.bordro-kilit-ac') ? yetki('Bu ayın bordrosu kesinleşmiş; yeniden kesinleştirmek için kilit açma yetkisi gerekir.') : null;
+}
+
+// Motor mesaiyi onayına bakmadan hesaba katar (IK-33): onaylanmamış saat ödenmesin diye ay, bordrosu kesinleşecek kişilerin
+// ücretli mesaileri karara bağlanmadan kapanmaz. Onayı boş eski kayıt onaylı sayılır.
+export function bekleyenMesaiDenetle(mesailer: readonly Govde[], personeller: readonly string[], donem: string): KuralHatasi | null {
+  const n = mesailer.filter((d) => d['kind'] === 'att' && d['onay'] === 'Beklemede' && personeller.includes(String(d['empId']))
+    && (PUANTAJ_FAZLA_TURLERI as readonly string[]).includes(String(d['tur'])) && String(d['tarih']).startsWith(`${donem}-`)).length;
+  return n === 0 ? null : gecersiz(`${n} mesai kaydı onay bekliyor; bu ay kesinleşmez. Önce onaylanmalı ya da silinmeli; kimse kendi mesaisini onaylayamaz.`);
 }
 
 export interface BordroSonucu {

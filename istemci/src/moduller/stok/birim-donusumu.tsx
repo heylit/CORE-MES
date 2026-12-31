@@ -161,9 +161,9 @@ export function IkinciBirimGirdisi({ d, stokMiktar, degistir }: { d: SiparisDonu
 
 // 3332-2 a: sipariş birimi stok biriminden farklı ve kartta dönüşüm yoksa teslim sipariş biriminde ayrıca yazılır (ör. tartılan kg);
 // sunucu bu miktar olmadan satırı reddeder.
-export function SiparisMiktariGirdisi({ d, deger, degistir }: { d: SiparisDonusumu; deger: string; degistir: (v: string) => void }) {
+export function SiparisMiktariGirdisi({ d, deger, degistir, hata }: { d: SiparisDonusumu; deger: string; degistir: (v: string) => void; hata?: string }) {
   if (!birimFarkli(d) || ikinciBirim(d) !== null) return null;
-  return <Girdi etiket={`Siparişe teslim (${d.birim})`} inputMode="decimal" value={deger} required onChange={(e) => degistir(e.target.value)}
+  return <Girdi etiket={`Siparişe teslim (${d.birim})`} {...(hata === undefined ? {} : { hata })} inputMode="decimal" value={deger} required onChange={(e) => degistir(e.target.value)}
     ipucu={`Kartta dönüşüm yok; siparişe yazılacak ${d.birim} miktarını girin (ör. tartılan).`} />;
 }
 

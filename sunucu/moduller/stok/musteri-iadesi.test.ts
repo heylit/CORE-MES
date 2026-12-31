@@ -15,6 +15,7 @@ import { sevkIzleri } from '../sevkiyat/disari.ts';
 import { malKabulAlaniCiz, onayKarari } from '../../test-ortak.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { EmirCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { iadelerinAsilLotlari } from './disari.ts';
 import { ecoYaz } from './degisiklik-karari-ortak.test.ts';
 
 // 4892 (kullanıcı 23.12 a): müşteriden dönen parça kartın ayarına bakmadan karantinaya karar bekliyor girer; kalite kararı olmadan sevke ve
@@ -319,6 +320,9 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     assert.deepEqual([n?.kaynak, n?.durum, n?.mrb, n?.lot, n?.emir, n?.miktar, n?.sorumlu], ['Müşteri şikâyeti', 'Açık', 'Karar bekliyor', '', '', 2, 'Deneme depo']);
     for (const parca of ['mal kabulde sistem açtı', 'Deneme Müşteri', 'neden Hatalı', siparisNo, l!.partiEtiketi!, 'ORN çapak']) assert.ok(String(n?.tanim).includes(parca), `${parca}: ${String(n?.tanim)}`);
     assert.deepEqual([await bakiye(m, asil), await bakiye(m, i.parti)], [{ 'kabul:serbest': 2 }, { 'karantina:karar_bekliyor': 2 }]);
+    // 5702: iadenin etiketi sevkte çıkan asıl lotu yazar; iade olmayan lotta boştur.
+    const lotNo = (await o().vt.tek<{ l: string }>('SELECT lot_no AS l FROM stok_parti WHERE id = $1', [asil]))!.l;
+    assert.deepEqual([...await o().vt.tx((db) => iadelerinAsilLotlari(db, [i.parti, asil]))], [[i.parti, lotNo]]);
     assert.equal((await ncrYaz(`ncr-iade-${i.satir}`, { ciddiyet: 'Kritik' }, 'depo')).durum, 403, 'depocu uygunsuzluğu kalite ucundan değiştiremez');
 
     interface Bilgi { musteriAdi: string; neden: string; siparisNo: string; asilLot: string; asilLotEldeki: string; ncrNo: string }
@@ -646,6 +650,22 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     const sonuc = await Promise.all([kararVer(i.satir, [['hurda', '3']]), kararVer(i.satir, [['kabul', '3']], 'kalite')]);
     assert.deepEqual(sonuc.map((x) => x.durum).sort(), [200, 409], JSON.stringify(sonuc.map((x) => x.govde)));
     assert.equal(Object.values(await bakiye(m)).reduce((t, x) => t + x, 0) + (await cikislar(i.parti)).reduce((t, x) => t + Number(x.m), 0), 3);
+  });
+
+  test('5678: iade kararı ve yeniden kontrol, stoğa dönen adedin etiketini verir; bekleyen, hurda ve geri gönderilen etiket almaz', async () => {
+    const i = await iadeEt(await malzeme(), '10');
+    const etiketi = async (cevap: Promise<{ durum: number; govde: unknown }>) => {
+      const r = await cevap;
+      assert.equal(r.durum, 200, JSON.stringify(r.govde));
+      const etiketler = (r.govde as { etiketler?: { tur: string; id: number }[] }).etiketler ?? [];
+      assert.ok(etiketler.every((e) => e.tur === 'kalite-durum'));
+      return (await o().sahip.sorgu<{ a: string }>(
+        "SELECT kalite_durumu || ' ' || miktar::float8::text AS a FROM stok_bakiye WHERE id = ANY($1::int[]) AND parti_id = $2 ORDER BY 1", [etiketler.map((e) => e.id), i.parti])).map((x) => x.a);
+    };
+    assert.deepEqual(await etiketi(gkk(i.satir, '0', '10')), []);
+    assert.deepEqual(await etiketi(kararVer(i.satir, [['hurda', '1'], ['geri_gonder', '1'], ['yeniden_isle', '4']])), []);
+    assert.deepEqual(await etiketi(kararVer(i.satir, [['kabul', '2'], ['sartli_kabul', '1']])), ['sartli 1', 'serbest 2']);
+    assert.deepEqual(await etiketi(yenidenKontrol(i.satir, '3', '1')), ['serbest 5']);
   });
 
   test('aynı anda yazılan iki yarım karar bekleyeni, iki yeniden kontrol yeniden işleneni aşamaz', async () => {

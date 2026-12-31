@@ -170,11 +170,11 @@ describe('malzemesi yazılmamış fason işinde ürün iki kez açılmaz', () =>
     await t.don(x, 10);
     assert.equal(await t.urunAdedi(x), 10);
   });
-  test("5 döndü, 5 adet ayrıldı: ana işin kalan 4 dönüşü yazılır", async () => {
+  test("5 döndü; giden parça artık ayrılmaz, önceden 5 adet ayrılmışsa ana işin kalan 4 dönüşü yazılır", async () => {
     const x = await giden();
     await t.don(x, 5);
-    const b = await t.istek('yonetici', 'POST', `/adimli-emirler/${String(x.k.id)}/bol`, { adimSira: 2, adet: 5, birlesmeOpNo: 30, surum: await t.surum(x.k.id) });
-    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    await assert.rejects(t.kolAyir(x.k.id, 2, 5), /9 adet fasona gönderildi/);
+    await t.eskiKolAyir(x, 5);
     await t.don(x, 4);
     assert.equal(await t.urunAdedi(x), 9);
   });

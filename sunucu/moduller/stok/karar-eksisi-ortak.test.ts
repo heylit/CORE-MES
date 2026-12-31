@@ -114,7 +114,7 @@ export function kararEksisiOrtami(onek: string) {
     yuklenen.set(ad, k);
     return k;
   };
-  const kart = async (tur: 'hammadde' | 'mamul'): Promise<number> => {
+  const kart = async (tur: 'hammadde' | 'mamul' | 'yarimamul'): Promise<number> => {
     sira += 1;
     return (await o().sahip.tek<{ no: number }>(
       `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
@@ -159,12 +159,12 @@ export function kararEksisiOrtami(onek: string) {
   const girisSec = (id: number, op10Yeri: number, sonraki: number) => o().sahip.sorgu(
     `INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) SELECT id, CASE op_no WHEN 10 THEN $2::int WHEN 20 THEN $3::int ELSE $4::int END, NULL FROM uretim_emirleri_is_emri
       WHERE uretim_emri_id = $1 AND op_no IN (10, 20, 30, 40) ON CONFLICT DO NOTHING`, [id, op10Yeri, freze.konum, sonraki]);
-  const basla = async (id: number): Promise<void> => { const op = await kisi('operator'); await tx((db) => emirBaslat(db, op, id)); };
+  const basla = async (id: number, kart?: number): Promise<void> => { const op = await kisi('operator'); await tx((db) => emirBaslat(db, op, id, undefined, undefined, undefined, kart === undefined ? undefined : { refakatPartisiId: kart, gerekce: null })); };
   const bitir = async (id: number, isEmriId?: number): Promise<void> => { const op = await kisi('operator'); await tx((db) => emirBitir(db, op, id, undefined, undefined, isEmriId)); };
-  const say = async (id: number, adet: number, tur: 'saglam' | 'hurda' = 'saglam'): Promise<void> => {
+  const say = async (id: number, adet: number, tur: 'saglam' | 'hurda' = 'saglam', kart?: number): Promise<void> => {
     const op = await kisi('operator');
     const neden = tur === 'hurda' ? { hurdaNedeniId: await ekle("SELECT id FROM hurda_nedeni WHERE kod = 'ORN-HN'") } : {};
-    await tx((db) => operatorTerminaliyle(db, () => emirSayim(db, op, id, sayimGovdesi.parse({ tur, adet, ...neden }), { ilkParca: 'gerekmez' })));
+    await tx((db) => operatorTerminaliyle(db, () => emirSayim(db, op, id, sayimGovdesi.parse({ tur, adet, ...neden, ...(kart === undefined ? {} : { refakatPartisiId: kart }) }), { ilkParca: 'gerekmez' })));
   };
   const op10 = async (e: Emir, adet: number): Promise<void> => { await basla(e.id); await say(e.id, adet); await bitir(e.id); };
   // OP 30 birleşmiş emirde sayılır.
@@ -341,6 +341,6 @@ export function kararEksisiOrtami(onek: string) {
 
   return {
     yer: { get hm() { return hm; }, get depo() { return depo; }, get kalite() { return kalite; }, get freze() { return freze; } },
-    alindi, alinmadan, ayir, basla, bitir, denge, dondu, durum, ekle, emirAc, fasonFirma, fasonaGonder, fasondanDondu, girisKarari, gonder, isEmriNo, kismiFason, surumu, hareketleri, istasyon, istek, karar, kart, kisi, kisiler, kolAyir, makineEkle, o, olur, op10, op30, reworkYap, say, statu, tx, urunuGonder, yeniFreze,
+    alindi, alinmadan, ayir, basla, bitir, denge, dondu, durum, ekle, emirAc, fasonFirma, fasonaGonder, fasondanDondu, girisKarari, gonder, isEmriNo, kismiFason, kolMakinesi, surumu, hareketleri, istasyon, istek, karar, kart, kisi, kisiler, kolAyir, makineEkle, o, olur, op10, op30, reworkYap, say, statu, tx, urunuGonder, yeniFreze,
   };
 }

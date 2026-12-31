@@ -43,7 +43,7 @@ const okunmayanlar = (yer: Locator, kendiYazisi = false) => yer.evaluate((kutu: 
 }, kendiYazisi);
 
 test('panelde ve sayfa zemininde her ton okunur', async ({ page, ac }) => {
-  await ac('/kalibrasyon');
+  await ac('/kalite-merkezi/cihazlar');
   await expect(page.locator('.tc-rozet').first()).toBeVisible();
   for (const zemin of ['--panel-solid', '--bg']) {
     await page.evaluate((z) => {

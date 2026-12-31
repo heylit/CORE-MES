@@ -66,6 +66,7 @@ describe('stok: işin kendi lotu müşterinin malıysa (gerçek PostgreSQL)', { 
     await s().sorgu('DELETE FROM stok_emir_rezerve_istegi WHERE uretim_emri_id = $1', [a.id]);
     const b = await bekleyenIs(a.ham);
     await dagit(a.ham);
-    assert.deepEqual([once, await ayrilan(a.ham, a.id, b.id)], [[45], [45, 0]]);
+    // Alınan yarının ayrılanı da sayılana kadar durur (5568).
+    assert.deepEqual([once, await ayrilan(a.ham, a.id, b.id)], [[90], [90, 0]]);
   });
 });

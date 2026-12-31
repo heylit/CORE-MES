@@ -15,15 +15,37 @@ export function payBirlesik(pay: readonly GirdiPayi[]): GirdiPayi[] {
   return [...kalemler.values()].filter((k) => k.miktar > 0n);
 }
 
-// Payın her kalemi lotun tek satırından, yetenlerin en çoğundan alınır. Lotta hiç olmayan malzeme (lot dışı girdi) paya girmez; lotta olup
+export const ayniSatir = (k: PayKalemi, b: LotSatiri): boolean => k.malzemeId === b.malzemeId && k.statuId === b.statuId && k.partiId === b.partiId && k.konumId === b.konumId && k.kalite === b.kaliteDurumu;
+
+// Payın her kalemi lotun yeten tek satırından alınır. Lotta hiç olmayan malzeme (lot dışı girdi) paya girmez; lotta olup
 // yetmeyen varsa hiçbiri alınmaz: yarım pay, kararın düşümünü ikiye bölerdi.
-export function payKalemleri(pay: readonly GirdiPayi[], satirlar: readonly LotSatiri[], lotMalzemeleri: ReadonlySet<number>): { kalemler: PayKalemi[] } | { eksik: number } {
+// donen: parçanın az önce geri geldiği satırlar; pay onlardan alınır, tek satıra sığmıyorsa hepsinden. Bilinmiyorsa reddedilen ve kararını bekleyen en sona kalır: yanında duran
+// reddedilenler hatalı diye çıksaydı onların yerine serbest kalan ilerlerdi.
+const ONCELIK: readonly KaliteDurumu[] = ['serbest', 'sartli', 'karar_bekliyor', 'red'];
+export function payKalemleri(pay: readonly GirdiPayi[], satirlar: readonly LotSatiri[], lotMalzemeleri: ReadonlySet<number>, donen: readonly PayKalemi[] = []): { kalemler: PayKalemi[] } | { eksik: number } {
   const kalemler: PayKalemi[] = [];
+  const doneni = (b: LotSatiri): bigint => donen.reduce((t, d) => (ayniSatir(d, b) ? t + d.miktar : t), 0n);
+  const dahaUygun = (a: LotSatiri, b: LotSatiri): boolean => {
+    const once = doneni(a) - doneni(b);
+    if (once !== 0n) return once > 0n;
+    const sira = ONCELIK.indexOf(a.kaliteDurumu) - ONCELIK.indexOf(b.kaliteDurumu);
+    return sira === 0 ? a.miktar > b.miktar : sira < 0;
+  };
   for (const k of payBirlesik(pay)) {
     if (!lotMalzemeleri.has(k.malzemeId)) continue;
     const satir = satirlar.filter((b) => b.malzemeId === k.malzemeId && b.statuId === k.statuId && b.miktar >= k.miktar)
-      .reduce<LotSatiri | null>((en, b) => (en === null || b.miktar > en.miktar ? b : en), null);
-    if (satir === null) return { eksik: k.malzemeId };
+      .reduce<LotSatiri | null>((en, b) => (en === null || dahaUygun(b, en) ? b : en), null);
+    if (satir === null) {
+      let kalan = k.miktar;
+      const dagilan = satirlar.filter((b) => b.malzemeId === k.malzemeId && b.statuId === k.statuId).sort((a, b) => (dahaUygun(a, b) ? -1 : 1)).flatMap((b) => {
+        const enCok = doneni(b) < b.miktar ? doneni(b) : b.miktar, al = enCok < kalan ? enCok : kalan;
+        kalan -= al;
+        return al <= 0n ? [] : [{ malzemeId: k.malzemeId, partiId: b.partiId, konumId: b.konumId, statuId: k.statuId, kalite: b.kaliteDurumu, miktar: al }];
+      });
+      if (kalan > 0n) return { eksik: k.malzemeId };
+      kalemler.push(...dagilan);
+      continue;
+    }
     kalemler.push({ malzemeId: k.malzemeId, partiId: satir.partiId, konumId: satir.konumId, statuId: k.statuId, kalite: satir.kaliteDurumu, miktar: k.miktar });
   }
   return { kalemler };

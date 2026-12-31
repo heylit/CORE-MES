@@ -5,6 +5,12 @@ import { durusOlcusu, gunListesi, kuyrukKalemi, planlanacakKalemi, uretimOlculer
 const ozet = (ek: Partial<OzetCevabi>): OzetCevabi => ({ planlanacak: 0, acik: 0, kuyrugum: 0, bugunSaglam: 0, ...ek });
 
 describe('uretim emirleri pano kaynaklari (kart 1585)', () => {
+  // Masaüstü kartı sayıyı `adet`ten okur, başlıktan çıkarmaz.
+  it('başlıkta yazan sayı kaleme de yazılır (5699 K5)', () => {
+    const kalemler = [...planlanacakKalemi(ozet({ planlanacak: 4 })), ...kuyrukKalemi(ozet({ kuyrugum: 2 }))];
+    expect(kalemler.length).toBeGreaterThan(0);
+    expect(kalemler.map((k) => [k.anahtar, k.adet])).toEqual(kalemler.map((k) => [k.anahtar, Number(/\d+/.exec(k.baslik)?.[0])]));
+  });
   it('planlanacak ve kuyruk sifirdan buyukse kalem; kuyruk terminali acar', () => {
     expect(planlanacakKalemi(ozet({ planlanacak: 4 }))[0]).toMatchObject({ baslik: '4 emir plana alınmayı bekliyor', eylem: 'Planla' });
     expect(planlanacakKalemi(ozet({ planlanacak: null }))).toEqual([]);

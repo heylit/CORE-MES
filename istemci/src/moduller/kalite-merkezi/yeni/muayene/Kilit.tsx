@@ -8,4 +8,7 @@ export function kilitKarari(kol: KmKoleksiyonu, kayit: KmKayit | null | undefine
   return kayit && kilitliMi(kol, kayit) ? 'yasak' : 'ac';
 }
 
-export const KILIT_YASAK = 'Bu kayıt tamamlanmış ve kilitli; değiştirilemez. Düzeltme için yeni kayıt açın.';
+// Yazma yetkilisi kilitli kaydı açınca düzenleme yerine belgesini görür; nedeni belgenin üstünde yazar, baskıya girmez.
+export function KilitNotu() {
+  return <p className="tc-km-soluk">Kayıt kapalı; değiştirilemez.</p>;
+}

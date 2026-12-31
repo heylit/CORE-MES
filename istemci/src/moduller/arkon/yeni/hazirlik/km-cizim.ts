@@ -1,4 +1,4 @@
-import { ayniOperasyon, paketinNumunePlani, paketOperasyonu, type PaketOperasyonu } from '#paylasilan/km-operasyon.ts';
+import { emreOzelPlanli, ayniOperasyon, paketinNumunePlani, paketOperasyonu, type PaketOperasyonu } from '#paylasilan/km-operasyon.ts';
 import type { KmNumunePlani, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { cizimBalonu } from '../../../kalite-merkezi/disari.ts';
 import type { NumuneKurali, NumuneZamani, Olcen, Pkg, PlanItem } from './tipler.ts';
@@ -173,42 +173,52 @@ export function kmNumuneKurallari(plan: Pick<KmNumunePlani, 'kurallar'>): Numune
   }));
 }
 
-export interface KmNumuneBagi { surum: number }
+// emir: plan üretim emrine özeldir; sürümü parçanın planından ayrı sayılır.
+export interface KmNumuneBagi { surum: number; emir?: true }
 export function kmNumuneBagi(p: Readonly<Record<string, unknown>>): KmNumuneBagi | null {
   const b = p['kmNumune'];
   if (b === null || typeof b !== 'object') return null;
   const { surum } = b as Record<string, unknown>;
-  return typeof surum === 'number' ? { surum } : null;
+  return typeof surum === 'number' ? { surum, ...(emreOzelPlanli(p) ? { emir: true as const } : {}) } : null;
+}
+// 5682: iş emrine yazılmış özel plan pakete sunucudan gelir ve parçanın planının yerine geçer.
+export type PaketNumunePlani = Pick<KmNumunePlani, 'surum' | 'kurallar'> & Partial<Pick<KmNumunePlani, 'opNo'>> & { emir?: true };
+function emrinPlani(tmi: unknown): PaketNumunePlani | null {
+  const plan = tmi !== null && typeof tmi === 'object' ? (tmi as { emirNumune?: PaketNumunePlani }).emirNumune : undefined;
+  return plan ? { ...plan, emir: true } : null;
 }
 // Paket tek operasyona bağlıdır; Kalite Merkezi planı o operasyonunkidir (sunucu aynı eşlemeyi yazarken denetler).
 type ParcaPlanlari = Pick<KmStudyoParcaCevabi, 'numunePlanlari' | 'bagsizNumunePlanlari'>;
-export function kmNumunePlani(p: Readonly<Record<string, unknown>>, parca: ParcaPlanlari): KmNumunePlani | null {
+export function kmNumunePlani(p: Readonly<Record<string, unknown>>, parca: ParcaPlanlari): PaketNumunePlani | null {
   const op = paketOperasyonu(p['tmi']);
-  return op === null ? null : paketinNumunePlani(parca, op);
+  return emrinPlani(p['tmi']) ?? (op === null ? null : paketinNumunePlani(parca, op));
 }
+const ayniPlan = (b: KmNumuneBagi, plan: Pick<PaketNumunePlani, 'surum' | 'emir'>): boolean => b.surum === plan.surum && b.emir === plan.emir;
 // yok: Kalite Merkezi'nde bu operasyonun planı tanımlı değil; pakette: pakettekiyle aynı sürüm; degisti: Kalite Merkezi'nde daha yeni sürüm var;
 // bagsiz: plan var ama pakete alınmamış.
 export type KmNumuneDurumu = 'yok' | 'pakette' | 'degisti' | 'bagsiz';
-export function kmNumuneDurumu(p: Readonly<Record<string, unknown>>, plan: Pick<KmNumunePlani, 'surum'> | null): KmNumuneDurumu {
+export function kmNumuneDurumu(p: Readonly<Record<string, unknown>>, plan: Pick<PaketNumunePlani, 'surum' | 'emir'> | null): KmNumuneDurumu {
   if (plan === null) return 'yok';
   const b = kmNumuneBagi(p);
-  return b === null ? 'bagsiz' : b.surum === plan.surum ? 'pakette' : 'degisti';
+  return b === null ? 'bagsiz' : ayniPlan(b, plan) ? 'pakette' : 'degisti';
 }
 // Taslakta, bağı ve elle yazılmış kuralı olmayan pakete kendiliğinden gelir (3687 ile aynı ilke); yayındaki paket "Güncelle" ile elle alır.
 // 3689-2: Kalite Merkezi'ne bağlı taslak, plan değişince (yeni sürüm) kendiliğinden güncellenir; yayımlanmamış paketi operatör görmez.
-export function otomatikKmNumunesi(p: Readonly<Pick<Pkg, 'malzemeNo' | 'status' | 'samp'>> & Readonly<Record<string, unknown>>, parca: ParcaPlanlari): KmNumunePlani | null {
+export function otomatikKmNumunesi(p: Readonly<Pick<Pkg, 'malzemeNo' | 'status' | 'samp'>> & Readonly<Record<string, unknown>>, parca: ParcaPlanlari): PaketNumunePlani | null {
   if (!kmSahibi(p) || p.status !== 'draft') return null;
   const bag = kmNumuneBagi(p);
   const plan = kmNumunePlani(p, parca);
   if (plan === null) return null;
-  if (bag !== null) return bag.surum === plan.surum ? null : plan;
+  if (bag !== null) return ayniPlan(bag, plan) ? null : plan;
   if (Array.isArray(p.samp) && p.samp.length > 0) return null;
   return plan.kurallar.length > 0 ? plan : null;
 }
 
 // 3689-2: ilk parça onayı = opun planında "ilk parça" kuralı ve kapı açık; kuralsız plan "ilk parça yok" demektir. Kapılı ilk parça
 // taşımayan planda karar rotadaki seçimindir (null; sunucu `plandanIlkParca` ile aynı), paketin kuralına dokunulmaz.
-export function kmIlkParcaAcik(plan: Pick<KmNumunePlani, 'kurallar'>): boolean | null {
+export function kmIlkParcaAcik(plan: Pick<PaketNumunePlani, 'kurallar' | 'emir'>): boolean | null {
   if (plan.kurallar.some((k) => k.ne === 'ilk' && k.kapi === true)) return true;
+  // Emre özel plan bütündür: kapılı ilk parça yazılmamışsa rotadaki seçim de geçmez.
+  if (plan.emir) return false;
   return plan.kurallar.length === 0 ? false : null;
 }

@@ -28,17 +28,45 @@ export function bordroToplami(sonuclar: readonly AySonucu[]): BordroToplami {
 }
 
 export type BordroAlani = 'brut' | 'gun' | 'ek' | 'mesaiSaat' | 'tatilSaat' | 'kesinti';
-export type Taslak = Readonly<Record<string, Readonly<Record<string, BordroGirdileri>>>>;
+const SAAT_ALANLARI = ['mesaiSaat', 'tatilSaat'] as const;
+export type SaatAlani = (typeof SAAT_ALANLARI)[number];
+// 'kayit': saat devam kayıtlarından okunur, kayıt yeniden değişirse taslak da onu izler.
+export type KisiTaslagi = Partial<Record<Exclude<BordroAlani, SaatAlani>, number>> & Partial<Record<SaatAlani, number | 'kayit'>>;
+export type Taslak = Readonly<Record<string, Readonly<Record<string, KisiTaslagi>>>>;
 
-// Hücre değişince kişinin taslağı, motorun girdisinin üzerine yazılır (boş hücre 0 sayılır, bugünkü ekran gibi).
-export function taslagaYaz(taslak: Taslak, ay: string, personel: string, oto: BordroGirdileri | null, alan: BordroAlani, deger: string): Taslak {
-  const r = oto ?? { brut: 0, ek: 0, mesaiSaat: 0, tatilSaat: 0, kesinti: 0 };
-  const onceki = taslak[ay]?.[personel];
-  const satir: BordroGirdileri = {
-    brut: r.brut, ...(r.gun === undefined ? {} : { gun: r.gun }), ek: r.ek, mesaiSaat: r.mesaiSaat, tatilSaat: r.tatilSaat, kesinti: r.kesinti, ...onceki,
+// Taslak yalnız elle değiştirilen alanı tutar (boş hücre 0 sayılır): ötekiler kopyalansaydı sonradan silinen ya da düzeltilen
+// mesainin eski saati ödenirdi.
+export function taslagaYaz(taslak: Taslak, ay: string, personel: string, alan: BordroAlani, deger: string): Taslak {
+  return { ...taslak, [ay]: { ...taslak[ay], [personel]: { ...taslak[ay]?.[personel], [alan]: deger === '' ? 0 : sayi(deger) } } };
+}
+
+export function saatiKayittanAl(taslak: Taslak, ay: string, personel: string, alan: SaatAlani): Taslak {
+  return { ...taslak, [ay]: { ...taslak[ay], [personel]: { ...taslak[ay]?.[personel], [alan]: 'kayit' } } };
+}
+
+// Taslağı olan kişinin girdisi: elle yazılan alanlar, kayıttan istenen saatler (`kayittan`: kesinleşen bordroyu görmeyen girdi),
+// gerisi motorun girdisi (`oto`; düzeltilen ayda kesinleşen bordrodan gelir).
+export function taslakGirdisi(
+  taslak: Taslak, ay: string, personel: string, oto: () => BordroGirdileri | null, kayittan: () => BordroGirdileri | null,
+): BordroGirdileri | null {
+  const t = taslak[ay]?.[personel];
+  if (t === undefined) return null;
+  const r = oto();
+  const { mesaiSaat, tatilSaat, ...yazilan } = t;
+  const saat = (alan: SaatAlani, deger: number | 'kayit' | undefined) => (deger === 'kayit' ? kayittan()?.[alan] : deger ?? r?.[alan]) ?? 0;
+  return {
+    brut: r?.brut ?? 0, ...(r?.gun === undefined ? {} : { gun: r.gun }), ek: r?.ek ?? 0, kesinti: r?.kesinti ?? 0, ...yazilan,
+    mesaiSaat: saat('mesaiSaat', mesaiSaat), tatilSaat: saat('tatilSaat', tatilSaat),
   };
-  const yeni = { ...satir, [alan]: deger === '' ? 0 : sayi(deger) };
-  return { ...taslak, [ay]: { ...taslak[ay], [personel]: yeni } };
+}
+
+// Düzeltilen ayda motor saati kesinleşen bordrodan okur. Devam kayıtları sonradan değiştiyse güncel saat burada döner; hangisinin
+// ödeneceğini kullanıcı seçer. Taslaktaki alan (elle yazılan ya da kayıttan alınan) seçilmiş sayılır.
+export function saatFarki(bordrodaki: BordroGirdileri, guncel: BordroGirdileri, taslaktaki: KisiTaslagi = {}): Partial<Record<SaatAlani, number>> | null {
+  // Bordro saati dört haneyle saklar; toplamanın artığı fark sayılmasın.
+  const hane = (v: unknown) => Math.round(sayi(v) * 1e4) / 1e4;
+  const farklar = SAAT_ALANLARI.filter((a) => taslaktaki[a] === undefined && hane(bordrodaki[a]) !== hane(guncel[a])).map((a) => [a, hane(guncel[a])] as const);
+  return farklar.length ? Object.fromEntries(farklar) : null;
 }
 
 export function taslakSil(taslak: Taslak, ay: string): Taslak {
@@ -89,8 +117,12 @@ export function farkNotlari(s: Pick<BordroSonucu, 'gun' | 'inp'>, gunNedenleri: 
 
 const UCRETLI_MESAI = ['Fazla mesai', 'Hafta tatili çalışması', 'Resmi tatil çalışması'];
 
-// Ayın onay bekleyen kayıtları. Motor mesaiyi onayına bakmadan hesaba katar (IK-33), izni yalnız onaylıysa.
-export function ayinBekleyenleri(ay: string, mesailer: readonly Kayit[], izinler: readonly Kayit[]): { mesai: number; izin: number } {
+// Bordrosu kesinleşecek kişilerin (`kisiler`) o ay onay bekleyen kayıtları. Bekleyen ücretli mesai kesinleştirmeyi durdurur (sunucu da
+// aynı kişilere bakar), bekleyen izin yalnız uyarır.
+export function ayinBekleyenleri(ay: string, kisiler: readonly string[], devamlar: readonly Kayit[], talepler: readonly Kayit[]): { mesai: number; izin: number } {
+  const onlarin = (k: Kayit) => kisiler.includes(String(k['empId']));
+  const mesailer = devamlar.filter(onlarin);
+  const izinler = talepler.filter(onlarin);
   const metin = (v: unknown) => (typeof v === 'string' ? v : '');
   return {
     mesai: mesailer.filter((d) => d['onay'] === 'Beklemede' && UCRETLI_MESAI.includes(metin(d['tur'])) && metin(d['tarih']).startsWith(ay)).length,

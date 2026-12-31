@@ -142,7 +142,7 @@ export function useAractanAl() {
 }
 
 export type IsKomutu =
-  | { tur: 'ekle'; govde: IsGovdesi } | { tur: 'guncelle'; id: number; govde: IsGuncelleGovdesi } | { tur: 'iptal-et'; id: number }
+  | { tur: 'ekle'; govde: IsGovdesi; formKimligi?: string } | { tur: 'guncelle'; id: number; govde: IsGuncelleGovdesi } | { tur: 'iptal-et'; id: number }
   | { tur: 'durum'; id: number; govde: IsDurumuGovdesi }
   // Bekleme listesindeki kayıt işe çevrilir (kart #1310).
   | { tur: 'ise-cevir'; bekleyenId: number; govde: IseCevirGovdesi };
@@ -152,7 +152,7 @@ export function useIsKomutu() {
   const istemci = useQueryClient();
   return useMutation({
     mutationFn: (komut: IsKomutu) =>
-      komut.tur === 'ekle' ? korumaliPost<IsCevabi>('/sevkiyat/isler/ekle', komut.govde)
+      komut.tur === 'ekle' ? korumaliPost<IsCevabi>('/sevkiyat/isler/ekle', komut.govde, komut.formKimligi)
         : komut.tur === 'ise-cevir' ? korumaliPost<IsCevabi>(`/sevkiyat/bekleyenler/${komut.bekleyenId}/ise-cevir`, komut.govde)
           : komut.tur === 'iptal-et' ? korumaliPost<IsCevabi>(`/sevkiyat/isler/${komut.id}/iptal-et`)
             : komut.tur === 'durum' ? korumaliPost<IsCevabi>(`/sevkiyat/isler/${komut.id}/durum`, komut.govde)
@@ -266,7 +266,7 @@ export function useIsinKalemleri(tarih: string) {
 
 export type KalemKomutu =
   | { tur: 'serbest-birak'; govde: SerbestBirakGovdesi }
-  | { tur: 'elle'; govde: ElleKalemGovdesi }
+  | { tur: 'elle'; govde: ElleKalemGovdesi; formKimligi: string }
   | { tur: 'yer'; kalemId: number; govde: YerGovdesi }
   | { tur: 'tasima'; kalemId: number; tasima: Tasima }
   | { tur: 'tetikle' | 'tetigi-geri-al'; isId: number };
@@ -307,7 +307,7 @@ export function useKalemKomutu() {
   return useMutation({
     mutationFn: (komut: KalemKomutu): Promise<SerbestBirakCevabi | KalemCevabi | TumIslerCevabi> =>
       komut.tur === 'serbest-birak' ? korumaliPost<SerbestBirakCevabi>('/sevkiyat/tum-isler/serbest-birak', komut.govde)
-        : komut.tur === 'elle' ? korumaliPost<SerbestBirakCevabi>('/sevkiyat/tum-isler/elle', komut.govde)
+        : komut.tur === 'elle' ? korumaliPost<SerbestBirakCevabi>('/sevkiyat/tum-isler/elle', komut.govde, komut.formKimligi)
         : komut.tur === 'yer' ? korumaliPost<KalemCevabi>(`/sevkiyat/kalemler/${String(komut.kalemId)}/yer`, komut.govde)
         : komut.tur === 'tasima' ? api.post<KalemCevabi>(`/sevkiyat/kalemler/${komut.kalemId}/tasima`, { tasima: komut.tasima })
           : korumaliPost<TumIslerCevabi>(`/sevkiyat/isler/${komut.isId}/${komut.tur}`),
@@ -355,8 +355,8 @@ export function useNoktaKomutu() {
 export function useAracKomutu() {
   const istemci = useQueryClient();
   return useMutation({
-    mutationFn: (komut: { tur: 'ekle'; govde: AracGovdesi } | { tur: 'guncelle'; id: number; govde: AracGuncelleGovdesi } | { tur: 'pasiflestir'; id: number }) =>
-      komut.tur === 'ekle' ? korumaliPost<AracCevabi>('/sevkiyat/araclar/ekle', komut.govde)
+    mutationFn: (komut: { tur: 'ekle'; govde: AracGovdesi; formKimligi?: string } | { tur: 'guncelle'; id: number; govde: AracGuncelleGovdesi } | { tur: 'pasiflestir'; id: number }) =>
+      komut.tur === 'ekle' ? korumaliPost<AracCevabi>('/sevkiyat/araclar/ekle', komut.govde, komut.formKimligi)
         : komut.tur === 'guncelle' ? api.post<AracCevabi>(`/sevkiyat/araclar/${komut.id}/guncelle`, komut.govde)
           : api.post<AracCevabi>(`/sevkiyat/araclar/${komut.id}/pasiflestir`),
     onSuccess: () => { tanimDegisti(istemci); },

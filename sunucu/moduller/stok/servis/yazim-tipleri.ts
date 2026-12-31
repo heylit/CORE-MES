@@ -10,6 +10,7 @@ import {
 import type { DonenHaller, GirdiKusuru, SartliDonus, UrunGirisi } from '../gecen-karar-kurallar.ts';
 import { binde, iptalKartIletisi, refakatSayimEngeli } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
+import { emirAilesi } from './kol-emri.ts';
 import { bugunkuLot } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { kilitliEksik } from './ortak.ts';
@@ -49,10 +50,9 @@ export async function sayimKarti(db: Db, uretimEmriId: number, refakatPartisiId:
     : await sorgular.etkinRefakatPartisiBul(db, refakatPartisiId);
   const ustEmirId = r === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.ustEmirId ?? null;
   // Kolda yeniden hatalı bulunan parça ayrı bir kola geçer; ayrıldığı lot kardeş kolundur.
-  // Malzemesi iş bölünmeden verilen partide lot, partinin de üstündeki iştedir.
+  // Payı henüz ayrılmamış partide lot, partinin üst işlerinden birindedir.
   const ustLotu = kaliteKarariLotu && r !== null && r.uretimEmriId !== uretimEmriId && r.uretimLotNo !== null && ustEmirId !== null
-    && (r.uretimEmriId === ustEmirId || (await uretimEmriOzeti(db, r.uretimEmriId))?.ustEmirId === ustEmirId
-      || (await uretimEmriOzeti(db, ustEmirId))?.ustEmirId === r.uretimEmriId);
+    && ((await uretimEmriOzeti(db, r.uretimEmriId))?.ustEmirId === ustEmirId || (await emirAilesi(db, [uretimEmriId])).ustleri(uretimEmriId).includes(r.uretimEmriId));
   // 4620 D7c2: emre katılmış kolun numaralı lotu (kolda doğan -W) emrin kendi lotu gibi okutulur.
   const kolLotu = r !== null && r.uretimEmriId !== uretimEmriId && r.uretimLotNo !== null && (await emrinBirlesmisKollari(db, uretimEmriId)).includes(r.uretimEmriId);
   const engel = ustLotu || kolLotu ? (r.durum === 'iptal' ? iptalKartIletisi(r) : null) : refakatSayimEngeli(r, uretimEmriId, ustEmirId);
@@ -172,12 +172,16 @@ export interface UretimYazimi {
   lotsuzDusen?: Set<number>;
   // 5487: sayılanın, parçası stokta görünmeyen önceki adımlarda bekleyen ve reddedilmiş adedi (bas-operasyon.ts).
   ondenGelen?: GirdiKusuru | null;
+  // 5494: son operasyonda sayılanın, stokta düşülen satırlara değil sayım geçmişine göre bekleyen ve reddedilmiş adedi (urun-hesabi.ts).
+  hesaptan?: GirdiKusuru | null;
   // Yazılan ürün girişinin hâlleri: üst işe yalnız serbest giren ayrılır.
   girisler?: UrunGirisi[];
   // 5345: azaltmanın adım hâlindeki parçadan kalite başına alabileceği. İlk geri çevirmede okunur; aynı azaltmanın sonraki geri çevirmeleri kalanını kullanır.
   azalma?: { azalis: AzalisIstegi; tavan?: (kalite: KaliteDurumu, istenen: bigint) => bigint };
   // Azaltmada geri dönen parçanın bugünkü kararı; karar beklerken ilerlemiş parça geri alınırken okunur. Verilmezse parça yazıldığı gibi döner.
   donenHali?: DonenHali;
+  // Azalan, ölçümle ayrılmış parçadır: ayrılmadan önceki hâliyle serbest döner, kararını hatalı kaydıyla bekler (ayrilan-birak.ts).
+  olcumleAyrilan?: true;
   azaltmaDonusu?: AzaltmaDonusu;
   // 5533: ürünü azaltılan sayımın geri alınan çıkışından şartlı dönecek kadarı; null: çıkış sırası geçerlidir.
   sartliDonen?: (malzemeId: number, cikislar: readonly sorgular.GeriAlinacakCikis[], miktar: bigint) => Promise<SartliDonus | null>;
@@ -185,6 +189,8 @@ export interface UretimYazimi {
   tasinanStokta?: true;
   // Fason dönüşünün firmadan taşıdığı parçalar (5444): hâl çevirmesi ve sarf yalnız bunlardan yazılır; aynı yerde duran, firmaya gitmemiş parça seçilmez.
   donenler?: readonly DonenParca[];
+  // Fason dönüşü: bu dönüşten önce dönen adet; fason adımının sayım satırı yoktur (5626).
+  oncekiDonen?: number;
   // 5464: ilk operasyonu fason olan işin dönüşünde ham madde seçilmiş satırlardan düşer; elle verilen, satırlar seçilirken sayılmıştır.
   girdiSatirlari?: ReadonlyMap<number, readonly GirdiSatiri[]>;
 }

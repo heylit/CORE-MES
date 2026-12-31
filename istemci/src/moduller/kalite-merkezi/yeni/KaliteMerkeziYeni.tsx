@@ -1,21 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { DurumKutusu } from '../../../ortak/arayuz/DurumKutusu.tsx';
 import { Sekmeler } from '../../../ortak/arayuz/Sekmeler.tsx';
 import type { MenuOgesi } from '../../../ortak/arayuz/Menu.tsx';
-import { useBildirim } from '../../../ortak/arayuz/Bildirim.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useBakilacakIsVar } from '../../../ortak/arayuz/bakilacak-isler-yuvasi.tsx';
-import { bolumSekmeleri, gorunumTanimi, gorunumYolu, type KmGecis, type KmGorunum } from './sekmeler.ts';
+import { AletTurleri, OlcuAletleri } from '../../kalibrasyon/disari.ts';
+import { bolumSekmeleri, gorunumTanimi, gorunumYolu, OLCU_ALETLERI_YOLU, type KmGecis, type KmGorunum } from './sekmeler.ts';
 import { YENI_KAYIT } from './tipler.ts';
-import { ArsivGorunumuSaglayici } from './ArsivGorunumu.tsx';
 import { KaliteMerkeziCizimOrtami } from './cizim-ortami.tsx';
 import { TerimIsaretleri } from './TerimIsaretleri.tsx';
 import { OnizlemeSaglayici } from './Onizleme.tsx';
 import { kmTercihi, tercihYaz, useKmVerisi } from './veri.ts';
 import { useKmYetkisi } from './yetki.ts';
-import { tasinanYer } from './tasinan.ts';
+import { eskiAdresinYeri, tasinanYer } from './tasinan.ts';
 import { MenuSayilari } from './bugun/bekleyenler.ts';
 import { UstEylemDugmeleri } from './UstEylem.tsx';
 import './kalite-merkezi-yeni.css';
@@ -51,28 +50,22 @@ function Icerik() {
   const [atolye, atolyeYaz] = useState(() => kmTercihi().shop === true);
   const tanim = gorunumTanimi(gorunum);
   // Liste yalnız sekmesinin durabileceği bölümde okunur; öteki bölümler stoka istek atmaz.
-  const bakilacakBolumu = tanim !== undefined && bolumSekmeleri(tanim.anahtar, islem.var, yetki.ayar, true).some((s) => s.sekme === 'bakilacak');
+  const bakilacakBolumu = tanim !== undefined && bolumSekmeleri(tanim.anahtar, islem.var, true).some((s) => s.sekme === 'bakilacak');
   const bakilacak = useBakilacakIsVar(yetki.hazir && yetki.oku && bakilacakBolumu);
 
   const git = (g: KmGorunum, gecis?: KmGecis) => { void gitAdres(gorunumYolu(g), { state: gecis ?? null }); };
   const gecis = useMemo(() => (konum.state as KmGecis | null) ?? adrestenGecis(konum.search), [konum.state, konum.search]);
   const gecisTamam = () => { void gitAdres(konum.pathname, { replace: true, state: null }); };
 
-  // Eski sayfadaki gibi (openSettings: need('ayar')): ayar yetkisi olmayana Ayarlar açılmaz, uyarı çıkar, kişi Bugün'de kalır.
-  const { bildir } = useBildirim();
-  const ayarKapali = yetki.hazir && yetki.oku && tanim?.anahtar === 'ayarlar' && !yetki.ayar;
-  useEffect(() => {
-    if (!ayarKapali) return;
-    bildir('hata', 'Bu işlem için yetkiniz yok (ayarları değiştirme).');
-    void gitAdres(gorunumYolu('bugun'), { replace: true });
-  }, [ayarKapali, bildir, gitAdres]);
-
+  const yeniYer = tanim ? undefined : eskiAdresinYeri(gorunum, konum.search, islem.var);
+  if (yeniYer !== undefined) return yetki.hazir ? <Navigate to={yeniYer} replace /> : <DurumKutusu durum="yukleniyor" />;
   if (!tanim) return <DurumKutusu durum="bos" mesaj="Böyle bir görünüm yok." />;
-  if (!yetki.hazir || yukleniyor || ayarKapali) return <DurumKutusu durum="yukleniyor" />;
+  if (!yetki.hazir || yukleniyor) return <DurumKutusu durum="yukleniyor" />;
   if (!yetki.oku) return <DurumKutusu durum="bos" mesaj="Kalite Merkezi'ni görme yetkiniz yok." />;
   if (hata || !veri) return <DurumKutusu durum="hata" mesaj={hataIletisi(hata, 'Kalite kayıtları alınamadı.')} />;
-  const yer = tasinanYer(tanim.anahtar, gecis, islem.var, veri.dev.some((d) => d.kalibrasyondaYok === true));
-  if (yer !== null) return <Navigate to={yer} replace />;
+  const yer = tasinanYer(tanim.anahtar, gecis, islem.var);
+  // Yeni alet formunun adresi (`?yeni=1`) geçiş olarak da okunur; gidilecek yer zaten burasıysa yönlenmez.
+  if (yer !== null && yer !== `${konum.pathname}${konum.search}`) return <Navigate to={yer} replace />;
 
   const yeniIsler: MenuOgesi[] = YENI_ISLER.map((i) => ({
     anahtar: i.anahtar, baslik: i.baslik, sec: () => { git(i.gorunum, i.gecis); },
@@ -84,7 +77,7 @@ function Icerik() {
   };
 
   // Resim ve modeller (3907): çizim sayfayı kaplar; sekmeler, Büyük yazı ve Yeni görünümün kendi araç şeridindedir, ayrı satır çizilmez.
-  const acilan = bolumSekmeleri(tanim.anahtar, islem.var, yetki.ayar, bakilacak.isVar);
+  const acilan = bolumSekmeleri(tanim.anahtar, islem.var, bakilacak.isVar);
   const sekmeler = acilan.length > 1
     ? <Sekmeler etiket="Bölümün sayfaları" secili={tanim.anahtar} sec={(g) => { git(g); }} sekmeler={acilan} />
     : null;
@@ -110,16 +103,38 @@ function Icerik() {
   );
 }
 
+// Sayfayı yalnız ölçü aletleriyle açan kişi (5679; sayfanın `veya` işlemi): kalite kayıtlarını okuyamaz, yalnız bu bölüm çizilir ve kalite
+// uçları sorulmaz.
+function YalnizOlcuAletleri() {
+  const { gorunum } = useParams<{ gorunum?: string }>();
+  const gitAdres = useNavigate();
+  const islem = useYetki();
+  const secili = gorunum === 'alet-turleri' ? 'alet-turleri' : 'cihazlar';
+  if (gorunum !== secili) return <Navigate to={OLCU_ALETLERI_YOLU} replace />;
+  return (
+    <div className="tc-km">
+      <div className="tc-km-ust">
+        <Sekmeler
+          etiket="Bölümün sayfaları" secili={secili} sekmeler={bolumSekmeleri(secili, islem.var, false)}
+          sec={(g) => { void gitAdres(gorunumYolu(g)); }}
+        />
+      </div>
+      <div className="tc-km-govde">{secili === 'cihazlar' ? <OlcuAletleri /> : <AletTurleri />}</div>
+    </div>
+  );
+}
+
 // Kalite Merkezi ekranı (199 b, 582): sayfayı gören herkes açar. Beş bölüm kabuğun ikinci menü şeridindedir; ekran açık bölümün
 // sayfalarını sekme olarak çizer (4877). Teknik resim Üretim Hazırlık'la aynı çizim ortamında açılır (2032 a).
 export function KaliteMerkeziYeni() {
+  const islem = useYetki();
+  if (!islem.hazir) return <DurumKutusu durum="yukleniyor" />;
+  if (islem.var('sayfa.kalibrasyon') && !(islem.var('sayfa.kalite-merkezi') && islem.var('kalite-merkezi.oku'))) return <YalnizOlcuAletleri />;
   return (
     <OnizlemeSaglayici>
-      <ArsivGorunumuSaglayici>
-        <KaliteMerkeziCizimOrtami>
-          <Icerik />
-        </KaliteMerkeziCizimOrtami>
-      </ArsivGorunumuSaglayici>
+      <KaliteMerkeziCizimOrtami>
+        <Icerik />
+      </KaliteMerkeziCizimOrtami>
     </OnizlemeSaglayici>
   );
 }

@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ayEkle } from '../kurallar.ts';
 import type { KmVerisi } from '../veri.ts';
-import { arsivAdaylari } from '../arsiv/hesap.ts';
-import { yedekBelgeleri, yedekOku } from '../ayarlar/yedek.ts';
 import { baglanacaklar } from '../belgeler/index.tsx';
-import { izCsvSatirlari } from '../iz/index.tsx';
 import { aylar } from './aylar.ts';
 import { aylikIlkGecis, gostergeleriHesapla, kalibrasyonYuku, oranTonu, pareto, ppmTonu } from './hesap.ts';
 
@@ -15,7 +11,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 const BUGUN = '2026-06-15';
 const bos: KmVerisi = {
-  ncr: [], capa: [], insp: [], dev: [], sup: [], frm: [], lot: [], tpl: [], spc: [], cizim: [], parca: [], iz: [], belge: [], emir: [], bayrak: [], vir: [],
+  ncr: [], capa: [], insp: [], dev: [], sup: [], frm: [], lot: [], tpl: [], spc: [], cizim: [], parca: [], belge: [], emir: [], bayrak: [], vir: [],
   ayarlar: {}, kisi: 'Deneme',
 };
 const v = (o: Partial<KmVerisi>): KmVerisi => ({ ...bos, ...o });
@@ -74,37 +70,6 @@ describe('K4 hesapları', () => {
     ], simdi);
     expect(y.etiketler).toHaveLength(7);
     expect(y.degerler[0]).toBe(1);
-  });
-
-  it('arşiv adayı yalnız kapanmış ve sınırdan eski kayıt', () => {
-    const eski = ayEkle(BUGUN, -30);
-    const A = arsivAdaylari(v({
-      ncr: [{ _id: '1', durum: 'Kapalı', tarih: eski }, { _id: '2', durum: 'Açık', tarih: eski }, { _id: '3', durum: 'Kapalı', tarih: BUGUN }, { _id: '4', durum: 'Kapalı', tarih: eski, arsiv: true }],
-    }), 24, BUGUN);
-    const ncr = A.find((x) => x.kol === 'ncr')!;
-    expect(ncr.kayitlar.map((r) => r._id)).toEqual(['1']);
-    expect(ncr.arsivde).toBe(1);
-  });
-
-  it('yedek: ölçü aleti girmez, biçimsiz dosya reddedilir', () => {
-    const docs = yedekBelgeleri(v({ ncr: [{ _id: 'n1', no: 'NCR-1' }], dev: [{ _id: 'd1' }], ayarlar: { firma: 'Deneme' } }));
-    expect(docs.ncr).toEqual({ n1: { no: 'NCR-1' } });
-    expect(docs.dev).toBeUndefined();
-    expect(docs.settings).toEqual({ genel: { firma: 'Deneme' } });
-    expect(yedekOku('{')).toEqual({ hata: 'Dosya okunamadı.' });
-    expect(yedekOku('{"format":"x"}')).toEqual({ hata: 'Bu bir Kalite Merkezi yedek dosyası değil.' });
-    const r = yedekOku(JSON.stringify({ format: 'kalite-merkezi-yedek', docs: { ncr: { a: {} }, dev: { d: {} } }, files: { f: { b64: 'AA==' } } }));
-    expect(r).toMatchObject({ kayit: 1, dosya: 1 });
-  });
-
-  it('iz CSV eskiden yeniye', () => {
-    const s = izCsvSatirlari([
-      { _id: '2', t: '2026-06-02T10:00:00Z', kim: 'B', islem: 'silme', col: 'ncr', no: 'NCR-2' },
-      { _id: '1', t: '2026-06-01T10:00:00Z', kim: 'A', islem: 'değişiklik', col: 'sup', degisen: [{ alan: 'Ad', eski: 'x', yeni: 'y' }] },
-    ]);
-    expect(s.map((r) => r[1])).toEqual(['A', 'B']);
-    expect(s[0]?.[4]).toBe('Tedarikçi');
-    expect(s[0]?.[6]).toBe('Ad: x -> y');
   });
 
   it('belge bağlanacak kayıtlar parça, lot, cihaz, tedarikçi ve emirden', () => {

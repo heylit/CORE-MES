@@ -27,16 +27,71 @@ export interface MiniPano {
   serit?: ComponentType;
 }
 
+// Masaüstü widget'ının canlı akışı (aynı dosyada `akislar`): makine, iş ya da sipariş başına bir satır ve zaman çubukları. Pencere herkesin
+// göreceği yerdedir: satırda kişi, firma ve parça adı ile elle yazılmış neden bulunmaz.
+export type AkisTonu = 'dikkat' | 'uyari' | 'olagan' | 'iyi' | 'sonuk';
+export interface AkisCubugu {
+  tur: 'suren' | 'sirada' | 'gec' | 'duran';
+  // An, milisaniye.
+  bas: number;
+  son: number;
+  yazi: string;
+  // Yazı bir kayıt numarasıdır: çubuğa sığmazsa yalnız ayırt eden son parçası yazılır.
+  no?: true;
+  // Yüzde; bilinmiyorsa null, dolu gösterilmez.
+  oran: number | null;
+}
+export interface AkisSatiri {
+  // İşi de taşır: seçili satırın işi bitince seçim düşer.
+  anahtar: string;
+  ad: string;
+  alt: string;
+  ton: AkisTonu;
+  simge: SimgeAdi;
+  cubuklar: readonly AkisCubugu[];
+  // Satır üst karta geçince.
+  baslik: string;
+  not: string | null;
+  sayi: { sayi: string; birim: string } | null;
+  oran: number | null;
+  yol: string;
+  // Kartın düğmesi: yolun ne açtığını söyler.
+  dugme: string;
+}
+export interface AkisVerisi {
+  satirlar: readonly AkisSatiri[];
+  bas: number;
+  son: number;
+  simdi: number;
+  // Yazı anın üstüne ortalanır; gün adı bu yüzden günün ortasına konur.
+  isaretler: readonly { an: number; yazi: string }[];
+  // Satır yokken yazılan.
+  bos: string;
+}
+export interface Akis {
+  anahtar: string;
+  sira: number;
+  baslik: string;
+  simge: SimgeAdi;
+  islem: Islem;
+  veya?: readonly Islem[];
+  gerekBiri?: readonly Islem[];
+  seyrek?: true;
+  // Diziliminde bu widget'lardan biri olan kişide pencere bu bölümle açılır; ötekinde sayılarla.
+  widgetlar: readonly string[];
+  // Çizmez, veriyi bildirir: undefined okunuyor, null alınamadı. saat: bildirenin saati, dakikada bir ilerler.
+  ekran: ComponentType<AkisOzellikleri>;
+}
+export interface AkisOzellikleri { saat: number; bildir: (veri: AkisVerisi | null | undefined) => void }
+
 const ANAHTAR_BICIMI = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // dosyalar: glob çıktısı (dosya yolu -> modül). Hata açılışta, dosyayı söyleyerek: yanlış bildirilen pano sessizce düşmesin.
-export function miniPanolariTopla(dosyalar: Record<string, unknown>): MiniPano[] {
+function topla<T extends Pick<MiniPano, 'anahtar' | 'sira' | 'baslik' | 'simge' | 'islem' | 'veya' | 'gerekBiri'> & { ekran: unknown }>(dosyalar: Record<string, unknown>, dizi: (modul: unknown, dosya: string) => readonly T[]): T[] {
   const sahip = new Map<string, string>();
-  const toplam: MiniPano[] = [];
+  const toplam: T[] = [];
   for (const dosya of Object.keys(dosyalar).sort()) {
-    const { miniPanolar } = dosyalar[dosya] as { miniPanolar?: unknown };
-    if (!Array.isArray(miniPanolar)) throw new Error(`Modül mini pano dizisi vermiyor (export const miniPanolar): ${dosya}`);
-    for (const p of miniPanolar as MiniPano[]) {
+    for (const p of dizi(dosyalar[dosya], dosya)) {
       if (!ANAHTAR_BICIMI.test(p.anahtar)) throw new Error(`Mini pano anahtarı biçime uymuyor: "${p.anahtar}" (${dosya})`);
       if (!Number.isFinite(p.sira)) throw new Error(`Mini pano sırası sayı değil: ${p.anahtar} (${dosya})`);
       if (p.baslik.trim() === '' || !(p.simge in SIMGELER)) throw new Error(`Mini panonun başlığı ya da simgesi eksik: ${p.anahtar} (${dosya})`);
@@ -55,12 +110,19 @@ export function miniPanolariTopla(dosyalar: Record<string, unknown>): MiniPano[]
   return toplam;
 }
 
-export function gorunenMiniPanolar(panolar: readonly MiniPano[], islemler: readonly string[]): MiniPano[] {
+export const miniPanolariTopla = (dosyalar: Record<string, unknown>): MiniPano[] => topla(dosyalar, (modul, dosya) => {
+  const { miniPanolar: l } = modul as { miniPanolar?: unknown };
+  if (!Array.isArray(l)) throw new Error(`Modül mini pano dizisi vermiyor (export const miniPanolar): ${dosya}`);
+  return l as MiniPano[];
+});
+export const akislariTopla = (dosyalar: Record<string, unknown>): Akis[] => topla(dosyalar, (modul) => (modul as { akislar?: readonly Akis[] }).akislar ?? []);
+
+export function gorunenMiniPanolar<T extends Pick<MiniPano, 'anahtar' | 'sira' | 'islem' | 'veya' | 'gerekBiri'>>(panolar: readonly T[], islemler: readonly string[]): T[] {
   return panolar
     .filter((p) => maddeGorunurMu({ islem: p.islem, veya: p.veya }, islemler) && (p.gerekBiri?.some((i) => islemler.includes(i)) ?? true))
     .sort((a, b) => a.sira - b.sira || a.anahtar.localeCompare(b.anahtar));
 }
 
-export const miniPanolar: readonly MiniPano[] = miniPanolariTopla(
-  acikModulDosyalari(import.meta.glob(['../../moduller/*/mini-pano.tsx', '!../../moduller/portal/**', '!../../moduller/mesaj/**'], { eager: true })),
-);
+const dosyalar = acikModulDosyalari(import.meta.glob(['../../moduller/*/mini-pano.tsx', '!../../moduller/portal/**', '!../../moduller/mesaj/**'], { eager: true }));
+export const miniPanolar: readonly MiniPano[] = miniPanolariTopla(dosyalar);
+export const akislar: readonly Akis[] = akislariTopla(dosyalar);

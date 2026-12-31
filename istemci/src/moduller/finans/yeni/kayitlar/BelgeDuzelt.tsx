@@ -1,16 +1,17 @@
 import { useRef, useState } from 'react';
-import { DurumKutusu, Dugme, FormPenceresi, Girdi, Pencere, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
-import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { yenidenDenenebilirMi } from '../../../../ortak/veri/istek-kimligi.ts';
+import { DurumKutusu, Dugme, FormKarti, FormPenceresi, Girdi, Pencere, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useAcilisKaydi } from '../../../../ortak/veri/acilis-kaydi.ts';
 import { useForm } from '../../../../ortak/veri/form.ts';
 import { EslemeBaglantisi } from '../../fatura-esleme/EslemeBaglantisi.tsx';
-import { belgeToplami } from '#paylasilan/finans-motor/kdv.ts';
 import { tl, YOK } from '../bicim.ts';
 import { ButceAlanlari } from '../ButceAlanlari.tsx';
 import { KAT_KOD, type Belge, type Odeme } from '../donustur.ts';
 import { useFinansKomutu, type FinansVerisi, type FinansYetkisi } from '../veri.ts';
+import { degisenler, duzeltOzeti, kdvNotu } from './duzelt-ozeti.ts';
 import {
-  belgeIptalKomutu, butceVar, iptalUyarisi, cariIpucu, cariOnerileri, duzeltIlkDegerleri, duzeltKomutu, kategoriSecenekleri, kdvKilitli, kdvSecenekleri, NEDEN_EN_AZ, NEDEN_EN_COK, NO_EN_COK, noKilidi, noVar, odemeIptalKomutu,
+  belgeIptalKomutu, butceVar, iptalUyarisi, cariIpucu, cariOnerileri, duzeltHatalari, duzeltIlkDegerleri, duzeltKomutu, kategoriSecenekleri, kdvKilitli, kdvSecenekleri, NEDEN_EN_AZ, NEDEN_EN_COK, NO_EN_COK, noKilidi, noVar, odemeIptalKomutu,
   tutarKilitli, type DuzeltDegerleri,
 } from './kurallar-duzelt.ts';
 
@@ -30,7 +31,11 @@ export function KayitPenceresi({ txId, finans, yetki, kapat }: { txId: string; f
 }
 
 // Satır içi iki adımlı iptal: "İptal et" düğmesi neden sorusuna ve "İptali onayla"ya döner. Neden, Kayıtlar'ın "İptal edilen" süzgecinde görünür.
-function IptalDugmesi({ komutKur, kapat, uyari = null }: { komutKur: (neden: string) => ReturnType<typeof belgeIptalKomutu>; kapat: () => void; uyari?: string | null }) {
+function IptalDugmesi({ komutKur, kapat, uyari = null, surerken }: {
+  komutKur: (neden: string) => ReturnType<typeof belgeIptalKomutu>; kapat: () => void; uyari?: string | null;
+  // İptal giderken içinde durduğu form kaydetmez.
+  surerken?: (suruyor: boolean) => void;
+}) {
   const [soruyor, soruyorYaz] = useState(false);
   const [neden, nedenYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
@@ -43,10 +48,11 @@ function IptalDugmesi({ komutKur, kapat, uyari = null }: { komutKur: (neden: str
     if (neden.trim().length < NEDEN_EN_AZ) { hataYaz(`İptal nedeni en az ${String(NEDEN_EN_AZ)} karakter.`); return; }
     const k = komutKur(neden.trim());
     gidiyor.current = true;
+    surerken?.(true);
     komut.mutate({ komutlar: [k] }, {
       onSuccess: () => { bildir('tamam', k.basari); kapat(); },
       onError: (h) => { soruyorYaz(false); bildir('hata', hataIletisi(h, 'İptal edilemedi.')); },
-      onSettled: () => { gidiyor.current = false; },
+      onSettled: () => { gidiyor.current = false; surerken?.(false); },
     });
   };
   return soruyor
@@ -54,7 +60,7 @@ function IptalDugmesi({ komutKur, kapat, uyari = null }: { komutKur: (neden: str
       <div className="tc-fk-iptal">
         {uyari && <p className="tc-fk-not" data-ton="uyari">{uyari}</p>}
         <Girdi etiket="İptal nedeni" value={neden} maxLength={NEDEN_EN_COK} autoComplete="off" autoFocus hata={hata ?? undefined} onChange={(o) => { nedenYaz(o.target.value); hataYaz(null); }}
-          onKeyDown={(o) => { if (o.key === 'Enter') { o.preventDefault(); iptalEt(); } }} />
+          onKeyDown={(o) => { if (o.key === 'Enter') { o.preventDefault(); o.stopPropagation(); if (!o.repeat) iptalEt(); } }} />
         <Dugme tur="tehlike" yukleniyor={komut.isPending} onClick={iptalEt}>İptali onayla</Dugme>
       </div>
     )
@@ -73,62 +79,75 @@ export function BelgeDuzelt({ belge, finans, yetki, kapat, yeniNo }: { belge: Be
     ilk,
     hataIletisi: 'Belge düzeltilemedi.',
     alanEsle: (alan) => SUNUCU_ALANLARI[alan.split('.')[0] ?? ''] ?? null,
-    dogrula: (d) => { const s = duzeltKomutu(V, b, d); return 'hata' in s ? { [s.alan]: s.hata } : {}; },
+    dogrula: (d) => duzeltHatalari(V, b, d),
     kaydet: async (d) => {
       const s = duzeltKomutu(V, b, d);
       if ('hata' in s) throw new Error(s.hata);
-      await komut.mutateAsync({ komutlar: [s.komut] });
+      try {
+        await komut.mutateAsync({ komutlar: [s.komut] });
+      } catch (e) {
+        if (!yenidenDenenebilirMi(e)) throw e;
+        throw new ApiHatasi(0, { kod: 'SUNUCU', mesaj: 'Cevap gelmedi; değişiklik yazılmış olabilir. Yeniden kaydedin: yazıldıysa "Kaydı yenile" çıkar.' });
+      }
       return s.komut.basari;
     },
     basarili: (ileti) => { bildir('tamam', ileti); kapat(); },
   });
   const d = form.degerler;
-  const kaydedilmemis = JSON.stringify(d) !== JSON.stringify(ilk);
   const yenile = (k: Belge) => { const x = degerleri(k); al(k); ilkYaz(x); form.sifirla(x); };
-  const tutar = Number(d.amount) || 0, kdv = Number(d.kdv) || 0;
+  // İptal ile kaydetme aynı anda gitmez: ikisi de belgenin aynı sürümünü değiştirir.
+  const [iptalSuruyor, iptalSuruyorYaz] = useState(false);
+  const iptalGidiyor = useRef(false);
+  const surerken = (x: boolean) => { iptalGidiyor.current = x; iptalSuruyorYaz(x); };
+  const korunan = { ...form, gonderiliyor: form.gonderiliyor || iptalSuruyor, gonder: (o?: { preventDefault: () => void }) => { if (!iptalGidiyor.current) form.gonder(o); } };
   const ipucu = cariIpucu(motor, b.yon, d.party);
   const gelir = b.yon === 'gelir';
   const noKilitli = noKilidi(b);
+  const kdv = kdvNotu(b, d);
 
   return (
-    <FormPenceresi acik kapat={kapat} baslik="Kaydı düzenle" form={form} kaydetMetni="Değişiklikleri kaydet" {...(yeni ? { yenile: () => { yenile(yeni); } } : {})}>
-      <div className="tc-fk-form">
-        <p className="tc-fk-not">{gelir ? 'Gelir (satış)' : 'Gider (alış / ödeme)'}</p>
-        {noVar(b) && (
-          <Girdi etiket="Fatura no" maxLength={NO_EN_COK} placeholder="İsteğe bağlı" disabled={noKilitli !== null} {...(noKilitli !== null ? { ipucu: noKilitli } : yeniNo !== undefined ? { ipucu: 'Logo\'daki numara; kaydedince yazılır.' } : {})} {...form.alan('no')} />
-        )}
-        <Girdi etiket="Belge tarihi" type="date" required {...form.alan('date')} />
-        <Secim etiket="Kategori" secenekler={kategoriSecenekleri(b).map((k) => ({ deger: k, baslik: k }))} {...form.alan('cat')} />
-        {butceVar(b) && <ButceAlanlari kategori={KAT_KOD[d.cat] ?? b.kategori} birim={d.birim} kalem={d.kalem} degis={form.degistir} hata={form.hata} />}
-        {b.firmaId !== null && (
-          <>
+    <FormPenceresi acik kapat={kapat} baslik="Kaydı düzenle" form={korunan} kaydetMetni="Kaydet" {...(yeni ? { yenile: () => { yenile(yeni); } } : {})}
+      ozetli={{ simge: 'edit', yanda: true, ...duzeltOzeti(b, duzeltIlkDegerleri(V, b), d, duzeltHatalari(V, b, d)) }}>
+      <FormKarti simge="file" baslik={gelir ? 'Gelir (satış)' : 'Gider (alış / ödeme)'}>
+        <div className="tc-ozf-alanlar tc-fk-duzelt">
+          {noVar(b) && (
+            <div data-git="no"><Girdi etiket="Fatura no" maxLength={NO_EN_COK} placeholder="İsteğe bağlı" disabled={noKilitli !== null} {...(noKilitli !== null ? { ipucu: noKilitli } : yeniNo !== undefined ? { ipucu: 'Logo\'daki numara; kaydedince yazılır.' } : {})} {...form.alan('no')} /></div>
+          )}
+          <div data-yarim="" data-git="date"><Girdi etiket="Belge tarihi" type="date" required {...form.alan('date')} /></div>
+          <div data-yarim="" data-git="due"><Girdi etiket="Vade tarihi" type="date" {...form.alan('due')} /></div>
+          <div><Secim etiket="Kategori" secenekler={kategoriSecenekleri(b).map((k) => ({ deger: k, baslik: k }))} {...form.alan('cat')} /></div>
+          {b.firmaId !== null && (
+            <div data-git="party">
+              <Girdi
+                etiket={gelir ? 'Müşteri' : 'Tedarikçi / alıcı'} required list="tc-fk-cariler" autoComplete="off" placeholder="Cari adı" {...form.alan('party')}
+              />
+              <datalist id="tc-fk-cariler">{cariOnerileri(motor.durum.tx, b.yon).map((e) => <option key={e} value={e} />)}</datalist>
+              {ipucu && <p className="tc-fk-not" data-ton={ipucu.ton ?? undefined}>{ipucu.metin}</p>}
+            </div>
+          )}
+          {butceVar(b) && <ButceAlanlari kategori={KAT_KOD[d.cat] ?? b.kategori} birim={d.birim} kalem={d.kalem} degis={form.degistir} hata={form.hata} />}
+          <div data-yarim="" data-git="amount">
             <Girdi
-              etiket={gelir ? 'Müşteri' : 'Tedarikçi / alıcı'} required list="tc-fk-cariler" autoComplete="off" placeholder="Cari adı" {...form.alan('party')}
+              etiket={`Tutar (KDV hariç${b.paraBirimi !== 'TRY' ? `, ${b.paraBirimi}` : ''})`} inputMode="decimal" autoComplete="off" required
+              disabled={tutarKilitli(b)} {...(tutarKilitli(b) ? { ipucu: 'Döviz belgesinde tutar ve kur değişmez; yanlışsa belgeyi iptal edip yeniden girin.' } : {})}
+              {...form.alan('amount')}
             />
-            <datalist id="tc-fk-cariler">{cariOnerileri(motor.durum.tx, b.yon).map((e) => <option key={e} value={e} />)}</datalist>
-            {ipucu && <p className="tc-fk-not" data-ton={ipucu.ton ?? undefined}>{ipucu.metin}</p>}
-          </>
-        )}
-        <Girdi etiket="Açıklama" placeholder="Not" {...form.alan('desc')} />
-        <Girdi
-          etiket={`Tutar (KDV hariç${b.paraBirimi !== 'TRY' ? `, ${b.paraBirimi}` : ''})`} type="number" min="0" step="0.01" inputMode="decimal" required
-          disabled={tutarKilitli(b)} {...(tutarKilitli(b) ? { ipucu: 'Döviz belgesinde tutar ve kur değişmez; yanlışsa belgeyi iptal edip yeniden girin.' } : {})}
-          {...form.alan('amount')}
-        />
-        <Secim
-          etiket="KDV oranı" disabled={kdvKilitli(b)} secenekler={kdvSecenekleri(b).map((k) => ({ deger: String(k), baslik: k ? `%${k}` : 'KDV yok' }))}
-          {...(kdvKilitli(b) ? { ipucu: `Tevkifatlı belge (${b.tevkifatPay}/${b.tevkifatPayda}); KDV oranı değişmez.` } : {})}
-          {...form.alan('kdv')}
-        />
-        {tutar > 0 && !tutarKilitli(b) && <p className="tc-fk-not">KDV {tl(Number(belgeToplami(tutar.toFixed(2), String(kdv)).kdv))}, KDV dahil toplam <b>{tl(Number(belgeToplami(tutar.toFixed(2), String(kdv)).toplam))}</b></p>}
-        <Girdi etiket="Vade tarihi" type="date" {...form.alan('due')} />
-        <EslemeBaglantisi belge={b} kaydedilmemis={kaydedilmemis} />
-        {yetki.iptal && (
-          <div className="tc-fk-dugmeler">
-            <IptalDugmesi komutKur={(neden) => belgeIptalKomutu(b, neden)} kapat={kapat} uyari={iptalUyarisi(b)} />
+            {kdv !== null && <p className="tc-fk-not tc-fk-kdv">{kdv}</p>}
           </div>
-        )}
-      </div>
+          <div data-yarim="">
+            <Secim
+              etiket="KDV oranı" disabled={kdvKilitli(b)} secenekler={kdvSecenekleri(b).map((k) => ({ deger: String(k), baslik: k ? `%${k}` : 'KDV yok' }))}
+              {...(kdvKilitli(b) ? { ipucu: `Tevkifatlı belge (${b.tevkifatPay}/${b.tevkifatPayda}); KDV oranı değişmez.` } : {})}
+              {...form.alan('kdv')}
+            />
+          </div>
+          <div data-tam=""><Girdi etiket="Açıklama" placeholder="Not" {...form.alan('desc')} /></div>
+          <div data-tam="" className="tc-fk-dugmeler">
+            <EslemeBaglantisi belge={b} kaydedilmemis={degisenler(b, ilk, d).length > 0} />
+            {yetki.iptal && <IptalDugmesi komutKur={(neden) => belgeIptalKomutu(b, neden)} kapat={kapat} uyari={iptalUyarisi(b)} surerken={surerken} />}
+          </div>
+        </div>
+      </FormKarti>
     </FormPenceresi>
   );
 }

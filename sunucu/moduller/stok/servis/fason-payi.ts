@@ -52,7 +52,7 @@ export async function fasonYariSatirlari(
   const bakiyeler = await sorgular.konumdakiParcaBakiyeleri(db, konumId, p.malzemeId, p.statuId, firmada ? BUTUN_KALITELER : kaliteler);
   const emrinLotu = (b: { partiEmriId: number | null }): boolean => (b.partiEmriId === null ? !p.emirPartisi : emirler.includes(b.partiEmriId));
   // 5228: bölünen işin parçası sonraki adımlarda da üst işin lotundadır; firmada kolun kendi adıyla duranının lotu da okunur, pay aşağıda sınırlanır.
-  const kolunLotlari = firmada && p.emirPartisi && !bakiyeler.every(emrinLotu)
+  const kolunLotlari = firmada && !bakiyeler.every(emrinLotu)
     ? new Set((await sorgular.emrinKonumdakiNeti(db, await kendiEmirleri(db, a), [], konumId, p.malzemeId, p.statuId)).map((n) => n.partiId)) : new Set<number | null>();
   const hepsi = bakiyeler.filter((b) => emrinLotu(b) || (b.partiEmriId !== null && kolunLotlari.has(b.partiId)));
   const satirlar = hepsi.filter((b) => kaliteler.includes(b.kaliteDurumu));
@@ -73,7 +73,9 @@ export async function fasonYariSatirlari(
       lotPayi.set(b.partiId, pay > 0n ? lot - pay : lot);
       l.push({ ...b, pay: bindenMetin(pay) });
     }
-    return l;
+    // Emrin kendi lotu önce çıkar: dönüşte ona geçirilen parça, üst işin lotunda kalandan önce taşınır.
+    const kendiLotu = new Set(satirlar.filter((b) => b.partiEmriId === a.uretimEmriId).map((b) => b.partiId));
+    return l.sort((x, y) => Number(kendiLotu.has(y.partiId)) - Number(kendiLotu.has(x.partiId)));
   }
   // Kolun payı üstün ürettiği lotta değil, en eski ayrılmamış lotta görünebilir; sayımla aynı biçimde emrin oraya bıraktığı lot önce gider (4753).
   const kendi = new Set((await sorgular.emrinKonumdakiNeti(db, emirler, [], konumId, p.malzemeId, p.statuId)).map((n) => n.partiId));
@@ -86,7 +88,8 @@ export async function fasonYariSatirlari(
       ? await emrinAlabilecekleri(db, p.malzemeId, p.statuId, emirler,
         bu.map((b) => ({ konumId, partiId: b.partiId, partiEmriId: b.partiEmriId, donen: false, kaliteDurumu, serbest: bindenMetin(serbest(b)) })))
       : await kaliteliPaylar(db, { konumId, malzemeId: p.malzemeId, statuId: p.statuId, kaliteDurumu }, emirler, bu.map((b) => ({ partiId: b.partiId, partiEmriId: b.partiEmriId, serbest: serbest(b) })));
-    const sirali = [...alinabilir].sort((x, y) => x.sira - y.sira || Number(kendi.has(y.partiId)) - Number(kendi.has(x.partiId)));
+    const kendiLotu = (partiId: number | null): boolean => bu.some((b) => b.partiId === partiId && b.partiEmriId === a.uretimEmriId);
+    const sirali = [...alinabilir].sort((x, y) => x.sira - y.sira || Number(kendiLotu(y.partiId)) - Number(kendiLotu(x.partiId)) || Number(kendi.has(y.partiId)) - Number(kendi.has(x.partiId)));
     const secim = oncelikliSec(sirali, kalan);
     kalan = secim.eksik;
     l.push(...secim.satirlar.map((x) => ({ ...bu.find((b) => b.partiId === x.partiId)!, pay: bindenMetin(x.miktar) })));

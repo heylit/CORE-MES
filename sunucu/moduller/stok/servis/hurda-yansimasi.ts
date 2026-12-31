@@ -30,7 +30,7 @@ import {
   stoklanirMi,
 } from '../kurallar.ts';
 import { emirOzeti, hesapKapsaminda } from './adim-okumasi.ts';
-import { kapananLotStogunuTasi } from './uretim-lotu.ts';
+import { eksiKapandiysaAdetYaz, kapananLotStogunuTasi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { fazlaGirisleriKaldir } from './donen-fazla.ts';
 import {
@@ -39,6 +39,7 @@ import {
   donenHurdayiDus,
   donenHurdayiGeriAl,
 } from './donen-hurda.ts';
+import { kardestenGelebilir } from './kardes-kapanisi.ts';
 import { ilerleyinceEksiyiKapat, lotsuzAcik } from './eksi-kapat.ts';
 import { geriDonenAyirmayiSinirla } from './verilen.ts';
 import { adiminHavuzu, birimi, elleSarfi, elleZinciri, havuzMahsubu } from './elle-payi.ts';
@@ -72,6 +73,7 @@ import {
   dusumAdaylari,
   eksikGirdiReddi,
   eksikseKilitliSec,
+  eksiyeDus,
   elleEksiyeDus,
   gorunenMiktar,
   kilitliPayYeter,
@@ -185,6 +187,7 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
   let sonuc: { uyari: string | null } = { uyari: null };
   await geriDonenAyirmayiSinirla(db, g.uretimEmriId, async () => { sonuc = await hurdayiYaz(db, g, null); });
   await artanPayiGecir(db, g);
+  await eksiKapandiysaAdetYaz(db, g.uretimEmriId);
   return sonuc;
 }
 // 5153: bütün parçalar sayıldıktan sonra girilen hurda, parçasını gelen hâlin dışından (sayılmış olandan) düşmüştür (4865). Sağlam azaltılınca o
@@ -503,7 +506,10 @@ async function hurdaHmDus(
   const mirasKalemi: YazilanKalem = { miktar, malzemeId: y.malzemeId, statuId: statuAdaylari[0] ?? null, hedefStatuId: kendiHali?.kendi ?? null, ...(miras === undefined ? {} : { miras }) };
   const kendiVar = kendiHali !== null && statuAdaylari.includes(kendiHali.kendi);
   const gelecek = kendiVar && kendiHali.gelen === null ? await sorgular.emrinGelecekHammaddesi(db, { malzemeId: y.malzemeId, konumId: y.konumId, uretimEmriId: y.uretimEmriId }) : null;
-  const ham = gelecek === null ? null : gelecekHamPayi(binde(gelecek.yolda), binde(gelecek.eksi));
+  const hamPayi = gelecek === null ? null : gelecekHamPayi(binde(gelecek.yolda), binde(gelecek.eksi));
+  // Bölünmüş işte payını aşan hurda kardeşin artanından olabilir: sayılmış parçadan değil, sonuncu parti bitirene kadar lotsuz eksiye yazılır.
+  const kardesten = gelecek !== null && !kendiHali!.karar && !hurda.yerine && miras === undefined && await kardestenGelebilir(db, y, hamPayi !== null);
+  const ham = kardesten ? null : hamPayi;
   const gelenPayi = !kendiVar ? 0n : kendiHali.gelen === null ? ham ?? miktar : await kalanAyrilan(db, y.malzemeId, kendiHali.gelen, y.uretimEmriId);
   const dus = async (statuId: number | null, istenen: bigint): Promise<void> => {
     if (istenen <= 0n) return;
@@ -564,6 +570,10 @@ async function hurdaHmDus(
   }
   kalan = await yuvarlamasiz(kalan);
   await mirassiz();
+  if (kardesten && kalan > 0n) {
+    await eksiyeDus(db, { ...y, aciklama: y.aciklama + sorgular.KARDESTEN_BEKLENEN }, y.malzemeId, null, kalan, 'fire');
+    return;
+  }
   // Kart 3340: istasyonda yetmeyen hurda payı eksiye yazılmaz; hurda sayımı yazılmaz. Elle girişte Uyarıyla geç'te (4275 D2c) ve operatör
   // terminalinde "Malzeme istasyonda yok" Uyarır iken (4390, kurulum) eksiye düşer.
   if (kalan > 0n && !(await elleEksiyeDus(db, y, y.malzemeId, statuAdaylari[0] ?? null, kalan, 'fire', (statuAdaylari[0] ?? null) === null))) {

@@ -18,6 +18,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { malzemeGelisTarihleri, ortalamaAlisFiyatlari, siparisLogoSonucu, siparisNetTeslimleri } from '../satin-alma/disari.ts';
+import { izleriDenetle } from './izler/iz-tam-ortak.test.ts';
 
 // 4829: kalite kararıyla tedarikçiye iade edilen parça siparişe yazılır. "Yenisi beklenir mi" Evet: adet yeniden beklenir; Hayır: sipariş
 // tamam kalır, sonra gelen fazladır. Mal kabulden karara kadar gerçek uçlar koşar. Veriler uydurmadır.
@@ -401,5 +402,9 @@ describe('4829 iade edilenin yenisi (gerçek PostgreSQL)', () => {
     await gkk(lot, '4', '3');
     await sahip.sorgu("INSERT INTO kalite_merkezi_giris_karari (mal_kabul_satiri_id, asama, karar, ncr_kimlik, ncr_no, kisi_id) VALUES ($1, 'karar', 'red', 'ncr-ibk-eski', 'NCR-IBK-ESKI', $2)", [lot, yoneticiId]);
     assert.deepEqual([await net(s), (await siparisi(s)).satirlar[0]!.iadeEdilen, (await siparisi(s)).teslimDurumu], [7, null, 'tamam']);
+  });
+
+  test('5364: bu dosyadaki her kayıt yazmasının izi vardır, izi yazan kaydı yazandır', async () => {
+    assert.ok(await izleriDenetle(ortam!) > 0);
   });
 });

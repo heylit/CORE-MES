@@ -16,6 +16,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kapanisNcrDurumu, numuneIste, numuneKarariVer, olcumYaz } from './disari.ts';
 import { HATALI_NCR_KAYNAGI, KAYNAK_EMIR_ALANI, NUMUNE_NCR_TANIM_ONEKI, numuneNcrGovdesi, numuneNcrKimligi } from './kurallar.ts';
 import { resimMerkezdenEkle } from './studyo.ts';
+import { izleriDenetle } from './izler/iz-tam-ortak.test.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -159,5 +160,9 @@ describe('2131-2 a numune reddi NCR açar (gerçek PostgreSQL, gerçek giriş)',
     assert.equal(s.ncr?.kimlik, numuneNcrKimligi(n.id));
     const g = await ncr(numuneNcrKimligi(n.id));
     assert.deepEqual([g?.['no'], g?.['ciddiyet']], [s.ncr?.no, 'Majör']);
+  });
+
+  test('5364: bu dosyadaki her kayıt yazmasının izi vardır, izi yazan kaydı yazandır', async () => {
+    assert.ok(await izleriDenetle(ortam!) > 0);
   });
 });

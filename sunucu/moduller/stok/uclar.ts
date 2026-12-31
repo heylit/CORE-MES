@@ -9,7 +9,7 @@ import {
   acikSiparisSatirlariCevabi, siparisBagiBekleyenlerCevabi, siparisBagiGovdesi, siparisBagiCevabi, fasonAktarimCevabi, fasonAktarimGovdesi, fasonIsleriCevabi, fasonIsleriSorgusu, fasonMalzemesiDuzeltGovdesi, cikisGovdesi, cikisOnerisiCevabi, emirTamamlaGovdesi, emirTamamlamaCevabi, cikisOnerisiSorgusu, depolarCevabi, geriAlGovdesi, akisBaskaYereGovdesi, topluGeriAlGovdesi, hareketCevabi, hareketlerCevabi, hareketlerSorgusu, isKutusuCevabi,
   depoRaflariGovdesi, gozOnerisiCevabi, rafaYerlestirCevabi, parcaHazirlaCevabi, parcaHazirlaGovdesi, parcaHazirlaSorgusu, rafaYerlestirGovdesi, uretimeVerCevabi, kiminMalzemesiCevabi, kiminMalzemesiSorgusu, haritaEslemeCevabi, haritaOzetiCevabi, logoAmbarCevabi, logoAmbarGovdesi, kareKonumuGovdesi, zeminCevabi, gozStoklariSorgusu, gozStoklariCevabi, gozOzetleriCevabi, kimlikParametresi, konumAcGovdesi, panelCevabi, aylikStokDegeriCevabi, aylikStokDegeriSorgusu, stokDegeriCevabi, musteriMallariCevabi, stokDegeriSorgusu, konumAyrintiCevabi, konumCevabi, konumDuzenleCevabi, konumDuzenleGovdesi, konumlarCevabi, konumlarSorgusu, konumMalzemeleriCevabi, konumMalzemeleriSorgusu, malzemeMiktarlariCevabi, malzemeMiktarlariSorgusu, malKabulAyrintiCevabi,
   iadeSevkleriCevabi, iadeSevkleriSorgusu, iadeSikayetleriCevabi, iadeSikayetleriSorgusu, malKabulCevabi, malKabulDuzeltGovdesi, malKabulGovdesi, malKabullerCevabi, malKabullerSorgusu, malzemeAyarGovdesi, malzemeAyrintiCevabi, malzemeKartBilgileriCevabi, partiBelgeParametresi, siparisIrsaliyeleriCevabi, siparisIrsaliyeleriSorgusu, sonPartilerCevabi, sonPartilerSorgusu,
-  malzemelerCevabi, malzemelerSorgusu, malzemeOzetiCevabi, sayfaSorgusu, partiIziCevabi, partilerCevabi, partilerSorgusu, rafAcGovdesi,
+  malzemelerCevabi, malzemelerSorgusu, malzemeOzetiCevabi, malzemeOzetiSorgusu, sayfaSorgusu, partiIziCevabi, partilerCevabi, partilerSorgusu, rafAcGovdesi,
   rafCevabi, rafDuzenleCevabi, rafDuzenleGovdesi, raflarCevabi, raflarSorgusu, rafMatrisiCevabi, sayimCevabi, sayimEsigiGovdesi, sayimFarkiOnayGovdesi, sayimFarkiRedGovdesi, sayimFarklariCevabi, sayimGovdesi, sayimListesiCevabi, surumGovdesi, konumPasifGovdesi, statuDegistirGovdesi, tasimaGovdesi, uretimGirisiGovdesi,
   artanHedefleriCevabi, artanHedefleriSorgusu, artanOnayiIsteGovdesi, artanParcalarCevabi, artanVerCevabi, artanVerGovdesi, emirFisleriCevabi, emirMalzemeHazirlaCevabi, emirMalzemeHazirlaGovdesi, rezerveEtGovdesi, rezerveKaldirGovdesi, rezervelerCevabi, sahipsizStatuluCevabi, statuluKarsilastirmaCevabi, sktDuzeltCevabi, sktDuzeltGovdesi, turListesiCevabi, turListesiParametresi,
   sifirlamaAdaylariCevabi, sifirlamaCevabi, sifirlamaGovdesi, sonDuzeltmelerCevabi, sonDuzeltmelerSorgusu, topluSayimOnayCevabi, topluSayimOnayGovdesi,
@@ -45,7 +45,7 @@ import {
   ayirmaIptalGovdesi, ayirmaIstekleriCevabi, ayirmaIstekleriSorgusu, ayirmaParametresi, ihtiyaclarCevabi, olcuAramaCevabi, olcuAramaSorgusu, stoktanKarsilaGovdesi,
 } from '#paylasilan/sozlesme/stok-kontrol.ts';
 import {
-  uretimLotlariCevabi, uretimLotuBirlesmeCevabi, uretimLotuBirlesmeSorgusu, uretimLotuBirlestirCevabi, uretimLotuBirlestirGovdesi, uretimLotuEmreBaglaCevabi, uretimLotuEmreBaglaGovdesi, sahipsizUretimLotlariCevabi, sahipsizUretimLotlariSorgusu, uretimLotuBolCevabi, uretimLotuBolGovdesi, uretimLotuYenidenBasGovdesi,
+  isinLotlariCevabi, lotAyirCevabi, uretimLotlariCevabi, uretimLotuBirlesmeCevabi, uretimLotuBirlesmeSorgusu, uretimLotuBirlestirCevabi, uretimLotuBirlestirGovdesi, uretimLotuEmreBaglaCevabi, uretimLotuEmreBaglaGovdesi, sahipsizUretimLotlariCevabi, sahipsizUretimLotlariSorgusu, uretimLotuBolCevabi, uretimLotuBolGovdesi, uretimLotuYenidenBasGovdesi,
   uretimLotuBolmeCevabi, uretimLotuSoyuCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { uretimGirisiCevabi, uretimGirisiKaydetCevabi, uretimGirisiKaydetGovdesi, uretimGirisiKayitlariCevabi, uretimGirisiKayitParametresi, uretimGirisiKontrolCevabi, uretimGirisiKontrolGovdesi, uretimGirisiSorgusu } from '#paylasilan/sozlesme/uretim-girisi.ts';
@@ -152,7 +152,7 @@ export const uclar = [
 
   uc({ yontem: 'GET', yol: '/stok/malzemeler', yetki: ROTA_STOK_OKUMA, sorgu: malzemelerSorgusu, cevap: malzemelerCevabi, isle: ({ db, sorgu }) => s.malzemeListesi(db, sorgu) }),
   uc({ yontem: 'GET', yol: '/stok/malzemeler/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: malzemeAyrintiCevabi, isle: ({ db, parametre }) => s.malzemeAyrintisi(db, parametre.id) }),
-  uc({ yontem: 'GET', yol: '/stok/malzemeler/:id/ozet', yetki: OKUMA, parametre: kimlikParametresi, cevap: malzemeOzetiCevabi, isle: ({ db, parametre }) => s.malzemeOzetiOku(db, parametre.id) }),
+  uc({ yontem: 'GET', yol: '/stok/malzemeler/:id/ozet', yetki: OKUMA, parametre: kimlikParametresi, sorgu: malzemeOzetiSorgusu, cevap: malzemeOzetiCevabi, isle: ({ db, parametre, sorgu }) => s.siparisIcinMalzemeOzeti(db, parametre.id, sorgu.siparisBirimi) }),
   uc({ yontem: 'GET', yol: '/stok/malzemeler/:id/cikis-onerisi', yetki: OKUMA, parametre: kimlikParametresi, sorgu: cikisOnerisiSorgusu, cevap: cikisOnerisiCevabi, isle: ({ db, parametre, sorgu }) => s.cikisOnerisiOku(db, parametre.id, sorgu.miktar) }),
   uc({ yontem: 'GET', yol: '/stok/malzemeler/:id/son-partiler', yetki: SON_PARTI_OKUMA, parametre: kimlikParametresi, sorgu: sonPartilerSorgusu, cevap: sonPartilerCevabi,
     isle: async ({ db, parametre, sorgu }) => ({ partiler: await (sorgu.uretilen === undefined ? s.sonPartiler : s.sonUretilenPartiler)(db, parametre.id, sorgu.sinir) }) }),
@@ -400,6 +400,10 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/uretim-lotlari', yetki: OKUMA, cevap: uretimLotlariCevabi, isle: ({ db }) => s.uretimLotlari(db) }),
   uc({ yontem: 'GET', yol: '/stok/uretim-lotlari/:id/bolme', yetki: 'stok.transfer', parametre: kimlikParametresi, cevap: uretimLotuBolmeCevabi,
     isle: ({ db, parametre }) => s.bolmeOnizleme(db, parametre.id) }),
+  // 5500: bölünen işin lotları; planlamacının işi, yetkisi bölmeninkidir. İkinci basış bir şey ayırmaz.
+  uc({ yontem: 'GET', yol: '/stok/is-lotlari/:id', yetki: 'uretim-emirleri.bol-birlestir', parametre: kimlikParametresi, cevap: isinLotlariCevabi, isle: ({ db, parametre }) => s.isinLotlari(db, parametre.id) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/is-lotlari/:id/partilere-ayir', yetki: 'uretim-emirleri.bol-birlestir', parametre: kimlikParametresi,
+    cevap: lotAyirCevabi, isle: ({ db, kullanici, parametre }) => s.lotuPartilereAyir(db, kullanici.id, parametre.id) }),
   // 4620 D5: elle bölme (Stok Merkezi > Üretim lotları); depo işlemi.
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/uretim-lotlari/:id/bol', yetki: 'stok.transfer', parametre: kimlikParametresi,
     govde: uretimLotuBolGovdesi, cevap: uretimLotuBolCevabi, isle: ({ db, kullanici, parametre, govde }) => s.elleBol(db, kullanici.id, parametre.id, govde) }),

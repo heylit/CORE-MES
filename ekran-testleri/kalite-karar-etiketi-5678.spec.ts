@@ -67,4 +67,20 @@ for (const buyuk of [false, true]) {
     expect((await tasmaOlc(page)).belge).toBe(0);
     await cek(page, bilgi.project.name, buyuk, '3-tablo');
   });
+
+  test(`yazıcı seçili değilse etiketin basılmadığı ve nereden basılacağı görünür${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }, bilgi) => {
+    if (buyuk) await yazi130(page);
+    await siradakiSahte(page);
+    await ac('/kalite-merkezi');
+    await page.getByRole('region', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-UE-0201' }).getByRole('button', { name: 'Karar ver' }).click();
+    const panel = page.getByRole('dialog', { name: 'Hatalı parça · ORN-UE-0201 · Op 20' });
+    await panel.getByLabel('Karar verilecek adet').fill('2');
+    await panel.getByRole('button', { name: /^Hurda/ }).click();
+    await panel.getByRole('button', { name: 'Minör' }).click();
+    await panel.getByRole('button', { name: 'Hurda: 2 adet' }).click();
+    await expect(panel.getByText('Basılmadı', { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByRole('button', { name: "Etiket Merkezi'nde aç" })).toBeInViewport({ ratio: 1 });
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await cek(page, bilgi.project.name, buyuk, '4-yazicisiz');
+  });
 }

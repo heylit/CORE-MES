@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
-import { doluEmirSahte, EMIR, SEYREK_EMIR } from './kalite-uretim-emri-sahte.ts';
+import { cizimHazir, doluEmirSahte, EMIR, SEYREK_EMIR, YENIDEN_BOLUNEN_EMIR } from './kalite-uretim-emri-sahte.ts';
 
 // 5682: üretim emrinin kalite planı tek tabloda, ölçüm ve lot kararı pencerede. TMIV2_EKRAN_GORUNTU verilirse her ekranın çekimi oraya yazılır.
 const GORUNTU = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
@@ -10,6 +10,7 @@ const cek = async (page: Page, ad: string): Promise<void> => {
   if (!GORUNTU) return;
   const { width, height } = page.viewportSize()!;
   await page.screenshot({ path: `${GORUNTU}/${width === 1280 ? `1280x${String(height)}` : String(width)}-${ad}.png` });
+  if (width === 360) writeFileSync(`${GORUNTU}/360-${ad}.tasma.json`, JSON.stringify(await tasmaOlc(page)));
 };
 async function bak(page: Page, bilgi: TestInfo, ad: string, yazi: number): Promise<void> {
   expect((await tasmaOlc(page)).belge, `${ad} yana taşmaz`).toBeLessThanOrEqual(0);
@@ -28,7 +29,9 @@ async function bak(page: Page, bilgi: TestInfo, ad: string, yazi: number): Promi
 
 // Resim 1280'de açık gelir; görüntü açılmış resimle alınır.
 const resimHazir = async (page: Page): Promise<void> => {
-  if (page.viewportSize()!.width >= 1280) await expect(page.getByRole('button', { name: /^Kontrol 3 / }).first()).toBeVisible({ timeout: 15_000 });
+  if (page.viewportSize()!.width < 1280) return;
+  await expect(page.getByRole('button', { name: /^Kontrol 3 / }).first()).toBeVisible({ timeout: 15_000 });
+  await cizimHazir(page);
 };
 
 test.use({ hesap: 'ornek.yonetici' });
@@ -63,6 +66,7 @@ for (const yazi of [100, 130]) {
     await page.getByRole('button', { name: 'OP 10 aç' }).click();
     const pencere = page.getByRole('dialog', { name: /^OP 10 / });
     await expect(pencere.getByLabel('Ölçü 1, Ø52 H7: ölçülen')).toHaveValue('10,01');
+    await resimHazir(page);
     await bak(page, bilgi, '3-olcum', yazi);
     const iki = pencere.getByLabel('Ölçü 2, 38: ölçülen');
     await iki.fill('10,2');
@@ -78,6 +82,7 @@ for (const yazi of [100, 130]) {
     if (bilgi.project.name !== 'g1280') {
       await pencere.getByRole('button', { name: '9 numaralı ölçüyü resimde göster' }).click();
       await expect(pencere.getByRole('button', { name: /^Kontrol 9 / }).first()).toBeInViewport({ timeout: 15_000 });
+      await cizimHazir(page);
       if (yazi === 100) await cek(page, '7-olcum-resim-acik');
       await pencere.getByRole('button', { name: 'Resmi kapat' }).click();
     } else if (yazi === 100) {
@@ -100,6 +105,7 @@ for (const yazi of [100, 130]) {
     await page.getByRole('button', { name: 'OP 40 aç' }).click();
     const pencere = page.getByRole('dialog', { name: /^OP 40 / });
     await expect(pencere.getByText('Birlikte kabul ya da ret edilen parçalar')).toBeVisible();
+    await resimHazir(page);
     await bak(page, bilgi, '5-lot', yazi);
     const karar = pencere.getByRole('region', { name: 'Lot kararı' });
     if (bilgi.project.name === 'g1280') await expect(pencere.getByRole('button', { name: /^Kontrol 3 / }).first()).toBeVisible({ timeout: 15_000 });
@@ -123,7 +129,27 @@ test('seyrek hâller: bölünmüş iş, ölçüsüz operasyon ve reddedilmiş lo
   };
   await ac2(10, '8-bolunmus-is', async (p) => { await p.getByRole('tab', { name: /^Parti 2/ }).click(); await expect(p.getByText('0 / 2 parça ölçüldü, 2 parça bekliyor')).toBeVisible(); await resimHazir(page); });
   await ac2(20, '9-olcusuz-operasyon', async (p) => { await expect(p.getByText('Bu operasyon için resimde işaretli ölçü yok')).toBeVisible(); });
-  await ac2(40, '10-reddedilmis-lot', async (p) => { const ret = p.getByText(/Lot reddedildi/); await ret.scrollIntoViewIfNeeded(); await expect(ret).toBeVisible(); await expect(p.getByText('Lot kararı verildi; ölçümler değişmez.')).toBeAttached(); });
+  await ac2(40, '10-reddedilmis-lot', async (p) => { const ret = p.getByText(/Lot reddedildi/); await ret.scrollIntoViewIfNeeded(); await expect(ret).toBeVisible(); await expect(p.getByText('Lot kararı verildi; ölçümler değişmez.')).toBeAttached(); await resimHazir(page); });
+});
+
+test('iş ölçüm yazılırken yeniden bölünürse yazılan değer ve nedeni ekranda kalır', async ({ page, ac }) => {
+  await doluEmirSahte(page);
+  await page.route('**/api/kalite-merkezi/studyo/olcumler/yaz', async (r) => {
+    await page.route(new RegExp(`/api/kalite-merkezi/uretim-emirleri/${String(EMIR.id)}$`), (y) => y.fulfill({ json: YENIDEN_BOLUNEN_EMIR }));
+    await r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'Bu parça işin şimdiki partilerinde yok.' } });
+  });
+  await ac('/kalite-merkezi/is-emirleri');
+  await page.getByText(EMIR.no).filter({ visible: true }).first().click();
+  await page.getByRole('button', { name: 'OP 10 aç' }).click();
+  const pencere = page.getByRole('dialog', { name: /^OP 10 / });
+  await pencere.getByLabel('Ölçü 2, 38: ölçülen').fill('10,02');
+  await pencere.getByRole('button', { name: /Kaydet/ }).click();
+  const bant = pencere.getByText('Yazdığınız ölçünün parçası artık listede yok');
+  await expect(bant).toBeVisible();
+  await expect(pencere.getByLabel('Ölçü 2, 38: ölçülen')).toHaveValue('10,02');
+  await bant.scrollIntoViewIfNeeded();
+  await resimHazir(page);
+  await cek(page, '22-yeniden-bolunen-is');
 });
 
 test('koyu görünüm: emir ve ölçüm', async ({ page, ac }) => {

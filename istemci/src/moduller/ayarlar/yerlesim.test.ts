@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { IKINCI_MENULER, SAYFALAR } from '#paylasilan/sayfalar.ts';
 import { rolunIslemleri } from '../../../../araclar/yetki-beklentisi.ts';
-import { ayarEkranlari } from '../../ortak/rota/ayar-ekranlari.ts';
-import { BOLUMLER, ESKI_SEKMELER, adrestekiSecim, ekranYeri, gorunenBolumler, secimSorgusu, yerlestir, type Konu } from './yerlesim.ts';
+import { ayarEkranlari, gorunenAyarEkranlari } from '../../ortak/rota/ayar-ekranlari.ts';
+import { BOLUMLER, ESKI_SEKMELER, adrestekiSecim, ekranYeri, gorunenBolumler, panelGorunur, secimSorgusu, yerlestir, type Konu } from './yerlesim.ts';
 
 const KONULAR = BOLUMLER.flatMap((b) => b.konular.map((k) => ({ ...k, bolum: b.anahtar })));
 const adlar = (k: Konu): string[] => [...(k.ana === undefined ? [] : [k.ana]), ...(k.ayarlar ?? []), ...(k.ileri ?? [])];
@@ -13,6 +13,15 @@ describe('ayar yerleşimi', () => {
   it('modüllerin bildirdiği her ayar ekranının bir konusu, ekran bekleyen her konunun ekranı vardır', () => {
     expect(ayarEkranlari.filter((e) => ekranYeri(e.anahtar) === null).map((e) => e.anahtar)).toEqual([]);
     expect(KONULAR.flatMap((k) => k.ekran ?? []).filter((e) => !ayarEkranlari.some((x) => x.anahtar === e))).toEqual([]);
+  });
+
+  it('5364 K7: Kalite Merkezi ayarı kalite kaydını okuyamayan ayar yazarında hata yerine hiç görünmez', () => {
+    const kalite = KONULAR.filter((k) => ['kalite-aql', 'kalite-ortak-baslik'].includes(k.anahtar));
+    expect(kalite.map((k) => k.bolum)).toEqual(['kalite', 'kalite']);
+    const gorur = (islemler: readonly string[]) => kalite.map((k) => panelGorunur(k, islemler, ayarEkranlari));
+    expect([gorur(['ayarlar.yaz', 'kalite-merkezi.oku']), gorur(['ayarlar.yaz']), gorur(['kalite-merkezi.oku'])]).toEqual([[true, true], [false, false], [false, false]]);
+    const sayisi = (islemler: readonly string[]) => gorunenAyarEkranlari(ayarEkranlari, islemler).filter((e) => e.anahtar.startsWith('kalite-')).length;
+    expect([sayisi(['ayarlar.yaz', 'kalite-merkezi.oku']), sayisi(['ayarlar.yaz'])]).toEqual([2, 0]);
   });
 
   it('menü maddesini en az bir konuyu gören görür: liste konuların işlemleriyle aynıdır, sayfanın kapısı genişlemez', () => {

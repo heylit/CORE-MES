@@ -12,14 +12,14 @@ export function sevkiyatKalemleri(o: OzetCevabi): IsKalemi[] {
   if (o.gecikmis > 0) {
     kalemler.push({
       anahtar: 'gecikmis', baslik: `${o.gecikmis.toLocaleString('tr-TR')} sevkiyat işi gecikti`, ayrinti: 'İstenen günü geçmiş, yola çıkmamış',
-      aciliyet: 'gecikmis', sonTarih: null, yol: '/sevkiyat/tum-isler?gun=geciken', eylem: 'Araca ver', neden: null,
+      aciliyet: 'gecikmis', sonTarih: null, yol: '/sevkiyat/tum-isler?gun=geciken', eylem: 'Araca ver', neden: null, adet: o.gecikmis,
     });
   }
   const bekleyen = o.bekleyen - o.gecikmis;
   if (bekleyen > 0) {
     kalemler.push({
       anahtar: 'bekleyen', baslik: `${bekleyen.toLocaleString('tr-TR')} sevkiyat işi araca verilmedi`, ayrinti: 'Bugüne kadarki havuz',
-      aciliyet: 'bugun', sonTarih: null, yol: '/sevkiyat', eylem: 'Araca ver', neden: null,
+      aciliyet: 'bugun', sonTarih: null, yol: '/sevkiyat', eylem: 'Araca ver', neden: null, adet: bekleyen,
     });
   }
   return kalemler;

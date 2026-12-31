@@ -78,6 +78,7 @@ import {
   hurdaNedeniAdetleriGetir,
   ihtiyaciBitenEmirleriGetir,
   gizliAdimlar,
+  emirleriUstleriyleKilitle,
   isEmirleriGetir,
   isEmriBul,
   isEmriMakineAdetleriGetir,
@@ -181,6 +182,8 @@ export async function acikEmirKimlikleri(db: Db, id?: number): Promise<AcikEmirK
   return satirlar.filter((e) => !e.ustKayit).map(kimligi);
 }
 const kimligi = (e: EmirSatiri): AcikEmirKimligi => ({ id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, acilma: e.acilma, baslama: e.baslama });
+// 5666: siparişten açılacak emre serbest kalan stok hesabı (Stok). Yetki denetlemez.
+export { malzemeyiIsteyenEmirler } from './sorgular.ts';
 // 5138: partilere dağıtılmış ana iş ayrı gelir. Malzemesini kendisi çektiği için karşılanmamış kısmı yalnız onda görünür.
 export async function acikEmirlerVeUstler(db: Db): Promise<{ emirler: AcikEmirKimligi[]; ustler: AcikEmirKimligi[] }> {
   const satirlar: EmirSatiri[] = [];
@@ -1148,6 +1151,14 @@ export const emirIptalEt = isEmri.adimliIptal;
 // Stok (UE12-UE14, K-080).
 export const emirNolari = isEmri.emirNolari;
 export const isEmriOzeti = isEmri.isEmriOzeti;
+// 5479: çalışan adım şimdi bitirilse sonraki adımın aldığından eksik kalacak parça. Yetki denetlemez.
+export async function bitisEksigi(db: Db, emirId: number, isEmriId: number): Promise<isEmri.SonrakineEksik | null> {
+  const hepsi = await isEmirleriGetir(db, [emirId]);
+  const adim = hepsi.find((i) => i.id === isEmriId);
+  return adim?.durum === 'calisiyor' ? isEmri.sonrakineEksik(db, hepsi, adim, undefined, true) : null;
+}
+// Emri bütün üstleriyle kimlik sırasıyla kilitler: sayıp bitiren komut önce paylaşımlı, sonra tam kilit isteyip kardeşiyle kilitlenmesin.
+export const emriUstleriyleKilitle = (db: Db, emirId: number): Promise<void> => emirleriUstleriyleKilitle(db, [emirId]);
 export const adimdakiAdet = isEmri.adimdakiAdet;
 export const adimGirenSiniri = isEmri.adimGirenSiniri;
 export const adimdakiPay = isEmri.adimdakiPay;
@@ -1254,6 +1265,7 @@ export const fasonHareketiOzeti = isEmri.fasonHareketiOzeti;
 export const donmusFasonGidisleri = isEmri.donmusFasonGidisleri;
 export const fasonDonusuKaydet = isEmri.fasonDonusuKaydet;
 export const fasonFirmadaki = isEmri.fasonFirmadaki;
+export const fasonGidisKaynagi = isEmri.fasonGidisKaynagi;
 export const fasonDonusuBeklenir = isEmri.fasonDonusuBeklenir;
 // 4827: dönüşte firmadaki açık adedi aşan girişin bildirimi. Sahibi fason sayacıyla aynı yerdir; stok, dönüşü yazdığı işlemde yazar.
 export const fasonDonusAcigi = isEmri.fasonDonusAcigi;
@@ -1371,6 +1383,7 @@ export {
   bolunmeAileleri,
   bolunmeAilesi,
   bekleyenHataliKollari,
+  hataliKolKararlari,
   hataliKolKokleri,
   hataliKolTekrarlari,
   hurdaKararlari,
@@ -1426,9 +1439,9 @@ export {
   sayimLotuCozucusuKaydet,
 } from './sayim-olayi.ts';
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.
-export { stogaYansiyanlariGetir as stogaYansiyanlari } from './sorgular.ts';
+export { type KararAni, kararAnlari, stogaYansiyanlariGetir as stogaYansiyanlari } from './sorgular.ts';
 // 5401: işin parçalarının geçtiği adımlar ve beklediği kararlar, sayım satırlarından. Stok yerini ve kalitesini bilir, hangi kararı beklediğini bilmez.
-export { adimGecisi, hesapKokleri, karariBeklenenler } from './adim-gecisi.ts';
+export { adimGecisi, hesapKokleri, karariBeklenenler, kartNumaralariCozucusuKaydet, type KartNumaralariCozucusu } from './adim-gecisi.ts';
 export { sonAdimaSartliGelen } from './sartli-gelen.ts';
 export { AdimGecisi, type DonenParca, type KalanKarar, type SayilanParca, type StoktaDuran, type YerHali } from './adim-gecisi-kurallar.ts';
 // 4877 D3c: sınır dışı ölçümde parçanın sağlamdan kalite kararına ayrılması ve ayrılanın kararı; ölçümün sahibi Kalite Merkezi çağırır, stok
@@ -1472,7 +1485,7 @@ export {
 } from './emir-olaylari.ts';
 // Adım bitti (2497): terminalde çalışan iş emri bitince aynı işlemde; dinleyicinin reddi bitirmeyi geri alır.
 import type { AyirmaSonucu } from './emir-olaylari.ts';
-export type { AyirmaSonucu } from './emir-olaylari.ts';
+export type { AyirmaSonucu, BolmeLotSecimi } from './emir-olaylari.ts';
 export {
   adimBittiDinle,
   adimYenidenAcildiDinle,
@@ -1598,6 +1611,7 @@ export {
   adimdaKatilmisKollar,
   ayrildigiKardesKol,
   birlesmeBaglari,
+  birlesmeHedefleri,
   birlesmisKolKimlikleri as emrinBirlesmisKollari,
 } from './sorgular.ts';
 // Toplu biçimi: kolu olmayan emir haritada yoktur.
@@ -1611,6 +1625,7 @@ export const emirlerinKatildigi = async (db: Db, emirIdleri: readonly number[]):
   new Map((await katildigiEmirler(db, emirIdleri)).map(({ id, ...k }) => [id, k]));
 export {
   type EmirSoyu,
+  besleyenIsler,
   emirSoylari,
   emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle,
   emirleriStoktanOnceKilitle,
@@ -1619,7 +1634,7 @@ export {
   ustleriyleStoktanOnceKilitle,
 } from './sorgular/ust-emir/sorgular.ts';
 // Stok lot izi: düşümü başka emirde kalan (bölünen, birleşen) parçanın emirleri. Yetki denetlemez.
-export { parcaninEmirleri } from './sorgular.ts';
+export { emirlerinHammaddeleri, parcaninEmirleri, parcaninEmirleriAyri } from './sorgular.ts';
 // 5019: bölünen işin adımına parçasını üst emirden veren öncül adımlar. Bölünmemiş ya da doğrusal rotalı işte boştur.
 export async function usttenGelenOnculler(db: Db, adimlar: readonly { isEmriId: number; uretimEmriId: number }[]): Promise<{ isEmriId: number; oncul: { isEmriId: number; uretimEmriId: number } }[]> {
   if (adimlar.length === 0) return [];
@@ -1851,7 +1866,10 @@ export {
   siparisIptalEdildiIptal,
   siparisOnayiGeriAlindiCoz,
   siparisOnaylandiAc,
+  bekleyenEmirAltParcalari,
+  bekleyenEmriTakvimeDagit,
 } from './siparis-acilisi.ts';
+export { altParcaEkleDurumu, altParcaEklemeyeHazirla } from './alt-parca-ekle.ts';
 export type { SiparisAcilisiCozuculeri, SiparisAcilisiRotasi } from './siparis-acilisi.ts';
 export type { RotaBekleyenEmir } from './sorgular.ts';
 // 4895: onaylı siparişin adedi değişince emirlerin hesabı ve yazımı; yetki sipariş onayınındır, yalnız kablolama çağırır.

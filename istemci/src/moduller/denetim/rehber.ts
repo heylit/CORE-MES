@@ -8,6 +8,7 @@ export const rehber: readonly SayfaRehberi[] = [
       '"Kişi", "Başlangıç", "Bitiş", "Modül" ve "Komut" süzgeçlerini seçin; "Temizle" sıfırlar. Telefonda "Süzgeçler" düğmesiyle açılır.',
       'Listede işlem yetki adıyla, kayıt adıyla görünür (ör. "Üretim emri 41"); teknik komut satır ayrıntısındadır.',
       'Satıra tıklayın; yan pencerede ayrıntı açılır.',
+      '"Kalite kayıtları" listesi uygunsuzluk, DÖF, muayene, lot, form ve öteki kalite kayıtlarında kimin neyi değiştirdiğini gösterir; numara kaydı açar, "CSV indir" süzülen bütün satırları indirir.',
       'Kayıt ekranındaki "Geçmiş" düğmesi bu sayfayı o kaydın değişiklikleriyle açar; "Bütün değişiklikler" süzgeci kaldırır.',
       '"Görünüm"den "Değişiklikler"i seçin: üretim emri, iş emri, sipariş satırı, malzeme kartı, firma, rota, iş merkezi, istasyon, makine, kişi kartı, stok ayarı ve konumu, yetki ve ayar kayıtlarında hangi alanın neyden neye değiştiği listelenir. Kayıt sütunundaki numara o kaydı açar.',
     ],
@@ -17,6 +18,6 @@ export const rehber: readonly SayfaRehberi[] = [
       '8 Ekim 2026 öncesi satırlarda modül ve işlem adı yoktur; komut gösterilir.',
       'İçeriği ve eski/yeni değeri görmek ayrı yetki ister; parola ve PIN "[gizli]" görünür.',
     ],
-    sozcukler: ['log', 'kayıt defteri', 'iz', 'kim yaptı', 'eski değer', 'değişiklik geçmişi'],
+    sozcukler: ['log', 'kayıt defteri', 'iz', 'kim yaptı', 'eski değer', 'değişiklik geçmişi', 'değişiklik izi'],
   },
 ];

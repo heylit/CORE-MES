@@ -5,6 +5,7 @@ import tseslint from 'typescript-eslint';
 // Satır başına bir ad, sıralı: iki dalın eklediği adlar aynı satırda çakışmasın.
 const ZODSUZ = [
   'ag-araligi',
+  'alt-parca-karari',
   'atolye-sabitleri',
   'bakim-isleri',
   'denetim-adlari',

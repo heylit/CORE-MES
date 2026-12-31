@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { OnayPenceresi } from '../../../../ortak/arayuz/OnayPenceresi.tsx';
@@ -7,9 +7,9 @@ import type { Sutun } from '../../../../ortak/arayuz/Tablo.tsx';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
 import { trd } from '../bicim.ts';
+import { arsivlikMi } from '../arsiv.ts';
 import { Damga, KayitListesi } from '../KayitListesi.tsx';
 import { bugun, kilitliMi } from '../kurallar.ts';
-import { KILIT_ILETISI } from '../ncr/ncr-kurallari.ts';
 import { useOnizleme } from '../Onizleme.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { YENI_KAYIT, type Vir } from '../tipler.ts';
@@ -18,6 +18,7 @@ import { VirBelgesi } from './VirBelgesi.tsx';
 import { VirFormu } from './VirFormu.tsx';
 import { bekleyenGun, durumTonu, enBuyukSapma, kararTonu, sapmaMetni, VIR_DURUMLARI, VIR_KAPALI, virSayisi } from './vir-kurallari.ts';
 import '../ncr/ncr.css';
+import { KilitNotu } from '../muayene/Kilit.tsx';
 
 const CSV_SUTUNLARI: readonly (readonly [keyof Vir, string])[] = [
   ['no', 'VIR no'], ['tarih', 'Tarih'], ['po', 'Müşteri PO'], ['parcaNo', 'Parça no'], ['rev', 'Rev'], ['lot', 'Lot'], ['etkilenen', 'Etkilenen'],
@@ -30,7 +31,7 @@ type Form = { rec: Vir | null; on?: Record<string, unknown> };
 
 // 4024: NCR'den müşteriye taviz (olduğu gibi kullan) ya da tamir onayı talebi. Liste NCR ve DÖF listeleriyle aynı düzendedir.
 export function VirListesi({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const onizle = useOnizleme();
   const [form, formYaz] = useState<Form | null>(null);
@@ -38,10 +39,10 @@ export function VirListesi({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri)
   const simdi = bugun();
 
   const ac = (v: Vir) => {
-    if (kilitliMi('vir', v)) { bildir('hata', KILIT_ILETISI); return; }
+    if (kilitliMi('vir', v)) { belge(v, <KilitNotu />); return; }
     formYaz({ rec: v });
   };
-  const belge = (v: Vir) => onizle(`${v.no ?? ''} VIR`, `VIR_${v.no ?? ''}`, <VirBelgesi veri={veri} v={v} />);
+  const belge = (v: Vir, ust?: ReactNode) => onizle(`${v.no ?? ''} VIR`, `VIR_${v.no ?? ''}`, <VirBelgesi veri={veri} v={v} />, ust);
 
   useEffect(() => {
     if (!gecis?.ac) return;
@@ -108,7 +109,7 @@ export function VirListesi({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri)
         ara={(x) => [x.no, x.parcaNo, x.parcaAdi, x.lot, x.po, x.proje].join(' ')}
         aramaYeri="VIR, parça, lot veya PO ara"
         suzgec={{ etiket: 'Durum', secenekler: DURUM_SUZGECI, ilk: 'açık', uyar: (x, d) => (d === 'açık' ? x.durum !== VIR_KAPALI : (x.durum || 'Taslak') === d) }}
-        arsivli
+        arsivlik={(v) => arsivlikMi('vir', v)}
         ac={(v) => (yetki.yaz ? ac(v) : belge(v))}
         bos={veri.vir.length ? 'Filtreye uyan VIR yok. Arama veya durum filtresini değiştirin.' : 'Henüz VIR yok. Uygunsuzluklar listesinde NCR satırından "VIR hazırla" ile başlayın.'}
         sag={<Dugme simge="download" disabled={veri.vir.length === 0} onClick={csv}>CSV indir</Dugme>}

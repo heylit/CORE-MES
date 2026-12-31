@@ -4,6 +4,8 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import type { MiniPano } from '../../ortak/rota/mini-pano.ts';
 import { SURE, anahtarlar, cagri } from './talep/ortak.ts';
 
+export { akislar } from './akis.tsx';
+
 // Mini pano istisna gösterir (2425-2 a): her kutucuk sıfıra inmesi gereken bir iştir, tıklanınca o listeyi açar.
 // Satın alma ekibi ve yöneticisi aynı panoyu görür; yetkisiz sayı uçta null gelir.
 

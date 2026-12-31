@@ -1,9 +1,11 @@
 import { type Db } from '#cekirdek/db.ts';
+import type { BolmeLotGrubu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { cakisma } from '#cekirdek/hata.ts';
-import { emirMalzemeIhtiyaci, emirNolari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { type BolmeLotSecimi, emirMalzemeIhtiyaci, emirNolari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, ihtiyacToplami, rezervePaylari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { elleHamPaylastir, tamBolunenler } from './elle-payi.ts';
+import { lotSecimi, partiPaylariniAyir } from './bolunen-lot.ts';
 import { isPayiniDevret } from './pay.ts';
 import { adimGirdiPayi, degismeyenParca } from './uretim.ts';
 
@@ -19,12 +21,24 @@ async function anadaKalanlar(db: Db, ustKayit: boolean, parti: { emirId: number;
   if (gecen !== null) girdiler.push(gecen);
   return girdiler.length === 0 ? () => false : (r) => r.statuId !== null && !girdiler.some((g) => g.malzemeId === r.malzemeId && g.statuId === r.statuId);
 }
+// 5701: fasondaki parçanın ayrılanı, dönüşünü bekleyen ana işte kalır; partilere geçseydi istasyondakini aralarında yanlış bölerlerdi.
+async function fasondakiler(db: Db, olay: DagitildiOlayi): Promise<(r: { malzemeId: number; statuId: number | null }) => bigint> {
+  if (olay.fasonda === undefined) return () => 0n;
+  const { isEmriId, adet } = olay.fasonda;
+  const girdiler = await adimGirdiPayi(db, olay.uretimEmriId, isEmriId, adet) ?? [];
+  const gecen = await degismeyenParca(db, { isEmriId, uretimEmriId: olay.uretimEmriId }, BigInt(adet) * 1000n);
+  if (gecen !== null) girdiler.push(gecen);
+  return (r) => girdiler.reduce((t, g) => (g.malzemeId === r.malzemeId && g.statuId === r.statuId ? t + g.miktar : t), 0n);
+}
 // 4282: emir partilere dağıtılınca ayrılanı partilere adet oranında geçer (ana emir, başlamış olsa da, hammadde ayrılanı tutmaz: sayılan
 // adedinin malzemesi büyük ölçüde tüketilmiştir; Risk N1). Bekleme isteği (gelen malzemeyi bekleyen emir) her partiye kopyalanır, üst
 // kayıtta kalmaz. Dağıtımla aynı işlemdedir; kayıt "Partilere dağıtıldı" nedeniyle yazılır.
-export async function emirDagitildiYansit(
-  db: Db, olay: { uretimEmriId: number; ustKayit: boolean; partiler: readonly { emirId: number; adet: number }[]; kisiId: number },
-): Promise<void> {
+interface DagitildiOlayi { uretimEmriId: number; ustKayit: boolean; fasonda?: { isEmriId: number; adet: number }; partiler: readonly { emirId: number; adet: number }[]; kisiId: number; lotlar?: readonly BolmeLotSecimi[]; oneriAl?: (g: BolmeLotGrubu[]) => void }
+export async function emirDagitildiYansit(db: Db, olay: DagitildiOlayi): Promise<void> {
+  await ayrilaniDagit(db, olay);
+  await partiPaylariniAyir(db, { uretimEmriId: olay.uretimEmriId, kisiId: olay.kisiId, bolme: true, yeniler: olay.partiler.map((p) => p.emirId), ...lotSecimi(olay) });
+}
+async function ayrilaniDagit(db: Db, olay: DagitildiOlayi): Promise<void> {
   const bekliyordu = (await sorgular.rezerveIsteyenEmirler(db)).includes(olay.uretimEmriId);
   if (bekliyordu) {
     for (const p of olay.partiler) await sorgular.emirRezerveIstegiYaz(db, p.emirId, olay.kisiId);
@@ -35,7 +49,7 @@ export async function emirDagitildiYansit(
   // beklenirken araya giren sarf ya da elle kaldırma paylaştırılan miktara girer.
   const malzemeler = [...new Set((await sorgular.emrinRezerveSatirlari(db, olay.uretimEmriId)).map((r) => r.malzemeId))].sort((a, b) => a - b);
   if (malzemeler.length === 0) return;
-  const anada = await anadaKalanlar(db, olay.ustKayit, olay.partiler[0]);
+  const anada = await anadaKalanlar(db, olay.ustKayit, olay.partiler[0]), fasonda = await fasondakiler(db, olay);
   for (const m of malzemeler) await sorgular.rezerveKilidi(db, m);
   const ayrilanlar = (await sorgular.emrinRezerveSatirlari(db, olay.uretimEmriId)).filter((r) => !anada(r));
   const tamMi = await tamBolunenler(db, [olay.uretimEmriId, ...olay.partiler.map((p) => p.emirId)], malzemeler);
@@ -43,10 +57,11 @@ export async function emirDagitildiYansit(
   const neden = `Partilere dağıtıldı: ${nolar.get(olay.uretimEmriId) ?? String(olay.uretimEmriId)}`;
   const agirliklar = olay.partiler.map((p) => p.adet);
   for (const r of ayrilanlar) {
-    const toplam = binde(r.miktar);
+    const toplam = binde(r.miktar) - fasonda(r);
+    if (toplam <= 0n) continue;
     const anahtar = { malzemeId: r.malzemeId, statuId: r.statuId };
-    if (binde(await sorgular.rezerveAzalt(db, { ...anahtar, uretimEmriId: olay.uretimEmriId, miktar: r.miktar })) !== toplam) throw cakisma(DAGITIM_REZERVE_DEGISTI);
-    await sorgular.rezerveKaydiYaz(db, { ...anahtar, uretimEmriId: olay.uretimEmriId, tur: 'kaldir', miktar: r.miktar, neden, kisiId: olay.kisiId });
+    if (binde(await sorgular.rezerveAzalt(db, { ...anahtar, uretimEmriId: olay.uretimEmriId, miktar: bindenMetin(toplam) })) !== toplam) throw cakisma(DAGITIM_REZERVE_DEGISTI);
+    await sorgular.rezerveKaydiYaz(db, { ...anahtar, uretimEmriId: olay.uretimEmriId, tur: 'kaldir', miktar: bindenMetin(toplam), neden, kisiId: olay.kisiId });
     // 5010: elle verileni olan hammaddede parti, elle payından kalanı stoktan bekler; ayrılan da ona göre bölünür (toplam ihtiyacı aşmaz).
     const beklenen = r.statuId === null ? stokPaylari.get(r.malzemeId)?.map(Number) : undefined;
     for (const [i, pay] of rezervePaylari(toplam, beklenen?.some((x) => x > 0) === true ? beklenen : agirliklar, tamMi(r.malzemeId)).entries()) {

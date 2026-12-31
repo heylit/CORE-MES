@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { IkPuantajCevabi, IkPuantajGunuGirdisi, PuantajDurumu } from '#paylasilan/sozlesme/ik.ts';
@@ -8,7 +8,7 @@ import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { adSoyad, kisaTarih, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import type { Devam, Personel } from '../tipler.ts';
-import { ikAnahtarlari, useIkKomutu, useIkPuantaj, yeniKimlik } from '../veri.ts';
+import { ikAnahtarlari, useIkKomutu, useIkPuantaj, useYeniKayitYaz, yeniKimlik } from '../veri.ts';
 import { isGunuMu } from './hesap.ts';
 import { AyYilSecici, Baslik } from './parcalar.tsx';
 import {
@@ -161,11 +161,18 @@ function Lejant() {
 
 // Fazla mesai onerileri: planin ustundeki calisma; aktarilan kayit "Beklemede" onayla acilir.
 function Oneriler({ o, kisiler, ad }: { o: IkEkranOzellikleri; kisiler: readonly PuKisi[]; ad: (id: string) => string }) {
-  const komut = useIkKomutu();
+  const { yaz: yeniYaz, guncelDepo, calisiyor } = useYeniKayitYaz();
   const { bildir } = useBildirim();
   const oneriler = puOneriler(kisiler, o.depo.tur('att'));
   type Oneri = (typeof oneriler)[number];
-  const kayit = (x: Oneri): Devam => aktarimKaydi(yeniKimlik('att'), x.personel, x.kayit);
+  // Cevabı gelmeyen aktarım yazılmış olabilir: aynı öneri yeniden aktarılınca aynı kimlikle gider, mesai ikinci kez yazılmaz.
+  const kimlikler = useRef(new Map<string, string>());
+  const kayit = (x: Oneri): Devam => {
+    const oneri = `${x.personel}|${x.kayit.tarih}|${x.kayit.fazlaTuru ?? ''}`;
+    const kimlik = kimlikler.current.get(oneri) ?? yeniKimlik('att');
+    kimlikler.current.set(oneri, kimlik);
+    return aktarimKaydi(kimlik, x.personel, x.kayit);
+  };
   const sutunlar: Sutun<Oneri>[] = [
     { anahtar: 'kisi', baslik: 'Çalışan', hucre: (x) => ad(x.personel) },
     { anahtar: 'tarih', baslik: 'Tarih', kirilmaz: true, hucre: (x) => kisaTarih(x.kayit.tarih) },
@@ -173,13 +180,19 @@ function Oneriler({ o, kisiler, ad }: { o: IkEkranOzellikleri; kisiler: readonly
     { anahtar: 'saat', baslik: 'Saat', hizala: 'sag', hucre: (x) => dakikaSaat(x.kayit.fazlaDakika) },
     {
       anahtar: 'eylem', baslik: 'İşlem', hizala: 'sag', csv: false,
-      hucre: (x) => <Dugme disabled={komut.calisiyor} onClick={() => { void aktar([kayit(x)], 'Devam kaydına aktarıldı.'); }}>Devam kaydına aktar</Dugme>,
+      hucre: (x) => <Dugme disabled={calisiyor} onClick={() => { void aktar([kayit(x)], 'Devam kaydına aktarıldı.'); }}>Devam kaydına aktar</Dugme>,
     },
   ];
   const aktar = async (kayitlar: Devam[], ileti: string) => {
     try {
-      await (kayitlar.length === 1 ? komut.kaydet(kayitlar[0]!) : komut.topluKaydet(kayitlar));
-      bildir('tamam', ileti);
+      // Önceki aktarımın cevabı gelmediyse o kayıt listede henüz görünmüyor olabilir: yazılmış öneri yeniden gitmez.
+      const devamlar = (await guncelDepo())?.tur('att') ?? [];
+      const kalan = kayitlar.filter((k) => !devamlar.some((x) => x.empId === k.empId && x.tarih === k.tarih && x.tur === k.tur));
+      const duranlar = kalan.length > 0 ? await yeniYaz(kalan) : null;
+      // Yazılan, zaten duran ve silinmiş kaydın kimliği bırakılır; yalnız cevabı gelmeyenin kimliği saklanır.
+      for (const [oneri, kimlik] of kimlikler.current) if (kayitlar.some((k) => k.id === kimlik)) kimlikler.current.delete(oneri);
+      if (duranlar?.includes(null)) bildir('hata', 'Aktarım arada değişmiş; liste yenilendi. Kalanları yeniden aktarın.');
+      else bildir('tamam', ileti);
     } catch (h) { bildir('hata', hataIletisi(h, 'Devam kaydına aktarılamadı.')); }
   };
   const hepsi = () => aktar(oneriler.map(kayit), `${oneriler.length} kayıt devam kaydına aktarıldı.`);
@@ -188,7 +201,7 @@ function Oneriler({ o, kisiler, ad }: { o: IkEkranOzellikleri; kisiler: readonly
       <h3 id="tc-iki-oneri">Fazla mesai önerileri</h3>
       <Tablo
         etiket="Fazla mesai önerileri" sutunlar={sutunlar} satirlar={oneriler} satirAnahtari={(x) => `${x.personel}|${x.kayit.tarih}`} bosMesaj="Bu ay aktarılmamış fazla mesai yok."
-        arac={oneriler.length ? { sag: <Dugme disabled={komut.calisiyor} onClick={() => { void hepsi(); }}>{`Hepsini aktar (${oneriler.length})`}</Dugme> } : undefined}
+        arac={oneriler.length ? { sag: <Dugme disabled={calisiyor} onClick={() => { void hepsi(); }}>{`Hepsini aktar (${oneriler.length})`}</Dugme> } : undefined}
       />
       <p className="tc-iki-not">Öneri vardiya planının üstündeki çalışmadır; aktarılan kayıt “Beklemede” onayıyla açılır, saatini düzeltebilirsiniz.</p>
     </section>

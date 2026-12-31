@@ -36,7 +36,7 @@ test.describe('F0 iskelet', () => {
     await expect(secici.getByRole('group', { name: 'Ne oldu?' })).toBeVisible();
     await secici.getByRole('button', { name: /Satış yaptım/ }).click();
     const form = page.getByRole('dialog', { name: 'Satış yaptım' });
-    await expect(form.getByRole('form', { name: 'Satış yaptım' })).toBeVisible();
+    await expect(form.getByLabel('Müşteri')).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await form.getByRole('button', { name: 'Vazgeç' }).click();
     await expect(form).toBeHidden();

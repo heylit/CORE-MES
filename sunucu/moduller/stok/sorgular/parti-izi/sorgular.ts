@@ -49,6 +49,13 @@ export const lotunGeldigiPartiler = (db: Db, partiIdler: readonly number[]): Pro
             WHERE NOT EXISTS (SELECT 1 FROM stok_refakat_partisi r WHERE ${LOTUN_PARTISI}))
    SELECT g.sorulan::int AS sorulan, p.id::int AS "partiId", p.lot_no AS "lotNo", p.uretim_emri_id AS "uretimEmriId"
      FROM gelen g JOIN stok_parti p ON p.id = g.parti AND p.malzeme_id = g.malzeme WHERE p.id <> g.sorulan AND p.lot_no IS NOT NULL ORDER BY 2, 1`, [[...partiIdler]]);
+// 5551: işin ürün partilerinden, verilen işlerin partilerine devredilip geri dönmemiş miktar.
+export const devredilenParcalar = (db: Db, g: { malzemeId: number; uretimEmriId: number }): Promise<{ partiId: number; hedefPartiId: number; hedefEmirId: number; miktar: string }[]> => db.sorgu(
+  `SELECT a.id::int AS "partiId", u.id::int AS "hedefPartiId", u.uretim_emri_id AS "hedefEmirId", sum(CASE WHEN h.parti_id = a.id THEN h.miktar ELSE -h.miktar END)::text AS miktar
+     FROM stok_parti a JOIN stok_hareketi h ON h.tur = 'transfer' AND (h.parti_id = a.id OR h.hedef_parti_id = a.id) AND h.parti_id <> h.hedef_parti_id AND ${GECERLI('h')}
+     JOIN stok_parti u ON u.id = CASE WHEN h.parti_id = a.id THEN h.hedef_parti_id ELSE h.parti_id END
+    WHERE a.malzeme_id = $1 AND a.uretim_emri_id = $2 AND u.uretim_emri_id IS NOT NULL AND u.uretim_emri_id <> $2
+    GROUP BY a.id, u.id, u.uretim_emri_id HAVING sum(CASE WHEN h.parti_id = a.id THEN h.miktar ELSE -h.miktar END) > 0 ORDER BY u.id DESC, a.id DESC`, [g.malzemeId, g.uretimEmriId]);
 export const partilerinEmirleri = async (db: Db, partiIdler: readonly number[]): Promise<number[]> =>
   (await db.sorgu<{ id: number }>('SELECT DISTINCT uretim_emri_id AS id FROM stok_parti WHERE id = ANY($1::bigint[]) AND uretim_emri_id IS NOT NULL ORDER BY 1', [[...partiIdler]])).map((r) => r.id);
 // Partinin hareketlerindeki bütün emirler (hareket listesinin satır sınırından bağımsız).

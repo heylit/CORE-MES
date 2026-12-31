@@ -29,6 +29,7 @@ const MENUDE_OLMAYAN_YOLLAR: readonly string[] = [
   '/ik-islemlerim/yeni/:gorunum/:kimlik',
   '/ik/:gorunum', '/ik/:gorunum/:kimlik', '/ik/pano', '/ik/yapilacaklar', '/ik/yeni', '/ik/yeni/:gorunum', '/ik/yeni/:gorunum/:kimlik',
   '/istasyonlar/:bolum',
+  '/kalibrasyon', '/kalibrasyon/turler',
   '/kalite-merkezi/:gorunum',
   '/kuyruk/eski',
   '/logo-irsaliyeleri/:firma/:donem/:kayitNo',

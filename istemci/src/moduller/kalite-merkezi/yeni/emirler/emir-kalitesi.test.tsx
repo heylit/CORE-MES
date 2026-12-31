@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { KmEmirKalitesi, KmParcaOlcumu } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
+import type { KmEmirKalitesi, KmEmirPlani, KmEmirPlaniGovdesi, KmParcaOlcumu } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
 import type { KmBalon, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { kmAc, MUAYENECI, MUHENDIS, OKUYAN, type TestKullanicisi } from '../test-ortak.tsx';
 import { ornekAdim, ornekEmir, ornekListe, ornekParti, ornekSatir } from './emir-ornek.ts';
@@ -23,13 +23,19 @@ const olcum = (id: number, balonId: number, ek: Partial<KmParcaOlcumu> = {}): Km
   ({ id, balonId, deger: '10', nitel: null, uygun: true, kaynak: 'kalite', kisi: 'Deneme Ölçen', zaman: '2026-12-04T06:40:00.000Z', ...ek });
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
-function kur(emir: KmEmirKalitesi, k: TestKullanicisi = MUAYENECI, ek: { olcumler?: Record<string, KmParcaOlcumu[]>; yaz?: () => Response | null } = {}) {
-  const giden: unknown[] = [], okunan: string[] = [];
+function kur(emir: KmEmirKalitesi, k: TestKullanicisi = MUAYENECI, ek: { olcumler?: Record<string, KmParcaOlcumu[]>; yaz?: () => Response | null; plan?: KmEmirPlani[]; planYaz?: () => Response | null } = {}) {
+  const giden: unknown[] = [], okunan: string[] = [], planlar: KmEmirPlaniGovdesi[] = [];
   let sayfa = emir;
   kmAc('is-emirleri', k, {}, {
     parcalar: [{ malzemeNo: 12, kod: 'P-1', ad: 'Deneme Mil', aktif: true }], studyo: { parcalar: { 12: PARCA } },
     uc: (yontem, yol, govde) => {
       if (yontem === 'POST' && yol === '/kalite-merkezi/studyo/olcumler/yaz') { giden.push(govde); return ek.yaz?.() ?? json(200, { olcumler: [] }); }
+      // Yazınca sıradaki plan okunur: başkasının kaydettiği plan böyle gelir.
+      if (yol.endsWith('/numune-plani') && ek.plan) {
+        if (yontem === 'GET') return json(200, ek.plan[Math.min(planlar.length, ek.plan.length - 1)]);
+        planlar.push(govde as KmEmirPlaniGovdesi);
+        return ek.planYaz?.() ?? json(200, ek.plan[0]);
+      }
       if (yontem !== 'GET' || !yol.startsWith('/kalite-merkezi/uretim-emirleri')) return null;
       okunan.push(yol);
       const parca = /olcumler\?(.*)$/.exec(yol);
@@ -37,7 +43,7 @@ function kur(emir: KmEmirKalitesi, k: TestKullanicisi = MUAYENECI, ek: { olcumle
       return json(200, yol === '/kalite-merkezi/uretim-emirleri/1' ? sayfa : ornekListe([ornekSatir({ is: emir.is, olcu: 2, planli: 1, olculen: 2 })]));
     },
   });
-  return { giden, okunan, degis: (e: KmEmirKalitesi) => { sayfa = e; } };
+  return { giden, okunan, planlar, degis: (e: KmEmirKalitesi) => { sayfa = e; } };
 }
 async function pencereAc(op = 10): Promise<HTMLElement> {
   fireEvent.click(await screen.findByText('UE-1'));
@@ -205,19 +211,78 @@ describe('5682 ölçüm penceresi', () => {
 });
 
 describe('5682 plan ve yeniden başlatma', () => {
-  it('onay yetkisi olan parçanın planını emirden değiştirir; plan bu operasyonda açılır ve bütün emirleri etkilediği yazar', async () => {
-    const { okunan } = kur({ ...EMIR, adimlar: [ornekAdim()] }, MUHENDIS);
-    const p = await pencereAc();
-    const degistir = within(p).getByRole<HTMLButtonElement>('button', { name: 'Değiştir' });
+  const PLAN: KmEmirPlani = { emir: null, parca: { kurallar: [KURAL], surum: 2 }, parcaYeri: { opNo: 10, operasyonId: 501 }, etkilenen: 3 };
+  async function planAc(planlar: KmEmirPlani | KmEmirPlani[] = PLAN, yaz?: () => Response | null) {
+    const k = kur({ ...EMIR, adimlar: [ornekAdim()] }, MUHENDIS, { plan: Array.isArray(planlar) ? planlar : [planlar], ...(yaz ? { planYaz: yaz } : {}) });
+    const degistir = within(await pencereAc()).getByRole<HTMLButtonElement>('button', { name: 'Değiştir' });
     await waitFor(() => { expect(degistir.disabled).toBe(false); });
     fireEvent.click(degistir);
-    const plan = await screen.findByRole('dialog', { name: /^Parçanın numune planı/ });
-    expect(within(plan).getByText(/açık ve sonraki bütün emirlerinde/)).toBeTruthy();
-    expect(within(plan).getByRole('button', { name: /^Op 10/ }).getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(within(plan).getByRole('button', { name: 'Kural ekle' }));
+    const p = await screen.findByRole('dialog', { name: /numune planı/ });
+    await within(p).findByRole('group', { name: 'Plan nerede geçsin' });
+    return { ...k, p, kaydet: within(p).getByRole<HTMLButtonElement>('button', { name: 'Kaydet' }) };
+  }
+
+  it('emrin planı parçanın planından açılır, ölçüler tek tek seçilir; varsayılan yalnız bu emirdir ve ilk parça onayı kalkınca sorulur', async () => {
+    const { planlar, okunan, p, kaydet } = await planAc();
+    expect(kaydet.disabled).toBe(true);
+    fireEvent.change(within(p).getByLabelText('1. kural ölçüler'), { target: { value: 'secili' } });
+    const olculer = within(p).getByRole('group', { name: '1. kuralın ölçüleri' });
+    fireEvent.click(within(olculer).getByLabelText(/^1 · Ø10/));
     const once = okunan.filter((y) => y.endsWith('/1')).length;
-    fireEvent.click(within(plan).getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(kaydet);
+    const soru = await screen.findByRole('dialog', { name: 'İlk parça onayı istenmeyecek' });
+    expect(planlar).toEqual([]);
+    fireEvent.click(within(soru).getByRole('button', { name: 'Yine de kaydet' }));
+    await waitFor(() => { expect(planlar).toEqual([{ hedef: 'emir', kurallar: [{ ...KURAL, balonlar: [2] }], emirSurumu: null, parcaSurumu: 2 }]); });
     await waitFor(() => { expect(okunan.filter((y) => y.endsWith('/1')).length).toBeGreaterThan(once); });
+    expect(screen.queryByRole('dialog', { name: /numune planı/ })).toBeNull();
+  });
+
+  it('"Parçanın planı olsun" etkilenecek emir sayısını kaydetmeden yazar; başkasının kaydı üstüne yazılmaz', async () => {
+    const { planlar, p, kaydet } = await planAc([PLAN, { ...PLAN, parca: { kurallar: [], surum: 3 } }], () => json(409, { kod: 'CAKISMA', mesaj: 'ORN başkası değiştirdi.' }));
+    fireEvent.click(within(p).getByLabelText('Parçanın planı olsun'));
+    expect(within(p).getByText(/3 açık emri daha yeni plana geçer/)).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Kural ekle' }));
+    fireEvent.click(kaydet);
+    expect(await within(p).findByText('Plan siz düzenlerken değişti')).toBeTruthy();
+    expect(planlar.map((g) => g.hedef)).toEqual(['parca']);
+    expect(kaydet.disabled).toBe(true);
+    fireEvent.click(within(p).getByRole('button', { name: 'Güncelini yükle' }));
+    expect(await screen.findByText('Kural yok: bu operasyonda ölçüm istenmez.')).toBeTruthy();
+  });
+
+  it('kendi planı olan emir parçanın planına döner; emre yazılan plan, kilit nedeni ve boşta kalan plan görünür', async () => {
+    const ozel = { ...PLAN, emir: { kurallar: [KURAL], surum: 4, kisi: 'Deneme Mühendis', zaman: '2026-12-04T06:40:00.000Z' } };
+    const { planlar, p } = await planAc(ozel);
+    expect(within(p).getByText(/Bu emrin kendi planı var: Deneme Mühendis/)).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Parçanın planına dön' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Parçanın planına dön' })).getByRole('button', { name: 'Parçanın planına dön' }));
+    await waitFor(() => { expect(planlar).toEqual([{ hedef: 'emir', kurallar: null, emirSurumu: 4, parcaSurumu: 2 }]); });
+    cleanup();
+    const plan = { ...ornekAdim().plan!, kaynak: 'emir' as const, tabanGecti: true, kurallar: [{ ...KURAL, balonlar: [9] }] };
+    kur({ ...EMIR, bostaPlanlar: [{ opNo: 30 }], adimlar: [ornekAdim({ plan, planKilidi: 'kararli', terminalEski: true })] }, MUHENDIS);
+    const adim = await pencereAc();
+    expect(screen.getByText(/^OP 30 için bu emre yazılmış numune planı kullanılmıyor/)).toBeTruthy();
+    expect(within(adim).getByText('Lot kararı verildi, plan değişmez')).toBeTruthy();
+    expect(within(adim).queryByRole('button', { name: 'Değiştir' })).toBeNull();
+    expect(within(adim).getByText(/^Bu emrin planı/)).toBeTruthy();
+    expect(within(adim).getByText('Emrin lot kuralı uygulanmıyor')).toBeTruthy();
+    expect(within(adim).getByText(/eski numune planıyla duruyor/)).toBeTruthy();
+    expect(await within(adim).findByText('Planda adı geçen ölçü 9 resimde yok')).toBeTruthy();
+  });
+
+  it('kalite adımında yalnız lot kuralı düzenlenir ve bu lotta kaç parça ölçüleceği yazar', async () => {
+    const aql = { seviye: 'II', kr: '%100', mj: '1.0', mn: '2.5' } as const;
+    kur({ ...EMIR, adimlar: [ornekAdim({ tur: 'kalite', plan: { kaynak: 'genel', kurallar: [], aql, siddet: 'Normal', tabanGecti: false }, partiler: [ornekParti({ adet: 500 })] })] }, MUHENDIS, { plan: [PLAN] });
+    const degistir = within(await pencereAc()).getByRole<HTMLButtonElement>('button', { name: 'Değiştir' });
+    await waitFor(() => { expect(degistir.disabled).toBe(false); });
+    fireEvent.click(degistir);
+    const p = await screen.findByRole('dialog', { name: /numune planı/ });
+    expect(await within(p).findByText('500 parçalık lotta 50 parça ölçülür; sıkılaştırılmış muayenede 80 parça.')).toBeTruthy();
+    expect(within(p).queryByRole('button', { name: 'Kural ekle' })).toBeNull();
+    fireEvent.change(within(p).getByLabelText('1. kural Majör AQL'), { target: { value: '0.65' } });
+    expect(within(p).getByText(/^500 parçalık lotta 80 parça ölçülür/)).toBeTruthy();
+    expect(within(p).getByText(/1 kural kalite adımında geçmez/)).toBeTruthy();
   });
 
   it('muayeneci planı değiştiremez; durdurulan parçayı yalnız kalite mühendisi yeniden başlatır', async () => {

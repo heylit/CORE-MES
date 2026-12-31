@@ -37,6 +37,8 @@ const ekranSurumu = (girdi: Nesne): number => {
   if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0) throw hata(422, 'Emrin ekrandaki sürümü bilinmiyor; ekranı yenileyin.');
   return v;
 };
+// 5500: planlamacının seçtiği lotlar; tutarlılığını sahibi denetler.
+const lotAlani = (n: Nesne): Nesne => (Array.isArray(n['lotlar']) && n['lotlar'].length > 0 ? { lotlar: n['lotlar'] as unknown[] } : {});
 // Süre ondalık metindir; boş alan null (sıfır uydurulmaz).
 const sure = (v: unknown, alan: string): string | null => {
   if (v === null || v === undefined || v === '') return null;
@@ -282,7 +284,7 @@ export const EMIR_KOMUTLARI: Readonly<Record<string, EmirKomutu>> = {
       const emirTuru = typeof girdi['emirTuru'] === 'string' && girdi['emirTuru'] !== '' ? girdi['emirTuru'] : undefined;
       return {
         yol: `/adimli-emirler/${String(id)}/bol`,
-        govde: { adimSira, adet, surum: ekranSurumu(girdi), birlesmeOpNo, ...(ekAdimlar.length ? { ekAdimlar } : {}), ...(emirTuru === undefined ? {} : { emirTuru }) },
+        govde: { adimSira, adet, surum: ekranSurumu(girdi), birlesmeOpNo, ...(ekAdimlar.length ? { ekAdimlar } : {}), ...(emirTuru === undefined ? {} : { emirTuru }), ...lotAlani(girdi) },
         tekrarKorumali: true,
       };
     },
@@ -302,7 +304,7 @@ export const EMIR_KOMUTLARI: Readonly<Record<string, EmirKomutu>> = {
         const takvimId = typeof p['takvimId'] === 'number' && Number.isInteger(p['takvimId']) && p['takvimId'] > 0 ? p['takvimId'] : undefined;
         return {
           adet: pozitifAdet(p['adet'], `Parti ${String(i + 1)} adedi`), ...(emirTuru === undefined ? {} : { emirTuru }), ...(rotaId === undefined ? {} : { rotaId }),
-          ...(teslim === undefined ? {} : { teslim }), ...(takvimId === undefined ? {} : { takvimId }),
+          ...(teslim === undefined ? {} : { teslim }), ...(takvimId === undefined ? {} : { takvimId }), ...lotAlani(p),
         };
       });
       return { yol: `/adimli-emirler/${String(id)}/partilere-dagit`, govde: { surum: ekranSurumu(girdi), partiler }, tekrarKorumali: true };

@@ -6,6 +6,7 @@ export const anahtarlar = {
   liste: (durum: EmirDurumu | '') => ['uretim-emirleri', 'liste', durum] as const,
   bitenler: (durum: EmirDurumu | '', ara: string, sayfa: number, sira: Siralama | null = null) => ['uretim-emirleri', 'bitenler', durum, ara, sayfa, sira] as const,
   ayrinti: (id: number) => ['uretim-emirleri', 'ayrinti', id] as const,
+  altParcaEkle: (id: number) => ['uretim-emirleri', 'alt-parca-ekle', id] as const,
   ozet: ['uretim-emirleri', 'ozet'] as const,
   akis: (id: number) => ['uretim-emirleri', 'akis', id] as const,
   refakatKartlari: (id: number) => ['uretim-emirleri', 'refakat-kartlari', id] as const,

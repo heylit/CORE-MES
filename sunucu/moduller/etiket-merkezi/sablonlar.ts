@@ -1,6 +1,8 @@
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import type { Sablon, SablonTuru } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { FORM_SABLONLARI } from './form-sablonlari.ts';
+import { ORTAK_CIZIMLER } from './tablo-cizimleri.ts';
+import { adliKunye, hataliKunyesi, koliKunyesi, malzemeKunyesi, rafKunyesi, refakatKunyesi, uretimKunyesi, type KaynakGirdisi } from './kunye-kurallar.ts';
 import { cm1Yaz } from './kod-yaz.ts';
 import { yerlesimleriUret } from './yerlesimler.ts';
 import { altSatir, ana, baslik as govdeBasligi, bant, kareSablonu, ozel, satir, seritSablonu, yanSatir, type SeritGirdisi } from './serit.ts';
@@ -71,8 +73,35 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
   ],
   deneme: [{ anahtar: 'qr', ad: 'Kod (DataMatrix)' }, { anahtar: 'kimlik', ad: 'Kod (QR, yalnız kimlik)' }, { anahtar: 'yazici', ad: 'Dil ve çözünürlük' }],
 };
+// Ortak künyenin gözleri (kunye-cizimi.ts); küçük etiketin aynı gözleri K ile biter.
+const KUNYELI_TURLER: ReadonlySet<SablonTuru> = new Set(['teslim', 'lot', 'kalite-durum', 'hatali-parca']);
+const BASIM_ALANI = { anahtar: 'basimYazi', ad: 'Basım günü ya da kaçıncı basım' };
+const KUNYE_ALANLARI = [
+  { anahtar: 'kParca', ad: 'Parça ya da malzeme' }, { anahtar: 'kParcaAlt', ad: 'Ölçü ve kalite' }, { anahtar: 'kParcaUzun', ad: 'Uzun parça adı, altındakiyle' }, { anahtar: 'kEmir', ad: 'Emir no' }, { anahtar: 'kEmirUzun', ad: 'Emir no, iki satır' }, { anahtar: 'kProje', ad: 'Proje' },
+  { anahtar: 'kCikisUst', ad: 'Çıktığı' }, { anahtar: 'kCikisAlt', ad: 'Çıktığı yer' }, { anahtar: 'kCikisTek', ad: 'Çıktığı, tek parça' },
+  { anahtar: 'kSonucUst', ad: 'Sonraki ya da karar' }, { anahtar: 'kSonucAlt', ad: 'Sonraki yer ya da karar notu' }, { anahtar: 'kSonucTek', ad: 'Sonraki ya da karar, tek parça' }, { anahtar: 'kSimge', ad: 'Hâl piktogramı' },
+  { anahtar: 'kAdet', ad: 'Adet' }, { anahtar: 'kStatu', ad: 'Statü' }, { anahtar: 'kStatuAlt', ad: 'Statü açıklaması ya da neden' }, { anahtar: 'kGkk', ad: 'GKK no' }, { anahtar: 'kGkkAlt', ad: 'GKK tarihi ve sonucu' },
+  { anahtar: 'kKim', ad: 'Gönderen, ayıran ya da giriş' }, { anahtar: 'kKimAlt', ad: 'Zamanı ya da belgesi' }, { anahtar: 'kKaynak', ad: 'Ham madde lotu ya da tedarikçi' }, { anahtar: 'kKaynakAlt', ad: 'Ham madde ya da sertifika' },
+  { anahtar: 'kSonAdi', ad: 'Son gözün adı' }, { anahtar: 'kSon', ad: 'Teslim no, ayrılan ya da karar veren' }, { anahtar: 'kSonAlt', ad: 'Ayrıldığı işler ya da karar zamanı' },
+  ...['Parca', 'ParcaAlt', 'ParcaUzun', 'Emir', 'Statu', 'Gkk', 'Kim', 'Kaynak', 'Son'].map((g) => ({ anahtar: `k${g}K`, ad: `Küçük etikette ${g}` })), BASIM_ALANI,
+];
+// Künyesi olmayan türlerin ortak ızgaradaki gözleri (tablo-cizimleri.ts).
+const KIMLIK_ALANLARI = KUNYE_ALANLARI.filter((a) => ['kParca', 'kParcaAlt', 'kParcaUzun', 'kEmir', 'kEmirUzun', 'kProje', 'kSimge', 'basimYazi'].includes(a.anahtar));
+const AD_ALANI = { anahtar: 'yAd', ad: 'Adı ya da neden olmadığı' };
+const GOZ_ALANLARI: Partial<Record<SablonTuru, { anahtar: string; ad: string }[]>> = {
+  konum: [BASIM_ALANI], istasyon: [AD_ALANI, BASIM_ALANI], malzeme: [AD_ALANI, BASIM_ALANI],
+  raf: [{ anahtar: 'salon', ad: 'Salon' }, { anahtar: 'ySalon', ad: 'Salon ya da neden olmadığı' }, { anahtar: 'yDepo', ad: 'Depo ya da neden olmadığı' }, { anahtar: 'yBolmeKat', ad: 'Bölme × kat ya da neden olmadığı' }, AD_ALANI, BASIM_ALANI],
+  'sevk-koli': [
+    ...KIMLIK_ALANLARI, { anahtar: 'kBelge', ad: 'Sevk belge no' }, { anahtar: 'kMusteri', ad: 'Müşteri' }, { anahtar: 'kKoliAdetAdi', ad: 'Adet başlığı (koli içi ya da kalem toplamı)' }, { anahtar: 'kKoliAdet', ad: 'Adet' },
+    { anahtar: 'kMusteriSiparisNo', ad: 'Müşteri sipariş no' }, { anahtar: 'kSevkTarihi', ad: 'Sevk tarihi' }, { anahtar: 'kLot', ad: 'Lot no' }, { anahtar: 'kKodYok', ad: 'Karekodun neden olmadığı' },
+  ],
+  refakat: [
+    ...KIMLIK_ALANLARI, { anahtar: 'kAdet', ad: 'Kart adedi' }, { anahtar: 'kAdetAlt', ad: 'Emir adedi' }, { anahtar: 'kKaynak', ad: 'Ham madde lotu' }, { anahtar: 'kKaynakAlt', ad: 'Ham madde, döküm ve sertifika' },
+    { anahtar: 'kTermin', ad: 'Termin' }, { anahtar: 'kRota', ad: 'Rota revizyonu' }, { anahtar: 'kGkk', ad: 'Ham madde GKK no' }, { anahtar: 'kKartKodu', ad: 'Refakat kodu (elle yazılacak)' },
+  ],
+};
 export const ALANLAR: Record<SablonTuru, { anahtar: string; ad: string }[]> = Object.fromEntries(
-  Object.entries(ALANLAR_TEMEL).map(([tur, liste]) => [tur, tur === 'deneme' ? liste : [...liste, ...KOD_ALANLARI]]),
+  Object.entries(ALANLAR_TEMEL).map(([tur, liste]) => [tur, tur === 'deneme' ? liste : [...liste, ...(KUNYELI_TURLER.has(tur as SablonTuru) ? KUNYE_ALANLARI : GOZ_ALANLARI[tur as SablonTuru] ?? []), ...KOD_ALANLARI]]),
 ) as Record<SablonTuru, { anahtar: string; ad: string }[]>;
 
 type Ek = { ters?: boolean; kosul?: string; mono?: boolean; ortala?: boolean; saga?: boolean };
@@ -262,7 +291,7 @@ const KARE_SABLONLARI = (): Sablon[] => [
   }),
 ];
 
-const SERIT_SABLONLARI: readonly Sablon[] = [
+export const SERIT_SABLONLARI: readonly Sablon[] = [
   ...KARE_SABLONLARI(),
   dene('konum-50x25', 'Yer 50x25', 'konum', 50, 25, {
     turAdi: 'KONUM', simge: 'siyah:konum', bloklar: [ana('kod', 3.8, { satir: 2 }), satir('', 'yer', 2.2), satir('', 'ad', 2.2)],
@@ -359,9 +388,10 @@ const KOD_SERIDI_EKLERI: readonly Sablon[] = [
   }), yerlesim: 'kod-seridi', taban: 'raf-100x100' },
 ];
 
+// 5702: çizimleri tablo-cizimleri.ts'tedir; buradaki eski gövdeleri yalnız seçmeli yerleşimlerin kaynağıdır.
 // Şerit hazır şablonun kendisidir; öteki yerleşimler sonda gelir, böylece türün ilk şablonu (varsayılan seçim) değişmez.
 export const HAZIR_SABLONLAR: readonly Sablon[] = [
-  ...SERIT_SABLONLARI.map((s): Sablon => ({ ...s, yerlesim: 'serit', taban: s.anahtar })),
+  ...SERIT_SABLONLARI.map((s): Sablon => ({ ...s, ogeler: ORTAK_CIZIMLER.get(s.anahtar) ?? s.ogeler, yerlesim: 'serit', taban: s.anahtar })),
   ...yerlesimleriUret(SERIT_SABLONLARI),
   ...KOD_SERIDI_EKLERI,
 ];
@@ -377,9 +407,9 @@ const MALZEME_ORNEGI = {
   turEtiketi: 'MAL KABUL', yapildigi: 'MAL KABUL · MK-000045', sonraki: 'GKK', adet: '120 kg', statu: 'MAL KABUL', olcuKalite: 'Ø50×3000 mm · 42CrMo4 · Islah (+QT)',
 };
 // Önizleme ve deneme için uydurma örnek değerler; gerçek kayıt değildir.
-export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
+const ORNEK_TEMEL: Record<SablonTuru, AlanDegerleri> = {
   konum: { qr: ozetOrnegi('LOC:A01-02-3', { AD: 'Örnek raf gözü' }), kod: 'A01-02-3', ad: 'Örnek raf gözü', yer: 'Salon 1 · Raf gözü' },
-  raf: { qr: ozetOrnegi('RAF:A12', { AD: 'Örnek palet rafı', YER: 'SALON1 6x4' }), kod: 'A12', ad: 'Örnek palet rafı', yer: 'SALON1 · 6 bölme × 4 kat', depo: 'Örnek hammadde deposu', bolmeKatKisa: '6×4' },
+  raf: { qr: ozetOrnegi('RAF:A12', { AD: 'Örnek palet rafı', YER: 'SALON1 6x4' }), kod: 'A12', ad: 'Örnek palet rafı', yer: 'SALON1 · 6 bölme × 4 kat', salon: 'SALON1', depo: 'Örnek hammadde deposu', bolmeKatKisa: '6×4' },
   malzeme: { qr: ozetOrnegi('MLZ:1001', { SK: 'ORN-0001' }), ad: 'Örnek çelik mil Ø20', kod: 'ORN-0001', kart: 'Kart 1001' },
   lot: {
     qr: ozetOrnegi('LOT:LT-000123', { TPN: 'ORN-P-01', DKM: 'ORN-D-01', SRT: 'ORN-S-01', MK: 'MK-000045', GT: '261018' }), lotNo: 'LT-000123', malzeme: 'Örnek çelik mil Ø20 · ORN-0001', kart: 'Kart 1001 · Hammadde',
@@ -421,4 +451,33 @@ export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
     qr: ozetOrnegi('LOT:ORN-LT-2041', { TPN: 'ORN-TPN-77812', DKM: 'ORN-DKM-5531', SRT: 'ORN-SRT-310', SKT: '270526', MK: 'ORN-MK-0045', GT: '261118', TDR: 'ORN-TD-07', DRM: 'SRB' }),
     kimlik: `${KOD_ONEKI.konum}:DENEME`, yazici: null,
   },
+};
+const ORNEK_ISI = { emirNo: 'UE-004512', proje: 'ORN-PRJ-07 · Örnek pompa' };
+const ORNEK_GKK = { gkkNo: 'GKK-000031', gkkZaman: '2026-10-18T09:30:00Z', kabulMiktar: '120', hataliMiktar: '0', karar: null, ncrNo: null, not: null };
+const ORNEK_KAYNAK: KaynakGirdisi = { lotlar: [{ sertifikaNo: null, dokumNo: null, tedarikciPartiNo: null, lotNo: 'LT-000123', ad: 'Örnek çelik mil Ø50', birim: 'kg', gkkyeGirdi: true, gkk: ORNEK_GKK }], lotsuz: false, altParcali: false, isiBilinmiyor: false };
+const ORNEK_MALZEME: Parameters<typeof malzemeKunyesi>[1] = {
+  malzemeKod: 'ORN-0001', malzemeAd: 'Örnek çelik mil Ø50', birim: 'kg', giris: '2026-10-18T06:15:00Z', belgeNo: 'MK-000045', siparisNo: 'ORN-SA-000123', tedarikci: 'Örnek Çelik A.Ş.',
+  sertifikaNo: 'ORN-S-01', dokumNo: 'ORN-D-01', tedarikciPartiNo: 'ORN-P-01', gkk: null, gkkyeGirdi: true,
+};
+const ornekMalzeme = (d: AlanDegerleri): AlanDegerleri =>
+  ({ ...d, ...malzemeKunyesi(d, ORNEK_MALZEME, { isler: [ORNEK_ISI], ayrilanlar: [{ emirNo: ORNEK_ISI.emirNo, miktar: '80' }], asilLot: null }, new Date('2026-10-18T06:15:00Z')), basimYazi: 'Basım 18.10.2026' });
+const ORNEK_HATALI: Parameters<typeof hataliKunyesi>[1] = {
+  id: 7, uretimEmri: { id: 4512, emirNo: 'UE-004512', parcaNo: 'ORN-FL-01', parcaAd: 'Örnek flanş' }, isEmri: { id: 1, opNo: 20, ad: 'Örnek frezeleme' }, hedefEmir: { id: 4513, emirNo: 'UE-004513' },
+  kaliteIsEmriId: 1, reworkIsEmriId: null, hurdaNedeni: { id: 1, kod: 'ORN', ad: 'Örnek ölçü dışı' }, adet: 2, aciklama: null, kisi: { id: 1, ad: 'Örnek Operatör' }, makine: null,
+  zaman: '2026-10-18T07:42:00Z', karar: null, kararKisi: null, kararZamani: null, kararNotu: null, ncrKimlik: null, arsivde: false,
+};
+export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
+  ...ORNEK_TEMEL,
+  konum: { ...ORNEK_TEMEL.konum, basimYazi: 'Basım 22.11.2026' },
+  raf: { ...ORNEK_TEMEL.raf, ...rafKunyesi(ORNEK_TEMEL.raf), basimYazi: 'Basım 22.11.2026' },
+  istasyon: { ...ORNEK_TEMEL.istasyon, ...adliKunye(ORNEK_TEMEL.istasyon), basimYazi: 'Basım 22.11.2026' },
+  malzeme: { ...ORNEK_TEMEL.malzeme, ...adliKunye(ORNEK_TEMEL.malzeme), basimYazi: 'Basım 22.11.2026' },
+  'sevk-koli': { ...ORNEK_TEMEL['sevk-koli'], ...koliKunyesi(ORNEK_TEMEL['sevk-koli'], { is: ORNEK_ISI, belgeNo: 'ORN-1', tarih: '2026-10-30' }), basimYazi: 'Basım 30.10.2026' },
+  refakat: {
+    ...ORNEK_TEMEL.refakat, ...refakatKunyesi(ORNEK_TEMEL.refakat, { is: ORNEK_ISI, urunKod: 'ORN-FL-01', kod: 'RP:1234', emirAdedi: 40, rotaRevizyonu: 'B', kaynak: ORNEK_KAYNAK }), basimYazi: 'Basım 18.10.2026',
+  },
+  lot: ornekMalzeme(ORNEK_TEMEL.lot),
+  'kalite-durum': ornekMalzeme(ORNEK_TEMEL['kalite-durum']),
+  'hatali-parca': { ...ORNEK_TEMEL['hatali-parca'], ...hataliKunyesi(ORNEK_TEMEL['hatali-parca'], ORNEK_HATALI, { is: { ...ORNEK_ISI, emirNo: 'UE-004512 · kol UE-004513' }, kaynak: ORNEK_KAYNAK }), basimYazi: 'Basım 18.10.2026' },
+  teslim: { ...ORNEK_TEMEL.teslim, ...uretimKunyesi(ORNEK_TEMEL.teslim, { is: ORNEK_ISI, kaynak: ORNEK_KAYNAK, son: { ad: 'TESLİM NO', deger: 'TS-000124' } }), basimYazi: 'Basım 11.12.2026' },
 };

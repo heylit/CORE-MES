@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { DurumKutusu } from '../../ortak/arayuz/index.ts';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { KaliteMerkeziYeni } from './yeni/KaliteMerkeziYeni.tsx';
+import { KaliteKayitlari } from './yeni/iz/index.tsx';
 
 // 4181 b: kontrol planı Proses menüsünde, PFMEA'nın yanındadır; ekran ve kaydı burada kalır (4099 şartname sayfasıyla aynı yol).
 const ProsesKontrolPlani = lazy(async () => ({ default: (await import('./studyo/ProsesKontrolPlani.tsx')).ProsesKontrolPlani }));
@@ -15,4 +16,6 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/kalite-merkezi', ekran: KaliteMerkeziYeni },
   { yol: '/kalite-merkezi/:gorunum', ekran: KaliteMerkeziYeni },
   { yol: '/proses/kontrol-plani', ekran: ProsesKontrolPlaniSayfasi },
+  // 5364: Denetim Kaydı menüsünün "Kalite kayıtları" maddesi. Rota burada durur: denetim bu modülü ithal edemez.
+  { yol: '/denetim/kalite-kayitlari', ekran: KaliteKayitlari },
 ];

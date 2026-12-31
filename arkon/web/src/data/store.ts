@@ -1,5 +1,6 @@
 import type { BusMsg, HealthRes, PkgFile, Role, Session, User } from '@shared/model';
 import type { AnomaliDonemi, AnomaliIstatistigi, AnomaliOlaylari, Anomaliler, EksikIsler, EksikIslerim } from './anomali';
+import type { BitisEksigi, SayarakBitirIstegi, SayarakBitirSonucu } from './bitis-eksigi';
 import type { OzetDonemi, OperatorOzeti } from './ozetim';
 import type { MerkezDurumu } from '../../../../istemci/src/ortak/cizim/cekirdek/cizim-merkezi';
 import type { MakineAyrimlari } from './makine-secimi';
@@ -733,6 +734,8 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     async eksikIsler(): Promise<EksikIsler> { return api('GET', '/eksik-isler'); },
     /** terminal (2421 c): kişinin kendi tezgahlarının ve işlerinin açık eksikleri */
     async eksikIslerim(): Promise<EksikIslerim> { return api('GET', '/eksik-islerim'); },
+    async bitisEksigi(paket: string): Promise<{ eksik: BitisEksigi | null }> { return api('GET', '/bitis-eksigi?paket=' + encodeURIComponent(paket)); },
+    async sayarakBitir(g: SayarakBitirIstegi): Promise<SayarakBitirSonucu> { return api('POST', '/sayarak-bitir', g); },
     /** gün, hafta, ay istatistiği (kart #1306): CORE'un kaydettiği günlerden */
     async anomaliIstatistigi(donem: AnomaliDonemi, tarih: string): Promise<AnomaliIstatistigi> {
       return api('GET', '/anomali-istatistik?donem=' + encodeURIComponent(donem) + '&tarih=' + encodeURIComponent(tarih));

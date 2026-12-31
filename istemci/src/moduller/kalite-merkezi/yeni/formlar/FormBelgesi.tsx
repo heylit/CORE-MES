@@ -4,7 +4,7 @@ import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
-import { Belge, Imza, kutu } from '../Belge.tsx';
+import { Belge, BelgeFirmasi, Imza, kutu } from '../Belge.tsx';
 import { trd } from '../bicim.ts';
 import { D8 } from '../sabitler.ts';
 import type { FormKaydi } from '../tipler.ts';
@@ -24,7 +24,7 @@ export function FormBasi({ veri, kod, ad, rev, yurur }: { veri: Ayar; kod: strin
     <table className="dh">
       <tbody>
         <tr>
-          <td className="dh-f" rowSpan={2}><b>{g.firma || 'FİRMA ADI'}</b>{g.adres && <><br /><small>{g.adres}</small></>}</td>
+          <td className="dh-f" rowSpan={2}><BelgeFirmasi veri={veri} />{g.adres && <><br /><small>{g.adres}</small></>}</td>
           <td className="dh-t" rowSpan={2}>{ad}</td>
           <td className="dh-m">Doküman no: <b>{kod}</b></td>
         </tr>
@@ -140,7 +140,7 @@ export function FormKaydiBelgesi({ veri, r, yurur }: { veri: Ayar; r: Partial<Fo
     return (
       <Belge>
         <div className="tagp">
-          <div className="tag-h"><b>{veri.ayarlar.firma || 'FİRMA ADI'}</b><span>{kod} rev {r.rev || '00'}</span></div>
+          <div className="tag-h"><BelgeFirmasi veri={veri} /><span>{kod} rev {r.rev || '00'}</span></div>
           {eskiEtiket ? <EskiEtiketNotu r={r} /> : <div className="tag-st">{durum}</div>}
           <table>
             <tbody>

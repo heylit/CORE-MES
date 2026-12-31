@@ -9,6 +9,7 @@ import { acikFormSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-o
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { AletTurleri, OlcuAletleri } from './OlcuAletleri.tsx';
+import { ALETLER_YOLU, TURLER_YOLU } from './yollar.ts';
 import { aletlerCsv, gunOncesi } from './gosterim.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
@@ -90,7 +91,7 @@ function Adres() {
   return (
     <>
       <span data-testid="adres">{search}</span>
-      {[1, 2].map((id) => <button key={id} type="button" onClick={() => { void git(`/kalibrasyon?alet=${String(id)}`); }}>{`alet ${String(id)}`}</button>)}
+      {[1, 2].map((id) => <button key={id} type="button" onClick={() => { void git(`/kalite-merkezi/cihazlar?alet=${String(id)}`); }}>{`alet ${String(id)}`}</button>)}
     </>
   );
 }
@@ -98,7 +99,7 @@ function Adres() {
 function ac(bolum: 'aletler' | 'turler' = 'aletler', adres = '') {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const ekran = bolum === 'aletler' ? <OlcuAletleri /> : <AletTurleri />;
-  const yol = `${bolum === 'aletler' ? '/kalibrasyon' : '/kalibrasyon/turler'}${adres}`;
+  const yol = `${bolum === 'aletler' ? ALETLER_YOLU : TURLER_YOLU}${adres}`;
   render(
     <MemoryRouter initialEntries={[yol]}>
       <QueryClientProvider client={istemci}><BildirimSaglayici>{ekran}<Adres /></BildirimSaglayici></QueryClientProvider>
@@ -258,8 +259,8 @@ describe('KAL-4 ekran iletileri', () => {
     const pencere = await screen.findByRole('dialog', { name: 'Alet ekle' });
     fireEvent.change(within(pencere).getByLabelText(/Alet no/), { target: { value: 'yeni-2' } });
     fireEvent.change(within(pencere).getByLabelText(/Kalibrasyon periyodu/), { target: { value: '' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
-    expect((await within(pencere).findByRole('alert')).textContent).toBe('Kalibrasyon periyodu zorunlu.');
+    fireEvent.click(within(pencere).getByRole('button', { name: /^Kaydet/ }));
+    expect(within(pencere).getByText('Kalibrasyon periyodu zorunlu.')).toBeTruthy();
     expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
   });
 
@@ -293,8 +294,8 @@ describe('alet ayrıntısı', () => {
     const form = await screen.findByRole('dialog', { name: 'Kalibrasyon kaydet: DNM-1' });
     // Sonuç seçili gelmez: seçilmeden kayıt gitmez (4977).
     fireEvent.change(within(form).getByLabelText(/Sertifika no/), { target: { value: 'C-2' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
-    expect(within(form).getByRole('alert').textContent).toBe('Kalibrasyon sonucunu seçin.');
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet (1 eksik)' }));
+    expect(within(form).getByText('Kalibrasyon sonucunu seçin.')).toBeTruthy();
     expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
     fireEvent.change(within(form).getByLabelText(/Sonuç/), { target: { value: 'uygun' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
@@ -408,8 +409,8 @@ describe('alet ayrıntısı', () => {
     fireEvent.change(within(form).getByLabelText(/Alet no/), { target: { value: 'DNM-9' } });
     fireEvent.change(within(form).getByLabelText(/Tür/), { target: { value: '2' } });
     fireEvent.click(within(form).getByLabelText(/İlk kalibrasyon kaydını da ekle/));
-    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
-    expect(within(form).getByRole('alert').textContent).toBe('Kalibrasyon sonucunu seçin.');
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet (1 eksik)' }));
+    expect(within(form).getByText('Kalibrasyon sonucunu seçin.')).toBeTruthy();
     fireEvent.change(within(form).getByLabelText(/Sonuç/), { target: { value: 'uygun' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
     expect(within(form).getByRole('alert').textContent).toBe('Sertifika numarası boş; varsa yazın.');

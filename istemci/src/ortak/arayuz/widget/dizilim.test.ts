@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AnaSayfaKaynagi } from '../../rota/ana-sayfa.ts';
 import type { Komut } from '../../rota/komutlar.ts';
-import type { MiniPano } from '../../rota/mini-pano.ts';
-import { DIKKAT, acikWidgetlar, bilinenWidgetlar, cizilecekler, hazirWidgetlar, kaydedilecek, kaydir, panelKapaliMi, panelYeri, rolunWidgetlari, seritWidgetlari, tusSayisi, tusSecenekleri, yerineBirak } from './dizilim.ts';
+import type { Akis, MiniPano } from '../../rota/mini-pano.ts';
+import { DIKKAT, acikWidgetlar, bilinenWidgetlar, cizilecekler, hazirWidgetlar, kaydedilecek, kaydir, panelKapaliMi, panelYeri, rolunAkislari, rolunWidgetlari, seritWidgetlari, tusSayisi, tusSecenekleri, yerineBirak } from './dizilim.ts';
 
 const bos = () => null;
 const k = (anahtar: string, ek: Partial<AnaSayfaKaynagi> = {}): AnaSayfaKaynagi => ({
@@ -50,6 +50,12 @@ describe('rol dizilimi', () => {
     expect(adlar([dar(['b']), dar(['d'])])).toEqual(['b', 'd']);
     expect(adlar([dar(['b']), rol(['a'])])).toEqual(acik.map((w) => w.anahtar));
     expect(adlar([])).toEqual(acik.map((w) => w.anahtar));
+  });
+  it('bütün rolleri dar olan kişi yalnız kendi widget\'larının canlı bölümünü görür; yetki yine aranır (5699 D2)', () => {
+    const akis = (anahtar: string, sira: number, widgetlar: string[]): Akis => ({ anahtar, sira, baslik: anahtar, simge: 'gauge', islem: 'siparisler.oku', widgetlar, ekran: bos });
+    const adlar = (roller: ReturnType<typeof rol>[], islemler = ['siparisler.oku']) => rolunAkislari(roller, [akis('bir', 1, ['a']), akis('iki', 2, ['b'])], islemler).map((a) => a.anahtar);
+    const dar = { ...rol(['b']), yalnizHazirWidget: true as const };
+    expect([adlar([dar]), adlar([dar, rol(['a'])]), adlar([]), adlar([dar], [])]).toEqual([['iki'], ['bir', 'iki'], ['bir', 'iki'], []]);
   });
   it('şeritte tek sayısını veren mini pano da durur, vermeyen durmaz', () => {
     const w = acikWidgetlar({ kaynaklar: [], isler: [], panolar: [pano, { ...pano, anahtar: 'sayili', sira: 2, serit: bos }], islemler: ['stok.giris'] });

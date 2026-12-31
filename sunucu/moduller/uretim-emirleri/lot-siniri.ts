@@ -16,7 +16,10 @@ export async function adimLotlari(db: Db, uretimEmriId: number, isEmriId: number
 export async function lotSiniriniDenetle(db: Db, g: { uretimEmriId: number; isEmriId: number | null; lotId: number | null; tur: SayimTuru; fark: number }): Promise<void> {
   if (g.fark >= 0 || g.isEmriId === null || g.lotId === null) return;
   const { lotlar, numarali } = await adimLotlari(db, g.uretimEmriId, g.isEmriId, g.lotId);
-  const ihlal = !numarali ? null : lotSiniriIhlali(lotlar.lotun(g.lotId, g.tur), -g.fark);
+  const elde = lotlar.lotun(g.lotId, g.tur);
+  if (!numarali || -g.fark <= elde) return;
+  const bolundu = (await sorgular.bolunmeAileleri(db, [g.uretimEmriId], true)).some((x) => x.ustId === g.uretimEmriId && x.ayrildigiEmirId === null);
+  const ihlal = lotSiniriIhlali(elde, -g.fark, bolundu ? lotlar.bolunen(g.lotId) : 0);
   if (ihlal !== null) throw cakisma(ihlal);
 }
 
@@ -25,6 +28,16 @@ export async function yetenLot(db: Db, g: { uretimEmriId: number; isEmriId: numb
   if (ilk === undefined) return null;
   const { lotlar, numarali } = await adimLotlari(db, g.uretimEmriId, g.isEmriId, ilk);
   return !numarali ? null : enEskiYetenLot(adaylar, -g.fark, (id) => lotlar.lotun(id, g.tur));
+}
+
+// Adayların adımda sayılmış adedi: ilk aday başta, ötekiler en son sayılandan geriye.
+export async function sayilanLotlar<T extends { id: number }>(db: Db, uretimEmriId: number, isEmriId: number, adaylar: readonly T[], tur: SayimTuru): Promise<(T & { eldeki: number })[]> {
+  const { lotlar } = await adimLotlari(db, uretimEmriId, isEmriId, adaylar[0]!.id);
+  const sonlar = new Map<number, number>();
+  for (const [i, k] of (await sorgular.sayilmaSirasi(db, isEmriId, tur)).entries()) sonlar.set(lotlar.bugunku(k), i);
+  const [ilk, ...oteki] = adaylar;
+  oteki.sort((a, b) => (sonlar.get(b.id) ?? -1) - (sonlar.get(a.id) ?? -1));
+  return [ilk!, ...oteki].map((a) => ({ ...a, eldeki: Math.max(lotlar.eldeki(a.id, tur), 0) }));
 }
 
 // Kalite kararından önce: bölünmüş lottan düşülen bekleyen üst kartın bekleyeninden inilir, bölünmüş parçanın kararı kendi lotuna yazılır.

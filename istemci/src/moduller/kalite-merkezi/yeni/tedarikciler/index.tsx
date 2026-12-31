@@ -74,7 +74,7 @@ function TedarikciFormu(p: { veri: KmVerisi; yetki: KmYetkisi; kayit: Tedarikci 
 
 function TedarikciIcerigi({ veri, yetki, acik, kapat }: { veri: KmVerisi; yetki: KmYetkisi; acik: AcikKayitDegeri<Tedarikci>; kapat: () => void }) {
   const { kayit, kimlik } = acik;
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   // Liste onay yetkisiyle açılır (sunucu ucu öyle); açılamazsa alan hiç çıkmaz ve kayıttaki bağ olduğu gibi kalır.
   const firmalar = useQuery({
@@ -141,7 +141,7 @@ function TedarikciIcerigi({ veri, yetki, acik, kapat }: { veri: KmVerisi; yetki:
 }
 
 export function Tedarikciler({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const [form, formYaz] = useState<Tedarikci | 'yeni' | null>(null);
   const [silinecek, silinecekYaz] = useState<Tedarikci | null>(null);

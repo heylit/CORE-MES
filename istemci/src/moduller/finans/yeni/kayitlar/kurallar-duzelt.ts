@@ -1,6 +1,7 @@
 import { butceGovdesi, firmaCoz } from '../akislar.ts';
 import type { Komut } from '../akislar.ts';
 import { KAT, KAT_KOD, firmaEtiketi, sayi, yuvarla, type Belge, type HazirVeri, type KategoriKodu, type Odeme } from '../donustur.ts';
+import { kutuMetni, tutarHatasi, tutarSayisi } from '../sayi-alani.ts';
 import { addDays, CATS, fmt, nf, sum, type FinansMotoru, type Islem } from '../motor.ts';
 
 // Belge düzeltme ve iptal (prototipte tam kipin txForm ve İptal et yakalayıcıları). Saf: komutu kurar, göndermez.
@@ -27,7 +28,7 @@ export const butceVar = (b: Belge): boolean => b.yon === 'gider' && b.tur !== 'i
 export function duzeltIlkDegerleri(V: HazirVeri, b: Belge): DuzeltDegerleri {
   return {
     no: b.belgeNo ?? '', date: b.belgeTarihi, cat: KAT[b.kategori as KategoriKodu] ?? '', party: firmaEtiketi(V, b.firmaId) ?? '', desc: b.aciklama ?? '',
-    amount: String(sayi(b.tutar)), kdv: String(sayi(b.kdvOrani)), due: b.vade, birim: b.butceBirimNo === null ? '' : String(b.butceBirimNo), kalem: b.butceKalemi ?? '',
+    amount: kutuMetni(sayi(b.tutar)), kdv: String(sayi(b.kdvOrani)), due: b.vade, birim: b.butceBirimNo === null ? '' : String(b.butceBirimNo), kalem: b.butceKalemi ?? '',
   };
 }
 
@@ -46,19 +47,28 @@ export const kdvSecenekleri = (b: Belge): number[] => {
 export const cariOnerileri = (tx: readonly Islem[], yon: 'gelir' | 'gider'): string[] =>
   [...new Set(tx.filter((x) => x.type === yon).map((x) => x.party))].sort();
 
+// Satış iadesi giderdir ama firması müşteridir; alış iadesinde tersi.
+const belgeFirmasi = (V: HazirVeri, b: Belge, d: DuzeltDegerleri): ReturnType<typeof firmaCoz> | null => (
+  b.firmaId === null ? null : firmaCoz(V, d.party, b.tur === 'iade' ? (b.yon === 'gider' ? 'gelir' : 'gider') : b.yon)
+);
+
+/** Formun bütün eksikleri birlikte; komut da bu denetimden geçer. */
+export function duzeltHatalari(V: HazirVeri, b: Belge, d: DuzeltDegerleri): Partial<Record<keyof DuzeltDegerleri, string>> {
+  const firma = belgeFirmasi(V, b, d), tutar = tutarKilitli(b) ? null : tutarHatasi(d.amount);
+  return {
+    ...(firma !== null && 'hata' in firma ? { party: firma.hata } : {}),
+    ...(d.date ? {} : { date: 'Belge tarihi gerekli.' }),
+    ...(tutar === null ? {} : { amount: tutar }),
+    ...(d.no.trim().length > NO_EN_COK ? { no: `Fatura no en çok ${NO_EN_COK} karakter olabilir.` } : {}),
+  };
+}
+
 export function duzeltKomutu(V: HazirVeri, b: Belge, d: DuzeltDegerleri): { komut: Komut } | { alan: keyof DuzeltDegerleri; hata: string } {
-  let firmaId: number | null = null;
-  if (b.firmaId !== null) {
-    // Satış iadesi giderdir ama firması müşteridir; alış iadesinde tersi.
-    const fr = firmaCoz(V, d.party, b.tur === 'iade' ? (b.yon === 'gider' ? 'gelir' : 'gider') : b.yon);
-    if ('hata' in fr) return { alan: 'party', hata: fr.hata };
-    firmaId = fr.id;
-  }
-  if (!d.date) return { alan: 'date', hata: 'Belge tarihi gerekli.' };
-  const tutar = tutarKilitli(b) ? sayi(b.tutar) : yuvarla(sayi(d.amount));
-  if (!(tutar > 0)) return { alan: 'amount', hata: 'Tutar sıfırdan büyük olmalı.' };
+  const [ilkHata] = Object.entries(duzeltHatalari(V, b, d)) as [keyof DuzeltDegerleri, string][];
+  if (ilkHata !== undefined) return { alan: ilkHata[0], hata: ilkHata[1] };
+  const firma = belgeFirmasi(V, b, d), firmaId = firma !== null && 'id' in firma ? firma.id : null;
+  const tutar = tutarKilitli(b) ? sayi(b.tutar) : yuvarla(tutarSayisi(d.amount));
   const no = d.no.trim();
-  if (no.length > NO_EN_COK) return { alan: 'no', hata: `Fatura no en çok ${NO_EN_COK} karakter olabilir.` };
   const kategori = KAT_KOD[d.cat] ?? b.kategori;
   const govde = {
     kategori, firmaId, belgeNo: noVar(b) && noKilidi(b) === null ? no || null : b.belgeNo, aciklama: d.desc.trim() || null, belgeTarihi: d.date, vade: d.due || d.date,

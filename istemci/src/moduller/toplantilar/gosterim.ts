@@ -53,6 +53,13 @@ export function bitisiKaydir(eskiBaslangic: string, eskiBitis: string, yeniBasla
   return saatEkle(yeniBaslangic, e - b);
 }
 
+// Aynı gündeki iki saatin arası: "45 dakika", "1 saat 30 dakika". Saatlerin sırasını çağıran denetler.
+export function sureMetni(baslangic: string, bitis: string): string {
+  const dk = (x: string): number => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
+  const toplam = dk(bitis) - dk(baslangic), saat = Math.floor(toplam / 60), dakika = toplam % 60;
+  return [saat > 0 ? `${String(saat)} saat` : '', dakika > 0 ? `${String(dakika)} dakika` : ''].filter((x) => x !== '').join(' ');
+}
+
 // Girdi bloğunun tonu rozete: iyi yeşil, uyarı sarı, kötü kırmızı; nötr bilgi.
 export const GIRDI_TONU: Readonly<Record<GirdiBloguVerisi['ton'], RozetTonu>> = { iyi: 'tamam', uyari: 'uyari', kotu: 'hata', notr: 'bilgi' };
 

@@ -21,6 +21,7 @@ import { GIRIS_KARNE_ANAHTARI, GIRIS_NCR_KAYNAGI } from './kurallar.ts';
 import { girisLotAdetleri } from './disari.ts';
 import * as sorgular from './sorgular.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { izleriDenetle } from './izler/iz-tam-ortak.test.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -323,6 +324,36 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     assert.equal(elle.statusCode, 400, elle.body);
     assert.equal(elle.json().alan, 'cikisNedeni');
   });
+
+  test('5678: giriş kontrolünün ve kararının cevabı kullanıma açılan kısmın etiketini verir; karar bekleyen hatalı ile iade edilen kısım etiket almaz', async () => {
+    const etiketi = async (k: KmGirisKaydi, uc: string, govde: object) => {
+      const r = await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${k.malKabulSatirId}/${uc}`, govde);
+      assert.equal(r.statusCode, 200, r.body);
+      const etiketler = kmGirisCevabi.parse(r.json()).etiketler ?? [];
+      return o().sahip.sorgu<{ kalite: string; miktar: string }>(
+        `SELECT b.kalite_durumu AS kalite, b.miktar::text AS miktar FROM unnest($1::text[], $2::int[]) WITH ORDINALITY e(tur, id, sira)
+           LEFT JOIN stok_bakiye b ON b.id = e.id AND b.parti_id = $3 AND e.tur = 'kalite-durum' ORDER BY e.sira`,
+        [etiketler.map((e) => e.tur), etiketler.map((e) => e.id), k.partiId]);
+    };
+    const karar = (ne: string, ek: object = {}) => ({ karar: ne, ncrKimlik: `ncr-etk-${randomUUID()}`, ciddiyet: 'Minör', not: 'ORN gerekçe', ...ek });
+    const serbest = (miktar: string) => ({ kalite: 'serbest', miktar });
+
+    const kabul = await kabulEt(await kart('hammadde'), '10');
+    assert.deepEqual(await etiketi(kabul, 'gkk', { kabul: '10', hatali: '0' }), [serbest('10.000')]);
+
+    const kismi = await kabulEt(await kart('hammadde'), '10');
+    assert.deepEqual(await etiketi(kismi, 'gkk', { kabul: '7', hatali: '3' }), [serbest('7.000')], 'hatalı 3 karar bekler');
+    assert.deepEqual(await etiketi(kismi, 'karar', karar('sartli_kabul')), [{ kalite: 'sartli', miktar: '3.000' }]);
+
+    const birlesen = await kabulEt(await kart('hammadde'), '10');
+    await etiketi(birlesen, 'gkk', { kabul: '7', hatali: '3' });
+    assert.deepEqual(await etiketi(birlesen, 'karar', karar('kabul')), [serbest('10.000')], 'aynı yerde birleşen lotun etiketi tektir, adedi bütünüdür');
+
+    const tekte = await kabulEt(await kart('hammadde'), '10');
+    assert.deepEqual(await etiketi(tekte, 'gkk', { kabul: '7', hatali: '3', karar: karar('red', { yenisiBeklenir: true }) }), [serbest('7.000')]);
+    const ret = await kabulEt(await kart('hammadde'), '4');
+    assert.deepEqual(await etiketi(ret, 'gkk', { kabul: '0', hatali: '4', karar: karar('red', { yenisiBeklenir: true }) }), []);
+  });
   // 4477 (kullanıcı 14.12 a): siparişsiz "diğer" girişte de kartın GKK ayarı geçerlidir (iade: stok/musteri-iadesi.test.ts). Red getirene iadedir, karne yazılmaz.
   test('4477 diğer: GKK kartı karantinaya karar bekliyor girer, GKK\'sız kart serbest; konum Kabul 400; red getirene iade, karne yok; karar öncesi düzeltme geri alır', async () => {
     const elle = (tur: 'diger', malzemeId: number, miktar: string, ek: Record<string, unknown> = {}) =>
@@ -590,5 +621,9 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     const tam = await gonder(hm3.malKabulSatirId, { kabul: '1', hatali: '0', kontrol: kirk });
     assert.equal(tam.statusCode, 200, tam.body);
     assert.equal((await oku(hm3.malKabulSatirId)).ayrinti.kontrol?.olcumler.length, 40);
+  });
+
+  test('5364: bu dosyadaki her kayıt yazmasının izi vardır, izi yazan kaydı yazandır', async () => {
+    assert.ok(await izleriDenetle(ortam!, ['tpl/gkk-dnm-sablon']) > 0);
   });
 });

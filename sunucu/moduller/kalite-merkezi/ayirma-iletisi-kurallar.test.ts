@@ -109,6 +109,7 @@ const UYARI: [string, AyirmaDurumu, string][] = [
     'Stokta bu kayıtla ayrılan: LT-000002 lotundan 5 adet. LT-000001 lotundan önce ayrılan 5 adet kırmızı kaldı, kapanışta sorulur.'],
   ['K16 lot olmayan bir numaraya çevrildi', durum([], { ilk: false, lotNo: 'LT-999999', neden: { tur: 'lot_yok', benzer: null }, eskiler: [{ lotNo: 'LT-000001', birim: 'adet', ayrilan: adet(5) }] }),
     'Stoktan yeni parça ayrılmadı: LT-999999 numaralı lot stokta yok. LT-000001 lotundan önce ayrılan 5 adet kırmızı kaldı, kapanışta sorulur.'],
+  ['5629 ayrılan üst işin istasyonunda', durum([], { ilk: false, lotNo: null, ustIstekiler: ['2 kırmızı ürün üst işte.'] }), '2 kırmızı ürün üst işte.'],
   ['K16 lot silindi', durum([], { ilk: false, lotNo: null, eskiler: [{ lotNo: 'LT-000001', birim: 'kg', ayrilan: adet(2.5) }] }), 'LT-000001 lotundan önce ayrılan 2,5 kg kırmızı kaldı, kapanışta sorulur.'],
   ['K23 miktar sonradan 0 yapıldı', durum([lot({ ayrilan: 5, kalan: [parca(35)] })], { ...duzeltme, miktar: '0' }),
     'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet. Kayıtta 0 adet yazıyor; fazlası kapanışta bırakılır.'],

@@ -19,6 +19,7 @@ import { kimlikCozucu } from '../../oturum/disari.ts';
 import { emirBaslat, emirBitir, onaylananKarariUygula, uretimEmriAc } from '../../uretim-emirleri/disari.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../../test-ortak.ts';
 import { formKurulu } from './servis.ts';
+import { izleriDenetle } from '../izler/iz-tam-ortak.test.ts';
 
 // 4877: majör ve kritik hatalı parçada kurul imzası (KR maddeleri). Stok ve emir ölçüsü elle yazılmaz: aynı kararın minörde tek kişiyle
 // verilmiş hâli referanstır ve test içinde gerçekten koşar.
@@ -1183,5 +1184,9 @@ describe('hatalı parça kurulu (gerçek PostgreSQL)', () => {
     const id = await kurulAc(await hatali(await calisan('kol'), 1), 'hurda');
     for (const kim of ['uretim', 'onaysiz']) assert.equal((await istek(kim, 'POST', `/kalite-merkezi/kurullar/${id}/geri-cek`, { gerekce: 'ORN neden' })).durum, 403, kim);
     assert.equal((await kurulOku('kalite', id)).hal, 'bekliyor');
+  });
+
+  test('5364: bu dosyadaki her kayıt yazmasının izi vardır, izi yazan kaydı yazandır', async () => {
+    assert.ok(await izleriDenetle(ortam!) > 0);
   });
 });

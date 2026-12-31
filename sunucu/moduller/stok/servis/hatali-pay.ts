@@ -1,9 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
-import { payBolustur, payKalemleri, type GirdiPayi, type PayKalemi } from '../hatali-pay-kurallar.ts';
+import { ayniSatir, payBolustur, payKalemleri, type GirdiPayi, type PayKalemi } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { ayrilaniBirak } from './ayrilan-birak.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { partiRevizyonu, siraliKilitle } from './ortak.ts';
 import { adimGirdiPayi, degismeyenParca, reworktekiParcaPayi } from './uretim.ts';
@@ -56,12 +57,15 @@ export async function adimdakiParcaPayi(db: Db, uretimEmriId: number, isEmriId: 
   return gecen === null || pay.some((k) => k.malzemeId === gecen.malzemeId) ? pay : [...pay, gecen];
 }
 
-// Lotun bu istasyonda boşta duran satırlarından adımın girdi payı. Adımın girdisi çözülemiyorsa null (stok tutulmayan iş), yetmiyorsa eksik.
+// Lotun bu istasyonda, yoksa bulunduğu yerde boşta duran satırlarından adımın girdi payı. Adımın girdisi çözülemiyorsa null (stok tutulmayan iş), yetmiyorsa eksik.
 export async function girdiPayi(db: Db, g: { kaynakId: number; uretimEmriId: number; isEmriId: number; adet: number; konumId: number | null }): Promise<ReturnType<typeof payKalemleri> | null> {
   const pay = await adimdakiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet) ?? await reworktekiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet);
   if (pay === null) return null;
-  const malzemeler = new Set((await sorgular.lotPartileri(db, g.kaynakId)).map((p) => p.malzemeId));
-  return payKalemleri(pay, await kaynakSatirlari(db, g.kaynakId, g.konumId), malzemeler);
+  const partiler = await sorgular.lotPartileri(db, g.kaynakId), malzemeler = new Set(partiler.map((p) => p.malzemeId));
+  const satirlar = await kaynakSatirlari(db, g.kaynakId, null), donen = (await sorgular.islemdeDonenler(db, partiler.map((p) => p.partiId))).map((d) => ({ ...d, miktar: binde(d.miktar) }));
+  const burada = satirlar.filter((b) => g.konumId === null || b.konumId === g.konumId || donen.some((d) => ayniSatir(d, b))), secim = payKalemleri(pay, burada, malzemeler, donen);
+  // Fasondan dönüp istasyona taşınmadan sayılan parça kabul yerinde durur: pay orada bulunmazsa reddi kırmızıya çevrilecek parçayı bulamaz.
+  return 'eksik' in secim ? payKalemleri(pay, satirlar, malzemeler, donen) : secim;
 }
 
 // Hatalı ayrılırken. Pay yoksa kayıt durmaz: -H stoksuz doğar, neden söylenir ve iz kalır; karar o parçada bugünkü yoldan yürür.
@@ -70,7 +74,10 @@ export async function payAyir(
 ): Promise<string | null> {
   const konumId = await sorgular.istasyonKonumu(db, g.istasyonId);
   if (konumId === null) return null;
-  const pay = await girdiPayi(db, { kaynakId: kaynak.id, uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, adet: g.adet, konumId });
+  const payi = () => girdiPayi(db, { kaynakId: kaynak.id, uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, adet: g.adet, konumId });
+  let pay = await payi();
+  // Paysız doğmuş -H payını sonradan alıyor: ayrılırken yerinde bekletilen parça bırakılmazsa lotun sağlamı da -H'ye geçer.
+  if (pay !== null && 'kalemler' in pay && g.hataliKaydiId !== null && await ayrilaniBirak(db, { ...g, kayitId: g.hataliKaydiId })) pay = await payi();
   if (pay === null) return null;
   if ('kalemler' in pay) {
     // Ayrılan parça artık hatalının işinindir (5247).

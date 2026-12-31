@@ -29,17 +29,10 @@ export const BELGE_TUR = ['Fotoğraf', 'Malzeme sertifikası', 'Uygunluk sertifi
 export const EMIR_TIP = ['İş emri', 'Satınalma siparişi', 'Müşteri siparişi'];
 
 // Değişiklik izinde ve ekranlarda kayıt türünün adı.
-export const KOL_AD: Record<KmKoleksiyonu | 'kullanici' | 'settings' | 'oturum' | 'hatali', string> = {
+export const KOL_AD: Record<KmKoleksiyonu | 'kullanici' | 'settings' | 'oturum' | 'iz' | 'hatali', string> = {
   ncr: 'NCR', capa: 'DÖF', insp: 'Muayene', dev: 'Cihaz', sup: 'Tedarikçi', frm: 'Form', lot: 'Lot kabul', tpl: 'Form şablonu', spc: 'Ölçüm serisi',
   cizim: 'Resim/model', parca: 'Parça', emir: 'İş emri / sipariş', belge: 'Belge', kullanici: 'Kullanıcı', settings: 'Ayar', oturum: 'Oturum', iz: 'İz',
   bayrak: 'Teknik kütüphane', vir: 'VIR', hatali: 'Hatalı parça',
-};
-
-export const ALAN_AD: Record<string, string> = {
-  durum: 'Durum', mrb: 'MRB kararı', mrbGerekce: 'Karar gerekçesi', ciddiyet: 'Ciddiyet', tanim: 'Tanım', sorumlu: 'Sorumlu', termin: 'Termin', adim: '8D adımı',
-  kokNeden: 'Kök neden', aksiyon: 'Aksiyon', etkinlik: 'Etkinlik', sonuc: 'Sonuç', chars: 'Ölçümler', karar: 'Karar', bKr: 'Bulunan kritik', bMj: 'Bulunan majör',
-  bMn: 'Bulunan minör', balonlar: 'Balonlar', onaylayan: 'Onaylayan', veri: 'Form verisi', liste: 'Kontrol maddeleri', nominal: 'Nominal', parcaNo: 'Parça no',
-  rev: 'Revizyon', arsiv: 'Arşiv', sonKal: 'Son kalibrasyon', gecmis: 'Kalibrasyon geçmişi', pin: 'PIN', rol: 'Rol', aktif: 'Aktif',
 };
 
 // Modülün kendi formları (KF kodları); belge başlığındaki revizyon bunlarda ayarlardan gelir.

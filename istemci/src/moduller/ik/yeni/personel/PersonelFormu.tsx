@@ -31,7 +31,8 @@ interface Ozellikler {
   onDolu?: Partial<Personel>;
   baslik?: string;
   kapat: () => void;
-  kaydedildi?: (p: Personel) => void;
+  // `baskaSayfa`: kişi kayıttan sonra kendi seçtiği sayfaya gidiyor (Yetkinlik ekle); açan ekran onu başka yere götürmez.
+  kaydedildi?: (p: Personel, baskaSayfa?: boolean) => void;
 }
 
 function ilkDegerler(kayit: Personel | null, bolumler: readonly PersonelBolumu[], onDolu: Partial<Personel>, depo: IkDeposu): Degerler {
@@ -102,11 +103,12 @@ export function PersonelFormPenceresi({ acik, depo, motor, kayit: canli, bolum, 
       return yeni;
     },
     basarili: (p) => {
-      kapat();
       const c = iseAlim.current;
+      // Açan ekran kapanışta bu bileşeni kaldırabilir: geçici PIN görülmeden kapanış bildirilmez.
+      if (c !== null && c.hesap !== null) { kartNoYaz(''); sonucYaz({ p, c }); return; }
+      kapat();
       if (c !== null) {
         kartNoYaz('');
-        if (c.hesap !== null) { sonucYaz({ p, c }); return; }
         bildir('tamam', 'Kaydedildi.');
         kaydedildi?.(p);
         return;
@@ -154,12 +156,13 @@ export function PersonelFormPenceresi({ acik, depo, motor, kayit: canli, bolum, 
     form.degistir(yama);
   };
 
+  const sonucuKapat = (baskaSayfa = false) => { if (sonuc === null) return; sonucYaz(null); kapat(); kaydedildi?.(sonuc.p, baskaSayfa); };
   const gruplar = bolumler.map((b) => ({ b, alanlar: alanlar.filter((f) => f.bolum === b) }));
   const ad = kayit ? adSoyadMetni(kayit) : '';
   return (
     <>
     <FormPenceresi
-      acik={acik} kapat={kapat} form={form} kirli={kirli} {...(guncel ? { yenile: () => { al(guncel); form.sifirla(ilkDegerler(guncel, bolumler, onDolu, depo)); } } : {})}
+      acik={acik && sonuc === null} kapat={kapat} form={form} kirli={kirli} {...(guncel ? { yenile: () => { al(guncel); form.sifirla(ilkDegerler(guncel, bolumler, onDolu, depo)); } } : {})}
       baslik={baslik ?? (kayit ? `${ad}: ${bolum === 'Ayrılış' && !kayit.cikisTarihi ? 'işten çıkış' : bolum ?? 'düzenle'}` : 'Yeni personel')}
     >
       {gruplar.map((g) => (
@@ -199,8 +202,8 @@ export function PersonelFormPenceresi({ acik, depo, motor, kayit: canli, bolum, 
     </FormPenceresi>
     {sonuc && (
       <Pencere
-        acik kapat={() => { const p = sonuc.p; sonucYaz(null); kaydedildi?.(p); }} baslik="Giriş hesabı açıldı"
-        alt={<Dugme tur="birincil" onClick={() => { const p = sonuc.p; sonucYaz(null); kaydedildi?.(p); }}>Tamam</Dugme>}
+        acik kapat={() => { sonucuKapat(); }} baslik="Giriş hesabı açıldı"
+        alt={<Dugme tur="birincil" onClick={() => { sonucuKapat(); }}>Tamam</Dugme>}
       >
         <Tanimlar satirlar={[
           { etiket: 'Kullanıcı adı', deger: sonuc.c.hesap?.kullaniciAdi ?? '' },
@@ -210,7 +213,7 @@ export function PersonelFormPenceresi({ acik, depo, motor, kayit: canli, bolum, 
         <Not>PIN yalnız şimdi gösterilir; çalışana iletin. Çalışan ilk girişte kendi PIN'ini belirler.</Not>
         <Not>İstasyon ve makine ataması için önce yetkinlik verilmelidir.</Not>
         {yetkinlikVerebilir
-          ? <Dugme simge="plus" onClick={() => { const id = sonuc.c.hesap?.kisiId; const p = sonuc.p; sonucYaz(null); kaydedildi?.(p); void git(`/istasyonlar/personel?kisi=${id}`); }}>Yetkinlik ekle</Dugme>
+          ? <Dugme simge="plus" onClick={() => { const id = sonuc.c.hesap?.kisiId; sonucuKapat(true); void git(`/istasyonlar/personel?kisi=${id}`); }}>Yetkinlik ekle</Dugme>
           : <Not>Yetkinliği Personel yöneticisi verir.</Not>}
       </Pencere>
     )}
@@ -236,7 +239,7 @@ function PozisyonGirdisi({ etiket, zorunlu, deger, oneriler, hata, degistir }: {
 }
 
 // Parçalar arası bileşen (sözleşme): İşe alım "İşe al" ön dolu açar; kayıttan sonrası çağıranındır.
-export interface PersonelFormuOzellikleri { acik: boolean; onDolu: Partial<Personel>; kapat: () => void; kaydedildi: (p: Personel) => void }
+export interface PersonelFormuOzellikleri { acik: boolean; onDolu: Partial<Personel>; kapat: () => void; kaydedildi: (p: Personel, baskaSayfa?: boolean) => void }
 export function PersonelFormu({ acik, onDolu, kapat, kaydedildi }: PersonelFormuOzellikleri) {
   const { data: depo } = useIkDeposu();
   const motor = useMemo(() => (depo ? motorKur([...depo.kayitlar.values()], depo.ayarlar) : null), [depo]);

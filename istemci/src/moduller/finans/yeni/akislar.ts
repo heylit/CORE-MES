@@ -1,8 +1,10 @@
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
-import { firmaEtiketi, KAT_KOD, kategoriKalemi, sayi, tlKuru, yuvarla, type Belge, type Hesap, type HazirVeri, type SunucuCeki } from './donustur.ts';
+import { firmaEtiketi, KAT_KOD, kategoriKalemi, sayi, tlKuru, yuvarla, type Hesap, type HazirVeri, type SunucuCeki } from './donustur.ts';
 import { kdvDahildenNet } from '#paylasilan/finans-motor/kdv.ts';
-import { addDays, CATS, gross, type FinansMotoru, type Islem } from './motor.ts';
-import { tl } from './bicim.ts';
+import { addDays, CATS, type FinansMotoru } from './motor.ts';
+import { dagit, firmaninAcikBelgeleri, odemeHatalari, odemePlani } from './odeme-plani.ts';
+import { avansCapraz, kisaHatalar, mahsupCapraz } from './kisa-olaylar.ts';
+import { kurHatasi, tutarHatasi, tutarSayisi } from './sayi-alani.ts';
 
 // "Kayıt gir": olay seçici ve her olayın komutu (prototipte EVENTS, akisGonder, ekFormGonder). Burası saftır: form
 // değerleri ve sunucu verisinden gönderilecek komutu kurar; göndermez. Kural sunucudadır, burada yalnız ön denetim var.
@@ -52,12 +54,14 @@ export interface Komut {
   govde: unknown;
   tekrar: boolean;
   basari: string;
+  // Kredi taksitinin iki belgesi ayrı yazılır; biri düşerse öteki ikinci kez gitmesin diye formdaki alanıyla ayrılır.
+  parca?: 'principal' | 'interest';
   // Düzenli ödemenin faturası sorulurken kişinin neyi, hangi hesaptan ödediğini görmesi için; sunucuya gitmez.
   odenen?: OdenenDuzenli;
 }
 export interface OdenenDuzenli { ad: string; firma: string | null; hesap: string; tutar: number; paraBirimi: string; kdvli: boolean }
 // `alan` verilirse ileti o alanın altında çıkar ve form oraya kayar; verilmezse formun genel iletisidir.
-export type KomutSonucu = { komutlar: Komut[] } | { hata: string; alan?: 'kdv' | 'due' };
+export type KomutSonucu = { komutlar: Komut[] } | { hata: string; alan?: keyof AkisDegerleri };
 
 export const NAKIT_YONTEMI: Record<Hesap['tur'], 'nakit' | 'banka' | 'kredi_karti'> = { kasa: 'nakit', banka: 'banka', kredi_karti: 'kredi_karti' };
 export type OdemeSekli = 'vadeli' | 'pesin' | 'cek' | 'banka' | 'senet';
@@ -149,64 +153,8 @@ export function firmaCoz(V: HazirVeri, etiket: string, yon?: 'gelir' | 'gider'):
   if (yon && f.tur !== 'ikisi' && f.tur !== (yon === 'gelir' ? 'musteri' : 'tedarikci')) return { hata: yon === 'gelir' ? 'Bu firma müşteri değil.' : 'Bu firma tedarikçi değil.' };
   return { id };
 }
-export const islemBelgesi = (V: HazirVeri, motor: FinansMotoru, txId: string): Belge | null => {
-  const t = motor.durum.tx.find((x) => x.id === txId);
-  return t && t._belgeId ? V.belgeById.get(t._belgeId) ?? null : null;
-};
-// Firmanın açık kalemleri, en yakın vadeden (kapatılacak fatura listesi).
-export const acikKalemler = (motor: FinansMotoru, yon: 'gelir' | 'gider', party: string): Islem[] =>
-  motor.openItems(yon).filter((t) => t.party === party).sort((a, b) => (a.due < b.due ? -1 : 1));
 
-// Tutarı açık kalemlere dağıtır (en eski vadeden): kaç fatura tam, kaç kısmen kapanır, ne kadar avansa kalır.
-export function planAlloc(motor: FinansMotoru, side: 'gelir' | 'gider', party: string, amount: number, selectedIds?: readonly string[] | null) {
-  let items = acikKalemler(motor, side, party);
-  if (selectedIds && selectedIds.length) items = items.filter((t) => selectedIds.includes(t.id));
-  let rem = amount;
-  const full: Islem[] = [], part: { t: Islem; paid: number }[] = [];
-  for (const t of items) {
-    if (rem <= 0.5) break;
-    const g = t.amount * (1 + (t.kdv || 0) / 100);
-    if (rem >= g - 0.5) { full.push(t); rem -= g; } else { part.push({ t, paid: rem }); rem = 0; }
-  }
-  return { full, part, left: Math.max(0, rem) };
-}
-
-// Tahsilat/ödeme formunun özet cümlesi: parçalar yalnız varsa, virgülle.
-export function planOzeti(tutar: number, plan: ReturnType<typeof planAlloc>): string {
-  const parcalar = [
-    plan.full.length > 0 ? `${plan.full.length} fatura tamamen kapanacak` : '',
-    plan.part[0] ? `1 fatura kısmen kapanacak (kalan ${tl(gross(plan.part[0].t) - plan.part[0].paid)})` : '',
-    plan.left > 0.5 ? `${tl(plan.left)} hiçbir faturayla eşleşmedi, avans olarak kaydedilecek` : '',
-  ].filter(Boolean);
-  return `Toplam ${tl(tutar)}${parcalar.length ? `: ${parcalar.join(', ')}` : ''}.`;
-}
-
-// Ödemenin belgelere dağıtımı (sunucu satırları): kuruş tamsayısıyla; farklı para biriminde çapraz kur zorunlu.
-export function dagitimPlani(V: HazirVeri, motor: FinansMotoru, side: 'gelir' | 'gider', firmaEt: string, tutar: number, seciliTxIdleri: readonly string[], odemePb: string, caprazKur: number):
-  { satirlar: { belgeId: number; belgeTutari: number; caprazKur?: number }[] } | { hata: string } {
-  const adaylar = seciliTxIdleri.length
-    ? seciliTxIdleri.map((i) => islemBelgesi(V, motor, i))
-    : V.belgeler.filter((b) => b.yon === side && b.durum === 'acik' && firmaEtiketi(V, b.firmaId) === firmaEt);
-  const belgeler = adaylar
-    .filter((b, i, a): b is Belge => !!b && sayi(b.kalan) > 0 && a.findIndex((x) => x && x.id === b.id) === i)
-    .sort((a, b) => (a.vade < b.vade ? -1 : a.vade > b.vade ? 1 : a.id - b.id));
-  const satirlar: { belgeId: number; belgeTutari: number; caprazKur?: number }[] = [];
-  let kalan = Math.round(tutar * 100);
-  for (const b of belgeler) {
-    if (kalan <= 0) break;
-    const ayni = b.paraBirimi === odemePb;
-    if (!ayni && !(caprazKur > 0)) return { hata: `${b.paraBirimi} belge için çapraz kur girin.` };
-    const ihtiyac = ayni ? Math.round(sayi(b.kalan) * 100) : Math.round(sayi(b.kalan) * caprazKur * 100);
-    const odenen = Math.min(kalan, ihtiyac);
-    const belgeTutari = ayni ? odenen / 100 : Math.floor(odenen / caprazKur) / 100;
-    if (belgeTutari <= 0) continue;
-    satirlar.push({ belgeId: b.id, belgeTutari, ...(ayni ? {} : { caprazKur }) });
-    kalan -= ayni ? odenen : Math.round(belgeTutari * caprazKur * 100);
-  }
-  return { satirlar };
-}
-
-const kurDegeri = (d: AkisDegerleri): { pb: string; kur: number } => ({ pb: d.pb || 'TRY', kur: (d.pb || 'TRY') === 'TRY' ? 1 : sayi(d.pbKur) });
+const kurDegeri = (d: AkisDegerleri): { pb: string; kur: number } => ({ pb: d.pb || 'TRY', kur: (d.pb || 'TRY') === 'TRY' ? 1 : tutarSayisi(d.pbKur) });
 const tek = (k: Komut): KomutSonucu => ({ komutlar: [k] });
 const hata = (m: string): KomutSonucu => ({ hata: m });
 const fmtPb = (v: number, pb: string): string =>
@@ -220,22 +168,62 @@ export const firmaSevkiDegeri = (kalemId: number): string => FIRMA_SEVKI + Strin
 export const butceGovdesi = (kategori: string, d: { birim: string; kalem: string }) => (
   kategoriKalemi(kategori) === null ? { butceBirimNo: null, butceKalemi: null } : { butceBirimNo: d.birim ? Number(d.birim) : null, butceKalemi: d.kalem || null });
 
+export type AkisHatalari = Partial<Record<keyof AkisDegerleri, string>>;
+const KURUSA_UYMAZ = 'Bu KDV dahil toplam tek oranla kuruşa uymuyor; KDV hariç tutarı girin.';
+
+// Satış ve alış formunun bütün eksikleri. Gizli alan (peşin değilken hesap, TL'de kur) sorulmaz.
+function faturaHatalari(tur: 'satis' | 'alis', d: AkisDegerleri, V: HazirVeri): AkisHatalari {
+  const fr = firmaCoz(V, d.party, olayTarafi(tur)), kur = (d.pb || 'TRY') === 'TRY' ? null : kurHatasi(d.pbKur);
+  const tutar = tutarHatasi(d.amount) ?? (d.incl && d.kdv !== '' && kdvDahildenNet(tutarSayisi(d.amount).toFixed(2), d.kdv) === null ? KURUSA_UYMAZ : null);
+  return {
+    ...('hata' in fr ? { party: fr.hata } : {}),
+    ...(d.date ? {} : { date: 'Fatura tarihini yazın.' }),
+    ...(tutar === null ? {} : { amount: tutar }),
+    ...(d.kdv === '' ? { kdv: 'KDV oranını seçin.' } : {}),
+    ...(kur === null ? {} : { pbKur: kur }),
+    ...(d.logo && d.method === 'vadeli' && !d.due ? { due: 'Vade tarihini yazın.' } : {}),
+    ...(d.method === 'pesin' && !V.hesapById.has(Number(d.hesap)) ? { hesap: 'Hesap seçin.' } : {}),
+  };
+}
+function iadeHatalari(d: AkisDegerleri, V: HazirVeri): AkisHatalari {
+  const tutar = tutarHatasi(d.amount);
+  return {
+    ...(V.belgeById.has(Number(d.asil)) ? {} : { asil: 'İade edilen faturayı seçin.' }),
+    ...(tutar === null ? {} : { amount: tutar }),
+    ...(d.date ? {} : { date: 'Tarihi yazın.' }),
+  };
+}
+/** Formun bütün eksikleri birlikte; komut da bu denetimden geçer. Çekin durumu form değildir, kendi düğmeleriyle çalışır. */
+export function akisHatalari(tur: OlayTuru, d: AkisDegerleri, V: HazirVeri, motor: FinansMotoru): AkisHatalari {
+  switch (tur) {
+    case 'satis': case 'alis': return faturaHatalari(tur, d, V);
+    case 'iadesat': case 'iadealis': return iadeHatalari(d, V);
+    case 'tahsilat': case 'odeme': case 'cekal': case 'cekver': {
+      const yon = olayTarafi(tur), fr = firmaCoz(V, d.party, yon);
+      return { ...('hata' in fr ? { party: fr.hata } : {}), ...odemeHatalari(odemePlani(yon, d, V, motor), d, V) };
+    }
+    case 'cekdurum': return {};
+    case 'sabit': case 'banka': case 'virman': case 'mahsup': case 'avans': return kisaHatalar(tur, d, V);
+  }
+}
+export const tevkifatPayi = (d: Pick<AkisDegerleri, 'tevk'>): [number, number] | [null, null] => {
+  const [pay, payda] = (d.tevk || '').split('/').map(Number);
+  return pay && payda ? [pay, payda] : [null, null];
+};
+
 // Olayın komutu. Firma, hesap ve tutar ön denetimi prototiptekidir; asıl kural uçtadır.
 export function akisKomutu(tur: OlayTuru, d: AkisDegerleri, V: HazirVeri, motor: FinansMotoru): KomutSonucu {
   const date = d.date || motor.bugun;
   const side = olayTarafi(tur);
+  const [ilkHata] = Object.entries(akisHatalari(tur, d, V, motor)) as [keyof AkisDegerleri, string][];
+  if (ilkHata !== undefined) return { hata: ilkHata[1], alan: ilkHata[0] };
   if (tur === 'satis' || tur === 'alis') {
     const fr = firmaCoz(V, d.party, side);
     if ('hata' in fr) return hata(fr.hata);
-    const k = sayi(d.kdv), a = sayi(d.amount);
-    if (!(a > 0)) return hata('Tutar girin.');
-    if (d.kdv === '') return { hata: 'KDV oranını seçin.', alan: 'kdv' };
-    if (d.logo && d.method === 'vadeli' && !d.due) return { hata: 'Vade tarihini yazın.', alan: 'due' };
+    const k = sayi(d.kdv), a = tutarSayisi(d.amount);
     const { pb, kur } = kurDegeri(d);
-    if (!(kur > 0)) return hata('Kur girin.');
-    const [tp, tpd] = (d.tevk || '').split('/').map(Number);
+    const [tp, tpd] = tevkifatPayi(d);
     const dahilNet = d.incl ? kdvDahildenNet(a.toFixed(2), String(k)) : null;
-    if (d.incl && dahilNet === null) return hata('Bu KDV dahil toplam tek oranla kuruşa uymuyor; KDV hariç tutarı girin.');
     const tutar = dahilNet === null ? yuvarla(a) : Number(dahilNet);
     const govde: Record<string, unknown> = {
       yon: side, tur: 'fatura', kategori: KAT_KOD[d.cat], firmaId: fr.id, belgeNo: d.fno.trim() || null, aciklama: d.desc.trim() || null, belgeTarihi: date,
@@ -258,91 +246,63 @@ export function akisKomutu(tur: OlayTuru, d: AkisDegerleri, V: HazirVeri, motor:
   if (tur === 'tahsilat' || tur === 'odeme' || tur === 'cekal' || tur === 'cekver') {
     const fr = firmaCoz(V, d.party, side);
     if ('hata' in fr) return hata(fr.hata);
-    const cekli = tur === 'cekal' || tur === 'cekver' || d.method !== 'banka';
-    let odemePb = 'TRY', h: Hesap | undefined;
-    if (!cekli) {
-      h = V.hesapById.get(Number(d.hesap));
-      if (!h) return hata('Hesap seçin.');
-      odemePb = h.paraBirimi;
-    } else odemePb = d.pb || 'TRY';
-    const kurOdeme = odemePb === 'TRY' ? 1 : (cekli ? kurDegeri(d).kur : tlKuru(V, odemePb));
-    if (!(kurOdeme !== null && kurOdeme > 0)) return hata(`${odemePb} için kur yok: Ayarlar > Kurlar'dan bugünün kurunu girin.`);
-    const caprazKur = sayi(d.capraz);
-    let tutar = sayi(d.amount);
-    if (!(tutar > 0)) {
-      tutar = d.secili.map((i) => islemBelgesi(V, motor, i)).filter((b): b is Belge => !!b)
-        .reduce((t, b) => t + (b.paraBirimi === odemePb ? sayi(b.kalan) : sayi(b.kalan) * caprazKur), 0);
-    }
-    tutar = yuvarla(tutar);
-    if (!(tutar > 0)) return hata('Tutar girin veya kapatılan faturaları işaretleyin.');
-    const plan = dagitimPlani(V, motor, side, d.party.trim(), tutar, d.secili, odemePb, caprazKur);
-    if ('hata' in plan) return hata(plan.hata);
-    if (cekli) {
+    const plan = odemePlani(side, d, V, motor), { pb: paraBirimi, tutar } = plan, kur = plan.kur ?? 0;
+    if (plan.cekli) {
       const senet = d.method === 'senet';
       const govde = {
         yon: side === 'gelir' ? 'alinan' : 'verilen', tur: senet ? 'senet' : 'cek', firmaId: fr.id, banka: d.cbank || null, seriNo: d.cno || null,
-        duzenlemeTarihi: date, vade: d.cdue || addDays(date, 30), paraBirimi: odemePb, kur: kurOdeme, tutar, dagitimlar: plan.satirlar,
+        duzenlemeTarihi: date, vade: d.cdue || addDays(date, 30), paraBirimi, kur, tutar, dagitimlar: plan.satirlar,
       };
       return tek({ uc: 'POST /finans/cekler/ekle', govde, tekrar: true, basari: `${senet ? 'Senet' : 'Çek'} kaydedildi.` });
     }
-    const govde = { yon: side, firmaId: fr.id, tarih: date, yontem: NAKIT_YONTEMI[h!.tur], hesapId: h!.id, paraBirimi: odemePb, kur: kurOdeme, tutar, dagitimlar: plan.satirlar };
-    return tek({ uc: 'POST /finans/odemeler/ekle', govde, tekrar: true, basari: `${fmtPb(tutar, odemePb)} kaydedildi.` });
+    const h = V.hesapById.get(Number(d.hesap))!;
+    const govde = { yon: side, firmaId: fr.id, tarih: date, yontem: NAKIT_YONTEMI[h.tur], hesapId: h.id, paraBirimi, kur, tutar, dagitimlar: plan.satirlar };
+    return tek({ uc: 'POST /finans/odemeler/ekle', govde, tekrar: true, basari: `${fmtPb(tutar, paraBirimi)} kaydedildi.` });
   }
   if (tur === 'sabit') {
-    const h = V.hesapById.get(Number(d.hesap));
-    if (!h) return hata('Hesap seçin.');
-    const pesin = { yontem: NAKIT_YONTEMI[h.tur], hesapId: h.id, tarih: date };
+    const h = V.hesapById.get(Number(d.hesap))!, pesin = { yontem: NAKIT_YONTEMI[h.tur], hesapId: h.id, tarih: date };
     const belge = (kategori: string, tutar: number, ac: string, basari: string): Komut => ({
       uc: 'POST /finans/belgeler/ekle', tekrar: true, basari,
-      govde: { yon: 'gider', tur: 'faturasiz', kategori, firmaId: null, aciklama: ac, belgeTarihi: date, vade: date, paraBirimi: h.paraBirimi, kur: tlKuru(V, h.paraBirimi) || 1, tutar, kdvOrani: 0, ...butceGovdesi(kategori, d), pesin },
+      govde: { yon: 'gider', tur: 'faturasiz', kategori, firmaId: null, aciklama: ac, belgeTarihi: date, vade: date, paraBirimi: h.paraBirimi, kur: tlKuru(V, h.paraBirimi) ?? 1, tutar: yuvarla(tutar), kdvOrani: 0, ...butceGovdesi(kategori, d), pesin },
     });
     if (d.cat === 'kredi') {
-      const pr = sayi(d.principal), ir = sayi(d.interest);
-      if (!(pr + ir > 0)) return hata('Anapara veya faiz tutarı girin.');
-      const k: Komut[] = [];
-      if (pr) k.push(belge('kredi_anapara', pr, d.desc || 'Kredi taksiti (anapara)', 'Kredi taksiti kaydedildi.'));
-      if (ir) k.push(belge('faiz', ir, d.desc || 'Kredi taksiti (faiz)', 'Kredi taksiti kaydedildi.'));
-      return { komutlar: k };
+      const pr = tutarSayisi(d.principal), ir = tutarSayisi(d.interest);
+      return { komutlar: [
+        ...(pr > 0 ? [{ ...belge('kredi_anapara', pr, d.desc || 'Kredi taksiti (anapara)', 'Kredi taksiti kaydedildi.'), parca: 'principal' as const }] : []),
+        ...(ir > 0 ? [{ ...belge('faiz', ir, d.desc || 'Kredi taksiti (faiz)', 'Kredi taksiti kaydedildi.'), parca: 'interest' as const }] : []),
+      ] };
     }
-    const a = sayi(d.amount);
-    if (!(a > 0)) return hata('Tutar girin.');
-    return tek(belge(KAT_KOD[d.cat] ?? '', a, d.desc.trim() || d.cat, 'Ödeme kaydedildi.'));
+    return tek(belge(KAT_KOD[d.cat] ?? '', tutarSayisi(d.amount), d.desc.trim() || d.cat, 'Ödeme kaydedildi.'));
   }
   if (tur === 'banka') {
-    const h = V.hesapById.get(Number(d.hesap));
-    if (!h) return hata('Hesap seçin.');
-    if (d.aciklama.trim().length < 3) return hata('Eşitleme nedenini yazın (en az 3 karakter).');
-    return tek({ uc: 'POST /finans/hesaplar/:id/esitle', parametre: { id: h.id }, govde: { tarih: motor.bugun, gercekBakiye: sayi(d.gercek), neden: d.aciklama.trim() }, tekrar: true, basari: 'Bakiye eşitlendi.' });
+    return tek({ uc: 'POST /finans/hesaplar/:id/esitle', parametre: { id: Number(d.hesap) }, govde: { tarih: motor.bugun, gercekBakiye: tutarSayisi(d.gercek), neden: d.aciklama.trim() }, tekrar: true, basari: 'Bakiye eşitlendi.' });
   }
   if (tur === 'virman') {
     return tek({
       uc: 'POST /finans/virmanlar/ekle', tekrar: true, basari: 'Aktarım kaydedildi.',
-      govde: { kaynakHesapId: Number(d.kaynak), hedefHesapId: Number(d.hedef), tarih: date, tutar: sayi(d.amount), aciklama: d.aciklama || null },
+      govde: { kaynakHesapId: Number(d.kaynak), hedefHesapId: Number(d.hedef), tarih: date, tutar: yuvarla(tutarSayisi(d.amount)), aciklama: d.aciklama || null },
     });
   }
   if (tur === 'mahsup') {
-    const s = V.belgeById.get(Number(d.satis));
-    if (!s) return hata('Satış faturası seçin.');
     return tek({
       uc: 'POST /finans/mahsuplar/ekle', tekrar: true, basari: 'Mahsup kaydedildi.',
-      govde: { firmaId: s.firmaId, satisBelgeId: Number(d.satis), alisBelgeId: Number(d.alis), satisTutari: sayi(d.satisTutari), ...(sayi(d.alisTutari) > 0 ? { alisTutari: sayi(d.alisTutari) } : {}), tarih: date },
+      govde: { firmaId: V.belgeById.get(Number(d.satis))!.firmaId, satisBelgeId: Number(d.satis), alisBelgeId: Number(d.alis), satisTutari: yuvarla(tutarSayisi(d.satisTutari)), ...(mahsupCapraz(d, V) ? { alisTutari: yuvarla(tutarSayisi(d.alisTutari)) } : {}), tarih: date },
     });
   }
   if (tur === 'avans') {
     return tek({
       uc: 'POST /finans/odemeler/:id/dagit', parametre: { id: Number(d.odeme) }, tekrar: true, basari: 'Avans faturaya düşüldü.',
-      govde: { tarih: date, dagitimlar: [{ belgeId: Number(d.belge), belgeTutari: sayi(d.amount), ...(sayi(d.capraz) > 0 ? { caprazKur: sayi(d.capraz) } : {}) }] },
+      govde: { tarih: date, dagitimlar: [{ belgeId: Number(d.belge), belgeTutari: yuvarla(tutarSayisi(d.amount)), ...(avansCapraz(d, V) ? { caprazKur: tutarSayisi(d.capraz) } : {}) }] },
     });
   }
   if (tur === 'iadesat' || tur === 'iadealis') {
     const a = V.belgeById.get(Number(d.asil));
     if (!a) return hata('İade edilen faturayı seçin.');
-    if (!(sayi(d.amount) > 0)) return hata('İade tutarını girin.');
     return tek({
       uc: 'POST /finans/belgeler/ekle', tekrar: true, basari: 'İade kaydedildi.',
       govde: {
         yon: a.yon === 'gelir' ? 'gider' : 'gelir', tur: 'iade', kategori: a.yon === 'gelir' ? 'satis_iadesi' : 'alis_iadesi', firmaId: a.firmaId, iadeBelgeId: a.id,
-        belgeNo: d.fno.trim() || null, aciklama: d.aciklama.trim() || null, belgeTarihi: date, vade: date, paraBirimi: a.paraBirimi, kur: sayi(a.kur), tutar: sayi(d.amount), kdvOrani: sayi(a.kdvOrani),
+        belgeNo: d.fno.trim() || null, aciklama: d.aciklama.trim() || null, belgeTarihi: date, vade: date, paraBirimi: a.paraBirimi, kur: sayi(a.kur), tutar: yuvarla(tutarSayisi(d.amount)), kdvOrani: sayi(a.kdvOrani),
         ...(a.tevkifatPay ? { tevkifatPay: a.tevkifatPay, tevkifatPayda: a.tevkifatPayda } : {}),
       },
     });
@@ -382,8 +342,8 @@ export function cekDurumKomutu(V: HazirVeri, motor: FinansMotoru, c: SunucuCeki,
   }
   const fr = firmaCoz(V, ek.party ?? '', 'gider');
   if ('hata' in fr) return hata(fr.hata);
-  const plan = dagitimPlani(V, motor, 'gider', (ek.party ?? '').trim(), sayi(c.tutar), [], c.paraBirimi, 0);
-  return tek({ uc, parametre: { id: c.id }, govde: { surum: c.surum, firmaId: fr.id, tarih, dagitimlar: 'hata' in plan ? [] : plan.satirlar }, tekrar: true, basari: 'Ciro kaydedildi.' });
+  const plan = dagit(firmaninAcikBelgeleri(V, 'gider', (ek.party ?? '').trim()), sayi(c.tutar), c.paraBirimi, 0);
+  return tek({ uc, parametre: { id: c.id }, govde: { surum: c.surum, firmaId: fr.id, tarih, dagitimlar: plan.kurlu.length > 0 ? [] : plan.satirlar }, tekrar: true, basari: 'Ciro kaydedildi.' });
 }
 
 /* ---------- Düzenli ödeme "Ödendi" ---------- */

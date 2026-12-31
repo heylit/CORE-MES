@@ -20,6 +20,7 @@ import { kapanisNcrDurumu } from './disari.ts';
 import { HATALI_NCR_KAYNAGI, HAZIR_OLCU_SINIRI, hazirOlculer, KAYNAK_EMIR_ALANI } from './kurallar.ts';
 import { hataliIncele, hataliKarari } from './servis.ts';
 import * as sorgular from './sorgular.ts';
+import { izleriDenetle } from './izler/iz-tam-ortak.test.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -142,6 +143,23 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     assert.equal(h.statusCode, 200, h.body);
     const ncr2 = await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'ncr', 'ncr-hp-2'));
     assert.deepEqual([ncr2?.durum, ncr2?.mrb], ['Kapalı', 'Hurda']);
+  });
+
+  test('5364: iz yazılamazsa hatalı parçanın kararı bütünüyle geri döner; karar da uygunsuzluk da stok hareketi de yazılmaz', async () => {
+    const kayitId = await hatali(await calisanEmir(10), 1), karar = { karar: 'hurda', ncrKimlik: 'ncr-izsiz-1', ciddiyet: 'Minör' };
+    const hareket = async () => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi'))!.n;
+    const once = await hareket();
+    await o().sahip.sorgu("ALTER TABLE kalite_merkezi_belge ADD CONSTRAINT orn_iz_yok CHECK (koleksiyon <> 'iz') NOT VALID");
+    try {
+      const r = await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, karar);
+      assert.equal(r.statusCode, 422, r.body);
+      assert.ok((r.json() as { mesaj?: string }).mesaj);
+    } finally {
+      await o().sahip.sorgu('ALTER TABLE kalite_merkezi_belge DROP CONSTRAINT orn_iz_yok');
+    }
+    const { kayit } = kmHataliIncelemeCevabi.parse((await istek('kaliteci', 'GET', `/kalite-merkezi/hatali/${kayitId}`)).json());
+    assert.deepEqual([kayit.karar, await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'ncr', 'ncr-izsiz-1')), await hareket()], [null, null, once]);
+    assert.equal((await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, karar)).statusCode, 200);
   });
 
   // 4733: numarayı ekran eski listeden hesaplayınca arka arkaya ikinci karar "Bu numarayla başka bir kayıt var" ile reddediliyordu.
@@ -449,5 +467,9 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     assert.equal(kapat.statusCode, 200, kapat.body);
     assert.deepEqual(await o().vt.tx((db) => kapanisNcrDurumu(db, emirId)), { durum: 'tamam', ayrinti: '1 NCR kapandı' });
     assert.equal(await o().vt.tx((db) => kapanisNcrDurumu(db, 2147483647)), null, 'tanınmayan emir');
+  });
+
+  test('5364: bu dosyadaki her kayıt yazmasının izi vardır, izi yazan kaydı yazandır', async () => {
+    assert.ok(await izleriDenetle(ortam!, ['belge/pdf-1', 'belge/pdf-2', 'belge/pdf-3', 'ncr/ncr-sira-elle']) > 0);
   });
 });

@@ -62,7 +62,7 @@ describe('5682 yazılar', () => {
   it('plan, sıradaki iş ve lot kararı', () => {
     expect(planYazisi(ornekAdim())).toBe('İlk parça, her 5 parçada bir');
     expect(planYazisi(ornekAdim({ plan: null }))).toBe('Yok');
-    expect(planYazisi(ornekAdim({ tur: 'kalite', plan: { kaynak: 'genel', kurallar: [], aql: { seviye: 'II', kr: '%100', mj: '1.0', mn: '2.5' }, siddet: 'Normal' } }))).toMatch(/^AQL II, kritik %100 muayene, majör 1[.,]0, minör 2[.,]5$/);
+    expect(planYazisi(ornekAdim({ tur: 'kalite', plan: { kaynak: 'genel', kurallar: [], aql: { seviye: 'II', kr: '%100', mj: '1.0', mn: '2.5' }, siddet: 'Normal', tabanGecti: false } }))).toMatch(/^AQL II, kritik %100 muayene, majör 1[.,]0, minör 2[.,]5$/);
     const plan = ornekAdim().plan!, [ilk, her] = plan.kurallar;
     expect(kuralAyrintisi(ornekAdim())).toEqual(['Operatör ölçer, bütün ölçüler']);
     expect(kuralAyrintisi(ornekAdim({ plan: { ...plan, kurallar: [{ ...ilk!, kim: ['kalite'], kapi: true }, { ...her!, balonlar: [1, 3] }] } })))

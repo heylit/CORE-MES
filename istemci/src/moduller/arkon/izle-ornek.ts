@@ -53,6 +53,8 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/arkon/ben': { kisi: { kimlik: String(KISI.id), ad: KISI.ad, rol: 'operator', isMerkezleri: [], istasyon: ISTASYON, istasyonlar: [ISTASYON, SONRAKI], makineler: [MAKINE], aktif: true } },
   '/arkon/iletiler': { son: 0, iletiler: [] },
   '/arkon/islerim': { isler: [] },
+  // Örnekte sonraki operasyona yalnız sayılmış parça gider: bitirirken eksik sorulmaz.
+  '/arkon/bitis-eksigi': { eksik: null },
   '/arkon/makine-ayrimlari': { planMakinesi: MAKINE, ayrimlar: [], bozuklar: [] },
   '/arkon/refakat-kartlari': { kartlar: [] },
   '/arkon/is-takibi': { an: an(0), malzemeOkunur: true, isler: [], emirler: [] },

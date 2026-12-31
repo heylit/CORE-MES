@@ -6,6 +6,12 @@ const kapi = (beklenen: number, iceride: number, bosKart: number) =>
   ({ beklenen: Array.from({ length: beklenen }, () => ({})), iceride: Array.from({ length: iceride }, () => ({})), bosKartlar: Array.from({ length: bosKart }, () => ({})) }) as unknown as KapiCevabi;
 
 describe('kapı rol panosu kaynakları (4594 D6)', () => {
+  // Masaüstü kartı sayıyı `adet`ten okur, başlıktan çıkarmaz.
+  it('başlıkta yazan sayı kaleme de yazılır (5699 K5)', () => {
+    const kalemler = kapiKalemi(kapi(2, 1, 3));
+    expect(kalemler.length).toBeGreaterThan(0);
+    expect(kalemler.map((k) => [k.anahtar, k.adet])).toEqual(kalemler.map((k) => [k.anahtar, Number(/\d+/.exec(k.baslik)?.[0])]));
+  });
   it('beklenen ziyaretçi bugünün işi; ad taşınmaz, yalnız sayı', () => {
     const k = kapiKalemi(kapi(2, 1, 3));
     expect(k.map((x) => [x.anahtar, x.aciliyet, x.baslik])).toEqual([['beklenen', 'bugun', '2 ziyaretçi bekleniyor']]);

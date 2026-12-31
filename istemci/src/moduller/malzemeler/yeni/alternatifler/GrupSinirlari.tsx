@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import type { GrupSinirlariCevabi, KabulSiniri, KapsamTuru, MuadilTuru, SinirDegeri, SinirNiteligi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import { Dugme, DurumKutusu, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, type Secenek, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import type { GrupSinirlariCevabi, KabulSiniri, KabulSiniriKaydetGovdesi, KapsamTuru, MuadilTuru, SinirNiteligi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
+import { Dugme, DurumKutusu, FormPenceresi, Girdi, OnayPenceresi, Rozet, Secim, Tablo, sayiCoz, useBildirim, type Secenek, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import { useGrupSinirlari, useSinirKaldir, useSinirKaydet } from './veri.ts';
+import { useAcilisKaydi } from '../../../../ortak/veri/acilis-kaydi.ts';
+import { useForm } from '../../../../ortak/veri/form.ts';
+import { listede, sayiMetni, sinirHatalari, sinirOzeti, type SinirFormu } from './form-ozeti.ts';
+import { sinirKaydet, useGrupSinirlari, useSinirKaldir, useTanimKaydi } from './veri.ts';
 
 // 3463-1b: grup şablonu. Aile, sınıf ya da kalitenin kabul sınırı o kapsamdaki bütün kartlara geçer; kart yalnız farkını kendi bölümünde
 // yazar. Dar kapsam geniş olanı ezer (kart < kalite < sınıf < aile). Ekran yalnız gösterir ve yazanda düzenler; denetim sunucudadır.
@@ -54,106 +57,121 @@ export function GrupSinirlari({ yaz }: { yaz: boolean }) {
         etiket="Grup sınırları" sutunlar={sutunlar} satirlar={sinirlar.data.siniri} satirAnahtari={(s) => s.id}
         satirSec={yaz ? (s) => acikYaz(s) : undefined} bosMesaj="Grup sınırı yok; kartlar kurallarla ve kendi sınırlarıyla hesaplanır."
       />
-      {acik !== null && <GrupSiniriPenceresi kayit={acik === 'yeni' ? null : acik} kapsamlar={sinirlar.data.kapsamlar} kapat={() => acikYaz(null)} />}
+      {acik !== null && <GrupSiniriPenceresi kayit={acik === 'yeni' ? null : acik} siniri={sinirlar.data.siniri} kapsamlar={sinirlar.data.kapsamlar} kapat={() => acikYaz(null)} />}
     </section>
   );
 }
 
-function GrupSiniriPenceresi({ kayit, kapsamlar, kapat }: { kayit: KabulSiniri | null; kapsamlar: readonly KapsamSecenegi[]; kapat: () => void }) {
-  const kaydet = useSinirKaydet();
+const sinirFormu = (k: KabulSiniri | null): SinirFormu => ({
+  kapsamTuru: k?.kapsamTuru ?? 'sinif', kapsam: k?.kapsam ?? '', nitelik: k?.nitelik ?? 'kalite', degerler: k?.degerler ?? [], yeni: '', alt: sayiMetni(k?.alt), ust: sayiMetni(k?.ust),
+});
+
+export function sinirGovdesi(d: SinirFormu, surum: number | undefined): KabulSiniriKaydetGovdesi {
+  const liste = listeMi(d.nitelik);
+  return {
+    kapsamTuru: d.kapsamTuru as KapsamTuru, kapsam: d.kapsam.trim(), nitelik: d.nitelik, degerler: liste ? [...d.degerler] : null,
+    alt: liste ? null : sayiCoz(d.alt), ust: liste ? null : sayiCoz(d.ust), ...(surum === undefined ? {} : { surum }),
+  };
+}
+
+function GrupSiniriPenceresi({ kayit: acilan, siniri, kapsamlar, kapat }: {
+  kayit: KabulSiniri | null; siniri: readonly KabulSiniri[]; kapsamlar: readonly KapsamSecenegi[]; kapat: () => void;
+}) {
+  const kaydet = useTanimKaydi();
   const kaldir = useSinirKaldir();
   const { bildir } = useBildirim();
-  const [kapsamTuru, kapsamTuruYaz] = useState<GrupKapsami>((kayit?.kapsamTuru as GrupKapsami | undefined) ?? 'sinif');
-  const [kapsam, kapsamYaz] = useState(kayit?.kapsam ?? '');
-  const [nitelik, nitelikYaz] = useState<SinirNiteligi>(kayit?.nitelik ?? 'kalite');
-  const [degerler, degerlerYaz] = useState<SinirDegeri[]>(kayit?.degerler ? [...kayit.degerler] : []);
-  const [yeni, yeniYaz] = useState('');
-  const [alt, altYaz] = useState(kayit?.alt === null || kayit === null ? '' : String(kayit.alt));
-  const [ust, ustYaz] = useState(kayit?.ust === null || kayit === null ? '' : String(kayit.ust));
+  const { kayit, yeni: yeniKayit, al } = useAcilisKaydi(acilan === null ? null : siniri.find((s) => s.id === acilan.id) ?? acilan);
   const [silOnayi, silOnayiYaz] = useState(false);
-  const etkilenen = kartSayisi(kapsamlar, kapsamTuru, kapsam);
+  const form = useForm<SinirFormu>({
+    ilk: sinirFormu(kayit),
+    dogrula: (d) => sinirHatalari(d, listeMi(d.nitelik)),
+    kaydet: (d) => kaydet(() => sinirKaydet(sinirGovdesi(d, kayit?.surum))),
+    basarili: () => { bildir('tamam', 'Grup sınırı kaydedildi'); kapat(); },
+    hataIletisi: 'Grup sınırı kaydedilemedi.',
+    // Değer listesinin hatası ekleme kutusunda yazar; düzenlemede kapsam ve nitelik kutusu yoktur.
+    alanEsle: (alan) => (alan.startsWith('degerler') ? 'yeni' : kayit !== null && ['kapsam', 'nitelik'].includes(alan) ? null : alan),
+  });
+  const d = form.degerler;
+  const kapsamAdi = KAPSAM_ADI[d.kapsamTuru as GrupKapsami];
+  const etkilenen = kartSayisi(kapsamlar, d.kapsamTuru, d.kapsam);
   const secenekler: readonly Secenek[] = [
     { deger: '', baslik: 'Seçin' },
-    ...kapsamlar.filter((k) => k.kapsamTuru === kapsamTuru).map((k) => ({ deger: k.kapsam, baslik: `${k.kapsam} (${k.kart} kart)` })),
+    ...kapsamlar.filter((k) => k.kapsamTuru === d.kapsamTuru).map((k) => ({ deger: k.kapsam, baslik: `${k.kapsam} (${k.kart} kart)` })),
   ];
-  const etkiMetni = `${KAPSAM_ADI[kapsamTuru]} ${kapsam}: ${etkilenen} hammadde kartı`;
-  const liste = listeMi(nitelik);
-  const sayiOku = (x: string): number | null => (x.trim() === '' ? null : Number(x.replace(',', '.')));
-  const gonder = () => {
-    const govde = { kapsamTuru, kapsam: kapsam.trim(), nitelik, degerler: liste ? degerler : null, alt: liste ? null : sayiOku(alt), ust: liste ? null : sayiOku(ust) };
-    kaydet.mutate({ ...govde, ...(kayit ? { surum: kayit.surum } : {}) }, {
-      onSuccess: () => { bildir('tamam', 'Grup sınırı kaydedildi'); kapat(); },
-      onError: (e) => bildir('hata', hataIletisi(e, 'Grup sınırı kaydedilemedi')),
-    });
+  const etkiMetni = `${kapsamAdi} ${d.kapsam}: ${etkilenen} hammadde kartı`;
+  const liste = listeMi(d.nitelik);
+  const eklenmis = listede(d);
+  const ekle = () => {
+    if (d.yeni.trim() === '' || eklenmis) return;
+    form.degistir({ degerler: [...d.degerler, { deger: d.yeni.trim(), tur: d.degerler.length === 0 ? 'tam' : 'ust' }], yeni: '' });
   };
   const sil = () => {
     if (!kayit) return;
     kaldir.mutate({ id: kayit.id, surum: kayit.surum }, {
       onSuccess: () => { bildir('tamam', 'Grup sınırı kaldırıldı'); kapat(); },
-      onError: (e) => bildir('hata', hataIletisi(e, 'Grup sınırı kaldırılamadı')),
+      onError: (e) => { bildir('hata', hataIletisi(e, 'Grup sınırı kaldırılamadı')); silOnayiYaz(false); },
     });
   };
   return (
     <>
-    <Pencere
-      acik
-      kapat={kapat}
-      baslik={kayit ? `${KAPSAM_ADI[kapsamTuru]} ${kayit.kapsam}: ${nitelikAdi(kayit.nitelik)} sınırı` : 'Grup sınırı ekle'}
-      alt={(
-        <div className="tc-mk-pencere-alt">
-          {kayit && <Dugme simge="trash" onClick={() => silOnayiYaz(true)}>Sınırı kaldır</Dugme>}
-          <span className="tc-kalt-sag">
-            <Dugme onClick={kapat}>Vazgeç</Dugme>
-            <Dugme tur="birincil" yukleniyor={kaydet.isPending} disabled={kapsam.trim() === ''} onClick={gonder}>Kaydet</Dugme>
-          </span>
-        </div>
-      )}
-    >
-      <div className="tc-alt-form">
-        {kayit === null && (
-          <div className="tc-kalt-bagla tc-kalt-aralik">
-            <Secim etiket="Kapsam" secenekler={KAPSAMLAR} value={kapsamTuru} onChange={(e) => { kapsamTuruYaz(e.target.value as GrupKapsami); kapsamYaz(''); }} />
-            <Secim etiket="Uygulandığı yer" secenekler={secenekler} value={kapsam} onChange={(e) => kapsamYaz(e.target.value)} />
-            <Secim etiket="Nitelik" secenekler={NITELIKLER} value={nitelik} onChange={(e) => { nitelikYaz(e.target.value as SinirNiteligi); degerlerYaz([]); }} />
+      <FormPenceresi acik kapat={kapat} form={form}
+        baslik={kayit ? `${kapsamAdi} ${kayit.kapsam}: ${nitelikAdi(kayit.nitelik)} sınırı` : 'Grup sınırı ekle'}
+        yenile={yeniKayit === null ? undefined : () => { al(yeniKayit); form.sifirla(sinirFormu(yeniKayit)); }}
+        ozetli={{ simge: kayit ? 'edit' : 'plus', kisa: true, ...sinirOzeti(d, sinirHatalari(d, liste), liste) }}>
+        <section className="tc-ozf-kart tc-alt-sinir" aria-label="Kabul sınırı">
+          <div className="tc-ozf-alanlar">
+            {kayit === null && (
+              <>
+                <div data-yarim=""><Secim etiket="Kapsam" secenekler={KAPSAMLAR} value={d.kapsamTuru} onChange={(e) => form.degistir({ kapsamTuru: e.target.value, kapsam: '' })} /></div>
+                <div data-yarim="" data-git="kapsam"><Secim etiket="Uygulandığı yer" required secenekler={secenekler} {...form.alan('kapsam')} /></div>
+                {/* Görünmeyen değer gitmez, yazılan sayı başka ölçüye taşınmaz. */}
+                <div><Secim etiket="Nitelik" secenekler={NITELIKLER} value={d.nitelik} hata={form.hata('nitelik')} onChange={(e) => form.degistir({ nitelik: e.target.value as SinirNiteligi, degerler: [], yeni: '', alt: '', ust: '' })} /></div>
+              </>
+            )}
+            {d.kapsam !== '' && (
+              <div data-tam="" className="tc-alt-etki">
+                <p className="tc-alt-not" role="status">
+                  {etkilenen === 0 ? <Rozet ton="uyari">Bu kapsamda hammadde kartı yok</Rozet> : `${etkiMetni} etkilenir.`}
+                </p>
+                {kayit && <Dugme simge="trash" onClick={() => silOnayiYaz(true)}>Sınırı kaldır</Dugme>}
+              </div>
+            )}
+            {liste ? (
+              <>
+                {d.degerler.length > 0 && (
+                  <ul data-tam="" className="tc-kalt-liste">
+                    {d.degerler.map((x, i) => (
+                      <li key={x.deger} className="tc-kalt-satir">
+                        <span className="mono">{x.deger}</span>
+                        <Secim etiket="Tür" secenekler={TURLER} value={x.tur}
+                          onChange={(e) => form.degistir({ degerler: d.degerler.map((y, j) => (j === i ? { ...y, tur: e.target.value as MuadilTuru } : y)) })} />
+                        <Dugme simge="x" onClick={() => form.degistir({ degerler: d.degerler.filter((_, j) => j !== i) })} aria-label={`${x.deger} kaldır`} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div data-tam="" data-git="yeni" className="tc-kalt-bagla">
+                  {/* Enter değeri listeye ekler; kutu boşken sıradaki alana geçer. */}
+                  <Girdi etiket="İzinli değer ekle" maxLength={60} autoComplete="off" {...form.alan('yeni')} hata={form.hata('yeni') ?? (eklenmis ? 'Bu değer listede var.' : undefined)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.nativeEvent.isComposing && d.yeni.trim() !== '') { e.preventDefault(); ekle(); } }} />
+                  <Dugme simge="plus" disabled={d.yeni.trim() === '' || eklenmis} onClick={ekle}>Ekle</Dugme>
+                </div>
+              </>
+            ) : (
+              <>
+                <div data-yarim="" data-git="alt"><Girdi etiket="En az (mm)" inputMode="decimal" autoComplete="off" {...form.alan('alt')} /></div>
+                <div data-yarim=""><Girdi etiket="En çok (mm)" inputMode="decimal" autoComplete="off" {...form.alan('ust')} /></div>
+              </>
+            )}
           </div>
-        )}
-        {kapsam !== '' && (
-          <p className="tc-alt-not" role="status">
-            {etkilenen === 0 ? <Rozet ton="uyari">Bu kapsamda hammadde kartı yok</Rozet> : `Bu sınır ${etkiMetni} için geçerli olur.`}
-          </p>
-        )}
-        {liste ? (
-          <>
-            <ul className="tc-kalt-liste">
-              {degerler.map((d, i) => (
-                <li key={d.deger} className="tc-kalt-satir">
-                  <span className="mono">{d.deger}</span>
-                  <Secim etiket="Tür" secenekler={TURLER} value={d.tur}
-                    onChange={(e) => degerlerYaz(degerler.map((x, j) => (j === i ? { ...x, tur: e.target.value as MuadilTuru } : x)))} />
-                  <Dugme simge="x" onClick={() => degerlerYaz(degerler.filter((_, j) => j !== i))} aria-label={`${d.deger} kaldır`}>Kaldır</Dugme>
-                </li>
-              ))}
-            </ul>
-            <div className="tc-kalt-bagla">
-              <Girdi etiket="İzinli değer ekle" maxLength={60} value={yeni} onChange={(e) => yeniYaz(e.target.value)} />
-              <Dugme simge="plus" disabled={!yeni.trim() || degerler.some((d) => d.deger === yeni.trim())}
-                onClick={() => { degerlerYaz([...degerler, { deger: yeni.trim(), tur: degerler.length === 0 ? 'tam' : 'ust' }]); yeniYaz(''); }}>Ekle</Dugme>
-            </div>
-          </>
-        ) : (
-          <div className="tc-kalt-bagla tc-kalt-aralik">
-            <Girdi etiket="En az (mm)" inputMode="decimal" value={alt} onChange={(e) => altYaz(e.target.value)} />
-            <Girdi etiket="En çok (mm)" inputMode="decimal" value={ust} onChange={(e) => ustYaz(e.target.value)} />
-          </div>
-        )}
-      </div>
-    </Pencere>
-    <OnayPenceresi
-      acik={silOnayi} baslik="Grup sınırı kaldırılsın mı?" onayMetni="Sınırı kaldır" tehlikeli yukleniyor={kaldir.isPending}
-      onayla={sil} vazgec={() => silOnayiYaz(false)}
-    >
-      <p>{etkiMetni} bu sınırı kaybeder; o nitelikte yeniden kurallar ve kartın kendi sınırı kullanılır.</p>
-    </OnayPenceresi>
+        </section>
+      </FormPenceresi>
+      <OnayPenceresi
+        acik={silOnayi} baslik="Grup sınırı kaldırılsın mı?" onayMetni="Sınırı kaldır" tehlikeli yukleniyor={kaldir.isPending}
+        onayla={sil} vazgec={() => silOnayiYaz(false)}
+      >
+        <p>{etkiMetni} bu sınırı kaybeder; o nitelikte yeniden kurallar ve kartın kendi sınırı kullanılır.</p>
+      </OnayPenceresi>
     </>
   );
 }

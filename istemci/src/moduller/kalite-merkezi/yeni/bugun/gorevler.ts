@@ -2,7 +2,7 @@ import { butunAnahtarlar, DURDURULDU } from '../aql.ts';
 import { sayiMetni, trd } from '../bicim.ts';
 import { devDurumu, gunKaldi, karantina } from '../kurallar.ts';
 import { KAPALI } from '../sabitler.ts';
-import { KALIBRASYON_YOLU, STUDYO_YOLU } from '../sekmeler.ts';
+import { OLCU_ALETLERI_YOLU, STUDYO_YOLU } from '../sekmeler.ts';
 import type { FormKaydi, KmGecis, KmGorunum } from '../tipler.ts';
 import type { KmVerisi } from '../veri.ts';
 import type { KategoriAnahtari } from './kategoriler.ts';
@@ -79,7 +79,7 @@ export function bugunGorevleri(veri: KmVerisi, onaylayabilir: boolean, yazabilir
     if (d.kullanimDisi) continue;
     const s = devDurumu(d);
     const ad = `${d.kod ?? ''} ${d.ad ?? ''}`;
-    const eylem: GorevEylemi = { tur: 'yol', yol: d.aletId === undefined ? KALIBRASYON_YOLU : `${KALIBRASYON_YOLU}?alet=${String(d.aletId)}&form=kalibrasyon` };
+    const eylem: GorevEylemi = { tur: 'yol', yol: d.aletId === undefined ? OLCU_ALETLERI_YOLU : `${OLCU_ALETLERI_YOLU}?alet=${String(d.aletId)}&form=kalibrasyon` };
     if (s.ton === 'kotu') T.push({ oncelik: 1, grup: 'Ölçüm cihazları', kategori: 'kalibrasyon', altTur: 'Geçersiz', baslik: ad, alt: 'Kalibrasyonu geçersiz, ölçümde kullanılamaz', eylemMetni: 'Kalibrasyon kaydet', eylem, kayit: dolu1(d.kod), gunEtiketi: 'Geçersiz' });
     else if (s.ton === 'uyari') T.push({ oncelik: 4, grup: 'Ölçüm cihazları', kategori: 'kalibrasyon', altTur: 'Yaklaşıyor', baslik: ad, alt: `Kalibrasyona ${String(s.kalan ?? '')} gün`, eylemMetni: 'Kalibrasyon kaydet', eylem, kayit: dolu1(d.kod), ...(s.kalan === undefined || s.kalan === null ? {} : { gun: -s.kalan, gunEtiketi: `${String(s.kalan)} gün kaldı` }) });
   }

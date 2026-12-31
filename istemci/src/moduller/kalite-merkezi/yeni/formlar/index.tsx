@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
 import { kapananForm, kapananFormMetni, type KapananForm } from '#paylasilan/kapanan-kalite-formlari.ts';
 import { CokSatir, Girdi, Secim } from '../../../../ortak/arayuz/Alan.tsx';
@@ -12,11 +12,14 @@ import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
 import type { Sutun } from '../../../../ortak/arayuz/Tablo.tsx';
 import { eskiSurumHatasiMi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
+import { useKurumAdi } from '../../../../ortak/veri/kurum.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { trd } from '../bicim.ts';
+import { arsivlikMi } from '../arsiv.ts';
 import { Damga, KayitListesi } from '../KayitListesi.tsx';
 import { useOnizleme } from '../Onizleme.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
+import { FORM_BASLIGI_AYARI } from '../tasinan.ts';
 import { YENI_KAYIT, type FormKaydi, type Sablon } from '../tipler.ts';
 import { useKmKomutu, type KmVerisi } from '../veri.ts';
 import { sonucTonu } from './dsl.ts';
@@ -84,7 +87,10 @@ type Pencereler =
   | { tur: 'varsayilan'; form: ListedekiForm };
 
 export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikleri) {
-  const komut = useKmKomutu(yetki.rol);
+  const adreseGit = useNavigate();
+  const kurumAdi = useKurumAdi();
+  const ayarAcar = useYetki().var('ayarlar.yaz') && yetki.ayar;
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const onizle = useOnizleme();
   const [pencere, pencereYaz] = useState<Pencereler | null>(null);
@@ -218,12 +224,12 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
         baslik="Formlar ve kontrol listeleri" simge="clipboard-check"
         alt="Muayene, kabul, uygunsuzluk ve tedarikçi kalitesi formları. Doldurun, boş olarak yazdırın, kendi kontrol listenizi tasarlayın."
         birincil={yetki.kaynak('tpl') ? { etiket: 'Yeni form tasarla', simge: 'plus', yap: () => pencereYaz({ tur: 'tasarla', form: undefined }) } : undefined}
-        eylemler={yetki.ayar ? [{ anahtar: 'ayarlar', baslik: 'Ayarlar', simge: 'gear', sec: () => git('ayarlar') }] : []}
+        eylemler={ayarAcar ? [{ anahtar: 'ayarlar', baslik: 'Form başlığı ayarı', simge: 'gear', sec: () => void adreseGit(FORM_BASLIGI_AYARI) }] : []}
       />
-      {!veri.ayarlar.firma && (
+      {!veri.ayarlar.firma?.trim() && kurumAdi === null && (
         <div className="tc-km-not">
-          <span>Form başlıklarında firma adınızın görünmesi için Ayarlar bölümünden firma bilgilerini girin.</span>
-          {yetki.ayar && <Dugme simge="gear" onClick={() => git('ayarlar')}>Ayarlar</Dugme>}
+          <span>Form başlıklarında firma adınızın görünmesi için Sistem Ayarları'nda firma adını girin.</span>
+          {ayarAcar && <Dugme simge="gear" onClick={() => void adreseGit(FORM_BASLIGI_AYARI)}>Form başlığı ayarı</Dugme>}
         </div>
       )}
       <div className="tc-km3-arac">
@@ -276,7 +282,7 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
         etiket="Doldurulmuş formlar"
         satirlar={kayitlar}
         sutunlar={sutunlar}
-        arsivli
+        arsivlik={(f) => arsivlikMi('frm', f)}
         ac={goruntule}
         bos={veri.frm.length ? 'Filtreye uyan kayıt yok.' : 'Henüz doldurulmuş form yok. Listeden bir formu "Doldur" ile açın; taslak kaydedip daha sonra onaya gönderebilirsiniz.'}
         sag={(

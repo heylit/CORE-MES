@@ -35,6 +35,8 @@ export interface SaglamSayimOlayi {
   parcaninAdimi?: ParcaninAdimi;
   // 4883: uzlaştırma (adım bitişi, fason dönüşü, kontrol) sayıyı düşüren bir istek değildir; istasyondan ayrılmış parça onu durdurmaz, uyarır.
   ayrilanDurdurmaz?: true;
+  // Azalan parça sınır dışı ölçümle sağlamdan ayrılmış, hatalı kararı almıştır.
+  olcumleAyrilan?: true;
 }
 
 // Dinleyici sayımı reddetmeden operatörü yönlendirebilir (kart #157): dönen uyarı sayım cevabına başlat cevabındaki gibi tek
@@ -207,10 +209,14 @@ export const lotluSayimMi = (db: Db, g: Parameters<LotluSayimCozucusu>[1]): Prom
 
 // 4620 D7a (KURGU T2): sayım satırı lotu taşır. Kart verilmediyse lotu stok seçer (istasyondaki tek lot; operatörde birden çok lot 400,
 // öteki kanallarda en eski lot ve iz). Bağlı değilse (lotsuz kurulum) verilen kart aynen kalır.
-export interface SayimEmriLotu { lotlu: boolean; emirler: number[]; tasinanMalzeme: number | null }
-export type SayimEmriCozucusu = (db: Db, uretimEmriId: number) => Promise<SayimEmriLotu>;
-export type SayimLotuCozucusu = (db: Db, g: { emir: SayimEmriLotu; uretimEmriId: number; istasyonId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean; yeten?: (adaylar: readonly number[]) => Promise<number | null> }) =>
-  Promise<{ refakatPartisiId: number | null; uyari: string | null; sistemden?: true; yetmedi?: true }>;
+// katilan: sayılan adımda ya da öncesinde emre katılmış partiler; lotları emrinkinin yanında adaydır.
+export interface SayimEmriLotu { lotlu: boolean; emirler: number[]; tasinanMalzeme: number | null; katilan: number[] }
+export type SayimEmriCozucusu = (db: Db, uretimEmriId: number, katilan: readonly number[]) => Promise<SayimEmriLotu>;
+// adaylar: birden çok lotun parçası sayılabiliyorsa seçilen başta, istasyondaki işlenebilir adetleriyle.
+export interface SayimLotuAdayi { id: number; lotNo: string; adet: number }
+export interface SayimLotu { refakatPartisiId: number | null; uyari: string | null; sistemden?: true; yetmedi?: true; adaylar?: SayimLotuAdayi[] }
+export type SayimLotuCozucusu = (db: Db, g: { emir: SayimEmriLotu; uretimEmriId: number; isEmriId: number | null; istasyonId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean; yeten?: (adaylar: readonly number[]) => Promise<number | null>; artan?: { isEmriId: number } }) =>
+  Promise<SayimLotu>;
 let sayimEmriCozucusu: SayimEmriCozucusu | null = null;
 let sayimLotuCozucusu: SayimLotuCozucusu | null = null;
 export function sayimEmriCozucusuKaydet(c: SayimEmriCozucusu | null): void { sayimEmriCozucusu = c; }
