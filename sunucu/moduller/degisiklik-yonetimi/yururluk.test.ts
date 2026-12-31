@@ -610,7 +610,8 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
       await ilk(db);
       let bitti = false;
       is = ikinci().finally(() => { bitti = true; });
-      const bekliyor = async () => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))!.n > 0;
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      const bekliyor = async () => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))', [pid]))!.n > 0;
       while (!bitti && !(await bekliyor())) await new Promise((r) => { setTimeout(r, 10); });
     });
     return is!;

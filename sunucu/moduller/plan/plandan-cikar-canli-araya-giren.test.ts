@@ -60,9 +60,10 @@ describe('plan (gerçek PostgreSQL): plandan çıkarılan emir ve araya giren de
       await db.sorgu('SELECT id FROM uretim_emri WHERE id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1) FOR UPDATE', [a.is[0]!]);
       await db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [a.is[0]!]);
       bekleyen = tamam(c.yonetici, 'POST', `/plan/senaryolar/${String(t.taslak.id)}/canliya-al`, { surum: t.taslak.surum, dortSaatGerekcesi: GEREKCE });
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
       for (let i = 0; ; i += 1) {
         assert.ok(i < 400, 'canlıya alma emrin kilidini beklemeli');
-        const n = (await s().tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted"))!.n;
+        const n = (await s().tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))', [pid]))!.n;
         if (n > 0) break;
         await new Promise((r) => { setTimeout(r, 25); });
       }

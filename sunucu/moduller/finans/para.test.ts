@@ -416,9 +416,11 @@ describe('finans para kuralları (gerçek PostgreSQL)', () => {
     await vt().tx(async (d) => {
       await d.sorgu('SELECT 1 FROM finans_hesap WHERE id = $1 FOR UPDATE', [k]);
       bekleyen = yaz(`/finans/hesaplar/${k}/esitle`, { tarih: TARIH, gercekBakiye: 800, neden: 'Sayım farkı' });
-      for (let i = 0; i < 200 && Number((await vt().tek<{ n: string }>('SELECT count(*)::text AS n FROM pg_locks WHERE NOT granted'))?.n) === 0; i += 1) {
-        await new Promise((r) => setTimeout(r, 10));
-      }
+      // Yalnız bu işlemin beklettiği eşitleme sayılır; başka testin kilidi beklemeyi erken bitirirdi.
+      const pid = (await d.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))?.pid;
+      const bekletilen = async () => (await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))', [pid]))?.n;
+      for (let i = 0; i < 200 && await bekletilen() === 0; i += 1) await new Promise((r) => setTimeout(r, 10));
+      assert.equal(await bekletilen(), 1, 'eşitleme hesap satırının kilidini beklemeli');
       await d.sorgu('INSERT INTO finans_bakiye_esitleme (hesap_id, tarih, gercek_bakiye, fark, olusturan_id) VALUES ($1, $2, 1200, 200, $3)', [k, TARIH, yoneticiId]);
     });
     tamam(await (bekleyen as Promise<Cevap>));

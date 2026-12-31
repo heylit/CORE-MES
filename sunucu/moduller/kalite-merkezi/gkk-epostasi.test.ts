@@ -232,8 +232,9 @@ describe('KM-EP-2 (4686): GKK yapıldı ve karar bekliyor e-postası (gerçek Po
       await ver(db, a);
       ikinci = o().vt.tx((db2) => ver(db2, b));
       // İkinci işlem birincinin kilidinde beklerken birinci biter.
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
       for (let i = 0; i < 100; i += 1) {
-        if ((await o().sahip.sorgu("SELECT 1 FROM pg_locks WHERE NOT granted")).length > 0) return;
+        if ((await o().sahip.sorgu('SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))', [pid])).length > 0) return;
         await new Promise((r) => { setTimeout(r, 50); });
       }
       assert.fail('ikinci işlem beklemedi');
