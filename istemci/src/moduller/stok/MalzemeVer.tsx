@@ -97,7 +97,8 @@ export function MalzemeVer({ kutu, baslangic, buradaki, teslim, bitti }: {
   // 5000: bitmiş iş yalnız seçili yerde eksiğini kapatacak parçası varken seçilir; satırı ile işi birlikte seçilir ve bırakılır.
   const kapaliIsler = satirlar.flatMap((s, i) => (s.kapaliIs && s.uretimEmriId != null ? [{ satir: String(i), id: s.uretimEmriId, sonraki: s.sonraki ?? null, emirNo: s.emirNo ?? `#${String(s.uretimEmriId)}`, neden: kapaliIsHali(s)! }] : []));
   const emirler = useAcikEmirler(kapaliIsler);
-  const emirSec = (v: string) => { setEmir(v); setSecilenAdim(null); };
+  // Aynı emir yeniden okutulunca kişinin seçtiği operasyon kalır.
+  const emirSec = (v: string) => { if (v !== emir) setSecilenAdim(null); setEmir(v); };
   const [kapaliSecili, setKapaliSecili] = useState(false);
   const kapaliyiBirak = () => { if (kapaliSecili) { emirSec(''); setKapaliSecili(false); } };
   const listedenEmir = (v: string) => {
@@ -206,6 +207,9 @@ export function MalzemeVer({ kutu, baslangic, buradaki, teslim, bitti }: {
     const y = okutulanHedef(c);
     if (typeof y === 'string') { setIleti(y); return; }
     const deger = yerDegeri(y.yer);
+    // "Hangi raftan?" sorulurken okutulan raf sorunun cevabıdır; okutulmuş lot unutulmaz.
+    const sorulan = raflar?.raflar.find((r) => yerDegeri({ konumId: r.konumId }) === deger);
+    if (raflar && sorulan) { raftanVer(raflar.ne, sorulan); return; }
     // Malzeme seçilmemişken okutulan raf malzemenin alındığı yerdir; seçiliyken bırakılacağı yer.
     if (secili === undefined && 'konumId' in y.yer && depoRaflari.has(y.yer.konumId)) { kaynakSec(deger); return; }
     const adi = c.tur === 'yer' ? c.yer.ad ?? c.yer.kod : c.istasyon.ad;
@@ -370,6 +374,7 @@ export function MalzemeVer({ kutu, baslangic, buradaki, teslim, bitti }: {
           {secili && (
             <>
               <div className="tc-okp-son">
+                <span className="tc-okp-son-ne">{kaliteliAd(secili)}</span>
                 <Adet etiket={olcu.birAdet === undefined ? 'Miktar' : 'Miktar (adet)'} deger={miktar} yaz={setYazilan} enCok={Number(miktarGirdisi(adetGirdisi(enCokGiden!, olcu)))} />
                 <Dugme tur="birincil" simge={emreMi ? 'tag' : 'truck'} type="submit" disabled={!gonderilebilir || adimEksik} yukleniyor={gonder.komut.isPending}>{emreMi ? 'Etiket bas ve teslim et' : 'Teslim et'}</Dugme>
               </div>

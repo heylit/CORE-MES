@@ -39,6 +39,7 @@ async function ac(satirlar: object[] = [ACIK_SATIR, kapali('bitti')], kutu: Tesl
     'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: [] }), 'GET /uretim-emirleri': () => json(200, EMIRLER),
     'GET /adimli-emirler/60': () => json(200, adimlar('UE-000060', 'tamam')), 'GET /adimli-emirler/70': () => json(200, adimlar('UE-000070', 'bekliyor')),
     'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim() }),
+    'GET /stok/teslim-kutusu/kod-coz?kod=KSI-3': () => json(200, { tur: 'kisi', kod: 'KSI-3', kisi: { id: 3, ad: 'ORN Alıcı' }, istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' } }),
   });
   const Dugme = ustEylemler[0]!.dugme;
   saran(<Dugme />);
@@ -91,6 +92,20 @@ describe('5000 bitmiş işin eksiğini kapatan parça', () => {
     await waitFor(() => expect([secimDegeri('Malzeme'), sonDurak()]).toEqual(['1', 'Freze 2']));
     await sec('Üretim emri', '70');
     expect(secimDegeri('Malzeme')).toBe('');
+  });
+
+  it('önce kişi okutulur, sonra bitmiş iş seçilir: kişi durur, malzeme ona elden gider', async () => {
+    const { istekler } = await ac();
+    const form = screen.getByRole('form', { name: 'Malzeme ver' }).parentElement!;
+    fireEvent.change(within(form).getByRole('textbox', { name: /Kod/ }), { target: { value: 'KSI-3' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Bul' }));
+    await screen.findByText(/^Alıcı: ORN Alıcı\./);
+    await sec('Üretim emri', '60');
+    await waitFor(() => expect(secimDegeri('Operasyon')).toBe('602'));
+    fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '1' } });
+    fireEvent.submit(screen.getByLabelText(/Miktar/).closest('form')!);
+    await onayla();
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ uretimEmriId: 60, aliciKodu: 'KSI-3', hedef: { istasyonId: 2 } }));
   });
 
   it('K11: kaynak değişince bitmiş iş bırakılır ve listeden düşer; başka satır seçilince satırın işine döner', async () => {

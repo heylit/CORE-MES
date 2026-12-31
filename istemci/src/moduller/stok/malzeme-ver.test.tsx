@@ -105,6 +105,25 @@ describe('Üretim emrine malzeme ver (5768)', () => {
     expect(screen.queryByText('ORN çubuk depoda yok.')).toBeNull();
   });
 
+  it('"Hangi raftan?" sorulurken okutulan raf cevaptır: okutulmuş lot o raftan seçilir', async () => {
+    ac({ 'LOT:8': malzeme([raftaki(5, '28.000'), raftaki(6, '3.000')]), 'LOC:5': YER(5, 'ORN Raf A1', null) });
+    await emriSec();
+    await okut('LOT:8');
+    await screen.findByRole('region', { name: 'Hangi raftan?' });
+    await okut('LOC:5');
+    await waitFor(() => expect(secimDegeri('Malzeme')).toBe('1'));
+    expect([secimDegeri('Nereden'), miktar()]).toEqual(['k:5', '7']);
+  });
+
+  it('aynı emir yeniden okutulunca elle seçilen operasyon kalır', async () => {
+    ac();
+    await emriSec();
+    await sec('Operasyon', '701');
+    await okut('UE:70');
+    await screen.findByText(/OP 10 bitmiş; teslim yine yapılır/);
+    expect(secimDegeri('Operasyon')).toBe('701');
+  });
+
   it('raf etiketi malzeme seçilmeden alınan yerdir, seçildikten sonra bırakılan yerdir', async () => {
     ac({ 'LOC:5': YER(5, 'ORN Raf A1', null), 'LOC:6': YER(6, 'ORN Raf A2', null) });
     fireEvent.click(await screen.findByRole('button', { name: 'Başka yere' }));

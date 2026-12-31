@@ -107,6 +107,8 @@
 /* Miktar ve gönderme düğmesi kaydırılınca da görünür; Okut'ta görünüm çubuğunun üstünde, pencerede en altta durur. */
 .tc-okp-ver .tc-okp-son { position: sticky; inset-block-end: calc(var(--b-4) * -1); z-index: 1; padding-block: var(--b-2); background: var(--panel-solid); }
 .tc-stok-teslim-panel[data-terminal] .tc-okp-ver .tc-okp-son { inset-block-end: calc(var(--dokunma) + var(--b-2) * 2); }
+/* Dar ekranda yapışan şerit seçili malzemenin satırını örter; adı şeritte de yazar. */
+.tc-okp-son-ne { display: none; overflow: hidden; flex: 1 0 100%; min-inline-size: 0; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; } @media (max-width: 480px) { .tc-okp-son-ne { display: block; } }
 .tc-okp-uyari { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--b-2); } .tc-okp-uyari > .tc-okp-soz { flex: 1 1 11rem; }
 
 @media (max-width: 340px) { .tc-okp-izgara:not([data-sutun]) { gap: var(--b-1); } .tc-okp-izgara:not([data-sutun]) > .tc-okp-kutu { padding-inline: 0; } .tc-okp-kart { padding: var(--b-2); } }
