@@ -95,10 +95,11 @@ async function partileriHesapla(db: Db, uretimEmriId: number): Promise<Parti[]> 
   return partiler;
 }
 
-// Partinin lotlarına geçen ile 5719: kararı verilmiş hatalı parça. O parça partinin adedindedir ama payını partinin lotundan geçmeden almıştır; sayılmazsa
-// parti, üst işin sonradan kabul edilen parçasını eksiği sanır. Partinin kendi lotundan ayrılan zaten lotuna geçendedir.
+// Partinin lotlarına geçen ile lotuna geçmeden aldığı: üst işin lotunda dururken saydığı (5795) ve kararı verilmiş hatalı parça (5719). O parça partinin
+// adedindedir; sayılmazsa parti, üst işin sonradan kabul edilen parçasını eksiği sanır. Partinin kendi lotundan ayrılan zaten lotuna geçendedir.
 async function partininAldigi(db: Db, soyu: readonly number[], gereken: ReadonlyMap<string, Gereken>): Promise<Map<string, bigint>> {
   const gecen = new Map((await sorgular.lotlaraGecen(db, soyu)).map((x) => [anahtar(x), binde(x.miktar)]));
+  for (const x of await sorgular.baskaLottanIslenen(db, soyu)) gecen.set(anahtar(x), (gecen.get(anahtar(x)) ?? 0n) + binde(x.miktar));
   const kararlar = new Map((await hataliKararlariGetir(db, soyu)).filter((h) => soyu.includes(h.uretimEmriId) && (h.karar === null ? h.hedefEmirId === h.uretimEmriId : h.karar !== 'rework')).map((h) => [h.id, h]));
   for (const k of await sorgular.ayrilanPayKaynaklari(db, [...kararlar.keys()])) {
     const h = kararlar.get(k.kayitId)!, g = gereken.get(anahtar(k));
