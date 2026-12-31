@@ -6,7 +6,7 @@
 .tc-ip-isler ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--pay-ince); }
 .tc-ip-grup + .tc-ip-grup { margin-block-start: var(--b-3); }
 .tc-ip-grup-bas { display: flex; align-items: center; gap: var(--b-2); padding: var(--b-1) var(--b-2); color: var(--muted); font-size: var(--yazi-xs); }
-.tc-ip-grup-bas > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-ip-grup-bas > span:last-child { min-inline-size: 0; overflow-wrap: anywhere; }
 .tc-ip-isler button { --ton: var(--idle); display: grid; grid-template-columns: calc(var(--yazi-s) * 1.8) minmax(0, 1fr); gap: 0 var(--b-2); inline-size: 100%; padding: var(--b-2); border: 0; border-radius: var(--yari-1); background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
 .tc-ip-isler button:hover { background: var(--panel2); }
 .tc-ip-isler button[aria-current] { background: color-mix(in srgb, var(--hazard) 14%, transparent); font-weight: 700; }
@@ -144,7 +144,7 @@
   .tc-ip-isler { display: flex; gap: var(--b-3); overflow: auto hidden; min-inline-size: 0; padding: var(--b-2) var(--b-3); border-inline-end: 0; border-block-end: var(--cizgi-ince) solid var(--edge); }
   .tc-ip-grup { flex: none; }
   /* Şerit kayınca grubun adı görünür kalır. */
-  .tc-ip-grup-bas { position: sticky; inset-inline-start: 0; inline-size: fit-content; }
+  .tc-ip-grup-bas { position: sticky; inset-inline-start: 0; inline-size: fit-content; white-space: nowrap; }
   .tc-ip-grup + .tc-ip-grup { margin: 0; padding-inline-start: var(--b-3); border-inline-start: var(--cizgi-ince) solid var(--edge); }
   .tc-ip-isler ol { display: flex; gap: var(--b-1); }
   .tc-ip-isler li { flex: none; }
@@ -159,7 +159,6 @@
   .tc-ip-simdi .tc-dugme { order: 2; }
   .tc-ip-eylem { gap: var(--b-1); }
   .tc-ip-eylem [data-gezi] { display: none; }
-  .tc-ip-ust .tc-pencere-altbaslik { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tc-ip-ust .tc-pencere-ad { flex: 1; }
   .tc-ip-cipler button { min-block-size: var(--dokunma); }
   .tc-ip-kutular { display: grid; gap: var(--b-1); inline-size: 100%; }
