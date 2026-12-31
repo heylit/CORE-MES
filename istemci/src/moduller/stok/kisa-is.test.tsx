@@ -63,6 +63,13 @@ describe('Depo işleri, telefonda kısa kayıt (5238)', () => {
     expect(acilan('toplama:6')).not.toContain('lotKalite');
   });
 
+  it('5812: bitmiş işin eksisi: tür yerine kendi satırında kimin eksisi olduğu, altında gönderilememe nedeni kapalıyken de yazar', async () => {
+    ekranOlsun(true);
+    await sayfa([isSatiri({ anahtar: 'kapali-eksi:7:3:21:0', tur: 'uyari', no: 'ORN-UE-7', ozet: 'Bitmiş işin malzemesi verilmemiş', malzeme: 'ORN mil', malzemeKod: 'ORN-K-3', miktar: '3', birim: 'kg', nereye: 'ORN Torna 1',
+      aciklama: 'Depoda bu malzemeden yok. Raf sayılmalı ya da kabul yazılmalı.', neden: 'Depoda bu malzemeden yok.', durum: 'Eksi', ton: 'hata', eylemler: [{ anahtar: 'incele', kayitId: 3 }] })]);
+    expect(oku('kapali-eksi:7:3:21:0')).toMatchObject({ baslik: 'ORN mil', alt: 'ORN-UE-7Eksi', satirlar: ['Bitmiş işin malzemesi verilmemiş', '3 kg · Nereye: ORN Torna 1'], not: 'Depoda bu malzemeden yok.' });
+  });
+
   it('malzemesiz işte başlık numara, altında konu; aynı numara Nereden diye yinelenmez. Özet satırının sayısı numara sayılmaz', async () => {
     ekranOlsun(true);
     await sayfa();

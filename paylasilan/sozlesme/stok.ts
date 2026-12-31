@@ -123,6 +123,9 @@ export const bakiyeSatiri = z.object({
   sayilmazNedeni: z.string().nullable().optional(),
   // Satır kartın serbest sayısına giriyor mu (yalnız malzeme ayrıntısında gelir): konumun türü cevapta olmadığı için ekran bunu kendisi çıkaramaz.
   serbestte: z.boolean().optional(),
+  // 5812: eksi satırın hangi işin olduğu (yalnız malzeme ayrıntısında, eksi satırda; işi bilinmiyorsa alan gelmez). miktar işin eksisidir; başka
+  // işin orada duran parçası satırı daha az eksi gösterebilir.
+  eksiIsler: z.array(z.object({ uretimEmriId: z.number().int(), emirNo: z.string(), durum: z.enum(['acik', 'bitti', 'iptal']), miktar: ondalikMetinSemasi })).optional(),
 });
 export type BakiyeSatiri = z.output<typeof bakiyeSatiri>;
 
@@ -3340,7 +3343,7 @@ export type GozOzetleriCevabi = z.output<typeof gozOzetleriCevabi>;
 // 4827: 'fazla' siparişten fazla gelen, kimsenin "doğru" demediği kalemdir.
 export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari', 'uretim', 'fazla'] as const;
 export type IsTuru = (typeof IS_TURLERI)[number];
-export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder', 'alana-al', 'sevkiyata-birak', 'parca-hazirla', 'fason-hurda', 'fason-teslim-al'] as const;
+export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder', 'alana-al', 'sevkiyata-birak', 'parca-hazirla', 'fason-hurda', 'fason-teslim-al', 'ise-gonder'] as const;
 export type IsEylemiAnahtari = (typeof IS_EYLEMLERI)[number];
 export const IS_TONLARI = ['bilgi', 'uyari', 'hata', 'tamam', 'pasif'] as const;
 export const islerCevabi = z.object({
@@ -3399,6 +3402,10 @@ export const islerCevabi = z.object({
     enCokGonderilir: z.number().int().optional(),
     // 5695: satırda yeri duran ama şimdi yapılamayan eylemler ve nedenleri; yetkisi olmayana gitmez, `eylemler`de olan burada olmaz.
     pasifEylemler: z.array(z.object({ anahtar: z.enum(IS_EYLEMLERI), neden: z.string() })).optional(),
+    // 5812: 'ise-gonder' eyleminde gönderim penceresinin açılışı: önerilen lotun yeri, bitmiş işin eksiye düştüğü istasyon ve oraya gönderilecek miktar.
+    iseGonder: z.object({
+      konumId: z.number().int(), konumKod: z.string(), malzemeId: z.number().int(), partiId: z.number().int(), uretimEmriId: z.number().int(), istasyonId: z.number().int(), miktar: ondalikMetinSemasi,
+    }).optional(),
     // 5695: satırın üretim emri iptal ve ihtiyacı başka emirde sürmüyor.
     emirIptal: z.literal(true).optional(),
   })),

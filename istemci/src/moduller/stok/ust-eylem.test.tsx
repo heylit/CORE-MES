@@ -9,6 +9,7 @@ import { MALZEME_TESLIM_AC, useTerminalIstasyonu } from './disari.ts';
 import { ornekParca, ornekTakip } from './takip-ornek.ts';
 import { rotadaGidenler } from './sepet-satirlari.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
+import { anahtarlar } from './anahtarlar.ts';
 import { paneliAc } from './panel-olayi.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -435,6 +436,57 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     await waitFor(() => expect(ikinci.find((i) => i.yontem === 'POST')?.govde).toMatchObject({
       malzemeId: 902, miktar: '4', partiId: 10, statuId: null, kaynak: { konumId: 5 }, hedef: { istasyonId: 2 }, uretimEmriId: 70, isEmriId: 702,
     }));
+  });
+
+  const ISIN_EKSISI = { sekme: 'et' as const, teslim: { konumId: 99, malzemeId: 902, partiId: 10, statuId: null, is: { uretimEmriId: 70, istasyonId: 2, konumKod: 'ORN-R1-04', miktar: '0.125' } } };
+  const eksiyiAc = (satirlar: object[], cevap = (): Response => json(200, { teslim: GELEN })) => {
+    const istekler = ciz({
+      'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar }),
+      'GET /uretim-emirleri': () => json(200, { emirler: [] }),
+      'GET /adimli-emirler/70': () => json(200, { emir: { emirNo: 'UE-000070', isEmirleri: [{ id: 701, opNo: 10, ad: 'Torna', istasyon: { id: 1, ad: 'Torna 1' }, durum: 'tamam' }, { id: 702, opNo: 20, ad: 'Freze', istasyon: { id: 2, ad: 'Freze 2' }, durum: 'tamam' }] } }),
+      'POST /stok/teslimler/gonder': cevap,
+    }, KUTU, { id: 11, ad: 'Deneme Depo', islemler: ['stok.istek', 'stok.transfer'] });
+    paneliAc(ISIN_EKSISI);
+    return istekler;
+  };
+  const LOT = { malzemeId: 902, kod: 'HM-2', ad: 'Deneme mil', partiId: 10, partiEtiketi: 'TP-10', statuId: null, miktar: '4' };
+
+  it('5812: bitmiş işin eksisinden gelince raf, lot, iş, operasyon ve miktar seçili açılır; Teslim et iş adına gönderir', async () => {
+    const istekler = eksiyiAc([LOT, { ...LOT, miktar: '3', uretimEmriId: 69, emirNo: 'UE-000069', kapaliIs: 'bitti' }, { ...LOT, miktar: '3', uretimEmriId: 70, emirNo: 'UE-000070', kapaliIs: 'bitti' }]);
+    expect((await secimDugmesiBekle('Nereden')).getAttribute('data-deger')).toBe('k:99');
+    expect((await secimDugmesiBekle('Nereden')).textContent).toContain('ORN-R1-04');
+    await waitFor(() => expect(secimDegeri('Malzeme')).toBe('2'));
+    await waitFor(() => expect([secimDegeri('Üretim emri'), secimDegeri('Operasyon')]).toEqual(['70', '702']));
+    expect((screen.getByLabelText(/^Miktar/) as HTMLInputElement).value).toBe('0,125');
+    expect(screen.getByText(/Bu iş bitti ama eksiği kaldı/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    expect(kontrolSatirlari(await kontrolKutusu())[0]![3]).toBe('ORN-R1-04 → Freze 2');
+    await onayla();
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({
+      malzemeId: 902, miktar: '0.125', partiId: 10, statuId: null, kaynak: { konumId: 99 }, hedef: { istasyonId: 2 }, uretimEmriId: 70, isEmriId: 702,
+    }));
+  });
+  it('5812 K20: lot eksikten azsa miktar lot kadar gelir', async () => {
+    eksiyiAc([LOT, { ...LOT, miktar: '0.100', uretimEmriId: 70, emirNo: 'UE-000070', kapaliIs: 'iptal' }]);
+    await waitFor(() => expect(secimDegeri('Malzeme')).toBe('1'));
+    expect((screen.getByLabelText(/Miktar/) as HTMLInputElement).value).toBe('0,1');
+  });
+  it('5812 K27: eksi bu arada kapandıysa başka satır seçilmez, nedeni yazar', async () => {
+    eksiyiAc([LOT]);
+    expect(await screen.findByText(/buradan kapatılacak eksiği kalmadı/)).toBeTruthy();
+    expect([secimDegeri('Malzeme'), secimDegeri('Üretim emri'), screen.queryByLabelText(/^Miktar/)]).toEqual(['', '', null]);
+    expect(screen.queryByRole('button', { name: 'Etiket bas ve teslim et' })).toBeNull();
+  });
+  it('5812 K27: sunucu reddederse nedeni görünür, Depo işleri listesi yeniden okunur', async () => {
+    const tazelenen = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    eksiyiAc([{ ...LOT, uretimEmriId: 70, emirNo: 'UE-000070', kapaliIs: 'bitti' }], () => json(400, { kod: 'DOGRULAMA', mesaj: 'Bu iş bitti; seçilen istasyonda bu hammaddeden eksiği yok.' }));
+    const dugme = await screen.findByRole('button', { name: 'Etiket bas ve teslim et' }) as HTMLButtonElement;
+    await waitFor(() => expect(dugme.disabled).toBe(false));
+    fireEvent.click(dugme);
+    await onayla();
+    expect(await screen.findByText(/seçilen istasyonda bu hammaddeden eksiği yok/)).toBeTruthy();
+    expect(tazelenen).toHaveBeenCalledWith({ queryKey: anahtarlar.liste('isler', {}) });
+    tazelenen.mockRestore();
   });
 
   it('5427: depoya girmiş hatalı yalnız ayrıldığı istasyona gönderilir; hepsi hatalı satır o istasyonu kendisi seçer', async () => {

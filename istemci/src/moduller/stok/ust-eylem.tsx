@@ -92,7 +92,7 @@ function TeslimDugmesi() {
         <Simge ad="scan" />
         {gelen > 0 && <span className="tc-stok-teslim-sayac" aria-hidden="true">{gelen > 99 ? '99+' : gelen}</span>}
       </button>
-      {acik && <TeslimPaneli key={istek ? `${istek.sekme}-${istek.depoSepeti ?? false}-${istek.teslim ? `${istek.teslim.konumId}-${istek.teslim.malzemeId}-${istek.teslim.partiId ?? 0}` : ''}-${istek.iste ? `${istek.iste.istasyonId}-${istek.iste.malzemeId}` : ''}` : 'olagan'} odak={odak} istek={istek} kapat={() => { setAcik(false); setOdak(null); setIstek(null); }} />}
+      {acik && <TeslimPaneli key={istek ? `${istek.sekme}-${istek.depoSepeti ?? false}-${istek.teslim ? `${istek.teslim.konumId}-${istek.teslim.malzemeId}-${istek.teslim.partiId ?? 0}-${istek.teslim.is?.uretimEmriId ?? 0}` : ''}-${istek.iste ? `${istek.iste.istasyonId}-${istek.iste.malzemeId}` : ''}` : 'olagan'} odak={odak} istek={istek} kapat={() => { setAcik(false); setOdak(null); setIstek(null); }} />}
     </>
   );
 }

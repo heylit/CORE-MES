@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   IsMalzemeleriCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, OkutCozCevabi, SonAdimYeri, TeslimCevabi, TeslimGonderGovdesi, TeslimKutusuCevabi, TeslimYeri, YerdekiStokCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { AcilirBolum, DurumKutusu, Dugme, Girdi, KodOkuyucu, Pencere, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { adimSecenegi, EtiketOzeti, onerilenAdim, useEmrinAdimlari, type Adim } from './adima-teslim.tsx';
+import { anahtarlar } from './anahtarlar.ts';
 import { useAcikEmirler } from './EmirSecici.tsx';
 import { birimliMiktar, miktarGirdisi } from './gorunum.ts';
 import { isMalzemeleriAnahtari, istasyonSepetiAnahtari, TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
@@ -45,12 +46,19 @@ const hataliNotu = (h: { ad: string; miktar: string }, x: Olcu): string => `${ad
 const lottaYazili = (s: { partiEtiketi: string | null; emirNo?: string | null | undefined }): boolean =>
   s.emirNo != null && (s.partiEtiketi ?? '').split(' · ').includes(`Emir ${s.emirNo}`);
 // Yer okununca seçilecek satır. Lotu bilinmeyen malzemede tek satır varsa o seçilir, çoksa kişi seçer.
-type Beklenen = Partial<Aranan> & { yer: string; malzemeId: number; statuId?: number | null };
+type Beklenen = Partial<Aranan> & { yer: string; malzemeId: number; statuId?: number | null; is?: PanelTeslimi['is'] };
 
-export function MalzemeVer({ kutu, baslangic, buradaki, teslim, bitti }: {
+export function MalzemeVer({ kutu: gelenKutu, baslangic, buradaki, teslim, bitti }: {
   kutu: TeslimKutusuCevabi; baslangic: OkutulanHedef | null; buradaki: number | null; teslim: PanelTeslimi | null; bitti?: () => void;
 }) {
   const araStok = useAraStok();
+  // 5812: Depo işlerinden bitmiş işin eksisi için açıldıysa iş, lot, operasyon, istasyon ve miktar seçili gelir. Raf gözü panelin yer listesinde
+  // yoktur; işin lotu raftaysa göz yalnız kaynak olarak eklenir.
+  const is = teslim?.is ?? null;
+  const isinRafi = is === null || teslim === null || [...gelenKutu.depoKonumlari, ...gelenKutu.araAlanlar].some((k) => k.id === teslim.konumId) ? null : { id: teslim.konumId, kod: is.konumKod, ad: null };
+  const kutu = isinRafi === null ? gelenKutu : { ...gelenKutu, depoKonumlari: [...gelenKutu.depoKonumlari, isinRafi] };
+  const istemci = useQueryClient();
+  const isleriTazele = () => { if (is !== null) void istemci.invalidateQueries({ queryKey: anahtarlar.liste('isler', {}) }); };
   // Depodan gönderim depo işlemidir (stok.transfer); sunucu da denetler.
   const depocu = useIslem('stok.transfer');
   // 4475 D3b: malzeme sayfasından gelince kaynak o konumdur, satır yüklenince o malzeme ve parti seçilir.
@@ -59,7 +67,7 @@ export function MalzemeVer({ kutu, baslangic, buradaki, teslim, bitti }: {
     ? ([...kutu.depoKonumlari, ...kutu.araAlanlar].some((k) => k.id === teslim.konumId) ? yerDegeri({ konumId: teslim.konumId }) : '')
     : buradaki === null ? '' : yerDegeri({ istasyonId: buradaki })));
   // Seçilen ya da okutulan yer. İşe verirken yer operasyonun istasyonudur (sunucu başkasını reddeder), bu değer kullanılmaz.
-  const [yer, setYer] = useState(() => (baslangic === null ? '' : yerDegeri(baslangic.yer)));
+  const [yer, setYer] = useState(() => (is !== null ? yerDegeri({ istasyonId: is.istasyonId }) : baslangic === null ? '' : yerDegeri(baslangic.yer)));
   const [satir, setSatir] = useState('');
   // null: kişi yazmadı, kutuda önerilen miktar durur.
   const [yazilan, setYazilan] = useState<string | null>(null);
@@ -71,13 +79,13 @@ export function MalzemeVer({ kutu, baslangic, buradaki, teslim, bitti }: {
   const [secilenAdim, setSecilenAdim] = useState<Adim | null>(null);
   const emirAdimlari = useEmrinAdimlari(emreMi && emir !== '' ? Number(emir) : null);
   // Okutulan yer ve varsa kişisi (299 b): yer elle değişince düşer; gönderimde sunucu kişi kodunu yeniden doğrular.
-  const [okutulan, setOkutulan] = useState<{ yer: string; alici: OkutulanHedef['alici'] } | null>(() => (baslangic === null ? null : { yer: yerDegeri(baslangic.yer), alici: baslangic.alici }));
+  const [okutulan, setOkutulan] = useState<{ yer: string; alici: OkutulanHedef['alici'] } | null>(() => (is !== null ? { yer, alici: null } : baslangic === null ? null : { yer: yerDegeri(baslangic.yer), alici: baslangic.alici }));
   const hedefSec = (deger: string) => { setYer(deger); setOkutulan(null); };
   // Son gönderimin yeri ve sırası: aynı yere yeni gönderim taşıma yolunu yeniden oynatır.
   const [gonderilen, setGonderilen] = useState<{ yer: string; sira: number } | null>(null);
   const [ileti, setIleti] = useState<string | null>(null);
   const [raflar, setRaflar] = useState<{ ne: Aranan; raflar: Raf[] } | null>(null);
-  const [beklenen, setBeklenen] = useState<Beklenen | null>(() => (teslim === null ? null : { yer: yerDegeri({ konumId: teslim.konumId }), malzemeId: teslim.malzemeId, partiId: teslim.partiId, statuId: teslim.statuId }));
+  const [beklenen, setBeklenen] = useState<Beklenen | null>(() => (teslim === null ? null : { yer: yerDegeri({ konumId: teslim.konumId }), malzemeId: teslim.malzemeId, partiId: teslim.partiId, statuId: teslim.statuId, is: teslim.is }));
   const [aranan, setAranan] = useState<Omit<Aranan, 'ad'> | null>(null);
   const kaynakYeri = yerCoz(kaynak);
   // İstasyondan gönderimde sepet okunur: satır, emrin rotasındaki sonraki istasyonu da taşır.
@@ -124,7 +132,7 @@ export function MalzemeVer({ kutu, baslangic, buradaki, teslim, bitti }: {
     ...sonAdimSecenekleri(sonYerler),
     ...kutu.hedefIstasyonlar.map((i) => ({ deger: yerDegeri({ istasyonId: i.id }), grup: 'İstasyon', baslik: i.ad, alt: i.kod })),
     ...(biten ? [] : [...araAlanSecenekleri, ...depoSecenekleri]),
-  ].filter((s) => s.deger !== kaynak);
+  ].filter((s) => s.deger !== kaynak && (isinRafi === null || s.deger !== yerDegeri({ konumId: isinRafi.id })));
   // Adım kendiliğinden önerilenle gelir, satırdan değişir; istasyonu buradan gönderilemeyen adımı kişi seçer.
   const adimlar = emreMi && emir !== '' ? emirAdimlari.data?.adimlar ?? [] : [];
   // Okutulan yer işin bir operasyonunun istasyonuysa o operasyon önerilir: kişiye verilen malzeme onun operasyonuna gider.
@@ -141,7 +149,7 @@ export function MalzemeVer({ kutu, baslangic, buradaki, teslim, bitti }: {
     const on = araAlanaMi ? 'Ara alana bırakıldı; stok oraya taşındı.' : alici ? `${alici.ad ?? 'Alıcıya'} elden teslim edildi; stok istasyonuna geçti.` : '';
     etiketle(cevaptakiTeslimler(c), on === '' ? {} : { on });
     return c;
-  }), null, () => {
+  }, (hata: unknown) => { isleriTazele(); throw hata; }), null, () => {
     setSatir(''); setYazilan(null); setNot(''); setAranan(null);
     // Sıradaki malzeme aynı operasyona gider; kişinin kodu her gönderimde yeniden okutulur.
     if (adim) setSecilenAdim(adim);
@@ -190,8 +198,16 @@ export function MalzemeVer({ kutu, baslangic, buradaki, teslim, bitti }: {
   useEffect(() => {
     if (beklenen === null || yerdeki.data === undefined || kaynak !== beklenen.yer) return;
     const uyan = satirlar.flatMap((s, i) => (s.malzemeId === beklenen.malzemeId && (beklenen.partiId === undefined || s.partiId === beklenen.partiId)
-      && (beklenen.statuId === undefined || (s.statuId === beklenen.statuId && (s.kaliteDurumu ?? 'serbest') === 'serbest')) ? [String(i)] : []));
+      && (beklenen.statuId === undefined || (s.statuId === beklenen.statuId && (s.kaliteDurumu ?? 'serbest') === 'serbest'))
+      && (beklenen.is === undefined || (s.kapaliIs !== undefined && s.uretimEmriId === beklenen.is.uretimEmriId)) ? [String(i)] : []));
     setBeklenen(null);
+    if (beklenen.is) {
+      if (uyan.length === 0) { hedefSec(''); setIleti('Bu işin buradan kapatılacak eksiği kalmadı; Depo işleri listesi yenilendi.'); isleriTazele(); return; }
+      satirSec(uyan[0]!);
+      const lottaki = satirlar[Number(uyan[0])]!.miktar;
+      setYazilan(adetGirdisi(Number(beklenen.is.miktar) < Number(lottaki) ? beklenen.is.miktar : lottaki, { birAdet: satirlar[Number(uyan[0])]!.birAdet }));
+      return;
+    }
     // Malzeme sayfasından gelen satır tamdır; okutulan malzemenin birden çok lotu varsa kişi seçer.
     if (uyan.length > 0 && (uyan.length === 1 || beklenen.statuId !== undefined)) satirSec(uyan[0]!);
     else if (uyan.length > 0) setAranan(beklenen);

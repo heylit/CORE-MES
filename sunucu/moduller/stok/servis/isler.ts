@@ -5,7 +5,7 @@ import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { IS_TURLERI, malzemeIstekleriSorgusu, toplamalarSorgusu, type AcikSiparisSatiri, type FasonIsi, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
-  birakilaniYaz, IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, emirsizDonusIsi, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, siparisiGorunenAlimsiz, fasonSevkIsi, type IsGelisIzi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimDustu, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
+  birakilaniYaz, IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, emirsizDonusIsi, kapaliEksiIsi, ozetteKalanEksiler, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, siparisiGorunenAlimsiz, fasonSevkIsi, type IsGelisIzi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimDustu, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, urunSevkiIsi, type IsKaynagi,
 } from '../kurallar.ts';
 import { donmemisParcaHali, emirMalzemeleri, emirNolari, emirlerinProjeleri, fasonParcaHalleri } from '../../uretim-emirleri/disari.ts';
@@ -22,6 +22,7 @@ import { fazlaIsleri } from './fazla.ts';
 import { sayimFarklari } from './hareket.ts';
 import { type AdetKaynagi, isAdetleri } from './is-adetleri.ts';
 import { gelisleriOku } from './is-gelisi.ts';
+import { kapaliIslerinEksileri } from './kapali-eksi.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
 import { parcaIsleri } from './parca-hazirla.ts';
 import { bekleyenBirakmalar } from './fason-devri.ts';
@@ -38,8 +39,8 @@ const OKUMA_SINIRI = 200;
 // 4643, 4690: malzemeId satırın kodunu, kalitesini ve ölçüsünü malzeme kartından bulmak içindir, istemciye gitmez.
 interface ProjeKaynagi { projeId?: number | null; emirId?: number | null; kabulSatirId?: number | null; opNo?: number | null; malzemeId?: number | null; parcaMiktari?: bigint; siparisSatirlari?: readonly number[] }
 type KaynakIsi = IsSatiri & ProjeKaynagi & AdetKaynagi;
-// sinirAsildi: kaynakta okunabilenden çok iş varsa çağrılır; ekran eksiği söyler.
-type Okuyucu = (db: Db, k: Kullanici, sinirAsildi?: () => void) => Promise<KaynakIsi[]>;
+// sinirAsildi: kaynakta okunabilenden çok iş varsa çağrılır; ekran eksiği söyler. yalnizSayi: menü sayacı satırı sayar, içini okumaz.
+type Okuyucu = (db: Db, k: Kullanici, sinirAsildi?: () => void, yalnizSayi?: boolean) => Promise<KaynakIsi[]>;
 const adGelisi = (ad: string | null): IsGelisIzi[] => [{ tur: 'ad', ad }];
 // Rafa ve parça satırının anahtarı bakiyenin kimliğini taşır (`rafa:<bakiye>`, `parca:<bakiye>:<emir>`).
 const bakiyeGelisi = (s: IsSatiri): IsGelisIzi[] => [{ tur: 'bakiye', id: Number(s.anahtar.split(':')[1]) }];
@@ -139,7 +140,14 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
   },
   'sayim-farki': async (db) => (await sayimFarklari(db)).farklar.filter((f) => f.durum === 'bekliyor').map((f) => ({ ...sayimFarkiIsi(f), malzemeId: f.malzemeId, gelis: adGelisi(f.sayanAd) })),
   defter: async (db) => { const d = await defterFarklari(db, false); return d.karsilastirma === null ? [] : d.farklar.map((f) => defterIsi(f, d.karsilastirma!.zaman)); },
-  pano: async (db, k) => panoIsleri(await isKutusu(db, k.islemler, k.id)),
+  // 5812: kapanmış işin eksisi kendi satırıyla; işi açıklamayan eksiler özet satırındadır. Özet, sınır aşılınca da düşmesin diye bir satır ayrılır.
+  'kapali-eksi': async (db, _k, sinirAsildi, yalnizSayi) => {
+    const c = await kapaliIslerinEksileri(db, { sinir: OKUMA_SINIRI - 1, yollu: yalnizSayi !== true });
+    if (c.toplam > c.eksiler.length) sinirAsildi?.();
+    return [...c.eksiler.map((e) => ({ ...kapaliEksiIsi(e), emirId: e.uretimEmriId, malzemeId: e.malzemeId, gelis: [{ tur: 'emir' as const, id: e.uretimEmriId }] })),
+      ...panoIsleri({ eksiBakiye: ozetteKalanEksiler(c.satirlar, c.aciklanan), kritik: 0, logoFarki: 0, logoHatasi: 0, fasondaEksik: 0 })];
+  },
+  pano: async (db, k) => panoIsleri({ ...await isKutusu(db, k.islemler, k.id), eksiBakiye: 0 }),
   fazla: (db) => fazlaIsleri(db),
 };
 
@@ -252,7 +260,7 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Partial<Record<IsK
   for (const kaynak of Object.keys(okuyucular) as IsKaynagi[]) {
     if (!isKaynagiOkunurMu(kaynak, k.islemler)) continue;
     try {
-      kaynaklar.push(await okuyucular[kaynak]!(db, k, () => { sinirAsan.push(...IS_KAYNAK_TURLERI[kaynak]); }));
+      kaynaklar.push(await okuyucular[kaynak]!(db, k, () => { sinirAsan.push(...IS_KAYNAK_TURLERI[kaynak]); }, !gelisli));
       okunanlar.add(kaynak);
     } catch (hata) {
       gunluk?.uyar(`stok işleri: ${kaynak} okunamadı`, hata);
