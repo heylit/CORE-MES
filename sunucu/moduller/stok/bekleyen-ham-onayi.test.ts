@@ -5,21 +5,23 @@ import { partiKaliteDurumuYap } from './disari.ts';
 import { urunHesabiOrtami } from './urun-hesabi-ortak.test.ts';
 
 // 5787: ilk parça onayı ham maddenin kararı değildir. Ham maddesi karar bekleyen parça onaydan sonra da bekler; ham maddesi önceden kabul edilmişse açılır,
-// şartlı kabul edilmişse şartlı olur. B ham maddeyi beklemeye alır; K kabul, S şartlı kabul, X ret (yalnız elde kalan ham maddeye yazılır).
+// şartlı kabul edilmişse şartlı olur. B ham maddeyi beklemeye alır; K kabul, S şartlı kabul, X ret (yalnız elde kalan ham maddeye yazılır);
+// Y kalanın 5 birimini kabul eder, gerisini reddeder.
 // Beklenen: üründe [serbest, şartlı, karar bekleyen, kırmızı]. Veriler uydurmadır.
 describe('ham maddesi karar beklerken ilk parça onayı (gerçek PostgreSQL)', { timeout: 280_000 }, () => {
   const t = urunHesabiOrtami('stok_ham_onayi');
   const HALLER = ['serbest', 'sartli', 'karar_bekliyor', 'red'] as const, KARARLAR = { K: 'serbest', S: 'sartli', X: 'red' } as const;
-  const kararVer = async (partiId: number, hedef: KaliteDurumu): Promise<void> => {
+  const kararVer = async (partiId: number, hedef: KaliteDurumu, miktar?: string): Promise<void> => {
     const { id } = await t.kisi('yonetici');
     for (const b of await t.o().vt.sorgu<{ konumId: number; miktar: string }>(
       `SELECT konum_id::int AS "konumId", miktar::text AS miktar FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id = $2 AND statu_id IS NULL AND kalite_durumu = 'karar_bekliyor' AND miktar > 0`, [t.yer.hm, partiId],
-    )) await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId, hedef, aciklama: 'ORN karar', satirlar: [{ konumId: b.konumId, statuId: null, kaliteDurumu: 'karar_bekliyor', miktar: b.miktar }] }));
+    )) await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId, hedef, aciklama: 'ORN karar', satirlar: [{ konumId: b.konumId, statuId: null, kaliteDurumu: 'karar_bekliyor', miktar: miktar ?? b.miktar }] }));
   };
   const dizi = async (lotlu: boolean, olaylar: string): Promise<number[]> => {
     const e = await t.ac(lotlu ? { lotlu: true } : {});
     for (const olay of olaylar.split(' ')) {
       if (olay === 'B') await t.hamHali(e, 'karar_bekliyor');
+      else if (olay === 'Y') { await kararVer(e.parti, 'serbest', '5'); await kararVer(e.parti, 'red'); }
       else if (olay in KARARLAR) await kararVer(e.parti, KARARLAR[olay as keyof typeof KARARLAR]);
       else await t.yurut(e, olay);
     }
@@ -46,6 +48,7 @@ describe('ham maddesi karar beklerken ilk parça onayı (gerçek PostgreSQL)', {
     ['ham madde onaydan önce şartlı kabul edilir', 'B 10?2 S 10onay 10+5 20+7 30+7', [0, 7, 0, 0]],
     ['ürün olur, ham madde şartlı kabul edilir, onay gelir', 'B 10?2 20+2 30+2 S 10onay 10+5 20+5 30+5', [0, 7, 0, 0]],
     ['ilk parça şartlı kabulden sonra sayılır', 'B 10+3 S 10?2 10onay 10+2 20+7 30+7', [0, 7, 0, 0]],
+    ['kalan ham maddenin bir bölümü kabul edilir, gerisi reddedilir', 'B 10?2 Y 10onay 20+2 30+2', [0, 0, 2, 0]],
     ['kalan ham madde reddedilir', 'B 10?2 X 10onay 20+2 30+2', [0, 0, 2, 0]],
   ] as const) for (const lotlu of [false, true]) test(`${ad} (${lotlu ? 'lot akışı' : 'eski akış'})`, async () => { assert.deepEqual(await dizi(lotlu, olaylar), urun, olaylar); });
 });
