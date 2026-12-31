@@ -446,13 +446,13 @@ export const lotunStokluPartileri = (db: Db, lotId: number): Promise<{ partiId: 
              WHERE p.refakat_partisi_id = $1 AND EXISTS (SELECT 1 FROM stok_bakiye b WHERE b.parti_id = p.id AND b.miktar > 0) ORDER BY p.id`, [lotId]);
 
 // ---- D5c: hatalı parçanın lotu --------------------------------------------------------------------------------------------------
-// Emrin (ya da üst emrin) bu konumda stoğu olan açık numaralı lotları; hatalı parçanın lotu çalışılacak lot değildir. Kartsız hatalıda aday lot.
-export const konumdakiEmirLotlari = async (db: Db, emirler: number[], konumId: number): Promise<number[]> =>
+// Emrin (ya da üst emrin) bu konumda stoğu olan açık numaralı lotları; hatalı parçanın lotu çalışılacak lot değildir. Kartsız hatalıda aday lot. konumId null: her yerde.
+export const konumdakiEmirLotlari = async (db: Db, emirler: number[], konumId: number | null): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(
     `SELECT r.id FROM stok_refakat_partisi r
       WHERE r.uretim_emri_id = ANY($1::int[]) AND r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.hatali_kaydi_id IS NULL
         AND EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id
-                     WHERE p.refakat_partisi_id = r.id AND b.konum_id = $2 AND b.miktar > 0)
+                     WHERE p.refakat_partisi_id = r.id AND ($2::int IS NULL OR b.konum_id = $2) AND b.miktar > 0)
       ORDER BY r.id`, [emirler, konumId])).map((r) => r.id);
 
 // ---- D6: elle birleştirme ------------------------------------------------------------------------------------------------------

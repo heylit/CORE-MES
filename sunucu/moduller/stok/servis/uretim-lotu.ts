@@ -530,13 +530,21 @@ async function karantinaLotuAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaA
     // kartı sayıma yazmayabilir). Salt okunur: hatalı kaydı konum açmaz, pasif istasyonu reddetmez; konumsuz istasyonda stoklu lot yoktur.
     const konumId = await sorgular.istasyonKonumu(db, g.istasyonId);
     const konumdakiler = konumId === null ? [] : await sorgular.konumdakiEmirLotlari(db, emirler, konumId);
-    const bulunan = new Map<number, HataliLotAdayi>();
-    for (const [id, sayildi] of [...konumdakiler.map((k) => [k, false] as const), ...g.adimKartlari.map((k) => [k, true] as const)]) {
-      const r = await sorgular.etkinRefakatPartisiBul(db, id);
-      if (r === null || r.uretimLotNo === null || r.durum !== 'acik' || !emirdenMi(r) || karantinaLotuMu(r.uretimLotNo) || hurdaLotuMu(r.uretimLotNo)) continue;
-      bulunan.set(r.id, { lotNo: r.uretimLotNo, kendi: kendi.includes(r.uretimEmriId), sayildi, malzemeId: r.malzemeId });
+    const bul = async (kartlar: readonly (readonly [number, boolean])[]): Promise<Map<number, HataliLotAdayi>> => {
+      const bulunan = new Map<number, HataliLotAdayi>();
+      for (const [id, sayildi] of kartlar) {
+        const r = await sorgular.etkinRefakatPartisiBul(db, id);
+        if (r === null || r.uretimLotNo === null || r.durum !== 'acik' || !emirdenMi(r) || karantinaLotuMu(r.uretimLotNo) || hurdaLotuMu(r.uretimLotNo)) continue;
+        bulunan.set(r.id, { lotNo: r.uretimLotNo, kendi: kendi.includes(r.uretimEmriId), sayildi, malzemeId: r.malzemeId });
+      }
+      return bulunan;
+    };
+    const bulunan = await bul([...konumdakiler.map((k) => [k, false] as const), ...g.adimKartlari.map((k) => [k, true] as const)]);
+    let adaylar = hataliLotAdaylari(bulunan, uygun);
+    // 5748: parça önceki istasyondan taşınmadan ayrılmıştır: aday, işin nerede olursa olsun stoğu olan lotlarıdır.
+    if (adaylar.size === 0 && konumId !== null && g.refakatPartisiId === null) {
+      adaylar = hataliLotAdaylari(await bul((await sorgular.konumdakiEmirLotlari(db, emirler, null)).map((k) => [k, false] as const)), uygun);
     }
-    const adaylar = hataliLotAdaylari(bulunan, uygun);
     if (adaylar.size === 0) return bulunan.size === 0 && g.refakatPartisiId === null ? yok : { ...yok, uyari: KARANTINA_LOTU_YOK };
     if (adaylar.size > 1) {
       if (g.lotSorulur !== true && g.refakatPartisiId === null) return { ...yok, uyari: KARANTINA_KART_SEC };
