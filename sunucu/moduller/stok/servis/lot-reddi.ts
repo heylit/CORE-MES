@@ -271,7 +271,7 @@ async function kaldirmadigi(db: Db, g: PayYeri): Promise<bigint> {
 }
 // 5625: iş, lotu reddedildikten sonra bölündüyse kolun parçası üst işin reddindedir. Kolun kararı o retleri de kendi reddi sayar; üst işin henüz
 // kaldırmadığı kendi adedi kolun değildir. Bölmeden sonraki üst ret kolunkini kızartmaz, kalkmışı sayılmaz.
-interface UstRetleri { basliklar: string[]; emirler: number[]; ayrilanlar: AyrilanPay[]; ustun: () => Promise<bigint> }
+interface UstRetleri { basliklar: string[]; emirler: number[]; ayrilanlar: AyrilanPay[]; ustun: (kabulde: boolean) => Promise<bigint> }
 async function ustRetleri(db: Db, g: { uretimEmriId: number; isEmriId: number | null }, { konum, malzemeNo, malzemeler, emirler, yerler, cikti }: LotYerleri): Promise<UstRetleri | null> {
   const adim = g.isEmriId === null ? null : await adimBilgisi(db, g.isEmriId), ustler = adim === null ? [] : await planlamaUstleri(db, g.uretimEmriId), basliklar: string[] = [], reddeden = new Set<number>();
   for (const u of ustler) for (const h of await sorgular.lotReddiHareketleri(db, konum, malzemeler, u.emirId, u.sinir)) if (h.ret && h.once) { basliklar.push(h.aciklama); reddeden.add(u.emirId); }
@@ -284,7 +284,7 @@ async function ustRetleri(db: Db, g: { uretimEmriId: number; isEmriId: number | 
   }
   return {
     basliklar: [...new Set(basliklar)], emirler: ustler.map((u) => u.emirId), ayrilanlar,
-    ustun: async () => {
+    ustun: async (kabulde) => {
       let toplami = 0n;
       // 5727: bölmeden sonra ilk kez reddeden üst işin kırmızısı bu retlerde yoktur, sayılmaz. Üst iş kendi retlerinin kızartıp kaldırmadığından çoğunu
       // tutmaz: lotun bir kısmını reddedip kaldırmışsa kolun kırmızısında payı kalmamıştır. Bu sınır, kırmızıyı bölünürken devralan ya da geri katılan
@@ -295,7 +295,12 @@ async function ustRetleri(db: Db, g: { uretimEmriId: number; isEmriId: number | 
         const yer = { emirId: u.emirId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi }, tuttugu = await kaldirmadigi(db, yer);
         if (devralan || (await adetinOlaylari(db, u.emirId, yer.opNo)).olaylar.some((o) => o.tur === 'katil')) { toplami += tuttugu; continue; }
         const kizaran = topla((await sorgular.lotReddiHareketleri(db, konum, malzemeler, u.emirId, 'infinity')).map((h) => (h.ret ? parcaAdedi(yer, h) : -parcaAdedi(yer, h))));
-        toplami += enAz(tuttugu, enCogu(kizaran, 0n));
+        // 5734: bölmeden sonra yeniden kızarttığı bu retlerde değildir, kolun kabulünden düşülmez. Ret sorulurken sayılır: yoksa üst işin kırmızısı kolun sanılır.
+        const kararlar = kabulde ? await sorgular.lotReddiHareketleri(db, konum, malzemeler, u.emirId, u.sinir) : [];
+        const sonradan = kararlar.filter((h) => !h.once).reduce((t, h) => enCogu(t + (h.ret ? parcaAdedi(yer, h) : -parcaAdedi(yer, h)), 0n), 0n);
+        // Bölmeden önce kaldırdığı kadarı, yeniden kızarınca eski retin satırında yine durur.
+        const eskide = enAz(sonradan, topla(kararlar.filter((h) => h.once && !h.ret).map((h) => parcaAdedi(yer, h))));
+        toplami += enCogu(enAz(tuttugu, enCogu(kizaran, 0n)) - (sonradan - eskide), 0n);
       }
       return toplami;
     },
@@ -318,7 +323,7 @@ async function kabulPayi(db: Db, g: Omit<YenidenKabul, 'kisiId' | 'lotNo'>, { ko
     // 5719: reddedilmeden bölünmüş kolun kırmızısı yalnız kendi retlerinin kızarttığıdır; hepsini kaldırdıysa sonraki kabulü üst işin reddine uzanmaz.
     const yalnizKendi = ilkRet || adim !== null && ust === null && (await planlamaUstleri(db, g.uretimEmriId)).length > 0;
     const kendi = adim === null ? sunulan : await kaldirmadigi(db, { emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi: yerler[cikti] ?? yerler[0]!, ilkRet: yalnizKendi });
-    return { enCok: enCogu(enAz(sunulan - kalkmis, kendi), 0n), cikti, ustun: await ust?.ustun() ?? 0n };
+    return { enCok: enCogu(enAz(sunulan - kalkmis, kendi), 0n), cikti, ustun: await ust?.ustun(!ilkRet) ?? 0n };
   };
   // 5727: kolun kırmızısı önce kendi lotunda, sonra bölündüğü işlerin lotunda aranır; üst işin kendi reddinin kızarttığı satır yerine geçmez.
   const yakin = [g.uretimEmriId, ...(ust?.emirler ?? [])];
