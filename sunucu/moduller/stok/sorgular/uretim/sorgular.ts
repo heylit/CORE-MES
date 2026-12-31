@@ -1153,15 +1153,16 @@ export const baskaKusurlar = async (db: Db, g: { uretimEmriId: number; urunNo: n
         AND NOT EXISTS (SELECT 1 FROM unnest($3::text[]) b(baslik) WHERE starts_with(COALESCE(h.aciklama, ''), b.baslik))
       GROUP BY 1, 2`, [g.uretimEmriId, g.urunNo, [...g.basliklar]]);
 };
-// İşin parçasında ve ürününde kalitenin elle iyileştirdiği (kırmızı > bekler > şartlı > serbest); işin kendi yazdığı (basliklar) sayılmaz. Karar lota verilir,
-// iş yazılı olmayabilir.
+// İşin parçasında ve ürününde kalitenin elle iyileştirdiği (kırmızı > bekler > şartlı > serbest), geri çevirdiği düşülmüş; işin kendi
+// yazdığı (basliklar) sayılmaz. Karar lota verilir, iş yazılı olmayabilir.
 export const elleIyilesenler = (db: Db, g: { uretimEmriId: number; basliklar: readonly string[] }): Promise<{ malzemeId: number; statuId: number | null; nereden: KaliteDurumu; nereye: KaliteDurumu; miktar: string }[]> =>
   db.sorgu(
-    `SELECT h.malzeme_id AS "malzemeId", h.kaynak_statu_id AS "statuId", h.kaynak_kalite_durumu AS nereden, h.hedef_kalite_durumu AS nereye, sum(h.miktar)::text AS miktar FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id
-      WHERE COALESCE(h.uretim_emri_id, p.uretim_emri_id) = $1 AND h.tur = 'transfer' AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id
-        AND array_position($3::text[], h.hedef_kalite_durumu) < array_position($3::text[], h.kaynak_kalite_durumu)
-        AND NOT EXISTS (SELECT 1 FROM unnest($2::text[]) b(baslik) WHERE starts_with(COALESCE(h.aciklama, ''), b.baslik))
-      GROUP BY 1, 2, 3, 4`, [g.uretimEmriId, [...g.basliklar], ['serbest', 'sartli', 'karar_bekliyor', 'red']]);
+    `WITH x AS (
+       SELECT h.malzeme_id, h.kaynak_statu_id, h.miktar, array_position($3::text[], h.kaynak_kalite_durumu) AS k, array_position($3::text[], h.hedef_kalite_durumu) AS v FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id
+        WHERE COALESCE(h.uretim_emri_id, p.uretim_emri_id) = $1 AND h.tur = 'transfer' AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND h.kaynak_kalite_durumu <> h.hedef_kalite_durumu
+          AND NOT EXISTS (SELECT 1 FROM unnest($2::text[]) b(baslik) WHERE starts_with(COALESCE(h.aciklama, ''), b.baslik)))
+     SELECT malzeme_id AS "malzemeId", kaynak_statu_id AS "statuId", ($3::text[])[GREATEST(k, v)] AS nereden, ($3::text[])[LEAST(k, v)] AS nereye, sum(CASE WHEN v < k THEN miktar ELSE -miktar END)::text AS miktar
+       FROM x GROUP BY 1, 2, 3, 4 HAVING sum(CASE WHEN v < k THEN miktar ELSE -miktar END) > 0`, [g.uretimEmriId, [...g.basliklar], ['serbest', 'sartli', 'karar_bekliyor', 'red']]);
 // Bir bölümü taşınmadan sayılmış alt parçanın (5830) girdiği hâl ve kalite kalite alınanı; sayımla geri dönen düşülür. Eksinin satırı serbesttir: kırmızıyı ve
 // bekleyeni açıklaması, şartlıyı ve işin kendi ilk parçası beklerken girmiş kırmızıyı girdiği kalite söyler.
 export const eksidenKusurluAlinan = (db: Db, uretimEmriId: number): Promise<{ statuId: number; red: string; bekleyen: string; sartli: string; hepsi: string }[]> => db.sorgu(
