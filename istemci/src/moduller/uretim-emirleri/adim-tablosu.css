@@ -84,7 +84,7 @@
 /* Seçili madde: nötr zemin ve sol çizgi; sarı yalnız uyarı içindir. */
 .tc-at-madde[data-odak] { background: var(--panel2); border-left-color: var(--ink); }
 .tc-at-madde-ad { display: flex; gap: var(--b-2); align-items: flex-start; color: var(--c); }
-.tc-at-madde-ad > span { display: grid; min-width: 0; color: var(--ink); }
+.tc-at-madde-ad > span { display: grid; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .tc-at-madde-ad small, .tc-at-madde-detay small { color: var(--muted); font-size: var(--yazi-xs); overflow-wrap: anywhere; }
 .tc-at-madde-detay { display: grid; gap: var(--b-1); min-width: 0; font-size: var(--yazi-s); overflow-wrap: anywhere; justify-items: start; }
 .tc-at-elle-not { display: inline-flex; gap: var(--b-1); align-items: baseline; }
