@@ -42,9 +42,10 @@ export async function isinHalleri(db: Db, gecis: AdimGecisi, isEmriId: number | 
   return haller;
 }
 // İşe başka yerden (hammadde, yan malzeme, üst emir) kararını beklerken ya da şartlı girmiş girdi; onu bu işin kararları çözmez. bekleyen, sartli: kararı
-// verilen adımdan (isEmriId; null: hepsi) sonra girenin düştüğü parça, her hâlde oraya kadar girenler. Karar adımın kendi girdisini ve öncekileri de kapsar.
+// verilen adımdan (isEmriId; null: hepsi) sonra girenin düştüğü parça, her hâlde oraya kadar girenler. Onay adımın kendi girdisini ve öncekileri de kapsar;
+// ret (retMi) adımda girenin kararı değildir, girdi kararını bekler (5787).
 export async function disaridanGirenler(
-  db: Db, g: { sahip: PaySahibi; isEmriId: number | null; haller: readonly Hal[]; gecis: AdimGecisi },
+  db: Db, g: { sahip: PaySahibi; isEmriId: number | null; haller: readonly Hal[]; gecis: AdimGecisi; retMi?: boolean },
 ): Promise<{ bekleyenVar: boolean; bekleyen: number[]; sartli: number[] }> {
   const { haller, gecis } = g, isinki = (x: ParcaHali): boolean => haller.some((h) => ayniHal(h, x) || h.sonrasi.some((a) => ayniHal(a, x)));
   const girenler = (await sorgular.kusurluAlinanlar(db, g.sahip.uyeler)).filter((x) => !isinki(x)), sira = gecis.adimlar(), kararin = g.isEmriId === null ? -1 : sira.indexOf(gecis.asilAdim(g.isEmriId));
@@ -52,7 +53,7 @@ export async function disaridanGirenler(
     // Adımı yazılmamış girdi kararın hemen ardındaki adımda girmiş sayılır.
     const adim = x.isEmriId === null ? haller.find((h) => ayniHal(h, { malzemeId: x.malzemeId, statuId: x.hedefStatuId }))?.adimlar[0] ?? sira[kararin + 1] : gecis.asilAdim(x.isEmriId), yeri = adim === undefined ? -1 : sira.indexOf(adim);
     const adedi = (miktar: number): number => (miktar <= 0 ? 0 : gecis.birebir() ? Math.ceil(gecis.sayilani(x.isEmriId === null ? gecis.esleri(adim!) : [x.isEmriId]) * miktar / Number(x.hepsi) - 1e-9) : Infinity);
-    return adim === undefined || yeri <= kararin ? [] : [{ yeri, bekleyen: adedi(Number(x.bekleyen)), sartli: adedi(Number(x.sartli)) }];
+    return adim === undefined || yeri < kararin || (yeri === kararin && g.retMi !== true) ? [] : [{ yeri, bekleyen: adedi(Number(x.bekleyen)), sartli: adedi(Number(x.sartli)) }];
   });
   const orayaKadar = (hangi: 'bekleyen' | 'sartli'): number[] => haller.map((h) => parcalar.reduce((t, p) => (p.yeri <= Math.max(...h.adimlar.map((a) => sira.indexOf(a))) ? t + p[hangi] : t), 0));
   return { bekleyenVar: girenler.some((x) => Number(x.bekleyen) > 0), bekleyen: orayaKadar('bekleyen'), sartli: orayaKadar('sartli') };
