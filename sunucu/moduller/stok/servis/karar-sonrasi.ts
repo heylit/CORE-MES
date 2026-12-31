@@ -159,7 +159,7 @@ export async function karantinaKarariVeIlerleme(db: Db, g: KarantinaKarariIstegi
   const { parca, ...karar } = await karantinaKarari(db, g);
   const istasyonId = g.parcaninAdimi?.istasyonId ?? null;
   const bulunamayan = g.karar !== 'red' || g.parcaninAdimi === undefined || istasyonId === null ? null : await ayrilaniReddet(db, {
-    kisiId: g.kisiId, hataliKaydiId: g.hataliKaydiId, uretimEmriId: g.uretimEmriId, hedefEmirId: g.hedefEmirId ?? g.uretimEmriId, isEmriId: g.parcaninAdimi.isEmriId, istasyonId, adet: g.adet, kaynakLotId: karar.kaynak?.id ?? null,
+    kisiId: g.kisiId, hataliKaydiId: g.hataliKaydiId, uretimEmriId: g.uretimEmriId, hedefEmirId: g.hedefEmirId ?? g.uretimEmriId, isEmriId: g.parcaninAdimi.isEmriId, istasyonId, adet: g.adet, kaynakLotId: karar.kaynak?.id ?? null, ...(g.ilkKayitId === undefined ? {} : { ilkKayitId: g.ilkKayitId }),
   });
   const sonuc = { ...karar, uyari: [karar.uyari, bulunamayan].filter((u) => u !== null).join(' ') || null };
   if (parca === null) return { ...sonuc, ilerlet: null };
