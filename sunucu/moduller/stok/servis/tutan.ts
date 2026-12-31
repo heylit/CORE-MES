@@ -143,13 +143,6 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
       olaylar: (await sorgular.hareketOlaylari(db, [asil.id])).flatMap((o) => olayi(o, asil.aciklama)),
     };
   };
-  // Kısmi hatalı parça kararında lot önce bölünür, karar aynı işlemde yeni lota yazılır: hangi parçanın ayrıldığını o kararın kalitesi söyler.
-  const kirmiziyaAyriliyor = (h: sorgular.IslenecekHareket): boolean => {
-    const yeni = olaylar.filter((o) => o.hareketId === h.id && o.olay === 'tut' && o.tur === 'hatali').map((o) => o.kayit);
-    if (yeni.length === 0 || h.hedefPartiId === null || h.kaynakKalite !== h.hedefKalite) return false;
-    const karari = hareketler.find((x) => x.id > h.id && x.zaman === h.zaman && x.partiId === h.hedefPartiId && olaylar.some((o) => o.hareketId === x.id && o.olay === 'birak' && o.tur === 'hatali' && yeni.includes(o.kayit)));
-    return karari?.hedefKalite === 'red';
-  };
   const gelenOzeti = (gelen: typeof gelenler, bilinmiyor: boolean): NonNullable<TutanHareketi['gelen']> => ({
     gruplar: [...new Set(gelen.map((g) => g.kaynakMalzemeId))].map((kaynak) => gelen.filter((g) => g.kaynakMalzemeId === kaynak)
       .map((g) => ({ urun: binde(g.urunMiktari), tutanlar: g.tutanlar, bilinmiyor: bilinmiyor || g.bilinmiyor, ...(g.aynen ? { aynen: true as const } : {}) }))),
@@ -196,7 +189,6 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
       ...(donusen.length > 0 && (h.hedefKonumId === null || h.geriAlinanId === null || donusen.every((d) => d.cikisin)) ? { donusuyor: true as const } : {}),
       ...(gelen.length === 0 ? {} : { gelen: gelenOzeti(gelen, false) }),
       ...(geriAlinan === null ? {} : { geriAlinan }),
-      ...(kirmiziyaAyriliyor(h) ? { kirmiziyaAyriliyor: true as const } : {}),
       ...(artanYeri === null ? {} : { artan: { miktar: binde(artanYeri.miktar), yer: yerleri(artanYeri).hedef! } }),
     };
     const s = hareketiIsle(dilimler, hareket, dilimNo(h.id, 0));

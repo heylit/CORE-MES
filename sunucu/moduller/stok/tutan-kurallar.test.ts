@@ -229,6 +229,9 @@ describe('tutulan parçanın dilimleri (5563)', () => {
   test('kolun kendi reddi yoksa üst işlerden en yakınının parçası gider', () => {
     assert.deepEqual(ozet(hareketiIsle([redli(1, '5/L-1'), redli(2, '17/L-2')], retKalkti(['5/L-1', '17/L-2'], 18), 9).dilimler), ['red@1 2000 [5/L-1:acik]']);
   });
+  test('işin iki reddinden sonrakinin parçası önce gider: önce bölünmüş kol yalnız eskisini kaldırabilir', () => {
+    assert.deepEqual(ozet(hareketiIsle([redli(1, '5/L-1'), redli(2, '5/L-2')], retKalkti(['5/L-1', '5/L-2'], 5), 9).dilimler), ['red@1 2000 [5/L-1:acik]']);
+  });
   test('kalkan reddin parçası başka lotta, alınanı akraba işin reddi tutuyor: tutanlar yer değiştirir ve ayrıca sayılır', () => {
     const s = hareketiIsle([redli(1, '7/L-2'), redli(2, '5/L-1', 2)], retKalkti(['5/L-1'], 8), 9);
     assert.deepEqual([ozet(s.dilimler), s.takaslanan, s.tutmayaniBirakti], [['red@2 2000 [7/L-2:acik]'], 2000n, 0n]);
@@ -240,14 +243,22 @@ describe('tutulan parçanın dilimleri (5563)', () => {
       assert.deepEqual([s.takaslanan, s.tutmayaniBirakti], [0n, 2000n]);
     }
   });
-  test('kısmi kararda kırmızıya bırakılacak parça ayrılırken reddin de tuttuğu ayrılır, yoksa yalnız kaydın tuttuğu', () => {
-    const hatali = (kayit: string): Tutan => ({ tur: 'hatali', kayit, hukum: null, kaldirildi: false }), ret: Tutan = { tur: 'lot_reddi', kayit: '5/L-1', hukum: null, kaldirildi: false };
+  test('başka statüde ya da malzemede duran, ya da başka reddin de tuttuğu parçayla yer değiştirmez', () => {
+    const baskaYer = (x: Partial<DilimYeri>): Dilim => { const d = redli(2, '5/L-1', 2); return { ...d, yer: { ...d.yer, ...x } }; };
+    const ikiRet: Tutan = { tur: 'lot_reddi', kayit: '6/L-9', hukum: null, kaldirildi: false };
+    for (const [ad, oteki] of [['statü', baskaYer({ statuId: 20 })], ['malzeme', baskaYer({ malzemeId: 8 })], ['iki ret', redli(2, '5/L-1', 2, [ikiRet])]] as const) {
+      const s = hareketiIsle([redli(1, '7/L-2'), oteki], retKalkti(['5/L-1'], 8), 9);
+      assert.deepEqual([s.takaslanan, s.tutmayaniBirakti], [0n, 2000n], ad);
+    }
+  });
+  test('hatalı kaydı kısmi kararla bölünürken önce reddin de tuttuğu ayrılır; yeni ayrılan parçada önce yalnız kaydın tuttuğu', () => {
+    const hatali: Tutan = { tur: 'hatali', kayit: '1', hukum: null, kaldirildi: false }, ret: Tutan = { tur: 'lot_reddi', kayit: '5/L-1', hukum: null, kaldirildi: false };
     const d = (no: number, tutanlar: readonly Tutan[]): Dilim => ({ no, yer: yer('karar_bekliyor'), miktar: 1000n, isEmriId: null, bilinmiyor: false, tutanlar });
-    const ayrilan = (kirmizi: boolean): string[] => ozet(hareketiIsle([d(1, [hatali('1')]), d(2, [ret, hatali('1')])], h({
-      kaynak: yer('karar_bekliyor'), hedef: { ...yer('karar_bekliyor', 2), partiId: 4 }, miktar: 1000n, olaylar: [{ olay: 'birak', tur: 'hatali', kayit: '1' }, { olay: 'tut', tur: 'hatali', kayit: '2' }], ...(kirmizi ? { kirmiziyaAyriliyor: true as const } : {}),
+    const ayrilan = (bolunur: boolean): string[] => ozet(hareketiIsle([d(1, [hatali]), d(2, [ret, hatali])], h({
+      kaynak: yer('karar_bekliyor'), hedef: { ...yer('karar_bekliyor', 2), partiId: 4 }, miktar: 1000n, olaylar: [...(bolunur ? [{ olay: 'birak', tur: 'hatali', kayit: '1' } as const] : []), { olay: 'tut', tur: 'hatali', kayit: bolunur ? '2' : '1' }],
     }), 9).dilimler);
     assert.deepEqual([ayrilan(true), ayrilan(false)], [
-      ['karar_bekliyor@1 1000 [1:acik]', 'karar_bekliyor@2 1000 [2:acik,5/L-1:acik]'], ['karar_bekliyor@1 1000 [1:acik,5/L-1:acik]', 'karar_bekliyor@2 1000 [2:acik]'],
+      ['karar_bekliyor@1 1000 [1:acik]', 'karar_bekliyor@2 1000 [2:acik,5/L-1:acik]'], ['karar_bekliyor@1 1000 [1:acik,5/L-1:acik]', 'karar_bekliyor@2 1000 [1:acik]'],
     ]);
   });
   test('bölünen işin kabulü iki reddi de anar: önce kendi reddinin parçası gider, sonra üst işinki', () => {

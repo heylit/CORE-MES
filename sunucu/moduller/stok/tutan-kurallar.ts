@@ -42,8 +42,6 @@ export interface TutanHareketi {
   geriAlinan?: GeriAlinan;
   // Girişin bütün geri alınıp artanının yeniden yazıldığı azaltma: artan kadarı hiç çıkmamıştır, tutanıyla yerinde kalır.
   artan?: { miktar: bigint; yer: DilimYeri };
-  // Kendi lotuna ayrılan parça aynı işlemde kırmızıya bırakıldı: ayrılan, başka kaydın da tuttuğudur.
-  kirmiziyaAyriliyor?: true;
 }
 export interface IslemeSonucu {
   dilimler: Dilim[];
@@ -181,21 +179,24 @@ function kaynaktanAl(
   // aynı kaydın sonraki bırakması henüz bırakmadığı dilimedir.
   const eksikKayit = (d: Dilim): number => aranan.filter((o) => !d.tutanlar.some((x) => kimlik(x) === kimlik(o) && tutuyorMu(x))).length;
   // Bölünen işin kabulü üst işlerin reddini de anar; işin kendi reddinin parçası önce gider, sonra en yakın üst işinki. İşin numarası üstününkinden büyüktür.
+  // Aynı işin iki reddinden sonrakinin parçası önce gider: ondan önce bölünmüş kol yalnız eskisini kaldırabilir.
   const retIsi = (o: { kayit: string }): number => Number(o.kayit.split('/')[0]);
   const reddiYakin = (d: Dilim): number => aranan.reduce((n, o) => (o.tur === 'lot_reddi' && tutar(d, o) ? Math.max(n, retIsi(o) === h.uretimEmriId ? Number.MAX_SAFE_INTEGER : retIsi(o)) : n), 0);
   const vazgecme = h.olaylar.some((o) => o.olay === 'vazgec'), aykiri = (d: Dilim): number => Number(g === undefined && h.donusuyor !== true && !kaliteyeUyar(d, h, vazgecme));
   // Kaydın kendi parçası kalitesi değişmeden taşınırken (çoğu kez bırakılmak üzere) ya da stoktan çıkarken yazılan kalite seçmez. Önce yalnız o kaydın tuttuğu gider,
   // sonra başka kaydın hükmünü de taşıyan (o kayıt parçasını sonra bırakabilir), en son başka kaydın da tuttuğu.
   const yerindeTasinan = geriVerilen.length > 0 && kaynak.kaliteDurumu === h.hedef?.kaliteDurumu, kontroldenCikan = h.hedef === null && aranan.some((o) => KONTROL_TURLERI.includes(o.tur));
+  // Hatalı kaydı kısmi kararla bölünürken ilk ayrılan kararı verilendir; stok payın kırmızısını önce onunla döndürür: başka kaydın da tuttuğu önce gider.
+  const bolunen = yerindeTasinan && aranan.some((o) => o.olay === 'birak' && o.tur === 'hatali') && geriVerilen.some((o) => o.tur === 'hatali');
   const baskasinin = (d: Dilim): number => {
     if (g !== undefined || !(yerindeTasinan || kontroldenCikan)) return 0;
     const kendisinin = (x: Tutan): boolean => [...aranan, ...geriVerilen].some((o) => ayniKontrol(o, x)), suren = d.tutanlar.filter(tutuyorMu);
-    if (h.kirmiziyaAyriliyor === true) return Number(suren.every(kendisinin));
+    if (bolunen) return Number(suren.every(kendisinin));
     if (suren.length === 0 || !suren.every(kendisinin)) return 2;
     return d.tutanlar.every(kendisinin) ? 0 : 1;
   };
   const adaylar = dilimler.filter((d) => ayniYer(d.yer, kaynak)).sort((a, b) =>
-    baskasinin(a) - baskasinin(b) || Number(bilinen(b)) - Number(bilinen(a)) || eksikKayit(a) - eksikKayit(b) || reddiYakin(b) - reddiYakin(a) || aykiri(a) - aykiri(b) || oncelik(a) - oncelik(b) || cekilmis(a) - cekilmis(b) || yon * (a.no - b.no));
+    baskasinin(a) - baskasinin(b) || Number(bilinen(b)) - Number(bilinen(a)) || eksikKayit(a) - eksikKayit(b) || reddiYakin(b) - reddiYakin(a) || aykiri(a) - aykiri(b) || oncelik(a) - oncelik(b) || cekilmis(a) - cekilmis(b) || (reddiYakin(a) > 0 ? b.no - a.no : yon * (a.no - b.no)));
   const otekiler = dilimler.filter((d) => !ayniYer(d.yer, kaynak));
   const kalan: Dilim[] = [], alinan: Dilim[] = [];
   let istenen = h.miktar, belirsiz = 0n, tutmayaniBirakti = 0n, bilinmeyeniBirakti = 0n;
