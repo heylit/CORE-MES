@@ -1,5 +1,6 @@
 // 5739: önceki operasyon sayılmadan hatalı ayrılan parçanın kararı o operasyonun çıktısından düşer; ham maddeye dokunulmaz, sayımla kapanır.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { ONCULLU, kararDizisiOrtami } from './karar-dizisi-ortak.test.ts';
 
@@ -44,6 +45,26 @@ for (const lotlu of [true, false]) describe(`önceki operasyon sayılmadan karar
       assert.equal(await t.duran(x), 'ham 20, OP10 40, OP20 -5');
     });
   }
+  for (const karar of ['K', 'H']) test(`önceki operasyon fasonda, karar gidişten önce: ${karar === 'K' ? 'kabul' : 'hurda'}`, async () => {
+    const f = await t.isKur({ stok: '65' }), x = { k: f.k, emirler: new Map([['', f.k.id]]), bekleyen: [] };
+    await t.yurut(x, `10:9 A1 ${karar}`);
+    await t.gidis(f, 9);
+    assert.equal(await t.duran(x), 'ham 20, OP10 45, OP20 -5');
+    await t.donusYazildi(f, 9);
+    const donenler = await t.sql<{ konum: number; parti: number | null; statu: number; m: string }>(
+      'SELECT konum_id AS konum, parti_id::int AS parti, statu_id AS statu, miktar::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id <> $2 AND miktar > 0', [x.k.ham, x.k.konum]);
+    for (const d of donenler) {
+      const g = await t.istek<{ teslim: { id: number; surum: number } }>('yonetici', 'POST', '/stok/teslimler/gonder', {
+        malzemeId: x.k.ham, miktar: d.m, statuId: d.statu, partiId: d.parti, kaynak: { konumId: d.konum }, hedef: { istasyonId: t.istasyon() }, uretimEmriId: x.k.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID(),
+      });
+      assert.equal(g.durum, 200, JSON.stringify(g.govde));
+      const a = await t.istek('yonetici', 'POST', `/stok/teslimler/${String(g.govde.teslim.id)}/teslim-al`, { surum: g.govde.teslim.surum, alinan: d.m });
+      assert.equal(a.durum, 200, JSON.stringify(a.govde));
+    }
+    assert.deepEqual((await t.istasyonda(f)).map(([, m]) => m), [40, 20]);
+    await t.yurut(x, '30:8');
+    assert.deepEqual((await t.istasyonda(f)).map(([, m]) => m), [20]);
+  });
   test('önceki operasyon başka istasyonda', async () => {
     const x = await t.kurVeYurut('10:9 A1 K', { adimlar: ONCULLU.map((a) => (a.op === 20 ? { ...a, ayriIstasyon: true } : a)) });
     assert.equal(await t.duran(x), 'ham 20, OP10 45, OP20 -5');
