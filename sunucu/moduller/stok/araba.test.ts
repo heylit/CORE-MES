@@ -25,8 +25,8 @@ describe('4868 araba kuralları', () => {
   test('arabaya alma: başkasının payı ikinci kez alınmaz; kimse almadıysa istenenden fazlası geçer; kalan yoksa alınmaz', () => {
     const b = [{ kisiAd: 'ORN B', miktar: '25' }];
     assert.equal(arabayaAlmaEngeli(40_000n, b, 15_000n), null);
-    assert.equal(arabayaAlmaEngeli(40_000n, b, 15_001n), 'Arabada: ORN B 25. En çok 15 alabilirsiniz.');
-    assert.equal(arabayaAlmaEngeli(25_000n, b, 1n), 'Arabada: ORN B 25. Götürülecek kalmadı.');
+    assert.equal(arabayaAlmaEngeli(40_000n, b, 15_001n), 'Sepette: ORN B 25. En çok 15 alabilirsiniz.');
+    assert.equal(arabayaAlmaEngeli(25_000n, b, 1n), 'Sepette: ORN B 25. Götürülecek kalmadı.');
     assert.equal(arabayaAlmaEngeli(40_000n, [], 55_000n), null);
     assert.match(arabayaAlmaEngeli(0n, [], 1n) ?? '', /tamamı yolda ya da alındı/);
   });
@@ -129,7 +129,7 @@ describe('stok: depocunun arabası (gerçek PostgreSQL)', { timeout: 240_000 }, 
       const c = await Promise.all([al('depo', k, k.i.id, '40'), al('depo2', k, k.i.id, '40')]);
       assert.deepEqual(c.map((x) => x.durum).sort(), [200, 400], JSON.stringify(c.map((x) => x.govde.mesaj)));
       const [kaybeden, sahibi] = c[0]!.durum === 200 ? ['depo2', 'depo'] : ['depo', 'depo2'];
-      assert.equal(c.find((x) => x.durum === 400)!.govde.mesaj, `Arabada: ORN ${sahibi} 40. Götürülecek kalmadı.`);
+      assert.equal(c.find((x) => x.durum === 400)!.govde.mesaj, `Sepette: ORN ${sahibi} 40. Götürülecek kalmadı.`);
       assert.deepEqual([(await araba(sahibi, k.h)).map((x) => Number(x.miktar)), await araba(kaybeden, k.h)], [[40], []]);
     }
   });
@@ -140,7 +140,7 @@ describe('stok: depocunun arabası (gerçek PostgreSQL)', { timeout: 240_000 }, 
     tamam(await al('depo2', k, k.i.id, '20'));
     tamam(await al('depo', k, k.i.id, '10'));
     const c = await al('depo', ikinci, k.i.id, '15');
-    assert.deepEqual([c.durum, c.govde.mesaj], [400, 'Arabada: ORN depo2 20. En çok 20 alabilirsiniz.']);
+    assert.deepEqual([c.durum, c.govde.mesaj], [400, 'Sepette: ORN depo2 20. En çok 20 alabilirsiniz.']);
     tamam(await al('depo', ikinci, k.i.id, '10'));
     assert.deepEqual((await araba('depo', k.h)).map((x) => Number(x.miktar)), [10, 10]);
   });
@@ -148,7 +148,7 @@ describe('stok: depocunun arabası (gerçek PostgreSQL)', { timeout: 240_000 }, 
   test('P1: kalan arabalar arasında paylaşılır; miktar artırma da denetlenir, azaltma her zaman geçer', async () => {
     const k = await kurulum('100', '40');
     tamam(await al('depo', k, k.i.id, '25'));
-    assert.equal((await al('depo2', k, k.i.id, '16')).govde.mesaj, 'Arabada: ORN depo 25. En çok 15 alabilirsiniz.');
+    assert.equal((await al('depo2', k, k.i.id, '16')).govde.mesaj, 'Sepette: ORN depo 25. En çok 15 alabilirsiniz.');
     tamam(await al('depo2', k, k.i.id, '10'));
     const [satir] = await araba('depo2', k.h);
     const degistir = (miktar: string) => istek<SepetCevabi>('depo2', 'POST', `/stok/sepet/satirlar/${satir!.id}/degistir`, { miktar });
@@ -222,7 +222,7 @@ describe('stok: depocunun arabası (gerçek PostgreSQL)', { timeout: 240_000 }, 
     const satirlar = await araba('depo', k.h);
     tamam(await devral('depo2', satirlar[0]!.id, 'depo'));
     assert.deepEqual((await araba('depo2', k.h)).map((x) => Number(x.miktar)), [20]);
-    assert.equal((await devral('depo2', satirlar[1]!.id, 'depo')).govde.mesaj, 'İsteğin kalanı zaten arabada; bu satır fazla.');
+    assert.equal((await devral('depo2', satirlar[1]!.id, 'depo')).govde.mesaj, 'İsteğin kalanı zaten sepette; bu satır fazla.');
     await birak('depo2', (await araba('depo2', k.h)).map((x) => ({ satirId: x.id })));
     assert.equal(await yolda(k.i.id), 40);
   });
@@ -277,7 +277,7 @@ describe('stok: depocunun arabası (gerçek PostgreSQL)', { timeout: 240_000 }, 
     assert.equal((await devral('depo2', satir!.id, 'depo')).govde.mesaj, 'Satır başkasına geçti; liste yenilendi.');
     assert.equal((await birak('depo', [{ satirId: satir!.id }])).kalanlar[0]!.neden, 'Satır başkasına geçti; liste yenilendi.');
     const b = await o().vt.sorgu<{ kisi: number; metin: string }>("SELECT kisi_id AS kisi, metin FROM bildirim_kaydi WHERE tur = 'stok.araba-devralindi' AND baslik LIKE $1", [`${k.i.no}:%`]);
-    assert.deepEqual(b, [{ kisi: id('depo'), metin: '40 adet malzemeyi ORN depo2 götürüyor; arabandan çıktı.' }]);
+    assert.deepEqual(b, [{ kisi: id('depo'), metin: '40 adet malzemeyi ORN depo2 götürüyor; sepetinden çıktı.' }]);
     assert.equal((await birak('depo2', [{ satirId: satir!.id }])).teslimler.length, 1);
   });
 
@@ -320,7 +320,7 @@ describe('stok: depocunun arabası (gerçek PostgreSQL)', { timeout: 240_000 }, 
     tamam(await al('depo', k, k.i.id, '40'));
     tamam(await istek('depo2', 'POST', `/stok/malzeme-istekleri/${k.i.id}/iptal-et`, { surum: k.i.surum }));
     const [satir] = await araba('depo', k.h);
-    assert.equal((await birak('depo', [{ satirId: satir!.id }])).kalanlar[0]!.neden, 'İstek kapandı; malzemeyi depoya bırakıp satırı arabadan çıkarın.');
+    assert.equal((await birak('depo', [{ satirId: satir!.id }])).kalanlar[0]!.neden, 'İstek kapandı; malzemeyi depoya bırakıp satırı sepetten çıkarın.');
     assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_teslim WHERE malzeme_id = $1', [k.h]))!.n, 0);
     assert.equal((await devral('depo2', satir!.id, 'depo')).durum, 409);
     tamam(await istek('depo', 'POST', `/stok/sepet/satirlar/${satir!.id}/sil`, {}));
