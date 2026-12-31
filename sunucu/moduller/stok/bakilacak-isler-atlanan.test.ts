@@ -4,7 +4,7 @@ import { describe, test } from 'node:test';
 import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { bakilacakIsleriHesapla } from './bakilacak-isler.ts';
 import { partiKaliteDurumuYap } from './disari.ts';
-import type { Emir } from './karar-eksisi-ortak.test.ts';
+import { isizCikar, type Emir } from './karar-eksisi-ortak.test.ts';
 import { urunHesabiOrtami } from './urun-hesabi-ortak.test.ts';
 
 // 5771: kırmızı parça yola çıkar, teslim alınmadan sonraki operasyonda sayılır; devamı serbest görünür. Veriler uydurmadır (ORN-).
@@ -40,5 +40,18 @@ describe('Bakılacak işler: teslim alınmadan sayılan kırmızı parça', { ti
     const cevap = await t.istek('yonetici', 'POST', '/kalite-merkezi/kayitlar/ncr/orn-ba-1/yaz', { govde: { no: 'ORN-BA-1', durum: 'Açık', lot: no, emir: '' }, surum: null });
     assert.equal(cevap.durum, 200);
     assert.deepEqual([await t.urunu(e), await liste(e)], [[0, 0, 5], []]);
+  });
+
+  for (const [ad, cikan] of [['hepsi', 5], ['ikisi', 2]] as const) test(`ürünün ${ad} elden çıkınca satır durur`, async () => {
+    const e = await kur(5, 5);
+    await t.yurut(e, '30+5');
+    const u = (await t.o().vt.tek<{ m: number; p: number; k: number }>(
+      'SELECT b.malzeme_id AS m, b.parti_id AS p, b.konum_id AS k FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE p.uretim_emri_id = $1 AND b.malzeme_id <> $2 AND b.miktar > 0', [e.id, t.yer.hm]))!;
+    const { id } = await t.kisi('yonetici');
+    await isizCikar(t.o().vt, { malzemeId: u.m, partiId: u.p, konumId: u.k, statuId: null }, cikan, id);
+    assert.deepEqual(await liste(e), [[20, 5, true]]);
+    if (cikan === 5) return;
+    await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId: u.p, hedef: 'red', aciklama: 'ORN karar' }));
+    assert.deepEqual([await t.urunu(e), await liste(e)], [[0, 0, 3], [[20, 5, true]]]);
   });
 });
