@@ -243,6 +243,12 @@ describe('tutulan parçanın dilimleri (5563)', () => {
       assert.deepEqual([s.takaslanan, s.tutmayaniBirakti], [0n, 2000n]);
     }
   });
+  test('ilgisiz işin parçasıyla yer değiştirmez: numarası aradaki işin aralığında olmayan reddin parçası fark kalır', () => {
+    for (const [ret, takas] of [['900/L-9', 0n], ['4/L-9', 0n], ['8/L-9', 2000n]] as const) {
+      const s = hareketiIsle([redli(1, ret), redli(2, '5/L-1', 2)], retKalkti(['5/L-1'], 8), 9);
+      assert.deepEqual([s.takaslanan, s.tutmayaniBirakti], [takas, 2000n - takas], ret);
+    }
+  });
   test('başka statüde ya da malzemede duran, ya da başka reddin de tuttuğu parçayla yer değiştirmez', () => {
     const baskaYer = (x: Partial<DilimYeri>): Dilim => { const d = redli(2, '5/L-1', 2); return { ...d, yer: { ...d.yer, ...x } }; };
     const ikiRet: Tutan = { tur: 'lot_reddi', kayit: '6/L-9', hukum: null, kaldirildi: false };

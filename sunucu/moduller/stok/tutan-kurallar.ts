@@ -253,12 +253,15 @@ function reddiTakasla(alinan: readonly Dilim[], otekiler: readonly Dilim[], h: T
   if (h.geriAlinan !== undefined || kalkan.length === 0 || h.kaynak?.kaliteDurumu !== 'red') return { alinan: [...alinan], otekiler: [...otekiler], takaslanan: 0n };
   const yalnizRet = (d: Dilim): boolean => { const suren = d.tutanlar.filter(tutuyorMu); return !d.bilinmiyor && suren.length > 0 && suren.every((t) => t.tur === 'lot_reddi'); };
   const kalkani = (d: Dilim): boolean => kalkan.some((o) => d.tutanlar.some((t) => kimlik(t) === kimlik(o) && tutuyorMu(t)));
+  // Aradaki iş: numarası reddi kalkan üst işinkinden büyük, bırakan kolunkinden küçük ya da ona eşittir; dışındaki işin parçası ilgisizdir, fark kalır.
+  const isi = (x: { kayit: string }): number => Number(x.kayit.split('/')[0]);
+  const aradaki = (d: Dilim): boolean => d.tutanlar.filter(tutuyorMu).every((t) => isi(t) <= (h.uretimEmriId ?? 0) && kalkan.some((o) => isi(o) < isi(t)));
   const acilir = (d: Dilim): boolean => sonrakiTutanlar(d.tutanlar, h).every((t) => !tutuyorMu(t));
   const cikan: Dilim[] = [];
   let duran = [...otekiler], takaslanan = 0n;
   for (const d of alinan) {
     let kalan = d.miktar;
-    while (kalan > 0n && yalnizRet(d) && !kalkani(d)) {
+    while (kalan > 0n && yalnizRet(d) && !kalkani(d) && aradaki(d)) {
       const e = duran.find((x) => x.yer.malzemeId === d.yer.malzemeId && x.yer.statuId === d.yer.statuId && x.yer.kaliteDurumu === 'red' && yalnizRet(x) && kalkani(x) && acilir(x));
       if (e === undefined) break;
       const m = e.miktar < kalan ? e.miktar : kalan;
