@@ -117,6 +117,11 @@ export async function lotunKalkani(db: Db, konumId: number, malzemeIdler: readon
       WHERE ret OR (kendi AND id > COALESCE((SELECT max(id) FROM h WHERE ret AND kendi), 0)) GROUP BY 1, 2, 3, 4`, [malzemeIdler, konumId, emirler, [...redler, ...kalkanlar]]);
   return bolunmus || satirlar.some((x) => x.ret && !x.kendi) ? satirlar.filter((x) => !x.ret).map(({ malzemeId, statuId, miktar }) => ({ malzemeId, statuId, miktar })) : null;
 }
+// Sayımı geri alınıp konuma, sayımdan önceki hâline dönen parça, eskiden yeniye.
+export const sayimdanDonenler = (db: Db, konumId: number, malzemeId: number, emirId: number): Promise<{ malzemeId: number; miktar: string; zaman: string }[]> =>
+  db.sorgu(
+    `SELECT h.malzeme_id AS "malzemeId", h.miktar::text AS miktar, (extract(epoch FROM h.zaman) * 1000000)::bigint::text AS zaman FROM stok_hareketi h
+      WHERE h.malzeme_id = $1 AND h.hedef_konum_id = $2 AND h.uretim_emri_id = $3 AND (h.kaynak_konum_id IS NULL OR h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id) ORDER BY h.id`, [malzemeId, konumId, emirId]);
 // 5625: emrin konumdaki lot retleri ve reddi kaldıran hareketleri, yazılış sırasıyla. once: hareket verilen andan (işin bölünmesinden) önce mi.
 export const lotReddiHareketleri = (db: Db, konumId: number, malzemeIdler: readonly number[], emirId: number, an: string): Promise<(StatuMiktari & { ret: boolean; once: boolean; zaman: string; aciklama: string })[]> =>
   db.sorgu(
