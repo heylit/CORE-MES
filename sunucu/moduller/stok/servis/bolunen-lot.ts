@@ -471,27 +471,20 @@ export async function lotunPaylariniAyir(db: Db, kisiId: number, partiIdler: rea
 
 // Kalite kararı: karar bekleyen ya da kırmızı satırı azalan lotun işi, aynı işlemde partilerinin payını ayırır.
 // kabul: reddedilmiş lotu yeniden kabul eden işin serbest bıraktığı; önce onun payıdır.
-export const kaliteAkisinda = <T>(db: Db, kisiId: number, yaz: () => Promise<T>, kabul?: (sonuc: T) => LotKabulu): Promise<T> => akistan(db, 'kalite', async () => {
+export const kaliteAkisinda = <T>(db: Db, kisiId: number, yaz: () => Promise<T>, g: { kabul?: (sonuc: T) => LotKabulu; araAdim?: boolean } = {}): Promise<T> => akistan(db, 'kalite', async () => {
   const sonuc = await yaz();
   const partiler = karariCikanlariAl(db);
   if (partiler.length > 0) {
-    await lotunPaylariniAyir(db, kisiId, partiler, kabul?.(sonuc) ?? null);
-    const uyarilar = await kabulEdilenleEksiyiKapat(db, kisiId, partiler);
-    if (uyarilar.length > 0) return uyariliSonuc(db, sonuc, uyarilar);
+    await lotunPaylariniAyir(db, kisiId, partiler, g.kabul?.(sonuc) ?? null);
+    const uyarilar = g.araAdim === true ? [] : await kabulEdilenleEksiyiKapat(db, kisiId, partiler);
+    if (uyarilar.length > 0) kapanisUyarilari.set(db, [...kapanisUyarilari.get(db) ?? [], ...uyarilar]);
   }
   return sonuc;
 });
-// Cevabında uyarı alanı olan kararda uyarı cevaba eklenir; ötekilerde kararı yazan, işlemin sonunda okur.
+// Kapanışın uyarıları kararın kendi cevabına buradan eklenir; okunan silinir.
 const kapanisUyarilari = new WeakMap<Db, string[]>();
 export function kapanisUyarilariAl(db: Db): string[] {
   const uyarilar = kapanisUyarilari.get(db) ?? [];
   kapanisUyarilari.delete(db);
   return uyarilar;
-}
-function uyariliSonuc<T>(db: Db, sonuc: T, uyarilar: readonly string[]): T {
-  if (typeof sonuc === 'object' && sonuc !== null && 'uyari' in sonuc && (sonuc.uyari === null || typeof sonuc.uyari === 'string')) {
-    return { ...sonuc, uyari: [sonuc.uyari, ...uyarilar].filter((u) => u !== null).join(' ') };
-  }
-  kapanisUyarilari.set(db, [...kapanisUyarilari.get(db) ?? [], ...uyarilar]);
-  return sonuc;
 }
