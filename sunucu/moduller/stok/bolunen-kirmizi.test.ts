@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { bakilacakIsleriHesapla } from './bakilacak-isler.ts';
 import { bolunenKirmiziOrtami } from './bolunen-kirmizi-ortak.test.ts';
+import { partiKaliteDurumuYap } from './disari.ts';
+import type { Emir } from './karar-eksisi-ortak.test.ts';
 
 // 5772: kırmızı parça üst işin lotunda dururken kol onu sayar; kolun sonraki operasyonu ve ürünü de kırmızı kalır, eksi doğmaz.
 describe('bölünen işte üst işin kırmızı parçası', { timeout: 420_000 }, () => {
   const t = bolunenKirmiziOrtami('stok_bolunen_kirmizi');
+  const liste = async (e: Emir): Promise<unknown[]> => (await t.o().vt.okumaTx((db) => bakilacakIsleriHesapla(db))).filter((s) => s.emirId === e.id && s.neden === 'atlanan-kirmizi').map((s) => [s.opNo, Number(s.miktar)]);
   for (const [ad, once, teslim] of [
     ['bölünmeden önce kırmızı', true, false], ['bölünmeden önce kırmızı, teslim alınır', true, true],
     ['bölündükten sonra kırmızı', false, false], ['bölündükten sonra kırmızı, teslim alınır', false, true],
@@ -49,7 +52,22 @@ describe('bölünen işte üst işin kırmızı parçası', { timeout: 420_000 }
     const { kol } = await t.bol(true);
     await t.gonder(kol, 35);
     await t.say(kol, 20, 3);
-    const l = (await t.o().vt.okumaTx((db) => bakilacakIsleriHesapla(db))).filter((s) => s.neden === 'atlanan-kirmizi').map((s) => [s.emirId, s.opNo, Number(s.miktar)]);
-    assert.deepEqual(l, [[kol.id, 20, 3]]);
+    assert.deepEqual(await liste(kol), [[20, 3]]);
+  });
+
+  // 5777: eksi kolda, serbest ürün kolun katıldığı işte; satır ürün kırmızıya alınana kadar durur.
+  test('birleşen kolun atladığı kırmızı, üst iş bitince de listede', async () => {
+    const { id } = await t.kisi('yonetici'), statuId = t.statu.get(10)!;
+    const { ust, kol } = await t.bol(false, async (e) => {
+      await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId: e.parti, hedef: 'red', aciklama: 'ORN karar', uretimEmriId: e.id, satirlar: [{ konumId: e.ist.konum, statuId, kaliteDurumu: 'serbest', miktar: '10' }] }));
+      await t.gonder(e, 10);
+      await t.gonder(e, 25, 'serbest');
+    });
+    await t.say(kol, 20, 30);
+    await t.say(ust, 20, 5);
+    assert.deepEqual(await liste(kol), [[20, 10]]);
+    for (const e of [kol, ust]) await t.bitir(e, 20);
+    await t.say(ust, 30, 35);
+    assert.deepEqual(await liste(kol), [[20, 10]]);
   });
 });

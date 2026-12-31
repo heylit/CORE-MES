@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { bakilacakIsleriHesapla } from './bakilacak-isler.ts';
 import type { BasIsi } from './bas-operasyon-ortak.test.ts';
 import { partiKaliteDurumuYap } from './disari.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
@@ -84,6 +85,15 @@ describe('uygunsuz parça önceki istasyondan sayılır', { timeout: 420_000 }, 
   for (const [ad, olaylar, beklenen, g] of DENEMELER) test(ad, async () => {
     assert.equal(await parcalar(await kos(olaylar, g)), beklenen);
     await t.defter();
+  });
+
+  // 5777: ürün kırmızıyken liste boş yere uyarmaz; uygunsuzluk kapanınca da.
+  for (const [ad, g] of [['önceki istasyonda', {}], ['aynı istasyonda', { ayri: undefined } as unknown as BasIsi]] as const) test(`kırmızı ilerleyen iş "Bakılacak işler"de çıkmaz: ${ad}`, async () => {
+    const liste = async (e: Emir): Promise<string[]> => (await t.o().vt.okumaTx((db) => bakilacakIsleriHesapla(db))).filter((s) => s.emirId === e.id).map((s) => s.neden);
+    const e = await kos('10+3 N3 20+3 30+3', g);
+    assert.deepEqual(await liste(e), []);
+    await kapat(e);
+    assert.deepEqual(await liste(e), []);
   });
 
   test('aynı istasyonda öteki işin sağlam parçası etkilenmez', async () => {
