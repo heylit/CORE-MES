@@ -3,6 +3,7 @@ name: test-gecesi
 # Test robotu (ADR 0019, kart 4861) her gece ana dalda, boş veritabanı ve örnek veriyle bütün rollerin işini baştan sona yapar.
 # Turlar ayrı makinede, ayrı veritabanında yan yana koşar: robot, tarayıcıda tıklayan operatör, hata yapan insan, sayfa yerleşimi, telefon ve tablet, zorlama, plan karşılaştırması.
 # Sonu "-lot" olan turlar aynı denemeyi "Üretim lotu akışı" ayarı açıkken koşar (5506); ötekiler ayar kapalıyken koşmayı sürdürür.
+# Pazar gecesi (en az paket ve yazar testi olan gece) sunucu testleri de koşar: doğal sorgu planıyla, "dogal-plan" adlı kendi işlerinde (5102 D40).
 # Main'e giren her paketten sonra yalnız kısa tur (altı tıklama senaryosu) koşar; ikisi de elle, tur seçilerek başlatılabilir.
 # Birleştirmeyi durdurmaz; sonuç koşunun özet sayfasındadır. Düşen ya da denenmeyen adım varsa iş kırmızı olur. İstenince elle de başlar.
 on:
@@ -18,7 +19,7 @@ on:
         description: 'Hangi tur koşsun'
         type: choice
         default: hepsi
-        options: [hepsi, kisa, robot, tiklama, hata-yapan-insan, yerlesim, telefon, zorlama, zorlama-sinavi, plan-esitligi, robot-lot, tiklama-lot, hata-yapan-insan-lot, zorlama-lot]
+        options: [hepsi, kisa, robot, tiklama, hata-yapan-insan, yerlesim, telefon, zorlama, zorlama-sinavi, plan-esitligi, robot-lot, tiklama-lot, hata-yapan-insan-lot, zorlama-lot, dogal-plan]
       gun:
         description: 'Kaç iş günü koşsun (1-22)'
         default: '3'
@@ -54,6 +55,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       turlar: ${{ steps.sec.outputs.turlar }}
+      dogal: ${{ steps.dogal.outputs.kos }}
     steps:
       - id: sec
         env:
@@ -81,12 +83,23 @@ jobs:
         run: |
           [ "$TUR" = kisa ] && TUR=tiklama
           turlar=$(jq -c --arg tur "$TUR" 'map(select($tur == "hepsi" or .ad == $tur))' <<< "$TURLAR")
-          [ "$turlar" != '[]' ] || { echo "Bilinmeyen tur: $TUR"; exit 1; }
+          [ "$turlar" != '[]' ] || [ "$TUR" = dogal-plan ] || { echo "Bilinmeyen tur: $TUR"; exit 1; }
           echo "turlar=$turlar" | tee -a "$GITHUB_OUTPUT"
+      # Koşu istendiği günden sonra, 02-05 UTC arasında başlar; pazar gecesi 12 saat geriden okunur ki erken başlasa da şaşmasın.
+      - id: dogal
+        env:
+          TUR: ${{ github.event_name == 'push' && 'kisa' || inputs.tur || 'hepsi' }}
+          OLAY: ${{ github.event_name }}
+        run: |
+          kos=false
+          [ "$TUR" = dogal-plan ] && kos=true
+          [ "$OLAY" = schedule ] && [ "$(date -u -d '12 hours ago' +%u)" = 7 ] && kos=true
+          echo "kos=$kos" | tee -a "$GITHUB_OUTPUT"
 
   tur:
     name: ${{ matrix.ad }}
     needs: secim
+    if: needs.secim.outputs.turlar != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -180,3 +193,107 @@ jobs:
           path: /tmp/tmiv2-robot
           if-no-files-found: ignore
           retention-days: 14
+
+  # Sunucu testleri öteki koşularda plan_cache_mode = force_generic_plan ile koşar (test-vt.ts). O ayarın gizlediği hata (değere özel planın
+  # planlama hatası) haftada bir burada aranır. Yalnız haber verir; gece turlarının raporuna yazılmaz.
+  dogal-plan-hazirlik:
+    needs: secim
+    if: needs.secim.outputs.dogal == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matris: ${{ steps.plan.outputs.sunucu_matris }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ci-sureler
+          key: ci-sureler-${{ github.run_id }}
+          restore-keys: ci-sureler-
+      - id: plan
+        env:
+          SUNUCU: 'true'
+        run: node araclar/ci-plan.ts plan --olay schedule --cikti ci-plan --sureler .ci-sureler/sureler.json < /dev/null >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dogal-plan
+          path: ci-plan
+          if-no-files-found: error
+          retention-days: 7
+
+  dogal-plan:
+    needs: dogal-plan-hazirlik
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        parca: ${{ fromJSON(needs.dogal-plan-hazirlik.outputs.matris) }}
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tmiv2_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TMIV2_TEST_DOGAL_PLAN: 1
+      TMIV2_TEST_ESZAMANLI: 8
+      TMIV2_PG_HAVUZ: 10
+      TMIV2_PG_DATABASE: tmiv2
+      TMIV2_TEST_DOSYALARI: ci-plan/sunucu-${{ matrix.parca }}.txt
+      TMIV2_TEST_SABLON_KULLANICI: tmiv2_test_kurucu
+      TMIV2_TEST_SABLON_PAROLA: tmiv2-kurucu
+    steps:
+      - uses: actions/checkout@v4
+      - id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - id: paketler
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.cache
+            !node_modules/.vite
+          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.paketler.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Test sunucusunun ayarı ve rolleri
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET max_wal_size = '4GB'" \
+            -c "SELECT pg_reload_conf()"
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
+            -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "CREATE ROLE $TMIV2_TEST_SABLON_KULLANICI LOGIN CREATEDB PASSWORD '$TMIV2_TEST_SABLON_PAROLA'" \
+            -c "GRANT pg_signal_backend TO $TMIV2_TEST_SABLON_KULLANICI"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dogal-plan
+          path: ci-plan
+      # Önce koşacak dosyalar yazılır: parça kesilse de hangi dosyanın bitmediği günlükten okunur.
+      - name: Sunucu testleri
+        shell: bash
+        run: |
+          sed 's/^/PLAN: /' "$TMIV2_TEST_DOSYALARI"
+          npm run test:sunucu
