@@ -1,6 +1,6 @@
 import type { BakilacakIs, BakilacakIsNedeni } from '#paylasilan/sozlesme/stok.ts';
 import type { EksikDal } from '../uretim-emirleri/disari.ts';
-import type { AtlananKirmizi, DonusAkisi, DonusHareketi, EksikTeslim, GecenIs, GecenIsYeri, GirmeyenUrun, IslemeyenLot, KarisanIs } from './sorgular/bakilacak-isler/sorgular.ts';
+import type { IsEksisi, DonusAkisi, DonusHareketi, DuranKirmizi, EksikTeslim, GecenIs, GecenIsYeri, GirmeyenUrun, IslemeyenLot, KarisanIs } from './sorgular/bakilacak-isler/sorgular.ts';
 
 // 5515: hesabın satırlarından ekranın satırları. Miktar her zaman "en çok"tur; bilinmiyorsa null kalır.
 type Satir = Omit<BakilacakIs, 'emirNo' | 'birim' | 'once'>;
@@ -135,10 +135,16 @@ export function girmeyenSatiri(u: GirmeyenUrun): Satir {
   };
 }
 
-// Kırmızıdan ve eksiden az olanı kadar parça serbest ilerlemiş olabilir.
-export const atlananSatiri = (a: AtlananKirmizi): Satir => ({
-  anahtar: `atlanan-kirmizi-${String(a.emirId)}-${String(a.statuId)}`, neden: 'atlanan-kirmizi', emirId: a.emirId, opNo: a.opNo, miktar: Number(a.eksi) < Number(a.kirmizi) ? a.eksi : a.kirmizi, malzemeId: a.malzemeId, sevkEdildi: false, elde: true,
-  ayrinti: [`Lot ${a.lotlar.join(', ')}, kırmızı parçanın durduğu yer ${a.yerler.join(', ')}`, 'Sevk edildiyse kalite değerlendirsin', 'Satır, istasyondaki kırmızı kayıt hurdaya ayrılınca kalkar; önce serbest görünen parçayı kırmızıya alın'],
+// Kırmızıdan ve eksiden az olanı kadar parça serbest ilerlemiş olabilir. Bölünmüş işte kırmızı üst işin, eksi kolun olabilir (koku: emrin bölünmediği işi).
+export const atlananSatirlari = (kirmizilar: readonly DuranKirmizi[], eksiler: readonly IsEksisi[], koku: (emirId: number) => number): Satir[] => eksiler.flatMap((e) => {
+  const l = kirmizilar.filter((k) => koku(k.emirId) === koku(e.emirId) && k.malzemeId === e.malzemeId && k.statuId === e.statuId);
+  if (l.length === 0) return [];
+  const kirmizi = l.reduce((t, k) => t + binde(Number(k.miktar)), 0), miktar = Math.min(kirmizi, binde(Number(e.miktar)));
+  const adlar = (sec: (k: DuranKirmizi) => string[]): string => [...new Set(l.flatMap(sec))].sort().join(', ');
+  return [{
+    anahtar: `atlanan-kirmizi-${String(e.emirId)}-${String(e.statuId)}`, neden: 'atlanan-kirmizi', emirId: e.emirId, opNo: e.opNo, miktar: String(miktar / 1000), malzemeId: e.malzemeId, sevkEdildi: false, elde: true,
+    ayrinti: [`Lot ${adlar((k) => k.lotlar)}, kırmızı parçanın durduğu yer ${adlar((k) => k.yerler)}`, 'Sevk edildiyse kalite değerlendirsin', 'Satır, istasyondaki kırmızı kayıt hurdaya ayrılınca kalkar; önce serbest görünen parçayı kırmızıya alın'],
+  }];
 });
 
 export const eksikDalSatiri = (d: EksikDal & { engel: string | null }): Satir => ({
