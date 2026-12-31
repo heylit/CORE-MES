@@ -1165,7 +1165,7 @@ function kontrolYerleri(adimlar: readonly KontrolAdimi[], tipId: number, tur: Fa
     const sonraki = sirali[n + 1];
     // 4298 (Risk): ardında dış kontrol adımı olan fasona otomatik adım konmaz; araya girse dış kontrolün öncülü fason olmaktan çıkardı.
     if (sonraki !== undefined && (sonraki.operasyonTipiId === tipId || sonraki.durum !== 'bekliyor' || sonraki.kontrolDisi === true)) continue;
-    const op = araOpNolari(a.opNo, sonraki?.opNo ?? null, 1)?.[0];
+    const op = araOpNolari(a.opNo, buyukOpNo(a.opNo, sonraki?.opNo ?? null), 1)?.[0];
     if (op !== undefined) yerler.push({ oncekiOpNo: a.opNo, opNo: op });
   }
   return yerler;
@@ -3648,12 +3648,17 @@ export function araOpNolari(alt: number, ust: number | null, n: number): number[
   return Array.from({ length: n }, (_, i) => ilk + i);
 }
 
+// 5783: sonraki adımın numarası küçük olabilir (montajın 10'u son alt parçanın 2020'sinden, "Rotayı güncelle"nin eklediği 40 da 20'den önce gelir);
+// küçük numara arayı daraltmaz.
+const buyukOpNo = (alt: number, ust: number | null): number | null => (ust !== null && ust > alt ? ust : null);
+
 // Bütün parçası hatalı adımın arkasına giren kalite, rework ve tekrar. Tekrar da hatalı çıkabilir: ortaya konunca kalan boşluk ikinci üçlüye
 // yetmiyorsa önceki adımın hemen arkasına konur (OP 20 ile 30 arasında 21-23, 24-26, 27-29). Emrin adımları op numarasıyla da sıralı okunur.
 // dolu: emrin ve üst emrin numaraları; aynı numara stok izinde başka emrin adımıyla eşleşirdi. Çakışan üçlünün yerine aradaki boş numaralar alınır;
 // arada üç boş numara yoksa sondaki adımın arkasında ilk boşlar, ortada bugünkü üçlü. katilma: kolun katılacağı adımın numarası; kol sonra ayrı
 // ilerlerse o adım bunların arkasına gelir.
-export function kokOpNolari(alt: number, ust: number | null, dolu: readonly number[] = [], katilma: number | null = null): number[] | null {
+export function kokOpNolari(alt: number, sonraki: number | null, dolu: readonly number[] = [], katilma: number | null = null): number[] | null {
+  const ust = buyukOpNo(alt, sonraki);
   const orta = araOpNolari(alt, ust, 3);
   const secilen = orta === null || ust === null || ust - orta[2]! > 3 ? orta : [alt + 1, alt + 2, alt + 3];
   if (secilen === null || !secilen.some((n) => dolu.includes(n))) return secilen;
