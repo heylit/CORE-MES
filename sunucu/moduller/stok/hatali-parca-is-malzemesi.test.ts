@@ -75,12 +75,13 @@ describe('stok: hatalı parça istasyonun iş malzemesinde (gerçek PostgreSQL)'
     assert.deepEqual(await isMalzemesi(x.a.id, x.e, 10), [0, 3, 3, true], 'karar stoktan düşer, kalan değişmez');
   });
 
-  test('4772 red kararı stok hareketi yazmaz: rafta duran 2 red parça kalan işe yetmez, yine 3 istenir', async () => {
+  test('4772 rafta duran 2 red parça kırmızıdır, kalan işe yetmez, yine 3 istenir', async () => {
     const x = await hazirla({ adim: 2, statulu: [10], teslim: '7' });
     await baslat(x.e);
     assert.equal((await terminal(x.e, { tur: 'saglam', adet: 5 })).durum, 200);
     await karar((await hatali(x.e, 2)).kayit, 'red');
     assert.deepEqual((await sonuc(x, [x.e])).istasyonda.filter((r) => r.statu === null).map((r) => Number(r.m)), [2]);
+    assert.deepEqual(await o().vt.sorgu("SELECT miktar::float8 AS m FROM stok_bakiye WHERE malzeme_id = $1 AND kalite_durumu = 'red'", [x.hm]), [{ m: 2 }]);
     assert.deepEqual(await isMalzemesi(x.a.id, x.e, 10), [0, 3, 3, true]);
     assert.equal((await isMalzemesiIste(x.a.id, x.e, 10, x.hm, null)).durum, 200);
     assert.deepEqual(await istekler(x.e, x.hm), [3]);
@@ -145,9 +146,14 @@ describe('stok: hatalı parça istasyonun iş malzemesinde (gerçek PostgreSQL)'
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
       return c.govde.hareketIdler[0]!;
     };
-    const fire = (miktar: string, uretimEmriId: number | null = x.e) => elle('cikis', { konumId, miktar, cikisNedeni: 'fire', ...(uretimEmriId === null ? {} : { uretimEmriId }) });
-    return { ...x, ...h, satir, rafta, saglam, tekraraGel, konumId, partiId, fire, elle };
+    const fire = (miktar: string, uretimEmriId: number | null = x.e, kaliteDurumu: 'serbest' | 'red' = 'serbest') => elle('cikis', { konumId, miktar, cikisNedeni: 'fire', kaliteDurumu, ...(uretimEmriId === null ? {} : { uretimEmriId }) });
+    const redFire = (miktar: string, emir = x.e) => fire(miktar, emir, 'red');
+    return { ...x, ...h, satir, rafta, saglam, tekraraGel, konumId, partiId, fire, redFire, elle };
   };
+
+  // 5717'den önce reddedilmiş kayıt: parçası serbest satırda kalmıştır, 4826'nın düşmesi onda sürer.
+  const eskiRed = (kayit: number) => o().sahip.sorgu(
+    "UPDATE uretim_emirleri_hatali_kaydi SET karar = 'red', rework_is_emri_id = NULL, tekrar_is_emri_id = NULL, karar_zamani = now(), karar_kisi_id = $2 WHERE id = $1", [kayit, kisiler.get('yonetici')]);
 
   test('4826 rework: kol tekrar adımını yapana kadar 2 parça ana emrin değildir, kolun satırında görünür; iki satırın toplamı raftakini aşmaz', async () => {
     const x = await yediGelmis();
@@ -281,13 +287,13 @@ describe('stok: hatalı parça istasyonun iş malzemesinde (gerçek PostgreSQL)'
     await istasyonaVer(x, '0.5');
     await karar(x.kayit, 'red');
     assert.deepEqual([await x.satir(), await x.rafta()], [[0, 3], 2], 'redden önceki fire redden sayılmaz');
-    const ilk = await x.fire('1');
+    const ilk = await x.redFire('1');
     assert.deepEqual([await x.satir(), await x.rafta()], [[0, 3], 1]);
     await istasyonaVer(x, '3');
     assert.deepEqual(await x.satir(), [3, 3], '1 red hâlâ rafta');
     await x.fire('1', null);
     assert.deepEqual(await x.satir(), [2, 3], 'emri bilinmeyen çıkış redden sayılmaz');
-    await x.fire('1');
+    await x.redFire('1');
     assert.deepEqual([await x.satir(), await x.rafta()], [[2, 3], 2]);
     const g = await istek<Hata>('depo', 'POST', `/stok/hareketler/${String(ilk)}/geri-al`, { aciklama: 'ORN geri alma' });
     assert.equal(g.durum, 200, JSON.stringify(g.govde));
@@ -300,7 +306,7 @@ describe('stok: hatalı parça istasyonun iş malzemesinde (gerçek PostgreSQL)'
       await karar(x.kayit, 'rework');
       await x.tekraraGel(x.kol);
       await karar((await hatali(x.kol, 1)).kayit, 'red');
-      await x.fire('1', x[kime]);
+      await x.redFire('1', x[kime]);
       assert.deepEqual([await x.satir(), await x.satir(x.kol), await x.rafta()], [[0, 3], [1, 1], 1], kime);
       await istasyonaVer(x, '3');
       assert.deepEqual(await x.satir(), [3, 3], kime);
@@ -323,7 +329,7 @@ describe('stok: hatalı parça istasyonun iş malzemesinde (gerçek PostgreSQL)'
     await karar(x.kayit, 'red');
     await istasyonaVer(x, '7.5');
     assert.deepEqual(await x.satir(), [7.5, 7.5]);
-    await x.fire('2.5'); await x.fire('1');
+    await x.redFire('2.5'); await x.redFire('1');
     assert.deepEqual([await x.satir(), await x.rafta()], [[7.5, 7.5], 9]);
   });
 
@@ -362,11 +368,11 @@ describe('stok: hatalı parça istasyonun iş malzemesinde (gerçek PostgreSQL)'
     assert.deepEqual([await x.satir(), await x.rafta()], [[0, 3], 1]);
   });
 
-  test('4826 red parça hurda alanına taşınınca düşme biter, geri gelince döner; emri bilinmeyen lotta düşme sürer', async () => {
+  test('4826 5717’den önceki red parça hurda alanına taşınınca düşme biter, geri gelince döner; emri bilinmeyen lotta düşme sürer', async () => {
     const no = siradaki();
     const hurdaAlani = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur, ad) SELECT id, $1, 'hurda', 'ORN hurda' FROM stok_depo ORDER BY id LIMIT 1 RETURNING id", [`HPS-H${String(no)}`]))!.id;
     const x = await yediGelmis();
-    await karar(x.kayit, 'red');
+    await eskiRed(x.kayit);
     await istasyonaVer(x, '3');
     const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
     // Üretim lotunun hammaddesi emrin partisindedir (4750).
@@ -388,14 +394,14 @@ describe('stok: hatalı parça istasyonun iş malzemesinde (gerçek PostgreSQL)'
     const x = await yediGelmis({ hatali: 1 });
     await karar(x.kayit, 'red');
     await istasyonaVer(x, '3');
-    await x.fire('1');
+    await x.redFire('1');
     await karar((await hatali(x.e, 1)).kayit, 'red');
     assert.deepEqual([await x.satir(), await x.rafta()], [[3, 3], 4]);
   });
 
-  test('4826 red bakiyeden çıkan fire rafı eksiltmez, düşme sürer', async () => {
+  test('4826 5717’den önceki red: kırmızı satırdan çıkan fire rafı eksiltmez, düşme sürer', async () => {
     const x = await yediGelmis();
-    await karar(x.kayit, 'red');
+    await eskiRed(x.kayit);
     await istasyonaVer(x, '3');
     await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, 'red', 2, now())", [x.hm, x.konumId, x.partiId]);
     await x.elle('cikis', { konumId: x.konumId, miktar: '2', cikisNedeni: 'fire', uretimEmriId: x.e, kaliteDurumu: 'red' });
@@ -414,9 +420,9 @@ describe('stok: hatalı parça istasyonun iş malzemesinde (gerçek PostgreSQL)'
     assert.deepEqual([await x.satir(), await x.rafta()], [[1, 2], 3]);
   });
 
-  test('4826 aynı istasyondaki hâl almış parçanın çıkışı hammaddedeki reddi azaltmaz', async () => {
+  test('4826 5717’den önceki red: aynı istasyondaki hâl almış parçanın çıkışı hammaddedeki reddi azaltmaz', async () => {
     const x = await yediGelmis();
-    await karar(x.kayit, 'red');
+    await eskiRed(x.kayit);
     await istasyonaVer(x, '3');
     // Elle çıkış ekranı hâl almış parçayı seçtirmez; kayıt doğrudan yazılır.
     const cikis = (statuId: number | null) => o().sahip.sorgu(

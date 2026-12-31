@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { EKSI_KAPANDI } from '../../kurallar.ts';
 import { HATALI_PAYI_DEGIL_SQL } from '../ortak/sorgular.ts';
+import { AYRILAN_REDDI } from '../../red-paylari-kurallar.ts';
 
 // 5515: yazılım hatasından etkilenmiş olabilecek işler. Üretim emirlerinin satırları sahibinden dizi olarak gelir (v_emir, v_adim, v_sayim);
 // stok kendi tablolarını onlarla birleştirir. Bir çağrı bir iş grubudur, okuma sınırını geçmez.
@@ -160,14 +161,18 @@ aile AS (
 ), op_orani AS (
   SELECT kok, op_no, max(oran) AS oran, min(sira) AS sira FROM oranli WHERE NOT hatalidan GROUP BY 1, 2
 ), hatali_ret AS (
-  -- Reddedilen hatalı parçanın kendi lotunda kırmızıya geçmiş adedi. Lotu yoksa ya da stoksuz doğduysa parça serbest kalmıştır, adımına bakılır.
+  -- Reddedilen hatalı parçanın kendi lotunda ya da (lotu yoksa) durduğu satırda kırmızıya geçmiş adedi.
   SELECT kok, op_no, sum(adet) AS adet FROM (
     SELECT DISTINCT ON (i.hatali) a.kok, i.op_no, sum(h.miktar * COALESCE(o.oran, ilk.oran, 1)) AS adet
-      FROM v_adim i JOIN aile a ON a.emir = i.uretim_emri_id JOIN stok_refakat_partisi r ON r.hatali_kaydi_id = i.hatali JOIN stok_parti p ON p.refakat_partisi_id = r.id
-      JOIN stok_hareketi h ON ((h.parti_id = p.id AND h.hedef_parti_id IS NULL) OR h.hedef_parti_id = p.id) AND h.hedef_kalite_durumu = 'red' AND h.kaynak_kalite_durumu IS DISTINCT FROM 'red'
-       AND NOT EXISTS (SELECT 1 FROM stok_hareketi t WHERE t.geri_alinan_id = h.id)
+      FROM v_adim i JOIN aile a ON a.emir = i.uretim_emri_id CROSS JOIN LATERAL (
+        SELECT l.id, l.malzeme_id, l.hedef_statu_id, l.miktar, l.kaynak_kalite_durumu, l.hedef_kalite_durumu FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id
+          JOIN stok_hareketi l ON (l.parti_id = p.id AND l.hedef_parti_id IS NULL) OR l.hedef_parti_id = p.id WHERE r.hatali_kaydi_id = i.hatali
+        UNION
+        SELECT l.id, l.malzeme_id, l.hedef_statu_id, l.miktar, l.kaynak_kalite_durumu, l.hedef_kalite_durumu FROM aile f JOIN stok_hareketi l ON l.uretim_emri_id = f.emir
+         WHERE f.kok = a.kok AND l.aciklama = $20::text || i.hatali) h
       LEFT JOIN hal_adimi d ON d.kok = a.kok AND d.malzeme = h.malzeme_id AND d.statu = h.hedef_statu_id LEFT JOIN op_orani o ON o.kok = a.kok AND o.op_no = d.op_no
       LEFT JOIN (SELECT DISTINCT ON (kok) kok, oran FROM op_orani ORDER BY kok, sira) ilk ON ilk.kok = a.kok
+     WHERE h.hedef_kalite_durumu = 'red' AND h.kaynak_kalite_durumu IS DISTINCT FROM 'red' AND NOT EXISTS (SELECT 1 FROM stok_hareketi t WHERE t.geri_alinan_id = h.id)
      GROUP BY a.kok, i.op_no, i.hatali, h.malzeme_id ORDER BY i.hatali, adet DESC) x GROUP BY 1, 2
 ), adim AS (
   SELECT s.*, CASE WHEN s.hatalidan THEN GREATEST(s.red - COALESCE(round(e.adet), 0), 0)
@@ -301,7 +306,7 @@ SELECT q.neden, q.kok, q."opNo", q.adet::text AS adet, q.red, q.saglam, q.bekley
     SELECT 'takili', t.kok, NULLIF(t.op_no, 99999), round(sum(t.adet), 2), 0, 0, 0, NULL, 0, t.kol, bool_or(t.onceki_acik),
            jsonb_agg(jsonb_build_object('opNo', NULLIF(t.op_no, 99999), 'lot', t.lot, 'yer', t.yer, 'isler', NULL, 'cikis', NULL, 'kalite', 'karar_bekliyor', 'adet', round(t.adet, 2)::text) ORDER BY t.lot, t.yer, t.adet)
       FROM takili t GROUP BY t.kok, t.op_no, t.kol) q
- ORDER BY q.neden, q.kok, q."opNo"`, [...veri(k), [...birakan]]);
+ ORDER BY q.neden, q.kok, q."opNo"`, [...veri(k), [...birakan], AYRILAN_REDDI]);
 
 // Hatalı kayıtlarının parçasının durduğu lotlar; lot akışı kapalıyken hatalı parçanın kendi lotu yoktur.
 export const hataliLotlari = (db: Db, kayitIdler: readonly number[]): Promise<{ kayitId: number; lot: string }[]> => db.sorgu<{ kayitId: number; lot: string }>(

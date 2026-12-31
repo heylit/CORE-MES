@@ -8,6 +8,7 @@ import { araAdimKokleri, type EmirAdimIstasyonu, emirAdimlari, emirlerinAdimIsta
 import { kararTeslimKimligi, kalemAnahtari, type PayKalemi, sayimdanCikan } from '../hatali-pay-kurallar.ts';
 import { adimdanSonraki, bindenMetin, eklenenAdiminKoku, eklenenAdimlarsiz } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { ayrilaniReddet } from './ayrilan-reddi.ts';
 import { duranPay, kaynakSatirlari, payiLotaTasi, payiYereTasi } from './hatali-pay.ts';
 import { belgeNo, siraliKilitle, teslimYaz } from './ortak.ts';
 import { istasyonKonumuBul, kapsamOku, teslimleriAdlandir, yerCoz } from './teslim.ts';
@@ -155,7 +156,12 @@ async function hurdaAlaninaGotur(db: Db): Promise<string> {
 
 // Kalite kararı ve ardından parçayı ilerletecek adımlar; adımları, sayımı yazan karar sırasıyla çağırır.
 export async function karantinaKarariVeIlerleme(db: Db, g: KarantinaKarariIstegi): Promise<Omit<Awaited<ReturnType<typeof karantinaKarari>>, 'parca'> & { ilerlet: KararIlerletici | null }> {
-  const { parca, ...sonuc } = await karantinaKarari(db, g);
+  const { parca, ...karar } = await karantinaKarari(db, g);
+  const istasyonId = g.parcaninAdimi?.istasyonId ?? null;
+  const bulunamayan = g.karar !== 'red' || g.parcaninAdimi === undefined || istasyonId === null ? null : await ayrilaniReddet(db, {
+    kisiId: g.kisiId, hataliKaydiId: g.hataliKaydiId, uretimEmriId: g.uretimEmriId, hedefEmirId: g.hedefEmirId ?? g.uretimEmriId, isEmriId: g.parcaninAdimi.isEmriId, istasyonId, adet: g.adet, kaynakLotId: karar.kaynak?.id ?? null, ...(g.ilkKayitId === undefined ? {} : { ilkKayitId: g.ilkKayitId }),
+  });
+  const sonuc = { ...karar, uyari: [karar.uyari, bulunamayan].filter((u) => u !== null).join(' ') || null };
   if (parca === null) return { ...sonuc, ilerlet: null };
   const istek: KararSonrasiIstegi = { hataliKaydiId: g.hataliKaydiId, kisiId: g.kisiId, adet: g.adet, karar: g.karar, parca };
   let duran: Awaited<ReturnType<typeof kabulParcasiniYerineKoy>> = { lotNo: '', duran: [] };

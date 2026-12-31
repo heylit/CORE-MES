@@ -942,6 +942,12 @@ export const kaliteNetleri = (
             bool_or(a.m > 0 AND NOT a.tasima) AS yerinde
        FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.statu IS NOT DISTINCT FROM $2 AND a.kalite = $3 AND NOT ${HATALI_PAYI_SQL('a.parti')} GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [[malzemeId], statuId, kalite]);
+// 5476: işlerin bu hâlde kırmızıyken yerinde kabul edilen parçası.
+export const kabulEdilenKirmizi = async (db: Db, g: { malzemeId: number; statuId: number | null; aile: readonly number[] }): Promise<string> => (await db.tek<{ miktar: string }>(
+  `SELECT COALESCE(sum(h.miktar), 0)::text AS miktar FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id
+    WHERE h.malzeme_id = $1 AND h.tur = 'transfer' AND h.kaynak_statu_id IS NOT DISTINCT FROM $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $2
+      AND h.kaynak_kalite_durumu = 'red' AND h.hedef_kalite_durumu IN ('serbest', 'sartli') AND COALESCE(h.uretim_emri_id, p.uretim_emri_id) = ANY($3::int[])
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [g.malzemeId, g.statuId, [...g.aile]]))!.miktar;
 // 5629: bu işlemde kırmızıya alınan statüsüz ürün, durduğu yer ve partisinin işiyle.
 export const simdiKirmiziOlanUrunler = (db: Db): Promise<{ malzemeId: number; konumId: number; partiEmriId: number; miktar: string }[]> => db.sorgu(
   `SELECT h.malzeme_id AS "malzemeId", h.hedef_konum_id AS "konumId", p.uretim_emri_id AS "partiEmriId", sum(h.miktar)::text AS miktar
