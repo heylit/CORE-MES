@@ -1137,7 +1137,8 @@ export const emirlerinIstasyonNetleri = (
 // 4338 (Risk r1): öncülün istasyonunda emre ait kısım, emrin o konuma hareketleriyle giren eksi çıkan (parti ve kalite başına; K-2 a ile
 // aynı sayım). Parça tedarikçi lotunda kalsa da emrin ürettiği miktar bulunur; aynı yerdeki başka emrin parçası sayılmaz. Emirler: emir ve
 // ona birleşmiş kolları (4335). 4728: aile, aynı bölünmenin öteki emirleridir; onların oradan kendi bıraktığından fazla aldığı düşülür,
-// bıraktığı sayılmaz (katılmış kol katıldığı emirle birlikte sayılır).
+// bıraktığı sayılmaz (katılmış kol katıldığı emirle birlikte sayılır). 5771: işlenmiş parçanın emir yazılmadan verilen kalite kararı (yalnız lot yazılı
+// uygunsuzluk) lotun kendi işinindir; yoksa sonraki operasyon kırmızı parçayı görmez, eksiden sayar.
 export const emrinKonumdakiNeti = (
   db: Db, emirler: readonly number[], aile: readonly { emirId: number; birimId: number }[], konumId: number, malzemeId: number, statuId: number | null,
 ): Promise<{ partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
@@ -1149,6 +1150,12 @@ export const emrinKonumdakiNeti = (
          UNION ALL
          SELECT h.uretim_emri_id, h.parti_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar FROM stok_hareketi h
           WHERE h.uretim_emri_id = ANY($1::int[] || $5::int[]) AND h.kaynak_konum_id = $2 AND h.malzeme_id = $3 AND h.kaynak_statu_id IS NOT DISTINCT FROM $4
+         UNION ALL
+         SELECT r.uretim_emri_id, h.parti_id, y.kalite, h.miktar * y.yon
+           FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id JOIN stok_hareketi h ON h.parti_id = p.id
+          CROSS JOIN LATERAL (VALUES (COALESCE(h.hedef_kalite_durumu, 'serbest'), 1), (COALESCE(h.kaynak_kalite_durumu, 'serbest'), -1)) AS y(kalite, yon)
+          WHERE r.uretim_emri_id = ANY($1::int[] || $5::int[]) AND r.lot_no IS NOT NULL AND h.uretim_emri_id IS NULL AND h.tur = 'transfer' AND h.hedef_parti_id IS NULL AND h.malzeme_id = $3
+            AND h.kaynak_konum_id = $2 AND h.hedef_konum_id = $2 AND h.kaynak_statu_id = $4 AND h.hedef_statu_id = $4
          UNION ALL
          SELECT t.uretim_emri_id, t.parti_id, t.kalite_durumu, -t.miktar FROM stok_teslim t
           WHERE t.durum = 'yolda' AND t.uretim_emri_id = ANY($1::int[] || $5::int[]) AND t.kaynak_konum_id = $2 AND t.malzeme_id = $3 AND t.statu_id IS NOT DISTINCT FROM $4
