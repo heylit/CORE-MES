@@ -146,7 +146,7 @@ describe('sepette başka iş için getirilen satır (5279)', () => {
     const istekler = sunucuKur(DEPOCU, { [`POST ${SEPET}`]: sepetUcu });
     const bitti = vi.fn();
     ciz(<Birakma hedef={TORNA} satirlar={satirlar} bitti={bitti} vazgec={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: /buraya bırak|kalemi bırak/ }));
+    fireEvent.click(screen.getByRole('button', { name: /: bırak/ }));
     return { istekler, bitti };
   };
 
@@ -179,7 +179,7 @@ describe('sepette başka iş için getirilen satır (5279)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(bitti).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('button', { name: '1 kalemi bırak' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /: bırak/ })).toBeTruthy();
   });
 
   it('depo sepeti: yalnız sorulan satır varken "Teslim edildi" denmez; onaylanınca denir', async () => {

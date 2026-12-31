@@ -39,15 +39,15 @@ test('Yapılanlar: iş görünüm sekmeleri ve tek tablo; telefonda günler yan 
   expect(ag.hatalar).toEqual([]);
 });
 
-test('Okut paneli: kamera önce, kutucuklar görünür ve ekranlarını açar', async ({ page, ag, ac }) => {
+test('Okut paneli: okuyucu önce, kutucuklar görünür ve ekranlarını açar', async ({ page, ag, ac }) => {
   await ac('/stok');
   await page.getByRole('button', { name: /^Okut(, \d+ gelen teslim)?$/ }).filter({ visible: true }).first().click();
   // 4868: depocunun paneli Götürülecek ile açılır; okuyucunun tamamı ve modlar "Okut"tadır.
   await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Okut/ }).click();
   const panel = page.getByRole('dialog', { name: 'Okut' });
   await expect(panel).toBeVisible();
-  // 372 a, 809: ayrı QR tuşu yok; okuyucu kutucuklardan önce görünür. 3339 a: geniş ekranda okuyucu solda, sepet bölmesi sağda,
-  // kutucuklar altta; dar ekranda kutucuklar okuyucunun altında, sepet (doluysa) altta sabit çubuk.
+  // 372 a, 809: ayrı QR tuşu yok; okuyucu kutucuklardan önce görünür. 3339 a: geniş ekranda okuyucu solda, Sepetim sağda;
+  // dar ekranda Sepetim okuyucunun altında, kutucuklar her genişlikte en altta.
   await expect(page.getByRole('button', { name: 'QR okut', exact: true })).toHaveCount(0);
   const kod = panel.getByRole('textbox', { name: /Kod/ }).first();
   await expect(kod).toBeVisible();

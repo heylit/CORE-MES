@@ -274,7 +274,7 @@ describe('4704 kart okutma ekranı', () => {
     await screen.findByText('Teslim geçmişi');
     const kat = screen.getByText('Kart, lot ve diğer işlemler').closest('details')!;
     expect(kat.open).toBe(false);
-    for (const ad of ['Mal kabul', 'Sevk', 'Okutarak al', 'Refakat kartı', 'Lot izi']) await waitFor(() => expect(within(kat).getByRole('button', { name: ad, hidden: true }), ad).toBeTruthy());
+    for (const ad of ['Mal kabul', 'Sevk', 'Kendim alıyorum', 'Refakat kartı', 'Lot izi']) await waitFor(() => expect(within(kat).getByRole('button', { name: ad, hidden: true }), ad).toBeTruthy());
     expect(kat.textContent).toContain('Lotun stoğu yok.');
     expect(kat.textContent).toContain('Torna 7');
     expect(within(kat).getByRole('region', { name: 'Kartın satırları', hidden: true })).toBeTruthy();

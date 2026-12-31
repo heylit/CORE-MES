@@ -252,7 +252,7 @@ describe('Okutma sonucu', () => {
     expect(son[0]!.textContent).toContain('Kod tanınmadı');
   });
 
-  it('yalnız istek yetkisi olan gözleri görmez, stok çözümü istenmez; başka istasyondaki miktarı görür, okutarak alır (soru 93 a, 96 b)', async () => {
+  it('yalnız istek yetkisi olan gözleri görmez, stok çözümü istenmez; başka istasyondaki miktarı görür, kendisi alır (soru 93 a, 96 b)', async () => {
     const istekler = ciz(OPERATOR, {
       'GET /stok/teslim-kutusu/kod-coz': panelKodu({
         'MLZ:901': PANEL_MLZ('hammadde', { digerIstasyonlar: [{ istasyonId: 1, kod: 'T1', ad: 'Torna 1', miktar: '6.000' }] }),
@@ -271,14 +271,18 @@ describe('Okutma sonucu', () => {
     expect(within(sonuc).queryByRole('button', { name: 'Mal kabul' })).toBeNull();
     expect(within(sonuc).queryByRole('button', { name: 'Depo sepetine ekle' })).toBeNull();
     expect(istekler.filter((i) => i.yol.startsWith('/stok/kod-coz')).map((i) => i.yol)).toEqual([]);
-    fireEvent.click(within(sonuc).getByRole('button', { name: 'Okutarak al' }));
+    fireEvent.click(within(sonuc).getByRole('button', { name: 'Kendim alıyorum' }));
     expect(screen.getByRole('dialog', { name: 'Malzeme iste' })).toBeTruthy();
-    const okutulanlar = within(panel).getByRole('list', { name: 'Okutulanlar' });
-    expect(within(okutulanlar).getByText('MLZ:901')).toBeTruthy();
-    fireEvent.click(within(okutulanlar).getByRole('button', { name: 'Yeri okut' }));
-    await okut(await screen.findByRole('dialog', { name: 'Aldığın yeri okut' }), 'LOC-T1');
-    fireEvent.change(await within(panel).findByLabelText(/^Alınan miktar/), { target: { value: '2' } });
-    fireEvent.click(within(panel).getAllByRole('button', { name: 'Okutarak al' }).at(-1)!);
+    expect(within(panel).getByRole('button', { name: 'Kendim alıyorum' }).getAttribute('aria-pressed')).toBe('true');
+    const okutulanlar = within(panel).getByRole('form', { name: 'Okutulanlar' });
+    // Okutulan malzeme seçili gelir, nerede durduğu altında yazar; yer okutulunca oradakinin tamamı yazılıdır.
+    expect(within(okutulanlar).getByText('Eldiven')).toBeTruthy();
+    expect(within(okutulanlar).getByText(/Torna 1, 6 adet/)).toBeTruthy();
+    await okut(panel, 'LOC-T1');
+    const kac = await within(panel).findByLabelText<HTMLInputElement>('Alınan miktar');
+    expect(kac.value).toBe('6');
+    fireEvent.change(kac, { target: { value: '2' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Al' }));
     expect(kontrolSatirlari(await kontrolKutusu())).toEqual([['Eldiven', null, '2 adet', 'Torna 1 → Freze 2']]);
     await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({

@@ -236,7 +236,7 @@ function KartIslemleri({ okunan, c, sec, sepette = false, teslimEt = null, depod
       <div className="tc-stok-eylem">
         {giris && <Dugme simge="download" onClick={() => sec('kabul')}>Mal kabul</Dugme>}
         {(cikis || sevkOkur || fasoncu) && <Dugme simge="truck" onClick={() => sec('sevk')}>Sevk</Dugme>}
-        {digerleri.length > 0 && <Dugme simge="scan" onClick={() => sec('okutarak-al')}>Okutarak al</Dugme>}
+        {digerleri.length > 0 && <Dugme simge="scan" onClick={() => sec('okutarak-al')}>Kendim alıyorum</Dugme>}
         {depocu && !sepette && c.stok && (c.stok.tur === 'malzeme' || c.stok.tur === 'lot') && <DepoSepetineEkle key={okunan.kod} c={c.stok} />}
         {depocu && <Dugme simge="tag" onClick={() => setKartAcik(true)}>Refakat kartı</Dugme>}
         {okur && c.parti && <Dugme tur="ikincil" simge="truck" onClick={() => setIzAcik(true)}>Lot izi</Dugme>}
@@ -329,7 +329,7 @@ function SonucKarti({ okunan, sec, kapat, salt = false, ust = null, sepette = fa
           {refakat && !lotSecenekleri && anaEylem !== 'isi-ac' && anaEylem !== 'ise-git' && <IsEmriniAc r={refakat} />}
           {malzeme && giris && <Dugme {...(ust === null ? { tur: 'birincil' as const } : {})} simge="download" onClick={() => sec('kabul')}>Mal kabul</Dugme>}
           {malzeme && sevkeder && <Dugme simge="truck" onClick={() => sec('sevk')}>Sevk</Dugme>}
-          {(digerleri.length > 0 || uzakIstasyon) && <Dugme simge="scan" onClick={() => sec('okutarak-al')}>Okutarak al</Dugme>}
+          {(digerleri.length > 0 || uzakIstasyon) && <Dugme simge="scan" onClick={() => sec('okutarak-al')}>Kendim alıyorum</Dugme>}
           {depocu && !sepette && stokCevabi && (stokCevabi.tur === 'malzeme' || stokCevabi.tur === 'lot') && <DepoSepetineEkle key={okunan.kod} c={stokCevabi} />}
           {depocu && malzeme?.parti && malzeme.parti.uretimEmriId == null && !refakat && <Dugme simge="tag" onClick={() => setKartAc(true)}>Refakat kartına geç</Dugme>}
           {depocu && refakat && <Dugme simge="tag" onClick={() => setKartAc(true)}>Refakat kartı</Dugme>}

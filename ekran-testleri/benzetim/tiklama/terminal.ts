@@ -323,7 +323,7 @@ export class KontrolTerminali {
   // Başka istasyonların teslimleri de aynı listededir; parçanın adını taşıyan işin gelen bütün teslimleri alınır. Alınan toplam döner.
   async teslimAl(parcaAdi: string): Promise<number> {
     await tikla('Okut', dugme(this.sayfa, /^Okut/));
-    await tikla('Tek tek bak', dugme(this.sayfa, /Tek tek bak/));
+    await tikla('Bana gelen', dugme(this.sayfa, /^Bana gelen/));
     const alDugmesi = this.sayfa.getByRole('button', { name: AL_DUGMESI });
     const al = this.sayfa.getByRole('dialog').getByRole('listitem').filter({ hasText: parcaAdi }).getByRole('button', { name: AL_DUGMESI });
     await bekleGorunsun('Teslim al (Bana gelen)', al.first());

@@ -1,6 +1,7 @@
 /* 4704: okutulan malzeme kartı. Dar: tek sütun, ana düğme altta sabit; geniş: solda adım ve düğme, sağda malzeme ve rota.
    Kart açıkken okuyucu, mod ve öteki listeler yer kaplamaz; yeni kod "Yeni okut" ya da el okuyucuyla gelir. */
-.tc-stok-teslim-panel:has(.tc-ke) :is(.tc-stok-okut-yan, .tc-stok-okut-alt) { display: none; }
+.tc-stok-teslim-panel:has(.tc-ke) .tc-stok-okut-alt > :not(.tc-stok-sepet-bolme) { display: none; }
+.tc-stok-teslim-panel:has(.tc-ke) .tc-stok-sepet-bolme { margin-block-start: var(--b-3); }
 .tc-stok-teslim-panel:has(.tc-ke:not([data-kamera])) :is(.tc-stok-okuyucu-kutusu, .tc-stok-okut-isik-yeri) { display: none; }
 .tc-stok-teslim-panel:has(.tc-ke) .tc-stok-okut-duzen { display: block; }
 .tc-stok-teslim-panel:has(.tc-ke) .tc-stok-okut-ust { padding: 0; border: 0; }
