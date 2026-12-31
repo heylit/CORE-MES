@@ -13,19 +13,22 @@ describe('çok katmanlı emre rota uygulanırken eşzamanlı işlemler (gerçek 
     await degistir(u.b, sureEkle(1));
     return { ...u, e, l: await adimlar(e) };
   }
-  // İlk işlem yazıp bekler; uygulama kilitte durduğu görülünce ilk işlem biter.
-  async function ikinci<T>(ilk: (db: Db) => Promise<unknown>, sonra: () => Promise<T>): Promise<T> {
+  // İlk işlem yazıp bekler; uygulamanın onu beklediği görülünce (varsa beklerken denetimi koşar ve) ilk işlem biter. Aynı kümede koşan öteki
+  // testlerin kilitleri sayılmasın diye yalnız ilk işlemin beklettiği oturuma bakılır.
+  async function ikinci<T>(ilk: (db: Db) => Promise<unknown>, sonra: () => Promise<T>, beklerken?: () => Promise<void>): Promise<T> {
+    let ilkPid = 0;
     let bitir = (): void => undefined, basladi = (): void => undefined;
     const bekle = new Promise<void>((r) => { bitir = r; }), hazirMi = new Promise<void>((r) => { basladi = r; });
-    const birinci = o.o().vt.tx(async (db) => { await ilk(db); basladi(); await bekle; });
+    const birinci = o.o().vt.tx(async (db) => { ilkPid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid; await ilk(db); basladi(); await bekle; });
     await hazirMi;
     try {
       const is = sonra();
       let bekliyor = false;
       for (let i = 0; i < 200 && !bekliyor; i += 1) {
         await new Promise((r) => setTimeout(r, 25));
-        bekliyor = (await o.sahip().tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))!.n > 0;
+        bekliyor = (await o.sahip().tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND $1 = ANY(pg_blocking_pids(pid))', [ilkPid]))!.n > 0;
       }
+      if (bekliyor) await beklerken?.();
       bitir();
       await birinci;
       const sonuc = await is;
@@ -60,12 +63,9 @@ describe('çok katmanlı emre rota uygulanırken eşzamanlı işlemler (gerçek 
     await o.sahip().sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum) VALUES ($1, 2026, 702, 'ORN', $2, $2, 'onayda')", [talep, o.yoneticiId()]);
     await o.sahip().sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, miktar, is_emri_id) VALUES ($1, gen_random_uuid(), 1, 'ORN', 10, $2)", [talep, l[0]!.id]);
     // Sipariş yolu: talebi kilitler, sonra emri okur ve kilitler. Uygulama emri önce alsaydı burada karşılıklı beklenirdi.
-    const r = await ikinci((db) => db.sorgu('SELECT id FROM satin_alma_talep WHERE id = $1 FOR UPDATE', [talep]), async () => {
-      const is = o.uygulaYanit(e);
-      await new Promise((x) => setTimeout(x, 300));
+    const r = await ikinci((db) => db.sorgu('SELECT id FROM satin_alma_talep WHERE id = $1 FOR UPDATE', [talep]), () => o.uygulaYanit(e), async () => {
       const bos = await o.o().vt.tx((db) => db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE NOWAIT', [e]));
       assert.equal(bos.length, 1, 'talep beklenirken emir kilitli değildir');
-      return is;
     });
     assert.equal(r.statusCode, 200, r.body);
   });
