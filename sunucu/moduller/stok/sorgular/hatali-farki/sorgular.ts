@@ -20,6 +20,18 @@ export const hataliPayHareketleri = (db: Db, lotId: number): Promise<HataliPayHa
     SELECT m AS "malzemeId", s AS "statuId", sum(beklenen)::text AS beklenen, sum(cikis)::text AS cikis, to_char(max(zaman) AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY') AS "cikisTarihi"
       FROM s GROUP BY m, s ORDER BY m, s`, [lotId, KARSILIK_ONEKI]);
 
+// 5735: emirlerin hatalı lotlarına bu hâlde ayrılıp geri dönmemiş pay, kayıt başına. Lottan stok dışına çıkan (iade, fire) düşülmez.
+export const ayrilanPaylar = (db: Db, emirler: readonly number[], malzemeId: number, statuId: number | null): Promise<{ kayitId: number; miktar: string }[]> =>
+  db.sorgu(`WITH p AS (SELECT p.id, r.hatali_kaydi_id AS kayit FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id
+       WHERE r.uretim_emri_id = ANY($1::int[]) AND r.hatali_kaydi_id IS NOT NULL AND p.malzeme_id = $2),
+    s AS (
+      SELECT p.kayit, h.miktar AS m FROM p JOIN stok_hareketi h ON h.hedef_parti_id = p.id AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int
+       WHERE NOT EXISTS (SELECT 1 FROM p k WHERE k.id = h.parti_id AND k.kayit = p.kayit) AND h.tur <> 'geri_alma' AND ${GERI_ALINMAMIS} AND NOT starts_with(COALESCE(h.aciklama, ''), $4)
+      UNION ALL
+      SELECT p.kayit, -h.miktar FROM p JOIN stok_hareketi h ON h.parti_id = p.id AND h.kaynak_statu_id IS NOT DISTINCT FROM $3::int
+       WHERE h.hedef_parti_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM p k WHERE k.id = h.hedef_parti_id AND k.kayit = p.kayit) AND h.tur <> 'geri_alma' AND ${GERI_ALINMAMIS} AND NOT starts_with(COALESCE(h.aciklama, ''), $4))
+    SELECT kayit::int AS "kayitId", sum(m)::text AS miktar FROM s GROUP BY 1 HAVING sum(m) > 0 ORDER BY 1`, [emirler, malzemeId, statuId, KARSILIK_ONEKI]);
+
 // Hatalı lotun ayrıldığı lot ve onun sonraki numaraları; kardes: aynı lottan ayrılan öteki hatalı lotlar.
 const LOTLAR = `z(id) AS (
       SELECT ust_refakat_partisi_id FROM stok_uretim_lotu_soyu WHERE alt_refakat_partisi_id = $1 AND tur = 'karantina'
