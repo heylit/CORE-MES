@@ -19,7 +19,7 @@ import { Adet, durak, Kutucuk, Soz } from './okut-parcalari.tsx';
 import { OkutSecici, type OkutSecenegi } from './OkutSecici.tsx';
 import { hataMetni, kaliteAdi, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import type { PanelTeslimi } from './panel-olayi.ts';
-import { adetGirdisi, adetMetni, adetSayisi, stokMiktari, type Olcu } from './parca-adedi.ts';
+import { adetGirdisi, adetMetni, stokMiktari, type Olcu } from './parca-adedi.ts';
 import { kaliteGovdesi, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { kaliteliAd, kapaliIsHali, kapaliIsNotu, yerCoz, yerDegeri } from './sepet-satirlari.tsx';
 import { Yol } from './SikSatir.tsx';
@@ -41,7 +41,7 @@ function yerAdi(kutu: TeslimKutusuCevabi, y: TeslimYeri, sonYerler: readonly Son
   const k = [...kutu.depoKonumlari, ...kutu.araAlanlar].find((x) => x.id === y.konumId);
   return k ? k.ad ?? k.kod : `Konum #${y.konumId}`;
 }
-const hataliNotu = (h: { ad: string; miktar: string }, x: Olcu): string => `${adetSayisi(h.miktar, { birAdet: x.birAdet })} hatalı: yalnız ${h.ad}`;
+const hataliNotu = (h: { ad: string; miktar: string }, x: Olcu): string => `${adetMetni(h.miktar, x)} hatalı: yalnız ${h.ad}`;
 // Üretim lotunun etiketi emrini taşır ("LT-1 · Emir X"); aynı emir satırda ikinci kez yazılmaz, başka emrin parçasıysa ikisi de görünür.
 const lottaYazili = (s: { partiEtiketi: string | null; emirNo?: string | null | undefined }): boolean =>
   s.emirNo != null && (s.partiEtiketi ?? '').split(' · ').includes(`Emir ${s.emirNo}`);
@@ -171,7 +171,8 @@ export function MalzemeVer({ kutu: gelenKutu, baslangic, buradaki, teslim, bitti
     queryFn: () => api.get<IsMalzemeleriCevabi>(`/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(adimIstasyonu)}`), enabled: adimIstasyonu !== null, retry: false,
   });
   const isinki = adim === null || adimIstasyonu === null ? [] : isinGirdileri(girdiler.data, Number(emir), adim.opNo);
-  const olcu: Olcu = { birAdet: secili?.birAdet };
+  const olcu: Olcu = { birAdet: secili?.birAdet, birim: secili?.birim };
+  const kutuBirimi = olcu.birAdet === undefined ? olcu.birim : 'adet';
   // Yarı işlenmiş parça ham maddesinin numarasını taşır; işin eksiği ham maddenindir, ona önerilmez.
   const girdi = secili?.statuId === null ? isinki.find((m) => m.malzemeId === secili.malzemeId) : undefined;
   const gelen = secili === undefined ? null : gelenMiktar({ duran: enCokGiden!, isinSatiri: emir !== '' && String(secili.uretimEmriId) === emir, ise: emreMi, eksik: girdi ? verilecek(girdi) : null });
@@ -260,8 +261,8 @@ export function MalzemeVer({ kutu: gelenKutu, baslangic, buradaki, teslim, bitti
   const kontrol = useKontrol({ baslik: 'Gönderiyor musunuz?', dugme: emreMi ? 'Etiket bas ve teslim et' : 'Teslim et', isler: !gonderilebilir || adimEksik ? [] : [{
     anahtar: `f${satirAnahtari(secili)}`, ad: kaliteliAd(secili), imza: secili.miktar,
     is: emreMi && emir !== '' ? isMetni({ emirNo: emirAdimlari.data?.emirNo, urunAd: adim ? `OP ${adim.opNo}` : null }) : secili.emirNo ?? null,
-    engel: hatalilar.length > 0 && Number(giden) > Number(enCokGiden) ? `En çok ${adetSayisi(enCokGiden!, olcu)} gönderilir. ${hatalilar.map((h) => hataliNotu(h, olcu)).join(', ')}.` : null,
-    miktar: adetSayisi(giden!, olcu), nereden: yerAdi(kutu, kaynakYeri), nereye: yerAdi(kutu, hedefYeri, sonYerler), not: alici ? ELDEN_NOTU(alici.ad) : null,
+    engel: hatalilar.length > 0 && Number(giden) > Number(enCokGiden) ? `En çok ${adetMetni(enCokGiden!, olcu)} gönderilir. ${hatalilar.map((h) => hataliNotu(h, olcu)).join(', ')}.` : null,
+    miktar: adetMetni(giden!, olcu), nereden: yerAdi(kutu, kaynakYeri), nereye: yerAdi(kutu, hedefYeri, sonYerler), not: alici ? ELDEN_NOTU(alici.ad) : null,
     yaz: (kaynakKimligi) => gonder.komut.mutateAsync({
       malzemeId: secili.malzemeId, miktar: giden!, partiId: secili.partiId, statuId: secili.statuId,
       // 4494 D1: satır emirliyse (partinin emri ya da 4481 D2 rezerv payı) gönderim o emirle; sepet ekranıyla aynı kural.
@@ -290,7 +291,7 @@ export function MalzemeVer({ kutu: gelenKutu, baslangic, buradaki, teslim, bitti
     // 4660 (kart 2, b): başlık malzeme; altta biten adım ve hangi ürün için.
     baslik: s.ad ?? s.kod ?? `#${s.malzemeId}`,
     alt: [araStok(s.statuId)?.rozet ?? (s.hatali !== undefined && Number(s.miktar) === 0 ? null : 'Serbest'), ...(araStok(s.statuId) ? [urunSatiri(araStok(s.statuId)!)] : []), s.partiEtiketi, ...lotNotu(s)].filter(Boolean).join(' · ') || null,
-    sag: adetSayisi(s.miktar, { birAdet: s.birAdet }),
+    sag: adetMetni(s.miktar, s),
   }));
   // Okutulan malzemenin lotları üstte durur.
   const arananMi = (i: string): boolean => { const s = satirlar[Number(i)]; return aranan !== null && s?.malzemeId === aranan.malzemeId && (aranan.partiId === undefined || s.partiId === aranan.partiId); };
@@ -359,7 +360,7 @@ export function MalzemeVer({ kutu: gelenKutu, baslangic, buradaki, teslim, bitti
                 {lotlar.map((l) => {
                   const x = satirlar[Number(l.deger)]!;
                   return <Kutucuk key={l.deger} simge="tag" ad={x.partiEtiketi ?? 'Lotsuz'} tikla={() => satirSec(l.deger)}
-                    alt={[adetMetni(x.miktar, { birAdet: x.birAdet, birim: aranan?.birim ?? undefined }), araStok(x.statuId)?.rozet, ...lotNotu(x)].filter(Boolean).join(' · ')} />;
+                    alt={[adetMetni(x.miktar, { birAdet: x.birAdet, birim: x.birim ?? aranan?.birim ?? undefined }), araStok(x.statuId)?.rozet, ...lotNotu(x)].filter(Boolean).join(' · ')} />;
                 })}
               </div>
             </section>
@@ -392,10 +393,10 @@ export function MalzemeVer({ kutu: gelenKutu, baslangic, buradaki, teslim, bitti
             <>
               <div className="tc-okp-son">
                 <span className="tc-okp-son-ne">{kaliteliAd(secili)}</span>
-                <Adet etiket={olcu.birAdet === undefined ? 'Miktar' : 'Miktar (adet)'} deger={miktar} yaz={setYazilan} enCok={Number(miktarGirdisi(adetGirdisi(enCokGiden!, olcu)))} />
+                <Adet etiket={kutuBirimi === undefined ? 'Miktar' : `Miktar (${kutuBirimi})`} birim={kutuBirimi} deger={miktar} yaz={setYazilan} enCok={Number(miktarGirdisi(adetGirdisi(enCokGiden!, olcu)))} />
                 <Dugme tur="birincil" simge={emreMi ? 'tag' : 'truck'} type="submit" disabled={!gonderilebilir || adimEksik} yukleniyor={gonder.komut.isPending}>{emreMi ? 'Etiket bas ve teslim et' : 'Teslim et'}</Dugme>
               </div>
-              <small>{hatalilar.length > 0 ? `Buradan ${hedefYeri === null ? '' : 'bu yere '}en çok ${adetSayisi(enCokGiden!, olcu)} gönderilir` : `${miktar.trim() === '' ? 'Kaç verilecek? ' : ''}Burada ${adetSayisi(secili.miktar, olcu)} var`}</small>
+              <small>{hatalilar.length > 0 ? `Buradan ${hedefYeri === null ? '' : 'bu yere '}en çok ${adetMetni(enCokGiden!, olcu)} gönderilir` : `${miktar.trim() === '' ? 'Kaç verilecek? ' : ''}Burada ${adetMetni(secili.miktar, olcu)} var`}</small>
             </>
           )}
         </div>
