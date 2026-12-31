@@ -74,7 +74,8 @@ async function onayEkleAc(page: Page, ac: (yol: string) => Promise<void>, firmaI
     await r.fulfill({ response: c, json: g });
   });
   await ac('/kalite-merkezi/tedarikciler');
-  await page.getByRole('row').or(page.getByRole('listitem')).filter({ hasText: 'ORN-5502' }).getByRole('button', { name: 'Düzenle' }).first().click();
+  await page.getByRole('table', { name: 'Tedarikçi karnesi' }).getByRole('row').filter({ hasText: 'ORN-5502' }).click();
+  await page.getByRole('dialog', { name: /ORN 5502/ }).getByRole('button', { name: 'Düzenle' }).click();
   const kip = page.getByRole('button', { name: 'Tüm alanları göster' }), adim = page.getByRole('button', { name: /Onaylar/ });
   await expect(kip.or(adim).first()).toBeVisible();
   if (await kip.count() > 0) await kip.click();

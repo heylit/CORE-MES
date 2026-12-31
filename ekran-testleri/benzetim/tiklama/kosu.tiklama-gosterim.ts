@@ -244,11 +244,11 @@ test.describe('kalite kararı', () => {
       await r.fulfill({ response: cevap, json: { ...await cevap.json() as object, ayirmalar: [] } });
     });
     // Örnek veride kalibrasyon işleri de bekler: liste boşalmaz, yalnız bu emrin satırı düşer.
-    const tanim = uyarla(kaliteGosterimleri[0]!, [['Ölçü dışı', String(alan(neden, 'ad'))], ['.tc-km1-bos', '.tc-km1-grup']]);
+    const tanim = uyarla(kaliteGosterimleri[0]!, [['Ölçü dışı', String(alan(neden, 'ad'))], ['.tc-km1-bugun .tc-durum-bos', '.tc-km1-bugun']]);
     await ac(tanim.yol);
-    await expect(page.locator('.tc-km1-grup')).toContainText(emir.no);
+    await expect(page.locator('.tc-km1-bugun')).toContainText(emir.no);
     await gosterimiYap(page, tanim);
-    await expect(page.locator('.tc-km1-grup')).not.toContainText(emir.no);
+    await expect(page.locator('.tc-km1-bugun')).not.toContainText(emir.no);
     expect(ag.hatalar).toEqual([]);
   });
 });
