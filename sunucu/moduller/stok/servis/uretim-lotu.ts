@@ -846,8 +846,9 @@ async function karantinaLotuKarari(db: Db, g: KarantinaKarariIstegi, dondu: (don
   const istasyonKonumId = donen[0]?.konumId;
   // 5804: pay, teslim alınmadan işlenen parçada önceki istasyondan ayrılır; oradan hiç gitmediyse parça götürülmemiştir, sayılınca istasyondadır. Geri
   // konsaydı sonraki operasyon onu bulamaz, eksiden sayardı.
-  const kokenler = g.karar === 'rework' ? [] : await sorgular.hataliPayiKokeni(db, k.id);
-  const goturulen = duran.filter((t) => !kokenler.some((x) => x.malzemeId === t.malzemeId && x.statuId === t.statuId && x.konumId === t.konumId));
+  const adimIstasyonu = g.parcaninAdimi?.istasyonId ?? null, adimYeri = adimIstasyonu === null ? null : await sorgular.istasyonKonumu(db, adimIstasyonu);
+  const kokenler = g.karar === 'rework' || adimYeri === null ? [] : await sorgular.hataliPayiKokeni(db, k.id);
+  const goturulen = duran.filter((t) => t.konumId === adimYeri || !kokenler.some((x) => x.malzemeId === t.malzemeId && x.statuId === t.statuId && x.konumId === t.konumId));
   const parca = istasyonKonumId === undefined || kaynak === null ? null : { kaynakId: kaynak.id, istasyonKonumId, yerler: yerAdetleri(anaOnce(goturulen, donen), g.adet, istasyonKonumId), donen: donen.filter((d) => d.takilan === undefined), once: new Map<string, bigint>() };
   // 4694 b: hurdada -H kendisi hurda lotudur, ikinci lot doğmaz.
   // Uygunsuzluğa katılan parça sonraki istasyona gitmez; nedeni uyarıdadır.
