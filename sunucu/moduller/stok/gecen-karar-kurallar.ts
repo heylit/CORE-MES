@@ -136,7 +136,7 @@ export const serbesttenRedIletileri = (g: Pick<HalKarari, 'serbestten' | 'yolda'
 export const kuskuluIletisi = (adet: number, urun: boolean): string[] =>
   varsa(adet, (n) => `${n} ${urun ? 'ürün' : 'parça'} daha kırmızıya alındı: reddedilen o olabilir, sayımlardan bilinmiyor. Sağlamsa sayımını azaltıp yeniden girin.`);
 export const malzemesiniBeklerIletisi = (adet: number, urun: boolean): string[] =>
-  varsa(adet, (n) => `${n} ${urun ? 'ürün' : 'parça'} serbest kalmadı: malzemesi karar beklerken sayılmış. Malzeme kabul edilince sayımını azaltıp yeniden girin.`);
+  varsa(adet, (n) => `${n} ${urun ? 'ürün' : 'parça'} serbest kalmadı: malzemesi karar beklerken sayılmış. Malzeme kabul edilince sayımını azaltıp yeniden girin; kabul yazılamıyorsa ürünün lotuna uygunsuzluk açın.`);
 export const reddiBulunamayanIletisi = (adet: number): string[] =>
   varsa(adet, (n) => `${n} stokta bulunamadı: sevk edilmiş, başka işte kullanılmış ya da stoktan düşülmüş olabilir. Lotu kontrol edin.`);
 export const baskaKarariBeklerIletisi = (adet: number, opNolari: readonly number[]): string[] =>

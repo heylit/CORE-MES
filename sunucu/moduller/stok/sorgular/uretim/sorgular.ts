@@ -1059,18 +1059,32 @@ export const nedensizBekleyenGirisi = async (db: Db, malzemeId: number, statuId:
         AND NOT EXISTS (SELECT 1 FROM unnest($4::text[]) x(son) WHERE right(h.aciklama, length(x.son)) = x.son)
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, statuId, [...emirler], [...ekler]]))!.miktar;
 // İşin sayımla, bir bölümünü kararını beklerken ya da şartlı aldığı malzeme ve parçalar; geri dönenler düşülür. bekleyen, sartli, hepsi: miktarı. Sarfın
-// adımı (isEmriId) yazılıdır; çevrilenin adımı girdiği hâlden (hedefStatuId) bilinir.
-export interface KusurluAlinan { malzemeId: number; statuId: number | null; isEmriId: number | null; hedefStatuId: number | null; bekleyen: string; sartli: string; hepsi: string }
+// adımı (isEmriId) yazılıdır; çevrilenin adımı girdiği hâlden (hedefStatuId) bilinir. Lotun beklemesi sayımdan sonra kabulle bütünüyle kalkmışsa alınan da
+// kabul edilmiştir (5787); bir bölümü bekliyor ya da reddedilmişse alınanın hangisi olduğu bilinmez, bekler sayılır.
+// sonraSartli: sartli'nın, beklerken alınıp sonradan şartlı kabul edilmiş kadarı.
+export interface KusurluAlinan { malzemeId: number; statuId: number | null; isEmriId: number | null; hedefStatuId: number | null; bekleyen: string; sartli: string; sonraSartli: string; hepsi: string }
 export const kusurluAlinanlar = (db: Db, emirler: readonly number[]): Promise<KusurluAlinan[]> => db.sorgu<KusurluAlinan>(
-  `SELECT x.malzeme AS "malzemeId", x.statu AS "statuId", x.is_emri::int AS "isEmriId", x.hedef AS "hedefStatuId",
-          COALESCE(sum(x.miktar) FILTER (WHERE x.kalite = 'karar_bekliyor'), 0)::text AS bekleyen, COALESCE(sum(x.miktar) FILTER (WHERE x.kalite = 'sartli'), 0)::text AS sartli, sum(x.miktar)::text AS hepsi
-     FROM (SELECT h.malzeme_id, h.kaynak_statu_id, h.is_emri_id, NULL::int, h.kaynak_kalite_durumu, h.miktar FROM stok_hareketi h
-            WHERE h.uretim_emri_id = ANY($1::int[]) AND h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
-           UNION ALL
-           SELECT h.malzeme_id, y.statu, NULL, y.hedef, y.kalite, y.miktar FROM stok_hareketi h
-             CROSS JOIN LATERAL (VALUES (h.kaynak_statu_id, h.hedef_statu_id, h.kaynak_kalite_durumu, h.miktar), (h.hedef_statu_id, h.kaynak_statu_id, h.hedef_kalite_durumu, -h.miktar)) y(statu, hedef, kalite, miktar)
-            WHERE h.uretim_emri_id = ANY($1::int[]) AND h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id) x(malzeme, statu, is_emri, hedef, kalite, miktar)
-    GROUP BY 1, 2, 3, 4 HAVING sum(x.miktar) > 0 AND sum(x.miktar) FILTER (WHERE x.kalite IN ('karar_bekliyor', 'sartli')) > 0`, [[...emirler]]);
+  `WITH x(id, parti, malzeme, statu, is_emri, hedef, kalite, miktar) AS (
+     SELECT h.id, h.parti_id, h.malzeme_id, h.kaynak_statu_id, h.is_emri_id, NULL::int, h.kaynak_kalite_durumu, h.miktar FROM stok_hareketi h
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+     UNION ALL
+     SELECT h.id, h.parti_id, h.malzeme_id, y.statu, NULL, y.hedef, y.kalite, y.miktar FROM stok_hareketi h
+       CROSS JOIN LATERAL (VALUES (h.kaynak_statu_id, h.hedef_statu_id, h.kaynak_kalite_durumu, h.miktar), (h.hedef_statu_id, h.kaynak_statu_id, h.hedef_kalite_durumu, -h.miktar)) y(statu, hedef, kalite, miktar)
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id
+   ), y AS (
+     SELECT x.*, CASE WHEN x.kalite = 'karar_bekliyor' THEN COALESCE(k.kabul, x.kalite) ELSE x.kalite END AS bugun FROM x
+       LEFT JOIN LATERAL (
+         SELECT CASE WHEN bool_or(c.hedef_kalite_durumu = 'sartli') THEN 'sartli' ELSE 'serbest' END AS kabul FROM stok_hareketi c
+          WHERE x.kalite = 'karar_bekliyor' AND c.parti_id = x.parti AND c.malzeme_id = x.malzeme AND c.id > x.id AND c.tur = 'transfer' AND c.kaynak_kalite_durumu = 'karar_bekliyor'
+            AND c.hedef_kalite_durumu <> 'karar_bekliyor' AND c.kaynak_statu_id IS NOT DISTINCT FROM x.statu AND c.hedef_statu_id IS NOT DISTINCT FROM x.statu
+         HAVING bool_and(c.hedef_kalite_durumu IN ('serbest', 'sartli'))
+            AND NOT EXISTS (SELECT 1 FROM stok_bakiye b WHERE b.parti_id = x.parti AND b.malzeme_id = x.malzeme AND b.statu_id IS NOT DISTINCT FROM x.statu AND b.kalite_durumu = 'karar_bekliyor' AND b.miktar > 0)
+       ) k ON true
+   )
+   SELECT y.malzeme AS "malzemeId", y.statu AS "statuId", y.is_emri::int AS "isEmriId", y.hedef AS "hedefStatuId",
+          COALESCE(sum(y.miktar) FILTER (WHERE y.bugun = 'karar_bekliyor'), 0)::text AS bekleyen, COALESCE(sum(y.miktar) FILTER (WHERE y.bugun = 'sartli'), 0)::text AS sartli,
+          COALESCE(sum(y.miktar) FILTER (WHERE y.bugun = 'sartli' AND y.kalite = 'karar_bekliyor'), 0)::text AS "sonraSartli", sum(y.miktar)::text AS hepsi
+     FROM y GROUP BY 1, 2, 3, 4 HAVING sum(y.miktar) > 0 AND sum(y.miktar) FILTER (WHERE y.bugun IN ('karar_bekliyor', 'sartli')) > 0`, [[...emirler]]);
 // İşin parçası karar beklerken sonraki adıma sayılmış, hurdaya çıkmış ya da adımın hâline çevrilmiş mi; ya da reddedilmişken sonraki adıma sayılmış mı.
 // Yerinde olmadan (yoldayken, ara adımı atlanarak) sayılan eksiden serbest alınır; onu verilen ek söyler.
 export const kusurluIlerlediMi = async (db: Db, uretimEmriId: number, ek: string): Promise<boolean> => (await db.tek<{ var: boolean }>(

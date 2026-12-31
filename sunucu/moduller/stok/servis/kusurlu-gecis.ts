@@ -8,7 +8,7 @@ import { binde, bindenMetin, enKotuKalite } from '../kurallar.ts';
 import { ILK_PARCA_RETI, KALITE_KARARI, KUSURLU_GECIS, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { tekIsinPayi } from './aile-payi.ts';
-import { type Hal, halleriKilitle, isinHalleri } from './isin-halleri.ts';
+import { disaridanGirenler, type Hal, halleriKilitle, isinHalleri } from './isin-halleri.ts';
 import { duranPay, netSerbest, type ParcaHali, serbestteniCevir } from './isin-payi.ts';
 import { bekleyeninSartlisi } from './bekleyen-sarti.ts';
 import { kaliteDegistir } from './hareket.ts';
@@ -61,7 +61,7 @@ export async function kusurluGecisiYaz(db: Db, g: Isi): Promise<string[]> {
     ilerleyen = sonraki;
     if (!varMi(gecen)) continue;
     // Aynı malzemenin sonraki hâline kendi kalitesiyle çevrildi; ürüne ya da çıktı kartına giren ise serbest girmişti.
-    if (varis.malzemeId !== h.malzemeId) iletiler.push(...await varistaAl(db, g, h, varis, gecen, varis === haller.at(-1) ? await urununKusurAcigi(db, g.uretimEmriId, gecis, await ondekiler()) : null));
+    if (varis.malzemeId !== h.malzemeId) iletiler.push(...await varistaAl(db, g, h, varis, gecen, varis === haller.at(-1) ? await urununKusurAcigi(db, g.uretimEmriId, gecis, await ondekiler()) : null, (await disaridanGirenler(db, { sahip: tekIsinPayi(g.uretimEmriId), isEmriId: null, haller, gecis })).bekleyen[haller.indexOf(varis)]!));
     if (varis.malzemeId !== h.malzemeId) await bekleyeniSartliYaz(db, g, h, varis, await sartliDusulen() - once);
   }
   return iletiler;
@@ -74,15 +74,16 @@ async function gecenMiktar(db: Db, uretimEmriId: number, h: Hal): Promise<Gecenl
   return { ...gecenKusurlu({ net, serbest, bekleyen: await duran('karar_bekliyor'), red: await duran('red') }), sartli: net < 0n ? 0n : enAzi(sartli, sifirdan(sartli - serbest)) };
 }
 // Vardığı yerde serbest kalmış olan, adetle. Sayımın ve kararların orada zaten kırmızı ya da bekler yazdığı düşülür; onaylanan iki yanda da sayılmaz.
-async function varistaSerbest(db: Db, uretimEmriId: number, h: Hal, varis: Hal): Promise<number> {
+// malzemesiBekleyen: malzemesinin kararını bekleyen; ilk parça onayı onu serbest yapmaz (5787).
+async function varistaSerbest(db: Db, uretimEmriId: number, h: Hal, varis: Hal, malzemesiBekleyen: number): Promise<number> {
   const cikan = await sorgular.haldenKusurluCikan(db, uretimEmriId, h), { giren, onaylanan } = await sorgular.haleKusurluGiren(db, uretimEmriId, varis, {
     giren: [sorgular.URETIM_SAYIMI, ILK_PARCA_RETI, OLCUM_KARARI, KUSURLU_GECIS], onaylanan: [KALITE_KARARI, OLCUM_KARARI],
   });
   const adet = (x: Hal, m: string): number => x.olcek.adede(binde(m)), onay = adet(varis, onaylanan);
-  return adet(h, cikan.red) + Math.max(0, adet(h, cikan.bekleyen) - onay) - (adet(varis, giren) - onay);
+  return adet(h, cikan.red) + Math.max(0, adet(h, cikan.bekleyen) - onay, Math.min(adet(h, cikan.bekleyen), malzemesiBekleyen)) - (adet(varis, giren) - onay);
 }
-async function varistaAl(db: Db, g: Isi, h: Hal, varis: Hal, gecen: Gecenler, acik: { red: number; hepsi: number } | null): Promise<string[]> {
-  const adedi = (m: bigint, x: Hal): number => (m <= 0n ? 0 : x.olcek.adede(m)), eksik = acik?.hepsi ?? await varistaSerbest(db, g.uretimEmriId, h, varis);
+async function varistaAl(db: Db, g: Isi, h: Hal, varis: Hal, gecen: Gecenler, acik: { red: number; hepsi: number } | null, malzemesiBekleyen: number): Promise<string[]> {
+  const adedi = (m: bigint, x: Hal): number => (m <= 0n ? 0 : x.olcek.adede(m)), eksik = acik?.hepsi ?? await varistaSerbest(db, g.uretimEmriId, h, varis, malzemesiBekleyen);
   const red = Math.min(Math.max(0, acik?.red ?? eksik), adedi(gecen.red, h)), bekleyen = Math.min(Math.max(0, eksik - red), adedi(gecen.bekleyen, h));
   const cevir = async (adet: number, hedef: Exclude<Kusur, 'sartli'>): Promise<bigint> => {
     if (adet <= 0) return 0n;
