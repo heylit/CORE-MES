@@ -392,9 +392,9 @@ export async function acikNcrPartileri(db: Db, partiIdler: readonly number[], ha
 }
 // 5385: başka açık kaydın ayırdığı ya da kırmızı saydığı parçanın durduğu lotlar, lot numarası bugün o kayda uymasa da.
 // tasinan: parçası bu lota sonradan geçmiş kayıt lotun hepsini tutmaz; kapanış onu pay pay ayırır (5398). Malzemesi açık kayıtta olan ürünün lotu da bu yüzden
-// tutulmaz: o lotun kendi lot reddi kalkabilmelidir.
+// tutulmaz: o lotun kendi lot reddi kalkabilmelidir. bosalan (5572): kaydın saydığı kırmızısı ürüne sarf edilmiş lotlar; kırmızısı kalmasa da söylenir.
 export async function acikKaydinKirmizisi(
-  db: Db, partiIdler: readonly number[], haricKimlik = '', tasinan: (sahip: string, partiId: number) => boolean = () => false,
+  db: Db, partiIdler: readonly number[], haricKimlik = '', tasinan: (sahip: string, partiId: number) => boolean = () => false, bosalan: readonly number[] = [],
 ): Promise<ReadonlySet<number>> {
   const redler = await lotlarinRedPaylari(db, partiIdler);
   const sayanlar = (await sorgular.lotlardanSayanlar(db, partiIdler)).filter((k) => k.kimlik !== haricKimlik && !kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, k.govde));
@@ -402,7 +402,7 @@ export async function acikKaydinKirmizisi(
   const { govdeler } = await payUygunsuzluklari(db, redler);
   const acik = (sahip: string): boolean => { const g = sahip === haricKimlik ? undefined : govdeler.get(sahip); return g !== undefined && !kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, g); };
   const tutar = (partiId: number, p: KapanisPayi): boolean => dogrudanSahipler(p).some((s) => acik(s) && !tasinan(s, partiId));
-  return new Set([...redler].filter(([partiId, { paylar }]) => paylar.length > 0 && (sayilan.has(partiId) || paylar.some((p) => tutar(partiId, p)))).map(([partiId]) => partiId));
+  return new Set([...bosalan.filter((p) => sayilan.has(p)), ...[...redler].filter(([partiId, { paylar }]) => paylar.length > 0 && (sayilan.has(partiId) || paylar.some((p) => tutar(partiId, p)))).map(([partiId]) => partiId)]);
 }
 // Kapanışta parçası bırakılmayan lotlar. Sevk engeli yalnız acikNcrPartileri'dir.
 const acikUygunsuzlukTutar = async (db: Db, partiIdler: readonly number[], haricKimlik: string, tasinan?: (sahip: string, partiId: number) => boolean): Promise<ReadonlySet<number>> =>

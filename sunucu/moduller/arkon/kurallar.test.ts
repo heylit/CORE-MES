@@ -303,7 +303,7 @@ test('564 6 a, 600 a: kalite istasyonu lot kararı; Red ölçü ve gerekçe iste
   assert.equal(lotKarariGirdisi(y({ yeniden: 'LOT-1' }), ret), 'lotKarariVar', 'araya başka karar girmiş');
   assert.equal(lotKarariGirdisi(y({ yeniden: undefined }), ret), 'lotKarariVar');
   assert.equal(lotKarariGirdisi(y({ yeniden: true }), ret), 'lotKarariVar');
-  assert.equal(lotKarariGirdisi(y({ yeniden: 'LOT-1' }), kayitli), 'lotKarariVar', 'kabul yeniden karara açılmaz');
+  assert.equal((lotKarariGirdisi(y({ yeniden: 'LOT-1' }), kayitli) as { yeniden?: { kabulden?: true } }).yeniden?.kabulden, true, 'kalkacak parça olup olmadığını stok söyler (5625)');
   assert.equal(lotKarariGirdisi(y(), undefined), 'lotKarariGecersiz', 'ret olmadan yeniden sunum yok');
   for (const N of [undefined, 1, 7.5, '8']) assert.equal(lotKarariGirdisi(y({ N }), ret), 'lotKarariGecersiz', String(N));
   assert.equal(lotKarariGirdisi(y({ karar: 'ret', bulunan: { Majör: 1 } }), ret), 'lotKarariGecersiz', 'gerekçesiz ret');
@@ -314,6 +314,12 @@ test('564 6 a, 600 a: kalite istasyonu lot kararı; Red ölçü ve gerekçe iste
     { lotKarari: { ...y().lotKarari, by: 'M', kayit: { no: 'LOT-3', karar: 'Kabul', serbest: '8' } }, oncekiLotKararlari: [kayitli.lotKarari, ret.lotKarari] });
   assert.equal(yenidenSunumNotu(null, { onceki: 'LOT-2', oncekiAdet: 10, N: 8 }), 'Yeniden sunulan lot; önceki karar LOT-2 (Ret).');
   assert.equal(yenidenSunumNotu('temiz', { onceki: 'LOT-2', oncekiAdet: 10, N: 10 }), 'temiz Yeniden sunulan lot; önceki karar LOT-2 (Ret). Retten sonra kusurlu parça ayrılmadı.');
+  // 5572: retten sonraki kabul de kişinin gördüğü kayıtla açılır; kalkacak parçası olup olmadığını servis denetler.
+  const kabulEdilen = { lotKarari: { ...lk({}).lotKarari, by: 'K', kayit: { no: 'LOT-3', karar: 'Kabul' as const, serbest: '0' } }, oncekiLotKararlari: [ret.lotKarari] };
+  assert.deepEqual(lotKarariGirdisi(y({ yeniden: 'LOT-3' }), kabulEdilen), { istenen: 'Kabul', bulunan: { Kritik: 0, Majör: 0, Minör: null }, not: null, anahtar: '9', yeniden: { onceki: 'LOT-3', oncekiAdet: null, N: 8, kabulden: true } });
+  assert.equal(lotKarariGirdisi(y({ yeniden: 'LOT-2' }), kabulEdilen), 'lotKarariVar', 'araya kabul girmiş');
+  assert.equal(lotKarariGirdisi(y({ yeniden: undefined }), kabulEdilen), 'lotKarariVar');
+  assert.equal(yenidenSunumNotu(null, { onceki: 'LOT-3', oncekiAdet: null, N: 8, kabulden: true }), 'Yeniden sunulan lot; önceki karar LOT-3 (Kabul).');
   assert.equal(yenidenSunumNotu(null, { onceki: 'LOT-2', oncekiAdet: null, N: 10 }), 'Yeniden sunulan lot; önceki karar LOT-2 (Ret).', 'eski kayıtta adet bilinmiyor');
   assert.deepEqual(lotPaketi({ target: 40, partNo: 'P', part: 'Parça', machine: 'KAL' }), { N: 40, parcaNo: 'P', parcaAdi: 'Parça', istasyonKodu: 'KAL', op: null });
   assert.deepEqual(lotPaketi({ target: 40, partNo: 'P', machine: 'KAL' }), { N: 40, parcaNo: 'P', parcaAdi: null, istasyonKodu: 'KAL', op: null });

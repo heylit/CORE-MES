@@ -517,7 +517,9 @@ export const istasyonLotKarari = (db: Db, g: servis.IstasyonLotKarari): Promise<
 // Lotun parçası stokta izleniyor mu; redde geçmeyen parçanın söylenmesi için (5293). Yalnız okur.
 export const lotStoktaIzleniyorMu = (db: Db, g: Parameters<typeof servis.lotStoktaIzleniyorMu>[1]): Promise<boolean> => servis.lotStoktaIzleniyorMu(db, g);
 export const yenidenSunulanLotuKabulEt = (db: Db, g: servis.YenidenKabul): Promise<{ serbest: string; uyari: string | null }> =>
-  servis.kaliteAkisinda(db, g.kisiId, () => servis.yenidenSunulanLotuKabulEt(db, g), (s) => ({ uretimEmriId: g.uretimEmriId, adet: Number(s.serbest) }));
+  servis.kaliteAkisinda(db, g.kisiId, () => servis.yenidenSunulanLotuKabulEt(db, g), (s) => ({ uretimEmriId: g.uretimEmriId, kalkan: s.kalkan })).then(({ serbest, uyari }) => ({ serbest, uyari }));
+// 5572: kabul edilmiş ama parçası kırmızı kalmış lotun bugün yeniden kabulle kalkacak parçası. Yalnız okur.
+export const yenidenKabulDurumu = (db: Db, g: Parameters<typeof servis.yenidenKabulDurumu>[1]): Promise<{ kalkacak: number; engel: string | null }> => servis.yenidenKabulDurumu(db, g);
 export const istasyondanTeslimEdilen = (db: Db, g: { uretimEmriId: number; istasyonId: number }): Promise<string | null> => servis.istasyondanTeslimEdilen(db, g);
 // Reçete ve Rota başlangıçta adımın statüsünü çözen işlevi kaydeder (stok onu ithal edemez). Son ve statüsüz adımda null döner.
 export const adimStatusuCozucusu = (cozucu: servis.AdimStatusuOkuyucusu): void => servis.adimStatusuCozucusuKaydet(cozucu);

@@ -5,9 +5,9 @@ import { ACIK_EMIR_DURUMLARI, type BolmeLotGrubu } from '#paylasilan/sozlesme/ur
 import { denetimYaz } from '../../denetim/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  adimdakiPay, type BolmeLotSecimi, bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinKatildigi, emirNolari, emirMalzemeIhtiyaci, emrinBirlesmisKollari, hataliKolKararlari, uretimEmriOzeti,
+  adimdakiPay, type BolmeLotSecimi, bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinKatildigi, emirNolari, emirMalzemeIhtiyaci, emrinBirlesmisKollari, hataliKararlariGetir, hataliKolKararlari, uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
-import { bolunebilenler, enEskiden, kirmiziylaPaylar, type LotSatiri, type LotSecimi, secimTutuyor } from '../bolunen-lot-kurallar.ts';
+import { bolunebilenler, enEskiden, kirmizisiDusulenler, kirmiziylaPaylar, type LotSatiri, type LotSecimi, secimTutuyor } from '../bolunen-lot-kurallar.ts';
 import { binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
@@ -88,10 +88,23 @@ async function partileriHesapla(db: Db, uretimEmriId: number): Promise<Parti[]> 
     }
     partiler.push({
       emirId, adet: Math.max((await uretimEmriOzeti(db, emirId))?.adet ?? 0, 1), soyu, gereken,
-      gecen: new Map((await sorgular.lotlaraGecen(db, soyu)).map((x) => [anahtar(x), binde(x.miktar)])),
+      gecen: await partininAldigi(db, soyu, gereken),
     });
   }
   return partiler;
+}
+
+// Partinin lotlarına geçen ile 5719: kararı verilmiş hatalı parça. O parça partinin adedindedir ama payını partinin lotundan geçmeden almıştır; sayılmazsa
+// parti, üst işin sonradan kabul edilen parçasını eksiği sanır. Partinin kendi lotundan ayrılan zaten lotuna geçendedir.
+async function partininAldigi(db: Db, soyu: readonly number[], gereken: ReadonlyMap<string, Gereken>): Promise<Map<string, bigint>> {
+  const gecen = new Map((await sorgular.lotlaraGecen(db, soyu)).map((x) => [anahtar(x), binde(x.miktar)]));
+  const kararlar = new Map((await hataliKararlariGetir(db, soyu)).filter((h) => soyu.includes(h.uretimEmriId) && (h.karar === null ? h.hedefEmirId === h.uretimEmriId : h.karar !== 'rework')).map((h) => [h.id, h]));
+  for (const k of await sorgular.ayrilanPayKaynaklari(db, [...kararlar.keys()])) {
+    const h = kararlar.get(k.kayitId)!, g = gereken.get(anahtar(k));
+    if (g === undefined || g.adet <= 0 || soyu.includes(k.emirId)) continue;
+    gecen.set(anahtar(k), (gecen.get(anahtar(k)) ?? 0n) + g.miktar * BigInt(h.adet) / BigInt(g.adet));
+  }
+  return gecen;
 }
 
 type Satir = LotSatiri & { ust: RefakatPartisiHam; kalite: KaliteDurumu };
@@ -188,8 +201,8 @@ type PayIstegi = {
   // Partinin üst işin lotunda kırmızı bekleyen payı (işin kendi partilerine geçerken).
   ustteKirmizi?: ReadonlyMap<string, bigint>;
 };
-// Reddedilmiş lottan bu işin kabul edip serbest bıraktığı.
-export interface LotKabulu { uretimEmriId: number; adet: number }
+// Reddedilmiş lottan bu işin kabul edip serbest bıraktığı; kalkan: parçanın durduğu lotun işi başına.
+export interface LotKabulu { uretimEmriId: number; kalkan: readonly { emirId: number; adet: number }[] }
 // Bölme olayının lot alanları.
 export const lotSecimi = (olay: { lotlar?: readonly BolmeLotSecimi[]; oneriAl?: PayIstegi['oneriAl'] }): Pick<PayIstegi, 'lotlar' | 'oneriAl'> => ({
   ...(olay.lotlar === undefined ? {} : { lotlar: olay.lotlar.map(({ adet, ...x }) => ({ ...x, miktar: binde(adet) })).filter((x) => x.miktar !== 0n) }),
@@ -214,7 +227,8 @@ async function usttekiKirmizi(db: Db, uretimEmriId: number): Promise<Map<string,
   const parti = kirmizi.size === 0 ? undefined : (await payAlacaklar(db, ben.ustId)).find((p) => p.emirId === uretimEmriId);
   return parti === undefined ? new Map() : partininKirmizisi(parti, kirmizi);
 }
-interface KirmiziSiniri { kabul: LotKabulu | null; ustteKirmizi: ReadonlyMap<string, bigint> }
+// yeniler: iş şimdi bölünürken açılan partiler.
+interface KirmiziSiniri { kabul: LotKabulu | null; ustteKirmizi: ReadonlyMap<string, bigint>; yeniler?: readonly number[] }
 async function payGruplari(db: Db, uretimEmriId: number, partiler: readonly Parti[], suren: ReadonlySet<number>, kilitle: boolean, sinir: KirmiziSiniri | null): Promise<{ gruplar: Grup[]; kirmizi: ReadonlyMap<string, bigint> }> {
   const hepsi = (await bolunmeAileleri(db, [uretimEmriId], true)).find((x) => x.id === uretimEmriId)?.ustKayit === true;
   const satirlar = await lotSatirlari(db, uretimEmriId, kilitle);
@@ -229,10 +243,14 @@ async function payGruplari(db: Db, uretimEmriId: number, partiler: readonly Part
     const g = statuId === null ? undefined : partiler.map((p) => p.gereken.get(a)).find((x) => x !== undefined && x.adet > 0);
     const parca = g ?? (tam(malzemeId) ? { miktar: 1000n, adet: 1 } : null);
     const kabulEden = sinir === null || sinir.kabul === null ? -1 : partiler.findIndex((p) => p.soyu.includes(sinir.kabul!.uretimEmriId));
+    // 5726: partinin kendi lotunda kalkan zaten onundur; üst işten yalnız üst işin lotunda kalkanı alır.
+    const usttenKalkan = kabulEden < 0 ? 0 : Math.floor(sinir!.kabul!.kalkan.reduce((t, x) => (partiler[kabulEden]!.soyu.includes(x.emirId) ? t : t + x.adet), 0) + 0.05);
+    const yeniler = sinir?.yeniler, kirmizisi = kirmizi.get(a) ?? 0n;
+    const alanlar = partiler.map((p) => ({ kalan: kalanPay(p, a), adet: p.adet, eski: yeniler?.includes(p.emirId) === false }));
     return {
       anahtar: a, halin,
-      paylar: kirmiziylaPaylar(halin.reduce((t, x) => t + x.bosta, 0n), partiler.map((p) => ({ kalan: kalanPay(p, a), adet: p.adet })), {
-        hepsi, parca, kirmizi: kirmizi.get(a) ?? 0n, kabul: kabulEden < 0 ? null : { parti: kabulEden, adet: sinir!.kabul!.adet },
+      paylar: kirmiziylaPaylar(halin.reduce((t, x) => t + x.bosta, 0n), kirmizisiDusulenler(alanlar, kirmizisi), {
+        hepsi, parca, kirmizi: yeniler === undefined ? kirmizisi : 0n, kabul: kabulEden < 0 ? null : { parti: kabulEden, adet: usttenKalkan },
       }),
     };
   });
@@ -293,7 +311,7 @@ async function paylariAyir(db: Db, g: PayIstegi): Promise<number> {
   const oneriler: Parameters<typeof lotGruplari>[1][number][] = [];
   const gecenler = new Map<string, bigint>(), gecenAdi = (p: Parti, a: string): string => `${String(p.emirId)}|${a}`;
   let secilen = 0;
-  const { gruplar, kirmizi } = await payGruplari(db, g.uretimEmriId, partiler, suren, true, g.bolme === true || g.elle === true ? null : { kabul: g.kabul ?? null, ustteKirmizi: g.ustteKirmizi ?? await usttekiKirmizi(db, g.uretimEmriId) });
+  const { gruplar, kirmizi } = await payGruplari(db, g.uretimEmriId, partiler, suren, true, g.elle === true ? null : { kabul: g.kabul ?? null, ustteKirmizi: g.ustteKirmizi ?? await usttekiKirmizi(db, g.uretimEmriId), ...(g.bolme === true ? { yeniler } : {}) });
   for (const { anahtar: a, halin, paylar } of gruplar) {
     const secim = (g.lotlar ?? []).filter((x) => anahtar(x) === a);
     if (secim.length > 0 && !secimTutuyor(halin, partiler.flatMap((p, i) => (yeniler.includes(p.emirId) ? [{ emirId: p.emirId, pay: paylar[i]! }] : [])), secim)) throw cakisma(LOT_DEGISTI);

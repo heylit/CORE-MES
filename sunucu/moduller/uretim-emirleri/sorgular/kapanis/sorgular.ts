@@ -185,13 +185,13 @@ export const hataliKayitlariniBul = (db: Db, idler: readonly number[]): Promise<
 
 // Emirlerin (kendi kaydı ya da onu taşıyan kolun kaydı) geçerli hatalı kayıtlarının kararı ve açtığı adımlar; durma hesabı okur.
 export interface HataliKararSatiri {
-  id: number; uretimEmriId: number; hedefEmirId: number; isEmriId: number; kaliteIsEmriId: number; reworkIsEmriId: number | null; karar: HataliKaydiSatiri['karar'];
+  id: number; uretimEmriId: number; hedefEmirId: number; isEmriId: number; kaliteIsEmriId: number; reworkIsEmriId: number | null; adet: number; karar: HataliKaydiSatiri['karar'];
 }
 export function hataliKararlariGetir(db: Db, emirIdleri: readonly number[]): Promise<HataliKararSatiri[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu<HataliKararSatiri>(
     `SELECT id, uretim_emri_id AS "uretimEmriId", hedef_emir_id AS "hedefEmirId", is_emri_id AS "isEmriId", kalite_is_emri_id AS "kaliteIsEmriId",
-            rework_is_emri_id AS "reworkIsEmriId", karar FROM uretim_emirleri_hatali_kaydi
+            rework_is_emri_id AS "reworkIsEmriId", adet, karar FROM uretim_emirleri_hatali_kaydi
       WHERE iptal_zamani IS NULL AND (uretim_emri_id = ANY($1::int[]) OR hedef_emir_id = ANY($1::int[])) ORDER BY id`,
     [[...emirIdleri]],
   );
@@ -401,13 +401,14 @@ export function ayrilanHataliKollar(db: Db, emirIdleri: readonly number[]): Prom
 }
 
 // 4823: adımda hatalı ayrılıp kararı bekleyen ya da reworke giden, kolu (ya da emrin kendisi) açık parça: kararı lot kararı değil kendi kararıdır.
+// redDahil (5572): reddine karar verilenler de, kolu kapansa bile. kararli: rework.
 export interface AyrilanHatali { id: number; hedefEmirId: number; adet: number; kararli: boolean; zaman: string }
-export const adimdaAyrilanHatalilar = (db: Db, isEmriId: number): Promise<AyrilanHatali[]> =>
+export const adimdaAyrilanHatalilar = (db: Db, isEmriId: number, redDahil = false): Promise<AyrilanHatali[]> =>
   db.sorgu(
-    `SELECT h.id, h.hedef_emir_id AS "hedefEmirId", h.adet, h.karar IS NOT NULL AS kararli, h.zaman::text AS zaman
+    `SELECT h.id, h.hedef_emir_id AS "hedefEmirId", h.adet, h.karar IS NOT DISTINCT FROM 'rework' AS kararli, h.zaman::text AS zaman
        FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emri k ON k.id = h.hedef_emir_id
-      WHERE h.is_emri_id = $1 AND h.iptal_zamani IS NULL AND (h.karar IS NULL OR h.karar = 'rework') AND k.durum IN ('taslak', 'planli', 'basladi')
-      ORDER BY h.id`, [isEmriId]);
+      WHERE h.is_emri_id = $1 AND h.iptal_zamani IS NULL AND (((h.karar IS NULL OR h.karar = 'rework') AND k.durum IN ('taslak', 'planli', 'basladi')) OR ($2 AND h.karar = 'red'))
+      ORDER BY h.id`, [isEmriId, redDahil]);
 
 // 5072: hurda kararı alan parçaların kalite adımı (hurdası orada sayılır) ve parçanın ayrıldığı hatalı adım.
 export const hurdaKararlari = (db: Db, emirIdleri: readonly number[]): Promise<{ isEmriId: number; hataliIsEmriId: number }[]> =>
@@ -424,6 +425,39 @@ export const araAdimKokleri = (db: Db, emirIdleri: readonly number[]): Promise<{
        FROM uretim_emirleri_is_emri k CROSS JOIN LATERAL (SELECT ${ASLI('k')} AS id) asli
        JOIN uretim_emirleri_hatali_kaydi h ON asli.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id)
       WHERE k.uretim_emri_id = ANY($1::int[]) AND h.iptal_zamani IS NULL ORDER BY 1, 2`, [[...emirIdleri]]);
+
+// 5625: emirden planlamanın böldüğü, iptal edilmemiş ve geri katılmamış kol var mı. Hatalı parçanın kolu sayılmaz: onun parçası ayrı izlenir.
+export const planlamaKoluVar = async (db: Db, emirId: number): Promise<boolean> =>
+  (await db.tek(`SELECT 1 FROM uretim_emri k WHERE k.ust_emir_id = $1 AND k.durum <> 'iptal' AND k.birlestigi_emir_id IS NULL AND NOT ${HATALI_KOLU('k')} LIMIT 1`, [emirId])) !== null;
+
+// 5625: verilen emirlerden planlamanın bölmesiyle ayrılmış olanlar (hatalı parçanın kolu değil).
+export const planlamaKollari = async (db: Db, emirIdleri: readonly number[]): Promise<Set<number>> =>
+  new Set(emirIdleri.length === 0 ? [] : (await db.sorgu<{ id: number }>(`SELECT k.id FROM uretim_emri k WHERE k.id = ANY($1::int[]) AND k.ust_emir_id IS NOT NULL AND NOT ${HATALI_KOLU('k')}`, [[...new Set(emirIdleri)]])).map((x) => x.id));
+// 5625: planlamanın bölmesiyle ayrılmış emrin üst emirleri, yakından uzağa. sinir: emre giden yoldaki en eski bölme anı; üstün ondan sonraki
+// kararı bu emrin parçasına ait değildir. Hatalı parçanın kolunda durur.
+export const planlamaUstleri = async (db: Db, emirId: number): Promise<{ emirId: number; sinir: string }[]> =>
+  (await planlamaKollarininUstleri(db, [emirId])).map(({ ustEmirId, sinir }) => ({ emirId: ustEmirId, sinir }));
+export const planlamaKollarininUstleri = (db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; ustEmirId: number; sinir: string }[]> =>
+  emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `WITH RECURSIVE y(kol, id, ust, sinir, sira) AS (
+       SELECT k.id, k.id, k.ust_emir_id, k.acilma, 1 FROM uretim_emri k WHERE k.id = ANY($1::int[]) AND k.ust_emir_id IS NOT NULL AND NOT ${HATALI_KOLU('k')}
+       UNION ALL
+       SELECT y.kol, k.id, k.ust_emir_id, LEAST(y.sinir, k.acilma), y.sira + 1 FROM y JOIN uretim_emri k ON k.id = y.ust WHERE k.ust_emir_id IS NOT NULL AND NOT ${HATALI_KOLU('k')})
+     SELECT y.kol AS "emirId", y.ust AS "ustEmirId", y.sinir::text AS sinir FROM y ORDER BY y.kol, y.sira`, [[...emirIdleri]]);
+
+// 5708: emrin bir adımındaki adedini değiştiren planlama bölmeleri ve hatalı ayırmalar, stok hareketleriyle sıralanabilsin diye mikrosaniyeyle.
+// Bölme: kolun açılışı ve (iptal ya da katılmayla) işe dönüşü. Ayırma: kayıt anı ve parça kabul ya da şartlı kabulle döndüyse karar anı; kaydı iptal
+// edilen hiç ayrılmamış sayılır. kolda: parça kendi kolundadır, işin adedinde değildir.
+export interface AdetOlayi { kolEmirId: number | null; adet: number; an: string; donus: string | null; donusZamani: string | null; kolda: boolean }
+const MIKRO = (sutun: string): string => `(extract(epoch FROM ${sutun}) * 1000000)::bigint::text`;
+export const adetOlaylari = (db: Db, emirId: number, isEmriIdleri: readonly number[]): Promise<AdetOlayi[]> =>
+  db.sorgu(
+    `SELECT k.id AS "kolEmirId", 0 AS adet, ${MIKRO('k.acilma')} AS an, ${MIKRO('k.iptal')} AS donus, k.iptal::text AS "donusZamani", true AS kolda
+       FROM uretim_emri k WHERE k.ust_emir_id = $1 AND NOT ${HATALI_KOLU('k')}
+     UNION ALL
+     SELECT NULL, h.adet, ${MIKRO('h.zaman')}, CASE WHEN h.karar IN ('kabul', 'sartli_kabul') THEN ${MIKRO('h.karar_zamani')} END, NULL,
+            h.hedef_emir_id <> h.uretim_emri_id
+       FROM uretim_emirleri_hatali_kaydi h WHERE h.is_emri_id = ANY($2::int[]) AND h.iptal_zamani IS NULL`, [emirId, [...isEmriIdleri]]);
 
 // 4823: verilen kollar ve onlardan ayrılanlar: kolun kolu ya da kolda yine hatalı çıkanın kolu (son adımda kardeş açılır, üstü kol değildir).
 export const kollarVeAltlari = async (db: Db, kollar: readonly number[]): Promise<number[]> =>
@@ -460,6 +494,15 @@ export const hataliKolKokleri = (db: Db, emirIdleri: readonly number[]): Promise
        SELECT z.emir, h.uretim_emri_id, z.derinlik + 1, CASE WHEN z.derinlik = 0 AND h.karar IS NULL THEN h.zaman END FROM z JOIN uretim_emirleri_hatali_kaydi h ON h.hedef_emir_id = z.kok AND h.uretim_emri_id <> h.hedef_emir_id
         WHERE h.iptal_zamani IS NULL AND (h.karar IS NULL OR h.karar = 'rework') AND z.derinlik < 20)
      SELECT DISTINCT ON (emir) emir AS "emirId", kok AS "kokEmirId", bekleyen::text AS bekleyen FROM z WHERE derinlik > 0 ORDER BY emir, derinlik DESC`, [[...emirIdleri]]);
+
+// 5641: emirden hatalı ayrılıp bırakan kararı verilmiş parçaların kolları; kolda yine ayrılanınki de.
+export const birakilanHataliKollari = (db: Db, emirId: number): Promise<{ emirId: number }[]> => db.sorgu(
+  `WITH RECURSIVE z(emir) AS (
+     SELECT $1::int
+     UNION
+     SELECT h.hedef_emir_id FROM z JOIN uretim_emirleri_hatali_kaydi h ON h.uretim_emri_id = z.emir AND h.hedef_emir_id <> h.uretim_emri_id
+      WHERE h.iptal_zamani IS NULL AND h.karar <> 'red')
+   SELECT emir AS "emirId" FROM z WHERE emir <> $1`, [emirId]);
 
 // 5349: kararı bekleyen hatalı kayıtlarının kolu; bütün işi ayıran kayıtta kol yoktur, gelmez.
 export const bekleyenHataliKollari = (db: Db, kayitIdleri: readonly number[]): Promise<{ kayitId: number; kolEmirId: number }[]> =>
