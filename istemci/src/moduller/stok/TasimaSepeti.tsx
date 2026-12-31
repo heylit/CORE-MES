@@ -204,17 +204,17 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
   }, [okutma, satirlar]);
   const cikariliyor = useSepettenCikariliyor();
   const gonderilen = useRef(gonder);
-  const silmeyiBekledi = useRef(false);
+  const beklenenSilme = useRef(new Set<number>());
   useEffect(() => {
     if (gonder === gonderilen.current) return;
-    if (cikariliyor) { silmeyiBekledi.current = true; return; }
+    if (cikariliyor) { for (const m of istemci.getMutationCache().findAll({ mutationKey: CIKARMA_ANAHTARI, status: 'pending' })) beklenenSilme.current.add((m.state.variables as { id: number }).id); return; }
     gonderilen.current = gonder;
     // Kaydet silmeyi beklediyse ve satır çıkarılamadıysa istenmeyen satır da giderdi; kişi hatayı görür, yeniden basar.
-    const cikmadi = silmeyiBekledi.current && istemci.getMutationCache().findAll({ mutationKey: CIKARMA_ANAHTARI }).at(-1)?.state.status === 'error';
-    silmeyiBekledi.current = false;
+    const cikmadi = satirlar.some((s) => beklenenSilme.current.has(s.id));
+    beklenenSilme.current.clear();
     if (cikmadi) return;
     if (secilen.length > 0 && !birak.isPending && soru === null) birak.mutate(null);
-  }, [gonder, secilen.length, birak, soru, cikariliyor, istemci]);
+  }, [gonder, secilen.length, birak, soru, cikariliyor, istemci, satirlar]);
   const basladi = useRef(false);
   useEffect(() => { if (hemen && !basladi.current) { basladi.current = true; birak.mutate(null); } }, [hemen, birak]);
   const yerAdi = hedefAdi(hedef), cok = satirlar.length > 1;

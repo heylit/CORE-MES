@@ -832,6 +832,28 @@ describe('Sepetten bırakma (5768)', () => {
 
   it('çarpıyla çıkarılan kalem silinirken bırakılamaz; silinince liste yenilenmesini beklemeden sepetten ve düğmelerden düşer', async () => {
     let silindi = false, silme: (() => void) | null = null;
+  it('iki kalem art arda çıkarılırken ilki çıkmaz, sonraki çıkarsa bekleyen Kaydet hiçbir şey göndermez', async () => {
+    let kalan = [satir(1), satir(2), satir(3)];
+    const coz: Record<number, () => void> = {};
+    const sil = (id: number, ciktiMi: boolean) => () => new Promise<Response>((r) => {
+      coz[id] = () => { if (ciktiMi) kalan = kalan.filter((x) => x.id !== id); r(ciktiMi ? json(200, { satirlar: kalan }) : json(409, { hata: 'ORN silinemedi' })); };
+    }) as unknown as Response;
+    const istekler = ciz(OPERATOR, {
+      'GET /stok/sepet': () => json(200, { satirlar: kalan }),
+      'POST /stok/sepet/satirlar/1/sil': sil(1, false), 'POST /stok/sepet/satirlar/2/sil': sil(2, true),
+      'POST /stok/sepet/gonder': () => json(200, { teslimler: [{ satirId: 3, teslimNo: 'TS-000003' }], kalanlar: [] }),
+    });
+    const pencere = await pencereAc();
+    await sepette(pencere, 3);
+    for (const id of [1, 2]) fireEvent.click(within(pencere).getByRole('button', { name: `ORN malzeme ${String(id)} sepetten çıkar` }));
+    await waitFor(() => expect(Object.keys(coz)).toHaveLength(2));
+    await okut(pencere, 'T2');
+    await birakmaFormu(pencere);
+    await okut(pencere, 'CMD:KAYDET');
+    for (const id of [1, 2]) await act(async () => { coz[id]!(); await new Promise((r) => { setTimeout(r, 50); }); });
+    expect(gonderilen(istekler)).toEqual([]);
+  });
+
     const RAF = { konumId: 32, kod: 'A-02-01', ad: null, istasyonId: null };
     const bekleyen = (cevap: () => Response, al: (coz: () => void) => void) => new Promise<Response>((r) => { al(() => r(cevap())); }) as unknown as Response;
     const istekler = ciz(DEPOCU, {
