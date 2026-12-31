@@ -55,12 +55,14 @@ export function useAdimSatirEki(emirId: number, malzemeNo?: number | null, canli
     enabled: durumOkur && emirId > 0,
     refetchInterval,
   });
-  const adimli = useQuery({
+  const okunan = useQuery({
     queryKey: anahtarlar.adimli(emirId),
     queryFn: () => api.get<AdimliEmirCevabi>(`/adimli-emirler/${String(emirId)}`),
     enabled: adimliOkur && malzemeNo !== null && emirId > 0,
     refetchInterval,
   });
+  // Aynı sorguyu sayfanın başka parçası da çalıştırır; okuma yetkisi olmayana onun getirdiği verilmez.
+  const adimli = { data: adimliOkur ? okunan.data : undefined, isLoading: okunan.isLoading };
   const satir = (opNo: number): AdimSatirBilgisi => {
     const is = adimli.data?.emir.isEmirleri.find((x) => x.opNo === opNo) ?? null;
     const engel = is ? degisimEngeli(is) : null;
@@ -86,6 +88,6 @@ export function useAdimSatirEki(emirId: number, malzemeNo?: number | null, canli
   return {
     satir, statu, pencere, smartes: { gorunur: adimliOkur, bilgi: smartesEmri, hata: smartes.hata }, durumOkur, adimliOkur,
     durum: { isPending: durum.isPending, isError: durum.isError, data: durum.data, refetch: () => { void durum.refetch(); } },
-    adimli: { data: adimli.data, isLoading: adimli.isLoading },
+    adimli,
   };
 }
