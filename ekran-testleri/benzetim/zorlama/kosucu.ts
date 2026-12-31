@@ -48,6 +48,9 @@ export interface DiziSonucu {
   sureMs: number;
 }
 export const SUNUCU_HATASI = 'HTTP-5xx';
+// Adı konmamış kısıt ihlalinin genel cevabı. Dizinin istekleri düzgündür: ürünün yazdığı satırı veritabanı geri çevirmiştir; terminal bunu olağan ret gibi gösterir.
+const ADSIZ_KISIT = /^Girilen değerler kabul edilmedi\./;
+export const sunucuHatasiMi = (c: { sonuc: string; ileti: string }): boolean => c.sonuc === 'hata' || ADSIZ_KISIT.test(c.ileti);
 // Sunucunun söylediği sayıya bakan kurallar: ihlalde kaydın kendisi sağlamdır, iş sona götürülür ve kayıt kuralları da bakar.
 const SUNUCU_SAYISI: ReadonlySet<string> = new Set(['K12', 'K17']);
 
@@ -186,7 +189,7 @@ export async function diziKos(o: Ortam, k: Kaynak, bugun = tesisGunu(Date.now())
   const uygula = async (adim: Adim, istek: Istek): Promise<void> => {
     const c = await gonder(o.istemci, istek);
     s.izler.push({ adim, sonuc: c.sonuc, ileti: c.ileti });
-    if (c.sonuc === 'hata') s.ihlaller.push({ kural: SUNUCU_HATASI, yer: islemBul(adim.islem).uc, beklenen: 'kabul ya da gerekçeli ret', gelen: `${String(c.durum)} ${c.ileti}` });
+    if (sunucuHatasiMi(c)) s.ihlaller.push({ kural: SUNUCU_HATASI, yer: islemBul(adim.islem).uc, beklenen: 'kabul ya da gerekçeli ret', gelen: `${String(c.durum)} ${c.ileti}` });
   };
 
   const uzunluk = 'dizi' in k ? k.dizi.length : k.adimSayisi;
@@ -219,7 +222,7 @@ export async function diziKos(o: Ortam, k: Kaynak, bugun = tesisGunu(Date.now())
   if (k.bitir !== true || s.ihlaller.some((i) => !SUNUCU_SAYISI.has(i.kural))) return bitir();
   const yap: Yap = async (istek) => {
     const c = await gonder(o.istemci, istek);
-    if (c.sonuc === 'hata') s.ihlaller.push({ kural: SUNUCU_HATASI, yer: `${istek.yontem} ${istek.yol.replace(/\d+/g, ':id')}`, beklenen: 'kabul ya da gerekçeli ret', gelen: `${String(c.durum)} ${c.ileti}` });
+    if (sunucuHatasiMi(c)) s.ihlaller.push({ kural: SUNUCU_HATASI, yer: `${istek.yontem} ${istek.yol.replace(/\d+/g, ':id')}`, beklenen: 'kabul ya da gerekçeli ret', gelen: `${String(c.durum)} ${c.ileti}` });
     return { kabul: c.sonuc === 'kabul', ileti: c.ileti };
   };
   s.bitirme = await sonaGotur(o, { bugun, kimlik, yap });

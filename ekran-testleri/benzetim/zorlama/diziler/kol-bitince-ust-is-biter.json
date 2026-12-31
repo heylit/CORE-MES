@@ -1,0 +1,26 @@
+{
+  "tohum": 0, "surum": "779dadab6", "kart": "5778", "kural": "HTTP-5xx", "yer": "POST /arkon/kayitlar/:tur/ekle", "bitir": false, "dunya": "acik",
+  "dizi": [
+    {"islem":"baslat","secim":[3,0,0,0]},
+    {"islem":"say-saglam","secim":[0,0,0,0]},
+    {"islem":"bitir","secim":[0,0,0,0]},
+    {"islem":"teslim-gonder","secim":[0,0,0,2]},
+    {"islem":"teslim-al","secim":[0,0,0,0]},
+    {"islem":"emir-bol","secim":[1,6,0,0]},
+    {"islem":"birlesme-plani-kaldir","secim":[0,0,0,0]},
+    {"islem":"makine-sec","secim":[0,8,0,0]},
+    {"islem":"terminale-yayinla","secim":[0,0,0,0]},
+    {"islem":"baslat","secim":[8,0,0,0]},
+    {"islem":"say-saglam","secim":[0,1,0,0]},
+    {"islem":"baslat","secim":[3,0,0,0]},
+    {"islem":"say-saglam","secim":[0,0,0,0]},
+    {"islem":"say-saglam","secim":[1,0,0,0]},
+    {"islem":"bitir","secim":[1,0,0,0]},
+    {"islem":"makine-sec","secim":[0,23,0,0]},
+    {"islem":"terminale-yayinla","secim":[0,0,0,0]},
+    {"islem":"baslat","secim":[7,0,0,0]},
+    {"islem":"say-saglam","secim":[1,0,0,0]},
+    {"islem":"bitir","secim":[1,0,0,0]},
+    {"islem":"bitir","secim":[0,0,0,0]}
+  ]
+}

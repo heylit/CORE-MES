@@ -2,11 +2,11 @@ import { AILE, AYAK, ONAYLI_EKSI, OPERASYON, YER } from '../ortak-sql.ts';
 import { kural } from '../kural.ts';
 
 // Yalnız işin parçası (statülü, serbest). Artan hammadde istasyonda kalabilir, biten ürün teslim edilmeyi bekler. Emrin gerekenden fazla
-// parçası açıklanabiliyorsa o kadarı ihlal değildir: reddedilen hatalı parça (hareketi yazılmaz, serbest durur), iptal edilen kolun parçası ve
-// kapanmış başka emrin artığından alınan. Artığı aynı satırda başka emir kullandıysa parça orada durmuyordur; kullanımın yerinde olup
-// olmadığına K6 bakar. Bir operasyonda işin adedinden fazla sayılan parça sonraki operasyonda sayılmadıysa orada durur; açıklanan yalnız o
-// operasyonun parçasıdır. Emrin onayla fazla gönderdiği fason, gidiş azaltılana dek eksi bırakır (K1 ile aynı iz).
-// Açıklanan parça sessiz geçilmez, yeriyle nota yazılır: emrin kendi parçası başka yerde unutulmuş olabilir.
+// parçası açıklanabiliyorsa o kadarı ihlal değildir: reddedilen hatalı parça (hareketi yazılmaz, serbest durur), iptal edilen kolun parçası,
+// üst iş bittikten sonra süren kolun bekleyen parçası ve kapanmış başka emrin artığından alınan. Artığı aynı satırda başka emir kullandıysa
+// parça orada durmuyordur; kullanımın yerinde olup olmadığına K6 bakar. Bir operasyonda işin adedinden fazla sayılan parça sonraki operasyonda
+// sayılmadıysa orada durur; açıklanan yalnız o operasyonun parçasıdır. Emrin onayla fazla gönderdiği fason, gidiş azaltılana dek eksi bırakır
+// (K1 ile aynı iz). Açıklanan parça sessiz geçilmez, yeriyle nota yazılır: emrin kendi parçası başka yerde unutulmuş olabilir.
 type Satir = { yer: string; emir: string; durum: string; miktar: string; pay: string; statu: number; artan: string; onayli: string };
 
 // Aynı satırda kapanmış emrin artığı, başka emrin oradan fazla aldığıyla karşılıklı düşer. Biten emirlerin sıfırlanmayan satırları döner;
@@ -45,6 +45,7 @@ export default kural({
         SELECT r.ana_id, h.adet FROM uretim_emirleri_hatali_kaydi h JOIN rota_isi r ON r.id = h.is_emri_id WHERE h.karar = 'red' AND h.iptal_zamani IS NULL
           AND NOT EXISTS (SELECT FROM uretim_emri e WHERE e.id = h.uretim_emri_id AND e.durum = 'iptal' AND e.ust_emir_id IS NOT NULL AND e.birlestigi_emir_id IS NULL)
         UNION ALL SELECT f.ana_id, e.adet FROM uretim_emri e JOIN aile f ON f.emir_id = e.id WHERE e.durum = 'iptal' AND e.ust_emir_id IS NOT NULL AND e.birlestigi_emir_id IS NULL
+        UNION ALL SELECT f.ana_id, e.adet FROM uretim_emri e JOIN aile f ON f.emir_id = e.id WHERE e.durum NOT IN ('bitti', 'iptal') AND e.ust_emir_id IS NOT NULL
       ),
       artan AS (
         SELECT s.ana_id, s.operasyon_id, s.saglam - GREATEST(t.adet, COALESCE(lead(s.saglam + s.hurda + s.bekleyen + s.red + s.kalite_bekleyen + s.kalite_red + s.rework)
@@ -79,7 +80,7 @@ export default kural({
       artanlar.set(anahtar, (artanlar.get(anahtar) ?? 0) - fazladan);
       if (fazladan > 0) notlar.push(`emir ${s.emir}, ${s.yer}: ${String(fazladan)} açıklandı (işin adedinden fazla sayılan)`);
       paylar.set(s.emir, Math.round((pay - payi) * 1000) / 1000);
-      if (payi > 0) notlar.push(`emir ${s.emir}, ${s.yer}: ${String(payi)} açıklandı (ret, iptal edilen kol ya da kapanmış işin artığı)`);
+      if (payi > 0) notlar.push(`emir ${s.emir}, ${s.yer}: ${String(payi)} açıklandı (ret, iptal edilen ya da süren kol, kapanmış işin artığı)`);
       return acik > 0 ? [{ ...s, miktar: String(acik) }] : [];
     });
     return {
