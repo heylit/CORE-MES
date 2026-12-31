@@ -107,7 +107,7 @@ async function izleriOku(db: Db, g: Gorus, s: { istekler: readonly number[]; tes
     const son = acik.at(-1)?.durum;
     const kapananlar = uyeler.filter((u) => u.durum === 'iptal');
     const bekleyen = zincirinBekleyeni(uyeler.map((u) => ({ durum: u.durum, miktar: u.miktar, gonderilen: giden(u.id, 'yolda') + giden(u.id, 'teslim') })), sepette.reduce((n, x) => n + binde(x.miktar), 0n));
-    // Alma geri alınınca ilk istek bütün miktarıyla yeniden bekler, kalanın isteğini sistem kapatır; o iptal kişinin iptali değildir.
+    // Alma geri alınınca sistem kalanın ya da ilk isteğin kaydını kapatır, miktarı zincirin öteki isteği bekler; o iptal kişinin iptali değildir.
     const karsiliksiz = parcalar.reduce((n, p) => (p.hal === 'alindi' || p.hal === 'yolda' || p.hal === 'sepette' ? n - binde(p.miktar) : n), binde(kok.miktar) - bekleyen);
     const kapanan = iptal ? 0n : kapananlar.reduce((n, u) => { const k = binde(u.miktar) - giden(u.id, 'yolda') - giden(u.id, 'teslim'); return k > 0n ? n + k : n; }, 0n);
     const iptalKalan = kapanan < karsiliksiz ? kapanan : karsiliksiz;
