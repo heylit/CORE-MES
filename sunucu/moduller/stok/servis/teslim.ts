@@ -97,7 +97,7 @@ export async function sepet(db: Db, kisiId: number): Promise<SepetCevabi> {
     cevap.push({
       id: x.id, malzemeId: x.malzemeId, malzemeAd: o?.ad ?? null, malzemeKod: o?.kod ?? null, kaynakKonumId: x.kaynakKonumId, kaynakKonumKod: x.kaynakKonumKod,
       partiId: x.partiId, partiEtiketi: x.partiId === null ? null : partiEtiketi({ lotNo: x.lotNo, tedarikciPartiNo: x.tedarikciPartiNo, dokumNo: x.dokumNo, uretimEmriId: x.partiEmirId }, emirNoDe(nolar, x.partiEmirId)),
-      miktar: bindenMetin(binde(x.miktar)), mevcut: bindenMetin(mevcut), eklenme: x.eklenme,
+      miktar: bindenMetin(binde(x.miktar)), birim: o?.birim ?? null, mevcut: bindenMetin(mevcut), eklenme: x.eklenme,
       refakat: r === undefined ? null : { id: r.id, etiket: refakatEtiketi(emirNoDe(nolar, r.uretimEmriId), r.uretimEmriId, r.sira) },
       hedef: x.hedefKonumId === null ? null
         : { konumId: x.hedefKonumId, kod: x.hedefIstasyonId === null ? (x.hedefKonumKod ?? '') : (istKodlari.get(x.hedefIstasyonId) ?? x.hedefKonumKod ?? ''), ad: x.hedefKonumAd, istasyonId: x.hedefIstasyonId },
@@ -1039,7 +1039,7 @@ export async function istekMalzemeleri(db: Db, ara: string | undefined): Promise
     malzemeler: kartlar.map((m) => {
       const satirlar = stok.filter((r) => r.malzemeId === m.id);
       return {
-        id: m.id, kod: m.kod, ad: m.ad, birim: m.birim,
+        id: m.id, kod: m.kod, ad: m.ad, birim: m.birim, tur: m.tur,
         kullanilabilir: satirlar.find((r) => r.statuId === null)?.miktar ?? '0',
         statuler: satirlar.flatMap((r) => (r.statuId === null ? [] : [{ statuId: r.statuId, miktar: r.miktar }])),
       };

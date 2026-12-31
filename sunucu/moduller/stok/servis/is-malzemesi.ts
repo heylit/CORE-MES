@@ -318,7 +318,7 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
       const yeter = digerleri.length > 0 && istenen >= istenecekGirdi(miktarlar).miktar;
       const istek = yeter ? digerleri[0]! : kendi[0] ?? null;
       malzemeler.push({
-        malzemeId, kod: kart?.kod ?? null, ad: kart?.ad ?? null, birim: kart?.birim ?? null, birAdet: birParcaMetni(paylar),
+        malzemeId, kod: kart?.kod ?? null, ad: kart?.ad ?? null, ...(kart ? { tur: kart.tur } : {}), birim: kart?.birim ?? null, birAdet: birParcaMetni(paylar),
         ...miktarlar, ...(istenen > 0n && !yeter ? { istenen: bindenMetin(istenen) } : {}), eksik: kalan > 0n && mevcut + pay < istasyondanBeklenen(kalanGirdi(paylar, 1n, adim.sayilan), v), yerler: yerler.get(anahtar)!, istek: istek === null ? null : { id: istek.id, no: istek.no, durum: istek.durum }, tasinan: false,
       });
     }
@@ -330,7 +330,7 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
       const mevcut = kendiPayi(duran, gerekli);
       const gelen = yoldaki(istasyonId, t.malzemeId, t.statuId, [...emirler, ...ustler], kolda ? gerekli - mevcut : null), pay = paylas(true, [t.pay], gerekli, mevcut, v, gelen);
       malzemeler.push({
-        malzemeId: t.malzemeId, kod: kart?.kod ?? null, ad: kart?.ad ?? null, birim: kart?.birim ?? null, birAdet: birParcaMetni([t.pay]), gereken: bindenMetin(gerekli - pay),
+        malzemeId: t.malzemeId, kod: kart?.kod ?? null, ad: kart?.ad ?? null, ...(kart ? { tur: kart.tur } : {}), birim: kart?.birim ?? null, birAdet: birParcaMetni([t.pay]), gereken: bindenMetin(gerekli - pay),
         istasyonda: bindenMetin(mevcut), ...emreVerilen(gerekli, v), ...gelen, eksik: kalan > 0n && mevcut + pay < istasyondanBeklenen(kalanGirdi([t.pay], 1n, adim.sayilan), v), yerler: yerler.get(anahtar)!, istek: null, tasinan: true,
       });
       // Önceki adım eksik üretip bittiyse adımın kalanı o kadara iner; artan parça işin bütün adedine kadar istenebilir.

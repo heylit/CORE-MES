@@ -7,6 +7,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { malzemeYerleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { GoturulecekCevabi, MalzemeIstegiCevabi, MalzemeIstekleriCevabi, SepetCevabi, SepetTeslimEtCevabi, TeslimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeTakibiCevabi, type MalzemeTakibi, type MalzemeTakibiCevabi, type TakipParcasi } from '#paylasilan/sozlesme/stok-malzeme-takibi.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
@@ -253,6 +254,21 @@ describe('stok: malzeme takibi (gerçek PostgreSQL)', { timeout: 240_000 }, () =
     assert.deepEqual([t.iptal, t.iptalNedeni, t.depodan, t.parcalar.length], [true, 'ORN elimizde yok', false, 0]);
   });
 
+  test('bir kısmı alındıktan sonra kalanı iptal edilen istek: alınan durur, iptal edilen kalan yazar; tamamı iptalse yazmaz', async () => {
+    const k = await kurulum('10');
+    await teslimAl(await gonder(k, k.i.id, '6'), '6');
+    const kalan = async () => (await izi('operator', `i${k.i.id}`));
+    assert.deepEqual([Number((await kalan()).bekleyen), (await kalan()).iptalKalan], [4, undefined]);
+    const acik = await o().sahip.tek<{ id: number; surum: number }>(`SELECT id::int AS id, surum FROM stok_malzeme_istegi WHERE malzeme_id = $1 AND durum NOT IN ('teslim', 'iptal')`, [k.h]);
+    tamam(await istek('depo', 'POST', `/stok/malzeme-istekleri/${acik!.id}/iptal-et`, { surum: acik!.surum }));
+    const t = await kalan();
+    assert.deepEqual([t.iptal, Number(t.bekleyen), Number(t.iptalKalan), t.parcalar.map(ozet)], [false, 0, 4, [['alindi', 6, 'ORN depo', 'ORN operator']]]);
+    const b = await kurulum('3');
+    tamam(await istek('depo', 'POST', `/stok/malzeme-istekleri/${b.i.id}/iptal-et`, { surum: b.i.surum }));
+    const u = await izi('operator', `i${b.i.id}`);
+    assert.deepEqual([u.iptal, u.iptalKalan], [true, undefined]);
+  });
+
   test('okutarak almada götüren yoktur; itiraz edilince alındı kalır, iadesi yazar', async () => {
     const h = await kart();
     await malKabul(h, '10');
@@ -285,6 +301,11 @@ describe('stok: malzeme takibi (gerçek PostgreSQL)', { timeout: 240_000 }, () =
 
     const benden = await ac('operator', k.h, k.a.id, '1', { kaynakIstasyonId: benim.id });
     assert.deepEqual((await izi('dar', `i${m.id}`)).baskalari.map((b) => b.no), [benden.no]);
+    // Yeni istek yazılırken de aynı kapsam: kapsam dışındaki isteğin sayısı bile gelmez, kişinin kendi isteği kendisinindir.
+    const yerler = async (kim: string) => malzemeYerleriCevabi.parse(tamam(await istek(kim, 'GET', `/stok/teslim-kutusu/malzeme-yerleri?malzemeId=${k.h}`)));
+    const darda = await yerler('dar'), depoda = await yerler('depo');
+    assert.deepEqual([darda.baskaSayisi, darda.baskalari?.map((b) => [b.no, b.kisi.ben, b.nereye, Number(b.miktar)])], [2, [[m.no, true, benim.ad, 7], [benden.no, false, k.a.ad, 1]]]);
+    assert.deepEqual([depoda.baskaSayisi, depoda.baskalari?.map((b) => b.no)], [4, [k.i.no, kisisiz.no, m.no, benden.no]]);
     assert.equal((await izi('dar', `i${benden.id}`)).nereden, benim.ad);
   });
 
