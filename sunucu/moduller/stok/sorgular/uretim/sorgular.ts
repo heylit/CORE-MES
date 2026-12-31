@@ -1190,13 +1190,18 @@ export const yoldakiKullanilabilir = async (db: Db, y: { malzemeId: number; stat
                 UNION ALL
                 SELECT -h.miktar FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($4::int[]) AND h.malzeme_id = $1 AND h.hedef_konum_id = $3 AND h.hedef_statu_id = $2 AND COALESCE(h.hedef_parti_id, h.parti_id) IS NULL AND COALESCE(h.hedef_kalite_durumu, 'serbest') = 'serbest') y), 0))::text AS eksi`,
     [y.malzemeId, y.statuId, y.konumId, y.emirler]))!;
+// 5771: emirlerin bir istasyona ya da ara alana yoldaki, reddedilmemiş parçası.
+export const istasyonlaraYoldakiler = (db: Db, y: { emirler: readonly number[]; malzemeId: number; statuId: number | null }): Promise<{ miktar: string }[]> =>
+  db.sorgu(`SELECT t.miktar::text AS miktar FROM stok_teslim t JOIN stok_konum k ON k.id = t.hedef_konum_id AND k.tur IN ('istasyon', 'ara_alan')
+             WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.statu_id IS NOT DISTINCT FROM $2::int AND t.uretim_emri_id = ANY($3::int[]) AND t.parti_id IS NOT NULL
+               AND t.kalite_durumu IN ('serbest', 'sartli', 'karar_bekliyor') AND ${HATALI_TESLIMI_DEGIL_SQL('t')}`, [y.malzemeId, y.statuId, y.emirler]);
 // 5218: emirlerin tek yerdeki serbest lot satırlarına giren (artı) ve çıkan (eksi) hareketleri, olduğu sırayla. Teslim çıktığı yerde gönderildiği andadır:
 // yoldayken de alındıktan sonra da aynı sırada okunur; vardığı yerde alındığı andadır. partiId verilmezse bütün lotlar. karsi: aynı yerde hâl ya da kalite değiştiren hareketin öteki satırı;
 // lot değiştiren hareket iki lotta ayrı ayrı çıkış ve giriştir. grup: aynı alıştan doğan lotlar tek satır gibi
 // okunur; malzemenin bunlar arasında yerinde numara değiştirmesi (lotun doğumu ve bölünmesi) ne giriş ne çıkıştır.
 // İşlenmiş parçanın emir yazılmadan verilen kalite kararı (uygunsuzluk) lotun kendi işinindir.
 export const lotSatiriHareketleri = (
-  db: Db, a: { emirler: readonly number[]; konumId: number; malzemeId: number; statuId: number | null; partiId?: number; grup?: readonly number[]; kalite?: 'serbest' | 'sartli' },
+  db: Db, a: { emirler: readonly number[]; konumId: number; malzemeId: number; statuId: number | null; partiId?: number; grup?: readonly number[]; kalite?: 'serbest' | 'sartli' | 'karar_bekliyor' | 'red' },
 ): Promise<{ partiId: number; id: string | null; uretimEmriId: number; miktar: string; geriAlma: boolean; geriAlinan: string | null; karsi: string | null }[]> =>
   db.sorgu(
     `WITH y AS MATERIALIZED (
@@ -1403,7 +1408,7 @@ export const partilerinYanindakiEksiler = (db: Db, partiIdler: readonly number[]
     `SELECT DISTINCT h.uretim_emri_id AS "uretimEmriId", b.malzeme_id AS "malzemeId"
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id AND k.tur IN ('istasyon', 'ara_alan')
        JOIN stok_hareketi h ON h.malzeme_id = b.malzeme_id AND h.kaynak_konum_id = b.konum_id AND h.kaynak_statu_id IS NOT DISTINCT FROM b.statu_id AND h.parti_id IS NULL AND h.onayli_eksi
-      WHERE b.parti_id = ANY($1::bigint[]) AND b.${KULLANILABILIR_SQL} AND b.miktar > 0 AND h.uretim_emri_id IS NOT NULL ORDER BY 1, 2`, [[...partiIdler]]);
+      WHERE b.parti_id = ANY($1::bigint[]) AND b.kalite_durumu <> 'karar_bekliyor' AND b.miktar > 0 AND h.uretim_emri_id IS NOT NULL ORDER BY 1, 2`, [[...partiIdler]]);
 // 4940: emirlerin lotsuz eksiye düşürdüğü malzemeler.
 export const emirlerinEksiMalzemeleri = async (db: Db, emirler: readonly number[]): Promise<number[]> => (await db.sorgu<{ m: number }>(
   `SELECT DISTINCT malzeme_id AS m FROM stok_hareketi WHERE uretim_emri_id = ANY($1::int[]) AND parti_id IS NULL AND onayli_eksi ORDER BY 1`, [[...emirler]])).map((x) => x.m);
