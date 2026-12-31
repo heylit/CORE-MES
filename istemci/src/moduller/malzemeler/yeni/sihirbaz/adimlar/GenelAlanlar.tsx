@@ -116,8 +116,10 @@ export function GenelSecim({ a, yazilacak }: { a: Alan; yazilacak?: (secim: stri
     { ad: 'Eklenen', one: false, l: opts.filter((x) => !tanimli.some((g) => g.opts.includes(x))) },
   ].filter((g) => g.l.length > 0);
   const gorunen = gruplar.find((g) => g.ad === grup) ?? gruplar.find((g) => g.l.some((x) => cur.includes(x))) ?? gruplar.find((g) => g.one) ?? gruplar[0];
+  // Seçili değer başka gruptayken de görünsün diye başlıkta yazar.
+  const baslik = gorunen && a.tip === 'sec' && cur[0] ? `${a.ad}: ${gosterim(cur[0])}` : etiket;
   return (
-    <SecenekGrubu baslik={etiket} ikon={K.gAlanIkon(a, d, b)} ikonAcik={cur.length > 0} sayac={a.tip === 'coklu' ? cur.length : undefined}>
+    <SecenekGrubu baslik={baslik} ikon={K.gAlanIkon(a, d, b)} ikonAcik={cur.length > 0} sayac={a.tip === 'coklu' ? cur.length : undefined}>
       {gorunen && (
         <div className="tc-my-cipsekmeleri" role="group" aria-label={`${a.ad} grupları`}>
           {gruplar.map((g) => (

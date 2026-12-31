@@ -111,6 +111,7 @@ describe('Malzeme Ekle rotadan açılınca (4352)', () => {
     expect(screen.queryByRole('radio', { name: 'Tornalanmış parça' })).toBeNull();
     fireEvent.click(grup('Talaşlı imalat'));
     expect(screen.getByRole('radio', { name: 'Tornalanmış parça' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('Parça tipi: Sementasyonlu parça')).toBeTruthy();
     fireEvent.click(grup('Isıl işlem'));
     expect(screen.getByRole('radio', { name: 'Sementasyonlu parça' }).getAttribute('aria-checked')).toBe('true');
   });
