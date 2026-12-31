@@ -251,7 +251,8 @@ jobs:
           --health-retries 10
     env:
       TMIV2_TEST_DOGAL_PLAN: 1
-      TMIV2_TEST_ESZAMANLI: 8
+      # Doğal planda ağır dosya iki kat sürer; sekizi birden koşunca kendi süre sınırını aşar.
+      TMIV2_TEST_ESZAMANLI: 5
       TMIV2_PG_HAVUZ: 10
       TMIV2_PG_DATABASE: tmiv2
       TMIV2_TEST_DOSYALARI: ci-plan/sunucu-${{ matrix.parca }}.txt
