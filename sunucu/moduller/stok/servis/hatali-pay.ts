@@ -83,8 +83,8 @@ export async function girdiPayi(db: Db, g: { kaynakId: number; uretimEmriId: num
     const enCok = (uygun: (b: LotSatiri) => boolean): bigint => elde.reduce((m, b) => (b.malzemeId === k.malzemeId && b.statuId === k.statuId && uygun(b) && b.miktar > m ? b.miktar : m), 0n);
     const [kirmizisi, sagi] = [enCok((b) => b.kaliteDurumu === 'red'), enCok((b) => kullanilabilirMi(b.kaliteDurumu))];
     if (yayilan) return kirmizisi + sagi;
-    // Kalitesi bilinmeyen payda sağlam yoksa parça kırmızı satırdadır (5770).
-    if (g.kirmizi == null) return sagi > 0n ? sagi : kirmizisi;
+    // Kalitesi bilinmeyen payda sağlam yoksa ya da yalnız artığı kaldıysa parça kırmızı satırdadır, artık da onundur (5770).
+    if (g.kirmizi == null) return kirmizisi === 0n || sagi > YUVARLAMA || sagi >= k.miktar ? sagi : kirmizisi + sagi;
     const kendisi = (b: LotSatiri): boolean => (g.kirmizi === true ? b.kaliteDurumu === 'red' : kullanilabilirMi(b.kaliteDurumu));
     // Lotta öteki kaliteden yalnız bölünme artığı kaldıysa o da bu parçanındır.
     const otekiler = burada.reduce((t, b) => (b.malzemeId === k.malzemeId && b.statuId === k.statuId && b.kaliteDurumu !== 'karar_bekliyor' && !kendisi(b) ? t + b.miktar : t), 0n);
