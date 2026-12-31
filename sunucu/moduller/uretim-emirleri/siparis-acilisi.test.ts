@@ -796,6 +796,72 @@ describe('UE-SA sipariş onayında proje ve emir (gerçek PostgreSQL)', () => {
     assert.equal(await emirSayisi(yeniProje), 1);
   });
 
+  // 5827: proje okuması yalnız operasyonu olan emri görür; her emre bir operasyon yazılır.
+  const operasyonlu = async (idler: readonly number[]) => {
+    await istasyonKonumuAc();
+    await o().sahip.sorgu(`INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, istasyon_id)
+      SELECT id, 1, 10, (SELECT min(id) FROM istasyonlar_operasyon_tipi), 'OP10', (SELECT min(id) FROM istasyon) FROM unnest($1::int[]) id`, [[...idler]]);
+  };
+  const PLANLI = "durum = 'planli', rota_bekliyor = false";
+  const KALEMSIZ = `${PLANLI}, siparis_satiri_id = NULL, siparis_parti_id = NULL, teslim_bagli = false, acilis_kaynagi = NULL`;
+  type Taraf = { id: number; emir: number[] };
+  const emreYaz = (id: number, sql: string) => o().sahip.sorgu(`UPDATE uretim_emri SET ${sql} WHERE id = $1`, [id]);
+  const altParcaYap = (x: Taraf) => emreYaz(x.emir[1]!, `${KALEMSIZ}, besledigi_emir_id = ${String(x.emir[0])}, besledigi_dugum = '0.1'`);
+  const ikiSiparis = async (): Promise<[Taraf, Taraf]> => {
+    const [m, n] = [await malzeme(), await malzeme()];
+    const { l: [a, b] } = await ortakProje([[{ malzemeNo: m, miktar: 5 }, { malzemeNo: n, miktar: 5 }], [{ malzemeNo: m, miktar: 9 }, { malzemeNo: n, miktar: 9 }]]);
+    await operasyonlu([...a!.emir, ...b!.emir]);
+    return [a!, b!];
+  };
+  const emirNosu = async (id: number) => (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+
+  test('5827: ortak projede başka siparişin emri, alt parçası, partisi ve telafisi iptali durdurmaz ve değişmez', async () => {
+    const haller: Record<string, (a: Taraf) => Promise<unknown>> = {
+      planli: (a) => emreYaz(a.emir[0]!, PLANLI),
+      'onayı geri alınmış, plana alınmış': async (a) => { await tamam(geriAl(a.id)); await emreYaz(a.emir[0]!, PLANLI); },
+      'alt parça': altParcaYap,
+      'onayı geri alınmış emrin alt parçası': async (a) => { await altParcaYap(a); await tamam(geriAl(a.id)); },
+      'onayı geri alınmış emrin sonradan açılan partisi': async (a) => {
+        await tamam(geriAl(a.id));
+        await emreYaz(a.emir[1]!, `${KALEMSIZ}, cozulen_siparis_id = NULL, ust_emir_id = ${String(a.emir[0])}, bolunme_sira = 1`);
+      },
+      telafi: (a) => emreYaz(a.emir[1]!, `${KALEMSIZ}, emir_turu = 'telafi', telafi_kaynak_emir_id = ${String(a.emir[0])}`),
+      'kapanmış siparişin açık kalan emri': async (a) => { await emreYaz(a.emir[0]!, PLANLI); await tamam(kapat(a.id)); },
+    };
+    for (const [ad, yap] of Object.entries(haller)) {
+      const [a, b] = await ikiSiparis();
+      await yap(a);
+      const once = await emirHalleri(a.emir);
+      const c = await iptal(b.id);
+      assert.equal(c.durum, 200, `${ad}: ${JSON.stringify(c.govde)}`);
+      assert.deepEqual([(await emirHalleri(b.emir)).map((x) => x.durum), await emirHalleri(a.emir)], [['iptal', 'iptal'], once], ad);
+    }
+  });
+
+  test('5827: siparişin kendi işi ve siparişi bilinmeyen emir iptali yine durdurur; iletide yalnız kendi emri yazar', async () => {
+    const haller: Record<string, (b: Taraf) => Promise<unknown>> = {
+      planli: (b) => emreYaz(b.emir[1]!, PLANLI),
+      'alt parça': altParcaYap,
+      parti: (b) => emreYaz(b.emir[1]!, `${KALEMSIZ}, ust_emir_id = ${String(b.emir[0])}, bolunme_sira = 1`),
+      'siparişi bilinmeyen': (b) => emreYaz(b.emir[1]!, KALEMSIZ),
+    };
+    for (const [ad, yap] of Object.entries(haller)) {
+      const [a, b] = await ikiSiparis();
+      await emreYaz(a.emir[0]!, PLANLI);
+      await yap(b);
+      const c = await iptal(b.id);
+      assert.equal(c.durum, 409, ad);
+      assert.deepEqual([c.govde.mesaj.includes(await emirNosu(b.emir[1]!)), c.govde.mesaj.includes(await emirNosu(a.emir[0]!))], [true, false], c.govde.mesaj);
+      assert.equal(await siparisDurumu(b.id), 'onayli');
+    }
+    const [a, b] = await ikiSiparis();
+    await emreYaz(a.emir[0]!, PLANLI);
+    assert.equal((await iptal(a.id)).durum, 409, 'kendi planlı emri');
+    await o().sahip.sorgu("UPDATE uretim_emri SET besledigi_emir_id = $2, besledigi_dugum = '0.1' WHERE id = $1", [b.emir[1], b.emir[0]]);
+    await emreYaz(b.emir[1]!, `${KALEMSIZ}, emir_turu = 'telafi', telafi_kaynak_emir_id = ${String(a.emir[1])}`);
+    assert.equal((await iptal(b.id)).durum, 409, 'yollarından biri bu siparişe çıkan emir');
+  });
+
   test('5819: malzemesi yolda ya da istasyonda olan emir kapatmada açık kalır ve sipariş iptalini kilitler; reddedilen teslim sayılmaz', async () => {
     const s = await siparis([{ malzemeNo: await malzeme(), miktar: 1 }, { malzemeNo: await malzeme(), miktar: 2 }, { malzemeNo: await malzeme(), miktar: 3 }]);
     assert.equal((await onayla('yonetici', s.id)).durum, 200);

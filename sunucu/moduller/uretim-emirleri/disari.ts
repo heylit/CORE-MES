@@ -1877,6 +1877,7 @@ export async function isEmriRotaBaglari(db: Db, isEmriIdleri: readonly number[])
 
 // 3272: sipariş onayında proje ve emir. Olay dinleyicileri ve çözücü kaydı kablolama.ts'tedir; rota bekleyen emirleri rota modülü okur.
 export {
+  baskaSiparisinEmirleri,
   dokunulmamisEmirIdleri,
   rotaBekleyenEmirler,
   siparisAcilisiCozuculeriKaydet,
