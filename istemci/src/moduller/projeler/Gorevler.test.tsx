@@ -97,11 +97,11 @@ describe('Görevler sayfası (3444 a)', () => {
     const yaz = (ad: RegExp, value: string) => { fireEvent.change(screen.getByLabelText(ad), { target: { value } }); };
     yaz(/^Görev adı/, 'ORN yazdığım'); yaz(/^Plan başlangıç/, '2027-01-04'); yaz(/^Plan bitiş/, '2027-01-08');
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    await screen.findByText(/görev açılmış olabilir/);
+    await screen.findByText(/görev yazılmış olabilir/);
     await waitFor(() => { expect(okuma).toBeGreaterThan(0); });
     await new Promise((c) => { setTimeout(c, 50); });
     expect(screen.getByLabelText<HTMLInputElement>(/^Görev adı/).value).toBe('ORN yazdığım');
-    expect(screen.getByText(/görev açılmış olabilir/)).toBeTruthy();
+    expect(screen.getByText(/görev yazılmış olabilir/)).toBeTruthy();
   });
 
   it('seçicide önce Benim görevlerim, sonra aktif projeler; proje seçilince adres ve görünüm değişir', async () => {
