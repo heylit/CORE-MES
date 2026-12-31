@@ -13,7 +13,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
   PROJE_KODU_KULLANILIYOR, ROTA_BEKLIYOR_PLANLANMAZ, TAKVIM_ADET_TAM_DEGIL, TAKVIM_COK_SATIR, TAKVIM_SATIRI_BAGLI, TAKVIM_SATIRI_IKI_KEZ, TAKVIM_SATIRI_YABANCI,
-  acilacakPartiler, dagitilmamisTakvim, dokunulmamisMi, eksikAcmaIslemleri, kapanistaAcikMi, taslakKalmaNedeni, projeKoduOnerisi, rotaBekliyorIhlali, takvimAdediFarkli, takvimBagiIhlali, takvimDagitimi, takvimDagitimUyarisi,
+  acilacakPartiler, dagitilmamisTakvim, dokunulmamisMi, eksikAcmaIslemleri, essizKalanUyarisi, kapanistaAcikMi, taslakKalmaNedeni, projeKoduOnerisi, rotaBekliyorIhlali, takvimAdediFarkli, takvimBagiIhlali, takvimDagitimi, takvimDagitimUyarisi,
   takvimVarsayilani, yenidenEsle, yetkiEksikIletisi,
 } from './siparis-acilisi-kurallar.ts';
 
@@ -673,6 +673,127 @@ describe('UE-SA sipariş onayında proje ve emir (gerçek PostgreSQL)', () => {
     assert.deepEqual((await kapanisi(b.id)).iptalOlacak.map((x) => x.emirId), [once[1]!.id]);
     assert.equal((await kapat(b.id)).durum, 200);
     assert.deepEqual((await emirler([], p.id)).map((x) => x.durum), ['taslak', 'iptal', 'taslak']);
+  });
+
+  // 5825: siparişler tek projede onaylanır; `emir` siparişin emirlerinin kimlikleridir.
+  const ortakProje = async (kalemler: Kalem[][]) => {
+    const l = [];
+    let projeId: number | undefined;
+    for (const k of kalemler) {
+      const s = await siparis(k);
+      await tamam(onayla('yonetici', s.id, projeId === undefined ? {} : { projeId }));
+      projeId ??= (await projesi(s.id))!.id;
+      l.push({ ...s, emir: (await emirler(s.satirlar)).map((x) => x.id) });
+    }
+    return { projeId: projeId!, l };
+  };
+  const tamam = async (r: Promise<{ durum: number; govde: unknown }>) => { const c = await r; assert.equal(c.durum, 200, JSON.stringify(c.govde)); };
+  const emirHalleri = (idler: readonly number[]) => o().sahip.sorgu<{ durum: string; satir: number | null; adet: number; sahip: number | null; proje: number | null }>(
+    `SELECT durum, siparis_satiri_id AS satir, adet::float8 AS adet, cozulen_siparis_id AS sahip, proje_id AS proje FROM uretim_emri
+      WHERE id = ANY($1::int[]) ORDER BY id`, [[...idler]]);
+  const kisa = async (idler: readonly number[]) => (await emirHalleri(idler)).map((x) => [x.durum, x.satir, x.adet]);
+  const emirSayisi = async (projeId: number) => (await emirler([], projeId)).length;
+  // "Proje ve emirleri aç" yolu: ayar kapalıyken onaylanan sipariş elle açılır.
+  const elleAc = async (id: number) => {
+    await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.siparis-onayinda-ac', 'false', $1)", [yoneticiId]);
+    await tamam(onayla('yonetici', id));
+    await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.siparis-onayinda-ac'");
+    return istek('yonetici', 'POST', `/uretim-emirleri/siparis-acilisi/${id}/ac`, {});
+  };
+
+  test('5825: ortak projede öteki siparişin iptali ve yeniden onayı, onayı geri alınmış siparişin emrine dokunmaz; o da kendi emrine döner', async () => {
+    for (const ayni of [true, false]) {
+      const m = await malzeme();
+      const { projeId, l: [a, b, c] } = await ortakProje([[{ malzemeNo: m, miktar: 5 }], [{ malzemeNo: ayni ? m : await malzeme(), miktar: 9 }], [{ malzemeNo: m, miktar: 4 }]]);
+      const hepsi = [a!.emir[0]!, b!.emir[0]!, c!.emir[0]!];
+      for (const x of [a!, b!, c!]) await tamam(geriAl(x.id));
+      assert.deepEqual((await emirHalleri(hepsi)).map((x) => [x.satir, x.sahip]), [[null, a!.id], [null, b!.id], [null, c!.id]]);
+      await tamam(onayla('yonetici', b!.id));
+      assert.deepEqual(await kisa(hepsi), [['taslak', null, 5], ['taslak', b!.satirlar[0], 9], ['taslak', null, 4]]);
+      await tamam(iptal(c!.id));
+      assert.deepEqual((await emirHalleri(hepsi)).map((x) => [x.durum, x.sahip]), [['taslak', a!.id], ['taslak', null], ['iptal', c!.id]]);
+      await tamam(iptal(b!.id));
+      await tamam(onayla('yonetici', a!.id));
+      assert.deepEqual(await kisa(hepsi), [['taslak', a!.satirlar[0], 5], ['iptal', b!.satirlar[0], 9], ['iptal', null, 4]]);
+      assert.equal(await emirSayisi(projeId), 3, 'yeni emir açılmaz');
+      await tamam(geriAl(a!.id));
+      assert.deepEqual((await emirHalleri(a!.emir)).map((x) => [x.satir, x.sahip]), [[null, a!.id]]);
+      await tamam(elleAc(a!.id));
+      assert.deepEqual((await emirHalleri(a!.emir)).map((x) => [x.satir, x.sahip]), [[a!.satirlar[0], null]]);
+    }
+  });
+
+  test('5825: onay ve geri alma penceresi öteki siparişin bekleyen emrini göstermez', async () => {
+    const m = await malzeme();
+    const { l: [a, b] } = await ortakProje([[{ malzemeNo: m, miktar: 5 }], [{ malzemeNo: m, miktar: 9 }]]);
+    const t = randomUUID();
+    await o().sahip.sorgu(`INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum, iptal_nedeni, uretim_emri_id)
+                           VALUES ($1, 2099, 95825, 'Deneme talep', $2, $2, 'onayda', '', $3)`, [t, yoneticiId, a!.emir[0]]);
+    await o().sahip.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, miktar, birim) VALUES ($1, $2, 1, 'Deneme kalem', 10, 'adet')", [t, randomUUID()]);
+    await tamam(geriAl(a!.id));
+    assert.deepEqual((await acilis(a!.id)).govde.geriAlmaUyarilari.map((u) => [u.emirId, u.nedenler]), [[a!.emir[0], ['talep']]]);
+    assert.deepEqual((await acilis(b!.id)).govde.geriAlmaUyarilari, []);
+    await tamam(geriAl(b!.id));
+    assert.deepEqual((await acilis(b!.id)).govde.geriAlmaUyarilari, []);
+  });
+
+  test('5825: geldiği sipariş yazılmamış eski emir yalnız projenin tek siparişi olunca onun sayılır; başka sipariş varsa dokunulmaz', async () => {
+    const unut = (idler: readonly number[]) => o().sahip.sorgu('UPDATE uretim_emri SET cozulen_siparis_id = NULL WHERE id = ANY($1::int[])', [[...idler]]);
+    const m = await malzeme();
+    const { l: [t] } = await ortakProje([[{ malzemeNo: m, miktar: 5 }]]);
+    await tamam(geriAl(t!.id));
+    await unut(t!.emir);
+    await tamam(onayla('yonetici', t!.id));
+    assert.deepEqual(await kisa(t!.emir), [['taslak', t!.satirlar[0], 5]]);
+
+    for (const once of ['iptal', 'onay'] as const) {
+      const { projeId, l: [a, b] } = await ortakProje([[{ malzemeNo: m, miktar: 5 }], [{ malzemeNo: m, miktar: 9 }]]);
+      const eski = [a!.emir[0]!, b!.emir[0]!];
+      for (const x of [a!, b!]) await tamam(geriAl(x.id));
+      await unut(eski);
+      await tamam(once === 'iptal' ? iptal(a!.id) : onayla('yonetici', a!.id));
+      await tamam(onayla('yonetici', b!.id));
+      assert.deepEqual(await kisa(eski), [['taslak', null, 5], ['taslak', null, 9]], once);
+      assert.equal(await emirSayisi(projeId), once === 'iptal' ? 3 : 4, 'eksik partiye yeni emir');
+    }
+  });
+
+  test('5825: beklerken partisi açılan emir eşi kalmayınca iptal olmaz, onay uyarır; beklerken plana alınan emir eşleşmeye girmez', async () => {
+    const s = await siparis([{ malzemeNo: await malzeme(), miktar: 5 }, { malzemeNo: await malzeme(), miktar: 6 }]);
+    const parti = await siparis([{ malzemeNo: await malzeme(), miktar: 1 }]);
+    for (const x of [s, parti]) await tamam(onayla('yonetici', x.id));
+    const [bolunen, sade] = (await emirler(s.satirlar)).map((x) => x.id);
+    await tamam(geriAl(s.id));
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $1, bolunme_sira = 1 WHERE siparis_satiri_id = $2', [bolunen, parti.satirlar[0]]);
+    await o().sahip.sorgu('DELETE FROM siparisler_siparis_satiri WHERE siparis_id = $1', [s.id]);
+    const yeni = await tek('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 2, 5) RETURNING id', [s.id, await malzeme()]);
+    const r = await istek<{ acilisUyarilari?: string[] }>('yonetici', 'POST', `/siparisler/${s.id}/onayla`, { surum: await surum(s.id) });
+    const no = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [bolunen]))!.no;
+    assert.deepEqual([r.durum, r.govde.acilisUyarilari], [200, [essizKalanUyarisi(no)]]);
+    assert.deepEqual((await emirHalleri([bolunen!, sade!])).map((x) => [x.durum, x.sahip]), [['taslak', s.id], ['iptal', s.id]]);
+    const [acilan] = await emirler([yeni]);
+    await tamam(geriAl(s.id));
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli', rota_bekliyor = false WHERE id = $1", [acilan!.id]);
+    await tamam(onayla('yonetici', s.id));
+    assert.deepEqual(await kisa([acilan!.id]), [['planli', null, 2]]);
+    assert.equal((await emirler([yeni])).length, 1, 'partiye yeni emir açılır');
+    await tamam(geriAl(s.id));
+    await o().sahip.sorgu('UPDATE siparisler_siparis_satiri SET malzeme_no = $2 WHERE id = $1', [yeni, await malzeme('ticari_mal')]);
+    const bos = await istek<{ acilisUyarilari?: string[] }>('yonetici', 'POST', `/siparisler/${s.id}/onayla`, { surum: await surum(s.id) });
+    assert.deepEqual([bos.durum, bos.govde.acilisUyarilari], [200, [essizKalanUyarisi(no)]], 'açılacak emir yokken de uyarır');
+  });
+
+  test('5825: emir beklerken siparişin projesi değişirse emir yine bulunur ve yeni projeye geçer', async () => {
+    const m = await malzeme();
+    const { projeId, l: [, b] } = await ortakProje([[{ malzemeNo: m, miktar: 5 }], [{ malzemeNo: m, miktar: 9 }]]);
+    await tamam(geriAl(b!.id));
+    await o().sahip.sorgu('DELETE FROM projeler_proje_siparis WHERE siparis_id = $1', [b!.id]);
+    await tamam(onayla('yonetici', b!.id));
+    const [e] = await emirHalleri(b!.emir);
+    const yeniProje = (await projesi(b!.id))!.id;
+    assert.notEqual(yeniProje, projeId);
+    assert.deepEqual([e!.satir, e!.adet, e!.proje], [b!.satirlar[0], 9, yeniProje]);
+    assert.equal(await emirSayisi(yeniProje), 1);
   });
 
   test('5819: malzemesi yolda ya da istasyonda olan emir kapatmada açık kalır ve sipariş iptalini kilitler; reddedilen teslim sayılmaz', async () => {
