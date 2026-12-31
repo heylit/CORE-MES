@@ -6,7 +6,7 @@ import { Dugme, DurumKutusu, Rozet, Simge, type RozetTonu } from '../../ortak/ar
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { Bilgi, Bolum } from './IsBolumleri.tsx';
-import { birimYaz, duruslar, duruyorMu, isAnlari, kayitCokMu, planFarki, sayi, sureYaz, yuzdeFarki, type Fark, type IsGirdisi, type IsVerisi } from './is-verisi.ts';
+import { birimYaz, duruslar, duruyorMu, isAnlari, kayitCokMu, okunamadi, planFarki, sayi, sureYaz, yuzdeFarki, type Fark, type IsGirdisi, type IsVerisi } from './is-verisi.ts';
 import { COK_BUYUK, Hareket, gunu } from './KayitRefakati.tsx';
 
 // 5767: iş emri penceresinin adetleri, süreleri, sayımları, duruşları, ölçümleri ve hareketleri.
@@ -74,7 +74,7 @@ export function HareketListesi({ g, v, ilk, hepsi, uyar = () => true, bos = 'Bu 
 }) {
   if (v.kayitBekliyor) return <DurumKutusu durum="yukleniyor" />;
   if (kayitCokMu(v.kayit.error)) return <p className="tc-ip-bos">{COK_BUYUK} <Link to={kayitlarYolu(g.emirId)}>Kayıtlar’da aç</Link></p>;
-  if (v.kayit.isError) return <DurumKutusu durum="hata" mesaj="Hareketler alınamadı." yenile={() => { void v.kayit.refetch(); }} />;
+  if (okunamadi(v.kayit)) return <DurumKutusu durum="hata" mesaj="Hareketler alınamadı." yenile={() => { void v.kayit.refetch(); }} />;
   // Aradaki süre zaman sırasındaki bir önceki hareketten yazılır; ekranda en yeni üsttedir.
   const l = v.satirlar.map((s, i) => ({ s, onceki: v.satirlar[i - 1] ?? null })).filter((x) => uyar(x.s)).reverse();
   if (l.length === 0) return <p className="tc-ip-bos">{bos}</p>;
@@ -131,7 +131,7 @@ export function PlanGercek({ is, v }: { is: IsEmri; v: IsVerisi }) {
 }
 // Akış Süresi'nin bu operasyon satırıyla aynı değerler; ölçülmemiş ve sıfır olan pay yazılmaz.
 export function SureDagilimi({ g, v }: { g: IsGirdisi; v: IsVerisi }) {
-  if (v.akis.isError) return <Bolum ad="Süre nereye gitti"><DurumKutusu durum="hata" mesaj="Süreler alınamadı." yenile={() => { void v.akis.refetch(); }} /></Bolum>;
+  if (okunamadi(v.akis)) return <Bolum ad="Süre nereye gitti"><DurumKutusu durum="hata" mesaj="Süreler alınamadı." yenile={() => { void v.akis.refetch(); }} /></Bolum>;
   const o = v.olcu;
   if (o === undefined) return null;
   const durus = o.duraklamaDk === null && o.durusDk === null ? null : (o.duraklamaDk ?? 0) + (o.durusDk ?? 0);
@@ -176,7 +176,7 @@ export function Duruslar({ g, v }: { g: IsGirdisi; v: IsVerisi }) {
 
 const NUMUNE: Readonly<Record<string, { ad: string; simge: SimgeAdi | null }>> = { tamam: { ad: 'uygun', simge: 'check' }, bozuk: { ad: 'sınır dışı', simge: 'x' }, eksik: { ad: 'eksik ölçü var', simge: 'clock' }, bos: { ad: 'ölçülmedi', simge: null } };
 export function Olcum({ v }: { v: IsVerisi }) {
-  if (v.kaliteSorgusu.isError) return <Bolum ad="Ölçüm"><DurumKutusu durum="hata" mesaj="Ölçümler alınamadı." yenile={() => { void v.kaliteSorgusu.refetch(); }} /></Bolum>;
+  if (okunamadi(v.kaliteSorgusu)) return <Bolum ad="Ölçüm"><DurumKutusu durum="hata" mesaj="Ölçümler alınamadı." yenile={() => { void v.kaliteSorgusu.refetch(); }} /></Bolum>;
   const k = v.kalite;
   if (k === undefined || k.balonlar.length === 0) return null;
   const numuneler = k.partiler.flatMap((p) => p.numuneler);

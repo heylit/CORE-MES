@@ -124,13 +124,19 @@ export const useKayitlar = (emirId: number, acik: boolean) => useQuery({
 });
 export const kayitCokMu = (hata: unknown): boolean => hata instanceof ApiHatasi && hata.durum === 413;
 
+// 403: kişinin kapsamı dışındaki iş merkezi. Hata değildir, yeniden denemek işe yaramaz; bölüm yetkisi hiç olmayandaki gibi çizilmez.
+interface Okuma<T> { data: T | undefined; error: unknown; isError: boolean }
+const yetkisizMi = (o: Pick<Okuma<unknown>, 'error'>): boolean => o.error instanceof ApiHatasi && o.error.durum === 403;
+export const okunamadi = (o: Pick<Okuma<unknown>, 'error' | 'isError'>): boolean => o.isError && !yetkisizMi(o);
+const verisi = <T,>(o: Okuma<T>): T | undefined => (yetkisizMi(o) ? undefined : o.data);
+
 const RECETE_OKUMA = ['sayfa.recete-rota', 'recete-rota.oku', 'recete-rota.yaz'] as const;
 
 export function useIsVerisi(g: IsGirdisi) {
   const { a, is, emirId } = g;
   const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
   const okur = (l: readonly string[]) => l.some((i) => islemler.includes(i));
-  const emriOkur = okur(ADIMLI_OKUMA_ISLEMLERI);
+  const emirYetkisi = okur(ADIMLI_OKUMA_ISLEMLERI);
   const ortak = { retry: false, refetchInterval: YENILEME_MS } as const;
   const sure = useQuery({
     queryKey: ['uretim-emirleri', 'is-suresi', a.isEmriId], queryFn: () => api.get<SureOzetiCevabi>(`/adimli-emirler/${String(emirId)}/is-emirleri/${String(a.isEmriId)}/sure-ozeti`),
@@ -140,27 +146,29 @@ export function useIsVerisi(g: IsGirdisi) {
   const kalite = useQuery({
     queryKey: ['uretim-emirleri', 'is-kalitesi', emirId], queryFn: () => api.get<KmEmirKalitesi>(`/kalite-merkezi/uretim-emirleri/${String(emirId)}`), enabled: islemler.includes('kalite-merkezi.oku'), ...ortak,
   });
-  const kayit = useKayitlar(emirId, emriOkur);
-  const emir = useQuery({ queryKey: anahtarlar.ayrinti(emirId), queryFn: () => api.get<EmirAyrintiCevabi>(`/uretim-emirleri/${String(emirId)}`), enabled: emriOkur });
+  const kayit = useKayitlar(emirId, emirYetkisi);
+  const emriOkur = emirYetkisi && !yetkisizMi(kayit);
+  const emir = useQuery({ queryKey: anahtarlar.ayrinti(emirId), queryFn: () => api.get<EmirAyrintiCevabi>(`/uretim-emirleri/${String(emirId)}`), enabled: emirYetkisi });
   // Biten işin ve fasonun istasyonda malzemesi yoktur.
   const istasyonId = a.durum === 'tamam' || a.durum === 'iptal' || a.fason ? null : is?.istasyon?.id ?? null;
   const malzeme = useQuery({
     queryKey: isMalzemeleriAnahtari(istasyonId ?? 0), queryFn: () => api.get<IsMalzemeleriCevabi>(`/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(istasyonId)}`),
     enabled: istasyonId !== null && islemler.includes('stok.istek'), ...ortak,
   });
-  const bu = istasyonId === null ? undefined : malzeme.data?.isler.find((x) => x.uretimEmriId === emirId && x.opNo === a.opNo);
+  const bu = istasyonId === null ? undefined : verisi(malzeme)?.isler.find((x) => x.uretimEmriId === emirId && x.opNo === a.opNo);
   const kartlar = useQuery({ queryKey: anahtarlar.refakatKartlari(emirId), queryFn: () => api.get<RefakatPartileriCevabi>(`/stok/uretim-emirleri/${String(emirId)}/refakat-partileri`), enabled: stokOkur(islemler), ...ortak });
   const eksik = eksikGirdiler(bu);
   const ihtiyac = useQuery({
     queryKey: ['uretim-emirleri', 'is-ihtiyaci', emirId], queryFn: () => api.get<MalzemeIhtiyaciCevabi>(`/recete-rota/malzeme-ihtiyaci?emir=${String(emirId)}`), enabled: eksik.length > 0 && okur(RECETE_OKUMA), ...ortak,
   });
-  const satirlar = kayit.data === undefined ? [] : kayitAsamalari(kayit.data.satirlar, emir.data?.ilerleme?.adimlar ?? []).find((x) => x.isEmriId === a.isEmriId)?.satirlar ?? [];
+  const kayitlar = verisi(kayit);
+  const satirlar = kayitlar === undefined ? [] : kayitAsamalari(kayitlar.satirlar, emir.data?.ilerleme?.adimlar ?? []).find((x) => x.isEmriId === a.isEmriId)?.satirlar ?? [];
   const suruyor = a.durum === 'calisiyor';
   return {
     emriOkur, kayit, kayitBekliyor: emriOkur && (kayit.isPending || emir.isPending), satirlar, sure: sure.data, malzeme, bu, eksik, kartlar: kartlar.data?.partiler ?? null,
     // null: satın almayı göremiyor.
     alimlar: ihtiyac.data?.satinAlmaGorunur === true ? ihtiyac.data.emirler.flatMap((e) => [...e.hammadde, ...e.eksikler]) : null,
-    akis, olcu: akis.data?.adimlar.find((x) => x.isEmriId === a.isEmriId), kaliteSorgusu: kalite, kalite: kalite.data?.adimlar.find((x) => x.isEmriId === a.isEmriId),
+    akis, olcu: verisi(akis)?.adimlar.find((x) => x.isEmriId === a.isEmriId), kaliteSorgusu: kalite, kalite: verisi(kalite)?.adimlar.find((x) => x.isEmriId === a.isEmriId),
     ...isSayilari(a, is, bu), birimDk: is?.gecmisGiris != null ? null : olculenBirim(sure.data?.netBirimDk ?? sure.data?.brutBirimDk), onceki: oncekiIsler(is, g.isler, g.adimlar),
     // Cümleyi değiştirebilecek okuma bitmeden cümle kurulmaz; hata veren okuma beklenmez.
     cumleBekliyor: malzeme.isLoading || (suruyor && sure.isLoading) || (duruyorMu(a) && emriOkur && (kayit.isLoading || emir.isLoading)),

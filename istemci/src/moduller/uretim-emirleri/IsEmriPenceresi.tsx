@@ -12,7 +12,7 @@ import { AdimMuayenesi } from './EmrinMuayeneleri.tsx';
 import { Bekleyen, Bilgi, Bolum, FasonBolumu, MalzemeBolumu, MalzemeOzeti, gosterilen, type Satirlar } from './IsBolumleri.tsx';
 import { Adetler, Duruslar, HareketKonusu, HareketListesi, KaliteKayitlari, Olcum, PlanGercek, SureDagilimi, UretimKayitlari } from './IsKonulari.tsx';
 import { isSimdi, type Simdi as SimdiCumlesi } from './is-simdi.ts';
-import { sayi, simdiGirdisi, sureYaz, useIsVerisi, type IsGirdisi, type IsVerisi } from './is-verisi.ts';
+import { okunamadi, sayi, simdiGirdisi, sureYaz, useIsVerisi, type IsGirdisi, type IsVerisi } from './is-verisi.ts';
 import { KontrolListesi } from './KontrolListesi.tsx';
 import './kayit-refakat.css';
 import './is-emri-penceresi.css';
@@ -111,7 +111,7 @@ function konulari(p: PencereGirdisi, v: IsVerisi, s: SimdiCumlesi | null, git: (
   const hz = hazirlikOzeti(a, g.mg.acik);
   const bekliyor = a.durum === 'bekliyor';
   const malzemeHareketleri = v.satirlar.some(malzemeHareketi);
-  const malzemeVar = !a.fason && (gosterilen(v.bu).length > 0 || v.malzeme.isError || malzemeHareketleri);
+  const malzemeVar = !a.fason && (gosterilen(v.bu).length > 0 || okunamadi(v.malzeme) || malzemeHareketleri);
   // Yazabilen kişi boş listeye madde ekler; konu ona hep açıktır.
   const kaliteVar = (v.kalite?.balonlar.length ?? 0) > 0 || a.liste.length > 0 || h.yazilir || v.bekleyen > 0 || v.hurda > 0 || a.muayene === true || v.satirlar.some((x) => x.asama === 'kalite');
   const uretimVar = is !== null && !a.fason && a.durum !== 'bekliyor' && (is.baslama !== null || a.durum === 'calisiyor');
@@ -127,7 +127,7 @@ function konulari(p: PencereGirdisi, v: IsVerisi, s: SimdiCumlesi | null, git: (
     ) }),
     ...konu(uretimVar && { anahtar: 'uretim', baslik: 'Üretim', simge: 'gauge', icerik: (
       <div className="tc-ip-iki"><div className="tc-ip-sutun"><PlanGercek is={is} v={v} /><SureDagilimi g={g} v={v} /></div>
-        <div className="tc-ip-sutun">{v.kayitBekliyor || v.kayit.isError ? <Bolum ad="Üretim kayıtları"><HareketListesi g={g} v={v} /></Bolum> : <><UretimKayitlari is={is} v={v} /><Duruslar g={g} v={v} /></>}</div></div>
+        <div className="tc-ip-sutun">{v.kayitBekliyor || okunamadi(v.kayit) ? <Bolum ad="Üretim kayıtları"><HareketListesi g={g} v={v} /></Bolum> : <><UretimKayitlari is={is} v={v} /><Duruslar g={g} v={v} /></>}</div></div>
     ) }),
     ...konu(kaliteVar && { anahtar: 'kalite', baslik: 'Kalite', simge: 'ruler', sayi: v.bekleyen, icerik: (
       <div className="tc-ip-iki"><div className="tc-ip-sutun"><Olcum v={v} /><KaliteKayitlari v={v} /></div>

@@ -187,9 +187,10 @@ describe('5767 iş emri penceresi: içerik', () => {
   });
 
   it('biten işte plan farkı 16 dakikada yazar; geçmiş girişte saat ve fark uydurulmaz', async () => {
-    await kur();
+    const { istekler } = await kur();
     const biten = await bas(10);
     expect((await simdi(biten)).textContent).toBe('Plandan 16 dk geç bitti');
+    expect(istekler.filter((i) => i.yol.includes('is-malzemeleri')), 'biten işin istasyonda malzemesi sorulmaz').toHaveLength(0);
     expect((await bolum(biten, 'Kullanılan malzeme')).textContent, 'miktarı yazılmamış malzemenin adı yine görünür').toBe('Kullanılan malzemeMalzemeORN çubuk');
     cleanup();
     const isler = () => [{ ...ISLER[0]!, gecmisGiris: { giren: { id: 1, ad: 'Deneme Kişi' }, zaman: '2026-11-12T08:00:00.000Z', stokYazildi: true, operator: null, baslama: null, bitis: '2026-11-10' } } as IsEmri, ISLER[1]!, ISLER[2]!];
@@ -198,6 +199,19 @@ describe('5767 iş emri penceresi: içerik', () => {
     expect((await simdi(p)).textContent).toBe('Geçmiş girişle bitirildi');
     expect([...p.querySelectorAll('.tc-ip-kutular dt')].map((x) => x.textContent)).toEqual(['Bitti', 'Kayıt']);
     expect(p.querySelector('.tc-ip-kutular dd')?.textContent).not.toMatch(/\d{2}[:.]\d{2}$/);
+  });
+
+  it('pencere açıkken geçmiş girişle bitirilen işte önceden ölçülen hız kalkar', async () => {
+    let gecmis = false;
+    const bitti = { gecmisGiris: { giren: { id: 1, ad: 'Deneme Kişi' }, zaman: '2026-11-12T08:00:00.000Z', stokYazildi: true, operator: null, baslama: null, bitis: '2026-11-10' } };
+    await kur({ isler: () => ISLER.map((x) => (gecmis && x.opNo === 20 ? { ...x, ...bitti } as IsEmri : x)) });
+    const p = await bas(20);
+    const kutular = () => [...p.querySelectorAll('.tc-ip-kutular dt')].map((x) => x.textContent);
+    await waitFor(() => { expect(kutular()).toContain('Adet başı süre'); });
+    gecmis = true;
+    await act(async () => { await onbellek.invalidateQueries({ queryKey: anahtarlar.adimli(5) }); });
+    await waitFor(() => { expect(kutular()).toContain('Kayıt'); });
+    expect(kutular()).not.toContain('Adet başı süre');
   });
 
   it('bölünmüş işin payları ayrı satırdır; makine payların hiçbirinde yoksa "başka makine" yazar; gelenden fazla sayım söylenir', async () => {
@@ -251,6 +265,23 @@ describe('5767 iş emri penceresi: yetki, hata ve okuma sırası', () => {
     konu(p, /^Kalite/);
     expect((await bolum(p, 'Ölçüm')).textContent).toContain('Ölçümler alınamadı.');
     expect(within(p).getByRole('region', { name: 'OP 20 kontrol listesi' })).toBeTruthy();
+    konu(p, /^Malzeme/);
+    const m = await bolum(p, 'Malzeme');
+    expect(m.textContent).toContain('Malzeme bilgisi alınamadı.');
+    expect(within(m).getByRole('button', { name: 'Yeniden dene' })).toBeTruthy();
+  });
+
+  it('kapsam dışı okuma (403) hata değildir: bölümü ve "Yeniden dene" çizilmez', async () => {
+    const kapali = () => json(403, { kod: 'YETKI', mesaj: 'Kapsam dışı' });
+    await kur({ hareketler: kapali, uclar: { 'GET /stok/teslim-kutusu/is-malzemeleri': kapali, 'GET /kalite-merkezi/uretim-emirleri/5': kapali, 'GET /akis/emirler/5': kapali } });
+    const p = await bas(20);
+    expect((await simdi(p)).querySelector('b')?.textContent).toBe('Üretim sürüyor');
+    await waitFor(() => { expect(within(p).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Özet', 'Üretim', 'Kalite2 (2)', 'Hazırlık', 'Bilgi']); });
+    for (const ad of [/^Özet/, /^Üretim/, /^Kalite/]) {
+      konu(p, ad);
+      expect(within(p).getByRole('tabpanel').textContent).not.toMatch(/alınamadı|Yeniden dene/);
+      for (const b of ['Malzeme', 'Süre nereye gitti', 'Son hareketler', 'Üretim kayıtları', 'Ölçüm']) expect(within(p).queryByRole('region', { name: b }), b).toBeNull();
+    }
   });
 
   it('kayıtlar tek seferde okunamayacak kadar çoksa Kayıtlar’a gönderir', async () => {

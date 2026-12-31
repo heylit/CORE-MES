@@ -7,7 +7,7 @@ import { eldekiMalzeme, isteMiktari, malzemeYetiyor } from '../../ortak/veri/is-
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { hazirlikOzeti, tedarikMetni, type Adim } from './adim-tablosu.ts';
 import { MADDE } from './hazirlik-bilgisi.ts';
-import { miktar, parcaMetni, sayi, verdigi, yettigiAdet, type IsGirdisi, type IsMalzemesi, type IsVerisi, type MalzemeIsi, type OncekiIs } from './is-verisi.ts';
+import { miktar, okunamadi, parcaMetni, sayi, verdigi, yettigiAdet, type IsGirdisi, type IsMalzemesi, type IsVerisi, type MalzemeIsi, type OncekiIs } from './is-verisi.ts';
 
 // 5767: iş emri penceresinin bölümleri. Kaydı olmayan bölüm ve satır çizilmez, boş başlık durmaz.
 export function Bolum({ ad, rozet, sag, sinif, children }: { ad: string; rozet?: { ton: RozetTonu; metin: string } | null; sag?: ReactNode; sinif?: string; children: ReactNode }) {
@@ -126,7 +126,7 @@ export function MalzemeBolumu({ g, v }: { g: IsGirdisi; v: IsVerisi }) {
     );
   }
   if (v.malzeme.isLoading) return <Bolum ad="Malzeme"><DurumKutusu durum="yukleniyor" /></Bolum>;
-  if (v.malzeme.isError) return <Bolum ad="Malzeme"><DurumKutusu durum="hata" mesaj="Malzeme bilgisi alınamadı." yenile={() => { void v.malzeme.refetch(); }} /></Bolum>;
+  if (okunamadi(v.malzeme)) return <Bolum ad="Malzeme"><DurumKutusu durum="hata" mesaj="Malzeme bilgisi alınamadı." yenile={() => { void v.malzeme.refetch(); }} /></Bolum>;
   const { bu } = v;
   const girdiler = gosterilen(bu);
   if (bu === undefined || girdiler.length === 0) return null;
@@ -138,7 +138,7 @@ export function MalzemeBolumu({ g, v }: { g: IsGirdisi; v: IsVerisi }) {
 }
 // Özet yalnız yeter mi ve eksik kaç der; yeri, lotu ve alımı Malzeme konusundadır.
 export function MalzemeOzeti({ v, ac }: { v: IsVerisi; ac: () => void }) {
-  if (v.malzeme.isError) return <Bolum ad="Malzeme"><DurumKutusu durum="hata" mesaj="Malzeme bilgisi alınamadı." yenile={() => { void v.malzeme.refetch(); }} /></Bolum>;
+  if (okunamadi(v.malzeme)) return <Bolum ad="Malzeme"><DurumKutusu durum="hata" mesaj="Malzeme bilgisi alınamadı." yenile={() => { void v.malzeme.refetch(); }} /></Bolum>;
   const girdiler = gosterilen(v.bu);
   if (girdiler.length === 0) return null;
   const ozet = (m: IsMalzemesi): string => {
