@@ -87,13 +87,16 @@ import {
   adimSayilanlari,
   adimSayisi,
   duzeltilenOp,
+  elledenGelecek,
   enAzi,
   kabulYok,
   kardeslerinCektigi,
   mirasKabulu,
   mirastaKabulEdilen,
+  oncekindenGelecek,
   parcaninAdimBilgisi,
   reworkYerleri,
+  sifirdan,
   tasinanMahsubuOku,
   yuvarlamaDisi,
 } from './miras.ts';
@@ -552,6 +555,10 @@ async function hurdaHmDus(
   const hamSinirli = gelenHal !== null && statuAdaylari.includes(null);
   // Kararı verilmiş hurda yerine konurken kolu kapanmıştır, ayrılanı okunmaz: parça gelen hâldendir.
   const gelmeyen = !hamSinirli ? 0n : hurda.yerine ? miktar : await kalanAyrilan(db, y.malzemeId, gelenHal, y.uretimEmriId);
+  // 5739: parça önceki operasyondan geçmişse yerine hammadde ya da sayılmış parça düşülmez.
+  const oncekinden = hamSinirli ? await oncekindenGelecek(db, y, miras?.opNo) : { gelecek: 0n, sayilacak: 0n };
+  const payi = (adet: bigint): bigint => enAzi(miktar, birikimliMiktar(adet, 0n, hurda.birim));
+  const beklenen = payi(oncekinden.gelecek);
   let hamdan = 0n;
   for (const [i, statuId] of statuAdaylari.entries()) {
     // Yuvarlamadan doğan eksik sayılmış parçadan alınmaz: sonraki adım o kadar eksik kalırdı.
@@ -566,12 +573,13 @@ async function hurdaHmDus(
     }
     if (hamSinirli && statuId === null) {
       const once = kalan;
-      await dus(null, enAzi(kendiHaldenHurda(miktar, kalan, gelmeyen), kalan - kardeste));
+      await dus(null, enAzi(kendiHaldenHurda(miktar, kalan, gelmeyen), sifirdan(kalan - kardeste - beklenen)));
       hamdan = once - kalan;
-    } else await dus(statuId, kendiHali !== null && statuId === kendiHali.kendi ? kendiHaldenHurda(miktar - hamdan, kalan, gelenPayi) : kalan - kardeste);
+    } else await dus(statuId, kendiHali !== null && statuId === kendiHali.kendi ? kendiHaldenHurda(miktar - hamdan, sifirdan(kalan - (i > 0 ? payi(oncekinden.sayilacak) : 0n)), gelenPayi) : kalan - kardeste);
   }
   kalan = await yuvarlamasiz(kalan);
   await mirassiz();
+  kalan -= await elledenGelecek(db, y, { malzemeId: y.malzemeId, statuId: gelenHal, ...(miras === undefined ? {} : { miras }) }, kalan, miktar - kalan);
   if (kardesten && kalan > 0n) {
     await eksiyeDus(db, { ...y, aciklama: y.aciklama + sorgular.KARDESTEN_BEKLENEN }, y.malzemeId, null, kalan, 'fire');
     return;

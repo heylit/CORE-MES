@@ -2,6 +2,7 @@ import { NUMARA_ZINCIRI, REDDI_BOZULDU } from '../uretim-lotu/sorgular.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { KARAR_OPU } from '../uretim/sorgular.ts';
 import { AYRILAN_DONDU, AYRILAN_HATALI } from '../../olcum-ayirmasi-kurallar.ts';
 
 // Etiket Merkezi'nin bekleyen etiket listesi (2223-1 a) bu iki okumadan türetilir; stok kendi kaydetme akışında etiketi bilmez.
@@ -132,6 +133,14 @@ export const lotlarinHatalilari = (db: Db, lotIdler: readonly number[]): Promise
   lotIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
     `${LOTTAN_AYRILAN_HATALILAR} SELECT DISTINCT h."lotId", h."hataliKaydiId", h."hataliLotNo" FROM hatali h
       WHERE NOT EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = h.id) ORDER BY 1, 2`, [[...lotIdler]]);
+// 5739: hurda kararının stokta bulamayıp eksiye yazdığı parça; önceki operasyon sayılınca kapanır.
+export const kararHurdasininEksileri = (db: Db, emirler: readonly number[]): Promise<{ uretimEmriId: number; malzemeId: number; miktar: string }[]> =>
+  emirler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT h.uretim_emri_id AS "uretimEmriId", h.malzeme_id AS "malzemeId", sum(h.miktar)::text AS miktar FROM stok_hareketi h
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.tur = 'cikis' AND h.onayli_eksi AND h.cikis_nedeni = 'fire' AND h.parti_id IS NULL AND h.kaynak_statu_id IS NOT NULL
+        AND h.aciklama LIKE '%' || $2 || '%' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+        AND NOT EXISTS (SELECT 1 FROM stok_refakat_istisna_dusumu i WHERE i.hareket_id = h.id)
+      GROUP BY 1, 2`, [[...emirler], KARAR_OPU]);
 // Hatalısı kendi payıyla karar bekleyen lotlar: kendi stoğu bittiyse nedeni budur.
 export const hatalisiPayiylaDuranLotlar = async (db: Db, lotIdler: readonly number[]): Promise<Set<number>> =>
   new Set((lotIdler.length === 0 ? [] : await db.sorgu<{ id: number }>(
