@@ -71,7 +71,8 @@ export function Gorevler() {
   );
   const icerik = projeId === null
     ? <>{serit}<ProjeGorevlerim /></>
-    : proje.isError || yonetim.isError
+    // Arkadaki yenileme düşerse eldeki liste ve açık form kalır.
+    : (proje.isError && p === undefined) || (yonetim.isError && yonetim.data === undefined)
       ? (
         <DurumKutusu
           durum="hata" mesaj={hataIletisi(proje.error ?? yonetim.error, 'Projenin görevleri alınamadı')}

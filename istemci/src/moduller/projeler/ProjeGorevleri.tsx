@@ -1,20 +1,14 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import type {
-  Gorev, GorevDurumu, GorevEkleGovdesi, GorevGuncelleGovdesi, ProjeYonetimiCevabi,
-} from '#paylasilan/sozlesme/projeler.ts';
+import { useEffect, useState } from 'react';
+import type { Gorev, ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { useNavigate } from 'react-router-dom';
-import { AcKapa, CokSatir, Dugme, Girdi, IsaretKutusu, Kart, KayitHatasi, Menu, Pencere, Rozet, Secim, Tablo, kayitIziSutunu, type MenuOgesi, type Sutun } from '../../ortak/arayuz/index.ts';
-import { useAcilisFormu } from '../../ortak/veri/acilis-kaydi.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { AcKapa, Dugme, Kart, Menu, Rozet, Tablo, kayitIziSutunu, type MenuOgesi, type Sutun } from '../../ortak/arayuz/index.ts';
 import {
   GOREV_DURUMLARI, GOREV_DURUM_METNI, GOREV_DURUM_TONU, GOREV_ISLEMI, atamaMetni, bugun, gorevDurumMetni, gunFarki, sapmaMetni, tarihMetni,
 } from './gosterim.ts';
-import { AtamaSecimi, YAPAN_IPUCU, atamaCoz, atamaDegeri, useAtamaSecenekleri } from './Atama.tsx';
-import { bosIseNull, sayiYaDaNull, useIslemVar, useYonetimKomutu } from './komut.ts';
+import { GorevFormu } from './GorevFormu.tsx';
+import { useIslemVar } from './komut.ts';
 import { ProjeHazirlik } from './ProjeHazirlik.tsx';
 import { useTopluIptal } from './GorevIptalPenceresi.tsx';
-import { FAZ_ADLARI } from './apqp-gorunum.ts';
-import { TarihAraligi } from './TarihAraligi.tsx';
 
 // Bitiş sapması: biten görevde gerçek bitiş, açık görevde bugün plan bitişini geçtiyse bugün; iptal edilen görevde yoktur.
 // CSV'de tür ayrı sütun değil, adın önekidir: ekrandaki rozetle aynı ayrım.
@@ -197,12 +191,6 @@ function GorevPanosu({ gorevler, gun, sec, bos }: { gorevler: readonly Gorev[]; 
   );
 }
 
-// "Kontrolde" yalnız akışla gelinir (yapan "Bitti" der); düzenlemede seçenek olarak yalnız görev zaten kontroldeyse durur.
-const KONTROLDE_IPUCU = 'Kontrol bekliyor: önce onaylanmalı ya da geri gönderilmeli.';
-const durumSecenekleri = (mevcut: GorevDurumu | undefined) => GOREV_DURUMLARI
-  .filter((d) => d !== 'kontrolde' || mevcut === 'kontrolde')
-  .map((d) => ({ deger: d, baslik: GOREV_DURUM_METNI[d] }));
-
 // 3458: rol görevinde kimin üstlendiği listede de görünür; adımı olan görevde ilerlemenin yanında adım sayısı ve kanıt zorunluluğu.
 export function YapanMetni({ g }: { g: Pick<Gorev, 'sorumluAd' | 'yapanRolAd'> }) {
   if (g.yapanRolAd === null) return <>{atamaMetni(g.sorumluAd, null)}</>;
@@ -218,178 +206,5 @@ export function GorevIlerlemesi({ g }: { g: Pick<Gorev, 'ilerleme' | 'adimToplam
         </span>
       )}
     </span>
-  );
-}
-
-// 4022: aşama APQP fazından seçilir ("Faz N · ad"; APQP şablonu ve Gantt aynı biçimi okur). Faza uymayan aşama "Başka aşama"da yazılır.
-const BASKA_ASAMA = '__baska';
-const FAZ_SECENEKLERI = [
-  ...FAZ_ADLARI.map((ad, i) => { const deger = `Faz ${String(i + 1)} · ${ad}`; return { deger, baslik: deger }; }),
-  { deger: BASKA_ASAMA, baslik: 'Başka aşama (yazarak)' },
-];
-export const asamaKipi = (asama: string | null): string =>
-  asama === null || asama === '' ? '' : FAZ_SECENEKLERI.some((s) => s.deger === asama && s.deger !== BASKA_ASAMA) ? asama : BASKA_ASAMA;
-
-// 4205 D3: APQP satırından verilen yeni görev. Ad, faz ve hedef satırdan önerilir; kanıt zorunlu açık gelir; satır bağı sonradan değişmez.
-// 4314: teslimat null ise görev yalnız faza verilir (teslimatı olmayan Planlama fazı gibi): aşama fazdır, satıra bağlanmaz, kanıt zorunlu gelmez.
-export interface ApqpSatirOnerisi { teslimat: string | null; ad: string; faz: number; hedef: string }
-
-interface GorevFormuOzellikleri {
-  projeId: number; yonetim: ProjeYonetimiCevabi; gorev: Gorev | null; kapat: () => void; apqp?: ApqpSatirOnerisi | null;
-}
-
-export function GorevFormu({ gorev, ...z }: GorevFormuOzellikleri) {
-  const { kayit, anahtar, yenile } = useAcilisFormu(gorev);
-  return <GorevAlanlari key={anahtar} gorev={kayit} yenile={yenile} {...z} />;
-}
-
-function GorevAlanlari({ projeId, yonetim, gorev, kapat, apqp = null, yenile }: GorevFormuOzellikleri & { yenile: (() => void) | undefined }) {
-  const kimlik = useId();
-  const satir = gorev === null ? apqp : null;
-  const satirAsamasi = satir === null ? null : `Faz ${String(satir.faz)} · ${FAZ_ADLARI[satir.faz - 1] ?? ''}`;
-  const [ad, adYaz] = useState(gorev?.ad ?? satir?.ad ?? '');
-  const [tasId, tasYaz] = useState(gorev?.kilometreTasiId == null ? '' : String(gorev.kilometreTasiId));
-  const [yapan, yapanYaz] = useState(gorev === null ? '' : atamaDegeri({ kisiId: gorev.sorumluKisiId, rolId: gorev.yapanRolId }));
-  const [kontrol, kontrolYaz] = useState(gorev === null ? '' : atamaDegeri({ kisiId: gorev.kontrolKisiId, rolId: gorev.kontrolRolId }));
-  const [yedek, yedekYaz] = useState(gorev === null ? '' : atamaDegeri({ kisiId: gorev.yedekKontrolKisiId, rolId: gorev.yedekKontrolRolId }));
-  const [asama, asamaYaz] = useState(gorev?.asama ?? satirAsamasi ?? '');
-  const [fazKipi, fazKipiYaz] = useState(() => asamaKipi(gorev?.asama ?? satirAsamasi));
-  const [planBaslangic, planBaslangicYaz] = useState(gorev?.planBaslangic ?? '');
-  const [planBitis, planBitisYaz] = useState(gorev?.planBitis ?? satir?.hedef ?? '');
-  const [oncekiId, oncekiYaz] = useState(gorev?.oncekiGorevId == null ? '' : String(gorev.oncekiGorevId));
-  const [aciklama, aciklamaYaz] = useState(gorev?.aciklama ?? '');
-  const [gercekBaslangic, gercekBaslangicYaz] = useState(gorev?.gercekBaslangic ?? '');
-  const [gercekBitis, gercekBitisYaz] = useState(gorev?.gercekBitis ?? '');
-  const [ilerleme, ilerlemeYaz] = useState(gorev === null ? '0' : String(gorev.ilerleme));
-  const [durum, durumYaz] = useState<GorevDurumu>(gorev?.durum ?? 'yapilacak');
-  const [kanitZorunlu, kanitZorunluYaz] = useState(gorev?.kanitZorunlu ?? (satir !== null && satir.teslimat !== null));
-  // Sunucu da reddeder (409): kontrolde bekleyen görevin kontrol edeni iş bittikten sonra seçilmez.
-  const kontrolKilitli = gorev?.durum === 'kontrolde';
-  const atamalar = useAtamaSecenekleri();
-  const tasSecenekleri = yonetim.kilometreTaslari
-    .filter((t) => t.etkin || t.id === gorev?.kilometreTasiId)
-    .map((t) => ({ deger: String(t.id), baslik: t.ad }));
-  const oncekiSecenekleri = yonetim.gorevler.filter((g) => g.id !== gorev?.id).map((g) => ({ deger: String(g.id), baslik: g.ad }));
-
-  const komut = useYonetimKomutu<GorevEkleGovdesi | GorevGuncelleGovdesi>(
-    projeId,
-    (govde, istekKimligi) => (gorev === null
-      ? api.post(`/projeler/${projeId}/gorevler`, govde, { istekKimligi })
-      : api.post(`/projeler/gorevler/${gorev.id}/guncelle`, govde)),
-    kapat,
-  );
-  const ilet = (o: FormEvent) => {
-    o.preventDefault();
-    const y = atamaCoz(yapan);
-    const k = atamaCoz(kontrol);
-    const yd = k.kisiId === null && k.rolId === null ? atamaCoz('') : atamaCoz(yedek);
-    const plan = {
-      kilometreTasiId: sayiYaDaNull(tasId),
-      ad,
-      aciklama: bosIseNull(aciklama),
-      sorumluKisiId: y.kisiId,
-      planBaslangic,
-      planBitis,
-      oncekiGorevId: sayiYaDaNull(oncekiId),
-      asama: bosIseNull(asama),
-      yapanRolId: y.rolId,
-      kontrolKisiId: k.kisiId,
-      kontrolRolId: k.rolId,
-      yedekKontrolKisiId: yd.kisiId,
-      yedekKontrolRolId: yd.rolId,
-      kanitZorunlu,
-    };
-    komut.mutate(gorev === null ? (satir === null || satir.teslimat === null ? plan : { ...plan, apqpTeslimat: satir.teslimat }) satisfies GorevEkleGovdesi : {
-      ...plan,
-      gercekBaslangic: gercekBaslangic === '' ? null : gercekBaslangic,
-      gercekBitis: gercekBitis === '' ? null : gercekBitis,
-      ilerleme: durum === 'bitti' ? 100 : Number(ilerleme),
-      durum,
-      surum: gorev.surum,
-    } satisfies GorevGuncelleGovdesi);
-  };
-
-  return (
-    <Pencere
-      acik
-      kapat={kapat}
-      tur="yan"
-      baslik={gorev !== null ? `Görev: ${gorev.ad}` : satir === null ? 'Yeni görev' : satir.teslimat === null ? `Faza görev ver: ${satirAsamasi ?? ''}` : `Görev ver: ${satir.ad}`}
-      alt={(
-        <>
-          <Dugme onClick={kapat} disabled={komut.isPending}>Vazgeç</Dugme>
-          <Dugme tur="birincil" type="submit" form={kimlik} yukleniyor={komut.isPending}>Kaydet</Dugme>
-        </>
-      )}
-    >
-      <form id={kimlik} className="tc-form" onSubmit={ilet} noValidate>
-        <div className="tc-form-tam">
-          <Girdi etiket="Görev adı" required value={ad} maxLength={200} onChange={(e) => { adYaz(e.target.value); }} />
-        </div>
-        <Secim etiket="Kilometre taşı" value={tasId} bosSecenek="Bağlı değil" secenekler={tasSecenekleri} onChange={(e) => { tasYaz(e.target.value); }} />
-        <Secim
-          etiket="Faz" value={fazKipi} bosSecenek="Fazsız" secenekler={FAZ_SECENEKLERI}
-          ipucu="APQP fazı seçilen görev APQP Gantt'ta o fazın altında görünür."
-          onChange={(e) => { fazKipiYaz(e.target.value); asamaYaz(e.target.value === BASKA_ASAMA ? '' : e.target.value); }}
-        />
-        {fazKipi === BASKA_ASAMA && (
-          <Girdi etiket="Aşama adı" value={asama} maxLength={80} ipucu="Görevler listede aşamaya göre okunur." onChange={(e) => { asamaYaz(e.target.value); }} />
-        )}
-        <AtamaSecimi
-          etiket="Yapan" deger={yapan} ad={gorev === null ? null : atamaMetni(gorev.sorumluAd, gorev.yapanRolAd)} secenekler={atamalar.secenekler}
-          hata={atamalar.hata} bos="Atanmadı" ipucu={YAPAN_IPUCU} degistir={yapanYaz}
-        />
-        <AtamaSecimi
-          etiket="Kontrol eden" deger={kontrol} ad={gorev === null ? null : atamaMetni(gorev.kontrolKisiAd, gorev.kontrolRolAd)}
-          secenekler={atamalar.secenekler} hata={atamalar.hata} bos="Yok" kilitli={kontrolKilitli}
-          ipucu={kontrolKilitli ? KONTROLDE_IPUCU : 'Seçilirse görev onayla biter; yapan kendi işini onaylayamaz.'} degistir={kontrolYaz}
-        />
-        {kontrol !== '' && (
-          <AtamaSecimi
-            etiket="Yedek kontrol eden" deger={yedek} ad={gorev === null ? null : atamaMetni(gorev.yedekKontrolKisiAd, gorev.yedekKontrolRolAd)}
-            secenekler={atamalar.secenekler} hata={atamalar.hata} bos="Yok" kilitli={kontrolKilitli}
-            ipucu={kontrolKilitli ? KONTROLDE_IPUCU : 'Kontrol 2 gün bekler ya da kontrol eden işi yapan kişiyse yedek onaylar.'} degistir={yedekYaz}
-          />
-        )}
-        <Girdi etiket="Plan başlangıç" type="date" required value={planBaslangic} onChange={(e) => { planBaslangicYaz(e.target.value); }} />
-        <Girdi etiket="Plan bitiş" type="date" required value={planBitis} onChange={(e) => { planBitisYaz(e.target.value); }} />
-        <div className="tc-form-tam">
-          <TarihAraligi
-            etiket="Plan tarihleri" aralik={{ baslangic: planBaslangic, bitis: planBitis }}
-            degistir={(a) => { planBaslangicYaz(a.baslangic); planBitisYaz(a.bitis); }}
-          />
-        </div>
-        <IsaretKutusu etiket="Bitirmek için kanıt zorunlu" checked={kanitZorunlu} onChange={(e) => { kanitZorunluYaz(e.target.checked); }} />
-        <Secim
-          etiket="Önceki görev" value={oncekiId} bosSecenek="Yok" secenekler={oncekiSecenekleri}
-          ipucu="Bu görev hangi görevin ardından başlar."
-          onChange={(e) => { oncekiYaz(e.target.value); }}
-        />
-        {gorev !== null && (
-          <>
-            <Secim
-              etiket="Durum" required value={durum} secenekler={durumSecenekleri(gorev.durum)}
-              ipucu={kontrol !== '' ? 'Kontrol edeni olan görev düzenlemeyle bitmez; yapan "Bitti" der, kontrol eden onaylar.' : undefined}
-              onChange={(e) => { durumYaz(e.target.value as GorevDurumu); }}
-            />
-            <Girdi etiket="Gerçek başlangıç" type="date" value={gercekBaslangic} onChange={(e) => { gercekBaslangicYaz(e.target.value); }} />
-            <Girdi
-              etiket="Gerçek bitiş" type="date" value={gercekBitis}
-              ipucu={durum === 'bitti' ? 'Biten görevde zorunlu.' : undefined}
-              onChange={(e) => { gercekBitisYaz(e.target.value); }}
-            />
-            <Girdi
-              etiket="İlerleme (%)" type="number" inputMode="numeric" min={0} max={100} step={1} value={durum === 'bitti' ? '100' : ilerleme}
-              disabled={durum === 'bitti'} ipucu={durum === 'bitti' ? 'Biten görev %100 sayılır.' : undefined}
-              onChange={(e) => { ilerlemeYaz(e.target.value); }}
-            />
-          </>
-        )}
-        <div className="tc-form-tam">
-          <CokSatir etiket="Açıklama" value={aciklama} maxLength={1000} onChange={(e) => { aciklamaYaz(e.target.value); }} />
-        </div>
-        {komut.isError && <div className="tc-form-tam"><KayitHatasi ileti={hataIletisi(komut.error, 'Görev kaydedilemedi')} yenile={yenile} /></div>}
-      </form>
-    </Pencere>
   );
 }
