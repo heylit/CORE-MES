@@ -4482,8 +4482,8 @@ export interface PlanIsEmri {
   // 4366 a: motora giden bekleme (gün): fasonBekleGun'den rota adımlarının adım sonrası beklemesi çıkmış hâli (motor onu kendisi kurar).
   motorBekleGun?: number;
   // 5782: beklemenin hangi plan öncülünün ardında olduğu (iş emri ve ondan sonraki gün); montaj adımında öncüller ayrı parçalarındır.
-  // isEmriId null: önündeki iş bitmiştir, gün şimdiden sayılır.
-  fasonOnculleri?: { isEmriId: number | null; gun: number; muayeneGun: number }[];
+  // isEmriId null: önündeki iş bitmiştir, gün şimdiden sayılır. gecilen: arada kalan, plana girmeyen adımların (fason, muayene) OP numaraları.
+  fasonOnculleri?: { isEmriId: number | null; gun: number; muayeneGun: number; gecilen: number[] }[];
   // Çalışan adımın gerçekleşeni (denetim #23): adımın başladığı an, işlenen net adet (sağlam, hurda, karar bekleyen, red; düzeltme
   // dahil) ve son sayım anı. Plan çalışan adımın kalan süresini bunlardan bulur. Çalışmayan adımda yoktur.
   adimBaslama?: string | null;
@@ -4766,7 +4766,8 @@ async function acikAdimlar<R extends number | null>(
     if (gun <= 0) return [];
     const muayeneGun = muayeneBeklemesi(dal, i.sira, simdi, fasonGun);
     const onundeki: (number | null)[] = plandakiOnculler(dal, tekli, plandaki).map((x) => x.isEmriId);
-    return onundeki.length === 0 ? [{ isEmriId: null as number | null, gun: sure(true), muayeneGun }] : onundeki.map((isEmriId) => ({ isEmriId, gun, muayeneGun }));
+    const gecilen = planaGirmeyenler(dal, tekli, plandaki);
+    return onundeki.length === 0 ? [{ isEmriId: null as number | null, gun: sure(true), muayeneGun, gecilen }] : onundeki.map((isEmriId) => ({ isEmriId, gun, muayeneGun, gecilen }));
   });
   return satirlar.flatMap((i) => {
     const e = i.emir;
@@ -4811,6 +4812,19 @@ function plandakiOnculler(emrin: readonly IsEmriSatiri[], adim: IsEmriSatiri, pl
   };
   coz(adim, null, new Set());
   return sonuc;
+}
+// plandakiOnculler'in atladığı bitmemiş adımların OP numaraları.
+function planaGirmeyenler(emrin: readonly IsEmriSatiri[], adim: IsEmriSatiri, plandaki: ReadonlySet<number>): number[] {
+  const sonuc = new Map<number, number>();
+  const coz = (a: IsEmriSatiri): void => {
+    for (const { adim: x } of adimOnculleri(emrin, a)) {
+      if (x.durum === 'tamam' || plandaki.has(x.id) || sonuc.has(x.id)) continue;
+      sonuc.set(x.id, x.opNo);
+      coz(x);
+    }
+  };
+  coz(adim);
+  return [...sonuc.values()];
 }
 
 // İş emrine kopyalanan kontrol listesi (emir açılırken rotanın talimatından); Arkon paketi rotanın bugünkü talimatı yerine bunu gösterir.

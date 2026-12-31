@@ -349,7 +349,7 @@ function fasonBeklemeleriniEkle(D, istek, opOf) {
     const { k } = y, bag = (adimi(y.u, k).bag || []).map(b => b.slice()), onunde = [];
     for (const o of x.onculler || []) {
       const a = yer(o.anahtar);
-      if (!a || a.sid === y.sid) { onunde.push({ a, gun: +o.gun || 0, muayeneGun: +o.muayeneGun || 0 }); continue; }
+      if (!a || a.sid === y.sid) { onunde.push({ a, gun: +o.gun || 0, muayeneGun: +o.muayeneGun || 0, gecilen: (o.gecilen || []).map(g => opOf[g]) }); continue; }
       const fason = a.u.rota.find(r => r.fason && (r.bag || []).some(([q]) => String(q) === a.k));
       const son = fason ? String(fason.k) : a.k, gun = fason ? +o.muayeneGun || 0 : +o.gun;
       /* 5789: ek işi başka alt parçanın ilk işi de bekliyorsa (istek.baglar) onu montaj değil bu bağ bekletir; işin değil fasonun bitişi beklenir */
@@ -363,8 +363,9 @@ function fasonBeklemeleriniEkle(D, istek, opOf) {
     if (!(x.onculler || []).length) onunde.push({ a: null, gun: +x.gun, muayeneGun: +x.muayeneGun || 0, hepsi: true });
     /* 5797: bekleme yalnız kendi öncülünün ardında sürer; birleşen adımın öteki dallarının bitişine eklenmez */
     onunde.forEach((o, n) => {
-      const ardinda = q => o.a === null || fasonZinciri(y.u, q).includes(o.a.k);
       /* 4194 a: öncül rotadaki fasonsa motor onun süresini bilir; yalnız kaynağında muayene payı (muayeneGun) ek bekleme olur */
+      /* Önündeki iş bitmişse hangi rota fasonunun ardında olduğu geçilen adımlardan bellidir; öteki dalın fasonu alınmaz */
+      const ardinda = q => o.hepsi || (o.a ? fasonZinciri(y.u, q).includes(o.a.k) : o.gecilen.includes(y.sid + '.' + q));
       const fas = bag.find(([q]) => adimi(y.u, q).fason && ardinda(String(q))), gun = fas ? o.muayeneGun : o.gun;
       if (!(gun > 0)) return;
       const once = fas && !o.hepsi ? [fas] : o.a ? [bag.find(([q]) => String(q) === o.a.k) || [o.a.k, 'b']]

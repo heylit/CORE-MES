@@ -83,6 +83,26 @@ describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 
     });
   }
 
+  for (const [ad, sayi] of [['ikinci işi de bitmişse', 2], ['üçüncü işi açıksa', 3]] as const) {
+    test(`alt parçanın ilk işinin beklemesi, ${ad} montajı bekletmez (5798)`, async () => {
+      const { makineA, makineB } = durum(), alt = await o.kartAc('yarimamul');
+      await o.yururlugeAlinmisRota(alt, Array.from({ length: sayi }, (_, i) => adim(makineA, i === 0 ? { beklemeDk: 10 * 24 * 60 } : { bilesenler: [] })));
+      const l = await oku(await ac([adim(makineB, { bilesenler: [{ malzemeId: alt, miktar: 1, fireYuzde: 0 }] })], true));
+      await o.vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 5 WHERE id = ANY($1::int[])", [l.slice(0, 2).map((x) => x.id)]));
+      for (const yer of await yerleri()) assert.ok(yer(l.at(-1)!.id).bas < Date.now() + 2 * GUN, new Date(yer(l.at(-1)!.id).bas).toISOString()); // saat-serbest: üst sınır, yalnız 10 günlük beklemenin sayılmadığını ayırır
+    });
+  }
+
+  test('bir dalı bitmiş, ardında elle 5 gün fason; öteki dalın 1 günlük rota fasonu onun yerine sayılmaz (5797)', async () => {
+    const { makineA, makineB } = durum(), f = await fason();
+    const emir = await ac([adim(makineA), adim(makineA, { dal: 'A', bilesenler: [] }), adim(makineB, { dal: 'B', bilesenler: [] }), adim(0, { dal: 'B', ...f, terminGun: 1, ayarSuresiDk: null, birimSureDk: null, bilesenler: [] }), adim(makineB, { birlesen: ['A', 'B'], bilesenler: [] })]);
+    const [ortak, a, , , birlesen] = await oku(emir);
+    await o.vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 5 WHERE id = ANY($1::int[])", [[ortak!.id, a!.id]]));
+    const taban = Date.now() - 60_000 + 5 * GUN;
+    await ekle(emir, a!.n, a!.n + 3, await fason());
+    for (const yer of await yerleri()) assert.ok(yer(birlesen!.id).bas >= taban && yer(birlesen!.id).bas < taban + GUN, new Date(yer(birlesen!.id).bas).toISOString());
+  });
+
   for (const [ad, sayi] of [['rotada iş kalmışsa', 2], ['rotası bitmişse', 1]] as const) {
     test(`bitmiş işin süren beklemesini arkasına eklenen iş de bekler; ${ad} (5792)`, async () => {
       const { makineA } = durum();

@@ -673,14 +673,16 @@ function tmiBitenler(emirler, D, k = null) {
     const disinda = kolda ? rota.filter((a, i) => !kolda(i + 1)) : [];
     /* 5788: rotası bitmiş emrin rota dışı işi (ek, tamir, yeniden işleme) açıksa sipariş kalır, adımları bitmiş sayılır; iş siparişin rotasına girer */
     /* 5798: alt parçanın bitmiş işinin beklemesi sürüyorsa siparişi kalır; düşerse montajın bağı kopar, üst parça beklemeden başlar */
-    const kalir = s.dugum ? Object.values(s.dugumBekleKalan || {}).some(h => +h > 0) : !!(emirler.ekIsli || {})[s.id];
+    /* Ardında bitmiş iş olan bekleme geçilmiştir; siparişin ucu sayılmaz */
+    const gecildi = k => biten.some(a => (a.bag || []).some(([q]) => String(q) === String(k)));
+    const kalir = s.dugum ? Object.entries(s.dugumBekleKalan || {}).some(([k, h]) => +h > 0 && !gecildi(k)) : !!(emirler.ekIsli || {})[s.id];
     if (biten.length + disinda.length === rota.length && !kalir) y.siparis[s.id] = 1;
     else {
       for (const a of biten) y.adim[`${s.id}.${a.k}`] = 1;
       /* 4375 a: kolda yalnız kolun kendi aralığında biten adım (y.adim) sayılır; anahtar opStatus gibi kolun kaymış sırasıdır. Düğümde kalan
          düğüm siparişinin dugumBekleKalan'ındadır (adım anahtarı -> saat) */
       if (!s.dugum) rota.forEach((a, i) => { const h = +bekleKalan[`${s.id}|root|${i + 1}`]; if (h > 0 && y.adim[`${s.id}.${a.k}`]) y.bekleKalan[`${s.id}.${a.k}`] = h; });
-      else for (const [k, h] of Object.entries(s.dugumBekleKalan || {})) if (+h > 0 && y.adim[`${s.id}.${k}`]) y.bekleKalan[`${s.id}.${k}`] = +h;
+      else for (const [k, h] of Object.entries(s.dugumBekleKalan || {})) if (+h > 0 && y.adim[`${s.id}.${k}`] && !gecildi(k)) y.bekleKalan[`${s.id}.${k}`] = +h;
       if (kolda) {
         const n = +kollar[s.id].n, m = +kollar[s.id].m;
         /* kol üst emrine ayrıldığı ve katıldığı adımla bağlanır (kancalar.js kolBagiUygula) */
