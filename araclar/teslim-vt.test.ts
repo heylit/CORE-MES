@@ -621,7 +621,8 @@ const stokPlani = [{ ad: 'test:modul stok (sunucu)', argv: ['node', '--test', 's
 const gunluk = (planli: readonly string[], biten: readonly string[], ek = ''): string =>
   [...planli.map((d) => `2026-12-30T10:00:00.1234567Z PLAN: ${d}`), ...biten.map((d) => `2026-12-30T10:01:00.1234567Z \u001b[32mbitti: ${d} (12 sn)\u001b[39m`), ek].join('\r\n');
 const is = (planli: readonly string[], biten: readonly string[], yesil = true, ad = 'sunucu (1)'): BulutIsi => ({ ad, basladi: true, yesil, yarida: false, kayit: parcaGunlugu(gunluk(planli, biten)) });
-const yarida = (planli: readonly string[], biten: readonly string[], ek = ''): BulutIsi => ({ ...is(planli, biten, false), yarida: true, kayit: parcaGunlugu(gunluk(planli, biten, ek)) });
+const IPTAL = '2026-12-30T10:03:00Z ##[error]The operation was canceled.';
+const yarida = (planli: readonly string[], biten: readonly string[], ek = '', son = IPTAL): BulutIsi => ({ ...is(planli, biten, false), yarida: true, kayit: parcaGunlugu(gunluk(planli, biten, `${ek}\n${son}`)) });
 const beklenen = { kart: '5102', dal: 'claude/dilim', taban: 't'.repeat(40), agac: 'agac1', liste: [T1, T2], testKaynaklari: new Map([[T1, "import { x } from './ortak.test-yardimci.ts';"], [T2, '']]) };
 const kosu = (ek: Partial<BulutKosusu> = {}): BulutKosusu => ({ id: 1, url: 'u1', akis: BULUT_AKISI, olay: 'workflow_dispatch', durum: 'completed', sonuc: 'success', deneme: 1, dal: 'claude/dilim', commit: 'c1', agac: 'agac1', baslik: kosuBasligi('5102', 't'.repeat(40)), acilis: '2026-12-30T10:00:00Z', bitis: '2026-12-30T10:20:00Z', ...ek });
 const kaynak = (ek: { kosu?: BulutKosusu; isler?: BulutIsi[]; eski?: BulutKosusu[]; eskiIsler?: BulutIsi[]; degisen?: string[] } = {}): BulutKaynagi => ({
@@ -645,12 +646,12 @@ test('--bulut: yalnız stok sunucu testi koşturan, koşuyu yöneten dosyaya dok
 test('bulutListesi: yalnız sunucu adımlarının dosyaları, bir kez; günlük renk, saat ve satır sonuyla okunur', () => {
   const plan = [...stokPlani, { ad: 'eş', argv: ['node', '--import', './x.ts', '--test', '--test-reporter=tap', T1] }, { ad: 'css', argv: ['node', 'stylelint', 'x.css'] }];
   assert.deepEqual(bulutListesi(plan, (d) => (d.includes('*') ? [T2, T1] : [d])), [T1, T2]);
-  assert.deepEqual(parcaGunlugu(gunluk([T1, T2], [T1], '2026-12-30T10:02:00Z ﹣ ağır (lot) (0.88ms) # SKIP')), { planli: [T1, T2], biten: [T1], atlanan: ['ağır (lot)'], kirmizi: false });
+  assert.deepEqual(parcaGunlugu(gunluk([T1, T2], [T1], '2026-12-30T10:02:00Z ﹣ ağır (lot) (0.88ms) # SKIP')), { planli: [T1, T2], biten: [T1], atlanan: ['ağır (lot)'], temizIptal: false });
   assert.deepEqual(parcaGunlugu(`DÜŞTÜ: ${T1} (4 sn)`).biten, []);
 });
 
 test('parcaHatalari: eksik, çift, liste dışı ve atlanan test; boş liste geçmez', () => {
-  const p = (biten: string[], atlanan: string[] = []) => ({ planli: [], biten, atlanan, kirmizi: false });
+  const p = (biten: string[], atlanan: string[] = []) => ({ planli: [], biten, atlanan, temizIptal: false });
   assert.deepEqual(parcaHatalari([T1, T2], [p([T1]), p([T2])]), []);
   assert.deepEqual(parcaHatalari([T1, T2], [p([T1]), p([T1, 'z.test.ts'], ['ağır'])]), [`bitmedi: ${T2}`, `2 kez koştu: ${T1}`, 'listede yok: z.test.ts', 'atlandı: ağır']);
   assert.deepEqual(parcaHatalari([], []), ['liste boş']);
@@ -690,14 +691,18 @@ test('bulutKaniti: önceki kırmızı, düşen dosyayı açıklayan değişiklik
 
 test('bulutKaniti: elle iptal edilen koşuda sonucu yazılmamış dosya düşmüş sayılmaz, adıyla yazılır; kırmızı görülen, süresi dolan ve kırmızı biten koşu düşmedir', () => {
   const kos = (isler: BulutIsi[], sonuc = 'cancelled') => bulutKaniti(kaynak({ eski: [kosu({ id: 2, url: 'u2', sonuc })], eskiIsler: isler }), 1, beklenen);
-  const bilinmeyen = kos([yarida([T1, T2], [T2], '2026-12-30T10:02:00Z ##[error]The operation was canceled.')]);
+  const bilinmeyen = kos([yarida([T1, T2], [T2])]);
   assert.deepEqual([bilinmeyen.hatalar, bilinmeyen.satirlar.at(-1)], [[], `İptal edilen koşu, sonucu bilinmeyen 1 dosya (u2): ${T1}`]);
   assert.doesNotMatch(bilinmeyen.satirlar.join('\n'), /Önce kırmızıydı/);
   // Düşeni görüp koşuyu iptal etmek: dosya düşmüş olsun, dosyanın içindeki tek deneme düşmüş olsun, silinmez.
-  for (const ek of [`2026-12-30T10:02:00Z \u001b[31mDÜŞTÜ: ${T1} (4 sn)\u001b[39m`, '2026-12-30T10:02:00.1Z   \u001b[31m✖ lot payı (82477.946103ms)\u001b[39m']) {
+  for (const ek of [`2026-12-30T10:02:00Z \u001b[31mDÜŞTÜ: ${T1} (4 sn)\u001b[39m`, '2026-12-30T10:02:00.1Z   \u001b[31m✖ lot payı (82477.946103ms)\u001b[39m', '2026-12-30T10:02:00Z ##[error]lot payı']) {
     assert.deepEqual(kos([yarida([T1, T2], [T2], ek)]).hatalar.length, 1, ek);
   }
+  // İptal satırı yoksa günlük yarıda kesiktir: kırmızısı kesilen yerde olabilir.
+  assert.equal(kos([yarida([T1, T2], [T2], '', '')]).hatalar.length, 1);
   assert.equal(kos([is([T1, T2], [T2], false)]).hatalar.length, 1);
+  const cok = Array.from({ length: 7 }, (_, n) => `sunucu/moduller/stok/c${String(n)}.test.ts`);
+  assert.match(kos([yarida(cok, [])]).satirlar.at(-1) ?? '', /bilinmeyen 7 dosya \(u2\): \S+c0\.test\.ts, .*c4\.test\.ts …; tamamı koşunun günlüğünde/);
   assert.equal(kos([yarida([T1, T2], [T2])], 'failure').hatalar.length, 1);
   // Bir parçanın kırmızısı ötekilerin bilinmeyenini düşmüş yapmaz.
   assert.deepEqual(kirmiziKalanlar([is([T1], [], false), yarida([T2], [])], true), { dusen: [T1], bilinmeyen: [T2] });

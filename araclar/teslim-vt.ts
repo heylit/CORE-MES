@@ -1038,17 +1038,20 @@ export function bulutListesi(plan: readonly TestAdimi[], bul: (desen: string) =>
   return [...new Set(plan.filter(bulutAdimiMi).flatMap((a) => a.argv.slice(a.argv.indexOf('--test') + 1)).filter((x) => !x.startsWith('--')).flatMap(bul).map((d) => d.replaceAll('\\', '/')))].sort();
 }
 
+// GitHub'ın iptal edilen işin günlüğüne yazdığı son hata satırı.
+const IPTAL_SATIRI = 'The operation was canceled.';
 const ansisiz = (metin: string): string => stripVTControlCharacters(metin).replaceAll('\r', '');
-// kirmizi: günlükte düşen dosya ya da deneme satırı var.
-export interface ParcaKaydi { planli: string[]; biten: string[]; atlanan: string[]; kirmizi: boolean }
+// temizIptal: günlük iptal satırına kadar tam ve düşen dosya, deneme ya da başka hata satırı yok.
+export interface ParcaKaydi { planli: string[]; biten: string[]; atlanan: string[]; temizIptal: boolean }
 // Bir parçanın günlüğü: iş akışı koşacak dosyaları "PLAN: <dosya>" diye yazar, koşucu biteni "bitti: <dosya> (<sn> sn)" (test-sirali.ts).
 export function parcaGunlugu(metin: string): ParcaKaydi {
   const duz = ansisiz(metin);
+  const hatalar = [...duz.matchAll(/##\[error\](.*)$/gm)].map((m) => m[1]!.trim());
   return {
     planli: [...duz.matchAll(/(?:^|\s)PLAN: (\S+\.test\.ts)$/gm)].map((m) => m[1]!),
     biten: [...duz.matchAll(/(?:^|\s)bitti: (\S+\.test\.ts) \(\d+ sn\)$/gm)].map((m) => m[1]!),
     atlanan: [...duz.matchAll(/(?:^|\s)﹣ (.+?) \([\d.]+ms\)(?: #.*)?$/gm)].map((m) => m[1]!),
-    kirmizi: /(?:^|\s)(?:DÜŞTÜ: |✖ )/m.test(duz),
+    temizIptal: hatalar.length > 0 && hatalar.every((h) => h === IPTAL_SATIRI) && !/(?:^|\s)(?:DÜŞTÜ: |✖ )/m.test(duz),
   };
 }
 
@@ -1089,20 +1092,21 @@ export function bulutKosuHatalari(k: BulutKosusu, g: { kart: string; dal: string
 
 // Yeşil bitmemiş koşudan kalanlar. Hiçbir parçada test başlamadıysa null döner.
 // dusen: test adımı başlamış ve yeşil bitmemiş parçaların bitmeyen dosyaları (düşen, süresi dolan).
-// bilinmeyen: elle iptal edilen koşuda günlüğü iptale kadar kırmızısız parçanın bitmeyen dosyaları; sonuçları yok, düşmüş sayılmaz. Günlüğünde
-// tek kırmızı satır olan parça böyle sayılmaz: deneme satırı dosyasını yazmaz, düşeni görüp koşuyu iptal etmek düşüşü silmemelidir.
+// bilinmeyen: elle iptal edilen koşuda günlüğü iptale kadar tam ve kırmızısız parçanın bitmeyen dosyaları; sonuçları yok, düşmüş sayılmaz.
+// Günlüğü yarıda kesik ya da tek kırmızı satırı olan parça böyle sayılmaz: deneme satırı dosyasını yazmaz, düşeni görüp koşuyu iptal etmek düşüşü silmemelidir.
 export function kirmiziKalanlar(isler: readonly BulutIsi[], iptalEdildi: boolean): { dusen: string[]; bilinmeyen: string[] } | null {
   if (!isler.some((i) => i.basladi)) return null;
   const dusen = new Set<string>(), bilinmeyen = new Set<string>();
   for (const i of isler) {
     if (!i.basladi || i.yesil) continue;
     if (i.kayit === null || i.kayit.planli.length === 0) throw new Okunamadi(`${i.ad} günlüğünde dosya listesi yok`);
-    const biten = new Set(i.kayit.biten), kume = iptalEdildi && i.yarida && !i.kayit.kirmizi ? bilinmeyen : dusen;
+    const biten = new Set(i.kayit.biten), kume = iptalEdildi && i.yarida && i.kayit.temizIptal ? bilinmeyen : dusen;
     for (const d of i.kayit.planli) if (!biten.has(d)) kume.add(d);
   }
   return { dusen: [...dusen].sort(), bilinmeyen: [...bilinmeyen].filter((d) => !dusen.has(d)).sort() };
 }
 
+const YAZILAN_AD = 5;
 // GitHub iş sınırına dayanan işi de "cancelled" yazabilir; ayıran süredir. Sınıra pay bırakılır, süresi okunamayan iş yarıda sayılmaz.
 export const BULUT_IS_SINIRI_DK = 40;
 const IS_SINIRI_PAYI_DK = 5;
@@ -1151,7 +1155,7 @@ export function bulutKaniti(kaynak: BulutKaynagi, kosuNo: number, g: { kart: str
     const kalan = kirmiziKalanlar(kaynak.isler(eski.id), eski.sonuc === 'cancelled');
     if (kalan === null) { satirlar.push(`Testi başlamadan düşen koşu, sayılmadı: ${eski.url}`); continue; }
     const { dusen, bilinmeyen } = kalan;
-    if (bilinmeyen.length > 0) satirlar.push(`İptal edilen koşu, sonucu bilinmeyen ${String(bilinmeyen.length)} dosya (${eski.url}): ${bilinmeyen.join(', ')}`);
+    if (bilinmeyen.length > 0) satirlar.push(`İptal edilen koşu, sonucu bilinmeyen ${String(bilinmeyen.length)} dosya (${eski.url}): ${bilinmeyen.slice(0, YAZILAN_AD).join(', ')}${bilinmeyen.length > YAZILAN_AD ? ' …; tamamı koşunun günlüğünde (PLAN satırı olup "bitti" satırı olmayan)' : ''}`);
     const degisen = dusen.length === 0 ? [] : kaynak.degisenler(eski.commit);
     for (const d of dusen) {
       const aciklanir = dususAciklanir(d, degisen, g.testKaynaklari);
@@ -1240,7 +1244,7 @@ export function githubBulutKaynagi(kok: string, agac: string, depo: string, cagi
       const basladi = adim !== undefined && adim.conclusion !== 'skipped' && adim.status !== 'queued' && adim.status !== 'pending';
       return { ad: i.name, basladi, yesil: i.conclusion === 'success',
         yarida: parcaYaridaMi({ sonuc: i.conclusion, adimSonucu: adim?.conclusion ?? null, acilis: i.started_at ?? null, bitis: i.completed_at ?? null }),
-        kayit: basladi ? parcaGunlugu(gh(`actions/jobs/${String(i.id)}/logs`)) : { planli: [], biten: [], atlanan: [], kirmizi: false } };
+        kayit: basladi ? parcaGunlugu(gh(`actions/jobs/${String(i.id)}/logs`)) : { planli: [], biten: [], atlanan: [], temizIptal: false } };
     }),
     degisenler: (commit) => {
       const git = (...a: string[]) => spawnSync('git', ['-c', 'core.quotePath=false', ...a], { cwd: agac, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
