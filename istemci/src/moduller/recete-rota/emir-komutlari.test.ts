@@ -47,6 +47,36 @@ describe('Bölme komutu sahibinin adımına çevrilir; uygunluğa Üretim Emirle
   });
 
 
+  // 5781: alt parçalı emirde ve "Rotayı güncelle"den sonra op numarası sırayla artmaz.
+  it.each([
+    ['son alt parçanın arkası', [1010, 1020, 10, 20], 1020, null, 1030],
+    ['oraya ikinci ek', [1010, 1020, 1030, 10, 20], 1030, null, 1040],
+    ['alt parçanın içi', [1010, 1020, 10, 20], 1010, null, 1015],
+    ['güncellemenin eklediği adımın arkası', [10, 40, 20, 30], 40, null, 50],
+    ['onun önü', [10, 40, 20, 30], 10, null, 15],
+    ['partinin sonu: katılma adımından önce', [20], 20, { oplar: [10, 20, 30], katilma: 30 }, 25],
+    ['partinin sonu: katılma adımının numarası küçük', [1020], 1020, { oplar: [1010, 1020, 10], katilma: 10 }, 1030],
+    ['partide üst emrin numarası atlanır', [1020], 1020, { oplar: [1010, 1020, 1030, 1031, 10], katilma: 10 }, 1032],
+    ['montaja taşan partide katılma adımının önü', [1020, 10], 10, { oplar: [1010, 1020, 10, 20], katilma: 20 }, 15],
+    ['güncellenmiş emirden ayrılan partinin sonu', [40, 20], 20, { oplar: [10, 40, 20, 30], katilma: 30 }, 25],
+    ['partide aradaki dolu numaranın yanı', [20], 20, { oplar: [10, 20, 25, 30], katilma: 30 }, 26],
+  ] as const)('ek adım numarası: %s', async (_ad, oplar, oncekiOpNo, ust, beklenen) => {
+    const adimlar = (l: readonly number[]) => l.map((opNo, i) => ({ ...isEmri(i + 1), opNo }));
+    const e = kur([], { isEmirleri: adimlar(oplar) });
+    oku(ust === null ? [e] : [{ ...e, parti: { ...e.parti!, ustEmirId: 9, birlesmeOpNo: ust.katilma } }, { ...e, id: 9, isEmirleri: adimlar(ust.oplar) }]);
+    const g = { id: 1, surum: 3, tur: 'ek', ad: 'Ek', operasyonTipiId: 1, oncekiOpNo };
+    expect((await hazirla('emir-ek-adim', g)).govde).toMatchObject({ oncekiOpNo, opNo: beklenen });
+  });
+  it('kola bölerken konan ek adım: katılma adımının numarası küçükse sınır değildir, öteki adımların numarası atlanır', async () => {
+    const e = kur([], { isEmirleri: [10, 40, 20, 50].map((opNo, i) => ({ ...isEmri(i + 1), opNo })) });
+    oku([e]);
+    const ek = { tur: 'rework', sonra: 2, ad: 'Ek', operasyonTipiId: 1 };
+    expect((await hazirla('emir-bol', { id: 1, adet: 2, surum: 3, kolN: 1, kolM: 3, ekAdimlar: [ek, ek] })).govde).toMatchObject({ ekAdimlar: [{ oncekiOpNo: 40, opNo: 51 }, { oncekiOpNo: 51, opNo: 61 }] });
+    // Kolun ilk adımı montajın 10'uysa başa konan iş alt parçanın 1020'sinden değil sıfırdan sayılır.
+    oku([kur([], { isEmirleri: [1010, 1020, 10, 20].map((opNo, i) => ({ ...isEmri(i + 1), opNo })) })]);
+    expect((await hazirla('emir-bol', { id: 1, adet: 2, surum: 3, kolN: 2, kolM: 4, ekAdimlar: [{ ...ek, sonra: null }] })).govde).toMatchObject({ ekAdimlar: [{ oncekiOpNo: null, opNo: 5 }] });
+  });
+
   it('4282 D6: kolsuz bölme (eski parti yolu) istek göndermez; partiye bölme dağıtımladır', async () => {
     oku([kur(['bekliyor', 'bekliyor', 'bekliyor'])]);
     for (const g of [{}, { kolN: null }, { emirTuru: 'numune' }, { rotaId: 7 }]) {
