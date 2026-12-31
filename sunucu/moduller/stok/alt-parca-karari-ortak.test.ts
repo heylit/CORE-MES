@@ -54,5 +54,5 @@ export function kararliAltParcaOrtami(onek: string) {
       await t.tx((db) => operatorTerminaliyle(db, () => emirSayim(db, operator, c.ust.is.id, sayimGovdesi.parse({ tur: 'hurda', adet, hurdaNedeniId }), { ilkParca: 'gerekmez', isEmriId })));
     }
   };
-  return { ...t, adim, duran, gonder, hal, kur, teslimAl };
+  return { ...t, temelKur: t.kur, adim, duran, gonder, hal, kur, teslimAl };
 }
