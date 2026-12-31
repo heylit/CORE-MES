@@ -18,7 +18,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { adimliEmirAyrintisi, bilesenIkamesiYap, emirBaslat, emirBitir, emirIptalEt, emirSayim, kararliSayimiSonuclandir, operatorTerminaliyle, sayimKanaliyla, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { adimliEmirAyrintisi, bilesenIkamesiYap, elleEngelleriyle, emirBaslat, emirBitir, emirIptalEt, emirSayim, kararliSayimiSonuclandir, operatorTerminaliyle, sayimKanaliyla, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, bakiyeDegistir, cikisYap, hareket, istasyonKonumuBul, rezerveDegistir, uretimPartisi, emirTamamlamaOku, geriAl, hurdaSayimiYansit, istasyondanTeslimEdilen, kaliteKarariYansit, kisiKodu, konumAc, statuDegistir, suresiDolanTeslimleriIptal, uretimGirdiUyarisi, uretimSayimiYansit, URETIM_ETIKETI_LOTLU } from './servis.ts';
 import { etiketTeslimleri, stokAkisKayitlari, teslimEtiketleri } from './disari.ts';
@@ -1049,8 +1049,13 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)',
       [op20, await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))]);
     const tasinanUyarisi = (stokYok: boolean) => o().vt.tx((db) => uretimGirdiUyarisi(db, { uretimEmriId: e, isEmriId: op20, istasyonId: b.id, stokYok }));
-    assert.match((await tasinanUyarisi(false)) ?? '', /^OP 20: OP 10 parçası \(.+\) bu istasyona teslim edilmedi; teslim alınmadan sayım yazılmaz/);
+    assert.match((await tasinanUyarisi(false)) ?? '', /^OP 20: OP 10 parçası \(.+\) bu istasyona teslim edilmedi; teslim alınmadan sayılırsa istasyonda eksiye düşer\./, 'terminal Uyarır (kurulum)');
+    await malzemeYokSatiri('durdur');
+    assert.match((await tasinanUyarisi(false)) ?? '', /^OP 20: OP 10 parçası \(.+\) bu istasyona teslim edilmedi; teslim alınmadan sayım yazılmaz\./, 'terminal Durdurur');
     assert.match((await tasinanUyarisi(true)) ?? '', /OP 10 parçası/, 'sayımda da söylenir');
+    const elleTasinan = (await o().vt.tx((db) => elleEngelleriyle(db, () => uretimGirdiUyarisi(db, { uretimEmriId: e, isEmriId: op20, istasyonId: b.id, stokYok: false })))).deger;
+    assert.match(elleTasinan ?? '', /teslim edilmedi; teslim alınmadan sayılırsa istasyonda eksiye düşer\. Parçayı teslim alın\./, '5814: ofis girişi elle satırını söyler');
+    await malzemeYokSatiri(null);
     assert.equal(await uyariKapaliyken('parca-teslim', () => tasinanUyarisi(false)), null, '4672: kapalıyken söylenmez');
     // 745 (2 b): sonraki istasyonun hazırlığı ve Teslim al'ı önceki adımın statülü parçasını girdi sayar; parça depodan istenmez,
     // bulunduğu istasyondan statüsüyle Malzeme · Teslim ile alınır.
@@ -1847,7 +1852,20 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       assert.equal(b3.durum, 200, JSON.stringify(b3.govde));
       assert.match(b3.govde.uyari ?? '', /^Malzeme eksik: .*\(istek [^)]+\)\. İş başladı; malzeme istasyona gelmeden sayılırsa istasyonda eksiye düşer\./,
         'Uyarır iken başlatma uyarısı');
+      // 5814: ofis girişi elle satırına uyar; terminal satırı uyarının sözünü değiştirmez.
+      const elleBaslat = async () => {
+        const { uretimEmriId: id } = await ac(await makineKur((await istasyon()).id));
+        const r = await uretim('operator', async (db, k) => (await elleEngelleriyle(db, () => emirBaslat(db, k, id))).deger);
+        assert.equal(r.durum, 200, JSON.stringify(r.govde));
+        return r.govde.uyari ?? '';
+      };
+      await malzemeYokSatiri('durdur');
+      assert.match(await elleBaslat(), /İş başladı; malzeme istasyona gelmeden sayılırsa istasyonda eksiye düşer\./, 'terminal Durdurur, elle Uyarıyla geç');
+      await malzemeYokSatiri('gec');
+      await kuralSatiri('uretim-emirleri.elle-engel-malzeme-yok', 'durdur');
+      assert.match(await elleBaslat(), /İş başladı; malzeme istasyona gelmeden sayım yazılmaz\./, 'terminal Uyarır, elle Durdur');
     } finally {
+      await kuralSatiri('uretim-emirleri.elle-engel-malzeme-yok', null);
       await malzemeYokSatiri(null);
     }
   });
