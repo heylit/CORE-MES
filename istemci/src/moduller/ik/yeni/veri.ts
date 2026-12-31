@@ -319,6 +319,8 @@ export const CEVAPSIZ_ILETISI = 'Cevap gelmedi; kayıt yazılmış olabilir. Yen
 // `guncelDepo`: arada cevapsız yazma varsa depoyu önce sunucudan okur; okunamazsa hata verir.
 export interface YeniKayitYazici {
   yaz: (kayitlar: readonly Kayit[], surum?: number | null) => Promise<readonly (Kayit | null)[] | null>;
+  // Kendi ucu olan yeni kayıt (işe alma) aynı yoldan gider: `zatenVar` sunucunun "bu kimlik duruyor" cevabını tanır.
+  gonder: <T>(kimlikler: readonly string[], istek: () => Promise<T>, zatenVar: (hata: unknown) => boolean) => Promise<{ cevap: T } | { duran: readonly (Kayit | null)[] }>;
   guncelDepo: () => Promise<IkDeposu | undefined>;
   calisiyor: boolean;
 }
@@ -326,23 +328,26 @@ export function useYeniKayitYaz(): YeniKayitYazici {
   const komut = useIkKomutu();
   const sorgu = useQueryClient();
   const cevapsiz = () => new ApiHatasi(0, { kod: 'SUNUCU', mesaj: CEVAPSIZ_ILETISI });
-  const yaz = async (kayitlar: readonly Kayit[], surum: number | null = null) => {
-    const giden = kayitlar.map((k) => ({ ...k, [VERILEN_SURUM]: surum }));
+  const gonder: YeniKayitYazici['gonder'] = async (kimlikler, istek, zatenVar) => {
     try {
-      await (giden.length === 1 ? komut.kaydet(giden[0]!, { uyariFormda: true }) : komut.topluKaydet(giden, { uyariFormda: true }));
-      return null;
+      return { cevap: await istek() };
     } catch (h) {
       if (yenidenDenenebilirMi(h)) {
         izBirak(sorgu);
         void sorgu.invalidateQueries({ queryKey: ikAnahtarlari.veri });
         throw cevapsiz();
       }
-      if (!eskiSurumHatasiMi(h)) throw h;
+      if (!zatenVar(h)) throw h;
       izBirak(sorgu);
       await izdenSonraOku(sorgu, cevapsiz);
       const depo = sorgu.getQueryData<IkDeposu>(ikAnahtarlari.veri);
-      return kayitlar.map((k) => depo?.al(k.id) ?? null);
+      return { duran: kimlikler.map((k) => depo?.al(k) ?? null) };
     }
+  };
+  const yaz = async (kayitlar: readonly Kayit[], surum: number | null = null) => {
+    const giden = kayitlar.map((k) => ({ ...k, [VERILEN_SURUM]: surum }));
+    const c = await gonder<unknown>(kayitlar.map((k) => k.id), () => (giden.length === 1 ? komut.kaydet(giden[0]!, { uyariFormda: true }) : komut.topluKaydet(giden, { uyariFormda: true })), eskiSurumHatasiMi);
+    return 'duran' in c ? c.duran : null;
   };
   const guncelDepo = async () => {
     if (!guncelMi(sorgu)) {
@@ -350,7 +355,7 @@ export function useYeniKayitYaz(): YeniKayitYazici {
     }
     return sorgu.getQueryData<IkDeposu>(ikAnahtarlari.veri);
   };
-  return { yaz, guncelDepo, calisiyor: komut.calisiyor };
+  return { yaz, gonder, guncelDepo, calisiyor: komut.calisiyor };
 }
 
 export const SILERKEN_DEGISTI = 'Kayıt siz silmeye başladıktan sonra değişti; silinmedi. Güncel haline bakıp yeniden silin.';
