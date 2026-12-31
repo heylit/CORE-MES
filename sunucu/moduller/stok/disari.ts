@@ -501,7 +501,11 @@ export type { AyrilabilirParca } from './servis.ts';
 export const ayrilanBekleyenPartiMi = (db: Db, partiId: number): Promise<boolean> => servis.ayrilanBekleyenPartiMi(db, partiId);
 export const ayrilabilirParca = (db: Db, g: servis.OlcumAyirmasiIstegi, kalite?: KaliteDurumu): ReturnType<typeof servis.ayrilabilirParca> => servis.ayrilabilirParca(db, g, kalite);
 export const parcaKalitesiniCevir = (db: Db, g: servis.ParcaKalitesiIstegi): ReturnType<typeof servis.parcaKalitesiniCevir> => servis.kaliteAkisinda(db, g.kisiId, () => servis.parcaKalitesiniCevir(db, g));
-export const ayrilanOnayiniYansit = (db: Db, g: servis.AyrilanOnayi): ReturnType<typeof servis.ayrilanOnayiniYansit> => servis.kaliteAkisinda(db, g.kisiId, () => servis.ayrilanOnayiniYansit(db, g)).then((s) => ({ ...s, uyari: uyariyla(db, s.uyari) }));
+export const ayrilanOnayiniYansit = (db: Db, g: servis.AyrilanOnayi): ReturnType<typeof servis.ayrilanOnayiniYansit> => servis.kaliteAkisinda(db, g.kisiId, async () => {
+  const usteIsle = await servis.ustIsiHazirla(db, g.uretimEmriId), sonuc = await servis.ayrilanOnayiniYansit(db, g);
+  servis.kapanisUyarisiEkle(db, await usteIsle(g.kisiId));
+  return sonuc;
+}).then((s) => ({ ...s, uyari: uyariyla(db, s.uyari) }));
 // 5383: adımın kararını bekleyen parçasını tutan uygunsuzluklar (kimlik); salt okur.
 export const bekleyeniTutanUygunsuzluklar = (db: Db, uretimEmriId: number, isEmriId: number): Promise<string[]> => servis.bekleyeniTutanUygunsuzluklar(db, uretimEmriId, isEmriId);
 // Kalite Merkezi'nin yazdığı kararın başlıkları; kırmızı parçanın nedeni açıklamanın bu başlığından tanınır.
