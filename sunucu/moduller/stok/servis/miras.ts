@@ -270,20 +270,21 @@ export async function stoktanGelecek(db: Db, y: { kol: number; parti: number; ya
 }
 // Malzemeyi geçtikten sonra bölünen iş ve ayrılan parça ihtiyaç taşımaz: ihtiyaç da elle verilen de bölündüğü iştedir, hâle gireni birlikte kullanırlar.
 async function ihtiyaciOrtakIsler(db: Db, emirId: number, malzemeId: number): Promise<{ sahip: number; ihtiyac: bigint; hepsi: number[]; ayiran: ReadonlyMap<number, number | null> } | null> {
-  const aile = new Map((await bolunmeAileleri(db, [emirId], true)).map((x) => [x.id, x]));
+  const aile = new Map((await bolunmeAileleri(db, [emirId], true)).map((x) => [x.id, { ustId: x.ustId, ayrildigiEmirId: x.ayrildigiEmirId }]));
+  if (aile.size === 0) aile.set(emirId, { ustId: null, ayrildigiEmirId: null });
   const ihtiyaci = async (id: number): Promise<bigint | undefined> => (await firesizIhtiyac(db, id)).get(malzemeId);
   const sahibi = async (id: number): Promise<number | null> => {
-    for (let x = aile.get(id); x !== undefined; x = x.ustId === null ? undefined : aile.get(x.ustId)) if (await ihtiyaci(x.id) !== undefined) return x.id;
+    for (let x: number | null = id; x !== null && aile.has(x); x = aile.get(x)!.ustId) if (await ihtiyaci(x) !== undefined) return x;
     return null;
   };
   const sahip = await sahibi(emirId), hepsi: number[] = [];
   if (sahip === null) return null;
   for (const id of aile.keys()) if (await sahibi(id) === sahip) hepsi.push(id);
-  return { sahip, ihtiyac: (await ihtiyaci(sahip))!, hepsi, ayiran: new Map([...aile.values()].map((x) => [x.id, x.ayrildigiEmirId])) };
+  return { sahip, ihtiyac: (await ihtiyaci(sahip))!, hepsi, ayiran: new Map([...aile].map(([id, x]) => [id, x.ayrildigiEmirId])) };
 }
 // Mirası olmayan (düz rota) kararın eksiğinden elle verilenle karşılanan.
 export async function elledenGelecek(db: Db, y: UretimYazimi, k: { malzemeId: number; statuId: number | null; miras?: unknown }, eksik: bigint, yazilan: bigint): Promise<bigint> {
-  const parti = y.parcaninAdimi?.uretimEmriId;
+  const parti = y.parcaninAdimi?.uretimEmriId ?? (y.aciklama.startsWith(sorgular.HURDA_ACIKLAMASI) ? y.uretimEmriId : undefined);
   const stoktan = parti === undefined || k.miras !== undefined || eksik <= 0n ? null : await stoktanGelecek(db, { kol: y.uretimEmriId, parti, yazilan }, k.malzemeId, k.statuId);
   return stoktan === null ? 0n : sifirdan(eksik - stoktan);
 }
@@ -292,7 +293,12 @@ export async function elledenGelecek(db: Db, y: UretimYazimi, k: { malzemeId: nu
 export async function oncekindenGelecek(db: Db, y: UretimYazimi, oncekiOp?: number): Promise<{ gelecek: bigint; sayilacak: bigint }> {
   const yok = { gelecek: 0n, sayilacak: 0n };
   const parca = y.parcaninAdimi;
-  if (parca === undefined) return yok;
+  if (parca === undefined) {
+    const op = y.isEmriId == null ? undefined : oncekiOp ?? (await adimBilgisi(db, y.isEmriId))?.oncekiOpNolari.at(-1);
+    if (op === undefined) return yok;
+    const { sayilacak } = await oncekiAdimdaki(db, y.uretimEmriId, op);
+    return { gelecek: sayilacak, sayilacak };
+  }
   const opNo = oncekiOp ?? (await adimBilgisi(db, parca.isEmriId))?.oncekiOpNolari.at(-1);
   if (opNo === undefined) return yok;
   const { toplam, sayilacak, hedefler } = await oncekiAdimdaki(db, parca.uretimEmriId, opNo);
