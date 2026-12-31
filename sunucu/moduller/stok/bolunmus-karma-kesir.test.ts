@@ -84,6 +84,9 @@ describe('5753: bölünmüş işin kesirli kilolu parçası hatalı ayrılır', 
     [4, 'aB bH1 w bH1 h bH2 h aH1 h aH1', [1, 1, 3, 0]],
     [2, 'aK2 aH3 r bH3 s bK1 bH1', [2, 1, 3, 3]],
     [4, 'aB bB aH3 w aK2 aH1', [7, 1, 1, 0]],
+    [0, 'aH2 w aK1 aK3 aK1 bH3 w bH1 r', [8, 0, 1, 0]],
+    [0, 'aH2 k aK1 aH3 r bK2 bK1 bH1 s', [5, 0, 3, 1]],
+    [1, 'aH3 r bH4 h aH2', [0, 2, 3, 0]],
   ];
   for (const birim of ['5', '1.3333', '0.0143']) for (const [n, dizi, beklenen] of DIZILER) test(`${birim} kg, 4 parçanın ${String(n)}'i kabul, sonra ${dizi}`, async () => {
     const x = await kur(birim, n), uyari: string[] = [], baslayan = new Set<number>();
