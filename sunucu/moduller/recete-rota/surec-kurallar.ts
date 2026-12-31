@@ -67,7 +67,7 @@ export function surectekiMalzeme(d: {
     // Üst kaydın adedi partilerindedir; aynı parça iki kez sayılmasın.
     if (e === undefined || !ACIK.has(o.status) || o.ustKayit === true) continue;
     for (const i of e.isEmirleri) {
-      if (i.dugum != null && i.dugum.ad !== '0' && (i.durum === 'calisiyor' || i.durum === 'tamam')) bilinmeyen.set(surecAnahtari(i.dugum.malzemeNo, i.dugum.kaynakOpNo), 'alt-parca');
+      if (i.dugum != null && i.dugum.ad !== '0' && i.tur !== 'ek' && (i.durum === 'calisiyor' || i.durum === 'tamam')) bilinmeyen.set(surecAnahtari(i.dugum.malzemeNo, i.dugum.kaynakOpNo), 'alt-parca');
     }
     const yerler = yerlestir(e);
     const n = o.kol?.n ?? 0;

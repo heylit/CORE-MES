@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAdi, kisaIsAdi, parcaGruplari, parcaOzeti } from './dal-gruplari.ts';
 
-const dal = (ad: string, kaynakOpNo: number) => ({ ad, malzeme: { id: 1, kod: `ORN-${ad}`, ad }, kaynakOpNo });
+const dal = (ad: string, kaynakOpNo: number | null) => ({ ad, malzeme: { id: 1, kod: `ORN-${ad}`, ad }, kaynakOpNo });
 type Is = { opNo: number; dal: ReturnType<typeof dal> | null } & { sira: number; tur: 'rota' | 'rework' | 'tamir' | 'ek'; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal' };
 const is = (sira: number, opNo: number, d: ReturnType<typeof dal> | null = null, tur: Is['tur'] = 'rota'): Is => ({ sira, opNo, tur, dal: d, durum: 'bekliyor' });
 const dizi = (l: Is[]) => parcaGruplari(l)?.map((g) => [g.dal, g.isler.map((i) => i.opNo)]) ?? null;
@@ -28,5 +28,10 @@ describe('5765 parça grupları', () => {
     expect(l.map((i) => kisaIsAdi(i))).toEqual(['K2 OP 10', 'iş 1035', 'OP 20']);
     expect(l.map((i) => isAdi(i, 'Freze'))).toEqual(['K2 OP 10 Freze (iş 1030)', 'iş 1035 Freze', 'OP 20 Freze']);
     expect(isAdi(l[0]!)).toBe('K2 OP 10 (iş 1030)');
+  });
+  it('5773: alt parçaya elle eklenen iş, önündeki işin rota numarasını taşımaz', () => {
+    const ek = is(2, 1015, dal('K1', null), 'ek');
+    expect([kisaIsAdi(ek), isAdi(ek, 'Çapak alma')]).toEqual(['K1 iş 1015', 'K1 iş 1015 Çapak alma']);
+    expect(dizi([is(1, 1010, dal('K1', 10)), ek, is(3, 10)])).toEqual([['K1', [1010, 1015]], [null, [10]]]);
   });
 });

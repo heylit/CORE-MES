@@ -70,7 +70,7 @@ function suAn(veri: EmirAyrintiCevabi, bekleme: Bekletme | null, statu: AdimSati
   const st = statu(adim.opNo);
   const statuMetni = st ? `${st.ad}${st.kisi ? ` · ${st.kisi}` : ''}` : null;
   return {
-    deger: isAdi({ opNo: adim.opNo, dal: adim.dal === null || adim.rotaOpNo === undefined ? null : { ad: adim.dal, kaynakOpNo: adim.rotaOpNo } }, adim.ad),
+    deger: isAdi({ opNo: adim.opNo, dal: adim.dal === null ? null : { ad: adim.dal, kaynakOpNo: adim.rotaOpNo ?? null } }, adim.ad),
     alt: durdu ? `Durdu: ${durdu.ad}${canli?.durusBaslangic ? ` · ${zamanMetni(canli.durusBaslangic) ?? ''}` : ''}`
       : adim.durum === 'calisiyor' ? `${statuMetni ?? 'Çalışıyor'} · ${String(adim.yapilan)} / ${String(adim.hedef)}` : st?.hazirlikDurusu ?? `Sırada · ${statuMetni ?? 'başlamadı'}`,
     ton: durdu || st?.ton === 'hata' ? 'hata' : canli?.calisma === 'durakli' || st?.ton === 'uyari' ? 'uyari' : undefined,

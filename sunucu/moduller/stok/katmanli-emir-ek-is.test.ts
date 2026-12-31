@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import type { AdimMatrisiCevabi, AdimliEmirCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { katmanliOrtam, type K } from './katmanli-emir-ortak.test.ts';
 
@@ -43,6 +44,19 @@ for (const lotlu of [true, false]) describe(`çok katmanlı emre eklenen iş, lo
     assert.deepEqual(topla((await t.hal(k)).alt1), { serbest: 9 });
     await say(k, [10, 9], [20, 9]);
     await bitti(k, 9);
+  });
+
+  test('eklenen işin parçası yazılır, rota numarası yazılmaz: sayfada, ilerlemede ve adım matrisinde', async () => {
+    const k = await kur();
+    await ekle(k, 1010, 1015);
+    const a = await t.olur(t.istek<AdimliEmirCevabi>('yonetici', 'GET', `/adimli-emirler/${String(k.id)}`));
+    const m = await t.olur(t.istek<AdimMatrisiCevabi>('yonetici', 'GET', '/adimli-emirler/adim-matrisi'));
+    const dallar = (l: readonly { opNo: number; dal?: { ad: string; kaynakOpNo: number | null } | null | undefined }[]) => l.filter((x) => x.opNo > 1000 && x.opNo < 2000).map((x) => [x.opNo, x.dal?.ad, x.dal?.kaynakOpNo]);
+    const beklenen = [[1010, 'K1', 10], [1015, 'K1', null], [1020, 'K1', 20]];
+    assert.deepEqual(dallar(a.emir.isEmirleri), beklenen);
+    assert.deepEqual(dallar(m.emirler.find((e) => e.emirId === k.id)!.adimlar), beklenen);
+    const ozet = await t.olur(t.istek<{ ilerleme: { adimlar: { opNo: number; dal: string | null; rotaOpNo?: number }[] } }>('yonetici', 'GET', `/uretim-emirleri/${String(k.id)}`));
+    assert.deepEqual(ozet.ilerleme.adimlar.filter((x) => x.dal === 'K1').map((x) => [x.opNo, x.rotaOpNo]), [[1010, 10], [1015, undefined], [1020, 20]]);
   });
 
   test('montaj, eklenen işten sonraki iş sayılmadan sayılamaz', async () => {

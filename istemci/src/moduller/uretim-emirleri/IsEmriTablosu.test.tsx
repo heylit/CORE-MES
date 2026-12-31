@@ -345,7 +345,7 @@ describe('5661 hazırlık özeti ve neden kuralı', () => {
 
 // 5765: K1 (iki iş) ve K2 (bir iş) mamulden önce biter; ikisinin de ilk işi kendi rotasında OP 10'dur.
 describe('5765 alt parçalı emir: her parça kendi başlığında', () => {
-  const dal = (ad: string, kaynakOpNo: number) => ({ ad, malzeme: { id: 900, kod: `ORN-${ad}`, ad: `Örnek ${ad}` }, kaynakOpNo });
+  const dal = (ad: string, kaynakOpNo: number | null) => ({ ad, malzeme: { id: 900, kod: `ORN-${ad}`, ad: `Örnek ${ad}` }, kaynakOpNo });
   const ISLER_PARCALI = [
     isEmri(10, { sira: 5 }), isEmri(1010, { sira: 1, durum: 'tamam', dal: dal('K1', 10) }), isEmri(1015, { sira: 2, tur: 'ek', ad: 'Örnek ek', eksikAltParcalar: [dal('K1', 10), dal('K1.1', 10)] }),
     isEmri(1020, { sira: 3, dal: dal('K1', 20) }), isEmri(1030, { sira: 4, dal: dal('K2', 10) }),
@@ -377,6 +377,13 @@ describe('5765 alt parçalı emir: her parça kendi başlığında', () => {
     fireEvent.click(screen.getByRole('button', { name: /CSV/, hidden: true }));
     const [, , satir] = csvIndir.mock.calls[0] as [string, unknown[], unknown[][]];
     expect(satir.map((x) => x[0])).toEqual(['ORN-K1 K1 OP 10 Örnek iş 1010 (iş 1010)', 'iş 1015 Örnek iş 1015', 'ORN-K1 K1 OP 20 Örnek iş 1020 (iş 1020)', 'ORN-K2 K2 OP 10 Örnek iş 1030 (iş 1030)', 'OP 10 Örnek iş 10']);
+  });
+
+  it('5773: parçası kayıtlı ek adım kendi iş numarasıyla görünür, önündeki işin rota numarasını almaz', async () => {
+    const { tablo } = await parcali({ isler: ISLER_PARCALI.map((i) => (i.opNo === 1015 ? { ...i, dal: dal('K1', null) } : i)) });
+    expect(hucre(tablo, 1015, 'op').textContent).toBe('iş 1015ham 1015');
+    expect(govde(tablo).slice(1, 4)).toEqual(['1010', '1015', '1020']);
+    expect(await dugme(/^K1 iş 1015 hazırlık: /)).toBeTruthy();
   });
 
   it('iş emirlerini okuyamayan kişi düz listeyi görür', async () => {

@@ -461,12 +461,12 @@ export function korunanKod(gonderilen: string | null | undefined, tip: Operasyon
   return k === tip.kod.toLowerCase() || (k.startsWith(onek) && /^\d+$/.test(k.slice(onek.length))) ? gonderilen : null;
 }
 
-// 5766: çok katmanlı emirde adımın işlediği alt parça; emrin kendi ürününün adımı haritada yoktur. Emre elle eklenen adımın düğümü yazılmaz:
-// önündeki adımın (başta ise ilk adımın) parçasını işler. `adimlar` emir içinde iş sırasındadır.
+// 5766: çok katmanlı emirde adımın işlediği alt parça; emrin kendi ürününün adımı haritada yoktur. Emre elle eklenen adımın rotada
+// numarası yoktur; düğümü yazılmamışsa önündeki adımın (başta ise ilk adımın) parçasını işler. `adimlar` emir içinde iş sırasındadır.
 export interface AdimParcasi { dugum: string; malzemeNo: number; rotaOpNo: number | null }
 export function adimParcalari(
   adimlar: readonly { isEmriId: number; uretimEmriId: number }[],
-  dugumler: ReadonlyMap<number, { dugum: string; dugumMalzemeNo: number; kaynakOpNo: number }>,
+  dugumler: ReadonlyMap<number, { dugum: string; dugumMalzemeNo: number; kaynakOpNo: number | null }>,
 ): Map<number, AdimParcasi> {
   const sonuc = new Map<number, AdimParcasi>();
   const sonDugum = new Map<number, { dugum: string; dugumMalzemeNo: number }>();

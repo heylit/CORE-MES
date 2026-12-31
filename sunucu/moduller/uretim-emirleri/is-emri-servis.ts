@@ -1518,11 +1518,13 @@ async function ayrintiOku(db: Db, id: number, gizli: ReadonlySet<number>, ekran:
     const b = i.durum === 'bekliyor' ? beklemeBitisi(kendi, i) : null;
     return b === null || b.an <= simdi ? null : new Date(b.an).toISOString();
   };
+  // 5773: elle eklenen adım önündeki adımın düğümünü taşır ama parçanın rotasında yeri yoktur; rota numarası yazılmaz.
   const dalOf = (isEmriId: number): IsEmri['dal'] => {
     const d = dugumler.get(isEmriId);
     if (d === undefined) return null;
     // Dal adı rota modülünün kuralıyla aynıdır: "0.1.2" -> "K1.2".
-    return { ad: `K${d.dugum.slice(2)}`, malzeme: ad.malzeme.get(d.malzemeNo) ?? { id: d.malzemeNo, kod: null, ad: `#${d.malzemeNo}` }, kaynakOpNo: d.kaynakOpNo };
+    return { ad: `K${d.dugum.slice(2)}`, malzeme: ad.malzeme.get(d.malzemeNo) ?? { id: d.malzemeNo, kod: null, ad: `#${d.malzemeNo}` },
+      kaynakOpNo: kendi.find((i) => i.id === isEmriId)?.tur === 'ek' ? null : d.kaynakOpNo };
   };
   // Başka düğümün son adımı bu adımın öncülüyse o alt parça bu adıma girer; o adım bitmemişse alt parça eksiktir.
   const durumOf = new Map(kendi.map((i) => [i.id, i.durum]));
