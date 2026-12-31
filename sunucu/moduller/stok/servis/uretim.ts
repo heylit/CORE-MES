@@ -116,6 +116,8 @@ export {
   adimaGelenParcalar,
   hurdaSayimiYansit,
   reworktekiParcaninAdimi,
+  hurdasiDusenler,
+  reworktekiGirdiPayi,
   reworktekiParcaPayi,
 } from './hurda-yansimasi.ts';
 export {
