@@ -341,10 +341,10 @@ export async function adimSayilanlari(db: Db, emirler: readonly number[], opNo: 
     return [id, { saglam: BigInt(saglam) * 1000n, hurda: BigInt(a?.hurda ?? 0) * 1000n }] as const;
   })]);
 }
-// Önceki adımlarda hurda olan parçalar, ayrı ayrı yuvarlanıp düşülen hurda başına ve bu adımın birimiyle (üçü bir mamul olan parçanın biri 1/3
-// mamuldür). Ayrı dallarda eksilen aynı mamuldür: en çoğu sayılır. Kalite kararının ve tekrar adımının hurdası, işten ayrılan hatalı parçanın
 const parcaninOpNosu = async (db: Db, aile: readonly number[], isEmriId: number, adim: AdimBilgisi): Promise<number> =>
   adim.yerineOpNo ?? (adim.zincirDisi ? (await reworkYerleri(db, aile))(isEmriId, adim) : null) ?? adim.opNo;
+// Önceki adımlarda hurda olan parçalar, ayrı ayrı yuvarlanıp düşülen hurda başına ve bu adımın birimiyle (üçü bir mamul olan parçanın biri 1/3
+// mamuldür). Ayrı dallarda eksilen aynı mamuldür: en çoğu sayılır. Kalite kararının ve tekrar adımının hurdası, işten ayrılan hatalı parçanın
 // kolunda yazılıdır; işin adedinden o da eksilir.
 async function oncedenHurda(db: Db, b: AdimBilgisi, kollar: readonly number[]): Promise<OncekiHurda[]> {
   const emirler = [b.uretimEmriId, ...kollar];
