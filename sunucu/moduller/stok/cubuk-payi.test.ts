@@ -271,6 +271,18 @@ describe('5430 çubuktan kesilmiş parça depoda (gerçek PostgreSQL)', { timeou
     })).durum, 200);
     assert.deepEqual(await okut(), [[['1.295', 0.0175]], [['0.455', 0.0175]]]);
   });
+  test('5835: yerdeki satır adetle sayılmayan malzemenin birimini taşır, adetle sayılanda birim gelmez', async () => {
+    for (const [birim, beklenen] of [['kg', 'kg'], ['adet', undefined]] as const) {
+      const k = await kur({ adet: 10, stok: '20', birim });
+      const konum = (await o().sahip.tek<{ id: number }>('SELECT konum_id::int AS id FROM stok_bakiye WHERE malzeme_id = $1 AND miktar > 0', [k.ham]))!.id;
+      const kod = (await o().sahip.tek<{ kod: string }>('SELECT kod FROM stok_konum WHERE id = $1', [konum]))!.kod;
+      for (const yol of [`yerdeki-stok?konumId=${String(konum)}`, `kod-coz?kod=LOC:${encodeURIComponent(kod)}`]) {
+        const l = (await istek<{ satirlar: { malzemeId: number; birim?: string }[] }>('yonetici', 'GET', `/stok/teslim-kutusu/${yol}`)).govde.satirlar.filter((x) => x.malzemeId === k.ham);
+        assert.ok(l.length > 0, yol);
+        assert.deepEqual([...new Set(l.map((x) => x.birim))], [beklenen], `${birim} ${yol}`);
+      }
+    }
+  });
 });
 
 describe('tamBolunur', () => {

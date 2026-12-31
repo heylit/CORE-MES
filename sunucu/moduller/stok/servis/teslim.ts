@@ -1218,7 +1218,7 @@ export async function yerdekiStok(db: Db, k: Kullanici, yer: TeslimYeri): Promis
       kaliteDurumu: x.kaliteDurumu, miktar: x.miktar, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), ...(x.rezervPayi ? { rezervPayi: true } : {}), ...(x.kapaliIs ? { kapaliIs: x.kapaliIs } : {}),
       ...(hatali.length === 0 ? {} : { hatali }) };
   });
-  return { satirlar: (await satirlariOlc(db, satirlar)).map(({ birim: _birim, ...x }) => x) };
+  return { satirlar: await satirlariOlc(db, satirlar) };
 }
 // 4653: kişinin bugün geçerli istasyon atamaları ve makine atamalarının istasyonları (istasyonlar modülünden; tekrar olabilir, kural tekler).
 // Bitmiş ya da henüz başlamamış atama gelmez (geçerli atama sorgusu). İstasyonsuz makine sayılmaz.
