@@ -6,8 +6,8 @@ const acik: Beklenti = { pencere: 1 };
 const PANEL = '[role="dialog"]', ALT = '.tc-km1-panel-alt-metin';
 const etkisi = (icerir: string): Beklenti => ({ secici: ALT, icerir });
 const secili = (icerir: string): Beklenti => ({ secici: '.tc-gsecim-dugme-secili', icerir });
-// Sayfa başlığı bilgisayarda sekme çubuğuyla gizlenir; her genişlikte görünen yer listedir.
-const LISTE = '.tc-km1-grup', BOS_LISTE = '.tc-km1-bos', ADET = 'Karar verilecek adet';
+// Hatalı parçanın satırı; işe satırına dokunarak girilir. Satır 768'de ekrandan geniştir, konusu her genişlikte görünür.
+const LISTE = '.tc-km1-bugun', IS = `${LISTE} tr[data-satir^="hatali:"]`, KONU = `${IS} [data-sutun="konu"], ${IS} .tc-kisa-baslik`, BOS_LISTE = `${LISTE} .tc-durum-bos`, ADET = 'Karar verilecek adet';
 
 export const gosterimler: readonly GosterimTanimi[] = [
   {
@@ -17,12 +17,12 @@ export const gosterimler: readonly GosterimTanimi[] = [
     baslik: 'Hatalı parçaya karar verme',
     bitis: 'Beş hatalı parçanın ikisi hurdaya, üçünün reworkü planlamaya önerildi.',
     gercekUyari: [],
-    hazir: [{ secici: LISTE, icerir: 'Karar ver' }],
+    hazir: [{ secici: IS, icerir: 'Ölçü dışı' }],
     bolumler: [
       {
         baslik: 'Bir kısmını hurdaya ayır',
         adimlar: [
-          { metin: 'Operatör 5 parçayı hatalı ayırdı, iş buraya düştü. Karar ver’e dokunun.', hedef: { dugme: 'Karar ver', tam: true }, eylem: 'dokun', sonuc: [acik, { secici: PANEL, icerir: '5 adet, Ölçü dışı' }] },
+          { metin: 'Operatör 5 parçayı hatalı ayırdı, iş buraya düştü. Listede ürüne dokunun.', hedef: { secici: KONU }, eylem: 'dokun', sonuc: [acik, { secici: PANEL, icerir: '5 adet, Ölçü dışı' }] },
           { metin: 'Hangi parça, neden hatalı ve kim ayırdı burada yazar.', hedef: { secici: '.tc-km1-panel dl', pencere: true } },
           { metin: 'İkisi kurtulmaz. Önce onlara karar verelim, adedi yazın: 2.', hedef: { alan: ADET, pencere: true }, eylem: 'yaz', deger: '2', sonuc: [acik, { alan: ADET, deger: '2' }, { secici: PANEL, icerir: '3 adet karar bekler' }] },
           { metin: 'Karar için Hurda’ya dokunun.', hedef: { dugme: 'Hurda', pencere: true }, eylem: 'dokun', sonuc: [acik, secili('Hurda')] },
@@ -37,7 +37,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
       {
         baslik: 'Kalanın reworkünü planlamaya öner',
         adimlar: [
-          { metin: 'Kalan 3 parça listede durur. Karar ver’e dokunun.', hedef: { dugme: 'Karar ver', tam: true }, eylem: 'dokun', sonuc: [acik, { secici: PANEL, icerir: '3 adet, Ölçü dışı' }] },
+          { metin: 'Kalan 3 parça listede durur. Listede ürüne dokunun.', hedef: { secici: KONU }, eylem: 'dokun', sonuc: [acik, { secici: PANEL, icerir: '3 adet, Ölçü dışı' }] },
           { metin: 'Parça düzelebilir: Rework’e dokunun.', hedef: { dugme: 'Rework', pencere: true }, eylem: 'dokun', sonuc: [acik, secili('Rework')] },
           { metin: 'Ağırlığı seçin. Bu örnekte Minör.', hedef: { dugme: 'Minör', pencere: true }, eylem: 'dokun', sonuc: [acik, secili('Minör'), etkisi('3 adet planlamanın onayını bekler')] },
           { metin: 'Ne yapılacağını kısaca yazın: Çapı düşür.', hedef: { alan: 'Planlamaya not', pencere: true }, eylem: 'yaz', deger: 'Çapı düşür', sonuc: [acik, { alan: 'Planlamaya not', deger: 'Çapı düşür' }] },
