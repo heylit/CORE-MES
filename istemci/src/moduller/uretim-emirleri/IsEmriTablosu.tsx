@@ -297,7 +297,7 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
         muafVerir: islemler.includes('uretim-emirleri.hazirlik-muaf') && emirAcik, islemler, mg, smartesOkunamadi: eki.smartes.hata,
       },
       ad: isi({ opNo: a.opNo, is }, a.ad), emirNo: v.emirNo, parca: dalMalzemesi ?? v.urun, adet: v.adet, teslim: v.teslim,
-      durum: <StatuHucresi emirId={emirId} emirNo={v.emirNo} emirDurumu={v.durum} adim={a} yazilir={yazilir} ayrinti={<DurumAyrintisi a={a} is={is} sureOzet={null} />} />,
+      durum: <StatuHucresi emirId={emirId} emirNo={v.emirNo} emirDurumu={v.durum} adim={a} yazilir={yazilir} uzunAd ayrinti={<DurumAyrintisi a={a} is={is} sureOzet={null} />} />,
       not: satir !== undefined && (a.sonDurum != null || yazilir) ? notHucresi(satir) : null,
       menu: satir === undefined ? [] : menuAl(satir).filter((m) => m.anahtar !== 'paket'), paket: paketYolu(a, islemler), smartes: sm?.durum == null ? null : SMARTES_DURUM_ADI[sm.durum],
       genelHazirlik: genel.length === 0 ? null : (

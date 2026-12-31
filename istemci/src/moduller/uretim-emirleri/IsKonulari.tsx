@@ -93,7 +93,7 @@ export function HareketKonusu({ g, v }: { g: IsGirdisi; v: IsVerisi }) {
   const [tur, turYaz] = useState(0);
   const turler = HAREKET_TURLERI.map((t, i) => ({ ...t, i, sayi: v.satirlar.filter(t.uyar).length })).filter((t) => t.i === 0 || t.sayi > 0);
   return (
-    <Bolum ad="Hareketler" sinif="tc-ip-hareketler" sag={<Link to={kayitlarYolu(g.emirId)}>Kayıtlar’da aç</Link>}>
+    <Bolum ad="Hareketler" sinif="tc-ip-hareketler" sag={kayitCokMu(v.kayit.error) ? null : <Link to={kayitlarYolu(g.emirId)}>Kayıtlar’da aç</Link>}>
       {turler.length > 2 && <ul className="tc-ip-cipler" aria-label="Hareket türü">{turler.map((t) => <li key={t.ad}><button type="button" aria-pressed={tur === t.i} onClick={() => { turYaz(t.i); }}>{t.ad} <b>{t.sayi}</b></button></li>)}</ul>}
       <HareketListesi g={g} v={v} uyar={HAREKET_TURLERI[tur]!.uyar} />
     </Bolum>
