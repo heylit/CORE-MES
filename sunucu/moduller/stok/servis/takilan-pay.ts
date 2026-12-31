@@ -7,6 +7,7 @@ import { binde, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { elleSarfi } from './elle-payi.ts';
 import { dusumAdaylari } from './girdi-secimi.ts';
+import { ayrilanaKalan } from './miras.ts';
 import { stokHakki } from './rezerve.ts';
 
 // 5713: hatalı ayrılan parçaya aynı operasyonda takılan malzeme (dallı işte öteki dalın parçası, düz işte operasyonun girdisi) parçayla birlikte
@@ -19,7 +20,7 @@ export const takilanPartiyeDondu = (malzeme: string, lotNo: string): string => `
 
 // Aday kuralı ve yeri sayımınkidir (öteki dalın parçası kendi istasyonunda durabilir). Yeten tek satır aranır: iki satırdan alınan pay kararda ayrı ayrı yerine konamaz.
 export async function takilanlar(
-  db: Db, g: { kisiId: number; uretimEmriId: number; isEmriId: number; konumId: number; hedefEmirId?: number }, istenen: readonly GirdiPayi[],
+  db: Db, g: { kisiId: number; uretimEmriId: number; isEmriId: number; konumId: number; adet: number; hedefEmirId?: number }, istenen: readonly GirdiPayi[],
 ): Promise<{ kalemler: PayKalemi[]; yetmeyen: number[] }> {
   const kalemler: PayKalemi[] = [], yetmeyen: number[] = [];
   for (const k of istenen) {
@@ -27,13 +28,15 @@ export async function takilanlar(
     // Elle verilen malzeme stoktan çıkmıştır, tutulacak satırı yoktur.
     if (k.statuId === null && (await elleSarfi(db, g.uretimEmriId, k.malzemeId)).elle > 0n) continue;
     // Ayrılan parçanın payı işin ya da hatalının açtığı işin ayrılanındadır; öteki işlerinkine dokunulmaz.
-    let hakVar = false;
-    for (const emir of new Set([g.hedefEmirId ?? g.uretimEmriId, g.uretimEmriId])) hakVar ||= (await stokHakki(db, k.malzemeId, k.statuId, emir, k.miktar)).toplam >= k.miktar;
+    let hak = 0n;
+    for (const emir of new Set([g.hedefEmirId ?? g.uretimEmriId, g.uretimEmriId])) { const h = (await stokHakki(db, k.malzemeId, k.statuId, emir, k.miktar)).toplam; if (h > hak) hak = h; }
     const y = { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kisiId: g.kisiId, konumId: g.konumId, malzemeId: k.malzemeId, aciklama: '' };
-    const satir = !hakVar ? undefined : (await dusumAdaylari(db, y, k.malzemeId, k.statuId, k.statuId !== null))
-      .find((a) => a.partiId !== null && kullanilabilirMi(a.kaliteDurumu) && binde(a.serbest) >= k.miktar);
+    const adaylar = hak <= 0n ? [] : (await dusumAdaylari(db, y, k.malzemeId, k.statuId, k.statuId !== null)).filter((a) => a.partiId !== null && kullanilabilirMi(a.kaliteDurumu));
+    const enCok = adaylar.reduce((m, a) => (binde(a.serbest) > m ? binde(a.serbest) : m), 0n), elde = hak < enCok ? hak : enCok;
+    const miktar = await ayrilanaKalan(db, g, k, elde) ?? k.miktar;
+    const satir = elde < miktar ? undefined : adaylar.find((a) => binde(a.serbest) >= miktar);
     if (satir === undefined) yetmeyen.push(k.malzemeId);
-    else kalemler.push({ malzemeId: k.malzemeId, partiId: satir.partiId!, konumId: satir.konumId, statuId: k.statuId, kalite: satir.kaliteDurumu, miktar: k.miktar });
+    else kalemler.push({ malzemeId: k.malzemeId, partiId: satir.partiId!, konumId: satir.konumId, statuId: k.statuId, kalite: satir.kaliteDurumu, miktar });
   }
   return { kalemler, yetmeyen };
 }
