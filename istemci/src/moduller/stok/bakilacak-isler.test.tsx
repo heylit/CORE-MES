@@ -91,6 +91,6 @@ describe('Bakılacak işler kartı (5515)', () => {
   it('5771: teslim alınmadan sayılan kırmızı parça bekletilmez ve ürünün lotuna uygunsuzluk açtırır', async () => {
     goster(() => json(200, { ...LISTE, satirSayisi: 1, satirlar: [is({ neden: 'atlanan-kirmizi', once: true, opNo: 20, miktar: '3', ayrinti: ['Lot ORN-UL-3, kırmızı parçanın durduğu yer ORN-IST'] })] }));
     const [a] = satirlar(await screen.findByRole('table', { name: 'Bakılacak işler' }));
-    for (const x of ['OP 20', '3 adet', 'Kırmızı parça teslim alınmadan sayılmış', 'Lot ORN-UL-3', 'ürünün lotu) uygunsuzluk açın']) expect(a?.textContent).toContain(x);
+    for (const x of ['OP 20', '3 adet', 'Kırmızı parça teslim alınmadan sayılmış', 'Lot ORN-UL-3', 'ürünün lotu) uygunsuzluk açın']) expect(a).toContain(x);
   });
 });
