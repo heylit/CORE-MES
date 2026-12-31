@@ -235,7 +235,7 @@ describe('5401 azaltılan sayımın parçası bugünkü kararıyla döner, izlen
     await denge();
   });
   test('adımın saydığından hurdaya çıkmış bekleyen parça, sayı azaltılınca yerine kendi kararıyla konur', async () => {
-    for (const [ne, once, sonra] of [['onay', [3, 0, 0], [3, 0, 0]], ['ret', [0, 0, 3], [0, 0, 3]], [null, [0, 3, 0], [0, 3, 0]]] as const) {
+    for (const [ne, once, sonra] of [['onay', [4, 0, 0], [3, 0, 0]], ['ret', [0, 0, 4], [0, 0, 3]], [null, [0, 4, 0], [0, 3, 0]]] as const) {
       const e = await ac();
       await adimaSay(e, 10, 4, true);
       await gecir(e, 4, 'karar_bekliyor');

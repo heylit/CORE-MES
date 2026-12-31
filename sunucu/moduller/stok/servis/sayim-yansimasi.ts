@@ -34,7 +34,7 @@ import {
   otekiSonAdimlarinSaglami,
 } from './donen-parca.ts';
 import { sayilanReddiniYaz } from './ayrilan-reddi.ts';
-import { ayrilanlarinEksisiniKapat, ilerleyinceEksiyiKapat, sayilanlaGidisEksisiniKapat } from './eksi-kapat.ts';
+import { ayrilanlarinEksisiniKapat, hurdaninEksisiniKapat, ilerleyinceEksiyiKapat, sayilanlaGidisEksisiniKapat } from './eksi-kapat.ts';
 import { oncekiKararUyarilari } from './girdi-uyarisi.ts';
 import { azaltmadaDonenler } from './donen-girdi.ts';
 import { donenleriGeriTasi, sartlisiniAyir, urunHalleri } from './izlenmeyen-urun.ts';
@@ -222,6 +222,11 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
           // Yerine konan kadarı düşer: varsa eksiği hurda girilirken bildirilmiştir, azaltmada yinelenmez.
           await hurdayiYaz(db, { ...hurda, fark: bindenMetin(sayilan < azalan ? sayilan : azalan) }, { ...duzeltme, asama: 'yaz' });
         }
+        // 5764: önceki operasyonun çıkışından eksiye yazılmış hurda, dönen parçadır (kararı ne olursa olsun): oradan yeniden düşer.
+        if (parca === undefined && !dondugu && g.isEmriId !== null) {
+          const yerine = await hurdayiYerineKoy(db, hurda, -fark, { karar: { birakan: g.uretimEmriId, eksi: true } });
+          if (yerine !== null) await hurdayiYaz(db, { ...hurda, fark: bindenMetin(enAzi(await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'hurda', 0n), -fark)) }, { ...yerine, asama: 'yaz', yeniden: 'acildi' });
+        }
         for (const [m, borc] of kabuller.borc) gelenler.set(m, enAzi(gelenler.get(m) ?? 0n, borc));
         for (const { b, adet, duzeltme: k } of kararDuzeltmeleri) {
           for (const [m, eksik] of k.eksikler) {
@@ -246,6 +251,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     for (const kart of y.lotsuzDusen!) await ilerleyinceEksiyiKapat(db, g.kisiId, g.uretimEmriId, kart);
     // 5619: sayılmadan fasona giden parça istasyonda lotsuz eksi bırakır; sayım parçayı üretim lotuna yazdığından eksi kendiliğinden kapanmaz.
     if (fark > 0n && statuId !== null) await sayilanlaGidisEksisiniKapat(db, g.kisiId, g.uretimEmriId, { konumId, statuId });
+    if (fark > 0n && statuId !== null) await hurdaninEksisiniKapat(db, g.kisiId, g.uretimEmriId, statuId);
     if (fark > 0n && statuId !== null) await ayrilanlarinEksisiniKapat(db, g.kisiId, g.uretimEmriId);
     if (fark > 0n) for (const ileti of [...await korumali(() => kusurluGecisiYaz(db, g)), ...await ustIstekiKirmizilar(db)]) y.uyarilar!.add(ileti);
     if (fark > 0n) for (const ileti of await korumali(() => sayilanReddiniYaz(db, g.kisiId, g.uretimEmriId, statuId))) y.uyarilar!.add(ileti);

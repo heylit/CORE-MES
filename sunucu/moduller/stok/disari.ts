@@ -46,6 +46,7 @@ import { akistan, yururluktekiRevizyonlar } from './servis/ortak.ts';
 import { partiPaylariniAyir } from './servis/bolunen-lot.ts';
 import { ailedeEksileriKapat, kardesEksisiniKapat } from './servis/kardes-kapanisi.ts';
 import { partilerinKirmizisiniGeriKoy } from './servis/parti-kirmizisi.ts';
+import { hurdalariYenidenYaz } from './servis/hurda-yansimasi.ts';
 import { cozumKapsamiKaydet, cozumKapsaminda, type CozumKapsami, emirOzetiniTazele } from './servis/adim-okumasi.ts';
 
 // Malzeme başına stok: toplam, kullanılabilir (raf, kabul, depo zemini) ve üretim çıkış alanında bekleyen. Miktarlar numeric metin.
@@ -590,9 +591,13 @@ export const kolAdimlariDegistiYansit = (db: Db, olay: Ilk<typeof servis.kolAdim
 // Ana iş operasyonu bitirdi: o operasyonun çıktısından partilerin payı lotlarına geçer.
 export const adimBittiYansit = (db: Db, olay: { uretimEmriId: number; isEmriId: number; kisiId: number }): Promise<void> => akistan(db, 'emir', async () => {
   await kardesEksisiniKapat(db, olay);
+  await hurdalariYenidenYaz(db, olay, 'bitti');
   await partilerinKirmizisiniGeriKoy(db, olay);
   await partiPaylariniAyir(db, { uretimEmriId: olay.uretimEmriId, kisiId: olay.kisiId });
 });
+// 5790: bitişi geri alınan operasyon parçasını yeniden sayacaktır.
+export const adimYenidenAcildiYansit = (db: Db, olay: { uretimEmriId: number; isEmriId: number; kisiId: number }): Promise<void> =>
+  akistan(db, 'emir', () => hurdalariYenidenYaz(db, olay, 'acildi'));
 export const emirDagitildiYansit = (db: Db, olay: Ilk<typeof servis.emirDagitildiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirDagitildiYansit(db, olay));
 // 4474: emir adedi azalınca yeni ihtiyacı aşan ayırma çözülür (aynı işlemde).
 export const emirAdediDegistiYansit = (db: Db, olay: Ilk<typeof servis.emirAdediDegistiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirAdediDegistiYansit(db, olay));
