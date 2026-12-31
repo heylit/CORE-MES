@@ -451,6 +451,14 @@ export async function siparisKapandiIptal(db: Db, olay: SiparisKapandiOlayi): Pr
   }
 }
 
+// 5827: verilen emirlerden kesinlikle başka siparişin işi olanlar. Yollarından biri bu siparişe çıkan ya da siparişi bilinmeyen emir girmez.
+export async function baskaSiparisinEmirleri(db: Db, siparisId: number, emirIdleri: readonly number[]): Promise<ReadonlySet<number>> {
+  const sahipler = await s.emirSiparisSahipleri(db, emirIdleri);
+  const satirlar = await siparisSatiriOzetleri(db, sahipler.flatMap((x) => (x.siparisSatiriId === null ? [] : [x.siparisSatiriId])));
+  const bunun = new Set(sahipler.filter((x) => (x.siparisId ?? satirlar.get(x.siparisSatiriId!)?.siparisId ?? siparisId) === siparisId).map((x) => x.emirId));
+  return new Set(sahipler.flatMap((x) => (bunun.has(x.emirId) ? [] : [x.emirId])));
+}
+
 // Sipariş iptal reddi (2103 a) dokunulmamış emri saymaz; kablolama.ts bağlı emir çözücüsünde bunu süzer.
 export async function dokunulmamisEmirIdleri(db: Db, emirIdleri: readonly number[]): Promise<ReadonlySet<number>> {
   if (emirIdleri.length === 0) return new Set();
