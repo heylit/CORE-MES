@@ -451,6 +451,10 @@ export const konumdakiEmirLotlari = async (db: Db, emirler: number[], konumId: n
         AND EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id
                      WHERE p.refakat_partisi_id = r.id AND b.konum_id = $2 AND b.miktar > 0)
       ORDER BY r.id`, [emirler, konumId])).map((r) => r.id);
+// Lotun bu konumda duran bütün parçası, kalitesi ne olursa olsun.
+export const konumdakiLotMiktarlari = (db: Db, lotlar: number[], konumId: number): Promise<{ id: number; miktar: string }[]> =>
+  db.sorgu(`SELECT p.refakat_partisi_id::int AS id, sum(b.miktar)::text AS miktar FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id
+             WHERE p.refakat_partisi_id = ANY($1::bigint[]) AND b.konum_id = $2 AND b.miktar > 0 GROUP BY 1`, [lotlar, konumId]);
 
 // ---- D6: elle birleştirme ------------------------------------------------------------------------------------------------------
 // Kilitsiz okuma: çağıran kökleri ve lotları önceden kilitler (kök artan, lot artan). toplamaId kökün doğduğu hazırlık listesi.

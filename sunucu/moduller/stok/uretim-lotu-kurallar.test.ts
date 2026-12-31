@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BIRLESMIS_LOT, bolunenSayildiMi, calisilanLotEngeli, hataliLotAdaylari, parcaninMalzemeleri, HATALI_LOTLA_CALISILMAZ, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, islenmisLotMetni, type BirlesecekLot, REWORK_ADIMI_BELIRSIZ, REWORK_ANA_LOT_YOK, reworkAyriSurer, type ReworkKatilimi, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli , devirUyarisi, type DevirAdimi, type DevredilecekLot, hedefDevirEngeli, LOT_EMRI_ACIK, lotDevirEngeli, hurdaLotuMu, numaraDegismezNedeni } from './uretim-lotu-kurallar.ts';
+import { artikLotlar, BIRLESMIS_LOT, bolunenSayildiMi, calisilanLotEngeli, hataliLotAdaylari, parcaninMalzemeleri, HATALI_LOTLA_CALISILMAZ, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, islenmisLotMetni, type BirlesecekLot, REWORK_ADIMI_BELIRSIZ, REWORK_ANA_LOT_YOK, reworkAyriSurer, type ReworkKatilimi, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli , devirUyarisi, type DevirAdimi, type DevredilecekLot, hedefDevirEngeli, LOT_EMRI_ACIK, lotDevirEngeli, hurdaLotuMu, numaraDegismezNedeni } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -361,6 +361,16 @@ test('hatalı parçanın lot adayları: partinin kendi lotu varken üst işin ya
   assert.deepEqual(adaylar(l('ORN-A', true), l('ORN-Y', true, true, 2)), ['ORN-A']);
   assert.deepEqual(adaylar(l('ORN-Y', true, true, 2)), []);
   assert.deepEqual([...hataliLotAdaylari(new Map([[1, l('ORN-Y', true, true, 2)]]), new Set()).values()], ['ORN-Y']);
+});
+
+test('yuvarlama artığı kalan lot aday değildir; bir parçaya yeten ya da tek başına duran lot adaydır (5770)', () => {
+  const pay = (...x: bigint[]) => x.map((miktar) => ({ malzemeId: 1, statuId: 20, miktar })), duran = [{ id: 1, miktar: '1.334' }, { id: 2, miktar: '0.003' }, { id: 3, miktar: '0.004' }];
+  assert.deepEqual([...artikLotlar(duran, pay(1334n), 1)], [2]);
+  assert.deepEqual([...artikLotlar(duran, pay(2n), 1)], [], 'parça 2 gram: 3 gram bir parçadır');
+  assert.deepEqual([...artikLotlar(duran, pay(6n), 3)], [], 'üç parçanın payı 6 gram');
+  assert.deepEqual([...artikLotlar(duran, [], 1)], [], 'payı bilinmeyen adım');
+  const l = (lotNo: string, kendi: boolean) => ({ lotNo, kendi, sayildi: false, malzemeId: 1 }), m = new Map([[1, l('ORN-A', false)], [2, l('ORN-B', true)]]);
+  assert.deepEqual([[2], [1, 2], []].map((x) => [...hataliLotAdaylari(m, new Set([1]), new Set(x)).values()]), [['ORN-A'], ['ORN-B'], ['ORN-B']]);
 });
 
 test('hatalı parçanın malzemesi: ilerleyen malzeme, yoksa kendi dalınınki; yerine geçen kartlar aynı malzemedir (5604)', () => {
