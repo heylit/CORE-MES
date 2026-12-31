@@ -9,7 +9,9 @@ export const BELGE_BICIMI = 'body{font-family:Arial,sans-serif;font-size:13px;ma
   + '.dh-t{text-align:center;font-size:20px;font-weight:bold}.dh-f{width:26%}.dh-m{width:28%;font-size:12px}.sig td{height:74px;width:50%}'
   + '.sigline{margin-top:24px;border-top:1px solid #666;font-size:11px;width:60%}.small{font-size:11px;color:#555}.tagp{border:3px solid #000;padding:14px;max-width:420px;margin:0 auto}'
   + '.tal{display:grid;grid-template-columns:240px 1fr;gap:12px;border-top:1px solid #999;padding:10px 0;page-break-inside:avoid}.tal img{width:100%;border:1px solid #bbb}'
-  + '.tal h3{margin:0 0 6px}.tag-h{display:flex;justify-content:space-between;font-size:12px}.tag-st{font-size:44px;font-weight:bold;text-align:center;border:4px double #000;margin:10px 0;padding:4px;letter-spacing:.06em}';
+  + '.tal h3{margin:0 0 6px}.tag-h{display:flex;justify-content:space-between;font-size:12px}.tag-st{font-size:44px;font-weight:bold;text-align:center;border:4px double #000;margin:10px 0;padding:4px;letter-spacing:.06em}'
+  + '.tc-km3-belge-ad{width:32%}.tc-km3-belge-etiket,.tc-km3-belge-eh{width:1%;white-space:nowrap}.tc-km3-belge-bos-uzun{height:54px}.tc-km3-belge-satir{height:14px}'
+  + '.tc-km3-belge-bos-satir{height:22px}.tc-km3-belge-esit{table-layout:fixed}.tc-km3-belge-isaret{width:48px;text-align:center}';
 
 const kacis = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 

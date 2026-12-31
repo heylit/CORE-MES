@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { SablonOzeti } from '#paylasilan/sozlesme/formlar.ts';
 import type { YonetimBelgesiSatiri } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import { YONETIM_DOSYA_TUR_ADLARI, YONETIM_YUKLEME_SATIRI } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
@@ -19,6 +19,7 @@ import { AdHucresi } from './AdHucresi.tsx';
 import { TopluAl } from './TopluAl.tsx';
 import { TopluYayin } from './TopluYayin.tsx';
 import { useBelgeler, useDisKaynaklar, useFormAra, useKategoriler, useSablonlar, useTasarimListesi, useTelefonProfili } from './veri.ts';
+import { BosFormBagi } from './BosFormBagi.tsx';
 import './formlar.css';
 import './yukle/yukle.css';
 
@@ -126,7 +127,7 @@ export function FormListesi() {
     { anahtar: 'tarih', baslik: 'Rev tarihi', kirilmaz: true, kartta: false, hucre: (s) => (s.revTarihi === null ? null : tarihMetni(s.revTarihi)) },
     ...(salt ? [] : [{ anahtar: 'dosya', baslik: 'Dosya', kartta: false, csv: (s: Satir) => (s.belge === null ? '' : dosyalari(s.belge).map((d) => YONETIM_DOSYA_TUR_ADLARI[d.tur]).join(', ')), hucre: (s: Satir) => (
       s.belge !== null && s.belge.dosya !== null ? <DosyaCipleri belgeId={s.belge.id} surumId={s.belge.dosya.surumId} dosyalar={dosyalari(s.belge)} />
-        : s.bosForm !== null ? <Link className="tc-frm-cip" to={s.bosForm} onClick={(e) => e.stopPropagation()}>Boş form</Link> : null) }]),
+        : s.bosForm !== null ? <BosFormBagi sinif="tc-frm-cip" adres={s.bosForm} /> : null) }]),
   ];
   const belgeSayisi = belgeler.data?.belgeler.length ?? 0;
   const mevzuatSayisi = mevzuat.data?.kaynaklar.length ?? 0;

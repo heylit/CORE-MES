@@ -22,8 +22,15 @@
 .pv .tc-km3-belge-ad { width: 32%; }
 .pv .tc-km3-belge-bos-uzun { height: var(--orb-1); }
 .pv .tc-km3-belge-satir { height: var(--b-5); }
+.pv .tc-km3-belge-bos-satir { height: var(--b-6); }
 .pv .tc-km3-belge-isaret { width: var(--orb-1); text-align: center; }
 .pv .tc-km3-belge-eh { width: var(--orb-2); }
+/* Etiket yazısı kadar yer tutar; kalan en, kâğıtta elle doldurulan gözlere kalır. Telefondaki önizlemede yazı alt satıra iner, tablo taşmaz. */
+@media print, (min-width: 768px) {
+  .pv .tc-km3-belge-etiket, .pv .tc-km3-belge-eh { width: 1%; white-space: nowrap; }
+  /* İmza ve sonuç sütunu başlığı kadar kalıp yazılamaz olmasın. */
+  .pv .tc-km3-belge-esit { table-layout: fixed; }
+}
 .pv .tagp { max-width: calc(var(--orb-3) * 4); margin: 0 auto; padding: var(--b-3); border: var(--cizgi-kalin) solid var(--ink); }
 .pv .tag-h { display: flex; justify-content: space-between; font-size: var(--yazi-xs); }
 .pv .tag-st { margin: var(--b-2) 0; padding: var(--b-1); border: var(--cizgi-kalin) double var(--ink); font-size: var(--yazi-3xl); font-weight: 700; text-align: center; }
