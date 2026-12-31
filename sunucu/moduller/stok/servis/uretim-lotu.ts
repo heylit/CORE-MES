@@ -511,7 +511,7 @@ async function karantinaLotuAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaA
   const kendi = [g.uretimEmriId, ...await emrinBirlesmisKollari(db, g.uretimEmriId)];
   const emirler = [...new Set([...kendi, ...(g.ustEmirId === null ? [] : [g.ustEmirId, ...(await emirAilesi(db, [g.uretimEmriId])).ustleri(g.uretimEmriId)])])];
   const emirdenMi = (r: RefakatPartisiHam): boolean => emirler.includes(r.uretimEmriId);
-  let lotId: number | null = null, yonlendi: string | null = null;
+  let lotId: number | null = null, yonlendi: string | null = null, baskaYerde = false;
   const uygun = parcaninMalzemeleri(await parcadakiMalzemeler(db, g), (await adimBilgisi(db, g.isEmriId))?.tasinan?.malzemeNo ?? null, await bilesenIkameleri(db, emirler));
   if (g.refakatPartisiId !== null) {
     const r = await sorgular.etkinRefakatPartisiBul(db, g.refakatPartisiId);
@@ -530,13 +530,22 @@ async function karantinaLotuAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaA
     // kartı sayıma yazmayabilir). Salt okunur: hatalı kaydı konum açmaz, pasif istasyonu reddetmez; konumsuz istasyonda stoklu lot yoktur.
     const konumId = await sorgular.istasyonKonumu(db, g.istasyonId);
     const konumdakiler = konumId === null ? [] : await sorgular.konumdakiEmirLotlari(db, emirler, konumId);
-    const bulunan = new Map<number, HataliLotAdayi>();
-    for (const [id, sayildi] of [...konumdakiler.map((k) => [k, false] as const), ...g.adimKartlari.map((k) => [k, true] as const)]) {
-      const r = await sorgular.etkinRefakatPartisiBul(db, id);
-      if (r === null || r.uretimLotNo === null || r.durum !== 'acik' || !emirdenMi(r) || karantinaLotuMu(r.uretimLotNo) || hurdaLotuMu(r.uretimLotNo)) continue;
-      bulunan.set(r.id, { lotNo: r.uretimLotNo, kendi: kendi.includes(r.uretimEmriId), sayildi, malzemeId: r.malzemeId });
+    const bul = async (kartlar: readonly (readonly [number, boolean])[]): Promise<Map<number, HataliLotAdayi>> => {
+      const bulunan = new Map<number, HataliLotAdayi>();
+      for (const [id, sayildi] of kartlar) {
+        const r = await sorgular.etkinRefakatPartisiBul(db, id);
+        if (r === null || r.uretimLotNo === null || r.durum !== 'acik' || !emirdenMi(r) || karantinaLotuMu(r.uretimLotNo) || hurdaLotuMu(r.uretimLotNo)) continue;
+        bulunan.set(r.id, { lotNo: r.uretimLotNo, kendi: kendi.includes(r.uretimEmriId), sayildi, malzemeId: r.malzemeId });
+      }
+      return bulunan;
+    };
+    const bulunan = await bul([...konumdakiler.map((k) => [k, false] as const), ...g.adimKartlari.map((k) => [k, true] as const)]);
+    let adaylar = hataliLotAdaylari(bulunan, uygun);
+    // 5748: parça önceki istasyondan taşınmadan ayrılmıştır: aday, işin nerede olursa olsun stoğu olan lotlarıdır.
+    if (adaylar.size === 0 && konumId !== null && g.refakatPartisiId === null) {
+      adaylar = hataliLotAdaylari(await bul((await sorgular.konumdakiEmirLotlari(db, emirler, null)).map((k) => [k, false] as const)), uygun);
+      baskaYerde = true;
     }
-    const adaylar = hataliLotAdaylari(bulunan, uygun);
     if (adaylar.size === 0) return bulunan.size === 0 && g.refakatPartisiId === null ? yok : { ...yok, uyari: KARANTINA_LOTU_YOK };
     if (adaylar.size > 1) {
       if (g.lotSorulur !== true && g.refakatPartisiId === null) return { ...yok, uyari: KARANTINA_KART_SEC };
@@ -568,7 +577,9 @@ async function karantinaLotuAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaA
   const payUyarisi = await payAyir(db, { ...g, hataliKaydiId: g.hataliKaydiId ?? null }, { id: ust.id, lotNo: ust.uretimLotNo }, { ...lot, uretimEmriId: ust.uretimEmriId });
   const uyarilar = (...u: (string | null)[]): string | null => { const dolu = [yonlendi, payUyarisi, ...u].filter((x) => x !== null); return dolu.length === 0 ? null : dolu.join(' '); };
   // Bütün parça hatalıysa sağlam lotu doğmaz; lot kapanmaz, girdisi kararı bekler.
-  const plan = kalan !== null && kalan <= g.adet ? null : await numaraPlani(db, ust, ek.sayaclar);
+  // Parçalar firmadaysa pay alınamaz: kâğıtları da oradadır, numara değişmez.
+  const paysiz = baskaYerde && !stokSatirlari(await lotStogu(db, id)).some((b) => b.miktar > 0n);
+  const plan = paysiz || (kalan !== null && kalan <= g.adet) ? null : await numaraPlani(db, ust, ek.sayaclar);
   if (plan !== null && 'ek' in plan) await sorgular.kokSayaclariYaz(db, kokId, plan.sayaclar);
   if (plan === null) return { lot, saglam: null, uyari: uyarilar() };
   if ('ek' in plan) {

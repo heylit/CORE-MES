@@ -45,6 +45,7 @@ import { malzemelerinAyrilanlari, type EtiketAyrilani } from './servis/etiket-ba
 import { akistan, yururluktekiRevizyonlar } from './servis/ortak.ts';
 import { partiPaylariniAyir } from './servis/bolunen-lot.ts';
 import { ailedeEksileriKapat, kardesEksisiniKapat } from './servis/kardes-kapanisi.ts';
+import { partilerinKirmizisiniGeriKoy } from './servis/parti-kirmizisi.ts';
 import { cozumKapsamiKaydet, cozumKapsaminda, type CozumKapsami, emirOzetiniTazele } from './servis/adim-okumasi.ts';
 
 // Malzeme başına stok: toplam, kullanılabilir (raf, kabul, depo zemini) ve üretim çıkış alanında bekleyen. Miktarlar numeric metin.
@@ -478,7 +479,11 @@ export async function karantinaKarari(db: Db, g: servis.KarantinaKarariIstegi): 
   };
 }
 // İlk parça kararı (131 b): emrin karar bekleyen parçası serbest ya da red olur.
-export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<{ uyari: string | null }> => servis.kaliteAkisinda(db, g.kisiId, () => servis.kaliteKarariYansit(db, g));
+export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<{ uyari: string | null }> => servis.kaliteAkisinda(db, g.kisiId, async () => {
+  const sonuc = await servis.kaliteKarariYansit(db, g);
+  if (g.karar === 'ret') await partilerinKirmizisiniGeriKoy(db, { uretimEmriId: g.uretimEmriId, isEmriId: null, kisiId: g.kisiId });
+  return sonuc;
+});
 // 4877 D3c: sınır dışı ölçümde emrin ayrılabilir parçası (salt okunur) ve yerinde kalite değişimi; sayımın eşi Kalite Merkezi'nde, aynı işlemdedir.
 export type { AyrilabilirParca } from './servis.ts';
 export const ayrilanBekleyenPartiMi = (db: Db, partiId: number): Promise<boolean> => servis.ayrilanBekleyenPartiMi(db, partiId);
@@ -585,6 +590,7 @@ export const kolAdimlariDegistiYansit = (db: Db, olay: Ilk<typeof servis.kolAdim
 // Ana iş operasyonu bitirdi: o operasyonun çıktısından partilerin payı lotlarına geçer.
 export const adimBittiYansit = (db: Db, olay: { uretimEmriId: number; isEmriId: number; kisiId: number }): Promise<void> => akistan(db, 'emir', async () => {
   await kardesEksisiniKapat(db, olay);
+  await partilerinKirmizisiniGeriKoy(db, olay);
   await partiPaylariniAyir(db, { uretimEmriId: olay.uretimEmriId, kisiId: olay.kisiId });
 });
 export const emirDagitildiYansit = (db: Db, olay: Ilk<typeof servis.emirDagitildiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirDagitildiYansit(db, olay));

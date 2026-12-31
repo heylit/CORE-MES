@@ -80,7 +80,7 @@ async function kabulEdilmisRed(db: Db, { malzemeId, statuId }: ParcaHali, uretim
 
 // Önceki adımın parçası istasyona teslim alınmadan sayılmışsa: işin serbesti kadarı eksiye düşer, kalanı kararını bekleyen ya da reddedilmiş
 // parçadır ve durduğu yerden alınır. Karar bekleyeni ve reddi olmayan işte null: hepsi eksiye düşer.
-export interface KusurluDuran { konumId: number; partiId: number | null; kaliteDurumu: 'karar_bekliyor' | 'red'; miktar: bigint }
+export interface KusurluDuran { konumId: number; partiId: number | null; kaliteDurumu: 'sartli' | 'karar_bekliyor' | 'red'; miktar: bigint }
 export interface TeslimsizGirdi { duran: KusurluDuran[]; eksi: TeslimsizEksi[] }
 // kalem: sayılan adet (binde) ve ona giren miktar. dusulen: bu sayımda bekler ya da kırmızı düşülmüş olan. tekGirdi: ürüne giren tek parça budur.
 export async function teslimsizGirdi(
@@ -90,8 +90,8 @@ export async function teslimsizGirdi(
   if (gecis === null) return null;
   const sahip = sayaninPayi(gecis, uretimEmriId);
   const karantina = await sorgular.karantinaKonumlari(db);
-  const duranlar = async (): Promise<KusurluDuran[]> => {
-    const l: KusurluDuran[] = [];
+  const duranlar = async (): Promise<(KusurluDuran & { kaliteDurumu: 'karar_bekliyor' | 'red' })[]> => {
+    const l: (KusurluDuran & { kaliteDurumu: 'karar_bekliyor' | 'red' })[] = [];
     for (const kaliteDurumu of ['karar_bekliyor', 'red'] as const) {
       for (const { konumId, partiId, alinan } of await duranPay(db, hal, kaliteDurumu, sahip)) if (alinan > 0n && !karantina.has(konumId)) l.push({ konumId, partiId, kaliteDurumu, miktar: alinan });
     }
@@ -105,7 +105,31 @@ export async function teslimsizGirdi(
   const sayilan = !g.tekGirdi || isEmriId === null ? { bekleyen: 0, red: 0 } : yansiyanKusurlu(gecis.sonSayim(isEmriId), Number(kalem.adet) / 1000);
   const miktari = (adet: number): bigint => (BigInt(adet) * 1000n * kalem.miktar + kalem.adet - 1n) / kalem.adet;
   const red = miktari(sayilan.red) - dusulen.red;
-  return teslimsizPay(eksik, { serbest: await netSerbest(db, hal, sahip), duran, beklenen: { bekleyen: miktari(sayilan.bekleyen) - dusulen.bekleyen, red: red - await kabulEdilmisRed(db, hal, uretimEmriId, red) } });
+  const serbest = await netSerbest(db, hal, sahip);
+  const pay = teslimsizPay(eksik, { serbest, duran, beklenen: { bekleyen: miktari(sayilan.bekleyen) - dusulen.bekleyen, red: red - await kabulEdilmisRed(db, hal, uretimEmriId, red) } });
+  return kardesinSartlisiyla(db, hal, sahip, pay, serbest);
+}
+// 5729: partinin kendi serbestinin (yoldaki dahil) yetmediği parça, bölündüğü işin öteki partisinin lotunda duran şartlı parçadır: oradan şartıyla
+// alınır, serbest sayılıp eksiye yazılmaz. Partinin hesabına bağlanmış görünen ama öteki partinin lotunda duran şartlı da ötekinindir.
+async function kardesinSartlisiyla(db: Db, hal: ParcaHali, sahip: PaySahibi, pay: TeslimsizGirdi, serbest: bigint): Promise<TeslimsizGirdi> {
+  const eksi = topla(pay.eksi.filter((x) => x.kalite === 'serbest'), (x) => x.miktar);
+  const kardesler = eksi <= 0n ? [] : (await bolunmeAilesi(db, sahip.is)).map((x) => x.emirId).filter((e) => !sahip.uyeler.includes(e));
+  let satirlar = kardesler.length === 0 ? [] : await sorgular.islerinSartlisi(db, { ...hal, isler: kardesler });
+  if (satirlar.length === 0) return pay;
+  await siraliKilitle(db, ...satirlar.map(({ konumId, partiId }) => ({ ...hal, konumId, partiId, kaliteDurumu: 'sartli' as const })));
+  satirlar = await sorgular.islerinSartlisi(db, { ...hal, isler: kardesler });
+  const lotlari = new Set<number | null>(satirlar.map((x) => x.partiId));
+  const kendi = serbest - topla((await duranPay(db, hal, 'sartli', sahip)).filter((x) => lotlari.has(x.partiId)), (x) => x.alinan);
+  let kalan = eksi - enAzi(eksi, kendi > 0n ? kendi : 0n);
+  const alinan: KusurluDuran[] = [];
+  for (const { konumId, partiId, serbest: duran } of satirlar) {
+    const miktar = enAzi(kalan, binde(duran));
+    if (miktar <= 0n) continue;
+    alinan.push({ konumId, partiId, kaliteDurumu: 'sartli', miktar });
+    kalan -= miktar;
+  }
+  const alinanToplam = topla(alinan, (x) => x.miktar);
+  return { duran: [...pay.duran, ...alinan], eksi: pay.eksi.map((x) => (x.kalite === 'serbest' ? { ...x, miktar: x.miktar - alinanToplam } : x)).filter((x) => x.miktar > 0n) };
 }
 // Kararını bekleyen parça yoldayken sayılmışsa teslim alınınca o kadarı bekleyen değildir: sonraki adımdadır, eksisini kapatır. Karantinadan gelen
 // giriş kontrolünü bekler, ona dokunulmaz.
