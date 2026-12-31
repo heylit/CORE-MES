@@ -82,7 +82,9 @@ describe('alt parçaya sonradan verilen karar, öteki kararlar ve yarış', { ti
         await t.tx((db) => partiKaliteDurumuYap(db, kisi, { partiId: c.alt.parti, hedef: karar === 'onay' ? 'red' : 'serbest', aciklama: 'ORN elle', satirlar: [{ konumId: c.alt.konum, statuId: null, kaliteDurumu: 'karar_bekliyor', miktar: '3' }] }));
         await t.o().sahip.sorgu('DELETE FROM stok_rezerve WHERE uretim_emri_id = $1 AND malzeme_id = $2', [c.ust.is.id, c.alt.urun]);
         await t.olur(t.istek('yonetici', 'POST', '/stok/cikis', { malzemeId: c.alt.urun, konumId: c.alt.konum, partiId: c.alt.parti, miktar: '3', cikisNedeni: karar === 'onay' ? 'fire' : 'diger', aciklama: 'ORN çıkış', kaliteDurumu: karar === 'onay' ? 'red' : 'serbest' }));
-        await t.adim(c, `A${karar}`);
+        const uyari = await t.kararVer(c.alt.is, 10, karar);
+        if (karar === 'onay') assert.equal(uyari, '');
+        else assert.match(uyari, /^3 adet stokta bulunamadı: /);
         assert.equal((await t.sql<{ k: string; m: number }>('SELECT kalite_durumu AS k, sum(miktar)::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND miktar <> 0 GROUP BY 1', [c.ust.mamul])).map((x) => `${x.k} ${String(x.m)}`).join(), karar === 'onay' ? 'serbest 3' : 'red 3');
         await t.defter();
       });

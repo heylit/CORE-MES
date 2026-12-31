@@ -20,6 +20,11 @@ export async function teslimsizAltParca(db: Db, g: { uretimEmriId: number; konum
   const duranlar = await reddedilensiz(db, g.malzemeId, null, await sorgular.besleyeninDuranlari(db, g.malzemeId, altIsler, g.konumId));
   if (duranlar.every((d) => d.kaliteDurumu === 'serbest')) return [{ kalite: 'serbest', miktar: eksik }];
   const onceki = await eksidenDuran(db, uyeler, g.malzemeId);
+  // Beklerken alınanın kararı sonradan verilmiş olabilir: önce karar verilmiş duranlardan düşer.
+  for (const ne of ['serbest', 'sartli', 'red'] as const) {
+    const varOlan = duranlar.filter((d) => d.kaliteDurumu === ne).reduce((t, d) => t + binde(d.serbest), 0n) - onceki[ne], m = varOlan < onceki.karar_bekliyor ? varOlan : onceki.karar_bekliyor;
+    if (m > 0n) { onceki[ne] += m; onceki.karar_bekliyor -= m; }
+  }
   return altParcaPaylari(duranlar.map((d) => ({ kalite: d.kaliteDurumu, miktar: binde(d.serbest) })), onceki, eksik);
 }
 
