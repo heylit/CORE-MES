@@ -1531,6 +1531,8 @@ export const ailedenHurdalar = (db: Db, emirler: readonly number[], takas: boole
 export const KARDESTEN_BEKLENEN = ' · kardeş partinin artanı bekleniyor';
 // Hatalı parçanın döndüğü adımda sayılan hurdanın çıkışı bu ekle yazılır; eksiz çıkış eski kuralındır, yeri değiştirilmez (5334).
 export const REWORK_HURDASI = ' · rework adımı';
+// Kalite kararıyla yazılan harekette parçanın ayrıldığı operasyon; ardından numarası yazılır.
+export const KARAR_OPU = ' · hatalı adım OP ';
 // İşin sayımdan yazılmış hurda çıkışları, eki taşıyan adımlarda; kalite kararınınkiler girmez. En yeni önce.
 export const reworkHurdalari = (db: Db, uretimEmriId: number): Promise<(AileHurdasi & { ekli: boolean })[]> =>
   db.sorgu(

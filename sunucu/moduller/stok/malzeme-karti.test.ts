@@ -1729,6 +1729,8 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
         assert.equal(Number(await x.hammadde()), 2, '3 hammaddenin 1\'i hatalının');
         await kararVer(x.kayitId, karar);
         assert.equal(Number(await x.hammadde()), 2, karar);
+        await x.op20(1, 'saglam', 0);
+        assert.equal(Number(await x.hammadde()), 2, `${karar}: önceki operasyon sayılınca bir kez daha düşmez`);
       }
       const y = await kur();
       await y.op20(1, 'saglam', 0);
