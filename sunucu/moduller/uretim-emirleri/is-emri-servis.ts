@@ -936,6 +936,8 @@ export async function bagliMuayeneler(db: Db, isEmriIdleri: readonly number[]): 
 export type VerilmisParcaOkuyucusu = (db: Db, uretimEmriId: number, adimlar: readonly { isEmriId: number; opNo: number }[]) => Promise<ReadonlyMap<number, boolean>>;
 let verilmisParca: VerilmisParcaOkuyucusu | null = null;
 export function verilmisParcaOkuyucusuKaydet(o: VerilmisParcaOkuyucusu | null): void { verilmisParca = o; }
+export const verilmisParcaliIsler = async (db: Db, uretimEmriId: number, adimlar: readonly { id: number; opNo: number }[]): Promise<ReadonlyMap<number, boolean>> =>
+  await verilmisParca?.(db, uretimEmriId, adimlar.map((i) => ({ isEmriId: i.id, opNo: i.opNo }))) ?? new Map<number, boolean>();
 export type RotaUygulandiDinleyicisi = (db: Db, uretimEmriId: number) => Promise<void>;
 let rotaUygulandi: RotaUygulandiDinleyicisi | null = null;
 export function rotaUygulandiDinleyicisiKaydet(d: RotaUygulandiDinleyicisi | null): void { rotaUygulandi = d; }
@@ -1150,7 +1152,7 @@ export async function isEmirleriniYenile(
   const parcalar = await s.girilmisParcalar(db, mevcut.map((i) => i.id));
   const girilen = new Map(parcalar.map((x) => [x.isEmriId, x.adet]));
   const koldan = new Map(parcalar.map((x) => [x.isEmriId, x.koldan]));
-  const verilmis = await verilmisParca?.(db, uretimEmriId, mevcut.map((i) => ({ isEmriId: i.id, opNo: i.opNo }))) ?? new Map<number, boolean>();
+  const verilmis = await verilmisParcaliIsler(db, uretimEmriId, mevcut);
   // Otomatik kontrol adımı güncellemede silinip yeniden konur; sıra onsuz karşılaştırılır.
   const ardindakiler = (l: readonly IsEmriSatiri[], id: number): IsEmriSatiri[] => {
     const gorunen = gorunenAdimlar(l, new Set(l.filter((i) => otomatikKontrolMu(i) && i.durum === 'bekliyor').map((i) => i.id)));
