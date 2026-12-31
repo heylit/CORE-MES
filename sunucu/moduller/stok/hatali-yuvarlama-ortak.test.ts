@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { type Ayrilan, hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 
 // 5728: her hatalı ayırma payını ayrı yukarı yuvarlar. Verilen malzeme bütün işin tek seferdeki ihtiyacına yetiyorsa kalanın sayımı durmaz, uyarmaz
@@ -61,3 +62,19 @@ export const YUVARLAMA_DIZILERI: [string, number, Adim[]][] = [
   ['biri hurda, biri bekler', 9, [{ ayir: 1 }, { ayir: 1 }, { karar: 'hurda', kacinci: 0 }, { say: 6 }]],
   ['karar sayımdan sonra', 9, [{ ayir: 1 }, { ayir: 1 }, { say: 6 }, { karar: 'kabul', kacinci: 0 }, { karar: 'hurda', kacinci: 1 }]],
 ];
+// Sırası çift (0) ya da tek (1) olan rastgele diziler; üretilen diziler iki dosyada da aynıdır.
+export function rastgeleYuvarlama({ ikiYonde }: ReturnType<typeof yuvarlamaOrtami>, tekMi: 0 | 1): void {
+  let z = 5728;
+  const zar = (n: number): number => { z = (Math.imul(z, 1664525) + 1013904223) >>> 0; return Math.floor((z / 2 ** 32) * n); };
+  for (let n = 0; n < 20; n += 1) {
+    const birim = (['0.0175', '1.3333', '2.1234', '12.3456'] as const)[zar(4)]!, adet = 3 + zar(10), adimlar: Adim[] = [], acik: number[] = [];
+    let kalan = adet - 1, ayirma = 0;
+    while (kalan > 0) {
+      const m = zar(4);
+      if (m === 0 && ayirma < 4) { const a = 1 + zar(Math.min(2, kalan)); adimlar.push({ ayir: a }); acik.push(ayirma); ayirma += 1; kalan -= a; }
+      else if (m === 1 && acik.length > 0) adimlar.push({ karar: (['kabul', 'hurda', 'red'] as const)[zar(3)]!, kacinci: acik.splice(zar(acik.length), 1)[0]! });
+      else { const a = 1 + zar(Math.min(3, kalan)); adimlar.push({ say: a }); kalan -= a; }
+    }
+    if (n % 2 === tekMi) test(`rastgele ${String(n)}: ${birim} kg, ${String(adet)} adet`, () => ikiYonde(birim, adet, adimlar, JSON.stringify(adimlar)));
+  }
+}
