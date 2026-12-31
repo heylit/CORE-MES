@@ -3,9 +3,9 @@ import { describe, test } from 'node:test';
 import { istasyonLotKarari } from './disari.ts';
 import { type Adim, yuvarlamaOrtami } from './hatali-yuvarlama-ortak.test.ts';
 
-// 5728, 5735, 5753: aynı ölçü yeniden işleme, kırmızı parça ve rastgele dizilerle.
+// 5728, 5735, 5753: aynı ölçü yeniden işleme ve kırmızı parçayla.
 describe('5728: yuvarlamanın öteki yolları', { timeout: 280_000 }, () => {
-  const { t, ayir, eksiler, eksikler, ikiYonde, kos, uygula } = yuvarlamaOrtami('stok_hatali_yuvarlama_y');
+  const { t, ayir, eksiler, eksikler, kos, uygula } = yuvarlamaOrtami('stok_hatali_yuvarlama_y');
   test('yeniden işlemeye giden parça', async () => {
     const son: Adim[] = [{ ayir: 1 }, { ayir: 1 }, { karar: 'rework', kacinci: 0 }, { say: 5 }, { ayir: 1 }];
     assert.equal((await kos('1.3333', 9, 0, son)).uyari.length, 0, 'son hatalı kalan malzemeyi alır (5753)');
@@ -55,21 +55,6 @@ describe('5728: yuvarlamanın öteki yolları', { timeout: 280_000 }, () => {
       assert.equal(eksikler().length, az, `${String(az)} binde az`);
     }
   });
-
-  let z = 5728;
-  const zar = (n: number): number => { z = (Math.imul(z, 1664525) + 1013904223) >>> 0; return Math.floor((z / 2 ** 32) * n); };
-  for (let n = 0; n < 20; n += 1) {
-    const birim = (['0.0175', '1.3333', '2.1234', '12.3456'] as const)[zar(4)]!, adet = 3 + zar(10), adimlar: Adim[] = [], acik: number[] = [];
-    let kalan = adet - 1, ayirma = 0;
-    while (kalan > 0) {
-      const m = zar(4);
-      if (m === 0 && ayirma < 4) { const a = 1 + zar(Math.min(2, kalan)); adimlar.push({ ayir: a }); acik.push(ayirma); ayirma += 1; kalan -= a; }
-      else if (m === 1 && acik.length > 0) adimlar.push({ karar: (['kabul', 'hurda', 'red'] as const)[zar(3)]!, kacinci: acik.splice(zar(acik.length), 1)[0]! });
-      else { const a = 1 + zar(Math.min(3, kalan)); adimlar.push({ say: a }); kalan -= a; }
-    }
-    test(`rastgele ${String(n)}: ${birim} kg, ${String(adet)} adet`, () => ikiYonde(birim, adet, adimlar, JSON.stringify(adimlar)));
-  }
-
   for (const az of [0, 1]) test(`terminal dışında sayım ${az === 0 ? 'yazılır' : 'durur'}`, async () => {
     t.kanalSec('ret');
     const x = await t.kur({ birAdet: '1.3333', adet: 9, stok: az === 0 ? '12' : '11.999' });

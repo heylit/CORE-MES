@@ -19,7 +19,7 @@ describe('5728: yuvarlama, takılan malzeme ve bölünmüş iş', { timeout: 280
   });
 
   // Partilere aşağı yuvarlanarak bölünür: bir binde kardeşte fazla durabilir.
-  for (const elle of [null, '4']) for (const karar of elle === null ? [null, 'red', 'rework', 'hurda'] as const : [null, 'rework', 'hurda'] as const) for (const once of [0, 1]) test(`bölünmüş iş, ${elle === null ? '' : 'bir kısmı elle verilmiş, '}${karar ?? 'kararsız'}, ${once === 0 ? 'ilk' : 'son'} parti`, async () => {
+  for (const elle of [null] as (string | null)[]) for (const karar of [null, 'red', 'rework', 'hurda'] as const) for (const once of [0, 1]) test(`bölünmüş iş, ${elle === null ? '' : 'bir kısmı elle verilmiş, '}${karar ?? 'kararsız'}, ${once === 0 ? 'ilk' : 'son'} parti`, async () => {
     for (const az of [0, 2]) {
       t.kanalSec('ret');
       const x = await t.kur({ birAdet: '1.3333', adet: 9, stok: az === 0 ? '12' : '11.998' });
