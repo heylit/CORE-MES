@@ -19,7 +19,7 @@ export interface UrunHesabi { isin: IsinUrunu; gecis: AdimGecisi; kusur: GirdiKu
 
 const topla = <T>(l: readonly T[], f: (x: T) => string): bigint => l.reduce((t, x) => t + binde(f(x)), 0n);
 // İşin kendi sayımının ve kararlarının yazdığı hareketler.
-const ISIN_BASLIKLARI = [sorgular.URETIM_SAYIMI, KALITE_KARARI, OLCUM_KARARI];
+export const ISIN_BASLIKLARI = [sorgular.URETIM_SAYIMI, KALITE_KARARI, OLCUM_KARARI];
 // İki noktasıyla: "Kalite kararı için uygunsuzluktan alındı" karar değil, elle açılan uygunsuzluğun dönüşüdür.
 const KARAR = `${KALITE_KARARI}:`;
 const adedi = (miktar: bigint): number => Number(miktar) / 1000;

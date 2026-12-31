@@ -8,7 +8,7 @@ import { binde, bindenMetin, enKotuKalite } from '../kurallar.ts';
 import { ILK_PARCA_RETI, KALITE_KARARI, KUSURLU_GECIS, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { tekIsinPayi } from './aile-payi.ts';
-import { disaridanGirenler, type Hal, halleriKilitle, isinHalleri } from './isin-halleri.ts';
+import { disaridanGirenler, type Hal, halleriKilitle, isinHalleri, sartliGirenler } from './isin-halleri.ts';
 import { duranPay, netSerbest, type ParcaHali, serbestteniCevir } from './isin-payi.ts';
 import { bekleyeninSartlisi } from './bekleyen-sarti.ts';
 import { kaliteDegistir } from './hareket.ts';
@@ -16,7 +16,7 @@ import { emirAilesi } from './kol-emri.ts';
 import { enAzi, sifirdan } from './miras.ts';
 import { bakiyeDegistir, hareket } from './ortak.ts';
 import { statuTasi } from './rezerve.ts';
-import { type Ondeki, urununKusurAcigi } from './urun-hesabi.ts';
+import { ISIN_BASLIKLARI, type Ondeki, urununKusurAcigi } from './urun-hesabi.ts';
 
 interface Isi { uretimEmriId: number; kisiId: number }
 type Kusur = 'red' | 'karar_bekliyor' | 'sartli';
@@ -65,6 +65,32 @@ export async function kusurluGecisiYaz(db: Db, g: Isi): Promise<string[]> {
     if (varis.malzemeId !== h.malzemeId) await bekleyeniSartliYaz(db, g, h, varis, await sartliDusulen() - once);
   }
   return iletiler;
+}
+// 5831: sırasız sayımda ürün, parçası gelmeden serbest ya da bekler girer; şartı sonradan gelen parçanındır. Sağlam malzemeden çıkabilecekten çok serbest
+// duran, şartlı malzemenin parçasıdır: ürünün serbesti şartlı olur, şartı yazılı olmayan bekleyenine şart yazılır. Şartını kalitenin kaldırdığı sağlamdır.
+export async function sirasizinSartiniYaz(db: Db, g: Isi): Promise<void> {
+  const alinanlar = (await sorgular.kusurluAlinanlar(db, [g.uretimEmriId])).filter((x) => Number(x.sartli) > 0);
+  if (alinanlar.length === 0) return;
+  const gecis = await adimGecisi(db, g.uretimEmriId, { kararsiz: true });
+  if (gecis === null || !gecis.duzRota() || !gecis.siraDisi() || (await emirAilesi(db, [g.uretimEmriId])).uyeler.length > 1) return;
+  const haller = await isinHalleri(db, gecis, null, gecis.butunAdimlar()), sahip = tekIsinPayi(g.uretimEmriId), urun = haller.at(-1);
+  if (urun === undefined) return;
+  await halleriKilitle(db, haller);
+  const kalkanlar = await sorgular.sartiKalkanlar(db, { uretimEmriId: g.uretimEmriId, basliklar: [...ISIN_BASLIKLARI, KUSURLU_GECIS] });
+  const sartsizi = async (h: Hal | Hal['sonrasi'][number]): Promise<number> => {
+    const kalkan = topla(kalkanlar.filter((x) => x.malzemeId === h.malzemeId && x.statuId === h.statuId), (x) => binde(x.miktar));
+    const m = -kalkan + await netSerbest(db, h, sahip) - await duranToplami(db, h, 'sartli', g.uretimEmriId) + sifirdan(await duranToplami(db, h, 'karar_bekliyor', g.uretimEmriId) - (await bekleyeninSartlisi(db, h, [g.uretimEmriId])).bekleyen);
+    return m < 0n ? -h.olcek.adede(-m) : h.olcek.adede(m);
+  };
+  // Aradaki sayılmamış operasyonun eksisi, ondan önceki hâlindir.
+  const sartsizlar: number[] = [];
+  for (const h of haller) { let n = 0; for (const x of [h, ...h.sonrasi]) n += await sartsizi(x); sartsizlar.push(n); }
+  let fazla = 0;
+  for (const x of sartliGirenler(alinanlar, haller, gecis)) fazla = Math.max(fazla, sartsizlar.slice(x.yeri).reduce((t, n) => t + n, 0) - x.saglam);
+  if (fazla <= 0) return;
+  const istenen = urun.miktari(BigInt(fazla) * 1000n), serbesti = enAzi(istenen, topla(await duranPay(db, urun, 'serbest', sahip), (x) => x.alinan));
+  if (serbesti > 0n) await serbestteniCevir(db, urun, 'sartli', { kisiId: g.kisiId, sahip, miktar: serbesti, aciklama: KUSURLU_GECIS });
+  await bekleyeniSartliYaz(db, g, urun, urun, istenen - serbesti);
 }
 const duranToplami = async (db: Db, h: ParcaHali, kalite: Kusur, uretimEmriId: number): Promise<bigint> => topla(await duranPay(db, h, kalite, tekIsinPayi(uretimEmriId)), (x) => x.alinan);
 // 5802: serbestin eksisini şartlı parça da kapatıyorsa giden odur; kırmızı ve bekleyen, ikisinin de yetmediği kadardır.

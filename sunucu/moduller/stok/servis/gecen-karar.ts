@@ -16,7 +16,7 @@ import { sartliSayilan } from './donen-parca.ts';
 import { ilerleyinceEksiyiKapat, onaylananlaEksiyiKapat } from './eksi-kapat.ts';
 import { malzemesiSerbestDegil, disaridanGirenler, giristekiler, type Hal, halleriKilitle, type HalStogu, isinHalleri, karantinasiz, karantinayiOku, stoktaOku, type YoldakiBekleyen } from './isin-halleri.ts';
 import { duranPay, HEPSI, serbestteniCevir } from './isin-payi.ts';
-import { kusurluGecisiYaz } from './kusurlu-gecis.ts';
+import { kusurluGecisiYaz, sirasizinSartiniYaz } from './kusurlu-gecis.ts';
 import { type AyrilabilirParca, parcaKalitesiniCevir, type ParcaKalitesiIstegi } from './olcum-ayirmasi.ts';
 import { korumali } from './ortak.ts';
 import { besledigiEmreAyir, ustIstekiKirmizilar } from './rezerve.ts';
@@ -134,6 +134,7 @@ export async function kaliteKarariYansit(db: Db, g: KaliteKarariYansimasi): Prom
   })));
   if (g.karar === 'onay') iletiler.push(...await onaydanSonra(db, g, binde(g.adet)));
   iletiler.push(...await korumali(() => kusurluGecisiYaz(db, g)), ...await ustIstekiKirmizilar(db));
+  await korumali(() => sirasizinSartiniYaz(db, g));
   return { uyari: tekSatir(iletiler) };
 }
 // adet: onaylanan (binde).

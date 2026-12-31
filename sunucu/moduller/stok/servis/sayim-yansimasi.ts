@@ -67,7 +67,7 @@ import {
   kararBorclari,
   kararEksisiniKapat,
 } from './hurda-yansimasi.ts';
-import { kusurluGecisiYaz } from './kusurlu-gecis.ts';
+import { kusurluGecisiYaz, sirasizinSartiniYaz } from './kusurlu-gecis.ts';
 import { enAzi, kararsiz } from './miras.ts';
 import { besledigiEmreAyir, karsiliksiziDus, SAYIMI_AZALDI, ustIstekiKirmizilar } from './rezerve.ts';
 import { verileniGeriAl } from './alt-parca.ts';
@@ -255,6 +255,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     if (fark > 0n && statuId !== null) await ayrilanlarinEksisiniKapat(db, g.kisiId, g.uretimEmriId);
     if (fark > 0n) for (const ileti of [...await korumali(() => kusurluGecisiYaz(db, g)), ...await ustIstekiKirmizilar(db)]) y.uyarilar!.add(ileti);
     if (fark > 0n) for (const ileti of await korumali(() => sayilanReddiniYaz(db, g.kisiId, g.uretimEmriId, statuId))) y.uyarilar!.add(ileti);
+    if (fark > 0n) await korumali(() => sirasizinSartiniYaz(db, g));
     return { uyari: y.uyarilar!.size === 0 ? null : [...y.uyarilar!].join(' ') };
   }
   // 5235: önce hurda, sonra sağlamın düzeltmesi girildiyse sağlamdan çıkan parça zaten hurdadır; hurdanın düşmemiş payı şimdi düşer.

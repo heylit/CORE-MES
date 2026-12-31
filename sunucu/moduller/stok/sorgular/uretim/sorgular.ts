@@ -1153,6 +1153,13 @@ export const baskaKusurlar = async (db: Db, g: { uretimEmriId: number; urunNo: n
         AND NOT EXISTS (SELECT 1 FROM unnest($3::text[]) b(baslik) WHERE starts_with(COALESCE(h.aciklama, ''), b.baslik))
       GROUP BY 1, 2`, [g.uretimEmriId, g.urunNo, [...g.basliklar]]);
 };
+// Şartını kalitenin kaldırdığı, işin parçası ve ürünü: işin kendi yazdığı (basliklar) sayılmaz. Karar lota verilir, iş yazılı olmayabilir.
+export const sartiKalkanlar = (db: Db, g: { uretimEmriId: number; basliklar: readonly string[] }): Promise<{ malzemeId: number; statuId: number | null; miktar: string }[]> =>
+  db.sorgu(
+    `SELECT h.malzeme_id AS "malzemeId", h.kaynak_statu_id AS "statuId", sum(h.miktar)::text AS miktar FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id
+      WHERE COALESCE(h.uretim_emri_id, p.uretim_emri_id) = $1 AND h.tur = 'transfer' AND h.kaynak_kalite_durumu = 'sartli' AND h.hedef_kalite_durumu = 'serbest' AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id
+        AND NOT EXISTS (SELECT 1 FROM unnest($2::text[]) b(baslik) WHERE starts_with(COALESCE(h.aciklama, ''), b.baslik))
+      GROUP BY 1, 2`, [g.uretimEmriId, [...g.basliklar]]);
 // 5383: işin kararla (ilk parça, ölçüm) kırmızıya alınmış miktarı, hâl hâl. haric: reddi daha önce işlenmiş ya da reddedildiği bilinmeyen parçanınkiler.
 export const islenmisRetler = (db: Db, emirler: readonly number[], basliklar: readonly string[], haric: readonly string[]): Promise<{ malzemeId: number; statuId: number | null; miktar: string }[]> =>
   db.sorgu(
