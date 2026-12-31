@@ -87,6 +87,23 @@ export function iadeEkli<T extends { id: number; adet: string }>(kalem: { miktar
 export const yerineAdayi = (miktar: number, iade: Pick<KalemIadesi, 'ek' | 'gonderilecek'>, emirdenGiden: number): number =>
   Math.max(0, Math.min(iade.gonderilecek, yuvarla(miktar + iade.ek - emirdenGiden)));
 
+// Yerine açılmış emirlerin henüz gitmemiş adedi. Doğrudan siparişten giden parça, yalnız kendisinden önce açılmış emrin biten adedinden
+// düşülür: emir açılmadan raftan giden yenisi o emrin ürünü değildir, açık işin adedi de daha rafa girmemiştir.
+export function gitmemisYerineUretimi(emirler: readonly { biten: number; acik: number; acilma: string }[], dogrudan: readonly { adet: number; zaman: string }[]): number {
+  const giden = dogrudan.map((s) => ({ adet: s.adet, an: Date.parse(s.zaman) }));
+  let toplam = 0;
+  for (const e of [...emirler].sort((a, b) => Date.parse(a.acilma) - Date.parse(b.acilma))) {
+    let biten = e.biten;
+    for (const s of giden.filter((x) => x.an >= Date.parse(e.acilma))) {
+      const pay = Math.min(biten, s.adet);
+      s.adet = yuvarla(s.adet - pay);
+      biten = yuvarla(biten - pay);
+    }
+    toplam = yuvarla(toplam + biten + e.acik);
+  }
+  return toplam;
+}
+
 export const IADE_KARARI_BOS = 'Yenisi gönderilecek ya da gönderilmeyecek adedi yazın.';
 export const IADE_KARARI_NEDENSIZ = 'Yenisi gönderilmeyecek adet için neden seçin.';
 export const IADE_KARARI_ACIKLAMASIZ = 'Neden "Diğer" ise açıklama yazın.';

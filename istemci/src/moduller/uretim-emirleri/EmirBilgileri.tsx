@@ -41,7 +41,7 @@ function bilgiSatirlari({ emir, adimli, veri }: BilgiGirdisi): BilgiSatiri[] {
     ...(veri?.kolHurdasi == null ? [] : [['Kollardaki hurda', String(veri.kolHurdasi)] satisfies BilgiSatiri]),
     // 4702: hesaplanan gün planın bitişidir; sipariş termini yalnız bilgidir, emrin teslimiyle aynı olsa da ayrı adla yazılır.
     ['Planlanan bitiş', planBitisiMetni(emir)],
-    ...(adimli?.bagliSiparis == null ? [] : [['Bağlı sipariş', `${adimli.bagliSiparis.no}${SIPARIS_SONU[adimli.bagliSiparis.durum] ?? ''}`] satisfies BilgiSatiri]),
+    ...(adimli?.bagliSiparis == null ? [] : [['Bağlı sipariş', `${adimli.bagliSiparis.no}${adimli.bagliSiparis.iadeKalemi === undefined ? '' : ` kalem ${String(adimli.bagliSiparis.iadeKalemi)} iadesinin yerine`}${SIPARIS_SONU[adimli.bagliSiparis.durum] ?? ''}`] satisfies BilgiSatiri]),
     ['Sipariş termini', emir.musteriTermini == null ? null : gunMetni(emir.musteriTermini)],
     ['Emrin teslimi', emir.termin == null ? null : gunMetni(emir.termin)],
     ['Açan', emir.acan.ad],

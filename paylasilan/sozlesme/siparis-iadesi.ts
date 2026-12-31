@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { zamanSemasi } from '../zaman.ts';
+import { emirDurumu } from './uretim-emirleri.ts';
 import { IADE_NEDENLERI } from './stok.ts';
 
 // 5818: müşteriden dönen parçanın yerine yenisi gidecek mi; kararı satış siparişte, her iade için verir.
@@ -20,6 +21,8 @@ export const siparisIadeKarariGovdesi = z.object({
   sonKararId: KIMLIK.nullable(),
   // Karar yüzünden fazla görünecek adet; kişi pencerede görüp onayladıysa gönderilir.
   gorulenFazla: miktar.optional(),
+  // Kişinin pencerede gördüğü adetle, dönenin yerine taslak üretim emri de açılır.
+  emirAdedi: z.number().int().min(1).max(1_000_000).optional(),
 }).strict();
 export const iadeFazlasiAyrintisi = z.object({ iadeFazlasi: miktar });
 
@@ -40,13 +43,23 @@ export const siparisIadesiSatiri = z.object({
 export const siparisIadeleriCevabi = z.object({
   // Kapalı siparişten yenisi gönderilmez.
   gonderilebilir: z.boolean(),
+  emirAcabilir: z.boolean(),
   kalemler: z.array(z.object({
     satirId: KIMLIK, birim: z.string().nullable(),
     // Depodan çıkan toplam; sipariş kalanı iadelerle birlikte hesaplanır.
     giden: miktar, kalan: miktar, fazla: miktar,
     donen: miktar, bekleyen: miktar, gonderilecek: miktar, yerineBekleyen: miktar,
     iadeler: z.array(siparisIadesiSatiri),
+    // Üretilen kalemde yerine açılmış emirler ve yenisi için emir adedinin hesabı (paylasilan/iade-yerine-emri.ts); öteki kalemde null.
+    uretim: z.object({
+      gonderilecek: miktar, ek: miktar, bosluk: z.number(), dogrudan: miktar, emirdeki: miktar,
+      // Emir buradan açılamıyorsa nedeni; kapalı siparişte ikisi de okunmaz.
+      engel: z.string().nullable(), serbest: miktar.nullable(),
+      emirler: z.array(z.object({ id: KIMLIK, no: z.string(), durum: emirDurumu, adet: miktar, acik: z.boolean() })),
+    }).nullable(),
   })),
+  // Bu kararla açılan emir.
+  acilanEmir: z.object({ no: z.string(), uyarilar: z.array(z.string()) }).optional(),
 });
 // Sipariş akışında kalemin iadesi; iadesi olmayan kalemde alan yoktur.
 export const kalemIadesiOzeti = z.object({ donen: miktar, bekleyen: miktar, gonderilecek: miktar, yerineBekleyen: miktar, ek: miktar });

@@ -6,10 +6,10 @@ import { numuneAdetleri } from '../kalite-merkezi/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { durumRevizyonlari, yururluktekiRevizyonIdleri, type DurumRotaAdimi } from '../rota/disari.ts';
 import { siparisDepoCikislari } from '../sevkiyat/disari.ts';
-import { uretilecekKalemler, type UretilecekKalem } from '../siparisler/disari.ts';
+import { uretilecekKalemler, yerineGidenKalemler, type UretilecekKalem } from '../siparisler/disari.ts';
 import { malzemeStokDurumlari } from '../stok/disari.ts';
 import {
-  acikAdimKalanlari, emirlerinDugumleri, emirlerinProjeleri, emirSonlari, projelerinBagsizBitmisEmirleri, rotasizIsEmirleri, siparisSatirlarininEmirTakvimleri, siparisSatirlarininGelirEmirleri,
+  acikAdimKalanlari, emirlerinDugumleri, emirlerinProjeleri, emirSonlari, iadeYerineKalemleri, projelerinBagsizBitmisEmirleri, rotasizIsEmirleri, siparisSatirlarininEmirTakvimleri, siparisSatirlarininGelirEmirleri,
   siparisSatirlarininGelirTelafileri, type PlanIsEmri,
 } from '../uretim-emirleri/disari.ts';
 import { planNumunesi, type PlanNumunesi } from './kurallar.ts';
@@ -48,7 +48,10 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
     const isler = await planlanacakIsler(db, { taslakDahil: true });
     // Açık adım kümesi Kokpit'inkidir; taslak yalnız adıyla söylenir.
     const acik = isler.filter((i) => i.durum !== 'taslak');
-    const projeEmirleri = acik.filter((i) => i.siparisSatiriId == null);
+    const kalemsiz = acik.filter((i) => i.siparisSatiriId == null);
+    // 5818: müşteriden dönenin yerine açılan emir siparişin istediği adedi karşılamaz.
+    const yerine = await iadeYerineKalemleri(db, kalemsiz.map((i) => i.uretimEmriId));
+    const projeEmirleri = kalemsiz.filter((i) => !yerine.has(i.uretimEmriId));
     const kalanIs = await kalanIsiOku(acik);
     if (yetki.siparis) await kalemleriOku(await emirlerinProjeleri(db, projeEmirleri.map((i) => i.uretimEmriId)), projeEmirleri, kalanIs);
     const planli = elle.filter((e) => e.aylar.length > 0);
@@ -95,8 +98,11 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
     const telafiler = await siparisSatirlarininGelirTelafileri(db, idler);
     const takvimler = new Map((await siparisSatirlarininEmirTakvimleri(db, idler)).map((t) => [t.emirId, t.takvimId]));
     const sevkler = new Map<number, { takvimId: number | null; adet: number }[]>();
+    // 5818: müşteriden dönenin yerine giden adet siparişin istediğini azaltmaz.
+    const yerineGiden = await yerineGidenKalemler(db, idler);
     for (const c of await siparisDepoCikislari(db, idler, [])) {
-      if (c.satisSiparisSatiriId !== null) sevkler.set(c.satisSiparisSatiriId, [...(sevkler.get(c.satisSiparisSatiriId) ?? []), { takvimId: c.satisTakvimId, adet: Number(c.adet) }]);
+      const adet = Number(c.adet) - (yerineGiden.get(c.kalemId) ?? 0);
+      if (c.satisSiparisSatiriId !== null && adet > 0) sevkler.set(c.satisSiparisSatiriId, [...(sevkler.get(c.satisSiparisSatiriId) ?? []), { takvimId: c.satisTakvimId, adet }]);
     }
     const acik = new Map(kalemler.map((k) => [k.siparisSatiriId, acilmamisTeslimler({
       miktar: k.miktar, termin: k.termin, takvim: k.takvim, telafiler: telafiler.get(k.siparisSatiriId) ?? [], sevkler: sevkler.get(k.siparisSatiriId) ?? [],

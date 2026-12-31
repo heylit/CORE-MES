@@ -11,6 +11,8 @@ export interface SiparisEmriSatiri {
   emirTuru: EmirTuru;
   adet: number;
   siparisSatiriId: number | null;
+  // 5818: müşteriden dönenin yerine açılan emrin kalemi.
+  iadeSiparisSatiriId: number | null;
   siparisPartiId: number | null;
   projeId: number | null;
   // Kalemden çözülmüş emrin geldiği sipariş; kaleme bağlıyken ve sütundan önce çözülmüş emirde null.
@@ -25,7 +27,7 @@ export interface SiparisEmriSatiri {
 }
 const SECIM = `e.id, e.emir_no AS "emirNo", e.durum, e.arsiv, e.malzeme_no AS "malzemeNo", e.emir_turu AS "emirTuru", e.adet,
   e.siparis_satiri_id AS "siparisSatiriId", e.siparis_parti_id AS "siparisPartiId", e.proje_id AS "projeId",
-  e.cozulen_siparis_id AS "cozulenSiparisId",
+  e.iade_siparis_satiri_id AS "iadeSiparisSatiriId", e.cozulen_siparis_id AS "cozulenSiparisId",
   e.acilis_kaynagi AS "acilisKaynagi", e.rota_bekliyor AS "rotaBekliyor", e.surum, e.patlatma_id IS NOT NULL AS "cokKatmanli",
   EXISTS (SELECT 1 FROM uretim_emri a WHERE a.ust_emir_id = e.id AND a.durum IN ('taslak', 'planli', 'basladi')) AS "altVar"`;
 
@@ -60,6 +62,10 @@ export function siparisEmirleri(
       ORDER BY e.id`,
     [[...kalemIdleri], cozulen?.siparisId ?? null, [...cozulen?.sahipsizProjeleri ?? []]],
   );
+}
+
+export function kalemlerinIadeEmirleri(db: Db, kalemIdleri: readonly number[]): Promise<SiparisEmriSatiri[]> {
+  return db.sorgu<SiparisEmriSatiri>(`SELECT ${SECIM} FROM uretim_emri e WHERE e.iade_siparis_satiri_id = ANY($1::int[]) ORDER BY e.id`, [[...kalemIdleri]]);
 }
 
 export function siparisEmirleriKilitle(db: Db, idler: readonly number[]): Promise<SiparisEmriSatiri[]> {

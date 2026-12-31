@@ -25,7 +25,7 @@ import { firmaAdlari, firmaAra, firmaKonumlari, firmaOzeti, firmaOzetleri, firma
 import type { FirmaDegistiOlayi, FirmaKonumu } from '../musteri-tedarikci/disari.ts';
 import type { AyarDegistiOlayi } from '../ayarlar/disari.ts';
 import { sevkEdilecekKalemler, siparisinSatirOzetleri, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { donmusFasonGidisleri, emirNolari, fasonHareketiOzeti, siparisSatirlarininEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { donmusFasonGidisleri, emirNolari, fasonHareketiOzeti, siparisSatirlarininEmirleri, uretimEmriOzeti, uretimEmriOzetleri, iadeYerineKalemleri } from '../uretim-emirleri/disari.ts';
 import type { EmirBittiOlayi, FasonHareketiOlayi, FasonTamamlandiOlayi } from '../uretim-emirleri/disari.ts';
 import { talepNolari } from '../satin-alma/disari.ts';
 import type { AlimOlayi } from '../satin-alma/disari.ts';
@@ -691,7 +691,8 @@ export const kalemdenCikanAdet: CikanAdetCozucusu = (db, uretimEmriId, kalemId) 
 // 4695: adedi yazılmış kalemi olan emir yeniden bitmiştir; yalnız fark yazılır.
 export async function emirBittiYansit(db: Db, olay: EmirBittiOlayi): Promise<void> {
   const emir = await uretimEmriOzeti(db, olay.uretimEmriId);
-  if (emir === null) return;
+  // 5818: müşteriden dönenin yerine açılan emrin ürünü siparişin satırından gider, ikinci kez listelenmez.
+  if (emir === null || (await iadeYerineKalemleri(db, [emir.id])).size > 0) return;
   const istenenTarih = emir.teslim === null ? null : emir.teslim.slice(0, 10);
   const kalemler = await sorgu.emrinUrunKalemleri(db, emir.id);
   for (const k of kalemler.filter((x) => x.cikti && x.adet === null)) {

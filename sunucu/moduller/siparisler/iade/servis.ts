@@ -13,8 +13,9 @@ import { kalemler as siparisKalemleri, kalemleriGetir, siparisiAcan, siparisKili
 import { grupla, IADE_KARARI_DEGISTI, iadeHali, iadeKarariReddi, kalemKalani, tasinanKarar, type KalemIadesi } from './kurallar.ts';
 import { iadeleriHesapla, kalemIadeleri, kararHali, type SiparisIadesi } from './okuma.ts';
 import * as sorgular from './sorgular.ts';
+import { acikYerineEmirleri, yerineEmriAc, yerineEmriAcabilir, yerineKilidi, yerineUretimleri } from './yerine-uretim.ts';
 
-export async function siparisIadeleri(db: Db, siparisId: number): Promise<SiparisIadeleriCevabi> {
+export async function siparisIadeleri(db: Db, kullanici: Kullanici, siparisId: number): Promise<SiparisIadeleriCevabi> {
   const [siparis] = await siparisleriGetir(db, [siparisId]);
   if (siparis === undefined) throw bulunamadi('Sipariş bulunamadı.');
   const satirlar = await siparisKalemleri(db, siparisId);
@@ -22,14 +23,15 @@ export async function siparisIadeleri(db: Db, siparisId: number): Promise<Sipari
   const iadeli = satirlar.filter((k) => iadeler.has(k.id));
   const takvimler = await takvimleriGetir(db, iadeli.map((k) => k.id));
   const kartlar = await malzemeOzetleri(db, iadeli.map((k) => k.malzeme_no));
+  const uretimler = await yerineUretimleri(db, iadeli, iadeler, siparis.durum === 'onayli');
   const kisiler = await kisiAdlari(db, [...new Set([...iadeler.values()].flatMap((k) => k.iadeler.flatMap((x) => x.kararlar.map((y) => y.kisiId))))]);
   return {
-    gonderilebilir: siparis.durum === 'onayli',
+    gonderilebilir: siparis.durum === 'onayli', emirAcabilir: yerineEmriAcabilir(kullanici),
     kalemler: iadeli.map((k) => {
       const i = iadeler.get(k.id)!;
       return {
         satirId: k.id, birim: kartlar.get(k.malzeme_no)?.birim ?? null, giden: i.giden, ...kalemKalani(Number(k.miktar), i.giden, i),
-        donen: i.donen, bekleyen: i.bekleyen, gonderilecek: i.gonderilecek, yerineBekleyen: i.yerineBekleyen,
+        donen: i.donen, bekleyen: i.bekleyen, gonderilecek: i.gonderilecek, yerineBekleyen: i.yerineBekleyen, uretim: uretimler.get(k.id) ?? null,
         iadeler: i.iadeler.map(({ iade, eski, kararlar }): SiparisIadesiSatiri => ({
           malKabulSatiriId: iade.malKabulSatiriId, malKabulId: iade.malKabulId, malKabulNo: iade.malKabulNo, an: iade.an, lotNo: iade.lotNo,
           teslimSira: takvimler.find((t) => t.id === iade.takvimId)?.sira ?? null, neden: iade.neden, aciklama: iade.aciklama,
@@ -44,6 +46,7 @@ export async function siparisIadeleri(db: Db, siparisId: number): Promise<Sipari
 
 const sayi = (n: number): string => n.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
 export async function iadeKarariVer(db: Db, kullanici: Kullanici, siparisId: number, g: SiparisIadeKarariGovdesi): Promise<SiparisIadeleriCevabi> {
+  if (g.emirAdedi !== undefined) await yerineKilidi(db, siparisId);
   const siparis = await siparisKilitle(db, siparisId);
   if (siparis === null) throw bulunamadi('Sipariş bulunamadı.');
   const satirlar = await siparisKalemleri(db, siparisId);
@@ -70,9 +73,11 @@ export async function iadeKarariVer(db: Db, kullanici: Kullanici, siparisId: num
     throw onayGerekli(`Bu kararla ${sayi(fazla(sonra))} ${birim ?? 'adet'} fazla görünecek: siparişten çok gönderilmiş olacak.`, { iadeFazlasi: fazla(sonra) });
   }
   await sorgular.iadeKarariYaz(db, { malKabulSatiriId: g.malKabulSatiriId, siparisSatiriId: kalem.id, ...yeni, baslangic, kisiId: kullanici.id });
+  const acilanEmir = g.emirAdedi === undefined ? null
+    : await yerineEmriAc(db, kullanici, { kalem, iade: sonra, kararAdedi: yeni.gonderilecek, gorulenAdet: g.emirAdedi, onayli: siparis.durum === 'onayli' });
   await siparisDegistiBildir(db, { siparisId, kullanici });
   await iadeIsiniGuncelle(db, kullanici.id, siparisId, false);
-  return siparisIadeleri(db, siparisId);
+  return { ...await siparisIadeleri(db, kullanici, siparisId), ...(acilanEmir === null ? {} : { acilanEmir }) };
 }
 
 // Karar bekleyen iadesi olan siparişin tek işi vardır: siparişi açana gider, bütün iadelerin kararı verilince ya da iade kalkınca kapanır.
@@ -143,9 +148,10 @@ export async function iadeGeriGonderildi(db: Db, kullanici: Pick<Kullanici, 'id'
     const [acan, [siparis]] = [await siparisiAcan(db, siparisId), await siparisleriGetir(db, [siparisId])];
     if (satirlar.length === 0 || acan === null || siparis === undefined) continue;
     const kartlar = await malzemeOzetleri(db, satirlar.map(({ k }) => k.malzeme_no));
+    const emirler = await acikYerineEmirleri(db, satirlar.map(({ k }) => k.id));
     await bildirimGonder(db, {
       tur: 'siparisler.iade-yerine-gonderim-dustu', kayitNo: siparis.no, baslik: `İade müşteriye geri gönderildi: ${siparis.no}`,
-      metin: `${satirlar.map(({ k, fark }) => `Kalem ${String(k.sira)}: ${sayi(fark)} ${kartlar.get(k.malzeme_no)?.birim ?? 'adet'}`).join('; ')} için yenisi artık beklenmiyor.`,
+      metin: `${satirlar.map(({ k, fark }) => `Kalem ${String(k.sira)}: ${sayi(fark)} ${kartlar.get(k.malzeme_no)?.birim ?? 'adet'}`).join('; ')} için yenisi artık beklenmiyor.${emirler.length === 0 ? '' : ` Yerine açılmış ${emirler.join(', ')} duruyor; gerekmiyorsa iptal edin.`}`,
       yol: `/siparisler/${String(siparisId)}`, kaynakKimlik: String(siparisId), kisiler: [acan], haric: kullanici.id,
     });
   }

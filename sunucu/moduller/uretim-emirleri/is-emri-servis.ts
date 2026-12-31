@@ -526,6 +526,8 @@ export interface UretimEmriGirdisi {
   projeId?: number | null;
   // Projenin siparişindeki onaylı satır (176 a); verilirse proje zorunludur.
   siparisSatiriId?: number | null;
+  // 5818: müşteriden dönenin yerine açılan emrin kalemi; siparisSatiriId verilmez, emir kaleme kendiliğinden de bağlanmaz.
+  iadeSiparisSatiriId?: number | null;
   // 3244 b: satırın üretim çeşidi partisi; verilirse emrin türü partinin türüdür.
   siparisPartiId?: number | null;
   // Girdiler serbest stoktan emre ayrılsın mı (formda varsayılan açık); verilmezse ayrılmaz.
@@ -760,6 +762,7 @@ interface DenetlenmisBaslik {
   eskiRevizyonGerekcesi: string | null;
   proje: { id: number; kod: string; firmaKodu: string | null } | null;
   siparisSatiriId: number | null;
+  iadeSiparisSatiriId: number | null;
   teslim: string | null;
   teslimBagli: boolean;
   siparisPartiId: number | null;
@@ -791,7 +794,14 @@ async function basligiDenetle(db: Db, g: EmirBasligi): Promise<DenetlenmisBaslik
   const siparisler = [];
   for (const id of [...(proje?.siparisIdleri ?? [])].sort((a, b) => a - b)) siparisler.push(await siparisKilitliAyrinti(db, id));
   const besleme = besledigiDenetle(g);
-  if (siparisSatiriId === null && siparisler.length > 0 && besleme === null) {
+  const iadeSiparisSatiriId = g.iadeSiparisSatiriId ?? null;
+  // Yerine emrinin telafisi ve ayrılan partisi de siparişin üretimi değildir.
+  const yerine = iadeSiparisSatiriId !== null || (g.telafiKaynakEmirId != null && (await s.iadeYerineIsleri(db, [g.telafiKaynakEmirId])).length > 0);
+  if (iadeSiparisSatiriId !== null) {
+    const ihlal = siparisSatiriIhlali((await siparisSatiriOzetleri(db, [iadeSiparisSatiriId])).get(iadeSiparisSatiriId) ?? null, proje?.siparisIdleri, g.malzemeNo);
+    if (ihlal !== null) throw cakisma(ihlal);
+  }
+  if (siparisSatiriId === null && siparisler.length > 0 && besleme === null && !yerine) {
     const secim = kendiligindenSatir(siparisler, g.malzemeNo);
     if ('ihlal' in secim) throw dogrulama(secim.ihlal, 'siparisSatiriId');
     siparisSatiriId = secim.satirId;
@@ -820,11 +830,11 @@ async function basligiDenetle(db: Db, g: EmirBasligi): Promise<DenetlenmisBaslik
   const tarihIhlali = teslimIhlali(baslangic, teslim.teslim);
   if (tarihIhlali !== null) throw dogrulama(tarihIhlali, 'teslim');
   const rev = await emirRevizyonu(db, g.malzemeNo);
-  const revIhlali = emirEskiRevizyonIhlali(rev === null ? null : { ...rev, kod: urun.kod }, g.eskiRevizyonGerekcesi ?? null, siparisSatiriId !== null);
+  const revIhlali = emirEskiRevizyonIhlali(rev === null ? null : { ...rev, kod: urun.kod }, g.eskiRevizyonGerekcesi ?? null, siparisSatiriId !== null || yerine);
   if (revIhlali !== null) throw dogrulama(revIhlali, 'eskiRevizyonGerekcesi');
   const eskiRevizyonGerekcesi = rev === null || rev.yururlukte ? null : (g.eskiRevizyonGerekcesi?.trim() || null);
   return {
-    urun, oncelik, baslangic, aciklama, emirTuru, eskiRevizyonGerekcesi, proje: proje === null ? null : { id: proje.id, kod: proje.kod, firmaKodu: proje.firmaKodu }, siparisSatiriId,
+    urun, oncelik, baslangic, aciklama, emirTuru, eskiRevizyonGerekcesi, proje: proje === null ? null : { id: proje.id, kod: proje.kod, firmaKodu: proje.firmaKodu }, siparisSatiriId, iadeSiparisSatiriId,
     teslim: teslim.teslim, teslimBagli: teslim.bagli, siparisPartiId, uyarilar,
   };
 }
@@ -852,7 +862,7 @@ export function testAcilisKontrolModeli(m: KontrolModeli): void { acilisKontrolM
 
 async function basligiYaz(
   db: Db, acanId: number, g: EmirBasligi, b: DenetlenmisBaslik, kaynakRotaRevizyonId: number | null, istasyonId: number | null,
-  ek: { acilisKaynagi: 'siparis_onayi'; rotaBekliyor: boolean } | null = null,
+  ek: { acilisKaynagi: 'siparis_onayi' | null; rotaBekliyor: boolean } | null = null,
 ): Promise<{ id: number; parcaUyarisi: string | null }> {
   const parcaNo = b.urun.kod.slice(0, 60);
   // Numara ve sayaç "Numara kuralları" ayarındadır; sayaç bu işlemin içinde ilerler, emir eklenmezse geri alınır.
@@ -866,7 +876,7 @@ async function basligiYaz(
     parcaNo, parcaAd: (b.urun.ad ?? b.urun.kod).slice(0, 120), adet: g.adet, istasyonId,
     malzemeNo: g.malzemeNo, kaynakRotaRevizyonId, oncelik: b.oncelik, baslangic: b.baslangic, teslim: b.teslim, aciklama: b.aciklama,
     durum: g.taslak === true ? 'taslak' : 'planli', kontrolModeli: acilisKontrolModeli, emirTuru: b.emirTuru, emirNo, projeId: b.proje?.id ?? null,
-    siparisSatiriId: b.siparisSatiriId, patlatmaId: g.patlatmaId ?? null, teslimBagli: b.teslimBagli, siparisPartiId: b.siparisPartiId,
+    siparisSatiriId: b.siparisSatiriId, iadeSiparisSatiriId: b.iadeSiparisSatiriId, patlatmaId: g.patlatmaId ?? null, teslimBagli: b.teslimBagli, siparisPartiId: b.siparisPartiId,
     acilisKaynagi: g.smartesNo == null ? (ek?.acilisKaynagi ?? null) : 'smartes', smartesNo: g.smartesNo ?? null, rotaBekliyor: ek?.rotaBekliyor ?? false, eskiRevizyonGerekcesi: b.eskiRevizyonGerekcesi,
     parcaRevizyonu: parca.yazi, telafiKaynakEmirId: g.telafiKaynakEmirId ?? null, besledigiEmirId: g.besledigiEmirId ?? null, besledigiDugum: g.besledigiDugum ?? null,
   }, acanId);
@@ -911,7 +921,7 @@ export async function rotasizEmirAc(db: Db, kullanici: Kullanici, g: EmirBasligi
 export async function rotaBekleyenEmirAc(db: Db, kullanici: Kullanici, g: EmirBasligi): Promise<{ uretimEmriId: number }> {
   const acanId = islemDenetle(kullanici, ['uretim-emirleri.emir-ac', 'rota.emre-kopyala']);
   const b = await basligiDenetle(db, g);
-  const uretimEmriId = (await basligiYaz(db, acanId, { ...g, taslak: true }, b, null, null, { acilisKaynagi: 'siparis_onayi', rotaBekliyor: true })).id;
+  const uretimEmriId = (await basligiYaz(db, acanId, { ...g, taslak: true }, b, null, null, { acilisKaynagi: g.iadeSiparisSatiriId == null ? 'siparis_onayi' : null, rotaBekliyor: true })).id;
   await acilanEmriHaberVer(db, uretimEmriId, acanId);
   return { uretimEmriId };
 }
@@ -1568,9 +1578,11 @@ const fasonFazlalari = (gidis: FasonGidisFazlasi | undefined, bildirimler: reado
 // Bütün adımlarıyla emir: stok, rota ve plan hesabı karar bekleyen parçanın adımlarını da bilir. Ekrana giden okuma adimliGorunum'dur.
 export const adimliAyrinti = (db: Db, id: number): Promise<AdimliEmirAyrintisi> => ayrintiOku(db, id, new Set(), false);
 export const adimliGorunum = async (db: Db, id: number): Promise<AdimliEmirAyrintisi> => ayrintiOku(db, id, await s.gizliAdimlar(db, [id]), true);
-async function bagliSiparis(db: Db, satirId: number | null): Promise<AdimliEmirAyrintisi['bagliSiparis']> {
+async function bagliSiparis(db: Db, e: { siparisSatiriId: number | null; iadeSiparisSatiriId: number | null }): Promise<AdimliEmirAyrintisi['bagliSiparis']> {
+  const satirId = e.siparisSatiriId ?? e.iadeSiparisSatiriId;
   const satir = satirId === null ? undefined : (await siparisSatiriOzetleri(db, [satirId])).get(satirId);
-  return satir === undefined ? null : { no: satir.siparisNo, durum: satir.siparisDurumu };
+  if (satir === undefined) return null;
+  return { no: satir.siparisNo, durum: satir.siparisDurumu, ...(e.iadeSiparisSatiriId === null ? {} : { iadeKalemi: satir.sira }) };
 }
 async function ayrintiOku(db: Db, id: number, gizli: ReadonlySet<number>, ekran: boolean): Promise<AdimliEmirAyrintisi> {
   const e = await s.ustEmirBul(db, id);
@@ -1681,7 +1693,7 @@ async function ayrintiOku(db: Db, id: number, gizli: ReadonlySet<number>, ekran:
     },
     altParcaEmirleri: await s.besleyenEmirler(db, id),
     dagitilmamisTakvim: (await dagitilmamisTakvimler(db, [id])).get(id) ?? null,
-    ...(ekran ? { bagliSiparis: await bagliSiparis(db, e.siparisSatiriId) } : {}),
+    ...(ekran ? { bagliSiparis: await bagliSiparis(db, e) } : {}),
     kilitler: { ...emirKilitleri(kilitEmri), isEmirleri: gorunen.map((i) => ({ opNo: i.opNo, ...isEmriKilitleri(kilitEmri, i) })) },
     eski: eski === null ? null : {
       durum: eski.eskiDurum, istasyon: istasyonAdi(ad, eski.istasyonId), baslama: eski.baslama, bitis: eski.bitis, saglamAdet: eski.saglamAdet,
@@ -3191,7 +3203,7 @@ export interface BolmeRotasi {
   turunRotasi: (db: Db, malzemeNo: number, emirTuru: EmirTuru, secilenRotaId?: number | null) => Promise<{ rotaId: number; ad: string; revizyonId: number | null; elle: boolean } | null>;
   revizyonunRotasi: (db: Db, revizyonId: number) => Promise<number | null>;
   emreKopyala: (db: Db, kullanici: Kullanici, revizyonId: number, g: {
-    adet: number; teslim: string | null; baslangic?: string | null; oncelik: number; taslak: boolean; projeId: number | null; siparisSatiriId: number | null;
+    adet: number; teslim: string | null; baslangic?: string | null; oncelik: number; taslak: boolean; projeId: number | null; siparisSatiriId: number | null; iadeSiparisSatiriId?: number | null;
     siparisPartiId: number | null; emirTuru: EmirTuru; aciklama?: string | null; telafiKaynakEmirId?: number | null; bolunenTuru?: boolean;
   }) => Promise<{ uretimEmriId: number }>;
   rezervesiVar?: (db: Db, emirId: number) => Promise<boolean>;
@@ -3409,7 +3421,7 @@ async function dagit(
     if (k.ayri !== null && rota !== undefined) {
       const { uretimEmriId } = await rota.emreKopyala(db, kullanici, k.ayri.revizyonId!, {
         adet: k.adet, teslim: e.teslim, baslangic: e.baslangic, oncelik: e.oncelik, taslak: e.durum === 'taslak', projeId: e.projeId,
-        siparisSatiriId: e.siparisSatiriId, siparisPartiId: null, emirTuru: k.emirTuru, aciklama: e.aciklama,
+        siparisSatiriId: e.siparisSatiriId, iadeSiparisSatiriId: e.iadeSiparisSatiriId, siparisPartiId: null, emirTuru: k.emirTuru, aciklama: e.aciklama,
         // 4322 (Risk n4): rotası seçilen telafi partisi de aynı kaynağın telafisidir (telafi türü kaynaksız yazılmaz).
         telafiKaynakEmirId: k.emirTuru === 'telafi' ? e.telafiKaynakEmirId : null, bolunenTuru: true,
       });

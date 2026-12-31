@@ -271,6 +271,10 @@ describe('Emir sayfası: bağlı sipariş (5819)', () => {
       expect(bilgi('Bağlı sipariş')).toBe(yazi);
       cleanup();
     }
+    await sayfa({ uclar: { 'GET /adimli-emirler/5': () => json(200, { emir: { ...ADIMLI, bagliSiparis: { no: 'ORN-SS-1', durum: 'kapandi', iadeKalemi: 2 } } }) }, adres: '?sekme=bilgi' });
+    await screen.findByText('Bağlı sipariş', { selector: 'dt' });
+    expect(bilgi('Bağlı sipariş')).toBe('ORN-SS-1 kalem 2 iadesinin yerine · Tamamlandı');
+    cleanup();
     await sayfa({ uclar: { 'GET /adimli-emirler/5': () => json(200, { emir: { ...ADIMLI, bagliSiparis: null } }) }, adres: '?sekme=bilgi' });
     await screen.findByText('Öncelik', { selector: 'dt' });
     expect(screen.queryByText('Bağlı sipariş')).toBeNull();

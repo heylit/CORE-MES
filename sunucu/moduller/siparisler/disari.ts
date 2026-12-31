@@ -40,6 +40,7 @@ export { teslimSevkiCozucusuKaydet as teslimSevkiCozucusu, type TeslimSevki } fr
 export { iadeDuzeltildi, iadeGeriGonderildi, iadeKabulEdildi } from './iade/servis.ts';
 export { satirIadeleri, yerineGidenKalemler, siparisIadeCozucusuKaydet as siparisIadeCozucusu, type SiparisIadesi } from './iade/okuma.ts';
 export { iadeEkli } from './iade/kurallar.ts';
+export { iadeYerineCozuculeriKaydet as iadeYerineCozuculeri, YERINE_ADEDI_DEGISTI, YERINE_KARARSIZ, YERINE_URETILMEZ } from './iade/yerine-uretim.ts';
 // 4827: sipariş listesinin fazla süzgeci; hesabı sevkiyat verir (kablolama).
 export { fazlaliSiparisCozucusu } from './servis.ts';
 // 4001-7: RFQ'nun toplantıları toplantı modülünden; kablolama.ts kaydeder.

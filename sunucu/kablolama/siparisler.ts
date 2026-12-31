@@ -8,7 +8,7 @@ import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import {
   musteriProjesiOkuyucuKaydet, satisProjesiAciciKaydet, satisProjesiAdYaziciKaydet, satisProjesiOkuyucuKaydet, silinenTeklifArsivleyiciKaydet, siparisProjeBaglayiciKaydet,
 } from '../moduller/siparisler/disari.ts';
-import { acikSevkIsleri, ayirmaNotu, talepNotu, adetEtkisiCozucusu, type AdetEtkisiCozucusu, bagliSevkCozucusu, bagliTalepCozucusu, fazlaliSiparisCozucusu, iadeEkli, satirIadeleri, siparisIadeCozucusu, bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisKapandiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu, teslimSevkiCozucusu, type TeslimSevki } from '../moduller/siparisler/disari.ts';
+import { acikSevkIsleri, ayirmaNotu, talepNotu, adetEtkisiCozucusu, type AdetEtkisiCozucusu, bagliSevkCozucusu, bagliTalepCozucusu, fazlaliSiparisCozucusu, iadeEkli, satirIadeleri, siparisIadeCozucusu, iadeYerineCozuculeri, bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisKapandiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu, teslimSevkiCozucusu, type TeslimSevki } from '../moduller/siparisler/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import { rfqToplantilari as toplantiRfqToplantilari } from '../moduller/toplantilar/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
@@ -132,6 +132,10 @@ export function siparislerBaglari(): Bag[] {
     bag('sipariş akışı eksikleri -> sipariş kapatma', kapanisEksigiCozucusu, akis.siparisKapanisEksikleri),
     bag('teslim performansı -> depo çıkışları (sevkiyat, emir takvim bağı)', teslimSevkiCozucusu, teslimSevkleri),
     bag('müşteri iadeleri -> siparişin kalanı ve iade kararı (5818)', siparisIadeCozucusu, stok.siparisIadeleri),
+    bag('müşteriden dönenin yerine üretim emri (5818)', iadeYerineCozuculeri, uretimEmirleri.iadeYerineUretimleri && uretimEmirleri.iadeYerineEngeli && uretimEmirleri.iadeYerineEmriAcabilir && uretimEmirleri.iadeYerineKilidi && uretimEmirleri.iadeYerineEmriAc && stok.yeniIseSerbest && (() => ({
+      uretimler: uretimEmirleri.iadeYerineUretimleri, engel: uretimEmirleri.iadeYerineEngeli, acabilir: uretimEmirleri.iadeYerineEmriAcabilir, kilitle: uretimEmirleri.iadeYerineKilidi, ac: uretimEmirleri.iadeYerineEmriAc,
+      serbest: async (db: Db, k: { satirId: number; malzemeNo: number }) => (await stok.yeniIseSerbest(db, [k.malzemeNo], { iadesizSatir: k.satirId })).get(k.malzemeNo)?.serbest ?? 0,
+    }))),
     bag('sipariş listesinin fazla süzgeci -> sevkiyat', fazlaliSiparisCozucusu, sevkiyat.fazlaliSiparisler),
     bag('teklif denemesi -> siparişler (planlama motoru)', teklifDenemeCozucusu, teklifDene),
     bag('RFQ toplantıları -> siparişler (4001-7)', rfqToplantiCozucusu, toplantiRfqToplantilari),

@@ -18,7 +18,7 @@ const iade = (ek: Partial<Iade> = {}): Iade => ({
   donen: 2, bekleyen: 2, gonderilecek: 0, gonderilmeyecek: 0, eski: false, kararlar: [], ...ek,
 });
 const cevapla = (i: Iade[], ek: Partial<SiparisIadeleriCevabi> = {}): SiparisIadeleriCevabi => ({
-  gonderilebilir: true, kalemler: i.length === 0 ? [] : [{ satirId: 50, birim: 'adet', giden: 7, kalan: 5, fazla: 0, donen: 2, bekleyen: 2, gonderilecek: 0, yerineBekleyen: 0, iadeler: i }], ...ek,
+  gonderilebilir: true, emirAcabilir: true, kalemler: i.length === 0 ? [] : [{ satirId: 50, birim: 'adet', giden: 7, kalan: 5, fazla: 0, donen: 2, bekleyen: 2, gonderilecek: 0, yerineBekleyen: 0, uretim: null, iadeler: i }], ...ek,
 });
 const SIPARIS = {
   id: 5, no: 'SS-2026-0005', surum: 3, durum: 'onayli', arsiv: null, satirlar: [{ id: 50, sira: 1, malzemeNo: 31, malzemeKodu: 'ORN-1', malzemeAdi: 'ORN Flanş', karsilama: 'uret' }],
@@ -84,7 +84,7 @@ describe('5818: siparişe dönen parça', () => {
     kaydet(p);
     expect(p.getByRole('alert').textContent).toBe('Bir seçenek seçin.');
     fireEvent.click(p.getByRole('radio', { name: 'Gönderilecek' }));
-    expect(p.getByText(/Üretim emri kendiliğinden açılmaz/)).toBeTruthy();
+    expect(p.queryByRole('checkbox')).toBeNull();
     kaydet(p);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(yazilan).toEqual([{ malKabulSatiriId: 90, gonderilecek: '2', gonderilmeyecek: '0', neden: null, aciklama: null, sonKararId: null }]);
@@ -149,5 +149,68 @@ describe('5818: siparişe dönen parça', () => {
     fireEvent.click(await p.findByRole('button', { name: 'Kaydı yenile' }));
     expect(yazilan.map((g) => [g.gonderilecek, g.gonderilmeyecek, g.neden])).toEqual([['0', '2', 'ayri_siparis']]);
     await waitFor(() => expect(okuma()).toBe(2));
+  });
+
+  type Uretim = NonNullable<SiparisIadeleriCevabi['kalemler'][number]['uretim']>;
+  // 12 adetlik sipariş, emrin ürününden 7 gitti; dönenin kararı daha yok.
+  const uretim = (ek: Partial<Uretim> = {}): Uretim => ({ gonderilecek: 0, ek: 0, bosluk: 5, dogrudan: 0, emirdeki: 0, engel: null, serbest: 0, emirler: [], ...ek });
+  const uretilen = (u: Uretim, i: Iade[] = [iade()], ek: Partial<SiparisIadeleriCevabi> = {}): SiparisIadeleriCevabi => { const c = cevapla(i, ek); return { ...c, kalemler: c.kalemler.map((k) => ({ ...k, uretim: u })) }; };
+  const emir = (ek: Partial<Uretim['emirler'][number]> = {}): Uretim['emirler'][number] => ({ id: 70, no: 'ÜE-ORN-70', durum: 'taslak', adet: 2, acik: true, ...ek });
+  const kutu = (p: ReturnType<typeof within>) => p.queryByRole('checkbox') as HTMLInputElement | null;
+
+  it('5818 dilim 2: kutu işaretsiz gelir, adedi seçime göre yazar; işaretlenince görülen adet yollanır ve fazla onayında korunur', async () => {
+    const { yazilan } = kur(uretilen(uretim({ serbest: 3 })), {
+      yaz: (g) => (g.gorulenFazla === 1 ? json(200, uretilen(uretim(), [iade()], { acilanEmir: { no: 'ÜE-ORN-70', uyarilar: [] } })) : json(409, { kod: 'ONAY_GEREKLI', mesaj: '1 adet fazla görünecek.', ayrinti: { iadeFazlasi: 1 } } satisfies HataGovdesi)),
+    });
+    const p = await ac();
+    expect([kutu(p), p.queryByText(/Depoda serbest/)]).toEqual([null, null]);
+    fireEvent.click(p.getByRole('radio', { name: 'Bir kısmı' }));
+    expect(kutu(p)).toBeNull();
+    fireEvent.change(p.getByLabelText(/^Yenisi gönderilecek/), { target: { value: '1' } });
+    expect(p.getByRole<HTMLInputElement>('checkbox', { name: '1 adet için taslak üretim emri aç' }).checked).toBe(false);
+    fireEvent.click(p.getByRole('radio', { name: 'Gönderilecek' }));
+    expect(p.getByText('Depoda serbest 3 adet. Depodaki yetiyor.')).toBeTruthy();
+    fireEvent.click(p.getByRole('checkbox', { name: '2 adet için taslak üretim emri aç' }));
+    kaydet(p);
+    const yine = await p.findByRole('button', { name: 'Yine de kaydet' });
+    expect(kutu(p)!.checked).toBe(true);
+    fireEvent.click(yine);
+    await screen.findByText('ÜE-ORN-70 taslak açıldı.');
+    expect(yazilan.map((g) => [g.emirAdedi, g.gorulenFazla])).toEqual([[2, undefined], [2, 1]]);
+  });
+
+  it('5818 dilim 2: yetki, engel ve açık emir varken kutu yoktur, nedeni yazar', async () => {
+    const durumlar: [SiparisIadeleriCevabi, RegExp][] = [
+      [uretilen(uretim(), [iade()], { emirAcabilir: false }), /Üretim gerekirse emri planlama açar\./],
+      [uretilen(uretim({ engel: 'ORN engel.' })), /ORN engel\./],
+      [uretilen(uretim({ emirdeki: 2, emirler: [emir()] })), /Yenisi için ÜE-ORN-70 açık\./],
+      [uretilen(uretim({ emirdeki: 2, emirler: [emir({ durum: 'bitti', acik: false })] })), /Yenisi için ÜE-ORN-70 bitti; yeni emir gerekmez\./],
+    ];
+    for (const [cevap, metin] of durumlar) {
+      const { yazilan } = kur(cevap);
+      const p = await ac();
+      fireEvent.click(p.getByRole('radio', { name: 'Gönderilecek' }));
+      expect(kutu(p)).toBeNull();
+      expect(p.getByText(metin)).toBeTruthy();
+      kaydet(p);
+      await waitFor(() => expect(yazilan.map((g) => g.emirAdedi)).toEqual([undefined]));
+      cleanup();
+    }
+  });
+
+  it('5818 dilim 2 (E7): kararın altında emir ve durumu yazar; karar kalkınca duran emir hem tabloda hem pencerede söylenir', async () => {
+    const kararli = iade({ bekleyen: 0, gonderilecek: 2, kararlar: [{ id: 7, gonderilecek: 2, gonderilmeyecek: 0, neden: null, aciklama: null, kisi: 'Deneme Satışçı', an: '2026-12-21T09:00:00+03:00' }] });
+    const dolu = { ek: 2, gonderilecek: 2, emirdeki: 2, emirler: [emir()] };
+    kur(uretilen(uretim(dolu), [kararli]), { islemler: ['siparisler.oku', 'siparisler.yaz', 'sayfa.uretim-emirleri'] });
+    expect((await screen.findByRole('link', { name: 'ÜE-ORN-70' })).getAttribute('href')).toBe('/uretim-emirleri/70');
+    expect(screen.getByText('Taslak')).toBeTruthy();
+    const uyari = 'ÜE-ORN-70 açık duruyor; gerekmiyorsa iptal edin.';
+    expect(screen.queryByText(uyari)).toBeNull();
+    const p = await ac(/kararı değiştir$/);
+    fireEvent.click(p.getByRole('radio', { name: 'Gönderilmeyecek' }));
+    expect(p.getByText(uyari)).toBeTruthy();
+    cleanup();
+    kur(uretilen(uretim({ ...dolu, ek: 0, gonderilecek: 0 }), [iade({ bekleyen: 0, gonderilmeyecek: 2 })]));
+    expect(await screen.findByText(uyari)).toBeTruthy();
   });
 });

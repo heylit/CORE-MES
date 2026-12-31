@@ -217,7 +217,7 @@ export const uclar = [
     yetki: 'siparisler.oku',
     parametre: idParametresi,
     cevap: siparisIadeleriCevabi,
-    isle: ({ db, parametre }) => siparisIadeleri(db, parametre.id),
+    isle: ({ db, kullanici, parametre }) => siparisIadeleri(db, kullanici, parametre.id),
   }),
   uc({
     yontem: 'POST',

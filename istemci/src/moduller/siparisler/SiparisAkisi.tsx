@@ -22,7 +22,7 @@ export function useSiparisAkisi(siparis: Pick<SiparisAyrintisi, 'id' | 'durum'>)
 }
 
 const sayi = (n: number | null): string => (n === null ? '—' : n.toLocaleString('tr-TR', { maximumFractionDigits: 3 }));
-const EMIR_DURUMU: Record<SiparisAkisEmri['durum'], { etiket: string; ton: RozetTonu }> = {
+export const EMIR_DURUMU: Record<SiparisAkisEmri['durum'], { etiket: string; ton: RozetTonu }> = {
   taslak: { etiket: 'Taslak', ton: 'uyari' },
   planli: { etiket: 'Planlı', ton: 'bilgi' },
   basladi: { etiket: 'Üretimde', ton: 'bilgi' },
