@@ -10,9 +10,9 @@ export type Bolum = IsBolumu<() => ReactNode>;
 type Grup = IsGrubu<() => ReactNode>;
 
 const EYLEM: Record<KartEylemi, { ad: string; simge: 'check' | 'plus' | 'tag'; baslik: string; dugme: string; bitti: string }> = {
-  al: { ad: 'Al', simge: 'check', baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', bitti: 'teslim alındı' },
-  iste: { ad: 'İste', simge: 'plus', baslik: 'İstiyor musun?', dugme: 'İste', bitti: 'istendi' },
-  gonder: { ad: 'Gönder', simge: 'tag', baslik: 'Gönderiyor musun?', dugme: 'Etiket bas ve teslim et', bitti: 'gönderildi' },
+  al: { ad: 'Al', simge: 'check', baslik: 'Teslim alıyor musunuz?', dugme: 'Teslim al', bitti: 'teslim alındı' },
+  iste: { ad: 'İste', simge: 'plus', baslik: 'İstiyor musunuz?', dugme: 'İste', bitti: 'istendi' },
+  gonder: { ad: 'Gönder', simge: 'tag', baslik: 'Gönderiyor musunuz?', dugme: 'Etiket bas ve teslim et', bitti: 'gönderildi' },
 };
 const ILK = 6;
 

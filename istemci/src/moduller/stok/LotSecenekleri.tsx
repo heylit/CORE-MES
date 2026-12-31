@@ -14,7 +14,7 @@ type Secenekler = NonNullable<Extract<OkutCozCevabi, { tur: 'malzeme' }>['lotSec
 export function LotSecenekleri({ s, r, gelen, teslimEt, isAdresi, yalnizIs = false }: { s: Secenekler; r: RefakatPartisi; gelen: Teslim | null; teslimEt: (() => void) | null; isAdresi?: string; yalnizIs?: boolean }) {
   const git = usePaneldenGit();
   const al = useStokKomutu(({ id, ...g }: { id: number } & TeslimAlGovdesi) => korumaliPost<TeslimCevabi>(`/stok/teslimler/${id}/teslim-al`, g), 'Lot teslim alındı.');
-  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: gelen ? [teslimAlIsi(gelen, gelen.miktar, (g) => al.komut.mutateAsync({ id: gelen.id, ...g }))] : [] });
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musunuz?', dugme: 'Teslim al', isler: gelen ? [teslimAlIsi(gelen, gelen.miktar, (g) => al.komut.mutateAsync({ id: gelen.id, ...g }))] : [] });
   const satirlar = [
     { anahtar: 'is-emri', ad: 'İş emri', simge: 'play' as const, x: s.isEmri, git: () => git(isAdresi ?? `/uretim-terminali?emir=${String(r.uretimEmriId)}&kart=${String(r.id)}`) },
     { anahtar: 'teslim-et', ad: 'Teslim et', simge: 'truck' as const, x: teslimEt === null && s.teslimEt.acik ? { acik: false, metin: 'Teslim et bu ekranda yok; Okut ile gönderin.' } : s.teslimEt, git: () => teslimEt?.() },

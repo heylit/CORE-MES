@@ -84,7 +84,7 @@ export function KendimAl({ kutu, istasyonId, baslangic = null, komut: ustKomut }
   const govde = (kaynakKimligi: string): OkutarakAlGovdesi => ({
     kod: ne!.kod, yerKodu: yer!.kod, istasyonId: hedef!.id, partiId: secili!.partiId, statuId: secili!.statuId, miktar: miktarGirdisi(miktar), uretimEmriId: secili!.uretimEmriId, kaynakKimligi,
   });
-  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Al', isler: !alinabilir || !o ? [] : [{
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musunuz?', dugme: 'Al', isler: !alinabilir || !o ? [] : [{
     anahtar: `k${o.yer.kod}-${String(secili.partiId ?? 0)}-${String(secili.statuId ?? 0)}`, ad, is: null, miktar: birimliMiktar(miktarGirdisi(miktar), o.malzeme.birim), nereden: o.yer.ad, nereye: hedef.ad, imza: secili.miktar,
     yaz: (kaynakKimligi) => al.komut.mutateAsync(govde(kaynakKimligi)),
   }] });

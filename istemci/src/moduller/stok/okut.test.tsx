@@ -247,16 +247,17 @@ describe('Malzeme penceresinin okuyucusu (372 a)', () => {
     ciz(OPERATOR);
     const pencere = await pencereAc();
     await okut(pencere, 'KSI-7');
-    expect(await within(pencere).findByText('Alıcı: Deneme Alıcı. Teslim edince hemen kapanır; alıcı vardiya sonuna kadar itiraz edebilir.')).toBeTruthy();
+    const form = await screen.findByRole('dialog', { name: 'Başka yere teslim et' });
+    expect(await within(form).findByText('Alıcı: Deneme Alıcı. Teslim edince hemen kapanır; alıcı vardiya sonuna kadar itiraz edebilir.')).toBeTruthy();
     expect(screen.getByRole('dialog', { name: /^Elimdekiler/ })).toBeTruthy();
-    expect(secimDegeri('Nereye', within(pencere))).toBe('i:2');
-    // 4489 U2: depocu olmayan kişide de okutulan kişiyle gelinince "Başka yere teslim et" açık gelir.
-    expect(within(pencere).getByLabelText(/Nereye/).closest('details')?.open).toBe(true);
+    expect(secimDegeri('Nereye', within(form))).toBe('i:2');
+    fireEvent.click(within(form).getByRole('button', { name: 'Kapat' }));
     fireEvent.click(within(within(pencere).getByRole('navigation', { name: 'Okut görünümleri' })).getByRole('button', { name: 'Okut' }));
     await okut(pencere, 'KSI-8');
-    expect(await within(pencere).findByText(/Uzak Alıcı buradan teslim edilebilecek bir istasyonda değil/)).toBeTruthy();
-    expect(within(pencere).queryByText(/Teslim edince hemen kapanır/)).toBeNull();
-    expect((within(pencere).getByRole('button', { name: 'Teslim et' }) as HTMLButtonElement).disabled).toBe(true);
+    const uzak = await screen.findByRole('dialog', { name: 'Başka yere teslim et' });
+    expect(await within(uzak).findByText(/Uzak Alıcı buradan teslim edilebilecek bir istasyonda değil/)).toBeTruthy();
+    expect(within(uzak).queryByText(/Teslim edince hemen kapanır/)).toBeNull();
+    expect(within(uzak).queryByRole('button', { name: 'Teslim et' })).toBeNull();
   });
 
   it('3085: aynı kod 2 sn içinde ikinci kez gelirse yok sayılır; sonra sepetteki kalem yeniden okutulunca "Zaten sepette" yazar, yeniden eklenmez', async () => {
@@ -633,8 +634,9 @@ describe('Okut paneli yerleşimi (4345)', () => {
     await okut(pencere, 'LOT:4');
     expect(await within(pencere).findByRole('region', { name: 'Hangi raftan aldınız?' })).toBeTruthy();
     await okut(pencere, 'KSI-7');
-    expect(await within(pencere).findByText(/Alıcı: Deneme Alıcı\./)).toBeTruthy();
-    expect(secimDegeri('Nereye', within(pencere))).toBe('i:2');
+    const form = await screen.findByRole('dialog', { name: 'Başka yere teslim et' });
+    expect(await within(form).findByText(/Alıcı: Deneme Alıcı\./)).toBeTruthy();
+    expect(secimDegeri('Nereye', within(form))).toBe('i:2');
     expect(within(pencere).queryByRole('region', { name: 'Hangi raftan aldınız?' })).toBeNull();
   });
 });
@@ -830,8 +832,6 @@ describe('Sepetten bırakma (5768)', () => {
     else { expect(gonderilen(istekler)).toEqual([]); expect(within(form).getByRole<HTMLButtonElement>('button', { name: /^Torna 2: bırak/ }).disabled).toBe(false); }
   });
 
-  it('çarpıyla çıkarılan kalem silinirken bırakılamaz; silinince liste yenilenmesini beklemeden sepetten ve düğmelerden düşer', async () => {
-    let silindi = false, silme: (() => void) | null = null;
   it('iki kalem art arda çıkarılırken ilki çıkmaz, sonraki çıkarsa bekleyen Kaydet hiçbir şey göndermez', async () => {
     let kalan = [satir(1), satir(2), satir(3)];
     const coz: Record<number, () => void> = {};
@@ -854,6 +854,8 @@ describe('Sepetten bırakma (5768)', () => {
     expect(gonderilen(istekler)).toEqual([]);
   });
 
+  it('çarpıyla çıkarılan kalem silinirken bırakılamaz; silinince liste yenilenmesini beklemeden sepetten ve düğmelerden düşer', async () => {
+    let silindi = false, silme: (() => void) | null = null;
     const RAF = { konumId: 32, kod: 'A-02-01', ad: null, istasyonId: null };
     const bekleyen = (cevap: () => Response, al: (coz: () => void) => void) => new Promise<Response>((r) => { al(() => r(cevap())); }) as unknown as Response;
     const istekler = ciz(DEPOCU, {

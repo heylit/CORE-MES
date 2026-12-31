@@ -2072,7 +2072,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     await screen.findByRole('dialog', {}, { timeout: 10000 });
     okut('RP:4');
     expect(await screen.findByText(/Etiket işlenmedi: önce açık pencereyi kapat/, {}, { timeout: 10000 })).toBeTruthy();
-    expect([screen.queryByRole('dialog', { name: 'Teslim alıyor musun?' }), istekler.some((i) => i.yol.endsWith('/kod-coz'))]).toEqual([null, false]);
+    expect([screen.queryByRole('dialog', { name: 'Teslim alıyor musunuz?' }), istekler.some((i) => i.yol.endsWith('/kod-coz'))]).toEqual([null, false]);
   }, 40000);
 
   const YER = (istasyonId: number, ad: string) => ({ tur: 'yer', yer: { konumId: istasyonId, kod: ad, ad, istasyonId, tur: 'istasyon' }, satirlar: null });
@@ -2132,7 +2132,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     STOKLU.kullanici = { ...ilk, id: 33 };
     try {
       act(() => { window.dispatchEvent(new Event(OTURUM_BITTI)); });
-      await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Teslim alıyor musun?' })).toBeNull(); }, { timeout: 10000 });
+      await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Teslim alıyor musunuz?' })).toBeNull(); }, { timeout: 10000 });
       expect([alinanlar(istekler), screen.queryByText(/İş emri açıldı/)]).toEqual([[], null]);
     } finally { STOKLU.kullanici = ilk; }
   }, 40000);
@@ -2207,8 +2207,8 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
       c = cevap;
       okut(kod);
       await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
-      if (screen.queryByRole('dialog', { name: 'Teslim alıyor musun?' })) await teslimiOnayla('Vazgeç');
-      await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Teslim alıyor musun?' })).toBeNull(); });
+      if (screen.queryByRole('dialog', { name: 'Teslim alıyor musunuz?' })) await teslimiOnayla('Vazgeç');
+      await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Teslim alıyor musunuz?' })).toBeNull(); });
     }
     expect(yazmalar(istekler).filter((i) => i.yol.startsWith('/stok/')).map((i) => i.yol)).toEqual([]);
   }, 40000);
@@ -2218,7 +2218,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     await hazir(istekler);
     okut(kod);
     expect(await screen.findByText(/Önce malzeme etiketini okut/, {}, { timeout: 5000 })).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: 'Teslim alıyor musun?' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Teslim alıyor musunuz?' })).toBeNull();
   }, 40000);
 
   it('emrin burada iki işi varsa sorar; en küçük OP önerilir, seçilen iş açılır', async () => {

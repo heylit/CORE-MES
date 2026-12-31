@@ -225,7 +225,7 @@ export class Terminal {
     await bekleGorunsun('Teslim et', satirlar);
     if (await satirlar.filter({ visible: true }).count() > 1) { await this.lotlariTeslimEt(adet); return ''; }
     await tikla('Teslim et', satirlar);
-    const p = await bekleGorunsun('Teslim ediyor musun? penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim ediyor musun?' }));
+    const p = await bekleGorunsun('Teslim ediyor musunuz? penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim ediyor musunuz?' }));
     await sayiyiBekle('Teslim edilen adet', String(adet), () => p.getByRole('textbox').first().inputValue(), BULMA_SURESI);
     const yer = await this.ad('Teslim yeri', dugme(p, /^Teslim yeri: /));
     await yazmayiBekle('Teslim et ve etiket bas', this.sayfa, TESLIM, () => tikla('Teslim et ve etiket bas', dugme(p, 'Teslim et ve etiket bas')));
@@ -238,7 +238,7 @@ export class Terminal {
     const topla = (l: readonly number[]): number => l.reduce((a, b) => a + b, 0);
     await sayiyiBekle('Teslim et: burada', typeof beklenen === 'number' ? beklenen : topla(beklenen), () => this.verilecek());
     await tikla('Sonraki istasyona teslim et', dugme(await this.teslimEtSayfasi(), /^Sonraki istasyona teslim et/));
-    const p = await bekleGorunsun('Teslim ediyor musun? penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim ediyor musun?' }));
+    const p = await bekleGorunsun('Teslim ediyor musunuz? penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim ediyor musunuz?' }));
     await sayiyiBekle('Teslim edilen lotların adedi', typeof beklenen === 'number' ? beklenen : [...beklenen].sort((a, b) => a - b), async () => {
       const kutular = await p.getByRole('textbox').all();
       const adetler = (await Promise.all(kutular.map((k) => k.inputValue()))).map(Number);
@@ -259,7 +259,7 @@ export class Terminal {
   async teslimAl(yeniden = false): Promise<void> {
     let eskidi = false;
     await tikla('Teslim al adımı', this.adim('al'));
-    const onay = this.sayfa.getByRole('dialog', { name: 'Teslim alıyor musun?' }), satir = dugme(this.sayfalar(), /^Teslim al: /);
+    const onay = this.sayfa.getByRole('dialog', { name: 'Teslim alıyor musunuz?' }), satir = dugme(this.sayfalar(), /^Teslim al: /);
     await bekleGorunsun('Teslim al onayı ya da satırı', onay.or(satir));
     if (await onay.count() === 0) await tikla('Teslim al', satir);
     await yazmayiBekle('Teslim al', this.sayfa, ALMA, () => teslimiOnayla(this.sayfa), (red) => (eskidi = !yeniden && SEPETTE_YOK.test(String(alan(red, 'mesaj')))));
@@ -327,7 +327,7 @@ export class KontrolTerminali {
     const alDugmesi = this.sayfa.getByRole('button', { name: AL_DUGMESI });
     const al = this.sayfa.getByRole('dialog').getByRole('listitem').filter({ hasText: parcaAdi }).getByRole('button', { name: AL_DUGMESI });
     await bekleGorunsun('Teslim al (Bana gelen)', al.first());
-    const pencere = this.sayfa.getByRole('dialog', { name: 'Teslim alıyor musun?' });
+    const pencere = this.sayfa.getByRole('dialog', { name: 'Teslim alıyor musunuz?' });
     // Liste, parça gönderenin istasyonundayken okunduysa sunucu eski satırı geri çevirir; pencere onu nedeniyle tutar, liste yenilenir ve operatör yeniden alır.
     const satirlar = pencere.getByRole('listitem'), eskiyen = satirlar.filter({ hasText: 'Artık bu listede değil' });
     const adedi = async (l: Locator): Promise<number> => (await l.locator('.tc-stok-kontrol-kac').allTextContents()).reduce((n, adet) => n + sayiBul(adet, /([\d.,]+)/, 'Teslim al adedi'), 0);
@@ -338,7 +338,7 @@ export class KontrolTerminali {
       let alinan = 0;
       await yazmayiBekle('Teslim al', this.sayfa, ALMA, async () => {
         await tikla('Teslim al', al.first());
-        await bekleGorunsun('Teslim alıyor musun? penceresi', pencere);
+        await bekleGorunsun('Teslim alıyor musunuz? penceresi', pencere);
         alinan = await adedi(satirlar);
         await teslimiOnayla(this.sayfa);
       }, (red) => SEPETTE_YOK.test(String(alan(red, 'mesaj'))));

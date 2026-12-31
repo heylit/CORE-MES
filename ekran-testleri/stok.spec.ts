@@ -63,7 +63,7 @@ test('Okut paneli: okuyucu önce, kutucuklar görünür ve ekranlarını açar',
   expect(k !== null && g !== null && k.y + k.height <= g.y, 'gezinme okuyucunun altında').toBe(true);
   expect(await panel.evaluate((e) => e.scrollWidth - e.clientWidth), 'panel yana taşmaz').toBeLessThanOrEqual(0);
   // Depocuda çubuk depo işidir (4843, 4868); az kullanılan ekranlar Okut'un düğmeleridir.
-  for (const [ad, baslik] of [[/^Benden istenenler/, 'Benden istenenler'], [/^Gelecek/, 'Gelecek'], [/^Takip/, 'Takip'], [/^Malzeme iste$/, 'Malzeme iste'], [/^Başka yere teslim et$/, 'Elimdekiler']] as const) {
+  for (const [ad, baslik] of [[/^Benden istenenler/, 'Benden istenenler'], [/^Gelecek/, 'Gelecek'], [/^Takip/, 'Takip'], [/^Malzeme iste$/, 'Malzeme iste'], [/^Üretim emrine malzeme ver$/, 'Malzeme ver']] as const) {
     await panel.getByRole('button', { name: ad }).click();
     await expect(page.getByRole('dialog', { name: baslik })).toBeVisible();
     await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Okut/ }).click();

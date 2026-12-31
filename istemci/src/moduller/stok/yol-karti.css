@@ -120,3 +120,4 @@
 /* Tablet: ad iki satıra iner ki yolun son durağı yapışık işlem sütununun altında kalmasın. */
 @media (min-width: 768px) and (max-width: 1023px) { .tc-stok-istek-listesi td .tc-mty-iki { max-inline-size: 8rem; white-space: normal; } .tc-stok-istek-listesi .tc-mty-dugmeler .tc-dugme { padding-inline: var(--b-3); } }
 @media (max-width: 767px) { .tc-mty-dugmeler .tc-dugme { min-block-size: var(--dokunma); } }
+.tc-stok-is-kart > .tc-mty-hucre { inline-size: min(100%, 24rem); }

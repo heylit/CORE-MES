@@ -4,8 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { EmirOkutSecici } from './EmirSecici.tsx';
-import { isleriAc, json, kartlari, onayla, ornekTeslim, sec, secimDegeri, secimMetinleri, secimSecenekleri, sunucuKur } from './test-ortak.tsx';
+import { isleriAc, json, kartlari, onayla, ornekTeslim, sec, secimDegeri, secimMetinleri, secimSecenekleri, secimYok, sunucuKur } from './test-ortak.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
 // 5000: bitmiş işin eksiğini kapatacak parçası sepette işiyle durur, "Başka yere teslim et" formunda işiyle seçilir. Veriler uydurmadır.
@@ -75,9 +74,8 @@ describe('5000 bitmiş işin eksiğini kapatan parça', () => {
     await sec('Malzeme', '1');
     expect(secimDegeri('Üretim emri')).toBe('60');
     expect(screen.getAllByText('Bu iş bitti ama eksiği kaldı; bu parça onu kapatır.').length).toBeGreaterThan(0);
-    const liste = await screen.findByRole('group', { name: 'Hangi adıma' });
-    expect(within(within(liste).getByText('OP 20').closest('label')!).getByText('Önerilen')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Önerilen adımı seç (OP 20)' }));
+    await waitFor(() => expect(secimDegeri('Operasyon')).toBe('602'));
+    expect(secimMetinleri('Operasyon')[1]).toContain('Önerilen');
     expect(screen.queryByText(/OP 20 bitmiş; teslim yine yapılır/)).toBeNull();
     fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '1' } });
     fireEvent.submit(screen.getByLabelText(/Miktar/).closest('form')!);
@@ -101,10 +99,10 @@ describe('5000 bitmiş işin eksiğini kapatan parça', () => {
     await sec('Malzeme', '0');
     expect(secimDegeri('Üretim emri')).toBe('70');
     await sec('Malzeme', '1');
-    await screen.findByRole('group', { name: 'Hangi adıma' });
+    await waitFor(() => expect(secimDegeri('Operasyon')).toBe('602'));
     await sec('Nereden', 'k:5');
     expect(secimDegeri('Üretim emri')).toBe('');
-    expect(screen.queryByRole('group', { name: 'Hangi adıma' })).toBeNull();
+    expect(secimYok('Operasyon')).toBeNull();
     await waitFor(() => expect(secimSecenekleri('Üretim emri')).toEqual(['70']));
   });
 
@@ -116,16 +114,15 @@ describe('5000 bitmiş işin eksiğini kapatan parça', () => {
   });
 
   it('K10: bitmiş işin etiketi yalnız burada payı varsa seçilir', async () => {
-    const secilen = vi.fn();
-    sunucuKur(DEPO, { 'GET /uretim-emirleri': () => json(200, EMIRLER) });
-    saran(<EmirOkutSecici okut deger="" degistir={secilen} ekler={[{ id: 60, emirNo: 'UE-000060', neden: 'bitti, eksiği var' }]} />);
-    await waitFor(() => expect(secimSecenekleri('Üretim emri')).toContain('70'));
-    const okut = (kod: string) => { for (const key of [...kod, 'Enter']) fireEvent.keyDown(document.body, { key }); };
+    await ac();
+    const kod = screen.getByRole('textbox', { name: /Kod/ });
+    const okut = (k: string) => { fireEvent.change(kod, { target: { value: k } }); fireEvent.submit(kod.closest('form')!); };
     okut('UE:61');
     expect(await screen.findByText('Bu emir açık emirler arasında yok. Aşağıdan seçin.')).toBeTruthy();
-    expect(secilen).not.toHaveBeenCalled();
+    expect(secimDegeri('Üretim emri')).toBe('');
     okut('UE:60');
-    await waitFor(() => expect(secilen).toHaveBeenCalledWith('60'));
+    await waitFor(() => expect([secimDegeri('Üretim emri'), secimDegeri('Malzeme')]).toEqual(['60', '1']));
+    expect(screen.queryByText(/açık emirler arasında yok/)).toBeNull();
   });
 });
 
@@ -138,13 +135,13 @@ describe('5440 formdan depoya bırakma', () => {
   });
   it('"Depo rafa koysun" ile giden parçadan sonra yer kutusu boşalır; mal kabul adı yazmaz', async () => {
     const { istekler } = await ac([satir({ sonraki: null, sonrakiYok: 'son-adim' })], { ...KUTU, sonAdimYerleri: [{ konumId: 5, kod: 'KABUL', ad: 'Mal kabul', tur: 'raf', yer: null }] });
-    fireEvent.click(screen.getByRole('button', { name: 'Bir yere' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Başka yere' }));
     await sec('Malzeme', '0');
     await sec('Nereye', 'k:5');
     fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '3' } });
     fireEvent.submit(screen.getByLabelText(/Miktar/).closest('form')!);
     await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ hedef: { konumId: 5 }, birak: true }));
-    await waitFor(() => expect(secimDegeri('Nereye')).toBe(''));
+    await waitFor(() => expect(secimYok('Nereye')).toBeNull());
   });
 });

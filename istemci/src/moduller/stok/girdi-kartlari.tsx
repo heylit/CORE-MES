@@ -14,6 +14,8 @@ import { useStokKomutu } from './ortak.tsx';
 import { Kalem } from './okut-parcalari.tsx';
 import { adetMetni, adetSayisi, girdiOlcusu } from './parca-adedi.ts';
 import { useIstasyonAdi } from './sepet-satirlari.tsx';
+import { YolHucresi } from './SikSatir.tsx';
+import { useIstekYolu } from './Takip.tsx';
 
 type IsSatiri = IsMalzemeleriCevabi['isler'][number];
 type IsMalzemesi = IsSatiri['malzemeler'][number];
@@ -21,6 +23,7 @@ type IsMalzemesi = IsSatiri['malzemeler'][number];
 export function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: number; is: IsSatiri; m: IsSatiri['malzemeler'][number]; secili: boolean }) {
   const satir = useRef<HTMLLIElement | null>(null);
   useEffect(() => { if (secili) satir.current?.scrollIntoView?.({ block: 'center' }); }, [secili]);
+  const yolu = useIstekYolu(m.istek !== null)(m.istek?.no);
   const olcu = girdiOlcusu(m);
   // 4562: terminal kartı. Ad solda, istasyondaki / gereken sağda büyük; tek durum satırı (emir, OP, yer); tek eylem.
   const yer = m.yerler.slice(0, 4).map((y) => `${y.konum} · ${adetSayisi(y.miktar, olcu)}`).join(', ');
@@ -44,13 +47,14 @@ export function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: n
         {is.calisiyor && <span className="tc-stok-calisiyor" role="img" aria-label="Çalışıyor" title="Çalışıyor"><Simge ad="play" boyut="k" /></span>}
       </span>
       {m.tasinan && yer === '' && <span className="tc-stok-kart-durum">Önceki adımdan gelir; önceki istasyon bitirince Bana gelen'de görünür</span>}
-      {(yer !== '' || m.istek || m.yolda !== undefined) && (
+      {(yer !== '' || (m.istek && !yolu) || m.yolda !== undefined) && (
         <span className="tc-stok-kart-durum">
           {yer !== '' && <span><Simge ad="pin" boyut="k" /> {yer}</span>}
           {m.yolda !== undefined && <span>Yolda {adetMetni(m.yolda, olcu)}</span>}
-          {m.istek && <span>İstek {m.istek.no} · {istekDurumu(m.istek).etiket}</span>}
+          {m.istek && !yolu && <span>İstek {m.istek.no} · {istekDurumu(m.istek).etiket}</span>}
         </span>
       )}
+      {yolu && <YolHucresi t={yolu} />}
       <IsMalzemesiIste istasyonId={istasyonId} is={is} m={m} />
     </li>
   );
@@ -84,8 +88,8 @@ function useGirdiIsteme(istasyonId: number, is: IsSatiri, m: IsMalzemesi) {
   // 3919: fasondan dönen önceki adım parçası GKK'dan sonra mal kabuldedir; oradan statüsüyle alınır (sunucu yalnız mal kabulü kabul eder).
   const kabulden = !yeter && m.tasinan && kabul !== null ? alma(kabul.konumId, kabul.konum, null) : null;
   const istasyondan = yeter ? [] : istasyonlar.map((y) => ({ y, isi: alma(y.konumId, y.konum, y.buEmrin) }));
-  const istekKontrolu = useKontrol({ baslik: 'Depodan istiyor musun?', dugme: 'İste', isler: depodan });
-  const almaKontrolu = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: [...(kabulden ? [kabulden] : []), ...istasyondan.map((x) => x.isi)] });
+  const istekKontrolu = useKontrol({ baslik: 'Depodan istiyor musunuz?', dugme: 'İste', isler: depodan });
+  const almaKontrolu = useKontrol({ baslik: 'Teslim alıyor musunuz?', dugme: 'Teslim al', isler: [...(kabulden ? [kabulden] : []), ...istasyondan.map((x) => x.isi)] });
   return {
     yeter, depodan: depodan[0] ?? null, kabulden, istasyondan, bekliyor: iste.komut.isPending || al.komut.isPending,
     isteSor: () => istekKontrolu.sor(), alSor: (isi: KontrolIsi) => almaKontrolu.sor([isi]), sorulan: Boolean(istekKontrolu.pencere ?? almaKontrolu.pencere),

@@ -56,7 +56,7 @@ export function GelenTeslim({ t, bitti, sade = false }: { t: Teslim; bitti?: () 
   const sayilan = stokMiktari(alinan, t.miktar, t);
   const fazla = alinan.trim() !== '' && Number.isFinite(Number(sayilan)) && Number(sayilan) > Number(t.miktar) ? Math.round((Number(sayilan) - Number(t.miktar)) * 1000) / 1000 : null;
   const duzeltilen = duzeltAcik && alinan.trim() !== '';
-  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: [
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musunuz?', dugme: 'Teslim al', isler: [
     teslimAlIsi(t, duzeltilen ? sayilan : t.miktar, (g) => al.komut.mutateAsync({ ...g, ...(duzeltilen && fazla !== null ? { fazlaOnayi: true as const } : {}) })),
   ] });
   const formlar = (
@@ -152,7 +152,7 @@ export function OncekiSepetSatiri({ istasyonId, x, sade = false }: { istasyonId:
   const { cek, cekYaz } = useOncekiCek(istasyonId, miktariBirak);
   const buradaki = useIstasyonAdi(istasyonId);
   const isi = (m: string) => cekIsi(x, m, buradaki, (k) => cekYaz(x, m, k));
-  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: [isi(eksikAcik && miktar.trim() !== '' ? stokMiktari(miktar, x.miktar, x) : x.miktar)] });
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musunuz?', dugme: 'Teslim al', isler: [isi(eksikAcik && miktar.trim() !== '' ? stokMiktari(miktar, x.miktar, x) : x.miktar)] });
   const tamaminiSor = () => { setEksikAcik(false); kontrol.sor([isi(x.miktar)]); };
   const eksikFormu = eksikAcik && (
     <div className="tc-stok-dugmeler">
@@ -288,7 +288,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
   const buradaki = useIstasyonAdi(istasyonId);
   const hedefAdi = yerAdi(kutu, yer, x);
   const giden = adet === adetGirdisi(x.miktar, x) ? x.miktar : stokMiktari(adet, x.miktar, x);
-  const kontrol = useKontrol({ baslik: 'Gönderiyor musun?', dugme: depoda ? 'Etiket bas ve taşı' : 'Etiket bas ve teslim et', isler: hedef === null ? [] : [{
+  const kontrol = useKontrol({ baslik: 'Gönderiyor musunuz?', dugme: depoda ? 'Etiket bas ve taşı' : 'Etiket bas ve teslim et', isler: hedef === null ? [] : [{
     ...gonderIsi(x, giden, buradaki, hedefAdi),
     yaz: (kaynakKimligi) => gonder.komut.mutateAsync({
       malzemeId: x.malzemeId, miktar: giden, partiId: x.partiId, statuId: x.statuId, kaynak: { istasyonId }, hedef,
@@ -476,7 +476,7 @@ export function RotayaGoreGonder({ istasyonId, satirlar, suruyor }: {
   const teslimler = useRef<Teslim[]>([]);
   // 4404: her teslim ayrı malzeme etiketidir; bütün etiketler tek iletide söylenir.
   const kontrol = useKontrol({
-    baslik: 'Hepsini gönderiyor musun?', dugme: 'Etiket bas ve teslim et', isler: gidenler.map((x) => rotayaGonderIsi(istasyonId, x, buradaki, (t) => { teslimler.current.push(...t); })),
+    baslik: 'Hepsini gönderiyor musunuz?', dugme: 'Etiket bas ve teslim et', isler: gidenler.map((x) => rotayaGonderIsi(istasyonId, x, buradaki, (t) => { teslimler.current.push(...t); })),
     bitti: (n) => { etiketle(teslimler.current, { on: `${n} satır rotadaki sonraki istasyona gönderildi.` }); teslimler.current = []; },
   });
   useEffect(() => { suruyor?.(kontrol.suruyor); }, [kontrol.suruyor, suruyor]);

@@ -147,5 +147,5 @@ export function arkonAc(adres: string, { sayacYaz = null, kalici = false, kabukt
 }
 
 // Okutulan malzemenin onay kutusu (4868): kayıt yalnız kutudaki düğmeyle ya da yer etiketiyle yazılır.
-export const teslimKutusu = (): Promise<HTMLElement> => screen.findByRole('dialog', { name: 'Teslim alıyor musun?' }, { timeout: 10000 });
+export const teslimKutusu = (): Promise<HTMLElement> => screen.findByRole('dialog', { name: 'Teslim alıyor musunuz?' }, { timeout: 10000 });
 export const teslimiOnayla = async (dugme: string | RegExp = /^Teslim al( \(\d+\))?$/): Promise<void> => { fireEvent.click(within(await teslimKutusu()).getByRole('button', { name: dugme })); };

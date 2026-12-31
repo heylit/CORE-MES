@@ -61,10 +61,10 @@
 .tc-pencere:has(.tc-okb-ust) .tc-stok-okut-ana { gap: 0; }
 /* Okuyucu: kamera düğmesi ve tek alan; arama alanın içinde, ses okutma ayarında. Fotoğraf düğmesi yalnız kamera açılamayınca gelir. */
 .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-sik { gap: var(--b-1); }
-.tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-satir { position: relative; grid-template-columns: auto minmax(0, 1fr); } .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-sik:not(:has(.tc-kod-okuyucu-hata)) .tc-kod-okuyucu-satir > .tc-dugme:last-child { display: none; }
-.tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-sik:has(.tc-kod-okuyucu-hata) .tc-kod-okuyucu-satir { grid-template-columns: auto minmax(0, 1fr) auto; }
-.tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-satir > .tc-dugme[type='submit'] { position: absolute; grid-area: 1 / 2 / 2 / 3; inset-block-start: 0; inset-inline-end: 0; border-color: transparent; background: none; } .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-satir input { padding-inline-end: var(--alan-boy); }
-.tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-satir .tc-alan-alt { display: none; }
+.tc-pencere:has(.tc-okb-ust, .tc-okp-ver) .tc-kod-okuyucu-satir { position: relative; grid-template-columns: auto minmax(0, 1fr); } .tc-pencere:has(.tc-okb-ust, .tc-okp-ver) .tc-kod-okuyucu-sik:not(:has(.tc-kod-okuyucu-hata)) .tc-kod-okuyucu-satir > .tc-dugme:last-child { display: none; }
+.tc-pencere:has(.tc-okb-ust, .tc-okp-ver) .tc-kod-okuyucu-sik:has(.tc-kod-okuyucu-hata) .tc-kod-okuyucu-satir { grid-template-columns: auto minmax(0, 1fr) auto; }
+.tc-pencere:has(.tc-okb-ust, .tc-okp-ver) .tc-kod-okuyucu-satir > .tc-dugme[type='submit'] { position: absolute; grid-area: 1 / 2 / 2 / 3; inset-block-start: 0; inset-inline-end: 0; border-color: transparent; background: none; } .tc-pencere:has(.tc-okb-ust, .tc-okp-ver) .tc-kod-okuyucu-satir input { padding-inline-end: var(--alan-boy); }
+.tc-pencere:has(.tc-okb-ust, .tc-okp-ver) .tc-kod-okuyucu-satir .tc-alan-alt { display: none; }
 .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-hata { font-size: var(--yazi-xs); } .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-sik .tc-kod-okuyucu-kamera { min-block-size: 11rem; }
 .tc-pencere:has(.tc-okb-ust) [data-buyuk] .tc-kod-okuyucu-sik .tc-kod-okuyucu-kamera { min-block-size: 22rem; }
 .tc-pencere:has(.tc-okb-ust) .tc-stok-kutucuk-simge strong { inset-block-start: calc(var(--b-2) * -1); inset-inline-end: calc(var(--b-4) * -1); }

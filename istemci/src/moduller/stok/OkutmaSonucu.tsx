@@ -151,7 +151,7 @@ function KartlaGelenler({ gelenler, refakat }: { gelenler: Teslim[]; refakat: Re
   // Onay isteyen teslim (yetersiz stok, emre giden kart, SKT) onay penceresi olan tek tek yoldan alınır; tek düğme onaysız yazmaz.
   const onayIster = alVeAc.error instanceof ApiHatasi && alVeAc.error.govde.kod === 'ONAY_GEREKLI';
   const kalan = gelenler.filter((t) => !alinan.includes(t.id));
-  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: kalan.map((t) => teslimAlIsi(t, t.miktar, (g) => al.komut.mutateAsync({ id: t.id, ...g }))) });
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musunuz?', dugme: 'Teslim al', isler: kalan.map((t) => teslimAlIsi(t, t.miktar, (g) => al.komut.mutateAsync({ id: t.id, ...g }))) });
   if (kalan.length === 0) return alinan.length > 0 ? <p className="tc-stok-bilgi" role="status">Kartla gelen teslim alındı.</p> : null;
   const tekDugme = uretir && refakat !== null && refakat.durum === 'acik';
   return (

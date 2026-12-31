@@ -50,7 +50,7 @@ function Eksikler({ kutu, istasyonId }: { kutu: TeslimKutusuCevabi; istasyonId: 
   const [hepsi, setHepsi] = useState(false);
   const { isler, gelecek, l } = useEksikler(kutu, istasyonId);
   const istenir = l.filter(({ m }) => !m.tasinan).map(({ is, m }) => depodanIsteIsi(istasyonId, buradaki, is, m));
-  const kontrol = useKontrol({ baslik: 'Depodan istiyor musun?', dugme: 'İste', isler: istenir });
+  const kontrol = useKontrol({ baslik: 'Depodan istiyor musunuz?', dugme: 'İste', isler: istenir });
   if (isler.isPending || gelecek.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (isler.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(isler.error)} yenile={() => { void isler.refetch(); }} />;
   if (l.length === 0) return kontrol.pencere;
@@ -151,7 +151,7 @@ function Istek({ kutu, istasyonId, m, istem, birak, bitti }: { kutu: TeslimKutus
   const nereye = kutu.istasyonlar.find((i) => i.id === istasyonId)?.ad ?? 'Bana (istasyonsuz)';
   // İstasyondan istenen istek bir istasyona teslim edilir; sunucu da denetler.
   const yersiz = kaynakAd !== undefined && istasyonId === null;
-  const kontrol = useKontrol({ baslik: 'İstiyor musun?', dugme: 'İste', isler: miktar.trim() === '' ? [] : [{
+  const kontrol = useKontrol({ baslik: 'İstiyor musunuz?', dugme: 'İste', isler: miktar.trim() === '' ? [] : [{
     anahtar: `m${m.id}`, ad: m.ad ?? m.kod, is: istem?.etiket ?? null, miktar: birimliMiktar(miktarGirdisi(miktar), m.birim), nereden: kaynakAd ?? 'Depo', nereye, not: not.trim() || null,
     yaz: (kaynakKimligi) => iste.komut.mutateAsync({
       malzemeId: m.id, miktar: miktarGirdisi(miktar), istasyonId, not: [adetNotu, not.trim()].filter((x) => x !== null && x !== '').join(' · ') || null, kaynakKimligi,

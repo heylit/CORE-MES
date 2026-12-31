@@ -20,7 +20,7 @@ export function TeslimOkutmaSonucu({ c, salt, kapat }: { c: Extract<OkutCozCevab
   const git = usePaneldenGit();
   const isiAc = () => { if (t.uretimEmriId !== null) git(`/uretim-terminali?emir=${String(t.uretimEmriId)}`); };
   const alVeAc = useStokKomutu((g: TeslimAlGovdesi) => korumaliPost(`/stok/teslimler/${String(t.id)}/teslim-al`, g), `${t.no} teslim alındı; iş açılıyor.`, () => { kapat(); isiAc(); });
-  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al ve işi aç', isler: [teslimAlIsi(t, t.miktar, (g) => alVeAc.komut.mutateAsync(g))] });
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musunuz?', dugme: 'Teslim al ve işi aç', isler: [teslimAlIsi(t, t.miktar, (g) => alVeAc.komut.mutateAsync(g))] });
   const adimMetni = `${c.adim ? `OP ${String(c.adim.opNo)} · ` : ''}${t.hedef.ad ?? t.hedef.kod}`;
   const emirli = t.uretimEmriId !== null && !salt;
   return (

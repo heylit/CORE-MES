@@ -64,7 +64,7 @@ export function DepoKarti({ c, depo, islemler, uyari = null }: { c: DepoKartiCev
 
   const al = useStokKomutu(({ id, ...g }: { id: number } & TeslimAlGovdesi) => korumaliPost<TeslimCevabi>(`/stok/teslimler/${String(id)}/teslim-al`, g), 'Teslim alındı.');
   const gelen = p?.gelen ?? null;
-  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: gelen ? [teslimAlIsi(gelen, gelen.miktar, (g) => al.komut.mutateAsync({ id: gelen.id, ...g }))] : [] });
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musunuz?', dugme: 'Teslim al', isler: gelen ? [teslimAlIsi(gelen, gelen.miktar, (g) => al.komut.mutateAsync({ id: gelen.id, ...g }))] : [] });
   const [duzelt, setDuzelt] = useState<string | null>(null);
   const duzeltAcik = p !== null && duzelt === p.anahtar;
 
