@@ -131,7 +131,8 @@ export async function gelenReddiniYaz(db: Db, hazir: GelenReddi): Promise<void> 
 
 // 5736: parça, önceki operasyonu sayılmadan ayrılıp reddedilmişse karar anında o hâlde yoktur; sayılınca işin parçasıyla serbest girer. Ailede o hâlde
 // duran serbestin, parçanın ayrıldığı operasyonda daha sayılacak adedi aşan kadarı reddedilendir. Aşmayan kırmızıya alınmaz: sayılacak sağlamı durdururdu.
-export async function sayilanReddiniYaz(db: Db, kisiId: number, uretimEmriId: number): Promise<void> {
+// Dönen: sayılan hâlde (cikti) numaralı lotta kaldığı için kırmızıya alınmayanın cümleleri. Sonraki operasyonların sayımı aynı parçayı yeniden söylemez.
+export async function sayilanReddiniYaz(db: Db, kisiId: number, uretimEmriId: number, cikti: number | null): Promise<string[]> {
   const aile = (await bolunmeAilesi(db, uretimEmriId)).map((x) => x.emirId);
   const haller = new Map<string, { istek: AyrilanRedIstegi; pay: AcikPay }[]>();
   for (const { kayitId, zaman: _zaman, istasyonId, ...k } of await reddedilenHatalilar(db, aile)) {
@@ -139,7 +140,12 @@ export async function sayilanReddiniYaz(db: Db, kisiId: number, uretimEmriId: nu
     const istek = { ...k, kisiId, hataliKaydiId: kayitId, istasyonId }, oku = await acikPayOkuyucu(db, await sorgular.istasyonKonumu(db, istasyonId), [istek]);
     for (const pay of await oku(istek)) if (pay.statuId !== null) ekle(haller, `${String(pay.malzemeId)}:${String(pay.statuId)}`, { istek, pay });
   }
-  for (const acik of haller.values()) await fazladanAl(db, acik);
+  const iletiler: string[] = [];
+  for (const acik of haller.values()) {
+    const { numarali } = await fazladanAl(db, acik), { malzemeId, statuId } = acik[0]!.pay;
+    if (numarali > 0n && statuId === cikti) iletiler.push(ayrilanRedLotuBelirsiz(bindenMetin(numarali), await malzemeOzeti(db, malzemeId)));
+  }
+  return iletiler;
 }
 // Aynı hâldeki paylar: ailenin o hâlde duran serbestinden, daha sayılacak olanı aşan kadarı.
 async function fazladanAl(db: Db, acik: readonly { istek: AyrilanRedIstegi; pay: AcikPay }[]): Promise<{ karsilanan: bigint; numarali: bigint }> {

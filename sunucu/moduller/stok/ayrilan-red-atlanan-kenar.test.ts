@@ -53,9 +53,13 @@ describe('5736 kenar durumlar (gerçek PostgreSQL)', { timeout: 300_000 }, () =>
     });
     test(`${ad}, K10: OP 20'nin çıktısı başka istasyonda`, async () => {
       const { p } = await basla(lotlu, [], { ayri: true });
-      await sira(p, 'a30A1 a1R a20+35 a30+34');
+      await sira(p, 'a30A1 a1R');
+      await t.adimaBasla(p[0]!, 20);
+      const iletiler = [await t.adimaSay(p[0]!, 20, 35) ?? '', await t.adimaSay(p[0]!, 30, 34) ?? ''];
       // Bilinen sınır (5717): parçanın hangi numaralı lottan ayrıldığı yazılmamışsa lotun sağlamı kırmızı yapılmaz; karar verene söylenir.
       assert.deepEqual([await halde(20), await urunToplami(p)], [lotlu ? [1, 0, 0, 0] : [0, 0, 1, 0], [34, 0, 0, 0]]);
+      // Ret sayımdan önce de sonra da gelse aynı söz söylenir; sonraki operasyonun sayımı yinelemez.
+      assert.deepEqual(iletiler.map((x) => /hangi lottan ayrıldığı yazılmadığı/.test(x)), [lotlu, false]);
       if (lotlu) assert.match((await sira((await basla(lotlu, [], { ayri: true })).p, 'a30A1 a20+35 a1R')).join(), /hangi lottan ayrıldığı yazılmadığı/);
     });
     test(`${ad}, K14: iki partinin sayımı aynı anda`, async () => {
