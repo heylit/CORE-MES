@@ -71,6 +71,12 @@ describe('5494 kapsam dışındaki iş (gerçek PostgreSQL)', { timeout: 240_000
       'transfer OP20>OP20 karar_bekliyor>serbest 2 Kalite kararı: beklemeyen parça serbest · emir · OP 10',
       'transfer ->- karar_bekliyor>red 2 Kalite kararı: ret · emir · OP 10',
       'transfer ->- karar_bekliyor>red 1 Kalite kararı: ret · hangi parça olduğu bilinmiyor · emir · OP 10',
+      // Karar istasyondaki parçayı serbest bıraktı: teslimden önce sayılan beş parçanın eksisi kapanır (5754).
+      'geri_alma ->OP20 ->serbest 2 İlerleyen parça eksiyi kapattı · Üretim sayımı · emir · OP 30',
+      'cikis OP20>- serbest>- 2 Üretim sayımı · emir · OP 30 · İlerleyen parça eksiyi kapattı',
+      'geri_alma ->OP20 ->serbest 3 İlerleyen parça eksiyi kapattı · Üretim sayımı · emir · OP 30',
+      'cikis OP20>- serbest>- 2 Üretim sayımı · emir · OP 30 · İlerleyen parça eksiyi kapattı',
+      'cikis OP20>- serbest>- 1 Üretim sayımı · emir · OP 30 · İlerleyen parça eksiyi kapattı',
       'transfer ->OP10 serbest>serbest 2 Üretim sayımı · emir · OP 10',
       'cikis OP20>- red>- 1 Üretim sayımı · emir · OP 30',
       'giris ->- ->red 1 Üretim sayımı · emir · OP 30',
