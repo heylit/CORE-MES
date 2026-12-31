@@ -245,7 +245,7 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const altSutunlar = isEmriSutunlari(temelSutunlar, {
     matris, yazar: yaziYetkisi.yazar, bekleyenOnde: goster === 'bekleyen', hazirlikOnde: topluAcik && toplu.madde !== null, hazirlik: hazirlikHucresi, uyar: adimSuzer ? (k) => adimUyar(k.adim, adimSuzgeci) : null,
   }, duzenler ? (x) => { setDuzenlenen({ emirId: x.emir.id, isEmriId: x.i.id }); } : null).map((s): Sutun<EmirSatiri> => (s.anahtar !== 'emirNo' || !topluAcik || matris === null ? s
-    : { ...s, hucre: (e) => <SecimliNo emir={matris.get(e.id)} isEmriId={e.ie?.i.id ?? null} no={e.ie ? null : e.emirNo} toplu={toplu}>{s.hucre(e)}</SecimliNo> }));
+    : { ...s, hucre: (e) => <SecimliNo emir={matris.get(e.id)} isEmriId={e.ie?.i.id ?? null} yalniz={e.altParca?.isler.map((i) => i.id)} no={e.ie ? null : e.altParca ? `${e.emirNo} ${e.altParca.dal ?? 'mamul'}` : e.emirNo} toplu={toplu}>{s.hucre(e)}</SecimliNo> }));
   const duzenEmri = duzenlenen === null ? null : isEmirleri.emir(duzenlenen.emirId);
   const duzenIsEmri = duzenEmri?.isEmirleri.find((i) => i.id === duzenlenen?.isEmriId);
   const emirDuzenEmri = emirDuzenlenen === null ? null : isEmirleri.emir(emirDuzenlenen);
@@ -298,11 +298,11 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     const m = topluAcik ? matris?.get(e.id) : undefined;
     if (m === undefined) { emriAc(e); return; }
     const a = e.ie ? m.adimlar.find((x) => x.isEmriId === e.ie?.i.id) : undefined;
-    if (e.ie) { if (a) toplu.adimiSec(kalemKur(m, a), false); } else toplu.secimiDegistir(m.adimlar.map((x) => kalemKur(m, x)));
+    if (e.ie) { if (a) toplu.adimiSec(kalemKur(m, a), false); } else toplu.secimiDegistir(m.adimlar.filter((x) => !e.altParca || e.altParca.isler.some((i) => i.id === x.isEmriId)).map((x) => kalemKur(m, x)));
   };
   const satirTuru = (e: EmirSatiri): string | undefined => {
     const secili = topluAcik && (e.ie ? toplu.secili.has(`${String(e.id)}:${String(e.ie.i.id)}`) : false);
-    return [e.ie && 'is-emri', secili && 'secili'].filter(Boolean).join(' ') || undefined;
+    return [e.ie && 'is-emri', e.altParca && 'parca', secili && 'secili'].filter(Boolean).join(' ') || undefined;
   };
   // Elle durum CSV'de kendi sütunundadır; Durum sütunu otomatik durumu yazar.
   const csvYaz = () => {
@@ -320,7 +320,7 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const serit = topluAcik && <TopluSerit t={toplu} kapat={() => { setTopluIstendi(false); }} />;
   const tablo = (
     <Tablo<EmirSatiri> etiket={biten ? 'Biten üretim emirleri' : 'Üretim emirleri'} kip="kayit" sikisik {...(topluAcik ? {} : { kisa: kisaEmir(smartes, matris) })}
-      serit={(e) => (e.ie ? undefined : seritTonu(e))} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(e) => (e.ie ? `ie${String(e.ie.i.id)}` : e.id)}
+      serit={(e) => (e.ie || e.altParca ? undefined : seritTonu(e))} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(e) => (e.ie ? `ie${String(e.ie.i.id)}` : e.altParca ? `parca${e.altParca.dal ?? ''}` : e.id)}
       satirSec={satiraBas} satirTuru={satirTuru} altSatirlar={isEmirleri.altSatirlar} mesgul={biten && bitenler.isPlaceholderData}
       ayrinti={(e) => isEmirleri.ayrinti(e, (d) => (duzenler && d.smartesKaynakli !== true && ['taslak', 'planli', 'basladi'].includes(d.durum) && !d.arsiv
         ? <div className="tc-ie-acilim-ust"><Dugme simge="edit" onClick={() => { setEmirDuzenlenen(d.id); }}>Emri düzenle</Dugme></div> : null))}

@@ -3876,6 +3876,8 @@ export interface IlerlemeAdimi {
   id: number; sira: number; opNo: number; ad: string; dal: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   saglamAdet: number | null; canliSaglam: number | null; ayarSuresiDk: string | null; birimSureDk: string | null;
   onculler: readonly { id: number }[] | null; adetCarpani: number | null;
+  // Alt parçanın kendi rotasındaki OP; emrin kendi adımında yoktur.
+  rotaOpNo?: number | null;
 }
 
 // Yüzde aşağı yuvarlanır: 99,6 "100" görünmez, 100 yalnız iş bitince. Biten adım her zaman 100'dür (son parçası hurda olsa da iş bitmiştir).
@@ -3919,7 +3921,7 @@ export function emirIlerlemesi(
   })();
   return {
     esas, rota,
-    adimlar: satirlar.map((x) => ({ id: x.a.id, opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde, ...(sonradan.has(x.a.opNo) ? { sonradan: sonradan.get(x.a.opNo)! } : {}) })),
+    adimlar: satirlar.map((x) => ({ id: x.a.id, opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde, ...(x.a.rotaOpNo == null ? {} : { rotaOpNo: x.a.rotaOpNo }), ...(sonradan.has(x.a.opNo) ? { sonradan: sonradan.get(x.a.opNo)! } : {}) })),
   };
 }
 // 4924: birleşen kolun bütün adedi ayrıldıysa ana emre parça dönmemiştir; kol "birleşti" değil hurda (hepsi reddedildiyse red) sayılır.

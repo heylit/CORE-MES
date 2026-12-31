@@ -95,7 +95,7 @@ describe('5099 SmartES rozetinden gönderme', () => {
     const pencere = await screen.findByRole('dialog', { name: /EM-1: SmartES'e gönder/ });
     await within(pencere).findByRole('checkbox', { name: 'OP 10 Torna (iş 1010)' });
     const satirlar = within(pencere).getAllByRole('row').slice(1).map((r) => r.querySelector('.tc-smartes-parca')?.textContent ?? r.querySelector('td')?.textContent);
-    expect(satirlar).toEqual(['K1ORN-YM1ORN K1', 'OP 10 Torna (iş 1010)', 'K2ORN-YM2ORN K2', 'OP 10 Torna (iş 1030)', 'Torna (ek adım, iş 1035)', 'ORN-001ORN mil', 'OP 10 Torna', 'OP 20 Torna']);
+    expect(satirlar).toEqual(['K1ORN-YM1ORN K1', 'OP 10 Torna (iş 1010)', 'K2ORN-YM2ORN K2', 'OP 10 Torna (iş 1030)', 'Torna (ek adım, iş 1035)', 'MamulORN-001ORN mil', 'OP 10 Torna', 'OP 20 Torna']);
     const makine = [...pencere.querySelectorAll('td[data-baslik="Makine"]')].map((h) => h.textContent);
     expect(makine).toEqual(['ORN Torna (T-01)Aday: ORN Torna 2 (T-02)', "ORN FrezeSmartES kodu yok, makinesiz giderMakineyi SmartES'te operatör seçer",
       'ORN FrezeSmartES kodu yok, yalnız aday giderAday: ORN Freze 2 (F-02)', "Makine seçilmediMakineyi SmartES'te operatör seçer", '—']);

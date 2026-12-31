@@ -9,6 +9,7 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { adimDurumuUcu } from './adim-durumu.ts';
 import { gecerliStatu } from './adim-tablosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { isAdi } from './dal-gruplari.ts';
 import { DuzenleNotu, KilitliAlan } from './KilitliAlan.tsx';
 import { fasonMu } from './UretimYerleri.tsx';
 
@@ -114,7 +115,7 @@ export function IsEmriDuzenle({ emir, isEmri, yetki, kapat, degisti }: {
   const bugunku = isEmri.kaynak === null ? 'Seçilmedi' : [isEmri.kaynak.kod, isEmri.kaynak.ad].filter(Boolean).join(' · ');
   const suresiz = fason || isEmri.kontrolDisi === true;
   return (
-    <Pencere acik kapat={kapat} tur="yan" baslik={`OP ${String(isEmri.opNo)} ${isEmri.ad} · ${no}`}
+    <Pencere acik kapat={kapat} tur="yan" baslik={`${isAdi(isEmri, isEmri.ad)} · ${no}`}
       alt={kapali ? <Dugme onClick={kapat}>Kapat</Dugme> : (
         <>
           <Dugme onClick={kapat} disabled={kaydet.isPending}>Vazgeç</Dugme>

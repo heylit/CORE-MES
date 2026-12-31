@@ -11,6 +11,7 @@ import { STATU } from './adim-durumu.ts';
 import type { MatrisEmri } from './adim-matrisi.ts';
 import { adimOzeti } from './adim-ozeti.ts';
 import { gecikti } from './adim-tablosu.ts';
+import { isAdi } from './dal-gruplari.ts';
 import { EmirHazirligi, eksikSayisi } from './AdimSeridi.tsx';
 import { BekleyenIsHucresi, bekleyenIsMetni } from './bekleyen-isler/BekleyenIsler.tsx';
 import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
@@ -31,10 +32,10 @@ function suAnMetni(e: IzlemeEmri): ReactNode {
   if (c?.isEmri) {
     const hal = c.durusNedeni ? <span className="tc-emir-hurda"> · Durdu: {c.durusNedeni.ad}</span>
       : c.calisma === 'durakli' ? <span className="tc-emir-hurda"> · Duraklı</span> : null;
-    return <>OP {c.isEmri.opNo} {c.isEmri.ad}{hal}<small className="tc-emir-alt-satir">{[`${String(c.saglam)} sağlam`, e.istasyon?.ad].filter(Boolean).join(' · ')}</small></>;
+    return <>{isAdi(c.isEmri, c.isEmri.ad)}{hal}<small className="tc-emir-alt-satir">{[`${String(c.saglam)} sağlam`, e.istasyon?.ad].filter(Boolean).join(' · ')}</small></>;
   }
   const sirada = e.acikAdimlar?.[0] ?? null;
-  if (sirada) return <>Sırada: OP {sirada.opNo} {sirada.ad}{sirada.istasyon && <small className="tc-emir-alt-satir">{sirada.istasyon.ad}</small>}</>;
+  if (sirada) return <>Sırada: {isAdi(sirada, sirada.ad)}{sirada.istasyon && <small className="tc-emir-alt-satir">{sirada.istasyon.ad}</small>}</>;
   return '—';
 }
 

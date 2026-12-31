@@ -131,7 +131,7 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     ac(ekran, '/uretim-emirleri/5');
     const tablo = await tabloAl();
     expect(await within(tablo).findByText('Karar bekleyen 3')).toBeTruthy();
-    expect(within(tablo).getByText('Alt parça bekleniyor: K1 DNM-ALT')).toBeTruthy();
+    expect(tablo.textContent).toContain('Alt parça bekleniyor: K1 DNM-ALT');
     expect(within(tablo).getByText('Dış üretim: F-01 Deneme kaplama')).toBeTruthy();
   });
 

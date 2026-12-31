@@ -154,8 +154,11 @@ describe('5766 yarı mamulün adımı SmartES\'e (gerçek PostgreSQL, sahte Smar
     assert.equal(gidenler()[0]!['MachineCode'], 'ORN-MK,ORN-MK2');
     // Aynı değer ikinci kez gitmez; giden listesi gerçekten gidenle aynı kodu gösterir.
     assert.deepEqual((await onizle(e.id)).adimlar.map((a) => a.hal), Array(5).fill('guncel'));
-    const liste = (await o().vt.tx((db) => gidenEmirleri(db, { sayfa: 1 }, turOrtami().istemci))).emirler.find((x) => x.emirId === e.id)!;
-    assert.deepEqual(liste.adimlar.map((a) => [a.opNo, a.operasyonKodu === a.gidecekKod, a.eskiKural]), [[10, true, false], [1010, true, false], [1020, true, false], [1030, true, false], [1040, true, false]]);
+    const liste = async () => (await o().vt.tx((db) => gidenEmirleri(db, { sayfa: 1 }, turOrtami().istemci))).emirler.find((x) => x.emirId === e.id)!.adimlar;
+    assert.deepEqual((await liste()).map((a) => [a.opNo, a.operasyonKodu === a.gidecekKod, a.eskiKural]), [[10, true, false], [1010, true, false], [1020, true, false], [1030, true, false], [1040, true, false]]);
+    // Gitmemiş adımın gidecek kodu da parçanın içinde sayılır.
+    await o().sahip.sorgu('DELETE FROM smartes_giden WHERE is_emri_id = $1', [e.adimlar[2]]);
+    assert.equal((await liste()).find((a) => a.opNo === 1030)!.gidecekKod, 'ORNFR10');
   });
 
   test('mamulün koduyla gitmiş iş güncel sayılır ve otomatik turda gitmez; adedi değişince eski stok ve kodla güncellenir, mamulün kodu değişse de', async () => {
