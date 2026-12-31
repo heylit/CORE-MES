@@ -15,7 +15,9 @@ export interface Is { id: number; opNo: number; sira: number; durum: string; sur
   hataliRolu: 'karar' | 'tekrar' | null }
 export interface Emir { id: number; no: string; adet: number; durum: string; surum: number; ustId: number | null;
   // Kolun birleştiği emir; birleşen kol iptal görünür, saydığı parça bu emrindir.
-  birlestigiId: number | null; isler: Is[] }
+  birlestigiId: number | null;
+  // Eksiği için açılan emir sürerken adımın bitişi geri alınmaz.
+  telafiAcik?: boolean; isler: Is[] }
 export interface Bakiye { malzemeId: number; tur: string; konumId: number; konumTur: string; istasyonId: number | null; partiId: number | null; statuId: number | null; kalite: string;
   miktar: number;
   // Yoldaki teslim teslim alınana kadar kaynağında durur; serbest olan bu ikisinin farkıdır.
@@ -109,7 +111,8 @@ export async function durumOku(vt: DenetciVt): Promise<Durum> {
       LEFT JOIN LATERAL (SELECT sum(z.adet) FILTER (WHERE z.tur = 'saglam') AS saglam, sum(z.adet) FILTER (WHERE z.tur <> 'saglam') AS oteki FROM uretim_sayimi z WHERE z.is_emri_id = i.id) y ON true
     WHERE i.uretim_emri_id IN ${EMIR} ORDER BY i.uretim_emri_id, i.sira, i.id`);
   // Sipariş onayının kendi açtığı taslak emir terminale çıkmaz; dizi yalnız planlanmış emirlerle çalışır.
-  const emirler = await oku<Omit<Emir, 'isler'>>(`SELECT id, emir_no AS no, adet, durum, surum, ust_emir_id AS "ustId", birlestigi_emir_id AS "birlestigiId" FROM uretim_emri WHERE id IN ${EMIR} AND durum <> 'taslak' AND NOT arsiv ORDER BY id`);
+  const emirler = await oku<Omit<Emir, 'isler'>>(`SELECT id, emir_no AS no, adet, durum, surum, ust_emir_id AS "ustId", birlestigi_emir_id AS "birlestigiId",
+      EXISTS (SELECT FROM uretim_emri t WHERE t.telafi_kaynak_emir_id = uretim_emri.id AND t.durum NOT IN ('bitti', 'iptal') AND NOT t.arsiv) AS "telafiAcik" FROM uretim_emri WHERE id IN ${EMIR} AND durum <> 'taslak' AND NOT arsiv ORDER BY id`);
   // Birleşen kolun parçası birleştiği emre ayrılıdır; kolun adıyla gönderilemez.
   const sahipler = await oku<{ malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; emirId: number; miktar: number }>(`
     WITH RECURSIVE son AS (
