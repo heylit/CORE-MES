@@ -4855,7 +4855,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   });
 
   test('2454: bütçe kullanımı sunucuda: kalem tutarı birime ve sipariş yılına, kur teklifin sabit kurundan (T1); kalanı kapatılan siparişte gerçekleşen teslim (2462 a); onay kırılımı', async () => {
-    const bugun = tesisGunu(Date.now()), yil = Number(bugun.slice(0, 4));
+    const bugun = tesisGunu(Date.now()), yil = Number(bugun.slice(0, 4)); // saat-serbest: onay kırılımı sunucunun gerçek yılının bütçesidir
     const kurEkle = async (tarih: string, kur: number) => tamam(await istek(c.yonetici, 'POST', '/finans/kur-ciftleri/ekle', { paraBirimi: 'USD', tarih, alis: kur - 0.5, satis: kur }));
     await kurEkle('2025-06-02', 30);
     const kullanim = async (cerez = c.sa) => tamam<ButceKullanimiCevabi>(await istek(cerez, 'GET', `/satin-alma-butce-kullanimi?yil=${String(yil)}`)).birimler;
