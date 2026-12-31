@@ -19,7 +19,8 @@ export async function uretimGirdiKaynaklari(
 type Kaynak = Awaited<ReturnType<typeof sorgular.uretimGirdiKaynaklari>>[number];
 const anahtar = (x: { partiId: number | null; kaliteDurumu: string }): string => `${String(x.partiId)}|${x.kaliteDurumu}`;
 // Emirlerin konumdaki neti, parti ve kalite başına. Üst işin lotu hatalı ayırmada ikiye ayrılınca duran parça yeni partiye üst işin adıyla geçer; kolun
-// saydığı da onunla gider. Eski partide yeri kalmayan net, geçen kadarıyla yeni partide aranır.
+// saydığı da onunla gider. Eski partide yeri kalmayan net, geçen kadarıyla yeni partide aranır. Kullanılabilir
+// parçada aranmaz: onun eksisini ilerleyen parça kapatır ve kolun lotuna geçirir.
 export async function kolunKonumdakiNeti(
   db: Db, g: { malzemeId: number; statuId: number | null; konumId: number; emirler: readonly number[]; aile: readonly { emirId: number; birimId: number }[]; ustler: readonly number[] },
 ): Promise<Map<string, bigint>> {
