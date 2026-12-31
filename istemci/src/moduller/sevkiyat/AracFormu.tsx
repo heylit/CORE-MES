@@ -3,8 +3,8 @@ import { useState } from 'react';
 import type { Arac, AracGovdesi, AraclarCevabi, AracTuru } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, FormKarti, FormPenceresi, Girdi, Secim, useBildirim, type FormOzetSatiri } from '../../ortak/arayuz/index.ts';
 import { useForm } from '../../ortak/veri/form.ts';
+import { useFormKimligi } from '../../ortak/veri/form-kimligi.ts';
 import { ARAC_TURLERI, ARAC_TURU_ADI } from './bicim.ts';
-import { useFormKimligi } from './form-kimligi.ts';
 import { kutuMetni, kutuSayisi, sayiHatasi } from './form-sayi.ts';
 import { useAracKomutu } from './veri.ts';
 

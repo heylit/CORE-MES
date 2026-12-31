@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
-import { ApiHatasi, eskiSurumHatasiMi } from '../../ortak/veri/api.ts';
+import { eskiSurumHatasiMi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -15,29 +15,6 @@ export function useIstekKimligi() {
   return {
     al: () => (kimlik.current ??= yeniIstekKimligi()),
     hataSonrasi: (hata: unknown) => { if (!yenidenDenenebilirMi(hata)) kimlik.current = null; },
-  };
-}
-
-// Görev açan formun kimliği pencere başınadır: ilk denemenin cevabı kaybolduysa görev açılmış olabilir. Kimlik yenilenseydi değiştirilip
-// yeniden basılan form ikinci görevi açardı; değişmemiş form aynı görevi alır, değişmiş form nedenini yazar.
-export function useGorevKimligi(): <T>(gonder: (istekKimligi: string) => Promise<T>) => Promise<T> {
-  const kimlik = useRef<string | null>(null);
-  const cevapsiz = useRef(false);
-  return async (gonder) => {
-    kimlik.current ??= yeniIstekKimligi();
-    try {
-      return await gonder(kimlik.current);
-    } catch (h) {
-      if (yenidenDenenebilirMi(h)) {
-        cevapsiz.current = true;
-        throw new ApiHatasi(0, { kod: 'SUNUCU', mesaj: 'Cevap gelmedi; görev açılmış olabilir. Değiştirmeden yeniden basarsanız ikinci görev açılmaz.' });
-      }
-      if (!cevapsiz.current) kimlik.current = null;
-      else if (h instanceof ApiHatasi && h.govde.kod === 'GECERSIZ' && h.govde.mesaj.includes('istek kimliği')) {
-        throw new ApiHatasi(0, { kod: 'GECERSIZ', mesaj: 'Cevabı gelmeyen ilk deneme yazılmış; yeni görev açılmadı. Formu kapatın, görevi listeden denetleyin.' });
-      }
-      throw h;
-    }
   };
 }
 

@@ -5,10 +5,11 @@ import { CokSatir, FormBolmesi, FormKarti, FormPenceresi, Girdi, IsaretKutusu, S
 import { useAcilisFormu } from '../../ortak/veri/acilis-kaydi.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
+import { useFormKimligi } from '../../ortak/veri/form-kimligi.ts';
 import { AtamaSecimi, YAPAN_IPUCU, atamaCoz, atamaDegeri, useAtamaSecenekleri } from './Atama.tsx';
 import { FAZ_ADLARI } from './apqp-gorunum.ts';
 import { GOREV_DURUMLARI, GOREV_DURUM_METNI, atamaMetni, tarihMetni } from './gosterim.ts';
-import { bosIseNull, sayiYaDaNull, useGorevKimligi, useYonetimKomutu } from './komut.ts';
+import { bosIseNull, sayiYaDaNull, useYonetimKomutu } from './komut.ts';
 import { TarihAraligi } from './TarihAraligi.tsx';
 import { aralikGunu } from './tarih-araligi.ts';
 
@@ -118,7 +119,7 @@ function GorevAlanlari({ projeId, yonetim, gorev, kapat, apqp = null, yenile }: 
     (y) => ('id' in y ? api.post(`/projeler/gorevler/${String(y.id)}/guncelle`, y.govde) : api.post(`/projeler/${String(projeId)}/gorevler`, y.govde, { istekKimligi: y.istekKimligi })),
     kapat,
   );
-  const kimlikle = useGorevKimligi();
+  const kimlikle = useFormKimligi({ yalin: 'görev', belirtili: 'görevi' });
   const form = useForm<Taslak>({
     ilk: acilis, hataIletisi: 'Görev kaydedilemedi', alanEsle, dogrula: (t) => gorevHatalari(t, gorev),
     kaydet: (t) => {
