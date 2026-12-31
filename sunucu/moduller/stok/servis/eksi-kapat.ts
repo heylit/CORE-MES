@@ -461,11 +461,11 @@ export const kirmizisizUrun = (adet: string): string => `Bu lotun reddedilmiş p
 const PAY_ARTIGI = 3n;
 // Bir adedin payı yukarı yuvarlanır, küçük kiloda fark adet adet birikir: birim çok adetten okunur.
 const OLCEK = 10_000;
-// İlk parça reddi, parçası henüz gelmemiş ürünü de kırmızıya alır. Aynı redle kırmızı olmuş parça sonra gelince ürünü zaten kırmızıdır, bir ürün daha alınmaz.
+// İlk parça reddi, parçası henüz gelmemiş ürünü de kırmızıya alır; reddi biliniyorken önden sayılan ürün kırmızı girer. Parça sonra gelince ürünü zaten kırmızıdır, bir ürün daha alınmaz.
 async function redliUrunPayi(db: Db, c: { urun: number; emirler: readonly number[]; malzemeId: number; statuId: number | null; partiId: number; isEmriId: number; miktar: bigint; olcekte: bigint }, istenen: bigint): Promise<bigint> {
   const r = await sorgular.retteKirmizi(db, c), adede = (m: bigint, ek: bigint): bigint => ((m * BigInt(OLCEK) + ek) / c.olcekte) * 1000n;
-  const sahipsiz = binde(r.urun) - adede(binde(r.sarf) - c.miktar, c.olcekte - 1n), lotta = adede(binde(r.lotta), c.olcekte / 2n);
-  const pay = [sahipsiz, lotta, istenen].reduce((x, y) => (y < x ? y : x));
+  const giren = binde(r.giren), sahipsiz = binde(r.urun) + giren - adede(binde(r.sarf) - c.miktar, c.olcekte - 1n), lotta = adede(binde(r.lotta), c.olcekte / 2n);
+  const pay = [sahipsiz, lotta + giren, istenen].reduce((x, y) => (y < x ? y : x));
   return pay > 0n ? pay : 0n;
 }
 // Parça lotu gelmeden ürün olmuşsa lotun şartını ya da reddini ürün taşır; gönderilmek üzere ayrılmış ya da stoktan çıkmış ürün değişmez.
