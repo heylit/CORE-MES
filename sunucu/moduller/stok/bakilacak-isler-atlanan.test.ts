@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { describe, test } from 'node:test';
+import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { bakilacakIsleriHesapla } from './bakilacak-isler.ts';
+import { partiKaliteDurumuYap } from './disari.ts';
+import type { Emir } from './karar-eksisi-ortak.test.ts';
+import { urunHesabiOrtami } from './urun-hesabi-ortak.test.ts';
+
+// 5771: kırmızı parça yola çıkar, teslim alınmadan sonraki operasyonda sayılır; devamı serbest görünür. Veriler uydurmadır (ORN-).
+describe('Bakılacak işler: teslim alınmadan sayılan kırmızı parça', { timeout: 240_000 }, () => {
+  const t = urunHesabiOrtami('stok_bakilacak_atlanan');
+  const kur = async (kirmizi: number, sayilan: number): Promise<Emir> => {
+    const e = await t.ac({ lotlu: true, ayri: true }), statuId = t.statu.get(10)!, { id } = await t.kisi('yonetici'), partiId = e.parti;
+    await t.yurut(e, '10+5');
+    if (kirmizi > 0) await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId, hedef: 'red', aciklama: 'ORN karar', uretimEmriId: e.id, satirlar: [{ konumId: e.ist.konum, statuId, kaliteDurumu: 'serbest', miktar: String(kirmizi) }] }));
+    for (const [kaliteDurumu, miktar] of [['red', kirmizi], ['serbest', 5 - kirmizi]] as const) if (miktar > 0) await t.olur(t.istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: t.yer.hm, miktar: String(miktar), statuId, partiId, kaynak: { konumId: e.ist.konum }, hedef: { istasyonId: t.yer.freze.id }, uretimEmriId: e.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID(), kaliteDurumu,
+    }));
+    if (sayilan > 0) await t.yurut(e, `20+${String(sayilan)}`);
+    return e;
+  };
+  const liste = async (e: Emir): Promise<unknown[]> => (await t.o().vt.okumaTx((db) => bakilacakIsleriHesapla(db))).filter((s) => s.emirId === e.id && s.neden === 'atlanan-kirmizi').map((s) => [s.opNo, Number(s.miktar), s.once]);
+  for (const [ad, kirmizi, sayilan, beklenen] of [
+    ['hepsi kırmızı, hepsi sayılmış', 5, 5, [[20, 5, true]]],
+    ['3 kırmızı, 5 sayılmış: en çok 3', 3, 5, [[20, 3, true]]],
+    ['5 kırmızı, 2 sayılmış: en çok 2', 5, 2, [[20, 2, true]]],
+    ['kırmızı var, sayılmamış', 5, 0, []],
+    ['kırmızı yok, teslim alınmadan sayılmış', 0, 5, []],
+  ] as const) test(ad, async () => { assert.deepEqual(await liste(await kur(kirmizi, sayilan)), beklenen); });
+
+  test('ürünün lotuna açılan uygunsuzluk ürünü kırmızıya alır', async () => {
+    const e = await kur(5, 5);
+    await t.yurut(e, '30+5');
+    assert.deepEqual([await t.urunu(e), await liste(e)], [[5, 0, 0], [[20, 5, true]]]);
+    const { no } = (await t.o().vt.tek<{ no: string }>(`SELECT coalesce(r.lot_no, p.lot_no) AS no FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id LEFT JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+      WHERE p.uretim_emri_id = $1 AND b.malzeme_id <> $2 AND b.miktar > 0`, [e.id, t.yer.hm]))!;
+    const cevap = await t.istek('yonetici', 'POST', '/kalite-merkezi/kayitlar/ncr/orn-ba-1/yaz', { govde: { no: 'ORN-BA-1', durum: 'Açık', lot: no, emir: '' }, surum: null });
+    assert.equal(cevap.durum, 200);
+    assert.deepEqual(await t.urunu(e), [0, 0, 5]);
+  });
+});

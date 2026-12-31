@@ -12,6 +12,7 @@ import './stok.css';
 const AYIR = 'Sonraki sayımları 0 yapın, kırmızıya dönen parçayı ayırın, sayımları yeniden girin.';
 const NEDENLER: Readonly<Record<BakilacakIsNedeni, { ne: string; yap: string }>> = {
   karismis: { ne: 'Reddedilen parça serbest görünüyor', yap: AYIR },
+  'atlanan-kirmizi': { ne: 'Kırmızı parça teslim alınmadan sayılmış, devamı serbest görünüyor', yap: 'Parçanın bugün durduğu lot için (ürün olduysa ürünün lotu) uygunsuzluk açın.' },
   hurda: { ne: 'Hurda, reddedilen parçadan düşülmüş', yap: AYIR },
   gecmis: { ne: 'Reddedilen parça ilerlemiş', yap: 'Parçanın durduğu lot için uygunsuzluk açın.' },
   erken: { ne: 'Parça kararı verilmeden ilerlemiş', yap: 'Önce bu operasyonun kararını verin. Karar ret ise parçanın durduğu lot için uygunsuzluk açın.' },

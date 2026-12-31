@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { EKSI_KAPANDI } from '../../kurallar.ts';
+import { HATALI_PAYI_DEGIL_SQL } from '../ortak/sorgular.ts';
 
 // 5515: yazılım hatasından etkilenmiş olabilecek işler. Üretim emirlerinin satırları sahibinden dizi olarak gelir (v_emir, v_adim, v_sayim);
 // stok kendi tablolarını onlarla birleştirir. Bir çağrı bir iş grubudur, okuma sınırını geçmez.
@@ -415,3 +416,20 @@ export const donusAkislari = (db: Db): Promise<DonusAkisi[]> => db.sorgu<DonusAk
                     'gonderim', CASE WHEN h.tur = 'al' THEN (SELECT (SELECT max(o.id) FROM h o WHERE o.emir = d.emir AND o.malzeme = d.malzeme AND o.id < h.id AND (SELECT z.zaman FROM stok_hareketi z WHERE z.id = o.id) <= t.gonderim)::text FROM stok_teslim t WHERE t.hareket_id = h.id) END) ORDER BY h.id)
              FROM h WHERE h.tur IS NOT NULL AND (h.emir, h.malzeme, h.yer, h.ist, h.alis) = (d.emir, d.malzeme, d.yer, d.ist, d.alis)) AS hareketler
      FROM duran d JOIN stok_konum k ON k.id = d.yer JOIN stok_konum i ON i.id = d.ist ORDER BY d.emir, k.kod, i.kod, d.alis`);
+// 5771: işlenmiş parçası istasyonda kırmızı duran işin aynı hâlde açık lotsuz eksisi: kırmızı parça teslim alınmadan sayılmış, devamı serbest ilerlemiştir.
+export interface AtlananKirmizi { emirId: number; opNo: number | null; malzemeId: number; statuId: number; eksi: string; kirmizi: string; lotlar: string[]; yerler: string[] }
+export const atlananKirmizilar = (db: Db): Promise<AtlananKirmizi[]> => db.sorgu<AtlananKirmizi>(
+  `WITH kirmizi AS (
+     SELECT r.uretim_emri_id AS emir, b.malzeme_id AS malzeme, b.statu_id AS statu, sum(b.miktar) AS miktar, array_agg(DISTINCT r.lot_no) AS lotlar, array_agg(DISTINCT k.kod) AS yerler
+       FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id AND r.lot_no IS NOT NULL JOIN stok_konum k ON k.id = b.konum_id
+      WHERE b.kalite_durumu = 'red' AND b.statu_id IS NOT NULL AND b.miktar > 0 AND r.uretim_emri_id IS NOT NULL AND ${HATALI_PAYI_DEGIL_SQL('b')} GROUP BY 1, 2, 3
+   ), eksi AS (
+     SELECT x.emir, x.malzeme, x.statu, sum(LEAST(-x.net, -b.miktar)) AS miktar, min(x.op) AS op FROM (
+       SELECT h.uretim_emri_id AS emir, h.malzeme_id AS malzeme, y.statu, y.konum, sum(y.yon * h.miktar) AS net, min(${YAZILAN_OP}) FILTER (WHERE h.onayli_eksi AND y.yon = -1) AS op
+         FROM (SELECT DISTINCT emir, malzeme FROM kirmizi) i JOIN stok_hareketi h ON h.uretim_emri_id = i.emir AND h.malzeme_id = i.malzeme
+        CROSS JOIN LATERAL (VALUES (h.kaynak_konum_id, h.kaynak_statu_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), h.parti_id, -1),
+                                   (h.hedef_konum_id, h.hedef_statu_id, COALESCE(h.hedef_kalite_durumu, 'serbest'), COALESCE(h.hedef_parti_id, h.parti_id), 1)) AS y(konum, statu, kalite, parti, yon)
+        WHERE y.konum IS NOT NULL AND y.statu IS NOT NULL AND y.parti IS NULL AND y.kalite = 'serbest' GROUP BY 1, 2, 3, 4 HAVING sum(y.yon * h.miktar) < 0) x
+       JOIN stok_bakiye b ON b.malzeme_id = x.malzeme AND b.statu_id = x.statu AND b.konum_id = x.konum AND b.parti_id IS NULL AND b.kalite_durumu = 'serbest' AND b.miktar < 0 GROUP BY 1, 2, 3)
+   SELECT k.emir AS "emirId", e.op AS "opNo", k.malzeme AS "malzemeId", k.statu AS "statuId", e.miktar::text AS eksi, k.miktar::text AS kirmizi, k.lotlar, k.yerler
+     FROM kirmizi k JOIN eksi e ON e.emir = k.emir AND e.malzeme = k.malzeme AND e.statu = k.statu ORDER BY 1, 3, 4`);
