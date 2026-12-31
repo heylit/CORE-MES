@@ -39,6 +39,6 @@ describe('Bakılacak işler: teslim alınmadan sayılan kırmızı parça', { ti
       WHERE p.uretim_emri_id = $1 AND b.malzeme_id <> $2 AND b.miktar > 0`, [e.id, t.yer.hm]))!;
     const cevap = await t.istek('yonetici', 'POST', '/kalite-merkezi/kayitlar/ncr/orn-ba-1/yaz', { govde: { no: 'ORN-BA-1', durum: 'Açık', lot: no, emir: '' }, surum: null });
     assert.equal(cevap.durum, 200);
-    assert.deepEqual(await t.urunu(e), [0, 0, 5]);
+    assert.deepEqual([await t.urunu(e), await liste(e)], [[0, 0, 5], []]);
   });
 });

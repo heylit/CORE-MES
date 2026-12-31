@@ -66,5 +66,8 @@ async function atlananlar(db: Db): Promise<ReturnType<typeof atlananSatirlari>> 
   const kirmizilar = await sorgular.duranKirmizilar(db);
   if (kirmizilar.length === 0) return [];
   const emirler = [...new Set(kirmizilar.map((k) => k.emirId))], { uyeler, ustleri } = await emirAilesi(db, emirler);
-  return atlananSatirlari(kirmizilar, await sorgular.islerinAcikEksileri(db, [...new Set([...emirler, ...uyeler])], [...new Set(kirmizilar.map((k) => k.malzemeId))]), (e) => ustleri(e).at(-1) ?? e);
+  const koku = (e: number): number => ustleri(e).at(-1) ?? e;
+  const eksiler = await sorgular.islerinAcikEksileri(db, [...new Set([...emirler, ...uyeler])], [...new Set(kirmizilar.map((k) => k.malzemeId))]);
+  const ilerleyen = await sorgular.kirmiziOlmadanIlerleyenler(db, eksiler.map((e) => ({ ...e, emirler: [e.emirId, ...uyeler.filter((x) => x !== e.emirId && koku(x) === koku(e.emirId))] })));
+  return atlananSatirlari(kirmizilar, eksiler.filter((_e, n) => ilerleyen.has(n)), koku);
 }

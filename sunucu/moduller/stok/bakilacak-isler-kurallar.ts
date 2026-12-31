@@ -143,7 +143,7 @@ export const atlananSatirlari = (kirmizilar: readonly DuranKirmizi[], eksiler: r
   const adlar = (sec: (k: DuranKirmizi) => string[]): string => [...new Set(l.flatMap(sec))].sort().join(', ');
   return [{
     anahtar: `atlanan-kirmizi-${String(e.emirId)}-${String(e.statuId)}`, neden: 'atlanan-kirmizi', emirId: e.emirId, opNo: e.opNo, miktar: String(miktar / 1000), malzemeId: e.malzemeId, sevkEdildi: false, elde: true,
-    ayrinti: [`Lot ${adlar((k) => k.lotlar)}, kırmızı parçanın durduğu yer ${adlar((k) => k.yerler)}`, 'Sevk edildiyse kalite değerlendirsin', 'Satır, istasyondaki kırmızı kayıt hurdaya ayrılınca kalkar; önce serbest görünen parçayı kırmızıya alın'],
+    ayrinti: [`Lot ${adlar((k) => k.lotlar)}, kırmızı parçanın durduğu yer ${adlar((k) => k.yerler)}`, 'Sevk edildiyse kalite değerlendirsin', 'Satır, işin serbest parçası kalmayınca ya da istasyondaki kırmızı kayıt hurdaya ayrılınca kalkar'],
   }];
 });
 
