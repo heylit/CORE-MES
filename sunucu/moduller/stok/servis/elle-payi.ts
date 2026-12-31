@@ -385,7 +385,7 @@ export function havuzSayilani(z: ElleZinciri, havuz: number | null): bigint {
   return t;
 }
 
-export interface HavuzDurumu { kota: bigint; cekilen: bigint; sayilan: bigint; giren: bigint; gecen: bigint }
+export interface HavuzDurumu { havuz: number | null; kota: bigint; cekilen: bigint; sayilan: bigint; giren: bigint; gecen: bigint }
 // yalnizSayilan: elle giriş yolunda da yalnız besleyen adımın sayılmışı geçmiş sayılır.
 // kota: sayımın önce gerçek stoktan alacağı; gecen: ondan sonra elle verilenden karşılanabilecek (yalnız birimin kendisindeki).
 export async function havuzDurumu(db: Db, z: ElleZinciri, havuz: number | null, yalnizSayilan = false): Promise<HavuzDurumu | null> {
@@ -394,29 +394,33 @@ export async function havuzDurumu(db: Db, z: ElleZinciri, havuz: number | null, 
   if (mirastan && z.miras?.havuz !== havuz) return null;
   const { giren, cekilen } = havuzAkisi((await sorgular.emrinHavuzAkisi(db, z.birim, z.malzemeId)).map((a) => ({ ...a, miktar: binde(a.miktar) })), havuz, besleyen?.kaynak);
   const sayilan = havuzSayilani(z, havuz);
-  if (havuz === null) return { kota: sifirdan(z.ihtiyac - z.elle), cekilen, sayilan, giren, gecen: z.elle };
+  if (havuz === null) return { havuz, kota: sifirdan(z.ihtiyac - z.elle), cekilen, sayilan, giren, gecen: z.elle };
   const ayrilan = async (emirler: readonly number[]): Promise<bigint> => {
     const l = await acikRezerveler(db, z.malzemeId, havuz);
     return emirler.reduce((t, id) => t + (l.get(id) ?? 0n), 0n);
   };
   const verilen = z.giden.get(havuz) ?? 0n;
   // Bölünen işin stoktan beklediği, ona ve üstlerine bu hâlde ayrılmış parçadır (sayım üstün ayrılanını kola geçirir: ustPayiniGecir).
-  if (mirastan) return { kota: cekilen + await ayrilan([z.uretimEmriId, ...z.ustler]), cekilen, sayilan, giren, gecen: mirasElle(z, havuz) };
+  if (mirastan) return { havuz, kota: cekilen + await ayrilan([z.uretimEmriId, ...z.ustler]), cekilen, sayilan, giren, gecen: mirasElle(z, havuz) };
   // 4275 D2c: elle giriş önceki adım sayılmadan gelebilir; besleyenin henüz geçirmediği elle verilen de bu havuzdan geçmiş sayılır
   // (üst sınır elle verilen). Sayılmasaydı ara adımın elle eksisi geç gelen sayımın mahsup ettiği kadar kalıcı kalırdı.
   const gecen = !yalnizSayilan && elleKanalindaMi(db) ? (z.miras === null || z.miras.havuz === null ? z.elle : mirasElle(z, z.miras.havuz)) - verilen
     : parcaMiktari(z, besleyen!, z.sayilan.get(besleyen!.opNo)?.saglam ?? 0n) - giren - verilen + (z.gelen.get(havuz) ?? 0n);
   // Havuza girenin bir kısmı bölünen işe ayrıldıysa emir onu kullanmaz: kota kendisine kalandır.
   const kota = z.cocuklu ? enAzi(giren, cekilen + await ayrilan([z.uretimEmriId])) : giren;
-  return { kota, cekilen, sayilan, giren, gecen: sifirdan(gecen) };
+  return { havuz, kota, cekilen, sayilan, giren, gecen: sifirdan(gecen) };
 }
 // Bölünen işin geldiği hâldeki elle verileni: sayımlarında üstten aldığı ve (kendi hammadde ihtiyacından artan) kendisine verilen.
 const mirasElle = (z: ElleZinciri, havuz: number): bigint => sifirdan(z.elle - z.ihtiyac) + (z.gelen.get(havuz) ?? 0n) - (z.giden.get(havuz) ?? 0n);
 export const kullanilan = (d: HavuzDurumu): bigint => sifirdan(d.sayilan - enCok(d.cekilen, 0n));
 // Geri alınmış elle verilen parçaya geçmiş görünse de verilmez: emirde duran toplam (bölünenlere geçen düşülmüş) sınırdır.
 const kullanilmayan = (z: ElleZinciri, d: HavuzDurumu): bigint => {
-  const eldeki = z.elle + payToplami(z.gelen) - (z.gelen.get(null) ?? 0n) - (payToplami(z.giden) - (z.giden.get(null) ?? 0n));
-  return sifirdan(enAzi(d.gecen, eldeki) - kullanilan(d));
+  // 5763: sonraki hâllerden verilen, bu hâlden sayımla geçmiştir: kullanılanın içindedir, eldekinden bir daha düşülmez.
+  let sonra = 0n;
+  const cekilenHal = z.adimlar.findIndex((a) => a.zincirde && a.kaynak === d.havuz && a.hedef !== d.havuz);
+  if (cekilenHal >= 0) for (const a of z.adimlar.slice(cekilenHal)) if (a.zincirde && a.hedef !== 'tuketim' && a.hedef !== a.kaynak) sonra += z.giden.get(a.hedef) ?? 0n;
+  const eldeki = z.elle + payToplami(z.gelen) - (z.gelen.get(null) ?? 0n) - (payToplami(z.giden) - (z.giden.get(null) ?? 0n)) + sonra;
+  return sifirdan(enAzi(d.gecen, eldeki) - enCok(kullanilan(d), sonra));
 };
 
 // Üst emirlerin bu hâldeki kullanılmamış elle verileni, en yakından.
