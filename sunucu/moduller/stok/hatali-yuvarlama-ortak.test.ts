@@ -50,3 +50,14 @@ export function yuvarlamaOrtami(sema: string) {
   };
   return { t, ayir, eksiler, eksikler, ihtiyac, ikiYonde, kos, partisi, uygula };
 }
+export const YUVARLAMA_DIZILERI: [string, number, Adim[]][] = [
+  ['bir ayırma, kalan tek seferde', 9, [{ ayir: 1 }, { say: 7 }]],
+  ['iki ayrı ayırma', 9, [{ ayir: 1 }, { ayir: 1 }, { say: 6 }]],
+  ['tek ayırmada iki parça', 9, [{ ayir: 2 }, { say: 6 }]],
+  ['üç ayırma sayımların arasında', 9, [{ say: 1 }, { ayir: 1 }, { say: 2 }, { ayir: 1 }, { ayir: 1 }, { say: 1 }, { say: 1 }]],
+  ['ret verilmiş', 9, [{ ayir: 1 }, { ayir: 1 }, { karar: 'red', kacinci: 0 }, { say: 6 }]],
+  ['biri kabul, biri ret, biri bekler', 9, [{ ayir: 1 }, { ayir: 1 }, { ayir: 1 }, { karar: 'kabul', kacinci: 0 }, { karar: 'red', kacinci: 1 }, { say: 5 }]],
+  ['biri şartlı, biri bekler', 9, [{ ayir: 1 }, { ayir: 1 }, { karar: 'sartli_kabul', kacinci: 0 }, { say: 6 }]],
+  ['biri hurda, biri bekler', 9, [{ ayir: 1 }, { ayir: 1 }, { karar: 'hurda', kacinci: 0 }, { say: 6 }]],
+  ['karar sayımdan sonra', 9, [{ ayir: 1 }, { ayir: 1 }, { say: 6 }, { karar: 'kabul', kacinci: 0 }, { karar: 'hurda', kacinci: 1 }]],
+];
