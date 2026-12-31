@@ -7,6 +7,9 @@ import type { Dizi } from './elle-payi-ortak.test.ts';
 import { fasonOrtami } from './elle-payi-fason-ortak.test.ts';
 
 export const ONCULLU = [{ op: 10, oncul: [], ham: '5' }, { op: 20, oncul: [10] }, { op: 30, oncul: [20] }];
+// Rota başına ayrı dosya: bütün diziler tek dosyada GitHub'ın süre sınırına dayanıyor.
+export type Rota = 'düz' | 'öncüllü';
+export const rotaAyari = (rota: Rota): { adimlar?: typeof ONCULLU } => (rota === 'düz' ? {} : { adimlar: ONCULLU });
 const KARARLAR = { K: 'kabul', H: 'hurda', S: 'sartli_kabul' } as const;
 type Kurulum = NonNullable<Parameters<ReturnType<typeof fasonOrtami>['kur']>[0]>;
 export interface Is { k: Dizi; emirler: Map<string, number>; bekleyen: number[] }
