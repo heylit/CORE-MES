@@ -11,6 +11,7 @@ import { altIsleri } from './girdi-kaynaklari.ts';
 const topla = <T>(l: readonly T[], f: (x: T) => bigint): bigint => l.reduce((t, x) => t + f(x), 0n);
 const enAzi = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const sifirdan = (x: bigint): bigint => (x < 0n ? 0n : x);
+const ISIN_KARARLARI = [sorgular.URETIM_SAYIMI, KALITE_KARARI, OLCUM_KARARI];
 type Kaliteler = Record<KaliteDurumu, bigint>;
 const kaliteleri = (l: readonly { kalite: KaliteDurumu; miktar: string }[]): Kaliteler => {
   const k: Kaliteler = { serbest: 0n, sartli: 0n, karar_bekliyor: 0n, red: 0n };
@@ -45,7 +46,7 @@ async function altIsinKarari(db: Db, malzemeId: number, altIsler: readonly numbe
     sonuc.bekleyen.enAz += adet('bekleyen');
     sonuc.bekleyen.enCok += enAzi(toplam, adet('bekleyen') + topla(malzemeden, orani));
     sonuc.red.enAz += adet('red') > malzemesiRed ? adet('red') : malzemesiRed;
-    sonuc.red.enCok += await sorgular.baskaKusurVar(db, { uretimEmriId: is, urunNo: malzemeId, basliklar: [sorgular.URETIM_SAYIMI, KALITE_KARARI, OLCUM_KARARI], malzemesiHaric: malzemesiBilinir }) ? toplam : enAzi(toplam, adet('red') + malzemesiRed);
+    sonuc.red.enCok += await sorgular.baskaKusurVar(db, { uretimEmriId: is, urunNo: malzemeId, basliklar: ISIN_KARARLARI, malzemesiHaric: malzemesiBilinir }) ? toplam : enAzi(toplam, adet('red') + malzemesiRed);
   }
   return sonuc;
 }
@@ -79,6 +80,9 @@ export async function altParcaGirdileri(db: Db, emirler: readonly number[], malz
   }
   const is = lottan('karar_bekliyor') > 0n ? await altIsinKarari(db, malzemeId, altIsler) : null;
   if (is !== null) {
+    // İşin kararından sonra kalitenin elle yeniden karara aldığı parça, işin sayım hesabında görünmez.
+    const elle = (await sorgular.altParcaninElleBekletileni(db, { malzemeId, altIsler, ustIsler: aile, basliklar: ISIN_KARARLARI })).reduce((n, x) => sifirdan(n + binde(x.miktar)), 0n);
+    is.bekleyen.enCok = enAzi(is.toplam, is.bekleyen.enCok + elle);
     const yerler = await sorgular.altParcaninYerleri(db, { malzemeId, altIsler, ustIsler: aile });
     const yerdeki = (cikti: boolean) => { const k = kaliteleri(yerler.filter((y) => y.cikti === cikti)); return { kullanilabilir: k.serbest + k.sartli, bekleyen: k.karar_bekliyor, red: k.red }; };
     tasinan = tasinaninKarari(lottan('karar_bekliyor'), is, yerdeki(false), yerdeki(true), { kullanilabilir: lottan('serbest') + lottan('sartli'), bekleyen: 0n, red: lottan('red') });

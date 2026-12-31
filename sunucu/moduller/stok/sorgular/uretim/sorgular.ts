@@ -1200,6 +1200,11 @@ export const altParcaninYerleri = (db: Db, g: { malzemeId: number; altIsler: rea
      UNION ALL SELECT h.hedef_kalite_durumu, -h.miktar FROM stok_hareketi h JOIN p ON p.id = h.parti_id
       WHERE h.malzeme_id = $1 AND h.tur = 'transfer' AND h.kaynak_statu_id IS NOT NULL AND h.hedef_statu_id IS NULL AND NOT (COALESCE(h.uretim_emri_id, 0) = ANY($3::int[]))
    ) x GROUP BY 2`, [g.malzemeId, [...g.altIsler], [...g.ustIsler]]);
+// Alt parçanın lotunda, işlerin kararları (basliklar) dışında karara geri alınan (artı) ve çözülen (eksi), olduğu sırayla.
+export const altParcaninElleBekletileni = (db: Db, g: { malzemeId: number; altIsler: readonly number[]; ustIsler: readonly number[]; basliklar: readonly string[] }): Promise<{ miktar: string }[]> => db.sorgu(
+  `SELECT (CASE WHEN h.hedef_kalite_durumu = 'karar_bekliyor' THEN h.miktar ELSE -h.miktar END)::text AS miktar FROM stok_hareketi h JOIN stok_parti p ON p.id = h.parti_id AND p.uretim_emri_id = ANY($2::int[] || $3::int[])
+    WHERE h.malzeme_id = $1 AND h.tur = 'transfer' AND h.kaynak_statu_id IS NULL AND h.hedef_statu_id IS NULL AND h.kaynak_kalite_durumu <> h.hedef_kalite_durumu AND 'karar_bekliyor' IN (h.kaynak_kalite_durumu, h.hedef_kalite_durumu)
+      AND NOT EXISTS (SELECT 1 FROM unnest($4::text[]) b(baslik) WHERE starts_with(COALESCE(h.aciklama, ''), b.baslik)) ORDER BY h.id`, [g.malzemeId, [...g.altIsler], [...g.ustIsler], [...g.basliklar]]);
 // Bir bölümü taşınmadan sayılmış (eksiden) ya da kırmızı alınmış alt parçanın (5830) girdiği hâl ve kalite kalite alınanı; sayımla geri dönen düşülür. Eksinin satırı serbesttir: kırmızıyı ve
 // bekleyeni açıklaması, şartlıyı ve işin kendi ilk parçası beklerken girmiş kırmızıyı girdiği kalite söyler.
 export const eksidenKusurluAlinan = (db: Db, uretimEmriId: number): Promise<{ malzemeId: number; statuId: number; red: string; bekleyen: string; sartli: string; hepsi: string; eksiden: boolean }[]> => db.sorgu(
