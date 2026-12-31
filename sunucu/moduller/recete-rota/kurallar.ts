@@ -409,11 +409,14 @@ export function dugumleriCevir(e: EmirKaydi): NonNullable<DurumEmirleri['orders'
     const n = Number(gruplar.get(d)?.[0]?.dugum?.birimCarpani);
     return Number.isFinite(n) && n > 0 ? n : null;
   };
-  const kok = [...e.isEmirleri].filter((i) => kokAdimiMi(i)).sort((a, b) => a.sira - b.sira);
+  const sirali = [...e.isEmirleri].sort((a, b) => a.sira - b.sira);
+  const kok = sirali.filter((i) => kokAdimiMi(i) && !ekAdimMi(i));
   return [...gruplar].map(([d, adimlar]) => {
     const ust = d.slice(0, d.lastIndexOf('.'));
     // Düğümün son işi elle eklenmişse üst adım onu bekler; o iş rotada olmadığı için adimlar'da yoktur.
     const kendi = new Set(e.isEmirleri.filter((a) => a.dugum?.ad === d).map((a) => a.opNo));
+    // 5780: düğümsüz ek iş de parçayı tüketmez, araya girer; tüketen adım onun ardındaki rota adımıdır.
+    for (const a of sirali) if (ekAdimMi(a) && (a.onculler ?? []).some((o) => kendi.has(o.opNo))) kendi.add(a.opNo);
     const tuketen = (ust === '0' ? kok : gruplar.get(ust) ?? []).find((a) => (a.onculler ?? []).some((o) => kendi.has(o.opNo)));
     const c = carpan(d), uc = carpan(ust);
     return {

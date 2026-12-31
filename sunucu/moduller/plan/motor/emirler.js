@@ -285,9 +285,12 @@ function ekAdimlariEkle(k, D, istek, opOf, kisiYeri) {
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
   const emirId = new Map(((k && k.orders) || []).map(o => [o.no, String(o.id)]));
-  const kOf = a => { const id = a && opOf[a]; return id ? id.slice(id.lastIndexOf('.') + 1) : null; };
+  const sipOf = a => { const id = a && opOf[a]; return id ? id.slice(0, id.lastIndexOf('.')) : null; };
   for (const e of ekler) {
-    const n = e.anahtar.lastIndexOf('|'), sid = emirId.get(e.anahtar.slice(0, n)), s = sid && sip.get(sid), m = makine[e.anahtar];
+    /* 5780: alt parçanın adımları kendi siparişindedir (1476-D). Ek adım öncülünün, öncülü yoksa ardılının siparişine girer; adım anahtarları
+       siparişler arasında çakışır, öteki siparişin adımına bağ kurulmaz (alt parçanın sonunu bekleyen üst adımı montaj bağı bekletir). */
+    const n = e.anahtar.lastIndexOf('|'), kok = emirId.get(e.anahtar.slice(0, n)), sid = kok && (sipOf(e.oncul) || sipOf(e.ardil) || kok), s = sid && sip.get(sid), m = makine[e.anahtar];
+    const kOf = a => (sipOf(a) === sid ? opOf[a].slice(sid.length + 1) : null);
     /* B-2482-11: kuyrukta olmayan ek adım, sunucunun verdiği aday tezgâhlarından (operasyon kataloğu) birine yerleşir; aday da yoksa eklenmez */
     const adaylar = m ? null : (Array.isArray(e.adaylar) ? e.adaylar : []).filter(a => a && a.makineId != null && String(a.makineId) !== '')
       .map(a => ({ id: String(a.makineId), ayar: +a.ayarDk || 0, cevrim: +a.birimDk || 0 }));

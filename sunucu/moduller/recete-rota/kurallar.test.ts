@@ -230,6 +230,16 @@ describe('recete-rota çok katmanlı emrin düğümleri (saf, 1476-D)', () => {
     };
   };
 
+  test('5780: alt parçanın arkasına elle eklenen düğümsüz işler üst adımın bağını koparmaz; bağ rotadaki tüketen adımadır', () => {
+    const e = katmanliEmir();
+    const kok = e.isEmirleri[4]!;
+    const ek = (sira: number, opNo: number, oncul: number) => ({ ...e.isEmirleri[2]!, id: undefined, dugum: null, sira, opNo, tur: 'ek' as const, onculler: [{ opNo: oncul }] });
+    const bag = (x: EmirKaydi) => emirleriCevir([x]).orders[0]!.dugumler!.map((d) => [d.dugum, d.ustOpNo]);
+    const ekli = { ...e, isEmirleri: [...e.isEmirleri.slice(0, 3), ek(4, 1025, 1020), ek(5, 1026, 1025), { ...e.isEmirleri[3]!, sira: 6 }, { ...kok, sira: 7, onculler: [{ opNo: 10 }, { opNo: 1026 }] }] };
+    assert.deepEqual(bag(e), [['0.1.1', 20], ['0.1', 20]]);
+    assert.deepEqual(bag(ekli), bag(e));
+  });
+
   test('1476-D: çok katmanlı emirde kök adımın yeri kökün rota adımları arasındaki sırasıdır; alt düğüm adımı kök anahtarı almaz', () => {
     const c = emirleriCevir([katmanliEmir()]);
     assert.deepEqual(c.opStatus, { '7|root|1': 'tamam' }, 'kökün OP10\'u rotanın 1. adımı; biten alt düğüm adımı kök anahtarına girmez');

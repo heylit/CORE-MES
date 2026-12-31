@@ -301,6 +301,48 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
     assert.ok(yt && ya, JSON.stringify(m.yerlesmeyen));
     assert.ok(Date.parse(yt.baslangic) >= Date.parse(ya.bitis), 'ana emrin tüketen adımı ayrı emrin son adımını bekler');
   });
+  // 5780: elle eklenen iş, arkasına (öncülü yoksa önüne) girdiği parçanın siparişinde dizilir; üst parçanın aynı anahtarlı adımına bağlanmaz.
+  // altlar: alt parçaların adım sayısı; ekler: [önündeki işin sırası (-1: en başa), numara farkı]; sira: plandaki iş sırası (E: eklenen).
+  for (const [ad, altlar, kokAdim, ekler, beklenen] of [
+    ['tek adımlı alt parçanın sonuna', [1, 1], 1, [[0, 5]], [[0, 'E0'], ['E0', 2]]],
+    ['alt parçanın iki işinin arasına', [2, 1], 1, [[0, 5]], [[0, 'E0'], ['E0', 1], [1, 3], [2, 3]]],
+    ['alt parçanın sonuna art arda iki iş', [1, 1], 2, [[0, 3], [1, 3]], [[0, 'E0'], ['E0', 'E1'], ['E1', 2], [2, 3]]],
+    ['ana ürünün iki işinin arasına', [1, 1], 2, [[2, 5]], [[0, 2], [1, 2], [2, 'E0'], ['E0', 3]]],
+    ['ilk alt parçanın önüne', [2, 1], 1, [[-1, -5]], [['E0', 0], [0, 1], [1, 3], [2, 3]]],
+  ] as const) test(`çok katmanlı emirde ${ad} eklenen iş plana yerleşir, sırası korunur (5780)`, async () => {
+    const { makineA, makineB, denemeProjeId } = durum();
+    const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });
+    const kartlar: number[] = [];
+    for (const n of altlar) {
+      const alt = await o.kartAc('yarimamul');
+      await o.yururlugeAlinmisRota(alt, Array.from({ length: n }, (_, i) => a(i === 0 ? {} : { bilesenler: [] })));
+      kartlar.push(alt);
+    }
+    const urun = await o.mamulAc();
+    const rev = await o.yururlugeAlinmisRota(urun, Array.from({ length: kokAdim }, (_, i) => a({ bilesenler: i === 0 ? kartlar.map((malzemeId) => ({ malzemeId, miktar: 1, fireYuzde: 0 })) : [] })));
+    const k = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { projeId: denemeProjeId, adet: 5, teslim: null, cokKatmanli: true });
+    const oku = () => o.vt().tx((db) => db.sorgu<{ id: number; u: number; n: number; tip: number }>(
+      `SELECT id, uretim_emri_id AS u, op_no AS n, operasyon_tipi_id AS tip FROM uretim_emirleri_is_emri
+        WHERE uretim_emri_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1) ORDER BY sira`, [k.isEmriIdleri[0]]));
+    const ilk = await oku(), eklenen: number[] = [];
+    for (const [sira, fark] of ekler) {
+      const l = await oku(), once = sira < 0 ? null : l[sira]!, komsu = once ?? l[0]!;
+      const { emir } = await tamam<{ emir: { surum: number } }>(c.planlama, 'GET', `/adimli-emirler/${komsu.u}`);
+      await tamam(c.planlama, 'POST', `/adimli-emirler/${komsu.u}/ek-adim`, { surum: emir.surum, oncekiOpNo: once?.n ?? null, opNo: komsu.n + fark, ad: 'Ek iş', operasyonTipiId: komsu.tip,
+        kaynak: { tur: 'makine', id: makineB }, tur: 'ek', aciklama: null, ayarSuresiDk: '90', birimSureDk: '1', terminGun: null });
+      eklenen.push((await oku()).find((x) => !l.some((y) => y.id === x.id))!.id);
+    }
+    const idOf = (x: number | string) => (typeof x === 'number' ? ilk[x]!.id : eklenen[Number(x.slice(1))]!);
+    const m = await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi');
+    const taslak = await o.taslaktaOner();
+    for (const yerler of [m.yerlesimler, taslak.yerlesimler]) {
+      const yer = (x: number | string) => yerler.find((y) => y.isEmriId === idOf(x));
+      for (const [once, sonra] of beklenen) {
+        assert.ok(yer(once) && yer(sonra), JSON.stringify([once, sonra, m.yerlesmeyen, taslak.yerlesmemis]));
+        assert.ok(Date.parse(yer(sonra)!.baslangic) >= Date.parse(yer(once)!.bitis), `${String(sonra)}, ${String(once)} bitmeden başlamaz`);
+      }
+    }
+  });
   test('RR-7: istasyonlu alt düğüm adımı motor yerleşiminde istasyonun makinesini alır (kök rotada olmayan op numarası)', async () => {
     const { istasyonA, makineA, denemeProjeId } = durum();
     const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'istasyon', id: istasyonA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });
