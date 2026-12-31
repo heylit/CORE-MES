@@ -514,7 +514,8 @@ const KILIT_BEKLEME_MS = 200;
 // bütün yazmalarından sonra çağrılır. Kapanamazsa iş sürer, eksi açık kalır ve ürünün sonraki ilerleyişinde yeniden denenir.
 // Katılmış kolun parçasını emir ilerletir: birimin bütün açık eksileri denenir. 4917: kolun parçası üstünden de gelmiş olabilir: kendi eksisinden
 // sonra yakından uzağa üstlerinin eksileri denenir. Stok satırları kilitlidir; emir burada kilitlenmez.
-export async function ilerleyinceEksiyiKapat(db: Db, kisiId: number, uretimEmriId: number, malzemeId: number): Promise<void> {
+// veren: verilirse eksiyi yalnız onun lotu kapatır.
+export async function ilerleyinceEksiyiKapat(db: Db, kisiId: number, uretimEmriId: number, malzemeId: number, veren: number | null = null): Promise<void> {
   const aile = await emrinAilesi(db, uretimEmriId);
   const birimler = [emrinBirimi(aile, uretimEmriId)];
   if (aile.length > 1) {
@@ -527,7 +528,7 @@ export async function ilerleyinceEksiyiKapat(db: Db, kisiId: number, uretimEmriI
   try {
     const r = await kayitNoktasi(db, async () => {
       await sorgular.kilitBeklemesiniSinirla(db, KILIT_BEKLEME_MS);
-      await duranlaKapat(db, kisiId, aile, malzemeId, yerler);
+      await duranlaKapat(db, kisiId, aile, malzemeId, yerler, veren);
       await sorgular.kilitBeklemesiniSinirla(db, null);
     });
     if (!r.tamam) kapanmadi(r.hata);
@@ -566,12 +567,12 @@ export async function onaylananlaEksiyiKapat(db: Db, kisiId: number, uretimEmriI
   await ayrilanlarinEksisiniKapat(db, kisiId, uretimEmriId);
 }
 // 5732: operasyon sayılmadan ilerletilip hatalı ayrılan parçanın kararı kolun adına eksi yazar. Parça sonradan ayrıldığı işte sayılır: eksi
-// onun lotuyla kapanır. Kardeş partinin kolu denenmez.
+// onun lotuyla kapanır, onun da ayrıldığı işin lotuyla değil: o iş kendi parçasını sayacaktır. Kardeş partinin kolu denenmez.
 export async function ayrilanlarinEksisiniKapat(db: Db, kisiId: number, uretimEmriId: number): Promise<void> {
   const altlar = (await bolunmeAileleri(db, [uretimEmriId], true)).filter((x) => x.ustId === uretimEmriId || x.ayrildigiEmirId === uretimEmriId).map((x) => x.id);
   if (altlar.length === 0 || (await sorgular.emirlerinEksiMalzemeleri(db, altlar)).length === 0) return;
   for (const { kolId } of await hataliKolKararlari(db, altlar)) {
-    for (const malzemeId of await sorgular.emirlerinEksiMalzemeleri(db, [kolId])) await ilerleyinceEksiyiKapat(db, kisiId, kolId, malzemeId);
+    for (const malzemeId of await sorgular.emirlerinEksiMalzemeleri(db, [kolId])) await ilerleyinceEksiyiKapat(db, kisiId, kolId, malzemeId, uretimEmriId);
   }
 }
 // 4940: kolun parçası üstüne dönünce (katıldı, iptal oldu) eksinin yerinde artık emrin kendi parçası durur; kapanmazsa lotsuz eksi sonraki emrin
@@ -587,7 +588,7 @@ export async function isBitinceAileninEksisiniKapat(db: Db, kisiId: number, uret
   for (const { emirId } of aile) for (const malzemeId of await sorgular.emirlerinEksiMalzemeleri(db, [emirId])) await ilerleyinceEksiyiKapat(db, kisiId, emirId, malzemeId);
 }
 async function duranlaKapat(
-  db: Db, kisiId: number, aile: Aile, malzemeId: number, yerler: readonly { uretimEmriId: number; konumId: number; statuId: number | null; birim: Birim }[],
+  db: Db, kisiId: number, aile: Aile, malzemeId: number, yerler: readonly { uretimEmriId: number; konumId: number; statuId: number | null; birim: Birim }[], veren: number | null,
 ): Promise<void> {
   const satirlar = await sorgular.malzemeBakiyeleri(db, malzemeId);
   const sahipler = new Map<number, Birim[]>();
@@ -597,7 +598,7 @@ async function duranlaKapat(
     const e = await emrinEksisi(db, { ...yerinde, partiId: null, uretimEmriId }, uretimEmriId, birim, aile);
     const eksi = { ...e, eksiler: e.eksiler.filter((x) => x.konumId === konumId) };
     if (!sahipler.has(uretimEmriId)) {
-      const birimler = (await parcayiBirakanEmirler(db, uretimEmriId)).map((x) => emrinBirimi(aile, x));
+      const birimler = (await parcayiBirakanEmirler(db, uretimEmriId)).filter((x) => veren === null || x === veren).map((x) => emrinBirimi(aile, x));
       sahipler.set(uretimEmriId, birimler.filter((x, i) => birimler.findIndex((y) => y.id === x.id) === i));
     }
     const lotlar: { partiId: number; sahip: number }[] = [];

@@ -151,6 +151,23 @@ describe('sayılmadan ayrılan parçanın eksisi (gerçek PostgreSQL)', { timeou
     await t.say(ayiran, 30, 4);
     assert.deepEqual(await t.duran(x), []);
   });
+  for (const ayiran of ['bölüm', 'üst iş'] as const) for (const k of ['kabul', 'hurda'] as const) test(`bölünmüş işte ${ayiran} ayırır, ${k}: öteki OP 20 sayınca eksi durur, ayıran sayınca kendi parçasıyla kapanır`, async () => {
+    const x = await kur();
+    await t.say(x.id, 10, 9);
+    await t.bitir(x.id, 10);
+    const bolum = await t.kolAyir(x.id, 2, 4), { surum } = (await t.sql<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [bolum]))[0]!;
+    const c = await t.istek('yonetici', 'POST', `/adimli-emirler/${String(bolum)}/birlesme-plani`, { birlesmeOpNo: null, surum });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const ustMu = ayiran === 'üst iş', [veren, oteki] = ustMu ? [x.id, bolum] : [bolum, x.id], [verenin, otekinin] = ustMu ? [5, 4] : [4, 5];
+    await t.karar((await t.ayir(veren, 30)).kayit, k);
+    await t.say(oteki, 20, otekinin);
+    assert.deepEqual(await t.duran(x), [`OP10 ${String(5 * verenin)}`, 'OP20 lotsuz -5', `OP20 ${String(5 * otekinin)}`]);
+    await t.say(veren, 20, verenin);
+    assert.deepEqual(await t.duran(x), ['OP20 40']);
+    await t.say(oteki, 30, otekinin);
+    await t.say(veren, 30, verenin - 1);
+    assert.deepEqual(await t.duran(x), []);
+  });
   test('OP 20 başka istasyondaysa eksi, parça OP 30 istasyonunda teslim alınınca kapanır', async () => {
     const x = await kur(), ilk = t.istasyon();
     await t.baskaIstasyona(x.id);
