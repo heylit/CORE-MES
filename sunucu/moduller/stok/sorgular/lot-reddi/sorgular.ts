@@ -10,7 +10,8 @@ const HATALI_LOTU = (parti: string): string =>
   `COALESCE((SELECT hr.hatali_kaydi_id IS NOT NULL OR EXISTS (SELECT 1 FROM stok_refakat_partisi y WHERE y.bolunen_refakat_partisi_id = hr.id)
      FROM stok_parti hp JOIN stok_refakat_partisi hr ON hr.id = hp.refakat_partisi_id WHERE hp.id = ${parti}), false)`;
 
-// Emirlerin konumdaki serbest parçası, malzeme, parti ve statü başına (emirlerin ilkinin kendi lotu önce, sonra en eski giriş). Emrin partisindeki parça bakiyenin kendisidir;
+// Emirlerin konumdaki serbest parçası, malzeme, parti ve statü başına (emirlerin ilkinin kendi lotu önce; sonra
+// önceki operasyonda sayılmış parça, işlenmemiş ham maddeden önce; sonra en eski giriş). Emrin partisindeki parça bakiyenin kendisidir;
 // emirsiz partidekini (satın alma lotu ya da partisiz) emrin hareketleri ve yoldaki teslimi verir. İkisi de satırın yoldaki teslimlerden kalanını
 // aşmaz; başka emrin partisi girmez. aile: emrinKonumdakiNeti'ndeki gibi, kardeş kolun fazladan aldığı düşülür.
 const EMRIN_NETI = `WITH e AS (
@@ -33,7 +34,7 @@ export const konumdakiEmirSerbesti = (
          FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
          LEFT JOIN n ON n.malzeme = b.malzeme_id AND n.parti IS NOT DISTINCT FROM b.parti_id AND n.statu IS NOT DISTINCT FROM b.statu_id
         WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = 'serbest' AND b.miktar > 0
-          AND (p.uretim_emri_id IS NULL OR p.uretim_emri_id = ANY($3::int[]))) x WHERE x.m > 0 ORDER BY x.kendi DESC, x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
+          AND (p.uretim_emri_id IS NULL OR p.uretim_emri_id = ANY($3::int[]))) x WHERE x.m > 0 ORDER BY x.kendi DESC, x.statu_id IS NULL, x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
 // 5383: emirlerin parçasının durduğu ya da geldiği kırmızı satırlar. net: emirlerin satırdaki serbest neti; parça kırmızıya emir yazılmadan çevrildiyse düşmez.
 export interface EmirKirmizisi { malzemeId: number; partiId: number; statuId: number | null; emrinLotu: boolean; hatalinin: boolean; net: string }
 export const konumdakiEmirKirmizisi = (
@@ -236,7 +237,7 @@ export const lotReddiKalanlari = (db: Db, konumId: number, malzemeIdler: readonl
             CASE WHEN x.havuzda THEN COALESCE((SELECT json_agg(json_build_object('partiId', p.id, 'statuId', y.statu)) FROM stok_parti p
                                         JOIN unnest($5::int[], $6::int[]) AS y(malzeme, statu) ON y.malzeme = p.malzeme_id
                                                  WHERE p.id = x.parti_id OR p.id IN (SELECT s.parti FROM soylar s WHERE s.soy = x.soy)), '[]') END AS "havuzYerleri"
-       FROM x WHERE x.reddin > 0 AND x.duran > 0 ORDER BY x.kendi DESC, x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, redler, havuz.map((y) => y.malzemeId), havuz.map((y) => y.statuId)]);
+       FROM x WHERE x.reddin > 0 AND x.duran > 0 ORDER BY x.kendi DESC, x.statu_id IS NULL, x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, redler, havuz.map((y) => y.malzemeId), havuz.map((y) => y.statuId)]);
 // Bu işlemde konuma gelen ya da konumda hâl değiştiren parçanın hâl hâl neti; ayrılan parça kararla dönünce, reddi kalkınca ve uygunsuzluğuna katılınca buradan okunur.
 export const islemdeGelenler = (db: Db, konumId: number): Promise<{ malzemeId: number; statuId: number | null; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> => db.sorgu(
   `SELECT h.malzeme_id AS "malzemeId", y.statu AS "statuId", y.parti AS "partiId", y.kalite AS "kaliteDurumu", sum(y.m)::text AS miktar
