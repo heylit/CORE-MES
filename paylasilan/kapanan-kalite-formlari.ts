@@ -5,6 +5,7 @@ export interface KapananForm { yer: string; yol: `/${string}`; islem: `sayfa.${s
 
 export const KAPANAN_KALITE_FORMLARI = {
   'KF-10': { yer: 'Değişiklik Yönetimi', yol: '/degisiklik-yonetimi/degisiklikler', islem: 'sayfa.degisiklik-yonetimi' },
+  'KF-12': { yer: 'Üretim emirleri, kontrol lotu kararı', yol: '/kalite-merkezi/is-emirleri', islem: 'sayfa.kalite-merkezi' },
   'KF-13': { yer: 'Uygunsuzluk kaydının kararı', yol: '/kalite-merkezi/uygunsuzluklar', islem: 'sayfa.kalite-merkezi' },
   'KF-19': {
     yer: 'Etiket Merkezi', yol: '/etiket-merkezi', islem: 'sayfa.etiket-merkezi',

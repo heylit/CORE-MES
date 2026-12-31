@@ -30,7 +30,7 @@ export const EMIR_TIP = ['İş emri', 'Satınalma siparişi', 'Müşteri sipari�
 
 // Değişiklik izinde ve ekranlarda kayıt türünün adı.
 export const KOL_AD: Record<KmKoleksiyonu | 'kullanici' | 'settings' | 'oturum' | 'iz' | 'hatali', string> = {
-  ncr: 'NCR', capa: 'DÖF', insp: 'Muayene', dev: 'Cihaz', sup: 'Tedarikçi', frm: 'Form', lot: 'Lot kabul', tpl: 'Form şablonu', spc: 'Ölçüm serisi',
+  ncr: 'NCR', capa: 'DÖF', insp: 'Muayene', dev: 'Cihaz', sup: 'Tedarikçi', frm: 'Form', lot: 'Lot kararı', tpl: 'Form şablonu', spc: 'Ölçüm serisi',
   cizim: 'Resim/model', parca: 'Parça', emir: 'İş emri / sipariş', belge: 'Belge', kullanici: 'Kullanıcı', settings: 'Ayar', oturum: 'Oturum', iz: 'İz',
   bayrak: 'Teknik kütüphane', vir: 'VIR', hatali: 'Hatalı parça',
 };

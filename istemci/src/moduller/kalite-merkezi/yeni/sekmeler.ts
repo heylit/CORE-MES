@@ -8,7 +8,6 @@ import { Gostergeler, GostergelerSayaci } from './gostergeler/index.tsx';
 import { HataliParcalar, HataliParcalarSayaci } from './hatali/index.tsx';
 import { GirisKontrolu, GirisKontroluSayaci } from './giris/index.tsx';
 import { Kayitlar, KayitlarSayaci } from './kayitlar/index.tsx';
-import { LotKabul, LotKabulSayaci } from './lot/index.tsx';
 import { Uygunsuzluklar, UygunsuzluklarSayaci } from './uygunsuzluk/index.tsx';
 import { Parcalar, ParcalarSayaci } from './parcalar/index.tsx';
 import { ResimVeModellerSayaci } from '../studyo/index.tsx';
@@ -55,7 +54,6 @@ export const GORUNUMLER: readonly KmGorunumTanimi[] = [
   { anahtar: 'giris-kontrolu', baslik: 'Giriş kontrolü (GKK)', ekran: GirisKontrolu, sayac: GirisKontroluSayaci, menusuListede: true },
   { anahtar: 'hatali-parcalar', baslik: 'Hatalı parçalar', ekran: HataliParcalar, sayac: HataliParcalarSayaci },
   { anahtar: 'bakilacak-isler', baslik: 'Bakılacak işler', ekran: BakilacakIslerYuvasi, sayac: null },
-  { anahtar: 'lot-kabul', baslik: 'Lot kabul (AQL)', ekran: LotKabul, sayac: LotKabulSayaci },
   { anahtar: 'parcalar', baslik: 'Parçalar', ekran: Parcalar, sayac: ParcalarSayaci, menusuListede: true },
   { anahtar: 'resimler', baslik: 'Resim ve modeller', ekran: ResimVeModellerSayfasi, sayac: ResimVeModellerSayaci, kendiUstu: true },
   { anahtar: 'uygunsuzluklar', baslik: 'Uygunsuzluk', ekran: Uygunsuzluklar, sayac: UygunsuzluklarSayaci, menusuListede: true },

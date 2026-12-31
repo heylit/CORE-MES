@@ -25,7 +25,7 @@ export const BAGLI_FORMLAR: readonly BagliForm[] = [
   { kod: 'KF-05', ad: 'Proses / final muayene raporu', std: 'AS9100D 8.5.1, 8.6', kat: 'Muayene ve kabul', ne: 'Kontrol planında tanımlı kapılarda', kol: 'insp', gorunum: 'kayitlar', on: { tur: 'muayene', muayeneTuru: 'Final' } },
   { kod: 'KF-06', ad: 'Cihaz kayıt ve kalibrasyon kartı', std: 'AS9100D 7.1.5', kat: 'Ölçüm ve cihaz', ne: 'Cihaz girişinde ve her kalibrasyonda', kol: 'dev', gorunum: 'cihazlar' },
   { kod: 'KF-07', ad: 'Tedarikçi değerlendirme kartı', std: 'AS9100D 8.4.1, AQAP-2110', kat: 'Tedarik zinciri', ne: 'Onay ve yıllık değerlendirmede', kol: 'sup', gorunum: 'gostergeler' },
-  { kod: 'KF-12', ad: 'Numune alma planı ve lot kabul kaydı', std: 'ISO 2859-1 / ANSI-ASQ Z1.4', kat: 'Muayene ve kabul', ne: 'Her parti kabulünde (AQL)', kol: 'lot', gorunum: 'kayitlar', on: { tur: 'lot' } },
+  { kod: 'KF-12', ad: 'Numune alma planı ve lot kabul kaydı', std: 'ISO 2859-1 / ANSI-ASQ Z1.4', kat: 'Muayene ve kabul', ne: 'Her parti kabulünde (AQL)', kol: 'lot', gorunum: 'kayitlar' },
 ];
 
 // Uygulamanın `tpl` koleksiyonundaki kayıt; alanlar uygulamanın adlarıyla.

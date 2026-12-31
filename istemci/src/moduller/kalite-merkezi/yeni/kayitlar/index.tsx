@@ -14,14 +14,13 @@ import { useFormIsleri } from '../formlar/isler.tsx';
 import { formBul } from '../formlar/sablonlar.ts';
 import { GkkFormu } from '../giris/GkkFormu.tsx';
 import { HataliFormu } from '../hatali/HataliFormu.tsx';
-import { lotRetNcrOnDegeri, retAciklamasi, type LotDegeri } from '../lot/hesap.ts';
-import { LOT_CSV } from '../lot/index.tsx';
+import { kilitliMi, lottanNcr } from '../kurallar.ts';
+import { LOT_CSV, retAciklamasi } from '../lot/hesap.ts';
 import { LotFormu } from '../lot/LotFormu.tsx';
 import { retNcrOnDegeri, type MuayeneDegeri } from '../muayene/hesap.ts';
 import { kayitCsvIndir, MUAYENE_CSV } from '../muayene/csv.ts';
 import { MuayeneBelgesi } from '../muayene/MuayeneBelgesi.tsx';
 import { MuayeneFormu } from '../muayene/MuayeneFormu.tsx';
-import { kilitliMi } from '../kurallar.ts';
 import { useOnizleme } from '../Onizleme.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { FORM_BASLIGI_AYARI } from '../tasinan.ts';
@@ -32,15 +31,14 @@ import { KayitPenceresi } from './KayitPenceresi.tsx';
 import { KayitListesi } from './Liste.tsx';
 import { arananEmir, ayniEmrinKayitlari, emirKaydi, kayitBul, kayitlariKur, OZET_YOK, TUR_ADI, type KaliteKaydi } from './satirlar.ts';
 import '../giris/giris.css';
-import '../lot/lot.css';
 import '../muayene/muayene.css';
 import '../uygunsuzluk/uygunsuzluk.css';
 import './kayitlar.css';
 
 const OZET_ANAHTARI = ['kalite-merkezi', 'karar-ozetleri'] as const;
 const KESILEN_ADI: Readonly<Record<KmKararOzetleriCevabi['kesilen'][number], string>> = { giris: 'giriş kontrolü', fason: 'fason dönüşü', hatali: 'hatalı parça kararı' };
-type Form = { tur: 'muayene'; on?: Partial<Muayene>; kayit?: Muayene } | { tur: 'lot'; on?: Partial<Lot> } | { tur: 'form-sec' | 'bos-form' };
-type Ret = { tur: 'muayene'; d: MuayeneDegeri } | { tur: 'lot'; d: LotDegeri };
+type Form = { tur: 'muayene'; on?: Partial<Muayene>; kayit?: Muayene } | { tur: 'lot'; kayit: Lot } | { tur: 'form-sec' | 'bos-form' };
+type Ret = { tur: 'muayene'; d: MuayeneDegeri } | { tur: 'lot'; d: Lot };
 
 export const KayitlarSayaci: KmSayaci = null;
 
@@ -68,6 +66,11 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
   const dosya = useKaliteDosyasi(veri, yetki, (kimlik) => { git('uygunsuzluklar', { ac: kimlik }); });
   const emir = useMemo(() => arananEmir(veri, ara), [veri, ara]);
 
+  // Kararı yazılmamış eski lot muayene geçmişinde ret sayılır; bitirilebilsin diye formu açılır.
+  const ac = (k: KaliteKaydi) => {
+    if (k.kaynak.tur === 'lot' && yetki.yaz && !kilitliMi('lot', k.kaynak.r)) { acikYaz(null); formYaz({ tur: 'lot', kayit: k.kaynak.r }); } else acikYaz(k.id);
+  };
+  const kapat = () => { acikYaz(null); sayfadaYaz(false); };
   useEffect(() => {
     if (!gecis?.ac) return;
     gecisTamam();
@@ -77,7 +80,6 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
     const f = typeof kod === 'string' ? formBul(isler.liste, kod) : undefined;
     if (f) isler.doldur(f, typeof on['emir'] === 'string' ? { emir: on['emir'] } : undefined);
     else if (tur === 'muayene') formYaz({ tur, on: { ...on, ...(muayeneTuru ? { tur: muayeneTuru } : {}) } as Partial<Muayene> });
-    else if (tur === 'lot') formYaz({ tur, on });
     else if (tur === 'belge') yukleme.yukle(null);
     else formYaz({ tur: 'form-sec' });
   // Geçiş bir kez işlenir.
@@ -97,10 +99,9 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
     const k = kayitBul(kayitlar, beklenen);
     if (k === undefined && ozetBekliyor) return;
     beklenenYaz(null);
-    if (k) acikYaz(k.id); else bildir('bilgi', ozetler.isError ? 'Kayıt bulunamadı; giriş kontrolü ve hatalı parça kararları okunamadı.' : 'Bu kayıt artık yok.');
+    if (k) ac(k); else bildir('bilgi', ozetler.isError ? 'Kayıt bulunamadı; giriş kontrolü ve hatalı parça kararları okunamadı.' : 'Bu kayıt artık yok.');
   }, [beklenen, kayitlar, ozetBekliyor]);
 
-  const kapat = () => { acikYaz(null); sayfadaYaz(false); };
   const secili = acik === null ? undefined : kayitlar.find((k) => k.id === acik);
   const kaynak = secili?.kaynak;
   if (sayfada && (kaynak?.tur === 'giris' || kaynak?.tur === 'hatali')) {
@@ -118,11 +119,9 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
     else formYaz({ tur: 'muayene' });
   };
   const emrinKaynagi = emir === null ? undefined : veri.emir.find((e) => e._id === `ue-${String(emir.id)}`);
-  const emirAlanlari = emrinKaynagi === undefined ? undefined : { emir: emrinKaynagi.no ?? '', parcaNo: emrinKaynagi.parcaNo ?? '', parcaAdi: emrinKaynagi.parcaAdi ?? '' };
   const yeniler: MenuOgesi[] = [
     { anahtar: 'ncr', baslik: 'Uygunsuzluk bildir', simge: 'alert', sec: () => { git('uygunsuzluklar', { ac: YENI_KAYIT, ...(emir ? { on: { emir: emir.no } } : {}) }); } },
     { anahtar: 'olcum', baslik: emir?.malzemeNo != null ? 'Ölçüm gir' : 'Emirsiz ölçüm', simge: 'ruler', sec: () => { olcum(emir); } },
-    { anahtar: 'lot', baslik: 'Lot kabul', simge: 'scan', sec: () => { formYaz({ tur: 'lot', ...(emirAlanlari ? { on: emirAlanlari } : {}) }); } },
     { anahtar: 'belge', baslik: 'Belge yükle', simge: 'upload', sec: () => { yukleme.yukle(emrinKaynagi ? { bagi: { col: 'emir', id: emrinKaynagi._id, no: emrinKaynagi.no ?? '', parcaNo: emrinKaynagi.parcaNo ?? '' } } : null); } },
     { anahtar: 'form', baslik: 'Form doldur', simge: 'edit', sec: () => { formYaz({ tur: 'form-sec' }); } },
   ];
@@ -133,26 +132,19 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
   const secenekler = [
     { anahtar: 'bos-form', baslik: 'Boş form yazdır', simge: 'printer' as const, sec: () => { formYaz({ tur: 'bos-form' }); } },
     { anahtar: 'insp-csv', baslik: 'Muayene kayıtları (CSV)', simge: 'download' as const, sec: () => { kayitCsvIndir('insp', veri.insp, MUAYENE_CSV); } },
-    { anahtar: 'lot-csv', baslik: 'Lot kabul kayıtları (CSV)', simge: 'download' as const, sec: () => { kayitCsvIndir('lot', veri.lot, LOT_CSV); } },
+    { anahtar: 'lot-csv', baslik: 'Kontrol lotu kayıtları (CSV)', simge: 'download' as const, sec: () => { kayitCsvIndir('lot', veri.lot, LOT_CSV); } },
     ...(ayarAcar ? [{ anahtar: 'form-basligi', baslik: 'Form başlığı ayarı', simge: 'gear' as const, sec: () => { void gezin(FORM_BASLIGI_AYARI); } }] : []),
     ...(ozetler.data ? [{ anahtar: 'gkk-csv', baslik: 'Giriş kontrolü kayıtları (CSV)', simge: 'download' as const, sec: girisCsv }] : []),
   ];
-  const duzelt = (x: { tur: 'muayene'; r: Muayene } | { tur: 'lot'; r: Lot }) => {
+  const duzelt = (r: Muayene) => {
     kapat();
-    if (x.tur === 'lot') {
-      const { parcaNo, parcaAdi, tedarikci, lotNo, emir: e, siparis, N, seviye, kr, mj, mn } = x.r;
-      // Aynı lotun düzeltilen kararı muayene sıkılığına ikinci kez sayılmaz.
-      formYaz({ tur: 'lot', on: { parcaNo, parcaAdi, tedarikci, lotNo, emir: e, siparis, N, seviye, kr, mj, mn, yenidenSunum: true } as Partial<Lot> });
-      return;
-    }
-    const bag = emirKaydi(veri, x.r.emir ?? '');
+    const bag = emirKaydi(veri, r.emir ?? '');
     if (bag?.malzemeNo != null) { olcum(bag); return; }
-    const { parcaNo, parcaAdi, rev, lot, emir: e, miktar, numune, tedarikci, tur, faiNeden, faiKapsam } = x.r;
+    const { parcaNo, parcaAdi, rev, lot, emir: e, miktar, numune, tedarikci, tur, faiNeden, faiKapsam } = r;
     // Ölçülecekler gelir, ölçülen değerler gelmez: düzeltme yeniden ölçülerek yazılır.
-    const chars = (x.r.chars ?? []).map(({ olcum: _o, olcumler: _l, sonuc: _s, ...c }) => c);
+    const chars = (r.chars ?? []).map(({ olcum: _o, olcumler: _l, sonuc: _s, ...c }) => c);
     formYaz({ tur: 'muayene', on: { parcaNo, parcaAdi, rev, lot, emir: e, miktar, numune, tedarikci, tur, faiNeden, faiKapsam, chars } as Partial<Muayene> });
   };
-  const ac = (k: KaliteKaydi) => { acikYaz(k.id); };
   const dosyaEmri = secili === undefined ? null : emirKaydi(veri, secili.emir);
   const kesilen = ozetler.data?.kesilen ?? [];
   return (
@@ -166,11 +158,11 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
       {secili && kaynak?.tur === 'belge' && <BelgeGoruntule belge={kaynak.r} veri={veri} yetki={yetki} kapat={kapat} />}
       {secili && kaynak?.tur !== 'belge' && (
         <KayitPenceresi key={secili.id} veri={veri} yetki={yetki} k={secili} yakinlar={ayniEmrinKayitlari(kayitlar, secili)} isler={isler} kapat={kapat} ac={ac} formuAc={() => { sayfadaYaz(true); }} duzelt={duzelt}
-          ncrAc={(kimlik) => { git('uygunsuzluklar', { ac: kimlik }); }}
+          ncrAc={(kimlik) => { git('uygunsuzluklar', { ac: kimlik }); }} lottanBildir={(l) => { git('uygunsuzluklar', { ac: YENI_KAYIT, on: lottanNcr(l) }); }}
           dosya={dosyaEmri ? [{ anahtar: 'dosya', baslik: `${dosyaEmri.no} kayıtlarını göster`, simge: 'list', sec: () => { kapat(); araYaz(dosyaEmri.no); } }] : []} />
       )}
       {form?.tur === 'muayene' && <MuayeneFormu veri={veri} yetki={yetki} key={form.kayit?._id} kayit={form.kayit ?? null} on={form.on} kapat={() => { formYaz(null); }} retOldu={(d) => { retYaz({ tur: 'muayene', d }); }} />}
-      {form?.tur === 'lot' && <LotFormu veri={veri} yetki={yetki} kayit={null} on={form.on} kapat={() => { formYaz(null); }} retOldu={(d) => { retYaz({ tur: 'lot', d }); }} />}
+      {form?.tur === 'lot' && <LotFormu key={form.kayit._id} veri={veri} yetki={yetki} kayit={form.kayit} kapat={() => { formYaz(null); }} retOldu={(d) => { retYaz({ tur: 'lot', d }); }} />}
       {form?.tur === 'form-sec' && <FormSec veri={veri} yetki={yetki} isler={isler} emir={emir?.no ?? null} kapat={() => { formYaz(null); }} />}
       {(form?.tur === 'bos-form' || bosAranan !== null) && (
         <FormSec veri={veri} yetki={yetki} isler={isler} emir={null} bos ilkAra={bosAranan ?? ''} kapat={() => {
@@ -182,7 +174,7 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
       {yukleme.ekran}
       {dosya.ekran}
       <OnayPenceresi acik={ret !== null} baslik={ret?.tur === 'lot' ? 'Lot reddedildi' : 'Muayene ret'} onayMetni="Uygunsuzluk bildir" vazgec={() => { retYaz(null); }}
-        onayla={() => { retYaz(null); if (ret) git('uygunsuzluklar', { ac: YENI_KAYIT, on: ret.tur === 'lot' ? lotRetNcrOnDegeri(ret.d) : retNcrOnDegeri(ret.d) }); }}>
+        onayla={() => { retYaz(null); if (ret) git('uygunsuzluklar', { ac: YENI_KAYIT, on: ret.tur === 'lot' ? lottanNcr(ret.d) : retNcrOnDegeri(ret.d) }); }}>
         {ret && <p>{ret.d.no ?? TUR_ADI[ret.tur]} reddedildi. {ret.tur === 'lot' ? `${retAciklamasi(ret.d)}. ` : ''}Uygun olmayan ürün için uygunsuzluk açılsın mı?</p>}
       </OnayPenceresi>
     </div>

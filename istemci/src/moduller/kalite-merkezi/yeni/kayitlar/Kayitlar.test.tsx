@@ -57,8 +57,8 @@ describe('Kayıtlar listesi', () => {
     await screen.findByText('GKK-2026-0012');
     if (aranan) { ara(aranan); await waitFor(() => { expect(screen.queryByText('GKK-2026-0012')).toBeNull(); }); }
     expect(cipler()).toEqual(aranan
-      ? ['Tümü 5', 'Muayene 1', 'İlk parça (FAI) 1', 'Giriş kontrolü 1', 'Lot kabul 1', 'Hatalı parça kararı 1']
-      : ['Tümü 10', 'Muayene 1', 'İlk parça (FAI) 1', 'Giriş kontrolü 2', 'Lot kabul 1', 'Hatalı parça kararı 1', 'Form 3', 'Belge 1', 'Arşiv 2']);
+      ? ['Tümü 5', 'Muayene 1', 'İlk parça (FAI) 1', 'Giriş kontrolü 1', 'Lot kararı 1', 'Hatalı parça kararı 1']
+      : ['Tümü 10', 'Muayene 1', 'İlk parça (FAI) 1', 'Giriş kontrolü 2', 'Lot kararı 1', 'Hatalı parça kararı 1', 'Form 3', 'Belge 1', 'Arşiv 2']);
     for (const ad of cipler()) {
       cip(new RegExp(`^${ad.replace(/[()]/g, '\\$&')}$`));
       await waitFor(() => { expect(satirlar(), ad).toHaveLength(Number(/\d+$/.exec(ad)![0])); });
@@ -90,7 +90,7 @@ describe('Kayıtlar listesi', () => {
     for (const kim of [MUAYENECI, OKUYAN]) {
       const e = ac(kim, '?suzgec=giris');
       await screen.findByText('MUA-2026-0001');
-      expect(cipler()).toEqual(['Tümü 7', 'Muayene 1', 'İlk parça (FAI) 1', 'Lot kabul 1', 'Form 3', 'Belge 1', 'Arşiv 2']);
+      expect(cipler()).toEqual(['Tümü 7', 'Muayene 1', 'İlk parça (FAI) 1', 'Lot kararı 1', 'Form 3', 'Belge 1', 'Arşiv 2']);
       expect(satirlar()).toHaveLength(7);
       expect(e.fetch.mock.calls.some(([a]) => a.includes('karar-ozetleri'))).toBe(false);
       cleanup();
@@ -135,19 +135,33 @@ describe('kayıt penceresi', () => {
     expect(await screen.findByRole('menuitem', { name: 'FAI paketi' })).toBeTruthy();
   });
 
-  it('düzeltme yeni kayıttır: lot kabulün bilgisi gelir, bulunan hata sayısı ve karar gelmez; eski kayda yazılmaz', async () => {
-    const e = ac(MUAYENECI, '', TAM, { ...KAYITLAR, lot: [{ ...KAYITLAR.lot![0]!, bKr: 1, bMj: 3, bMn: 4, not: 'ORN eski not' }] });
-    await satirAc('LOT-2026-0001');
-    await kmKayitIslemi('Düzeltme kaydı aç');
-    await waitFor(() => { expect(screen.queryByRole('dialog', { name: /LOT-2026-0001/ })).toBeNull(); });
-    const form = within(await screen.findByRole('dialog'));
-    expect(form.getByLabelText<HTMLInputElement>(/^Parça no/).value).toBe('ORN-P2');
-    expect(form.getByLabelText<HTMLInputElement>(/^(Kayıt|Lot kabul|Kabul) no/).value).not.toBe('LOT-2026-0001');
-    for (const ad of ['Bulunan kritik', 'Bulunan majör', 'Bulunan minör']) expect(form.getByLabelText<HTMLInputElement>(ad).value, ad).not.toMatch(/[1-9]/);
-    expect(form.queryByText('Kabul', { selector: 'dd *, .tc-rozet' })).toBeNull();
-    // Aynı lot muayene sıkılığına iki kez sayılmasın.
-    expect(document.querySelector<HTMLInputElement>('input[name="yenidenSunum"]')?.checked).toBe(true);
+  it('lot kararı değişmez: kilit yolunu söyler, düzeltme yoktur; uygunsuzluk lotun bilgisiyle açılır, rapor yazdırılır', async () => {
+    const e = ac(MUAYENECI);
+    const p = await satirAc('LOT-2026-0001');
+    p.getByText('Karar değişmez; yanlışsa uygunsuzluk bildirin.');
+    expect(p.getByRole('button', { name: 'Rapor' })).toBeTruthy();
+    fireEvent.click(p.getByRole('button', { name: 'Kayıt işlemleri' }));
+    expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Uygunsuzluk bildir', 'ORN-UE-0042 kayıtlarını göster', 'Geçmiş: kim, neyi değiştirdi']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Uygunsuzluk bildir' }));
+    await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/uygunsuzluklar'); });
+    expect(await screen.findByDisplayValue(/LOT-2026-0001 ile kabul edilen lotta sonradan bulundu/)).toBeTruthy();
     expect(kayitYazmalari(e.yazmalar)).toEqual([]);
+  });
+
+  it('kararı yazılmamış eski lot bitirilir: parça ve tedarikçi sorulmaz, reddedilince uygunsuzluk önerilir; yazamayan yalnız okur', async () => {
+    const yarim = { ...KAYITLAR, lot: [{ ...KAYITLAR.lot![0]!, karar: '', kr: '%100', mn: '2.5', muayeneci: 'ORN ölçen', tedarikci: 's1', anahtar: 'ORN-P2|s1' }] };
+    ac(OKUYAN, '?ac=l1', TAM, yarim);
+    expect(await screen.findByText('Kararı yazılmamış eski kayıt.')).toBeTruthy();
+    cleanup();
+    const e = ac(MUAYENECI, '?ac=l1', TAM, yarim);
+    const f = within(await screen.findByRole('dialog', { name: /LOT-2026-0001 kaydını tamamla/ }));
+    expect(f.getByText('ORN-P2')).toBeTruthy();
+    for (const ad of [/^Parça no/, /^Tedarikçi/, /^Kayıt no/]) expect(f.queryByLabelText(ad), String(ad)).toBeNull();
+    for (const ad of [/^Bulunan kritik/, /^Bulunan majör/, /^Bulunan minör/]) fireEvent.change(await f.findByLabelText(ad), { target: { value: '9' } });
+    fireEvent.click(f.getByRole('button', { name: /^Kaydet/ }));
+    await waitFor(() => { expect(kayitYazmalari(e.yazmalar, 'lot')).toHaveLength(1); });
+    expect((kayitYazmalari(e.yazmalar, 'lot')[0]!.govde as { govde: Record<string, unknown> }).govde).toMatchObject({ no: 'LOT-2026-0001', parcaNo: 'ORN-P2', tedarikci: 's1', anahtar: 'ORN-P2|s1', karar: 'Ret' });
+    expect(within(await screen.findByRole('dialog', { name: 'Lot reddedildi' })).getByText(/Majör: 9 bulundu/)).toBeTruthy();
   });
 
   it('emirsiz muayenenin düzeltmesinde ölçülecekler gelir, ölçülen değerler gelmez', async () => {
@@ -228,13 +242,14 @@ describe('kalite dosyası ve "Yeni" (KM12)', () => {
     expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Ölçüm raporu', 'İlk parça raporu', 'Uygunluk belgesi', 'Uygunsuzluk NCR-2026-0001']);
   });
 
-  it('emir yazılıyken "Yeni" o emirle açılır: lot kabul dolu gelir, ölçüm resme, uygunsuzluk forma gider', async () => {
+  it('emir yazılıyken "Yeni" o emirle açılır: ölçüm resme, uygunsuzluk forma gider; lot kararı buradan açılmaz', async () => {
     ac();
     await screen.findByText('MUA-2026-0001');
-    ara('ORN-UE-0142');
-    await yeni('Lot kabul');
-    const f = within(await screen.findByRole('dialog'));
-    expect(f.getByLabelText<HTMLInputElement>(/^Parça no/).value).toBe('ORN-P1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni kayıt' }));
+    expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Uygunsuzluk bildir', 'Emirsiz ölçüm', 'Belge yükle', 'Form doldur']);
+    cleanup();
+    ac(YONETICI, '?yeni=1&tur=lot');
+    expect(await screen.findByRole('dialog', { name: /form/i })).toBeTruthy();
     cleanup();
     for (const [ad, yer] of [['Ölçüm gir', '/kalite-merkezi/resimler'], ['Uygunsuzluk bildir', '/kalite-merkezi/uygunsuzluklar']] as const) {
       ac();

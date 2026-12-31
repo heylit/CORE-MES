@@ -1,4 +1,4 @@
-import { devDurumu, icinde, karantina, tedarikciPpm, bugun, type KmTon } from '../kurallar.ts';
+import { devDurumu, icinde, karantina, bugun, type KmTon } from '../kurallar.ts';
 import { INSP_TUR, KAPALI } from '../sabitler.ts';
 import { seriler, type Seri } from '../spc.ts';
 import type { Cihaz } from '../tipler.ts';
@@ -9,7 +9,6 @@ import { aylar } from './aylar.ts';
 export interface Gostergeler {
   ilkGecis: number | null; ilkGecisSayisi: number;
   lotKabul: number | null; lotSayisi: number;
-  ppm: ReturnType<typeof tedarikciPpm>;
   karantinaSayisi: number; karantinaMiktari: number; karantinaTonu: KmTon;
   acikNcr: number; kritikNcr: number;
   gecersizCihaz: number; yaklasanCihaz: number;
@@ -32,7 +31,6 @@ export function gostergeleriHesapla(v: KmVerisi, simdi: string = bugun()): Goste
   return {
     ilkGecis: oran(i30.filter((i) => i.sonuc === 'Kabul').length, i30.length), ilkGecisSayisi: i30.length,
     lotKabul: oran(l90.filter((l) => l.karar === 'Kabul').length, l90.length), lotSayisi: l90.length,
-    ppm: tedarikciPpm(v, 90, simdi),
     karantinaSayisi: q.length, karantinaMiktari: q.reduce((a, x) => a + x.miktar, 0),
     karantinaTonu: q.some((x) => x.ton === 'kotu') ? 'kotu' : q.length ? 'uyari' : 'iyi',
     acikNcr: acik.length, kritikNcr: acik.filter((x) => x.ciddiyet === 'Kritik').length,

@@ -144,19 +144,21 @@ export function karantina(v: { ncr: readonly Ncr[]; insp: readonly Muayene[]; lo
     baslik: i.tur === 'FAI' ? 'FAI belgeleri eksik' : 'Belge / kaynak doğrulaması bekliyor', ref: i.no ?? '', parcaNo: i.parcaNo ?? '', lot: i.lot ?? '',
     miktar: Number(i.miktar || 0), yas: yas(i.tarih), ton: 'uyari', eylem: 'Tamamla', hedef: 'kayitlar', gecis: { ac: i._id },
   }));
-  v.lot.filter((l) => l.tip !== 'reset' && l.karar === 'Ret' && !v.ncr.some((n) => n.lot && n.lot === l.lotNo && n.parcaNo === l.parcaNo)).forEach((l) => q.push({
+  v.lot.filter((l) => l.tip !== 'reset' && l.karar === 'Ret' && !v.ncr.some((n) => n.parcaNo === l.parcaNo && (l.lotNo ? n.lot === l.lotNo : !!l.emir && n.emir === l.emir))).forEach((l) => q.push({
     baslik: 'Reddedilen lot, NCR açılmamış', ref: l.no ?? '', parcaNo: l.parcaNo ?? '', lot: l.lotNo ?? '', miktar: Number(l.N || 0), yas: yas(l.tarih), ton: 'kotu',
     eylem: 'NCR aç', hedef: 'uygunsuzluklar', gecis: { ac: 'yeni', on: lottanNcr(l) },
   }));
   return q.sort((a, b) => (a.ton === 'kotu' ? 0 : 1) - (b.ton === 'kotu' ? 0 : 1) || b.yas - a.yas);
 }
 
-// Reddedilen lottan açılan NCR'nin ön değerleri (uygulamadaki ncrFromLot).
+// Lottan açılan uygunsuzluğun ön değerleri. Terminalden ve emirden verilen kararda sınıf sayıları yazılmamış olabilir; yazılmamış sayı 0 gösterilmez.
 export function lottanNcr(l: Lot): Partial<Ncr> {
+  const sayili = [l.bKr, l.bMj, l.bMn].some((x) => x != null);
   return {
     kaynak: l.tedarikci ? 'Giriş muayene' : 'Final muayene', ciddiyet: Number(l.bKr) > 0 ? 'Kritik' : 'Majör', parcaNo: l.parcaNo, parcaAdi: l.parcaAdi,
-    lot: l.lotNo, miktar: l.N ?? null, tedarikci: l.tedarikci,
-    tanim: `${l.no ?? ''} AQL lot muayenesinde ret. Bulunan kritik / majör / minör: ${l.bKr ?? 0} / ${l.bMj ?? 0} / ${l.bMn ?? 0}.`,
+    emir: l.emir, lot: l.lotNo, miktar: l.N ?? null, tedarikci: l.tedarikci,
+    tanim: l.karar === 'Kabul' ? `${l.no ?? ''} ile kabul edilen lotta sonradan bulundu.`
+      : [`${l.no ?? ''} lot muayenesinde ret.`, sayili ? `Bulunan kritik / majör / minör: ${[l.bKr, l.bMj, l.bMn].map((x) => x ?? '—').join(' / ')}.` : '', l.not ?? ''].filter(Boolean).join(' '),
   };
 }
 
@@ -239,18 +241,6 @@ export function parcaDurumu(p: ParcaOzeti): { metin: string; ton: KmTon } {
   if (p.yarim.length) return { metin: 'Ölçüm sürüyor', ton: 'bilgi' };
   if (p.sonMuayene) return { metin: p.sonMuayene.s || '—', ton: sonucTonu(p.sonMuayene.s) };
   return { metin: 'Muayene yok', ton: '' };
-}
-
-// Tedarikçi ppm'i: dönemde teslim alınan (lot ve giriş muayenesi) miktara karşı NCR'deki etkilenen miktar. Teslim yoksa null.
-export function tedarikciPpm(v: { lot: readonly Lot[]; insp: readonly Muayene[]; ncr: readonly Ncr[] }, gun: number, simdi: string = bugun()) {
-  const by: Record<string, { r: number; b: number }> = {};
-  const ekle = (id: string, k: 'r' | 'b', n: number) => { (by[id] ??= { r: 0, b: 0 })[k] += n; };
-  v.lot.filter((l) => l.tip !== 'reset' && !l.yenidenSunum && l.tedarikci && icinde(l.tarih, gun, simdi)).forEach((l) => ekle(l.tedarikci!, 'r', Number(l.N || 0)));
-  v.insp.filter((i) => i.tur === 'Giriş' && i.tedarikci && icinde(i.tarih, gun, simdi)).forEach((i) => ekle(i.tedarikci!, 'r', Number(i.miktar || 0)));
-  v.ncr.filter((n) => n.tedarikci && icinde(n.tarih, gun, simdi)).forEach((n) => ekle(n.tedarikci!, 'b', Number(n.miktar || 0)));
-  const r = Object.values(by).reduce((a, x) => a + x.r, 0);
-  const b = Object.values(by).reduce((a, x) => a + x.b, 0);
-  return { toplam: r ? Math.round((b / r) * 1e6) : null, r, b, by };
 }
 
 export const izNo = (r: Record<string, unknown> | null | undefined): string =>

@@ -85,7 +85,7 @@ test.describe('yönetici', () => {
 
   // Eski çerçevenin tam boy kuralı yeni köke uyunca üst şerit ile başlık arasında ekran boyu boşluk açılıyordu.
   test('üst şerit ve gövde boşluğa gerilmez', async ({ page, ac }) => {
-    await ac('/kalite-merkezi/lot-kabul');
+    await ac('/kalite-merkezi/hatali-parcalar');
     await baslikAcildi(page);
     const [ust, govde] = await Promise.all(['.tc-km-ust', '.tc-km-govde'].map((s) => page.locator(s).first().boundingBox()));
     if (!ust || !govde) throw new Error('kabuk bulunamadı');
@@ -140,7 +140,7 @@ test.describe('yönetici', () => {
       expect(ag.yazmalar).toEqual([]);
     });
   });
-  test.describe('Emirsiz ölçüm, Lot kabul, İş emirleri', () => {
+  test.describe('Emirsiz ölçüm, İş emirleri', () => {
     test('emirsiz ölçüm formu Kayıtlar sayfasında açılır, kaydetmeden kapanır', async ({ page, ac }) => {
       await ac('/kalite-merkezi/muayeneler?yeni=1');
       await expect(page).toHaveURL(/\/kalite-merkezi\/kayitlar/);
@@ -150,10 +150,15 @@ test.describe('yönetici', () => {
       await expect(page.getByRole('dialog')).toBeHidden();
     });
 
-    test('lot kabul sihirbazı plan çıkarır', async ({ page, ac }) => {
+    test('eski Lot kabul adresi üretim emirlerini açar; sayfası ve "Yeni" seçeneği yoktur', async ({ page, ac }) => {
       await ac('/kalite-merkezi/lot-kabul');
-      await page.getByLabel('Parti büyüklüğü').fill('500');
-      await expect(page.getByText(/Kod harfi/).first()).toBeVisible();
+      await expect(page).toHaveURL(/\/kalite-merkezi\/is-emirleri$/);
+      await expect(page.getByRole('heading', { name: 'Üretim emirleri', exact: true })).toBeVisible();
+      await expect(page.getByRole('tab', { name: /Lot kabul/ }).or(page.getByRole('link', { name: /Lot kabul/ }))).toHaveCount(0);
+      await ac('/kalite-merkezi/kayitlar');
+      await page.getByRole('button', { name: 'Yeni kayıt' }).click();
+      await expect(page.getByRole('menuitem', { name: 'Form doldur' })).toBeVisible();
+      await expect(page.getByRole('menuitem', { name: /lot/i })).toHaveCount(0);
     });
 
     test('iş emirleri açılır', async ({ page, ac }) => {
@@ -250,7 +255,7 @@ test.describe('yönetici', () => {
 // Her rolde görünürlük (553 2): açmak, adres değişmeden ekranın gövdesinin açılmasıdır. Çizim sayfası parça ister, denenmez.
 // Ölçü tek genişlikte alınır: görünürlük genişliğe bağlı değildir. "Ayarlar" yetkisizde açılmaz ama adres yerinde kalabilir; yetkisizde
 // açılmadığı birim testindedir (KaliteMerkeziYeni.test.tsx).
-const GORUNUMLER = ['', 'giris-kontrolu', 'hatali-parcalar', 'parcalar', 'kayitlar', 'lot-kabul', 'is-emirleri', 'uygunsuzluklar', 'cihazlar', 'alet-turleri', 'gostergeler', 'kullanicilar', 'degisiklik-izi'] as const;
+const GORUNUMLER = ['', 'giris-kontrolu', 'hatali-parcalar', 'parcalar', 'kayitlar', 'is-emirleri', 'uygunsuzluklar', 'cihazlar', 'alet-turleri', 'gostergeler', 'kullanicilar', 'degisiklik-izi'] as const;
 // Kaydı başka sayfada duran görünüm, o sayfayı açabilen kişide oraya gider (4877).
 const TASINAN: Readonly<Record<string, string>> = { '/kalite-merkezi/kullanicilar': '/personel/sistem-yetkileri', '/kalite-merkezi/degisiklik-izi': '/denetim/kalite-kayitlari' };
 const kapali = (page: Page) => page.getByRole('heading', { name: 'Yetkiniz yok' })

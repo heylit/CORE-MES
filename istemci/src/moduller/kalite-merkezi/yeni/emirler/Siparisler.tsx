@@ -26,10 +26,6 @@ export function SiparisSayfasi({ veri, yetki, emir, geri, git }: Ortak & Pick<Ek
       <SayfaBasligi
         baslik={`${emir.no ?? ''} ${emir.tip ?? ''}`.trim()} simge="clipboard-check" geri={{ etiket: 'Siparişler', yap: geri }}
         alt={<>{alt} <Rozet ton={durumTonu(emir.durum)}>{emir.durum ?? YOK}</Rozet></>}
-        birincil={yetki.yaz ? {
-          etiket: 'Lot kabul', simge: 'plus',
-          yap: () => { git('lot-kabul', { ac: 'yeni', on: { parcaNo: emir.parcaNo ?? '', parcaAdi: emir.parcaAdi ?? '', tedarikci: emir.tedarikci ?? '', emir: emir.no ?? '' } }); },
-        } : undefined}
       />
       <p className="tc-km2-emir-parca">
         {emir.parcaNo && <Dugme simge="box" onClick={() => { git('parcalar', { parca: emir.parcaNo }); }}>Parça {emir.parcaNo}</Dugme>}

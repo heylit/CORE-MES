@@ -26,7 +26,7 @@ export const SISTEM_FORMLARI = [
   { anahtar: 'KF-08', kod: 'KF-08', ad: 'FOD kontrol listesi', ...FORMLAR },
   { anahtar: 'KF-09', kod: 'KF-09', ad: 'Sahte parça önleme kontrol listesi', ...FORMLAR },
   { anahtar: 'KF-10', kod: 'KF-10', ad: 'Konfigürasyon değişiklik talebi (ECR)', ...kapanan('KF-10') },
-  { anahtar: 'KF-12', kod: 'KF-12', ad: 'Numune alma planı ve lot kabul kaydı', ...kalite('Lot kabul (AQL)', '/kalite-merkezi/lot-kabul') },
+  { anahtar: 'KF-12', kod: 'KF-12', ad: 'Numune alma planı ve lot kabul kaydı', ...kapanan('KF-12') },
   { anahtar: 'KF-13', kod: 'KF-13', ad: 'MRB karar formu', ...kapanan('KF-13') },
   { anahtar: 'KF-14', kod: 'KF-14', ad: 'Sapma / feragat talebi', ...FORMLAR },
   { anahtar: 'KF-15', kod: 'KF-15', ad: 'Müşteri şikâyeti formu', ...FORMLAR },

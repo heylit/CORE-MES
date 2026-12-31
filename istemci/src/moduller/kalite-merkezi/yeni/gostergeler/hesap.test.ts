@@ -19,7 +19,7 @@ const v = (o: Partial<KmVerisi>): KmVerisi => ({ ...bos, ...o });
 describe('gostergeleriHesapla', () => {
   it('kayıt yokken oranlar null, sıfır uydurulmaz', () => {
     const g = gostergeleriHesapla(bos, BUGUN);
-    expect([g.ilkGecis, g.lotKabul, g.ppm.toplam]).toEqual([null, null, null]);
+    expect([g.ilkGecis, g.lotKabul]).toEqual([null, null]);
     expect(g.bos).toBe(true);
     expect(oranTonu(null)).toBe('');
   });
@@ -38,8 +38,7 @@ describe('gostergeleriHesapla', () => {
     expect(g.ilkGecis).toBe(33);
     expect(g.ilkGecisSayisi).toBe(3);
     expect(g.lotKabul).toBe(100);
-    expect(g.ppm.toplam).toBe(3000);
-    expect(ppmTonu(g.ppm.toplam)).toBe('kotu');
+    expect([ppmTonu(3000), ppmTonu(null)]).toEqual(['kotu', '']);
     expect(g.kapilar.find((k) => k.tur === 'Giriş')).toEqual({ tur: 'Giriş', n: 1, ret: 1 });
     expect(g.sevkeHazir).toBe(1);
     expect(g.karantinaSayisi).toBe(2);

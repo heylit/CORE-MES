@@ -42,14 +42,14 @@ describe('Üretim emirleri ve siparişler (592 B1 c, 5682)', () => {
     expect(within(eski).queryByText('UE-1')).toBeNull();
   });
 
-  it('emirde izlenebilirlik, eski kayda bağlı CoC ve yazana lot kabul kaydı; düzenleme yok', async () => {
+  it('emirde izlenebilirlik, eski kayda bağlı CoC ; lot kaydı elle açılmaz, düzenleme yok', async () => {
     kmAc('is-emirleri', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
     await emriAc();
     expect(await screen.findByText('LOT-2026-0001')).toBeTruthy();
     expect(screen.getByText(/Deneme Mil/)).toBeTruthy();
     expect(screen.getByTitle(/eski-coc\.pdf/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /diğer işlemler/ }));
-    expect(screen.getByRole('menuitem', { name: 'Lot kabul kaydı' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /Lot/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
   });
 
@@ -144,7 +144,7 @@ describe('Üretim emirleri ve siparişler (592 B1 c, 5682)', () => {
     expect(await screen.findByText(/Deneme hata/)).toBeTruthy();
     cleanup();
     vi.unstubAllGlobals();
-    kmAc('lot-kabul', MUAYENECI, KAYITLAR, { emirler: null });
+    kmAc('kayitlar', MUAYENECI, KAYITLAR, { emirler: null });
     expect(await screen.findByText('LOT-2026-0001')).toBeTruthy();
   });
 });

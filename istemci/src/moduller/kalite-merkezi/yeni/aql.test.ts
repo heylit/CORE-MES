@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aqlPlani, butunAnahtarlar, c0Numune, DURDURULDU, gecisDurumu, kabulOlasiligi, kodHarfi, lotAnahtari, oranBul, planSatirlari, SIKI, varsayilanAql } from './aql.ts';
+import { aqlPlani, butunAnahtarlar, DURDURULDU, gecisDurumu, kodHarfi, lotAnahtari, planSatirlari, SIKI, varsayilanAql } from './aql.ts';
 import type { Lot } from './tipler.ts';
 
 describe('AQL planı (ISO 2859-1)', () => {
@@ -25,13 +25,6 @@ describe('AQL planı (ISO 2859-1)', () => {
     expect(aqlPlani(40, 'II', '%100', 'Normal')).toMatchObject({ n: 40, ac: 0, re: 1, yuzde100: true });
     expect(aqlPlani(1, 'II', '1.0', 'Normal')).toBeNull();
     expect(aqlPlani(500, 'II', '7', 'Normal')).toBeNull();
-  });
-
-  it('kabul olasılığı ve oran bulma tutarlı', () => {
-    expect(kabulOlasiligi(50, 1, 0)).toBe(1);
-    const p = oranBul(50, 1, 0.5);
-    expect(kabulOlasiligi(50, 1, p)).toBeCloseTo(0.5, 3);
-    expect(c0Numune(null, 5, 95)).toBe(59);
   });
 
   it('varsayılan AQL ayardan, plan satırları üç sınıf', () => {

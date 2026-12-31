@@ -8,6 +8,7 @@ import { bugun, icinde, tedarikciNcr, tedarikciNotu, type KmTon } from '../kural
 import { CIDDIYET } from '../sabitler.ts';
 import { tespitYerleri } from '../ncr/ncr-kurallari.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
+import { hataliParcaToplami, useHataliParca } from '../tedarikciler/hatali-parca.ts';
 import { aylar } from './aylar.ts';
 import { Grafik, VeriYok, type RenkAdi } from './Grafik.tsx';
 import { aylikIlkGecis, gostergeleriHesapla, kalibrasyonYuku, oranTonu, pareto, ppmTonu } from './hesap.ts';
@@ -42,9 +43,13 @@ export function OtekiGrafikler({ veri, git }: Pick<EkranOzellikleri, 'veri' | 'g
   const yerler = useMemo(() => tespitYerleri(veri.ncr.filter((n) => icinde(n.tarih, 365))), [veri.ncr]);
   const p = useMemo(() => pareto(veri.ncr.filter((n) => icinde(n.tarih, 365))), [veri.ncr]);
   const aylikNcr = CIDDIYET.map((c) => ay.map((a) => veri.ncr.filter((n) => n.ciddiyet === c && (n.tarih ?? '').startsWith(a.anahtar)).length));
-  const ppmSatirlari = Object.entries(g.ppm.by)
-    .map(([id, x]) => ({ ad: veri.sup.find((s) => s._id === id)?.ad ?? id, ppm: x.r ? Math.round((x.b / x.r) * 1e6) : 0 }))
+  const hatali = useHataliParca();
+  const firmalar = hatali.data?.firmalar ?? [];
+  const toplam = hataliParcaToplami(firmalar);
+  const ppmSatirlari = firmalar
+    .map((f) => ({ ad: veri.sup.find((s) => s.firmaId === f.firmaId)?.ad ?? `Firma ${String(f.firmaId)}`, ppm: f.milyonda }))
     .sort((a, b) => b.ppm - a.ppm);
+  const ppmYok = hatali.isError ? 'Hatalı parça oranı okunamadı.' : hatali.isPending ? 'Yükleniyor' : 'Veri yok. Son 12 ayda giriş kontrolü biten, adetle gelen lot olunca oluşur.';
   const yuk = useMemo(() => kalibrasyonYuku(veri.dev), [veri.dev]);
   const ilkGecisAylik = aylikIlkGecis(veri, ay.map((a) => a.anahtar));
 
@@ -56,8 +61,9 @@ export function OtekiGrafikler({ veri, git }: Pick<EkranOzellikleri, 'veri' | 'g
     <div className="tc-km4">
       <section className="tc-km4-kpiler" aria-label="Öteki sayılar">
         <Kutucuk ton={oranTonu(g.ilkGecis)} deger={g.ilkGecis === null ? YOK : `%${g.ilkGecis}`} baslik="İlk geçiş oranı" alt={`Son 30 gün, ${g.ilkGecisSayisi} muayene`} />
-        <Kutucuk ton={oranTonu(g.lotKabul)} deger={g.lotKabul === null ? YOK : `%${g.lotKabul}`} baslik="Lot kabul oranı" alt={`Son 90 gün, ${g.lotSayisi} lot`} />
-        <Kutucuk ton={ppmTonu(g.ppm.toplam)} deger={sayiMetni(g.ppm.toplam)} baslik="Tedarikçi PPM" alt={`${sayiMetni(g.ppm.b)} uygunsuz / ${sayiMetni(g.ppm.r)} alınan, 90 gün`} />
+        <Kutucuk ton={oranTonu(g.lotKabul)} deger={g.lotKabul === null ? YOK : `%${g.lotKabul}`} baslik="Kontrol lotu kabul oranı" alt={`Son 90 gün, ${g.lotSayisi} lot`} />
+        <Kutucuk ton={ppmTonu(toplam.milyonda)} deger={toplam.milyonda === null ? YOK : sayiMetni(toplam.milyonda)} baslik="Tedarikçi PPM"
+          alt={toplam.milyonda === null ? (hatali.isError ? 'Okunamadı' : hatali.isPending ? 'Yükleniyor' : 'Veri yok, son 12 ay') : `${sayiMetni(toplam.hatali)} hatalı / ${sayiMetni(toplam.gelen)} gelen, son 12 ay`} />
         <Kutucuk ton={g.karantinaTonu} deger={String(g.karantinaSayisi)} baslik="Karantinada bekleyen lot" alt={`${sayiMetni(g.karantinaMiktari)} adet ürün`} />
         <Kutucuk ton={g.gecersizCihaz ? 'kotu' : g.yaklasanCihaz ? 'uyari' : 'iyi'} deger={String(g.gecersizCihaz)} baslik="Geçersiz cihaz" alt={`${g.yaklasanCihaz} cihaz 30 gün içinde`} />
       </section>
@@ -78,7 +84,7 @@ export function OtekiGrafikler({ veri, git }: Pick<EkranOzellikleri, 'veri' | 'g
         </div>
       </Panel>
       <div className="tc-km4-izgara3">
-        <Panel baslik="İlk geçiş oranı" alt="Aylık, muayene ve lot kabul birlikte; hedef %95">
+        <Panel baslik="İlk geçiş oranı" alt="Aylık, muayene ve lot kararı birlikte; hedef %95">
           {veri.insp.length || veri.lot.length
             ? <Grafik etiket="Aylık ilk geçiş oranı" anahtar={JSON.stringify(ilkGecisAylik)} kur={(r) => ({
                 type: 'line',
@@ -106,14 +112,14 @@ export function OtekiGrafikler({ veri, git }: Pick<EkranOzellikleri, 'veri' | 'g
               })} />
             : <VeriYok>Uygunsuzluk kaydı eklendiğinde Pareto oluşur.</VeriYok>}
         </Panel>
-        <Panel baslik="Tedarikçi PPM" alt="Son 90 gün; uygunsuz adet / alınan adet">
+        <Panel baslik="Tedarikçi PPM" alt="Son 12 ay; giriş kontrolünde hatalı adet / gelen adet">
           {ppmSatirlari.length
             ? <Grafik etiket="Tedarikçi PPM" anahtar={JSON.stringify(ppmSatirlari)} kur={(r) => ({
                 type: 'bar',
                 data: { labels: ppmSatirlari.map((x) => x.ad), datasets: [{ label: 'PPM', data: ppmSatirlari.map((x) => x.ppm), backgroundColor: ppmSatirlari.map((x) => (x.ppm > 2000 ? r('kirmizi') : x.ppm > 500 ? r('amber') : r('zeytin'))) }] },
                 options: { indexAxis: 'y', scales: { x: { beginAtZero: true }, y: { grid: { display: false }, ticks: { font: { size: 11 } } } }, plugins: { legend: { display: false } } },
               })} />
-            : <VeriYok>Tedarikçili lot ve giriş muayenesi kaydedildiğinde oluşur.</VeriYok>}
+            : <VeriYok>{ppmYok}</VeriYok>}
         </Panel>
       </div>
       <div className="tc-km4-izgara2">

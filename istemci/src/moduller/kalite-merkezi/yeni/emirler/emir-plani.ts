@@ -31,7 +31,7 @@ export function secilebilirOlculer(veri: Pick<KmStudyoParcaCevabi, 'resimler'>, 
   const anilan = new Set(kurallar.flatMap((k) => (Array.isArray(k.balonlar) ? k.balonlar : [])));
   const olculer = new Map<number, SecilenOlcu>();
   for (const b of aktifBalonlar(veri).filter((x) => operasyonun.includes(x.id) || anilan.has(x.no))) {
-    const metin = [b.nominal, toleransMetni(b).replaceAll('.', ',')].filter(Boolean).join(' '), eski = olculer.get(b.no);
+    const metin = [b.nominal, toleransMetni(b).replaceAll('.', ',')].filter(Boolean).join(' · '), eski = olculer.get(b.no);
     olculer.set(b.no, { no: b.no, metin: eski === undefined ? metin : `${eski.metin} / ${metin}`, kritik: b.kritik || eski?.kritik === true });
   }
   return [...olculer.values()].sort((a, b) => a.no - b.no);

@@ -19,7 +19,7 @@ export type KayitKaynagi =
   | { tur: 'giris'; r: KmGirisOzeti } | { tur: 'fason'; r: KmFasonOzeti } | { tur: 'hatali'; r: KmHataliOzeti };
 export type KayitTuru = 'muayene' | 'fai' | 'giris' | 'lot' | 'hatali' | 'form' | 'belge' | 'emir';
 export const TUR_ADI: Readonly<Record<KayitTuru, string>> = {
-  muayene: 'Muayene', fai: 'İlk parça (FAI)', giris: 'Giriş kontrolü', lot: 'Lot kabul', hatali: 'Hatalı parça kararı', form: 'Form', belge: 'Belge', emir: 'Eski iş emri',
+  muayene: 'Muayene', fai: 'İlk parça (FAI)', giris: 'Giriş kontrolü', lot: 'Lot kararı', hatali: 'Hatalı parça kararı', form: 'Form', belge: 'Belge', emir: 'Eski iş emri',
 };
 export interface KaliteKaydi {
   id: string; tur: KayitTuru; no: string; ad: string; gun: string; parcaNo: string; parcaAdi: string; emir: string; lot: string; firma: string;

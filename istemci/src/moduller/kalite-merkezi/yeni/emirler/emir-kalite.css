@@ -2,6 +2,7 @@
 .km-ek > *, .km-ek-karar > *, .km-ek-olcum > * { min-inline-size: 0; }
 .km-ek-h > small, .km-ek-iki { display: block; color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
 .km-ek-h > .tc-rozet { margin-inline-start: var(--b-1); }
+.km-ek-h > .tc-rozet + .km-ek-girdi { margin-inline-start: var(--b-2); }
 /* Uzun ad satır kırar: sağa sabit sütunun altında sütun kalmaz. */
 .km-ek-dar { display: block; max-inline-size: calc(var(--dokunma) * 4); white-space: normal; }
 .km-ek-dar[data-kisa] { min-inline-size: min-content; max-inline-size: calc(var(--dokunma) * 2.2); overflow-wrap: normal; }
@@ -20,6 +21,8 @@
 /* Büyük yazıda iki seçenek yan yana sığmaz: yazı kutunun içinde kırılır. */
 .km-ep-hedef .tc-ozf-parcali label { flex: 1 1 0; min-inline-size: 0; padding-block: var(--b-1); text-align: center; white-space: normal; }
 .km-ek-sinir { max-inline-size: calc(var(--dokunma) * 12); }
+/* Sıralanmayan başlığın yazısı kutudur: değerlerin hizasına sağa itilir. */
+.km-ek-sinir th.tc-tablo-sag > .tc-tablo-baslik-yazi { margin-inline-start: auto; }
 .km-ek-etki { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--dokunma) * 6)), 1fr)); gap: var(--b-3); margin: 0; }
 .km-ek-etki dd { margin: 0; font-size: var(--yazi-s); }
 
@@ -37,6 +40,8 @@
 .km-ek-olcum .km-ek-no[aria-pressed='true'] { background: var(--stop); color: var(--panel-solid); }
 .km-ek-girdi { inline-size: calc(var(--dokunma) * 2.6); min-block-size: calc(var(--dokunma) * .82); padding: 0 var(--b-2); border: thin solid var(--edge2); border-radius: var(--yari-1); background: var(--bg2); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
 .km-ek-oneri { min-block-size: calc(var(--dokunma) * .64); margin-inline-start: var(--b-1); padding: 0 var(--b-2); border: thin solid var(--edge2); border-radius: var(--yari-1); background: none; color: var(--ink); font: inherit; font-size: var(--yazi-s); cursor: pointer; }
+.km-ek-karar p { margin: 0; }
+.km-ek-karar-alan { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--dokunma) * 5)), 1fr)); gap: var(--b-3); }
 .km-ek-eylem { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--b-2); }
 .km-ek-eylem > .km-ek-soluk { flex: 1 1 calc(var(--dokunma) * 5); }
 .km-ek-eylem > .tc-bant { flex: 1 0 100%; }
@@ -45,6 +50,9 @@
 @media (min-width: 768px) {
   .km-ep-kurallar .km-np-kural { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-2); }
   .km-ep-kurallar .km-np-satir { display: contents; }
+  /* Büyük yazıda kuralın ilk kutusu kesilmesin; yanındaki geniş kutular daralır. */
+  .km-ep-kurallar .km-np-satir:first-child > .km-np-secim { min-inline-size: calc(var(--yazi-s) * 7.5); }
+  .km-ep-kurallar .km-np-kim > .km-np-secim { flex-basis: calc(var(--yazi-s) * 7.5); }
   .km-ep-kurallar .km-np-kural > :not(.km-np-satir), .km-ep-kurallar .km-np-aql-ornek > span { order: 2; flex: 1 0 100%; }
   .km-ep-kurallar .km-np-sil { order: 1; }
   .km-ep-kurallar .km-np-araclar > .km-np-secim { flex: 0 1 calc(var(--dokunma) * 7); }

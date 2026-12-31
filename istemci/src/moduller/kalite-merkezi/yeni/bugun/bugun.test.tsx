@@ -129,8 +129,8 @@ describe('Bugün ekranı', () => {
       // Bakılacak işler kendi sekmesidir, bekleyen işlerden değildir; düştüğü bakilacak.test.tsx'te söylenir.
       haric: /^\/(oturum|stok\/bakilacak-isler|kalite-merkezi\/(kimlik|degisiklikler|olcu-aletleri|emir-kaynaklari))$/, yasak: /[Bb]ekleyen iş yok/,
     });
-    // Kırmızı kalanları yalnız Uygunsuzluk, karar özetlerini yalnız Kayıtlar sayfası, PPAP dosyalarını yalnız Parçalar okur.
-    expect(adresler).toEqual(expect.arrayContaining([...Object.keys(BOS_LISTELER).filter((a) => !['/stok/bakilacak-isler', '/kalite-merkezi/kirmizi-kalanlar', '/kalite-merkezi/karar-ozetleri', '/kalite-merkezi/ppap'].includes(a)), '/kalite-merkezi/ilk-parca/bekleyenler']));
+    // Kırmızı kalanları yalnız Uygunsuzluk, karar özetlerini yalnız Kayıtlar sayfası, PPAP dosyalarını yalnız Parçalar, hatalı parça oranını yalnız göstergeler okur.
+    expect(adresler).toEqual(expect.arrayContaining([...Object.keys(BOS_LISTELER).filter((a) => !['/stok/bakilacak-isler', '/kalite-merkezi/kirmizi-kalanlar', '/kalite-merkezi/karar-ozetleri', '/kalite-merkezi/ppap', '/kalite-merkezi/tedarikci-hatali-parca'].includes(a)), '/kalite-merkezi/ilk-parca/bekleyenler']));
   });
 
   it('kararı bekleyen liste gelmeyince süzgeç sayısı yazılmaz, gelen satırlar ve kendi sayıları durur (5178)', async () => {
@@ -193,6 +193,28 @@ describe('Bugün ekranı', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Yeni kayıt' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Emirsiz ölçüm' }));
     await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/kayitlar'); });
+  });
+});
+
+describe('Kabul muayenesi durdurulan parça (5682)', () => {
+  const lot = (parcaNo: string, tedarikci = '') => [1, 2, 3, 4, 5, 6, 7].map((i) => ({ _id: `${parcaNo}${i}`, no: `${parcaNo}-${i}`, tarih: `2026-01-0${i}`, parcaNo, tedarikci, anahtar: `${parcaNo}|${tedarikci || 'IC'}`, karar: 'Ret', N: 100 }));
+
+  it('satır onayı doğrudan açar, açık emir gerekmez; parça sunucuya gider. Tedarikçili eski anahtar satır açmaz', async () => {
+    const e = kmAc('', MUHENDIS, { lot: [...lot('ORN-D1'), ...lot('ORN-D2', 's1')] });
+    await isAc(/Kabul muayenesi durduruldu.*ORN-D1|ORN-D1.*Kabul muayenesi durduruldu/);
+    const onay = within(await screen.findByRole('dialog', { name: 'Kabul muayenesini yeniden başlat' }));
+    expect(onay.getByText(/ORN-D1/)).toBeTruthy();
+    fireEvent.click(onay.getByRole('button', { name: 'Yeniden başlat' }));
+    await waitFor(() => { expect(e.yazmalar).toEqual([{ yol: '/kalite-merkezi/lotlar/yeniden-baslat', govde: { parcaNo: 'ORN-D1' } }]); });
+    expect(screen.getAllByText('Kabul muayenesi durduruldu')).toHaveLength(1);
+  });
+
+  it('onaylayamayana yeniden başlatma açılmaz', async () => {
+    kmAc('', MUAYENECI, { lot: lot('ORN-D1') });
+    await isAc('Kabul muayenesi durduruldu');
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Üretim emirleri' }));
+    await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/is-emirleri'); });
+    expect(screen.queryByRole('button', { name: 'Yeniden başlat' })).toBeNull();
   });
 });
 

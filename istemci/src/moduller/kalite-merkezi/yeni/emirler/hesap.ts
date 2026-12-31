@@ -23,7 +23,7 @@ export interface IzSatiri { tarih?: string; kol: 'lot' | 'insp' | 'ncr'; kimlik:
 
 export function izlenebilirlik(b: EmirBaglari): IzSatiri[] {
   return [
-    ...b.lot.map((l): IzSatiri => ({ tarih: l.tarih, kol: 'lot', kimlik: l._id, no: l.no, tur: 'Lot kabul', durum: l.karar, ayrinti: `N ${l.N ?? ''}` })),
+    ...b.lot.map((l): IzSatiri => ({ tarih: l.tarih, kol: 'lot', kimlik: l._id, no: l.no, tur: 'Lot kararı', durum: l.karar, ayrinti: `N ${l.N ?? ''}` })),
     ...b.insp.map((i): IzSatiri => ({ tarih: i.tarih, kol: 'insp', kimlik: i._id, no: i.no, tur: `${i.tur ?? ''} muayene`, durum: i.sonuc, ayrinti: i.lot ? `lot ${i.lot}` : '' })),
     ...b.ncr.map((n): IzSatiri => ({ tarih: n.tarih, kol: 'ncr', kimlik: n._id, no: n.no, tur: 'NCR', durum: n.durum, ayrinti: n.hataTipi ?? '' })),
   ].sort((a, b) => (a.tarih ?? '').localeCompare(b.tarih ?? ''));

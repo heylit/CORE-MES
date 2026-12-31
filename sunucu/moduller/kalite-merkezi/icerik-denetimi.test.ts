@@ -36,6 +36,9 @@ describe('Kalite Merkezi kayıt içeriği denetimi (gerçek PostgreSQL)', () => 
     });
   };
   const bugun = (): string => tesisGunu(Date.now());
+  // Lot kaydını istemci açamaz (5682): eski elle kaydı doğrudan yazılır.
+  const eskiLot = async (kimlik: string, g: Record<string, unknown>): Promise<number> =>
+    Number((await o().sahip.tek<{ surum: string }>("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('lot', $1, $2, $3) RETURNING surum", [kimlik, JSON.stringify(g), yonetici.id]))!.surum);
   const yarin = (): string => new Date(Date.parse(`${bugun()}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   const kar = (olcum: string, sonuc?: string) => ({ ad: 'Çap', nominal: '10', alt: '0.1', ust: '0.1', olcum, ...(sonuc === undefined ? {} : { sonuc }) });
   const plan = { N: 500, seviye: 'II', kr: '0.65', mj: '1.0', mn: '2.5', siddet: 'Normal', bKr: 0, bMn: 0 };
@@ -67,16 +70,33 @@ describe('Kalite Merkezi kayıt içeriği denetimi (gerçek PostgreSQL)', () => 
   });
   after(async () => { await ortam?.kaldir(); });
 
+  test('5682 lot kaydı elle açılmaz ve değiştirilmez; kararsız eski kayıt aynı parçayla bitirilir, arşiv bayrağı geçer', async () => {
+    const yeni = { no: 'LOT-E1', ...plan, bMj: 0, karar: 'Kabul' };
+    await reddedilir(yaz(kaliteci, 'lot', 'lot_e1', yeni), 'CAKISMA');
+    // Lotun onay alanı yoktur: onay ucu daha baştan reddeder.
+    await reddedilir(onayla(kaliteci, 'lot', 'lot_e1', yeni), 'DOGRULAMA');
+    await reddedilir(yaz(yonetici, 'lot', 'lot_e1', { no: 'RESET-E', tip: 'reset', anahtar: 'A|IC' }), 'CAKISMA');
+    assert.equal(await govde('lot', 'lot_e1'), null);
+    const yarim = { no: 'LOT-E2', parcaNo: parcaKodu, anahtar: `${parcaKodu}|IC`, karar: '' }, s = await eskiLot('lot_e2', yarim);
+    for (const ek of [{ parcaNo: 'BASKA' }, { anahtar: 'BASKA|IC' }, { tedarikci: 'td_1' }, { tip: 'reset' }, { yenidenSunum: true }]) await reddedilir(yaz(kaliteci, 'lot', 'lot_e2', { ...yarim, ...plan, bMj: 0, karar: 'Kabul', ...ek }, s), 'CAKISMA');
+    const biten = await yaz(kaliteci, 'lot', 'lot_e2', { ...yarim, ...plan, bMj: 0, karar: 'Kabul' }, s);
+    const arsivde = await yaz(yonetici, 'lot', 'lot_e2', { ...yarim, ...plan, bMj: 0, karar: 'Kabul', arsiv: true }, biten.surum);
+    await reddedilir(yaz(yonetici, 'lot', 'lot_e2', { ...yarim, ...plan, bMj: 1, karar: 'Kabul', arsiv: true }, arsivde.surum), 'CAKISMA');
+    const reset = { no: 'RESET-E', tip: 'reset', anahtar: 'ESKI|IC' }, r = await eskiLot('lot_e3', reset);
+    for (const ek of [{ anahtar: 'B|IC' }, { tarih: '2026-12-01' }]) await reddedilir(yaz(kaliteci, 'lot', 'lot_e3', { ...reset, ...ek }, r), 'CAKISMA');
+    await yaz(yonetici, 'lot', 'lot_e3', { ...reset, arsiv: true }, r);
+  });
+
   test('KM-1 lot kararı: karar plandan ve bulunan sayılardan yeniden hesaplanır; uymayan karar, lot büyüklüğü, sayı ve plan 400', async () => {
+    const c1 = await eskiLot('lot_c1', { no: 'LOT-C1', karar: '' });
     await reddedilir(yaz(kaliteci, 'lot', 'lot_c1', { no: 'LOT-C1', ...plan, bMj: 2, karar: 'Kabul' }), 'DOGRULAMA', 'karar');
     await reddedilir(yaz(kaliteci, 'lot', 'lot_c1', { no: 'LOT-C1', ...plan, N: 1, bMj: 0, karar: 'Kabul' }), 'DOGRULAMA', 'N');
     await reddedilir(yaz(kaliteci, 'lot', 'lot_c1', { no: 'LOT-C1', ...plan, N: 20, bMj: 21, karar: 'Ret' }), 'DOGRULAMA', 'bMj');
     await reddedilir(yaz(kaliteci, 'lot', 'lot_c1', { no: 'LOT-C1', ...plan, bMj: -1, karar: 'Kabul' }), 'DOGRULAMA', 'bMj');
     await reddedilir(yaz(kaliteci, 'lot', 'lot_c1', { no: 'LOT-C1', ...plan, siddet: 'Gevşek', bMj: 0, karar: 'Kabul' }), 'DOGRULAMA', 'siddet');
     await reddedilir(yaz(kaliteci, 'lot', 'lot_c1', { no: 'LOT-C1', ...plan, bMj: 0, karar: 'Kabul', plan: { Majör: { n: 2, ac: 5, re: 6 } } }), 'DOGRULAMA', 'plan');
-    assert.equal(await govde('lot', 'lot_c1'), null, 'reddedilen lot yazılmaz');
-    await yaz(kaliteci, 'lot', 'lot_c1', { no: 'LOT-C1', ...plan, bMj: 2, karar: 'Ret' });
-    await yaz(kaliteci, 'lot', 'lot_c2', { no: 'LOT-C2', N: '', karar: '' });
+    assert.equal((await govde('lot', 'lot_c1'))?.['karar'], '', 'reddedilen karar yazılmaz');
+    await yaz(kaliteci, 'lot', 'lot_c1', { no: 'LOT-C1', ...plan, bMj: 2, karar: 'Ret' }, c1);
   });
 
   test('4877 D4a: üretim emrine yeni elle muayene bağlanmaz; emirsiz, sipariş numaralı ve eskiden bağlanmış muayene yazılır', async () => {
@@ -99,9 +119,9 @@ describe('Kalite Merkezi kayıt içeriği denetimi (gerçek PostgreSQL)', () => 
     await yaz(kaliteci, 'ncr', 'ncr_ue1', { no: 'NCR-UE1', emir: 'ORN-ICD-UE-1' });
   });
 
-  test('4877 D5: bilgisi kayıttan dolan beş formdan yeni kayıt açılmaz; eskiden açılmış olan bitirilir, öteki formlar yazılır', async () => {
+  test('4877 D5: bilgisi kayıttan dolan formlardan yeni kayıt açılmaz; eskiden açılmış olan bitirilir, öteki formlar yazılır', async () => {
     const kapali = Object.keys(KAPANAN_KALITE_FORMLARI);
-    assert.deepEqual(kapali, ['KF-10', 'KF-13', 'KF-19', 'KF-20', 'KF-21']);
+    assert.deepEqual(kapali, ['KF-10', 'KF-12', 'KF-13', 'KF-19', 'KF-20', 'KF-21']);
     for (const kod of kapali) {
       for (const k of [kaliteci, yonetici]) {
         await assert.rejects(yaz(k, 'frm', `frm_${kod}`, { kod, durum: 'Taslak' }), (h: { kod?: string; message?: string }) =>
@@ -191,25 +211,23 @@ describe('Kalite Merkezi kayıt içeriği denetimi (gerçek PostgreSQL)', () => 
     await yaz(yonetici, 'ncr', 'ncr_eski', { no: 'NCR-ESKI', tarih: '2099-01-01', durum: 'Açık', not: 'ek', arsiv: true }, r.surum);
   });
 
-  test('KM-2 numara: aynı koleksiyonda başka kayıtta olan numara 400; kaydın kendi numarası ve lot yeniden başlatması tekrar yazılır', async () => {
+  test('KM-2 numara: aynı koleksiyonda başka kayıtta olan numara 400; kaydın kendi numarası tekrar yazılır', async () => {
     const n = await yaz(kaliteci, 'ncr', 'ncr_n1', { no: 'NCR-N1', durum: 'Açık' });
     await reddedilir(yaz(kaliteci, 'ncr', 'ncr_n2', { no: ' NCR-N1 ', durum: 'Açık' }), 'DOGRULAMA', 'no');
     await yaz(kaliteci, 'capa', 'capa_n1', { no: 'NCR-N1', durum: 'Açık' });
     await yaz(kaliteci, 'ncr', 'ncr_n1', { no: 'NCR-N1', durum: 'Açık', not: 'ek' }, n.surum);
-    await yaz(kaliteci, 'lot', 'lot_r1', { no: 'RESET-X', tip: 'reset', anahtar: 'A|IC' });
-    await yaz(kaliteci, 'lot', 'lot_r2', { no: 'RESET-X', tip: 'reset', anahtar: 'B|IC' });
   });
 
-  test('KM-2 parça: muayene ve lotta parça no Malzemeler\'de olmalı (harf ve boşluk farkı yok sayılır)', async () => {
+  test('KM-2 parça: muayenede parça no Malzemeler\'de olmalı (harf ve boşluk farkı yok sayılır)', async () => {
     await reddedilir(yaz(kaliteci, 'insp', 'insp_p1', { no: 'MUA-P1', parcaNo: 'YOK-00001' }), 'DOGRULAMA', 'parcaNo');
-    await reddedilir(yaz(kaliteci, 'lot', 'lot_p1', { no: 'LOT-P1', parcaNo: 'YOK-00001' }), 'DOGRULAMA', 'parcaNo');
     await yaz(kaliteci, 'insp', 'insp_p1', { no: 'MUA-P1', parcaNo: ` ${parcaKodu.toLowerCase()} ` });
     await yaz(kaliteci, 'ncr', 'ncr_p1', { no: 'NCR-P1', parcaNo: 'SERBEST-METIN' });
   });
 
   test('KM-2 muayeneci: oturumdaki kişidir; başkası adına yalnız yönetici yazar', async () => {
     await reddedilir(yaz(kaliteci, 'insp', 'insp_m1', { no: 'MUA-M1', muayeneci: 'Başka Kişi' }), 'DOGRULAMA', 'muayeneci');
-    await reddedilir(yaz(muayeneci, 'lot', 'lot_m1', { no: 'LOT-M1', muayeneci: 'Başka Kişi' }), 'DOGRULAMA', 'muayeneci');
+    const m1 = await eskiLot('lot_m1', { no: 'LOT-M1', karar: '' });
+    await reddedilir(yaz(muayeneci, 'lot', 'lot_m1', { no: 'LOT-M1', karar: '', muayeneci: 'Başka Kişi' }, m1), 'DOGRULAMA', 'muayeneci');
     await yaz(kaliteci, 'insp', 'insp_m1', { no: 'MUA-M1', muayeneci: kaliteci.ad });
     await yaz(yonetici, 'insp', 'insp_m2', { no: 'MUA-M2', muayeneci: 'Başka Kişi' });
   });
@@ -246,9 +264,10 @@ describe('Kalite Merkezi kayıt içeriği denetimi (gerçek PostgreSQL)', () => 
   test('KM-1 lot sıkılığı: son beş lotta iki ret sıkılaştırır; sıkılaştırılmış parçada normal sıkılıkla karar 400, sıkı karar yazılır', async () => {
     const lot = (i: number, bMj: number, karar: string, siddet = 'Normal') =>
       ({ no: `LOT-S${i}`, tarih: `2026-02-0${i}`, parcaNo: parcaKodu, anahtar: `${parcaKodu}|IC`, ...plan, siddet, bMj, karar });
-    await yaz(kaliteci, 'lot', 'lot_s1', lot(1, 2, 'Ret'));
-    await yaz(kaliteci, 'lot', 'lot_s2', lot(2, 2, 'Ret'));
-    await reddedilir(yaz(kaliteci, 'lot', 'lot_s3', lot(3, 0, 'Kabul')), 'DOGRULAMA', 'siddet');
-    await yaz(kaliteci, 'lot', 'lot_s3', lot(3, 0, 'Kabul', 'Sıkılaştırılmış'));
+    await eskiLot('lot_s1', lot(1, 2, 'Ret'));
+    await eskiLot('lot_s2', lot(2, 2, 'Ret'));
+    const s3 = await eskiLot('lot_s3', { ...lot(3, 0, ''), tarih: '2026-02-03' });
+    await reddedilir(yaz(kaliteci, 'lot', 'lot_s3', lot(3, 0, 'Kabul'), s3), 'DOGRULAMA', 'siddet');
+    await yaz(kaliteci, 'lot', 'lot_s3', lot(3, 0, 'Kabul', 'Sıkılaştırılmış'), s3);
   });
 });

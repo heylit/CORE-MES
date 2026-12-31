@@ -22,7 +22,7 @@ describe('Kalite Merkezi yeni ekran kabuğu', () => {
     expect(screen.queryByRole('tab', { name: /Uygunsuzluk/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Yeni kayıt' }));
     expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual([
-      'Emirsiz ölçüm', 'Lot kabul', 'Belge yükle', 'Form doldur', 'Resim ya da model yükle',
+      'Emirsiz ölçüm', 'Belge yükle', 'Form doldur', 'Resim ya da model yükle',
     ]);
   });
 

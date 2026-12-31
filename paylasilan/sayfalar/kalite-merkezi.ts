@@ -19,7 +19,6 @@ export const KALITE_MERKEZI_IKINCI_MENU = {
       { anahtar: 'hatali', baslik: 'Hatalı parçalar', yol: '/kalite-merkezi/hatali-parcalar', simge: 'alert', islem: 'kalite-merkezi.onayla', gizli: true },
       // 5515: İşler sayfası bakılacak iş varken ya da liste hesaplanamamışken bu listeye bağlanır.
       { anahtar: 'bakilacak', baslik: 'Bakılacak işler', yol: '/kalite-merkezi/bakilacak-isler', simge: 'alert', islem: 'kalite-merkezi.oku', gizli: true },
-      { anahtar: 'aql', baslik: 'Lot kabul (AQL)', yol: '/kalite-merkezi/lot-kabul', simge: 'scan', islem: 'kalite-merkezi.oku', gizli: true },
       { anahtar: 'insp', baslik: 'Bekleyen muayeneler', yol: '/kalite-merkezi/muayeneler', simge: 'eye', islem: 'kalite-merkezi.oku', gizli: true },
     ] },
     // 5682: emrin kontrol planı, numune planı, ölçümü ve lot kararı tek yerdedir.

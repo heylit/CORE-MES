@@ -45,11 +45,11 @@ function ozelBilgi(k: KayitKaynagi): Bilgi {
 
 interface Ozellikler {
   veri: KmVerisi; yetki: KmYetkisi; k: KaliteKaydi; yakinlar: readonly KaliteKaydi[]; isler: FormIsleri; dosya: MenuOgesi[]; kapat: () => void;
-  ac: (k: KaliteKaydi) => void; formuAc: () => void; duzelt: (k: { tur: 'muayene'; r: Muayene } | { tur: 'lot'; r: Lot }) => void; ncrAc: (kimlik: string) => void;
+  ac: (k: KaliteKaydi) => void; formuAc: () => void; duzelt: (r: Muayene) => void; ncrAc: (kimlik: string) => void; lottanBildir: (l: Lot) => void;
 }
 
 // Sonuçlanmış kaydın özeti ve işlemleri. Kayıt kilitlidir: yanlışı yeni kayıtla düzeltilir.
-export function KayitPenceresi({ veri, yetki, k, yakinlar, isler, dosya, kapat, ac, formuAc, duzelt, ncrAc }: Ozellikler) {
+export function KayitPenceresi({ veri, yetki, k, yakinlar, isler, dosya, kapat, ac, formuAc, duzelt, ncrAc, lottanBildir }: Ozellikler) {
   const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const onizle = useOnizleme();
@@ -77,8 +77,8 @@ export function KayitPenceresi({ veri, yetki, k, yakinlar, isler, dosya, kapat, 
   const ncr = kaynak.tur === 'hatali' && kaynak.r.ncrKimlik !== null ? veri.ncr.find((n) => n._id === kaynak.r.ncrKimlik) : kaynak.tur === 'giris' && kaynak.r.ncrNo ? veri.ncr.find((n) => n.no === kaynak.r.ncrNo) : undefined;
   const ogeler: MenuOgesi[] = [
     ...(kaynak.tur === 'fai' ? [{ anahtar: 'fai', baslik: 'FAI paketi', simge: 'file' as const, sec: () => { faiPaketi(kaynak.r); } }] : []),
-    ...(yetki.yaz && muayene ? [{ anahtar: 'duzelt', baslik: 'Düzeltme kaydı aç', simge: 'edit' as const, sec: () => { duzelt({ tur: 'muayene', r: muayene }); } }] : []),
-    ...(yetki.yaz && kaynak.tur === 'lot' ? [{ anahtar: 'duzelt', baslik: 'Düzeltme kaydı aç', simge: 'edit' as const, sec: () => { duzelt({ tur: 'lot', r: kaynak.r }); } }] : []),
+    ...(yetki.yaz && muayene ? [{ anahtar: 'duzelt', baslik: 'Düzeltme kaydı aç', simge: 'edit' as const, sec: () => { duzelt(muayene); } }] : []),
+    ...(yetki.yaz && kaynak.tur === 'lot' ? [{ anahtar: 'lottan-ncr', baslik: 'Uygunsuzluk bildir', simge: 'alert' as const, sec: () => { lottanBildir(kaynak.r); } }] : []),
     ...(kaynak.tur === 'form' ? [
       ...(durum !== ONAYLANDI && yetki.yaz && !eskiEtiket ? [{ anahtar: 'duzenle', baslik: 'Düzenle', simge: 'edit' as const, sec: () => { isler.duzenle(kaynak.r); } }] : []),
       ...(durum === ONAYLANDI && yetki.onayla ? [{ anahtar: 'geri-al', baslik: 'Onayı geri al', simge: 'back' as const, sec: () => { isler.onayiGeriAl(kaynak.r); } }] : []),
@@ -89,7 +89,8 @@ export function KayitPenceresi({ veri, yetki, k, yakinlar, isler, dosya, kapat, 
     ...(kol !== undefined && yetki.silebilir(kol) ? [{ anahtar: 'sil', baslik: 'Sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => { siliniyorYaz(kaynak); } }] : []),
   ];
   const pdf = kaynak.tur === 'giris' ? gkkPdfAdresi(kaynak.r.malKabulSatirId, false) : kaynak.tur === 'hatali' ? hataliPdfAdresi(kaynak.r.id) : null;
-  const kilitli = kaynak.tur !== 'form' || durum === ONAYLANDI;
+  const kilit = kaynak.tur === 'lot' ? (kaynak.r.karar ? 'Karar değişmez; yanlışsa uygunsuzluk bildirin.' : 'Kararı yazılmamış eski kayıt.')
+    : muayene ? 'Sonuçlanmış kayıt değişmez; düzeltme yeni kayıtla yapılır.' : kaynak.tur !== 'form' || durum === ONAYLANDI ? 'Kayıt kapalı; değiştirilemez.' : null;
   return (
     <>
       <Pencere acik tur="yan" baslik={`${TUR_ADI[k.tur]} · ${k.no}`} kapat={kapat} yaziSorusu={false}
@@ -111,7 +112,7 @@ export function KayitPenceresi({ veri, yetki, k, yakinlar, isler, dosya, kapat, 
             <BilgiListesi satirlar={[['Tarih', k.gun ? trd(k.gun) : null], [kaynak.tur === 'hatali' || kaynak.tur === 'fason' ? 'Karar veren' : 'Açan', k.iz?.acan.ad ? [k.iz.acan.ad, zamanKisa(k.iz.acan.zaman)].join(', ') : null],
               ...(k.iz?.duzenleyen ? [[kaynak.tur === 'giris' ? 'Karar veren' : 'Düzenleyen', [k.iz.duzenleyen.ad, zamanKisa(k.iz.duzenleyen.zaman)].filter(Boolean).join(', ')] as const] : [])]} />
           </div>
-          {kilitli && <p className="tc-km-soluk">{kaynak.tur === 'muayene' || kaynak.tur === 'fai' || kaynak.tur === 'lot' ? 'Sonuçlanmış kayıt değişmez; düzeltme yeni kayıtla yapılır.' : 'Kayıt kapalı; değiştirilemez.'}</p>}
+          {kilit !== null && <p className="tc-km-soluk">{kilit}</p>}
           {yakinlar.length > 0 && (
             <section className="tc-km-u-bolum" aria-label="Aynı iş emrinin öteki kayıtları">
               <header><h3>Aynı iş emrinin öteki kayıtları</h3>{yakinlar.length > YAKIN_SINIRI && <span className="tc-km-soluk">{YAKIN_SINIRI} / {yakinlar.length}</span>}</header>

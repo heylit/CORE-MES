@@ -7,6 +7,7 @@ import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { sifirOlabilirMiktar } from './stok.ts';
 import { muayeneSatiriSemasi } from './kaynakta-muayene.ts';
+import { hataliParcaSemasi } from './musteri-tedarikci.ts';
 import { KURUL_KIPLERI } from './hatali-kurul-sabitleri.ts';
 import { reworkIsi, reworkOnerisi } from './rework-onerisi.ts';
 import { HATALI_KARARLARI, KALITE_KARARLARI, hataliKaydiSemasi } from './uretim-emirleri.ts';
@@ -130,6 +131,10 @@ export type KmTedarikciDurumu = (typeof KM_TEDARIKCI_DURUMLARI)[number];
 export const kmTedarikciFirmalariCevabi = z.object({
   firmalar: z.array(z.object({ id: z.number().int().positive(), kod: z.string().nullable(), ad: z.string() })),
 });
+
+// Tedarikçi başına hatalı parça oranı, son 12 ay (5579 ile aynı hesap). Adetle gelen lotu olmayan tedarikçi listede yoktur.
+export const kmTedarikciHataliParcaCevabi = z.object({ firmalar: z.array(hataliParcaSemasi.extend({ firmaId: z.number().int().positive() })) });
+export type KmTedarikciHataliParcaCevabi = z.output<typeof kmTedarikciHataliParcaCevabi>;
 
 // İlk parça (FAI) kararı (229 a): emrin karar bekleyen sayımı onayda sağlama, retde redde geçer; `adet` geçen parça sayısıdır.
 export const kmIlkParcaParametresi = z.object({ uretimEmriId: z.coerce.number<number>().int().positive() });

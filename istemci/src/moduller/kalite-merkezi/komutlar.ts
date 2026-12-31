@@ -16,8 +16,8 @@ export const komutlar: readonly Komut[] = [
     sozcukler: ['muayene', 'mal kabul kontrolü'], simge: 'eye', yol: '/kalite-merkezi/kayitlar?yeni=1&tur=muayene&muayeneTuru=Giri%C5%9F', islem: 'kalite-merkezi.yaz', kisa: 'Giriş kontrol', sayac: { kaynak: 'kalite-merkezi-giris-is', kalem: 'giris' },
   },
   {
-    anahtar: 'kalite-lot-kabul', sira: 40, baslik: 'Lot kabul (AQL) yap', aciklama: 'Lot kabul kaydını açar.',
-    sozcukler: ['aql', 'numune'], simge: 'scan', yol: '/kalite-merkezi/lot-kabul?yeni=1', islem: 'kalite-merkezi.yaz', kisa: 'Lot kabul',
+    anahtar: 'kalite-lot-kabul', sira: 40, baslik: 'Emrin kalite kontrolü', aciklama: 'Emri seçin: kontrol planı, ölçüm ve kontrol lotu kararı içindedir.',
+    sozcukler: ['lot kabul', 'aql', 'numune'], simge: 'scan', yol: '/kalite-merkezi/is-emirleri', islem: 'kalite-merkezi.oku', kisa: 'Emir kontrolü',
   },
   {
     anahtar: 'kalite-hatali-karar', sira: 50, baslik: 'Hatalı parça kararı ver', aciklama: 'Karar bekleyen hatalı parçaların listesini açar.',

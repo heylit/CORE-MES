@@ -35,9 +35,11 @@ export async function emirPlanlari(
   db: Db, isEmriIdleri: readonly number[], kimlikler: ReadonlyMap<number, number | null>,
 ): Promise<Map<number, EmirPlani>> {
   const sonuc = new Map((await adimPlanlariGetir(db, isEmriIdleri)).map((p) => [p.isEmriId!, cozulmus(p)]));
-  const kalan = isEmriIdleri.filter((id) => !sonuc.has(id)), bosta = kalan.length === 0 ? [] : await bostaPlanlar(db);
-  if (bosta.length === 0) return sonuc;
-  for (const [id, a] of await isEmriOzetleri(db, kalan)) {
+  const kalan = isEmriIdleri.filter((id) => !sonuc.has(id));
+  if (kalan.length === 0) return sonuc;
+  const ozetler = await isEmriOzetleri(db, kalan);
+  const bosta = await bostaPlanlar(db, [...new Set([...ozetler.values()].map((a) => a.uretimEmriId))]);
+  for (const [id, a] of ozetler) {
     const p = sahipsizPlan(bosta.filter((x) => x.uretimEmriId === a.uretimEmriId), { operasyonId: kimlikler.get(id) ?? null, opNo: a.opNo });
     if (p !== undefined) sonuc.set(id, cozulmus(p));
   }
