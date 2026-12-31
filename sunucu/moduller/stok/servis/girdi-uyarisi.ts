@@ -5,7 +5,7 @@ import {
   emrinBirlesmisKollari,
   gorunurUyari,
   operatorUyarisiAcik,
-  terminalMalzemeYokGecer,
+  malzemeYokkenYazilir,
   uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import {
@@ -115,7 +115,7 @@ async function girdiStokUyarisi(db: Db, g: { uretimEmriId: number; isEmriId: num
   }
   // 562 2 b: istasyona teslim edilmemiş girdi depodan düşülmez; kart 3340: sayım yazılmaz (4390: terminal satırı Uyarır iken istasyonda
   // eksiye düşer). Operatör bunu başlatmada ve sayımda görür.
-  const eksiye = yok.length + teslimsiz.length > 0 && await terminalMalzemeYokGecer(db);
+  const eksiye = yok.length + teslimsiz.length > 0 && await malzemeYokkenYazilir(db);
   const uyarilar = [
     ...(await tasinanTeslimUyarisi(db, emir.malzemeNo, bilgi, g.uretimEmriId, g.isEmriId, konumId)),
     ...(yok.length === 0 || !(await operatorUyarisiAcik(db, 'girdi-stokta-yok')) ? [] : [`OP ${String(bilgi.opNo)}: girdi stokta yok (${yok.join(', ')}); ${eksiye ? 'malzeme istasyona gelmeden sayılırsa istasyonda eksiye düşer' : 'malzeme istasyona gelmeden sayım yazılmaz'}. Malzemeyi istasyona teslim ettirin.`]),
@@ -152,7 +152,7 @@ async function tasinanTeslimUyarisi(
     // Önceki adım henüz parça çıkarmadıysa söylenecek bir şey yoktur: parça başka yerde durmalı, statülüde emre ayrılmış olmalı.
     const baskaYerde = (await uretimGirdiKaynaklari(db, p.malzemeId, p.statuId, konumId, uretimEmriId, true, false, kollar)).some((k) => binde(k.serbest) > 0n);
     if (!baskaYerde || (p.statuId !== null && ((await acikRezerveler(db, p.malzemeId, p.statuId)).get(uretimEmriId) ?? 0n) <= 0n)) continue;
-    uyarilar.push(`OP ${String(bilgi.opNo)}: OP ${String(p.opNo)} parçası (${kart?.kod ?? kart?.ad ?? `#${String(p.malzemeId)}`}) bu istasyona teslim edilmedi; teslim alınmadan ${p.miras === undefined ? 'sayım yazılmaz' : 'sayılırsa stokta kalabilir'}. Parçayı teslim alın.`);
+    uyarilar.push(`OP ${String(bilgi.opNo)}: OP ${String(p.opNo)} parçası (${kart?.kod ?? kart?.ad ?? `#${String(p.malzemeId)}`}) bu istasyona teslim edilmedi; teslim alınmadan ${p.miras !== undefined ? 'sayılırsa stokta kalabilir' : await malzemeYokkenYazilir(db) ? 'sayılırsa istasyonda eksiye düşer' : 'sayım yazılmaz'}. Parçayı teslim alın.`);
   }
   return uyarilar;
 }
