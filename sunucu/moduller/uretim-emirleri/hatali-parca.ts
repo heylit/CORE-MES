@@ -701,19 +701,19 @@ async function acikSayilmayanlar(db: Db, satirlar: readonly Pick<HataliKaydiSati
   return sonuc;
 }
 // 5346: hatalı kayıtların stokta duran girdisi hangi adımın kaç adetlik girdisidir. Önceki adımda sayılmamış parçanın malzemesi o adımdan
-// geçmemiştir; girdisi önceki adımınkidir. İptal edilen kayıt dönmez.
-export interface HataliGirdisi { id: number; uretimEmriId: number; isEmriId: number; adet: number; karar: string | null; girdiler: { isEmriId: number; adet: number }[] }
+// geçmemiştir; girdisi önceki adımınkidir. İptal edilen kayıt dönmez. hedefEmirId: kararın yazıldığı iş (ayrılan kol).
+export interface HataliGirdisi { id: number; uretimEmriId: number; hedefEmirId: number; isEmriId: number; adet: number; karar: string | null; girdiler: { isEmriId: number; adet: number }[] }
 export async function hataliGirdileri(db: Db, idler: readonly number[]): Promise<HataliGirdisi[]> {
   const kayitlar = await s.hataliGirdiKayitlari(db, idler);
   const acik = await acikSayilmayanlar(db, kayitlar);
   const sayilmayanlar = kayitlar.filter((k) => acik.has(k.id));
   const adimlar = sayilmayanlar.length === 0 ? [] : await s.isEmirleriGetir(db, [...new Set(sayilmayanlar.map((k) => k.uretimEmriId))]);
-  return kayitlar.map(({ id, uretimEmriId, isEmriId, girdiIsEmriId, adet, karar }) => {
+  return kayitlar.map(({ id, uretimEmriId, hedefEmirId, isEmriId, girdiIsEmriId, adet, karar }) => {
     const a = acik.get(id);
     const onceki = a === undefined ? undefined : adimlar.find((i) => i.uretimEmriId === uretimEmriId && i.opNo === a.opNo);
     const sayilmayan = onceki === undefined ? 0 : Math.min(a!.adet, adet);
     const girdiler = [{ isEmriId: girdiIsEmriId, adet: adet - sayilmayan }, { isEmriId: onceki?.id ?? girdiIsEmriId, adet: sayilmayan }].filter((g) => g.adet > 0);
-    return { id, uretimEmriId, isEmriId, adet, karar, girdiler };
+    return { id, uretimEmriId, hedefEmirId: hedefEmirId ?? uretimEmriId, isEmriId, adet, karar, girdiler };
   });
 }
 const sayilmayanOzeti = (r: HataliKaydiSatiri, acik: HataliSayilmayan | undefined): HataliKaydiOzeti['sayilmayan'] => (acik === undefined ? null

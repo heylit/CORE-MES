@@ -15,6 +15,8 @@ for (const lotlu of [true, false]) describe(`bölüm kısmen saymışken karar, 
       'E20 10:9 Z10 M4 bA1 bA1 bA1 H A1 b20:2 20:5 30:3 K S H b20:2 30:1 b30:1',
       // Sayım azaltılıp yeniden yazılır.
       `${ILK} H 20:-1 20:1 30:1 b20:2 b30:1`, 'E30 10:9 Z10 M5 b20:3 bA1 K b20:-2 b20:4 20:4 b30:4 30:4',
+      // Üst iş de ayırmış, sonra yeniden ayırıyor (5739 ile birlikte).
+      'E30 10:9 Z10 M3 A2 b20:1 K 20:6 bA2 S b20:2 30:4 b30:1',
       // Bölümün bölümü.
       'E10 10:9 Z10 M5 bM2 20:4 30:3 cA1 c20:1 K 30:1 b20:3 b30:3 c20:1 c30:1',
     ]) test(`${rota}: ${dizi}`, async () => {
