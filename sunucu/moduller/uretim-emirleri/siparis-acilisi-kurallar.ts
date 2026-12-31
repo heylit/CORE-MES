@@ -1,5 +1,5 @@
 import { AZAMI_DAGITIM_PARTISI, type EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { SiparisAcilisiAtlamasi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
+import type { KapanistaKalmaNedeni, SiparisAcilisiAtlamasi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import { PROJE_KODU_BICIMI, PROJE_KODU_EN_COK } from '#paylasilan/sozlesme/projeler.ts';
 
 // 3272: sipariş onayında proje ve emirlerin kendiliğinden açılması. Saf kurallar; okuma ve yazma siparis-acilisi.ts'tedir.
@@ -109,6 +109,13 @@ export const stokYetmiyor = (kalemSira: number, kod: string, eksik: number): str
 export interface DokunmaBilgisi { acilisKaynagi: 'siparis_onayi' | null; durum: string; arsiv: boolean; tedarikVar: boolean; stokVar: boolean; altVar: boolean }
 export const dokunulmamisMi = (e: DokunmaBilgisi): boolean =>
   e.acilisKaynagi === 'siparis_onayi' && e.durum === 'taslak' && !e.arsiv && !e.tedarikVar && !e.stokVar && !e.altVar;
+
+// 5819: sipariş kapanırken emrin hâlâ açık olup olmadığı ve taslak emrin neden iptal olmayıp kaldığı. Planlı ve başlamışın durumu yeter.
+export const kapanistaAcikMi = (e: { durum: string; arsiv: boolean }): boolean => !e.arsiv && e.durum !== 'bitti' && e.durum !== 'iptal';
+export function taslakKalmaNedeni(e: DokunmaBilgisi & { istasyonVar: boolean }): KapanistaKalmaNedeni | null {
+  if (e.durum !== 'taslak') return null;
+  return e.altVar ? 'parti' : e.stokVar ? 'malzeme' : e.istasyonVar ? 'istasyon' : e.tedarikVar ? 'tedarik' : 'ayri';
+}
 
 // UE-SA-04 (3272-2 a): rota bekleyen emrin adımı yoktur; planlanmaz, rota yürürlüğe girince dolar.
 export const ROTA_BEKLIYOR_PLANLANMAZ = 'Bu emir rota bekliyor; adımı olmadan plana alınmaz. Rota yürürlüğe girince emre uygulanır.';

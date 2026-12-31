@@ -30,7 +30,7 @@ import {
 } from './kurallar.ts';
 import { bagliEmirler, bagliSevkler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
 import type { DurumKomutu, RevizyonDegisikligi, RevizyonHali } from './kurallar.ts';
-import { siparisDegistiBildir, siparisIptalEdildiBildir, siparisRevizeEdildiBildir, siparisOnaylandiBildir, siparisOnayiGeriAlindiBildir, type SiparisOnaylandiOlayi } from './siparis-olaylari.ts';
+import { siparisDegistiBildir, siparisIptalEdildiBildir, siparisKapandiBildir, siparisRevizeEdildiBildir, siparisOnaylandiBildir, siparisOnayiGeriAlindiBildir, type SiparisOnaylandiOlayi } from './siparis-olaylari.ts';
 import { kalemBirimleriniUygula, kalemSiparisBirimi, korunanBirimFiyatlari, revizyonBirimleriniUygula, type TeklifBirimi } from './birim-servis.ts';
 import { eslesenBelgeler, eslesenSiparisler, projeAdSirasi } from './liste-arama.ts';
 import { adetDegisimiOnayi } from './siparis-adedi.ts';
@@ -455,8 +455,8 @@ const ACANA_HABER = {
 } as const;
 
 export async function durumDegistir(
-  db: Db, kullanici: Kullanici, id: number, komut: DurumKomutu, g: { surum: number; neden?: string; projeKodu?: string | undefined; projeId?: number | undefined; altParcaSecimleri?: SiparisOnaylandiOlayi['altParcaSecimleri'] },
-): Promise<SiparisAyrintisi & { acilisUyarilari?: string[] }> {
+  db: Db, kullanici: Kullanici, id: number, komut: DurumKomutu, g: { surum: number; neden?: string; emirleriIptalEt?: boolean | undefined; projeKodu?: string | undefined; projeId?: number | undefined; altParcaSecimleri?: SiparisOnaylandiOlayi['altParcaSecimleri'] },
+): Promise<SiparisAyrintisi & { acilisUyarilari?: string[]; iptalEdilenEmirler?: string[] }> {
   const mevcut = await kilitle(db, id);
   const ret = gecisReddi(mevcut.durum, komut);
   if (ret !== null) throw gecersiz(ret);
@@ -498,6 +498,8 @@ export async function durumDegistir(
   if (komut === 'onayla') await siparisOnaylandiBildir(db, { siparisId: id, kullanici, projeKodu: g.projeKodu, projeId: g.projeId, altParcaSecimleri: g.altParcaSecimleri, uyarilar: acilisUyarilari });
   if (komut === 'geri-al') await siparisOnayiGeriAlindiBildir(db, { siparisId: id, kullanici });
   if (komut === 'iptal') await siparisIptalEdildiBildir(db, { siparisId: id, kullanici });
+  const iptalEdilenEmirler: string[] = [];
+  if (komut === 'kapat' && g.emirleriIptalEt === true) await siparisKapandiBildir(db, { siparisId: id, kullanici, iptalEdilenEmirler });
   await siparisDegistiBildir(db, { siparisId: id, kullanici });
   if (komut === 'onayla') await tahsilatiFinansaYaz(db, kullanici.id, id);
   if (komut === 'iptal' || komut === 'geri-al') await beklenenTahsilatKaldir(db, id);
@@ -514,7 +516,7 @@ export async function durumDegistir(
     tur: 'siparisler.onay-bekliyor', kayitNo: sonuc.no, baslik: `Onay bekleyen sipariş: ${sonuc.no}`, yol: `/siparisler/${id}`, kaynakKimlik: String(id), haric: kullanici.id, alanlar: kuralAlanlari(sonuc),
     eposta: await siparisEpostaEki(db, kullanici, sonuc),
   });
-  return acilisUyarilari.length === 0 ? sonuc : { ...sonuc, acilisUyarilari };
+  return { ...sonuc, ...(acilisUyarilari.length === 0 ? {} : { acilisUyarilari }), ...(iptalEdilenEmirler.length === 0 ? {} : { iptalEdilenEmirler }) };
 }
 
 // 4763: açılmış siparişin sonuna kalem eklenir (Logo'da olup eksiği sonradan giderilen satır). Var olan kalemlere dokunulmaz. Onaylı siparişte

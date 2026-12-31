@@ -23,7 +23,9 @@ const siparisEmirBaglari = async (db: Db, idler: readonly number[]) => {
   const tedarik = new Set(durumlar.flatMap((x) => (x.asama === 'siparis' && x.uretimEmriId !== null ? [x.uretimEmriId] : [])));
   const talep = new Set(durumlar.flatMap((x) => (x.asama === 'talep' && x.uretimEmriId !== null ? [x.uretimEmriId] : [])));
   const fisler = await stok.emirMalzemeFisleri(db, idler);
-  return { tedarik, talep, stok: new Set([...fisler].flatMap(([id, f]) => (f.sarf.length + f.giris.length + f.hurda.length > 0 ? [id] : []))) };
+  const istasyon = new Set<number>();
+  for (const id of idler) if (await stok.emreMalzemeCiktiMi(db, id, [], false)) istasyon.add(id);
+  return { tedarik, talep, istasyon, stok: new Set([...fisler].flatMap(([id, f]) => (f.sarf.length + f.giris.length + f.hurda.length > 0 ? [id] : []))) };
 };
 
 // 4850: bağı koparılacak emre bağlı açık sipariş ve sevk; yeni emre taşınmaz, önce kişi kapatır.
@@ -184,7 +186,7 @@ export function uretimEmirleriBaglari(): Bag[] {
       turunRotasi: rotaSiparisAcilisiRotasi, revizyonunRotasi: rotaRevizyonunRotasi, emreKopyala: rotaEmreKopyala, emirBaglari,
       rezervesiVar: async (db, emirId) => (await stok.emrinRezerveleri(db, emirId)).size > 0,
       altParca: { rotalilar: rotaRotasiYazilanlar, agac: rotaAltParcaAgaci, serbest: stok.yeniIseSerbest, bekledigi: stok.emirlerinBekledigi },
-    }), [uretimEmirleri.siparisAcilisiCozuculeriKaydet, rotaSiparisAcilisiRotasi, rotaRevizyonunRotasi, rotaEmreKopyala, rotaAltParcaAgaci, emirTedarikDurumlari, stok.emirMalzemeFisleri, stok.emrinRezerveleri, stok.yeniIseSerbest, stok.emirlerinBekledigi]
+    }), [uretimEmirleri.siparisAcilisiCozuculeriKaydet, rotaSiparisAcilisiRotasi, rotaRevizyonunRotasi, rotaEmreKopyala, rotaAltParcaAgaci, emirTedarikDurumlari, stok.emirMalzemeFisleri, stok.emreMalzemeCiktiMi, stok.emrinRezerveleri, stok.yeniIseSerbest, stok.emirlerinBekledigi]
       .every((f) => typeof f === 'function') ? siparisEmirBaglari : undefined),
     // 3576: iptal olayı aynı işlemde emrin açık hazırlık görevlerini kapatır; 15 dakikalık iş yedek kalır.
     // 4877: majör ve kritikte hatalı parçanın kararı kurul imzası bekler; bekleyen kayda ikinci karar yazılmaz.

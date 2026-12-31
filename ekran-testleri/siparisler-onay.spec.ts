@@ -41,10 +41,10 @@ const onayliSiparis = (id: number) => siparisAyrintiSemasi.parse({
 // Sipariş tarihi bugünden en çok bir yıl ileri olabilir (SIP kuralı).
 const gun = (n: number): string => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
-async function siparisAc(page: Page): Promise<number> {
+async function siparisAc(page: Page, uretilen = false): Promise<number> {
   const firma = (await (await page.request.get(`${ADRES}/api/musteri-tedarikci/firmalar/secim`)).json() as { firmalar: { id: number; tur: string }[] })
     .firmalar.find((f) => f.tur !== 'tedarikci');
-  const kart = (await (await page.request.get(`${ADRES}/api/siparisler/malzeme-secenekleri`)).json() as { satirlar: { no: number }[] }).satirlar[0];
+  const kart = (await (await page.request.get(`${ADRES}/api/siparisler/malzeme-secenekleri`)).json() as { satirlar: { no: number; tur: string }[] }).satirlar.find((k) => !uretilen || k.tur === 'mamul');
   test.skip(firma === undefined || kart === undefined, 'örnek veride müşteri firması ya da satılan kart yok');
   const c = await page.request.post(`${ADRES}/api/siparisler/ekle`, {
     headers: { 'istek-kimligi': randomUUID() },
@@ -125,4 +125,28 @@ test('3272-2: onay geri alma penceresi talebi ya da hazırlığı olan emri uyar
   await expect(pencere).toBeHidden();
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar).toEqual([]);
+});
+
+test('5819: kapatma penceresi iptal olacak emri yazar; sipariş kapanınca başlamamış emir gerçekten iptal olur', async ({ page, ac }) => {
+  const id = await siparisAc(page, true);
+  const oku = async () => (await page.request.get(`${ADRES}/api/uretim-emirleri/siparis-acilisi/${String(id)}`)).json() as Promise<{
+    satirlar: { emir: { id: number; no: string; durum: string } | null }[]; kapanis?: { iptalOlacak: { emirNo: string }[] };
+  }>;
+  const onay = await page.request.post(`${ADRES}/api/siparisler/${String(id)}/onayla`, { headers: { 'istek-kimligi': randomUUID() }, data: { surum: 1 } });
+  expect(onay.status(), await onay.text()).toBe(200);
+  const emir = (await oku()).satirlar[0]?.emir;
+  expect(emir?.durum).toBe('taslak');
+  await ac(`/siparisler/${String(id)}`);
+  await page.getByRole('button', { name: 'Tamamlandı olarak kapat' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Siparişi tamamlandı olarak kapat' });
+  await expect(pencere.getByRole('group', { name: 'Bu emirler iptal olur' }).getByRole('link', { name: emir!.no })).toBeVisible();
+  await expect(pencere.getByRole('checkbox', { name: 'Taslak emirleri de iptal et' })).toBeChecked();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await pencere.getByRole('textbox', { name: /Kapanış gerekçesi/ }).fill('Örnek: kalan istenmiyor');
+  const dugme = pencere.getByRole('button', { name: 'Tamamlandı olarak kapat' });
+  await dugme.scrollIntoViewIfNeeded();
+  await dugme.click();
+  await expect(page.getByText('Sipariş tamamlandı olarak kapandı. 1 üretim emri iptal oldu.')).toBeVisible();
+  await ac(`/uretim-emirleri/${String(emir!.id)}?sekme=bilgi`);
+  await expect(page.getByLabel('Emir bilgileri').getByText(/ · Tamamlandı$/)).toBeVisible();
 });

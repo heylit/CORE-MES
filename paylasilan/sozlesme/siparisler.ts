@@ -137,7 +137,8 @@ export const siparisRevizyonGovdesi = z.object({
 }).refine(tarihSirasi, TARIH_SIRASI);
 export const durumGovdesi = z.object({ ...beklenenSurum });
 // SIP-41 (3429-1 a): sevk ya da fatura eksikken kapatma gerekçe ister; gerekçe uç denetim kaydına gövdeyle düşer.
-export const kapatGovdesi = z.object({ ...beklenenSurum, neden: z.string().trim().max(500, 'En çok 500 karakter.').optional() }).strict();
+// 5819: kapatan "Taslak emirleri de iptal et" kutusunu işaretli bıraktıysa true. Alan yoksa sorulmamıştır, emir iptal olmaz.
+export const kapatGovdesi = z.object({ ...beklenenSurum, neden: z.string().trim().max(500, 'En çok 500 karakter.').optional(), emirleriIptalEt: z.boolean().optional() }).strict();
 // 3272: onayda kendiliğinden açılan projenin numarası; verilmezse sipariş numarasından türetilir. Biçimi Projeler denetler (PRJ-01).
 // 4020 c: projeId verilirse yeni proje açılmaz, sipariş o projeye eklenir (aynı firma, aktif proje).
 export const onayGovdesi = z.object({
@@ -260,8 +261,9 @@ export const siparisSemasi = z.object({
 // 5050: kayıt Logo'dan alınarak açıldı. İsteğe bağlı: sunucu liste ve ayrıntıda her zaman yazar.
 const logodanAlindi = z.boolean().optional();
 // acilisUyarilari (5666): yalnız onay cevabında; açılan emirlerin onayı durdurmayan uyarıları.
+// iptalEdilenEmirler (5819): yalnız kapatma cevabında; siparişle birlikte iptal edilen başlamamış emirlerin numaraları.
 export const siparisAyrintiSemasi = siparisSemasi.extend({
-  satirlar: z.array(siparisSatiriSemasi), logodanAlindi, onaylayan: z.string().nullable().optional(), acilisUyarilari: z.array(z.string()).optional(),
+  satirlar: z.array(siparisSatiriSemasi), logodanAlindi, onaylayan: z.string().nullable().optional(), acilisUyarilari: z.array(z.string()).optional(), iptalEdilenEmirler: z.array(z.string()).optional(),
 });
 
 // Listede siparişin kalemleri (kalem kalem görünüm, 4457). Fiyatı görmeyene birimFiyat, tutar ve sipariş birimi fiyatı null.
