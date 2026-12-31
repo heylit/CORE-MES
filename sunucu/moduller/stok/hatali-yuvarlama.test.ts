@@ -68,11 +68,12 @@ describe('5728: hatalı parça ayrılmış işte yuvarlama', { timeout: 280_000 
     for (const birim of ['1.3333', '0.0175']) assert.equal((await kos(birim, 9, 0, [{ ayir: 1 }, { ayir: 1 }, { say: 6 }, { karar: 'red', kacinci: 0 }])).ham, ihtiyac(9, birim));
   });
 
-  // Bilinen sınır (5728/KOD.md): yeniden işlemeye giden parça sayılana kadar bu hesapta yarımdır. Bugünkü değerler; düzeltilirse bu satırlar değişir.
-  test('yeniden işlemeye giden parça: bilinen sınır', async () => {
+  test('yeniden işlemeye giden parça', async () => {
     const son: Adim[] = [{ ayir: 1 }, { ayir: 1 }, { karar: 'rework', kacinci: 0 }, { say: 5 }, { ayir: 1 }];
-    assert.equal((await kos('1.3333', 9, 0, son)).uyari.length, 1, 'son hatalı stoksuz doğar');
+    assert.equal((await kos('1.3333', 9, 0, son)).uyari.length, 0, 'son hatalı kalan malzemeyi alır (5753)');
+    assert.ok((await kos('1.3333', 9, 1, son)).uyari.length > 0, '1 gram azken uyarır');
     assert.equal((await kos('1.3333', 9, 0, son.map((a) => ('karar' in a ? { ...a, karar: 'kabul' as const } : a)))).uyari.length, 0);
+    // Bilinen sınır (5728/KOD.md): yeniden işlenen parça sayılana kadar bu hesapta yarımdır, 1 gram eksik söylenmez. Bugünkü değer.
     const az: Adim[] = [{ ayir: 1 }, { ayir: 2 }, { say: 1 }, { say: 2 }, { karar: 'rework', kacinci: 1 }, { karar: 'kabul', kacinci: 0 }, { say: 1 }];
     assert.deepEqual([(await kos('1.3333', 8, 1, az)).uyari.length, (await kos('1.3333', 8, 2, az)).uyari.length > 0], [0, true]);
   });

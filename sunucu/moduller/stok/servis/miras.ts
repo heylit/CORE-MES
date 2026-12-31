@@ -581,12 +581,16 @@ export async function ayrilanaKalan(db: Db, g: { uretimEmriId: number; isEmriId:
   const sayilan = [...(await adimSayilanlari(db, aile, opNo)).values()].flatMap((s) => [s.saglam, s.hurda]);
   const { cekilen } = await aileninMalzemesi(db, aile, girdi, await oncekiAdimlar(db, aile, opNo));
   const ayrilan = [...await hatalidaDuran(db, aile, opNo, girdi.birim, girdi), { adet: BigInt(g.adet) * 1000n, miktar: elde }];
-  return ayirmaYuvarlamasi(girdi.birim, ayrilan, { sayilan, cekilen, eksik: k.miktar - elde }) ? elde : null;
+  if (ayirmaYuvarlamasi(girdi.birim, ayrilan, { sayilan, cekilen, eksik: k.miktar - elde })) return elde;
+  // 5753: bölünen işin payı aşağı yuvarlanmıştır, eksiği kardeşinde durur: sayımdaki sınırla aranır.
+  // Kırmızıya alınmış parça ailenindir, kullanılabilir stokta görünmez.
+  return aile.length > 1 && await yuvarlamaDisi(db, g, girdi, k.miktar - elde, null, binde(await sorgular.aileninKirmizisi(db, aile, k.malzemeId, k.statuId))) === 0n ? elde : null;
 }
 // 5072: eksik, işlerin ve hurdanın ayrı ayrı yuvarlanmasından doğuyorsa sayım durmaz, eksiye ve uyarıya da yazılmaz: olan kadar düşülür.
 // bu: yazılan sayım. Satırından okunmaz: kararın hurdası henüz yazılmamıştır, sınırlı yansımada satır stoğa yansıyandan büyüktür.
 export async function yuvarlamaDisi(
   db: Db, y: Pick<UretimYazimi, 'uretimEmriId' | 'isEmriId' | 'parcaninAdimi'>, { birim, ...kalem }: YuvarlananKalem, eksik: bigint, bu: { akis: 'saglam' | 'hurda'; sayilan: bigint } | null,
+  kirmizi = 0n,
 ): Promise<bigint> {
   if (eksik <= 0n || birim === undefined || y.isEmriId == null) return eksik;
   // Kararda sayım, parçanın geçtiği hatalı adımındır.
@@ -625,7 +629,7 @@ export async function yuvarlamaDisi(
   if (eksik > (plan.pay > sayimda ? plan.pay : sayimda) + bolme) return eksik;
   // Kararı verilip kapanan parça yapılacak adette yoktur, malzemesi toplamdadır: sayılan ve ayrılanın ihtiyacı da karşılanmalıdır.
   const islenmis = ayrilan.length === 0 ? 0n : tekSeferdekiMiktar(birim, [...sayilan, ...ayrilan.map((a) => a.adet)].reduce((t, a) => t + a, 0n));
-  if (ayrilan.reduce((t, a) => t + a.miktar, toplam) >= (islenmis > plan.gereken ? islenmis : plan.gereken)) return 0n;
+  if (ayrilan.reduce((t, a) => t + a.miktar, toplam + kirmizi) >= (islenmis > plan.gereken ? islenmis : plan.gereken)) return 0n;
   // Bir parti öne geçince ötekilerin hammaddesi boşta ya da henüz gelmemiş olabilir: işlenmeye başlamış adedin malzemesi tamsa eksik yoktur.
   const baslanan = kalem.statuId === null || islenen === null ? null : await islenmeyeBaslanan(db, aile, adim, kalem.malzemeId);
   return baslanan !== null && islenen !== null && islenen >= tekSeferdekiMiktar(birim, baslanan) - hurdayaGiden(birim, isler.flatMap((i) => i.hurdalar)) ? 0n : eksik;
