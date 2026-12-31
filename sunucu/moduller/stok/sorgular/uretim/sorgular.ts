@@ -184,10 +184,16 @@ export const sayimGirisleri = async (db: Db, malzemeId: number, emirler: readonl
       AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, emirler]))!.m;
 // 5533: aynı girişlerin toplamı ve şartlı kabul edilmiş parçadan gelen kadarı; kararını beklerken girmiş olan dahil.
 export interface GirisKaliteleri { toplam: string; sartli: string }
+// 5761: girişi serbest yazılmış ürünün şartını sonradan eksinin kapanışı yazar (5744); o girişin şartlı ürünle geri alınanı düşülür.
 export const sayimGirisKaliteleri = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<GirisKaliteleri> => (await db.tek<GirisKaliteleri>(
-  `SELECT COALESCE(sum(h.miktar), 0)::text AS toplam, COALESCE(sum(h.miktar) FILTER (WHERE h.hedef_kalite_durumu = 'sartli' OR h.aciklama LIKE $3), 0)::text AS sartli FROM stok_hareketi h
-    WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.aciklama LIKE '${URETIM_SAYIMI}%'
-      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, emirler, `%${SARTLI_GELDI}%`]))!;
+  `SELECT g.toplam::text AS toplam, (CASE WHEN k.kapanan > 0 THEN GREATEST(g.sartli + k.kapanan - k.donen, 0) ELSE g.sartli END)::text AS sartli
+     FROM (SELECT COALESCE(sum(h.miktar), 0) AS toplam, COALESCE(sum(h.miktar) FILTER (WHERE h.hedef_kalite_durumu = 'sartli' OR h.aciklama LIKE $3), 0) AS sartli FROM stok_hareketi h
+            WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.aciklama LIKE '${URETIM_SAYIMI}%'
+              AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)) g,
+          (SELECT COALESCE(sum(h.miktar) FILTER (WHERE h.tur = 'transfer' AND h.kaynak_kalite_durumu = 'serbest' AND h.hedef_kalite_durumu = 'sartli' AND h.aciklama LIKE '%${EKSI_KAPANDI}%'), 0) AS kapanan,
+                  COALESCE(sum(h.miktar) FILTER (WHERE h.tur = 'geri_alma' AND h.kaynak_kalite_durumu = 'sartli' AND o.tur = 'giris' AND o.giris_kaynagi = 'uretim' AND o.hedef_kalite_durumu IS DISTINCT FROM 'sartli' AND o.aciklama NOT LIKE $3), 0) AS donen
+             FROM stok_hareketi h LEFT JOIN stok_hareketi o ON o.id = h.geri_alinan_id WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[])) k`,
+  [malzemeId, emirler, `%${SARTLI_GELDI}%`]))!;
 // 5538: işin, kararını bekleyen parçaya giren ve ondan çıkan hareketleri, eskiden yeniye.
 export const bekleyenHareketleri = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{
   nStatu: number | null; nKalite: KaliteDurumu | null; hStatu: number | null; hKalite: KaliteDurumu | null; miktar: string; sartliGeldi: boolean; giris: boolean;
