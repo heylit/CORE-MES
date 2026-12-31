@@ -560,10 +560,11 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     await ortam!.sahip.tx(async (db) => {
       await db.sorgu('SELECT id FROM satin_alma_siparis_grubu WHERE id = $1 FOR UPDATE', [g.id]);
       const istekSozu = esleYaz(belge, 0, [{ siparisSatiriId: xs[0]!, tutar: '100' }, { siparisSatiriId: ys[0]!, tutar: '100' }]).then((r) => { sonuc = r; });
-      // Kayıt grup kilidinde bekleyene kadar (pg_locks'ta verilmemiş kilit) yoklanır; saat değil, kilit durumu ölçülür.
+      // Kayıt grup kilidinde bekleyene kadar (pg_blocking_pids) yoklanır; saat değil, kilit durumu ölçülür.
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
       let bekledi = false;
       for (let i = 0; i < 2000 && !bekledi && sonuc === undefined; i++) {
-        const b = await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND locktype IN ('tuple', 'transactionid')");
+        const b = await ortam!.sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))', [pid]);
         bekledi = (b?.n ?? 0) > 0;
         if (!bekledi) await new Promise((r) => setTimeout(r, 5));
       }

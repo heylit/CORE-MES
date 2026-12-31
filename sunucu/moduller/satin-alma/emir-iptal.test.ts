@@ -530,8 +530,9 @@ describe('4898 iptal edilen emrin satın alma talebi (gerçek PostgreSQL)', () =
       // Talep kaydının sırası: önce talep, sonra kalemin emri (yabancı anahtar kilidi).
       await db.sorgu('UPDATE satin_alma_talep SET surum = surum + 1 WHERE id = $1', [t.id]);
       iptalIstegi = kapatarakIptal(e.id, [t.id], p);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
       for (let i = 0; i < 100; i += 1) {
-        bekledi = (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))!.n > 0;
+        bekledi = (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))', [pid]))!.n > 0;
         if (bekledi) break;
         await new Promise((r) => { setTimeout(r, 20); });
       }
