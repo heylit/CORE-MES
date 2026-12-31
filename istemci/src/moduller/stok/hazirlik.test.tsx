@@ -98,8 +98,8 @@ describe('Hazırlık: malzeme istekleri', () => {
     const kart = (await screen.findByText('MI-000031')).closest('tr')!;
     expect(kart.closest('.tc-tablo-kap')?.getAttribute('data-kip')).toBe('kart');
     const gorunur = (b: string) => kart.querySelector(`td[data-baslik="${b}"]:not([data-kart-gizli])`);
-    expect(within(gorunur('Malzeme') as HTMLElement).getByRole('checkbox', { name: 'MI-000031 seç' })).toBeTruthy();
-    expect(gorunur('Malzeme')?.textContent).toBe('Deneme sacMI-000031');
+    expect(within(gorunur('İstek, malzeme') as HTMLElement).getByRole('checkbox', { name: 'MI-000031 seç' })).toBeTruthy();
+    expect(gorunur('İstek, malzeme')?.textContent).toBe('Deneme sacMI-000031');
     expect(gorunur('Miktar')?.textContent).toBe('3 adet');
     expect(gorunur('Şimdi')?.querySelector('small')?.textContent).toBe('Stokta yok, gelmesi bekleniyor');
     expect(gorunur('İş, nereye')?.textContent).toContain('→ Torna 1');
@@ -429,7 +429,7 @@ describe('Hazırlık: malzeme istekleri', () => {
     const tablo = await screen.findByRole('table', { name: 'Malzeme istekleri' });
     expect(tablo.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
     expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(
-      ['', 'Malzeme', 'Miktar', 'Şimdi', 'İş, nereye', 'İsteyen', 'Açıklama', 'İşlem']);
+      ['', 'İstek, malzeme', 'Miktar', 'Şimdi', 'İş, nereye', 'İsteyen', 'Açıklama', 'İşlem']);
     const [, ilk, ikinci] = within(tablo).getAllByRole('row');
     const h = within(ilk!).getAllByRole('cell');
     expect(within(h[0]!).getByRole('checkbox', { name: 'MI-000031 seç' })).toBeTruthy();

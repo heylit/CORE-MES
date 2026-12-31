@@ -418,7 +418,7 @@ function Istekler() {
   const cift = (ust: ReactNode, alt: string | null, not: string | null = null) => <span className="tc-mty-iki"><span>{ust}</span>{alt && <small>{alt}</small>}{not && <em>{not}</em>}</span>;
   const sutunlar: Sutun<IzliIstek>[] = [
     ...(yazabilir && !telefon ? [{ anahtar: 'sec', baslik: '', sabit: 'sol' as const, csv: false as const, hucre: (i: IzliIstek) => (secilebilir(i) ? secimKutusu(i) : <span />) }] : []),
-    { anahtar: 'malzeme', sabit: 'sol', baslik: 'Malzeme', csv: malzemeAdi, hucre: (i) => <>{telefon && secilebilir(i) && secimKutusu(i)}{cift(<strong>{malzemeAdi(i)}</strong>, [i.no, lotMetni(i)].filter(Boolean).join(' · '))}</> },
+    { anahtar: 'no', sabit: 'sol', baslik: 'İstek, malzeme', sirala: true, csv: (i) => `${i.no}, ${malzemeAdi(i)}`, hucre: (i) => <>{telefon && secilebilir(i) && secimKutusu(i)}{cift(<strong>{malzemeAdi(i)}</strong>, [i.no, lotMetni(i)].filter(Boolean).join(' · '))}</> },
     { anahtar: 'miktar', kartta: true, baslik: 'Miktar', hizala: 'sag', csv: miktari, hucre: (i) => <strong>{miktari(i)}</strong> },
     { anahtar: 'durum', kartta: true, baslik: 'Şimdi', sirala: true, csv: (i) => takipDurumu(i.takip.t).etiket, hucre: (i) => <YolHucresi t={i.takip.t} /> },
     { anahtar: 'is', kartta: true, baslik: 'İş, nereye', csv: (i) => `${isMetniTam(i.takip.t)}, ${yerAdi(i)}`, hucre: (i) => cift([i.takip.t.emirNo ?? 'Emirsiz', i.takip.t.op].filter(Boolean).join(' · '), `→ ${yerAdi(i)}`) },
