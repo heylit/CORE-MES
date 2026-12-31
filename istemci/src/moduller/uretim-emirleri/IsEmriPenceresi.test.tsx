@@ -26,6 +26,7 @@ const an = (id: string, zaman: string, ek: object = {}): UretimAkisiSatiri => ({
   ureten: { id: 1, ad: 'Deneme Operatör' }, baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: 'terminal', sonuc: 'yazildi', sahip: null, neden: null, giren: null, nereden: null, cikan: null, nereye: null, ...ek,
 } as unknown as UretimAkisiSatiri);
 const HAREKETLER = [
+  an('m1', '07:00', { islem: 'Başlatıldı', adim: { id: 51, opNo: 10, ad: 'Örnek iş 10' }, giren: { malzemeId: 9, kod: 'ORN-9', ad: 'ORN çubuk', miktar: null, birim: 'kg' } }),
   an('b1', '08:00', { islem: 'Başlatıldı' }), an('s1', '09:00', { saglam: 10 }), an('d1', '09:30', { islem: 'Duraklatıldı', neden: 'ORN mola' }),
   an('d2', '09:46', { islem: 'Devam edildi', sureDk: 16, sureTuru: 'duraklama' }), an('s2', '10:00', { saglam: 4, sonuc: 'geri_alindi', neden: 'Nötrlendi: ORN yanlış' }), an('h1', '10:10', { islem: 'Hurda', hurda: 1, neden: 'ORN çizik' }),
   an('k1', '10:20', { asama: 'kalite', islem: 'Karar bekliyor', sonuc: 'bekliyor', bekleyenAdet: 2, neden: '2 adet' }),
@@ -122,7 +123,9 @@ describe('5767 iş emri penceresi: açılış ve geçiş', () => {
     expect([...nav.querySelectorAll('.tc-ip-grup')].map((x) => [x.querySelector('.tc-ip-grup-bas')?.textContent, x.querySelectorAll('li').length])).toEqual([['K1 Örnek parça K1', 1], ['K2 Örnek parça K2', 2], ['Mamul Örnek flanş', 1]]);
     expect((await simdi(p)).textContent).toBe('OP 10 Örnek iş 1020 bitince başlar');
     fireEvent.click(within(nav).getByRole('button', { name: /^10 ?Örnek iş 10 / }));
-    expect((await simdi(await screen.findByRole('dialog', { name: 'OP 10 Örnek iş 10' }))).textContent).toBe('BaşlayabilirAlt parça bitmedi: K1 ORN-K1.');
+    const son = await screen.findByRole('dialog', { name: 'OP 10 Örnek iş 10' });
+    expect((await simdi(son)).textContent).toBe('BaşlayabilirAlt parça bitmedi: K1 ORN-K1.');
+    expect((await bolum(son, 'Eksikler')).textContent).toContain('K1 ORN-K1 alt parçası bitmedi');
   });
 });
 
@@ -175,11 +178,19 @@ describe('5767 iş emri penceresi: içerik', () => {
     const p = await bas(30);
     expect((await simdi(p)).textContent).toBe('10 adet istasyonda, işlenmeyi bekliyorKalan 38 adet OP 20 Örnek iş 20 bitirdikçe gelir.');
     expect((await bolum(p, 'Malzeme')).textContent).toContain('10 / 48\u00a0adet geldi');
+    cleanup();
+    // Gelmemiş parça gösterilecek malzeme değildir; konu boş açılmaz.
+    await kur({ uclar: { 'GET /stok/teslim-kutusu/is-malzemeleri': () => malzemeleri(30, 48, [girdi({ tasinan: true, istasyonda: '0' })]) } });
+    const q = await bas(30);
+    await simdi(q);
+    expect(within(q).queryByRole('tab', { name: /^Malzeme/ })).toBeNull();
   });
 
   it('biten işte plan farkı 16 dakikada yazar; geçmiş girişte saat ve fark uydurulmaz', async () => {
     await kur();
-    expect((await simdi(await bas(10))).textContent).toBe('Plandan 16 dk geç bitti');
+    const biten = await bas(10);
+    expect((await simdi(biten)).textContent).toBe('Plandan 16 dk geç bitti');
+    expect((await bolum(biten, 'Kullanılan malzeme')).textContent, 'miktarı yazılmamış malzemenin adı yine görünür').toBe('Kullanılan malzemeMalzemeORN çubuk');
     cleanup();
     const isler = () => [{ ...ISLER[0]!, gecmisGiris: { giren: { id: 1, ad: 'Deneme Kişi' }, zaman: '2026-11-12T08:00:00.000Z', stokYazildi: true, operator: null, baslama: null, bitis: '2026-11-10' } } as IsEmri, ISLER[1]!, ISLER[2]!];
     await kur({ isler });
@@ -232,6 +243,7 @@ describe('5767 iş emri penceresi: yetki, hata ve okuma sırası', () => {
     await kur({ uclar: { 'GET /stok/teslim-kutusu/is-malzemeleri': dus, 'GET /kalite-merkezi/uretim-emirleri/5': dus, 'GET /akis/emirler/5': dus } });
     const p = await bas(20);
     expect((await simdi(p)).querySelector('b')?.textContent, 'kalan bilinmiyorsa yazılmaz').toBe('Üretim sürüyor');
+    expect(within(p).getByRole('img', { name: 'Adetler: Sağlam 10, Karar bekleyen 2, Hurda 1, Kalan —' }), 'çubuk dolmuş görünmez').toBeTruthy();
     expect((await bolum(p, 'Malzeme')).textContent).toContain('Malzeme bilgisi alınamadı.');
     expect((await bolum(p, 'Süre nereye gitti')).textContent).toContain('Süreler alınamadı.');
     expect((await bolum(p, 'Son hareketler')).textContent).toContain('ORN çizik');

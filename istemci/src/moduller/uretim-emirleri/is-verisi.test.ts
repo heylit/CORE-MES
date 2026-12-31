@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { IsEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import type { Adim } from './adim-tablosu.ts';
-import { duruslar, eksikGirdiler, isAnlari, isSayilari, oncekiIsler, parcaMetni, planFarki, verdigi, yettigiAdet, yuzdeFarki, type IsMalzemesi, type MalzemeIsi } from './is-verisi.ts';
+import { birimYaz, duruslar, eksikGirdiler, isAnlari, isSayilari, olculenBirim, oncekiIsler, parcaMetni, planFarki, verdigi, yettigiAdet, yuzdeFarki, type IsMalzemesi, type MalzemeIsi } from './is-verisi.ts';
 
 // 5767: iş emri penceresinin sayıları. Veriler uydurmadır.
 const saat = (s: string) => `2026-11-11T${s}:00.000Z`;
@@ -22,6 +22,10 @@ describe('5767 plan farkı', () => {
   });
   it('süre yüzdesi %10 üstünde uyarıdır', () => {
     expect([yuzdeFarki(5.5, '5'), yuzdeFarki(5.6, '5'), yuzdeFarki(4, '5'), yuzdeFarki(5, '5')].map((x) => [x?.metin, x?.ton])).toEqual([['%10 uzun', 'tamam'], ['%12 uzun', 'uyari'], ['%20 kısa', 'tamam'], ['plana uygun', 'tamam']]);
+  });
+  it('kısa çevrim saniyeyle yazılır; ölçülmemiş süre sıfır yazılmaz', () => {
+    expect([birimYaz(0.2), birimYaz(5.25)]).toEqual(['12 sn', '5,3 dk']);
+    expect([olculenBirim(0), olculenBirim(0.001), olculenBirim(null), olculenBirim(0.2)]).toEqual([null, null, null, 0.2]);
   });
   it('geçmiş girişte saat verilmez, yazılmayan gün null kalır; yeniden açılan işin eski bitişi yazılmaz', () => {
     const g = isAnlari(is(20, { durum: 'tamam', baslama: saat('08:00'), bitis: saat('09:00'), gecmisGiris: { baslama: null, bitis: '2026-11-10' } }));

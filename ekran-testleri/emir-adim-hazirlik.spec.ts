@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// 5660, 5661: emir sayfasının iş emirleri tablosunda durum, hazırlık ve kontrol sütundur, satır açılmaz; hazırlık hücresi yalnız gereken maddeleri sayar ve
-// penceresini açar. Örnek emir ORN tohumundandır.
+// 5660, 5661: emir sayfasının iş emirleri tablosunda durum, hazırlık ve kontrol sütundur; hazırlık hücresi yalnız gereken maddeleri sayar ve
+// iş emri penceresini Hazırlık konusunda açar. Örnek emir ORN tohumundandır.
 test.use({ hesap: 'ornek.planlama' });
 
 const emirAc = async (page: Page, ac: (yol: string) => Promise<void>): Promise<void> => {

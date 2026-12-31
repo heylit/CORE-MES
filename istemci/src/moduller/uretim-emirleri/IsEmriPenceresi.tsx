@@ -9,7 +9,7 @@ import { STATU } from './adim-durumu.ts';
 import { HazirlikBolumu, type AcilimGirdisi as HazirlikGirdisi } from './AdimAcilimi.tsx';
 import { gecerliStatu, gecmisMetni, hazirlikOzeti, type Adim } from './adim-tablosu.ts';
 import { AdimMuayenesi } from './EmrinMuayeneleri.tsx';
-import { Bekleyen, Bilgi, Bolum, FasonBolumu, MalzemeBolumu, MalzemeOzeti, type Satirlar } from './IsBolumleri.tsx';
+import { Bekleyen, Bilgi, Bolum, FasonBolumu, MalzemeBolumu, MalzemeOzeti, gosterilen, type Satirlar } from './IsBolumleri.tsx';
 import { Adetler, Duruslar, HareketKonusu, HareketListesi, KaliteKayitlari, Olcum, PlanGercek, SureDagilimi, UretimKayitlari } from './IsKonulari.tsx';
 import { isSimdi, type Simdi as SimdiCumlesi } from './is-simdi.ts';
 import { sayi, simdiGirdisi, sureYaz, useIsVerisi, type IsGirdisi, type IsVerisi } from './is-verisi.ts';
@@ -21,7 +21,7 @@ import './is-emri-penceresi.css';
 export type IsKonusu = 'ozet' | 'malzeme' | 'uretim' | 'fason' | 'kalite' | 'hazirlik' | 'hareketler' | 'bilgi';
 export interface PencereGirdisi {
   g: IsGirdisi; hazirlik: HazirlikGirdisi; ad: string; emirNo: string; parca: { kod: string | null; ad: string } | null; adet: number; teslim: string | null;
-  // Bandın durum rozetleri, son durum notu (yoksa null), satırın işlem menüsü, iş paketinin adresi (terminale gitmeyen ya da açamayan için null).
+  // Bandın durum rozeti, son durum notu (yoksa null), satırın işlem menüsü, iş paketinin adresi (terminale gitmeyen ya da açamayan için null).
   durum: ReactNode; not: ReactNode; menu: MenuOgesi[]; paket: string | null; smartes: string | null;
   // Emir geneli hazırlık maddeleri.
   genelHazirlik: ReactNode;
@@ -81,7 +81,7 @@ function OzetKonusu({ p, v, banttaHazirlik, git }: { p: PencereGirdisi; v: IsVer
   return (
     <div className="tc-ip-iki">
       <div className="tc-ip-sutun">
-        {g.a.durum === 'bekliyor' && <Bekleyen g={g} v={v} hazirlikAc={banttaHazirlik ? null : () => { git('hazirlik'); }} />}
+        {g.a.durum !== 'tamam' && g.a.durum !== 'iptal' && <Bekleyen g={g} v={v} hazirlikAc={banttaHazirlik ? null : () => { git('hazirlik'); }} />}
         {g.a.fason && g.is !== null && <FasonBolumu is={g.is} a={g.a} />}
         {g.a.durum === 'tamam' ? <MalzemeBolumu g={g} v={v} /> : <MalzemeOzeti v={v} ac={() => { git('malzeme'); }} />}
         <SureDagilimi g={g} v={v} />
@@ -111,7 +111,7 @@ function konulari(p: PencereGirdisi, v: IsVerisi, s: SimdiCumlesi | null, git: (
   const hz = hazirlikOzeti(a, g.mg.acik);
   const bekliyor = a.durum === 'bekliyor';
   const malzemeHareketleri = v.satirlar.some(malzemeHareketi);
-  const malzemeVar = !a.fason && ((v.bu?.malzemeler.length ?? 0) > 0 || v.malzeme.isError || malzemeHareketleri);
+  const malzemeVar = !a.fason && (gosterilen(v.bu).length > 0 || v.malzeme.isError || malzemeHareketleri);
   // Yazabilen kişi boş listeye madde ekler; konu ona hep açıktır.
   const kaliteVar = (v.kalite?.balonlar.length ?? 0) > 0 || a.liste.length > 0 || h.yazilir || v.bekleyen > 0 || v.hurda > 0 || a.muayene === true || v.satirlar.some((x) => x.asama === 'kalite');
   const uretimVar = is !== null && !a.fason && a.durum !== 'bekliyor' && (is.baslama !== null || a.durum === 'calisiyor');

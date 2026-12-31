@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 
 // Yatay şerit kaydırma (ikinci menünün ok davranışı): gizli madde olan kenarda solma ve ok; fare okta beklerse şerit sürekli
 // kayar, oka tıklamak bir sayfa atlatır, dikey tekerlek yana çevrilir. Dokunmada yalnız tıkla atlama vardır.
@@ -71,15 +71,19 @@ export function useSeritKaydirma(kutu: RefObject<HTMLElement | null>): SeritKayd
     return () => { el.removeEventListener('wheel', teker); };
   }, [kutu]);
 
+  const olc = useCallback(() => {
+    const el = kutu.current;
+    if (!el) return;
+    const sol = el.scrollLeft > 1;
+    const sag = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    kenarYaz((o) => (o.sol === sol && o.sag === sag ? o : { sol, sag }));
+  }, [kutu]);
+  // İçerik değişince (sekme eklenir, kalkar, sayısı büyür) kutunun ölçüsü değişmez, gözcü haber vermez; her çizimden sonra yeniden ölçülür.
+  useEffect(olc);
+
   useEffect(() => {
     const el = kutu.current;
     if (!el) return undefined;
-    const olc = () => {
-      const sol = el.scrollLeft > 1;
-      const sag = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-      kenarYaz((o) => (o.sol === sol && o.sag === sag ? o : { sol, sag }));
-    };
-    olc();
     void document.fonts?.ready.then(olc);
     el.addEventListener('scroll', olc, { passive: true });
     window.addEventListener('resize', olc);
@@ -90,7 +94,7 @@ export function useSeritKaydirma(kutu: RefObject<HTMLElement | null>): SeritKayd
       window.removeEventListener('resize', olc);
       gozcu?.disconnect();
     };
-  }, [kutu]);
+  }, [kutu, olc]);
 
   return {
     kenar,
