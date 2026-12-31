@@ -345,6 +345,45 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
       }
     }
   });
+  // 5782: alt parçanın son işinden sonra elle eklenen fasonu montaj, fasonun önündeki işin bitişinden bekler.
+  for (const [ad, altlar, once, ardi] of [
+    ['ilk alt parçanın', [2, 1], 1, false], ['tek işli alt parçanın', [1, 1], 0, false], ['ardında ek iş de olan alt parçanın', [2, 1], 1, true],
+  ] as const) test(`${ad} sonuna eklenen fasonun süresini montaj bekler (5782)`, async () => {
+    const { makineA, makineB, yoneticiId, denemeProjeId } = durum();
+    const firma = (await o.vt().tx((db) => db.tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ($1, 'tedarikci', $2, true) RETURNING id", [`Deneme Fason 5782 ${ad}`, yoneticiId])))!.id;
+    const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });
+    const kartlar: number[] = [];
+    for (const n of altlar) {
+      const alt = await o.kartAc('yarimamul');
+      await o.yururlugeAlinmisRota(alt, Array.from({ length: n }, (_, i) => a(i === 0 ? {} : { bilesenler: [] })));
+      kartlar.push(alt);
+    }
+    const urun = await o.mamulAc();
+    const rev = await o.yururlugeAlinmisRota(urun, [a({ bilesenler: kartlar.map((malzemeId) => ({ malzemeId, miktar: 1, fireYuzde: 0 })) })]);
+    const k = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { projeId: denemeProjeId, adet: 5, teslim: null, cokKatmanli: true });
+    const oku = () => o.vt().tx((db) => db.sorgu<{ id: number; u: number; n: number; tip: number }>(
+      `SELECT id, uretim_emri_id AS u, op_no AS n, operasyon_tipi_id AS tip FROM uretim_emirleri_is_emri
+        WHERE uretim_emri_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1) ORDER BY sira`, [k.isEmriIdleri[0]]));
+    const ilk = await oku(), on = ilk[once]!, montaj = ilk.at(-1)!;
+    const ekle = async (oncekiOpNo: number, opNo: number, ek: Record<string, unknown>) => {
+      const { emir } = await tamam<{ emir: { surum: number } }>(c.planlama, 'GET', `/adimli-emirler/${on.u}`);
+      await tamam(c.planlama, 'POST', `/adimli-emirler/${on.u}/ek-adim`, { surum: emir.surum, oncekiOpNo, opNo, ad: 'Ek', operasyonTipiId: on.tip, tur: 'ek', aciklama: null, ayarSuresiDk: null, birimSureDk: null, terminGun: null, ...ek });
+    };
+    await ekle(on.n, on.n + 3, { kaynak: { tur: 'fason', id: firma }, terminGun: 5 });
+    if (ardi) await ekle(on.n + 3, on.n + 6, { kaynak: { tur: 'makine', id: makineB }, ayarSuresiDk: '10', birimSureDk: '1' });
+    const ek = ardi ? (await oku()).find((x) => x.n === on.n + 6)! : null;
+    const m = await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi');
+    const taslak = await o.taslaktaOner();
+    for (const [yol, yerler] of [['motor', m.yerlesimler], ['taslak', taslak.yerlesimler]] as const) {
+      const yer = (id: number) => yerler.find((y) => y.isEmriId === id);
+      const y0 = yer(on.id), ym = yer(montaj.id), ye = ek === null ? null : yer(ek.id);
+      assert.ok(y0 && ym && ye !== undefined, `${yol}: ${JSON.stringify([m.yerlesmeyen, taslak.yerlesmemis])}`);
+      const gun = (Date.parse((ye ?? ym).baslangic) - Date.parse(y0.bitis)) / 86_400_000;
+      assert.ok(gun >= 5 - 1e-6 && gun < 7, `${yol}: fasonun önündeki işin bitişinden ${String(gun)} gün sonra`);
+      if (ye) assert.ok(Date.parse(ym.baslangic) >= Date.parse(ye.bitis), `${yol}: montaj ek işi bekler`);
+    }
+  });
   test('RR-7: istasyonlu alt düğüm adımı motor yerleşiminde istasyonun makinesini alır (kök rotada olmayan op numarası)', async () => {
     const { istasyonA, makineA, denemeProjeId } = durum();
     const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'istasyon', id: istasyonA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });

@@ -521,7 +521,8 @@ export interface PlanMotoruIstegi extends PlanBenzetimi {
   // B-2482-11: kuyrukta olmayan ek adımın aday tezgâhları (yalnız 'yeni' kip); motor birini seçer, süre adımın kendi süresidir.
   ekAdimlar?: { anahtar: string; ad: string; oncul: string | null; ardil: string | null; ayarDk: number; birimDk: number; adet: number; adaylar?: { makineId: string; ayarDk: number; birimDk: number }[] }[];
   // 1202: kuyruk işinin önündeki bitmemiş fasonun kalan süresi (gün); motor rota ve emir fasonunu kendisi bilir, ek adımın fasonunu bilmez.
-  fasonBekleme?: { anahtar: string; gun: number; muayeneGun?: number }[];
+  // onculler: beklemenin ardında olduğu işler; alt parçanınki kendi siparişinin sonunda bekletilir (5782).
+  fasonBekleme?: { anahtar: string; gun: number; muayeneGun?: number; onculler?: { anahtar: string; gun: number; muayeneGun: number }[] }[];
   // 1888 b: kişi kuyrukları yalnız 'yeni' kipte (motor önerisi) gider; kişinin el tezgâhında dizilir (motor/emirler.betik).
   kisiKuyruklari?: { kisiId: number; anahtarlar: string[] }[];
   kisiAdaylari?: { anahtar: string; kisiIdler: number[] }[];
@@ -1051,7 +1052,8 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
     const i = b.isler.get(id)!;
     const muayeneGun = i.muayeneBekleGun ?? 0;
     return i.bagimlilik !== 'bagimsiz' && (i.fasonBekleGun ?? 0) > 0
-      ? [{ id, anahtar: anahtarOf(id)!, gun: i.motorBekleGun ?? i.fasonBekleGun!, ...(muayeneGun > 0 ? { muayeneGun } : {}) }] : [];
+      ? [{ id, anahtar: anahtarOf(id)!, gun: i.motorBekleGun ?? i.fasonBekleGun!, ...(muayeneGun > 0 ? { muayeneGun } : {}),
+          onculler: (i.fasonOnculleri ?? []).flatMap((o) => { const oncul = b.isler.has(o.isEmriId) ? anahtarOf(o.isEmriId) : null; return oncul === null ? [] : [{ anahtar: oncul, gun: o.gun, muayeneGun: o.muayeneGun }]; }) }] : [];
   });
   // 4730: motor hedefi 0 olan adıma sıfır süreli yer verir (ardılı onu beklemez); o yer yazılmaz, adım nedeniyle yerleşmemiş kalır.
   const hedefsizYer = (id: number): boolean => {

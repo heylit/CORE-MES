@@ -316,27 +316,47 @@ function ekAdimlariEkle(k, D, istek, opOf, kisiYeri) {
 /* 1202: Üretim Emirleri fason adımı plana iş olarak vermez; sonraki adım fasonun kalan süresini (gün) taşır. Motor rotadaki ve emirdeki
    fasonu kendisi bilir, ek adımın (rework, tamir, ek) fasonunu bilmez. Öncülü motorda fason olmayan kuyruk işinin önüne o kadar süren, hemen
    çıkan bir fason adımı konur: iş öncülünün bitişinden, öncülü yoksa şimdiden o süre sonra başlar. */
+/* 5782: üst parçanın beklediği alt parça ayrı siparişdir, üst adım onun ardılsız adımlarını bekler (montajUygula). Alt parçanın sonundaki fason
+   o siparişin son işine bağlanır; üst adımın önüne konan öncülsüz fason şimdiden sayılırdı. */
 function fasonBeklemeleriniEkle(D, istek, opOf) {
   const bekle = istek.fasonBekleme || []; if (!bekle.length) return;
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
-  for (const x of bekle) {
-    const id = opOf[x.anahtar]; if (!id || !(+x.gun > 0)) continue;
-    const n = id.lastIndexOf('.'), sid = id.slice(0, n), k = id.slice(n + 1), s = sip.get(sid);
-    let u = s && urun.get(s.urun);
-    const r = u && (u.rota || []).find(y => String(y.k) === k);
-    if (!r || r.fason) continue;
-    const fasonMu = q => !!(u.rota.find(y => String(y.k) === String(q)) || {}).fason;
-    /* 4194 a: öncül rotadaki fasonsa motor onun süresini bilir; yalnız kaynağında muayene payı (muayeneGun) ek bekleme olur */
-    const gun = (r.bag || []).some(([q]) => fasonMu(q)) ? +x.muayeneGun || 0 : +x.gun;
-    if (!(gun > 0)) continue;
-    if (!u.emreOzel) {
-      u = Object.assign({}, u, { id: u.id + '#' + sid, emreOzel: true, rota: u.rota.map(y => Object.assign({}, y)) });
-      D.urunler = [...D.urunler, u]; urun.set(u.id, u); s.urun = u.id;
-    }
-    const i = u.rota.findIndex(y => String(y.k) === k), fk = 'f' + k, fid = '~' + u.id + '.' + fk;
+  const yer = a => {
+    const id = opOf[a]; if (!id) return null;
+    const n = id.lastIndexOf('.'), sid = id.slice(0, n), k = id.slice(n + 1), s = sip.get(sid), u = s && urun.get(s.urun);
+    return u && (u.rota || []).some(y => String(y.k) === k) ? { sid, k, s, u } : null;
+  };
+  const adimi = (u, k) => u.rota.find(y => String(y.k) === String(k)) || {};
+  const emreOzel = (sid, s, u) => {
+    if (u.emreOzel) return u;
+    const o = Object.assign({}, u, { id: u.id + '#' + sid, emreOzel: true, rota: u.rota.map(y => Object.assign({}, y)) });
+    D.urunler = [...D.urunler, o]; urun.set(o.id, o); s.urun = o.id;
+    return o;
+  };
+  const fasonKoy = (u, i, fk, gun, bag) => {
+    const fid = '~' + u.id + '.' + fk;
     D.fasoncular = [...(D.fasoncular || []), { id: fid, ad: 'fason', hemen: true, sureGun: gun, kapasite: null, cikisGunleri: GUNLER.slice() }];
-    u.rota.splice(i, 0, { k: fk, ad: 'fason', bag: (u.rota[i].bag || []).map(b => b.slice()), aile: '', fason: fid, tezgahlar: [] });
+    u.rota.splice(i, 0, { k: fk, ad: 'fason', bag, aile: '', fason: fid, tezgahlar: [] });
+  };
+  for (const x of bekle) {
+    const y = +x.gun > 0 ? yer(x.anahtar) : null;
+    if (!y || adimi(y.u, y.k).fason) continue;
+    for (const o of x.onculler || []) {
+      const a = yer(o.anahtar);
+      if (!a || a.sid === y.sid) continue;
+      const fason = a.u.rota.find(r => r.fason && (r.bag || []).some(([q]) => String(q) === a.k));
+      const son = fason ? String(fason.k) : a.k, gun = fason ? +o.muayeneGun || 0 : +o.gun;
+      if (!(gun > 0)) continue;
+      const u = emreOzel(a.sid, a.s, a.u);
+      fasonKoy(u, u.rota.findIndex(r => String(r.k) === son) + 1, 's' + son, gun, [[son, 'b']]);
+    }
+    const { k } = y, bag = adimi(y.u, k).bag || [];
+    /* 4194 a: öncül rotadaki fasonsa motor onun süresini bilir; yalnız kaynağında muayene payı (muayeneGun) ek bekleme olur */
+    const gun = bag.some(([q]) => !!adimi(y.u, q).fason) ? +x.muayeneGun || 0 : +x.gun;
+    if (!(gun > 0)) continue;
+    const u = emreOzel(y.sid, y.s, y.u), i = u.rota.findIndex(r => String(r.k) === k), fk = 'f' + k;
+    fasonKoy(u, i, fk, gun, bag.map(b => b.slice()));
     u.rota[i + 1] = Object.assign({}, u.rota[i + 1], { bag: [[fk, 'b']] });
   }
 }

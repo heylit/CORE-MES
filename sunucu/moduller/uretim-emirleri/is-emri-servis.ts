@@ -4467,6 +4467,8 @@ export interface PlanIsEmri {
   muayeneBekleGun?: number;
   // 4366 a: motora giden bekleme (gün): fasonBekleGun'den rota adımlarının adım sonrası beklemesi çıkmış hâli (motor onu kendisi kurar).
   motorBekleGun?: number;
+  // 5782: beklemenin hangi plan öncülünün ardında olduğu (iş emri ve ondan sonraki gün); montaj adımında öncüller ayrı parçalarındır.
+  fasonOnculleri?: { isEmriId: number; gun: number; muayeneGun: number }[];
   // Çalışan adımın gerçekleşeni (denetim #23): adımın başladığı an, işlenen net adet (sağlam, hurda, karar bekleyen, red; düzeltme
   // dahil) ve son sayım anı. Plan çalışan adımın kalan süresini bunlardan bulur. Çalışmayan adımda yoktur.
   adimBaslama?: string | null;
@@ -4738,10 +4740,23 @@ async function acikAdimlar<R extends number | null>(
     const cevap = await operasyonKoduCozucusu(db, rotali.map((i) => ({ revizyonId: i.emir.kaynakRotaRevizyonId!, operasyonId: kimlikler.get(i.id) ?? null, opNo: i.opNo })));
     rotali.forEach((i, n) => kodlar.set(i.id, cevap[n] ?? null));
   }
+  // Bekleme bir öncülün yolunda aranır: adım yalnız o öncülü bekliyormuş gibi okunur.
+  const fasonOnculleri = (emrin: IsEmriSatiri[], i: IsEmriSatiri): NonNullable<PlanIsEmri['fasonOnculleri']> => adimOnculleri(emrin, i).flatMap((o) => {
+    const l = (i.onculler ?? []).filter((x) => x.id === o.adim.id);
+    if (l.length === 0) return [];
+    const tekli = { ...i, onculler: l }, dal = emrin.map((x) => (x.id === i.id ? tekli : x));
+    const gun = motorFasonBeklemesi(dal, i.sira, (x) => tahminler.get(`${i.uretimEmriId}|${x.sira}`) ?? null, simdi, (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun);
+    if (gun <= 0) return [];
+    const muayeneGun = muayeneBeklemesi(dal, i.sira, simdi, fasonGun);
+    return plandakiOnculler(dal, tekli, plandaki).map((x) => ({ isEmriId: x.isEmriId, gun, muayeneGun }));
+  });
   return satirlar.flatMap((i) => {
     const e = i.emir;
     const revizyon = e.kaynakRotaRevizyonId;
     if (e.malzemeNo === null || !revizyonUyar(revizyon)) return [];
+    const emrin = butun.filter((x) => x.uretimEmriId === e.id);
+    const motorBekleGun = motorFasonBeklemesi(emrin, i.sira, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, simdi, (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun);
+    const fasonlu = motorBekleGun > 0 ? fasonOnculleri(emrin, i) : [];
     const makine = fiiliMakine(i);
     const kaynak: AtanabilirKaynak | null = i.makineId !== null ? { tur: 'makine', id: i.makineId } : i.kisiId !== null ? { tur: 'kisi', id: i.kisiId } : null;
     return [{
@@ -4755,8 +4770,8 @@ async function acikAdimlar<R extends number | null>(
       fasonBekleGun: fasonBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, simdi,
         (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun),
       muayeneBekleGun: muayeneBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, simdi, fasonGun),
-      motorBekleGun: motorFasonBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, simdi,
-        (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun),
+      motorBekleGun,
+      ...(fasonlu.length === 0 ? {} : { fasonOnculleri: fasonlu }),
       ...(i.durum === 'calisiyor' ? { adimBaslama: i.baslama, islenenAdet: islenen.get(i.id)?.adet ?? 0, sonSayimAni: islenen.get(i.id)?.sonAn ?? null, sonKurulumAni: adimSonKurulumAni(i.baslama, kurulumOlaylari.get(i.id) ?? []) } : {}),
       ...(makine === undefined ? {} : { fiiliMakineId: makine }),
     }];
