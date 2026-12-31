@@ -67,6 +67,38 @@ describe('5748 başka istasyonda duran parçanın ayrılması (gerçek PostgreSQ
     await lotVer(q[0]!, '5');
     assert.match((await sira(q, 'a30A1 a20+35 a1R')).join(), BELIRSIZ);
   });
+  // Sıfır bakiye satırı durmaz (stok_bakiye_sifir_degil): biten lotun aday olmamasını tablo sağlar.
+  test('K9: işin stoğu bitmiş lotu aday değildir, terminal sormaz', async () => {
+    const { p } = await basla(true, [], { ayri: true, op30: await t.istasyon('talasli') }), e = p[0]!;
+    await sira(p, 'a20+35');
+    await lotVer(e, '5');
+    const b = (await t.o().vt.tek<{ parti: number; konum: number }>('SELECT parti_id::int AS parti, konum_id::int AS konum FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NULL AND miktar = 5 ORDER BY parti_id DESC LIMIT 1', [t.yer.hm]))!;
+    await t.olur(t.istek('yonetici', 'POST', '/stok/cikis', { malzemeId: t.yer.hm, konumId: b.konum, partiId: b.parti, miktar: '5', cikisNedeni: 'uretime_sarf', uretimEmriId: e.id }));
+    await t.adimaBasla(e, 30);
+    const kayit = await t.olur(t.istek<Ayrilan>('operator', 'POST', `/uretim-emirleri/${String(e.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: 1, isEmriId: await t.isEmriNo(e.id, 30), lotSorulur: true }));
+    await t.kararla(kayit, 'red');
+    assert.deepEqual([await halde(20), await hatalilar(e)], [[34, 0, 1, 0], 1]);
+  });
+  test('K8: parça firmadayken ayrılırsa sağlamların lot numarası değişmez; yoldan gelen parça reddedilince kırmızı olur', async () => {
+    const lotlar = async (e: Emir): Promise<string[]> => (await t.o().vt.sorgu<{ no: string }>(
+      'SELECT lot_no AS no FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND lot_no IS NOT NULL AND hatali_kaydi_id IS NULL ORDER BY id', [e.id])).map((x) => x.no);
+    const { p } = await basla(true, [], { ayri: true, fason: await t.fasonFirma() }), e = p[0]!;
+    await t.olur(t.istek('yonetici', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(await t.isEmriNo(e.id, 20))}/fason-gidis`, { adet: 10 }));
+    const once = await lotlar(e);
+    await t.adimaBasla(e, 30);
+    await ayir(e, 30, 1);
+    assert.deepEqual(await lotlar(e), once);
+    const ist = await t.istasyon('talasli'), { p: q } = await basla(true, [], { ayri: true, op30: ist }), y = q[0]!;
+    await sira(q, 'a20+35');
+    const s = (await t.o().vt.tek<{ konum: number; parti: number }>('SELECT konum_id::int AS konum, parti_id::int AS parti FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND miktar > 0', [t.yer.hm, t.statu.get(20)!]))!;
+    const { teslim } = await t.olur(t.istek<{ teslim: { id: number; surum: number } }>('yonetici', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: t.yer.hm, miktar: '35', statuId: t.statu.get(20)!, partiId: s.parti, kaynak: { konumId: s.konum }, hedef: { istasyonId: ist.id }, uretimEmriId: y.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID() }));
+    await t.adimaBasla(y, 30);
+    const kayit = await ayir(y, 30, 1);
+    await t.olur(t.istek('alan', 'POST', `/stok/teslimler/${String(teslim.id)}/teslim-al`, { surum: teslim.surum, alinan: '35' }));
+    await t.kararla(kayit, 'red');
+    assert.deepEqual(await halde(20), [34, 0, 1, 0]);
+  });
   test('K5: bölünmüş işte partinin kendi lotundan açılır', async () => {
     const { p } = await basla(true, [15, 20], { ayri: true });
     await sira(p, 'a30A1 b30A1 a1R a20+15 b20+20 a30+14 b1R b30+19');
