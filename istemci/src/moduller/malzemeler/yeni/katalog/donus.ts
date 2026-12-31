@@ -1,9 +1,8 @@
-import { sorguMetni, type Siralama } from '../../../../ortak/veri/liste-durumu.ts';
+import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
 import type { FiltreSecimi } from './liste.ts';
 
-// Katalogdan malzeme sayfasına geçerken liste durumu (arama, süzgeç, sıra, sayfa) burada bekler; sayfanın "Malzeme Kataloğu" geri
-// bağlantısı katalogu aynı yerde açar (3839, Arayüz). Yalnız bellekte ve yalnız geri bağlantısıyla dönülünce kullanılır: menüden ya da
-// başka sayfadan gelen katalog temiz açılır. Arama katalogun adresindedir; sayfa yenilenince yalnız o kalır.
+// Katalogdan malzeme sayfasına geçerken liste durumu (arama, süzgeç, sıra, sayfa) burada bekler; karttan doğrudan kataloga dönülünce
+// (Katalog sekmesi, üst çubuktaki Geri) liste aynı yerde açılır. Yalnız bellektedir: başka sayfadan gelen katalog temiz açılır.
 export interface KatalogDurumu {
   ara: string;
   sec: FiltreSecimi;
@@ -37,6 +36,7 @@ export function basilanOkuAl(): OkYonu | null {
 
 let bekleyen: KatalogDurumu | null = null;
 let donusIstendi = false;
+let kartAcik = false;
 
 export function katalogDurumunuSakla(d: KatalogDurumu, liste: readonly string[]): void {
   gezilen = liste;
@@ -44,15 +44,17 @@ export function katalogDurumunuSakla(d: KatalogDurumu, liste: readonly string[])
   donusIstendi = false;
 }
 
-// Katalogun açılacağı adresin sorgusunu verir.
-export function katalogaDonuluyor(): string {
+// Saklanan durum, kart sayfasından geçmeden açılan katalogda da kullanılsın (toplu ekleme süzülmüş kataloğa gider).
+export function katalogaDonuluyor(): void {
   donusIstendi = true;
-  return sorguMetni({ ara: bekleyen?.ara });
 }
+
+// Malzeme sayfası açık olduğu sürece true. Yerine açılan katalog, sayfa kalkmadan önce çizildiği için onu hâlâ açık görür.
+export const kartSayfasiAcik = (acik: boolean): void => { kartAcik = acik; };
 
 // Bir kez okunur: ikinci açılış temizdir.
 export function katalogDurumunuAl(): KatalogDurumu | null {
-  const d = donusIstendi ? bekleyen : null;
+  const d = kartAcik || donusIstendi ? bekleyen : null;
   bekleyen = null;
   donusIstendi = false;
   return d;

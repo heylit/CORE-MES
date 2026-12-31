@@ -240,7 +240,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   useEffect(() => {
     if (altKimlik === null) return;
     const k = kartlar.find((x) => x.kimlik === altKimlik);
-    if (k) { git.katalog(k.kimlik, 'alternatifler'); return; }
+    if (k) { git.katalog(k.kimlik, 'teknik'); return; }
     bildir('Alternatif açılamadı: ana kart katalogda yok.', 'hata');
     git.katalog();
   }, [altKimlik, kartlar, bildir, git]);

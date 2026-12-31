@@ -63,7 +63,7 @@ export function KartAlternatifleri({ kart, kartlar, yetki, ac }: {
   return (
     <Kart baslik="Alternatifler" simge="target">
       <div className="tc-alt tc-kalt">
-        {hammadde && (z === null ? <p className="tc-alt-not">Kartta kalite yok; kabul sınırı hesaplanmaz.</p> : (
+        {hammadde && (zarf.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(zarf.error, 'Kabul sınırları okunamadı')} yenile={() => { void zarf.refetch(); }} /> : z === null ? <p className="tc-alt-not">Kartta kalite yok; kabul sınırı hesaplanmaz.</p> : (
           <section className="tc-alt-bolum" aria-label="Ana set">
             <h4 className="tc-alt-alt-baslik">Ana set <span className="tc-alt-soluk">(bugünkü kabul sınırları; kurallardan ve kartın sınırından)</span></h4>
             {z.kapali && <p className="tc-alt-kapali" role="note">Alternatif kapalı: yalnız aynı nitelikte malzeme kabul edilir. {z.gerekce}</p>}
@@ -320,7 +320,6 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
         satirlar={satirlar}
         satirAnahtari={(s) => s.anahtar}
         bosMesaj={hammadde ? 'Bu kartın alternatifi yok. Kabul sınırına uyan kart da yok.' : 'Bu kartın alternatifi yok.'}
-        {...(yaz ? { bosEylem: <Dugme simge="plus" onClick={() => pencereYaz({ tur: 'kart', kayit: null })}>Kart ekle</Dugme> } : {})}
       />
       {satirlar.length > 0 && (
         <p className="tc-alt-soluk">

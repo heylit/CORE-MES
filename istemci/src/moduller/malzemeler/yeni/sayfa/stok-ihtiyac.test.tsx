@@ -6,7 +6,7 @@ import { ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
 import { OKUYAN, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 
 // Malzeme 360'ın (kart 1296, 5314) içeriği malzeme kartındadır (5369): gelecek, gidecek, toplamın hâli ve partiler Stok ve ihtiyaç
-// sekmesinde, alış fiyatları Genel'in Ticari bölümünde.
+// sekmesinde; son alış başlıkta, öteki alış fiyatları künyenin Fiyat bölümünde.
 const V360: Malzeme360Cevabi = {
   kart: { id: 9, kimlik: 'hm/9', kod: 'HM-000009', ad: 'Deneme çubuk', tur: 'hammadde', birim: 'kg', onayDurumu: 'aktif' },
   stok: { toplam: '880', serbest: '820', gruplar: [{ grup: 'kullanilabilir', miktar: '820' }, { grup: 'kalite', miktar: '60' }] },
@@ -59,21 +59,21 @@ describe('Stok ve ihtiyaç sekmesi (1296, 5369)', () => {
     stokAc();
     const hal = await screen.findByRole('list', { name: 'Toplamın hâli' });
     expect(within(hal).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Depoda 820 kg', 'Kalite bekleyen / red 60 kg']);
-    expect(screen.getByText('Toplam 1.200 kg.')).toBeTruthy();
+    expect(screen.getByText('Toplam 1.200 kg')).toBeTruthy();
     expect(screen.getByText('tarih yok')).toBeTruthy();
     expect(within(screen.getByText('LT-000001').closest('tr')!).getByText('Açık NCR')).toBeTruthy();
     // Stok okuması olmayan kişi toplamı 360 okumasından görür; bakiye ve hareket bölümleri yoktur.
-    expect(within(screen.getByRole('heading', { name: 'Elde' }).closest<HTMLElement>('.tc-kart')!).getByText('880 kg')).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Bakiye satırları' })).toBeNull();
+    expect(within(screen.getByRole('heading', { name: 'Lotlar ve yerleri' }).closest<HTMLElement>('.tc-kart')!).getByText('880 kg')).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Lotlar ve yerleri' })).toBeNull();
   });
 
-  it('stok okuyan kişi de toplamın hâlini görür; Elde bir kez çizilir', async () => {
+  it('stok okuyan kişi de toplamın hâlini görür; lotlar bir kez çizilir', async () => {
     kur(V360, ['sayfa.stok']);
     stokAc();
     const hal = await screen.findByRole('list', { name: 'Toplamın hâli' });
     expect(within(hal).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Depoda 820 kg', 'Kalite bekleyen / red 60 kg']);
-    expect(await screen.findByRole('heading', { name: 'Bakiye satırları' })).toBeTruthy();
-    expect(screen.getAllByRole('heading', { name: 'Elde' })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { name: 'Lotlar ve yerleri' })).toHaveLength(1);
+    expect(screen.getByText('Bakiye satırı yok.')).toBeTruthy();
   });
 
   it('termini bugün olan sipariş gecikmiş yazılmaz, dünkü yazılır', async () => {
@@ -103,7 +103,7 @@ describe('Stok ve ihtiyaç sekmesi (1296, 5369)', () => {
       { siparisNo: 'SA-000503', tarih: null, miktar: '0.2', birim: 'kg' }, { siparisNo: 'SA-000504', tarih: null, miktar: '2', birim: 'boy' },
     ] });
     stokAc();
-    expect(await screen.findByText('Toplam 0,3 kg, 5 boy.')).toBeTruthy();
+    expect(await screen.findByText('Toplam 0,3 kg, 5 boy')).toBeTruthy();
   });
 
   it('hurda varsa toplamın hâli bunu söyler; aynı içerikli iki sipariş ayrı satırdır', async () => {
@@ -119,11 +119,18 @@ describe('Stok ve ihtiyaç sekmesi (1296, 5369)', () => {
     expect(screen.queryByText(/hurda dahil/)).toBeNull();
   });
 
-  it('bakiyesi, siparişi ve partisi olmayan kart bunu söyler', async () => {
-    kur({ ...V360, stok: null, gelecek: [], partiler: [] });
+  it('bakiyesi, siparişi ve partisi olmayan kart bunu tek satırda söyler, boş tablo açmaz', async () => {
+    kur({ ...V360, stok: null, gelecek: [], partiler: [] }, [], { ihtiyacDurumu: 'okundu', hesapsizIs: 0, ihtiyac: null, satirlar: [] });
     stokAc();
-    for (const m of ['Bu kartın stok bakiyesi yok.', 'Açık satın alma siparişi yok.', 'Parti kaydı yok.']) expect(await screen.findByText(m)).toBeTruthy();
+    expect(await screen.findByText('Stokta yok. Gelecek sipariş yok. Bu malzemeyi bekleyen açık iş yok.')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryByText(/^Toplam /)).toBeNull();
+    cleanup();
+    // Hesaba girmeyen iş varken "bekleyen iş yok" denmez.
+    kur({ ...V360, stok: null, gelecek: [], partiler: [] }, [], { ihtiyacDurumu: 'okundu', hesapsizIs: 2, ihtiyac: null, satirlar: [] });
+    stokAc();
+    expect(await screen.findByText('Stokta yok. Gelecek sipariş yok.')).toBeTruthy();
+    expect(await screen.findByText(/Malzemesi tanımsız 2 açık iş hesapta yok/)).toBeTruthy();
   });
 
   it('tedarikçi sütunu yalnız sunucu görünür derse çıkar', async () => {
@@ -154,7 +161,7 @@ describe('Stok ve ihtiyaç sekmesi (1296, 5369)', () => {
       expect(screen.getByText('Bütün açık işlere 1.360 kg verilecek. Serbest 820 kg, siparişte 420 kg. Malzeme 14.01.2027 gününde yetmiyor.')).toBeTruthy();
     });
 
-    it('yalnız sekme açılınca okunur; Genel\'deki "Yetecek mi" ve ayrılan sayısı bu bölüme iner', async () => {
+    it('yalnız sekme açılınca okunur; Özet\'teki "Yetecek mi" ve ayrılan sayısı bu bölüme iner', async () => {
       const istekler = kur(V360, ['sayfa.stok']);
       yeniEkranAc(KART);
       const bag = await screen.findByRole('link', { name: 'Yetecek mi' });
@@ -182,7 +189,7 @@ describe('Stok ve ihtiyaç sekmesi (1296, 5369)', () => {
     it('ihtiyacı olmayan malzeme, planlama yetkisi olmayan kişi ve okunamayan hesap ayrı söylenir', async () => {
       kur(V360, [], { ihtiyacDurumu: 'okundu', hesapsizIs: 0, ihtiyac: null, satirlar: [] });
       stokAc();
-      expect(await screen.findByText('Bütün açık işlerde bu malzemeye ihtiyaç yok.')).toBeTruthy();
+      expect(await screen.findByText('Bu malzemeyi bekleyen açık iş yok.')).toBeTruthy();
       cleanup();
       const ayrilan = [{ emirId: 71, emirNo: 'UE-ORN-71', gun: null, verilecek: null, ayrilan: '400', urunler: [] }];
       for (const [ihtiyacDurumu, metin] of [['yetki-yok', /Planlama yetkisiyle görünür/], ['okunamadi', /İhtiyaç okunamadı/]] as const) {
@@ -232,58 +239,59 @@ describe('Stok ve ihtiyaç sekmesi (1296, 5369)', () => {
       stokAc();
       expect(within(await screen.findByRole('table', { name: 'İşlere ayrılan' })).getByText('UE-ORN-71')).toBeTruthy();
       expect(istekler.some((i) => i.yol.startsWith('/malzeme-izi'))).toBe(false);
-      for (const ad of ['Gidecek', 'Gelecek', 'Kalite ve son partiler']) expect(screen.queryByRole('heading', { name: ad })).toBeNull();
+      for (const ad of ['Gidecek', 'Gelecek']) expect(screen.queryByRole('heading', { name: ad })).toBeNull();
     });
   });
 });
 
-describe('Alış fiyatları Ticari bölümünde (1296, 5369)', () => {
-  const satirlar = async () => {
-    const l = await screen.findByLabelText('Alış fiyatları');
-    return [...l.querySelectorAll('.tc-foy-satir')].map((x) => [x.querySelector('dt')?.textContent, x.querySelector('dd')?.childNodes[0]?.textContent, x.querySelector('small')?.textContent ?? null]);
-  };
+describe('Alış fiyatları (1296, 5369)', () => {
+  const satirlar = async () => [...(await screen.findByRole('region', { name: 'Fiyat' })).querySelectorAll('dl > div')]
+    .map((x) => [x.querySelector('dt')?.textContent, x.querySelector('dd')?.childNodes[0]?.textContent, x.querySelector('small')?.textContent.trim() ?? null]);
+  const ustteSonAlis = () => screen.queryByText('Son alış')?.closest('.tc-ms-durum div')?.textContent ?? null;
 
-  it('ortalama ve son alış; fiyat yoksa "—", "0 teslimden" yazılmaz', async () => {
-    kur(V360, ['finans.oku']);
+  it('son alış başlıktaki sayıdır ve künyede yinelenmez; ortalama künyededir; alım yoksa tek satır, sıfır yazılmaz', async () => {
+    kur(V360, ['finans.oku', 'finans.maliyet-oku']);
     yeniEkranAc(KART);
-    const [o, s] = await satirlar();
-    expect(o).toEqual(['Ortalama alış', '41,50 TL/kg', '3 teslimden']);
-    expect(s?.slice(0, 2)).toEqual(['Son alış', '1,20 EUR']);
-    expect(s?.[2]).toMatch(/, 43,20 TL\/kg$/);
-    expect(screen.getByRole('region', { name: 'Ticari' }).contains(screen.getByLabelText('Alış fiyatları'))).toBe(true);
+    expect(await satirlar()).toEqual([['Ortalama alış', '41,50 TL/kg', '3 teslimden']]);
+    expect(ustteSonAlis()).toMatch(/^Son alış1,20 EUR.*43,20 TL\/kg/);
     cleanup();
-    kur({ ...V360, para: { ortalamaAlis: { tryBirimFiyat: null, teslimSayisi: 0 }, sonAlis: null, kg: null } }, ['finans.oku']);
+    kur({ ...V360, para: { ortalamaAlis: { tryBirimFiyat: null, teslimSayisi: 0 }, sonAlis: null, kg: null } }, ['finans.oku', 'finans.maliyet-oku']);
     yeniEkranAc(KART);
-    expect(await satirlar()).toEqual([['Ortalama alış', '—', null], ['Son alış', '—', null]]);
+    expect(await satirlar()).toEqual([['Alış', 'Kayıt yok', null]]);
+    expect(ustteSonAlis()).toBeNull();
   });
 
-  it('kg fiyatı künyede yazıyorsa burada yazılmaz, künyede görülmüyorsa yazılır', async () => {
+  it('kart fiyatını göremeyende kilitli yazar; 360\'ın kg fiyatı yalnız o zaman künyeye girer', async () => {
     const kg = { kgFiyati: '2.5', paraBirimi: 'EUR', tryBirimFiyati: '90', gecerlilik: '2026-10-01' } as NonNullable<NonNullable<Malzeme360Cevabi['para']>['kg']>;
     const v = { ...V360, para: { ...V360.para!, kg } };
     kur(v, ['finans.oku']);
     yeniEkranAc(KART);
-    expect((await satirlar())[2]).toEqual(['kg fiyatı (referans)', '2,50 EUR/kg', '01.10.2026, birim başına 90,00 TL/kg']);
+    await waitFor(async () => { expect((await satirlar()).map((s) => s[0])).toEqual(['Birim fiyat', 'Ortalama alış', 'kg fiyatı']); });
+    expect(await satirlar()).toContainEqual(['kg fiyatı', '2,50 EUR/kg', '01.10.2026, birim başına 90,00 TL/kg']);
+    expect(screen.getByRole('region', { name: 'Fiyat' }).querySelector('.tc-kilitli')).toBeTruthy();
     cleanup();
-    kur(v, ['finans.oku', 'finans.maliyet-oku']);
+    // Yetkisi olan kişide fiyat okunana kadar kilit görünmez.
+    kur({ ...V360, paraGorunur: false, para: null }, ['finans.maliyet-oku']);
     yeniEkranAc(KART);
-    expect((await satirlar()).map((x) => x[0])).toEqual(['Ortalama alış', 'Son alış']);
+    await screen.findByRole('group', { name: 'Künye' });
+    expect(screen.queryByText('Birim fiyat')).toBeNull();
   });
 
   it('finans yetkisi olmayanda hiç çizilmez; sunucu fiyat vermediyse de', async () => {
     kur();
     yeniEkranAc(KART);
-    await screen.findByRole('list', { name: 'Beklenen sipariş' });
-    expect(screen.queryByLabelText('Alış fiyatları')).toBeNull();
+    await screen.findByRole('region', { name: 'Ne zaman geliyor' });
+    expect(screen.queryByText(/^(Son alış|Ortalama alış|Alış)$/)).toBeNull();
     cleanup();
     kur({ ...V360, paraGorunur: false, para: null }, ['finans.oku']);
     yeniEkranAc(KART);
-    await screen.findByRole('list', { name: 'Beklenen sipariş' });
-    expect(screen.queryByLabelText('Alış fiyatları')).toBeNull();
+    await screen.findByRole('region', { name: 'Ne zaman geliyor' });
+    expect(screen.queryByText(/^(Son alış|Ortalama alış|Alış)$/)).toBeNull();
   });
 
   it('mamulde de görünür', async () => {
     kur(V360, ['finans.oku'], GIDECEK, 'mamul');
     yeniEkranAc(KART);
-    expect(await satirlar()).toHaveLength(2);
+    await waitFor(async () => { expect((await satirlar()).map((s) => s[0])).toContain('Ortalama alış'); });
   });
 });

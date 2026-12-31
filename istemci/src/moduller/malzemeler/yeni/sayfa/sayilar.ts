@@ -5,7 +5,7 @@ import { ilerlemeyeGirer } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
 import { yalnizMusteriMalzemesiMi } from '../kurallar/tedarik-tipi.ts';
 import type { KartKaydi } from '../tipler.ts';
 
-// Kart sayfasındaki sayıların tek tanımı: üstteki sayı, Genel ve sekme aynı işlevden okur.
+// Kart sayfasındaki sayıların tek tanımı: üstteki sayı, Özet ve sekme aynı işlevden okur.
 
 // Miktarlar numeric metindir; ondalık toplamın son basamağı kaymasın diye yuvarlanır.
 const yuvarla = (n: number): number => Math.round(n * 1e6) / 1e6;
@@ -21,15 +21,13 @@ export const iseAyrilanlar = (rezerveler: readonly Rezerve[]): Rezerve[] =>
   rezerveler.filter((r) => r.statuId === null).sort((a, b) => Number(b.miktar) - Number(a.miktar));
 
 // aradan: ara durumdaki parçadan ayrılan. Sunucunun `rezerve` toplamı ikisini birlikte sayar.
-export interface AyrilanOzeti { ayrilan: number; isSayisi: number; ayrilmamis: number; aradan: number }
+// ayrilmamis eksi olabilir: ayrılan malzeme fasondayken serbest sayılmaz; ekran eksi yazmaz, farkı söyler.
+export interface AyrilanOzeti { ayrilan: number; ayrilmamis: number; aradan: number }
 export function ayrilanOzeti(stok: Pick<MalzemeAyrintiCevabi, 'satir' | 'rezerveler'>): AyrilanOzeti {
   const l = iseAyrilanlar(stok.rezerveler);
   const ayrilan = topla(l);
-  return { ayrilan, isSayisi: l.length, ayrilmamis: yuvarla(Number(stok.satir.serbest) - ayrilan), aradan: topla(stok.rezerveler.filter((r) => r.statuId !== null)) };
+  return { ayrilan, ayrilmamis: yuvarla(Number(stok.satir.serbest) - ayrilan), aradan: topla(stok.rezerveler.filter((r) => r.statuId !== null)) };
 }
-// Ayrılan malzeme fasondayken serbest sayılmaz; eksi yazmak yerine fark söylenir.
-export const ayrilmamisMetni = (o: AyrilanOzeti): string =>
-  (o.ayrilmamis < 0 ? `ayrılan serbestten ${sayi(-o.ayrilmamis)} fazla` : `ayrılmamış ${sayi(o.ayrilmamis)}`);
 
 const birimAnahtari = (b: string | null | undefined): string => (b ?? '').replace(/\s+/gu, '').toLocaleLowerCase('tr-TR');
 

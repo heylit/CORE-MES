@@ -102,7 +102,6 @@
 .tc-mk-liste { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
 .tc-mk-liste li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-mk-liste small { flex-basis: 100%; color: var(--muted); }
-.tc-mk-revler { display: grid; gap: var(--b-2); margin: 0; padding-left: var(--b-4); font-size: var(--yazi-s); }
 
 
 .tc-mk-saha-bas { display: flex; align-items: center; gap: var(--b-3); margin-bottom: var(--b-3); }

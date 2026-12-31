@@ -85,7 +85,7 @@ describe('Alternatif kipi: eski adres (4629 D3)', () => {
     localStorage.setItem('tmi-malzemeler-yarim-taslak', yarim);
     sunucuKur(YONETICI, yollar());
     ac('?alternatif=mornek1&set=7');
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/kart/mornek1?sekme=alternatifler'));
+    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/kart/mornek1?sekme=teknik'));
     expect(screen.queryByRole('navigation', { name: 'Sihirbaz' })).toBeNull();
     expect(localStorage.getItem('tmi-malzemeler-yarim-taslak')).toBe(yarim);
     cleanup();

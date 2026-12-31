@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { basilanOkuAl, katalogaDonuluyor, katalogDurumunuAl, katalogDurumunuSakla, kartKomsulari, okaBasildi } from './donus.ts';
+import { basilanOkuAl, katalogDurumunuAl, katalogDurumunuSakla, kartKomsulari, kartSayfasiAcik, okaBasildi } from './donus.ts';
 
 const DURUM = { ara: 'C45', sec: {}, sayfa: 3, siralama: null, acilan: 'a' } as unknown as Parameters<typeof katalogDurumunuSakla>[0];
 const hepsi = () => true;
@@ -16,12 +16,18 @@ describe('5369 önceki ve sonraki kart', () => {
     katalogDurumunuSakla(DURUM, ['c', 'a', 'b']);
     expect(kartKomsulari('c', (k) => k !== 'a')).toEqual({ onceki: null, sonraki: 'b', sira: 1, toplam: 2 });
   });
-  test('kataloga dönüş liste durumunu bir kez verir; gezilen liste ondan etkilenmez', () => {
+  test('kart sayfasından dönüş liste durumunu bir kez verir; gezilen liste ondan etkilenmez', () => {
     katalogDurumunuSakla(DURUM, ['c', 'a']);
-    katalogaDonuluyor();
+    kartSayfasiAcik(true);
     expect(katalogDurumunuAl()).toEqual(DURUM);
     expect(katalogDurumunuAl()).toBeNull();
     expect(kartKomsulari('a', hepsi)?.onceki).toBe('c');
+  });
+  test('karttan başka sayfaya geçip gelen katalog temiz açılır', () => {
+    katalogDurumunuSakla(DURUM, ['a']);
+    kartSayfasiAcik(true);
+    kartSayfasiAcik(false);
+    expect(katalogDurumunuAl()).toBeNull();
   });
   test('basılan ok yeni kurulan ekrana bir kez verilir', () => {
     okaBasildi('sonraki');

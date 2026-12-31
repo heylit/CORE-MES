@@ -1,7 +1,8 @@
 import { vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useEffect } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
@@ -53,6 +54,15 @@ function Adres() { return <p data-testid="adres">{useLocation().pathname}</p>; }
 // Sorgu dizgisi ayrı ve gizli: adres metnini bekleyen testler değişmez.
 function Arama() { return <p data-testid="arama" hidden>{useLocation().search}</p>; }
 
+// Kabuktaki bağlar (üst menü, ikinci menünün sekmeleri) burada çizilmez; onların yaptığı gezinme bununla yapılır.
+let gezin: ReturnType<typeof useNavigate> = () => undefined;
+function Gezgin() {
+  const g = useNavigate();
+  useEffect(() => { gezin = g; }, [g]);
+  return null;
+}
+export const adreseGit = (adres: string): void => { act(() => { void gezin(adres); }); };
+
 // Modülün gerçek rota listesiyle açar.
 export function yeniEkranAc(adres: string, istemci = yeniIstemci()) {
   render(
@@ -61,6 +71,7 @@ export function yeniEkranAc(adres: string, istemci = yeniIstemci()) {
         <MemoryRouter initialEntries={[adres]}>
           <Adres />
           <Arama />
+          <Gezgin />
           <Routes>
             {rotalar.map((e) => <Route key={e.yol} path={e.yol} element={<e.ekran />} />)}
             <Route path="*" element={<p>Başka sayfa</p>} />
