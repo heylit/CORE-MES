@@ -94,7 +94,13 @@ export const lotunEmri = async (db: Db, lotNo: string): Promise<number | null> =
 // Satır verilirse (320 a) yalnız o bakiyeler çevrilir; `enCok` verilirse (KM-11 a) bakiyeler sırayla o toplama kadar; `karantinadanBirak` sonucunun `hedefKonumId`, `statuId`, `kaliteDurumu`, `miktar` alanları verilir.
 // araAdim: aynı parçanın kalitesi hemen ardından yine değişir; istasyondaki eksi onunla kapatılmaz.
 export const partiKaliteDurumuYap = (db: Db, kisiId: number, { araAdim, ...g }: Parameters<typeof servis.partiKaliteDurumuYap>[2] & { araAdim?: boolean }) =>
-  servis.kaliteAkisinda(db, kisiId, () => servis.partiKaliteDurumuYap(db, kisiId, g), { araAdim });
+  servis.kaliteAkisinda(db, kisiId, async () => {
+    // Lota verilen karar da, parçasını beklerken almış üst işe geçer (5834).
+    const isi = g.hedef === 'karar_bekliyor' ? null : await servis.partininIsi(db, g.partiId), usteIsle = isi === null ? null : await servis.ustIsiHazirla(db, isi);
+    const sonuc = await servis.partiKaliteDurumuYap(db, kisiId, g);
+    if (usteIsle !== null && sonuc.some((x) => x.kaynak === 'karar_bekliyor' && x.statuId === null)) servis.kapanisUyarisiEkle(db, await usteIsle(kisiId));
+    return sonuc;
+  }, { araAdim });
 // Denetim #15: karantinadaki partiyi serbest bırakma yalnız Kalite Merkezi'nin kararıyla; yetkiyi çağıran korur.
 // KM-11 a (kart 1848): NCR'nin parça nosu partinin malzemesiyle eşlenir; yetki denetlemez.
 export const partilerinMalzemeleri = (db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> => servis.partilerinMalzemeleri(db, partiIdler);

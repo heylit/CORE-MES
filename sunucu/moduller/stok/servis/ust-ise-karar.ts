@@ -36,6 +36,7 @@ async function kokununBesledigi(db: Db, emirId: number): Promise<number | null> 
   return null;
 }
 
+export const partininIsi = async (db: Db, partiId: number): Promise<number | null> => (await sorgular.partiBul(db, partiId))?.uretimEmriId ?? null;
 // Karar yazılmadan önce çağrılır: üst işler stok satırlarından önce kilitlenir. Dönen, karar yazıldıktan sonra çağrılır.
 export async function ustIsiHazirla(db: Db, altEmri: number): Promise<(kisiId: number) => Promise<string[]>> {
   const alanlar = await kararsizAlanlar(db, altEmri);

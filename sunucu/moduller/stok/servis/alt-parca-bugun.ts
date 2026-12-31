@@ -34,7 +34,9 @@ async function altIsinKarari(db: Db, malzemeId: number, altIsler: readonly numbe
     const orani = (x: sorgular.KusurluAlinan): bigint => (binde(x.hepsi) <= 0n ? toplam : (toplam * binde(x.bekleyen) + binde(x.hepsi) - 1n) / binde(x.hepsi));
     // Kendisi de bir alt parçadan yapılmışsa onun sonradan verilen reddi sayım hesabında görünmez.
     let malzemesiRed = 0n, malzemesiBilinir = true;
-    for (const m of new Set((await Promise.all(gecis.emirler().map((e) => sorgular.kusurluMalzemeleri(db, { uretimEmriId: e, urunNo: malzemeId })))).flat())) {
+    const kusurlular = new Set<number>();
+    for (const e of gecis.emirler()) for (const m of await sorgular.kusurluMalzemeleri(db, { uretimEmriId: e, urunNo: malzemeId })) kusurlular.add(m);
+    for (const m of kusurlular) {
       const altinki = await altIsleri(db, gecis.emirler(), m), l = altinki.length === 0 ? [] : await altParcaGirdileri(db, gecis.emirler(), m, altinki), alinan = topla(l, (x) => x.hepsi);
       if (altinki.length === 0) malzemesiBilinir = false;
       if (alinan > 0n) malzemesiRed = enAzi(toplam, malzemesiRed + (toplam * topla(l, (x) => x.red) + alinan - 1n) / alinan);

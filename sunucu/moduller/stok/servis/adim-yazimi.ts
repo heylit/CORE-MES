@@ -34,7 +34,7 @@ import {
   parcaninHammaddesi,
   sayimAzalisPlani,
 } from '../kurallar.ts';
-import { beklerDonenler, type DonenKalite, donenMiktari, kirmiziDonenler, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, MALZEMESI_REDDEDILMIS, ONCEKI_KARARI_BEKLER, sartliDonen, serbestiAyir, urunGirisleri } from '../gecen-karar-kurallar.ts';
+import { beklerDonenler, type DonenKalite, donenMiktari, kirmiziDonenler, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, MALZEMESI_REDDEDILMIS, ONCEKI_KARARI_BEKLER, SARTLI_GELDI, sartliDonen, serbestiAyir, urunGirisleri } from '../gecen-karar-kurallar.ts';
 import { kullanilabilirMi } from '../alis-sirasi-kurallar.ts';
 import type { OndekiKarar } from '../bas-operasyon-kurallar.ts';
 import { KARARINI_BEKLER, SARTLI_KABUL_EDILDI } from '../red-paylari-kurallar.ts';
@@ -396,7 +396,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       for (const x of eksiler) {
         giren = await statuTasi(db, y.kisiId, {
           malzemeId: c.malzemeId, partiId: null, kaynakKonumId: y.konumId, hedefKonumId: y.konumId, kaynakStatuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId,
-          kaynakKalite: 'serbest', hedefKalite: enKotuKalite(eksigin, x.kalite), miktar: x.miktar, aciklama: x.altta === 'karar_bekliyor' ? `${y.aciklama}${MALZEMENIN_KARARINI_BEKLER}` : x.altta === 'red' && y.kalite === 'serbest' ? `${y.aciklama}${MALZEMESI_REDDEDILMIS}` : t === null && x.karar == null && x.altta !== 'red' ? y.aciklama : cevirmeNotu(x.karar ?? x.kalite, true), uretimEmriId: y.uretimEmriId, eksiden: true,
+          kaynakKalite: 'serbest', hedefKalite: enKotuKalite(eksigin, x.kalite), miktar: x.miktar, aciklama: x.altta === 'sartli' && y.kalite === 'karar_bekliyor' ? `${y.aciklama}${SARTLI_GELDI}` : x.altta === 'karar_bekliyor' ? `${y.aciklama}${MALZEMENIN_KARARINI_BEKLER}` : x.altta === 'red' && y.kalite === 'serbest' ? `${y.aciklama}${MALZEMESI_REDDEDILMIS}` : t === null && x.karar == null && x.altta !== 'red' ? y.aciklama : cevirmeNotu(x.karar ?? x.kalite, true), uretimEmriId: y.uretimEmriId, eksiden: true,
         });
         pay(cevirmePayi, null, x.miktar);
         if (x.kalite !== 'serbest' && t !== null) dusulen[x.kalite === 'red' ? 'red' : 'bekleyen'] += x.miktar;

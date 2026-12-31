@@ -201,7 +201,7 @@ export const bekleyenHareketleri = (db: Db, malzemeId: number, emirler: readonly
 }[]> => db.sorgu(
   `SELECT h.kaynak_statu_id AS "nStatu", CASE WHEN h.kaynak_konum_id IS NOT NULL THEN COALESCE(h.kaynak_kalite_durumu, 'serbest') END AS "nKalite",
           h.hedef_statu_id AS "hStatu", CASE WHEN h.hedef_konum_id IS NOT NULL THEN COALESCE(h.hedef_kalite_durumu, 'serbest') END AS "hKalite", h.miktar::text AS miktar,
-          h.tur = 'giris' AS giris, (h.tur = 'giris' AND h.aciklama LIKE $3) OR COALESCE(g.tur = 'giris' AND g.aciklama LIKE $3, false) AS "sartliGeldi"
+          h.tur = 'giris' AS giris, ((h.tur = 'giris' OR (h.tur = 'transfer' AND h.kaynak_kalite_durumu = 'serbest' AND h.parti_id IS NULL)) AND h.aciklama LIKE $3) OR COALESCE(g.tur = 'giris' AND g.aciklama LIKE $3, false) AS "sartliGeldi"
      FROM stok_hareketi h LEFT JOIN stok_hareketi g ON g.id = h.geri_alinan_id
     WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND 'karar_bekliyor' IN (h.kaynak_kalite_durumu, h.hedef_kalite_durumu)
     ORDER BY h.id`, [malzemeId, emirler, `%${SARTLI_GELDI}%`]);
@@ -1174,7 +1174,7 @@ export interface AltParcaAlinani { emirId: number; isEmriId: number | null; hede
 export const altParcaAlinanlari = (db: Db, emirler: readonly number[], malzemeId: number): Promise<AltParcaAlinani[]> => db.sorgu(
   `WITH h AS (
      SELECT h.*, CASE WHEN h.kaynak_kalite_durumu <> 'serbest' OR h.parti_id IS NOT NULL THEN h.kaynak_kalite_durumu WHEN h.aciklama LIKE '%${MALZEMESI_REDDEDILMIS}' THEN 'red'
-              WHEN h.aciklama LIKE '%${MALZEMENIN_KARARINI_BEKLER}' THEN 'karar_bekliyor' WHEN h.hedef_kalite_durumu IN ('sartli', 'red') THEN h.hedef_kalite_durumu ELSE 'serbest' END AS alinan
+              WHEN h.aciklama LIKE '%${MALZEMENIN_KARARINI_BEKLER}' THEN 'karar_bekliyor' WHEN h.aciklama LIKE '%${SARTLI_GELDI}' THEN 'sartli' WHEN h.hedef_kalite_durumu IN ('sartli', 'red') THEN h.hedef_kalite_durumu ELSE 'serbest' END AS alinan
        FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2
    ), x AS (
      SELECT uretim_emri_id, is_emri_id, NULL::int AS hedef, parti_id, alinan, miktar FROM h
@@ -1205,7 +1205,7 @@ export const altParcaninYerleri = (db: Db, g: { malzemeId: number; altIsler: rea
 export const eksidenKusurluAlinan = (db: Db, uretimEmriId: number): Promise<{ malzemeId: number; statuId: number; red: string; bekleyen: string; sartli: string; hepsi: string; eksiden: boolean }[]> => db.sorgu(
   `WITH x AS (
      SELECT h.malzeme_id AS malzeme, h.hedef_statu_id AS statu, h.miktar, h.parti_id IS NULL AS eksiden, CASE WHEN h.kaynak_kalite_durumu <> 'serbest' OR h.parti_id IS NOT NULL THEN h.kaynak_kalite_durumu WHEN h.aciklama LIKE '%${MALZEMESI_REDDEDILMIS}' THEN 'red'
-              WHEN h.aciklama LIKE '%${MALZEMENIN_KARARINI_BEKLER}' THEN 'karar_bekliyor' WHEN h.hedef_kalite_durumu IN ('sartli', 'red') THEN h.hedef_kalite_durumu ELSE 'serbest' END AS kalite
+              WHEN h.aciklama LIKE '%${MALZEMENIN_KARARINI_BEKLER}' THEN 'karar_bekliyor' WHEN h.aciklama LIKE '%${SARTLI_GELDI}' THEN 'sartli' WHEN h.hedef_kalite_durumu IN ('sartli', 'red') THEN h.hedef_kalite_durumu ELSE 'serbest' END AS kalite
        FROM stok_hareketi h WHERE h.uretim_emri_id = $1 AND h.tur = 'transfer' AND h.kaynak_statu_id IS NULL AND h.hedef_statu_id IS NOT NULL
      UNION ALL
      SELECT h.malzeme_id, h.kaynak_statu_id, -h.miktar, h.parti_id IS NULL, CASE WHEN h.hedef_kalite_durumu <> 'serbest' OR h.parti_id IS NOT NULL THEN h.hedef_kalite_durumu ELSE h.kaynak_kalite_durumu END
