@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import type {
@@ -31,7 +31,7 @@ import { DENETIM_BASI, lotSonucu, okutmaEngeli, toplamaOkutmasi, type Denetim, t
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 import { cevaptakiTeslimler, useMalzemeKartiBasimi, useTeslimEtiketi } from './teslim-etiketi.tsx';
-import { baskaKac, isMetniTam, kisaZaman, miktarli, takipDurumu } from './malzeme-takibi.ts';
+import { baskaKac, isMetniTam, izliYap, kisaZaman, miktarli, takipDurumu } from './malzeme-takibi.ts';
 import { Ayrinti, YolHucresi } from './SikSatir.tsx';
 
 // Hazırlık: üretimden gelen malzeme istekleri ile toplama listeleri tek ekranda. Depocu istekleri seçip bir liste açar; liste
@@ -383,6 +383,7 @@ function Istekler() {
   const [teslim, setTeslim] = useState<IzliIstek | null>(null);
   const sorgu = new URLSearchParams({ sayfa: String(sayfa), ...(durum === '' ? {} : { durum }), ...(siralama === null ? {} : { sirala: siralama.alan, yon: siralama.yon }) });
   const l = useQuery({ queryKey: anahtarlar.liste('malzeme-istekleri', { durum, sayfa, ...siralama }), queryFn: () => api.get<MalzemeIstekleriCevabi>(`/stok/malzeme-istekleri?${sorgu}`) });
+  const satirlar = useMemo(() => (l.data?.satirlar ?? []).map(izliYap), [l.data]);
   const sayilar = useBekleyenSayilari();
   const sekmeler = SEKMELER.map((k) => (k.anahtar in sayilar ? { ...k, sayi: sayilar[k.anahtar as BekleyenDurum] } : k));
   const [iptalEdilecek, setIptalEdilecek] = useState<IzliIstek | null>(null);
@@ -440,7 +441,7 @@ function Istekler() {
         )}
         {l.isError && !l.data ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
           : l.isPending ? <DurumKutusu durum="yukleniyor" />
-          : <StokIzgarasi anahtar="stok:malzeme-istekleri" kip="kayit" sayfali etiket="Malzeme istekleri" serit={(i) => takipDurumu(i.takip.t).ton} sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(i) => i.id} bosMesaj={durum === 'acik' ? 'Bekleyen malzeme isteği yok. İstekler üretimden, Okut panelindeki "Malzeme iste" ile gelir.' : 'Bu durumda istek yok.'}
+          : <StokIzgarasi anahtar="stok:malzeme-istekleri" kip="kayit" sayfali etiket="Malzeme istekleri" serit={(i) => takipDurumu(i.takip.t).ton} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(i) => i.id} bosMesaj={durum === 'acik' ? 'Bekleyen malzeme isteği yok. İstekler üretimden, Okut panelindeki "Malzeme iste" ile gelir.' : 'Bu durumda istek yok.'}
             siralama={siralama} siralamaDegistir={(y) => { setSiralama(y); setSayfa(1); }}
             gorunumler={{
               hazir: sekmeler.map((k) => ({ ad: k.baslik, deger: k.anahtar, etkin: durum === k.anahtar, sayi: 'sayi' in k && k.sayi ? k.sayi : null })),

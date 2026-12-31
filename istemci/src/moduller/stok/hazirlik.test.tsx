@@ -45,6 +45,22 @@ async function elleAc(): Promise<HTMLElement> {
 }
 
 describe('Hazırlık: malzeme istekleri', () => {
+  it('izi gelmeyen istek (kişinin görüşü dışında) isteğin kendi alanlarıyla çizilir, ayrıntısı açılır', async () => {
+    const izsiz: MalzemeIstegi = { ...ISTEK, id: 40, no: 'MI-000040', malzemeAd: 'ORN izsiz', durum: 'acik', istasyonId: null, istasyonAd: null };
+    sunucuKur(DEPOCU, {
+      'GET /stok/malzeme-istekleri': () => json(200, { ...liste([]), satirlar: [izsiz, { ...izsiz, id: 41, no: 'MI-000041', malzemeAd: 'ORN yolda', yoldaTeslim: { id: 7, no: 'TS-000007' } }, izli(ISTEK)], toplam: 3 }),
+      'GET /stok/toplamalar': () => json(200, BOS_LISTELER),
+    });
+    ac('/stok/hazirlik');
+    const satir = (await screen.findByText('ORN izsiz')).closest('tr')!;
+    expect(satir.textContent).toContain('Depo hazırlayacak');
+    expect(satir.textContent).toContain('Deneme Operatör (kişiye)');
+    expect(screen.getByText('ORN yolda').closest('tr')!.textContent).toContain('Yolda, Deneme Operatör alacak');
+    fireEvent.click(within(satir).getByRole('button', { name: 'MI-000040: ayrıntı ve diğer işlemler' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Ayrıntıyı gör' }));
+    expect(await screen.findByRole('dialog', { name: 'ORN izsiz ayrıntısı' })).toBeTruthy();
+  });
+
   it('istasyona giden istek konum aranarak teslim edilir', async () => {
     const yerdeki: YerdekiStokCevabi = { satirlar: [
       { malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 8, partiEtiketi: 'TP-8', statuId: null, miktar: '5' },

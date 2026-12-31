@@ -1894,7 +1894,8 @@ export const goturulecekIstek = izliIstek.extend({
 export type GoturulecekIstek = z.output<typeof goturulecekIstek>;
 export const goturulecekCevabi = z.object({ istekler: z.array(goturulecekIstek), yolda: z.number().int(), gizli: z.number().int() });
 export type GoturulecekCevabi = z.output<typeof goturulecekCevabi>;
-export const malzemeIstekleriCevabi = listeCevapSemasi(izliIstek);
+// Listeyi stok sayfasını gören herkes açar; iz yalnız isteği Okut'ta da görebilene gelir.
+export const malzemeIstekleriCevabi = listeCevapSemasi(izliIstek.partial({ takip: true }));
 export type MalzemeIstekleriCevabi = z.output<typeof malzemeIstekleriCevabi>;
 // Depo isteği teslim ederken emre giden malzemenin kartı açıldıysa `acilanKartlar` taşır.
 export const malzemeIstegiCevabi = z.object({ istek: malzemeIstegi, acilanKartlar: z.array(acilanKart).optional() });

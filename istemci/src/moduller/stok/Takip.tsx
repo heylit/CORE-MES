@@ -66,12 +66,13 @@ export function TakipGorunumu({ kutu, depoda, istasyonId, gec }: { kutu: TeslimK
     const ad = depoda ? 'Sepete al' : 'Gönder';
     return <Dugme tur="birincil" aria-label={`${ad}: ${t.malzemeAd}`} onClick={depoda ? gec.gotur : gec.gonder}>{bolunduMu(t) ? `${miktarli(t, t.bekleyen)} ${depoda ? 'sepete al' : 'gönder'}` : ad}</Dugme>;
   };
-  const satirlar = liste.slice(0, kac);
-  const sirada = satirlar.filter((t) => neYap(t) !== null), donen = satirlar.filter((t) => geriDondu(kutu, t));
-  const bolumler: Bolum[] = sekme === 'biten' ? [{ anahtar: 'biten', baslik: '', simge: 'check', siz: false, l: satirlar }] : [
+  // Sınır yalnız bilgi olan bölümedir: bakanı bekleyen iş ne kadar eski olursa olsun ilk açılışta görünür.
+  const acik = sekme === 'acik', sirada = acik ? liste.filter((t) => neYap(t) !== null) : [], donen = acik ? liste.filter((t) => geriDondu(kutu, t)) : [];
+  const bilgi = liste.filter((t) => !sirada.includes(t) && !donen.includes(t));
+  const bolumler: Bolum[] = sekme === 'biten' ? [{ anahtar: 'biten', baslik: '', simge: 'check', siz: false, l: bilgi }] : [
     { anahtar: 'donen', baslik: 'Size geri döndü', simge: 'back' as const, siz: true, l: donen },
     { anahtar: 'siz', baslik: 'Sıra sizde', simge: 'user' as const, siz: true, l: sirada },
-    { anahtar: 'baska', baslik: 'Başkası bekleniyor', simge: 'clock' as const, siz: false, l: satirlar.filter((t) => !sirada.includes(t) && !donen.includes(t)) },
+    { anahtar: 'baska', baslik: 'Başkası bekleniyor', simge: 'clock' as const, siz: false, l: bilgi },
   ].filter((b) => b.l.length > 0);
   const sekmeDugmesi = (s: 'acik' | 'biten', ad: string) => <button type="button" role="tab" aria-selected={sekme === s} onClick={() => { setSekme(s); setKac(ILK); }}>{ad}</button>;
   const araDugmesi = <Dugme simge="search" aria-label="Aramayı aç" aria-expanded={aramada} onClick={() => { setAramada((a) => !a); setAra(''); }} />;
@@ -92,10 +93,10 @@ export function TakipGorunumu({ kutu, depoda, istasyonId, gec }: { kutu: TeslimK
         : bolumler.map((b) => (
           <section key={b.anahtar} aria-label={b.baslik || 'Biten'}>
             {b.baslik !== '' && <h3 className="tc-mty-bolum" data-siz={b.siz ? '' : undefined}><Simge ad={b.simge} boyut="k" />{b.baslik}<b>{b.l.length}</b></h3>}
-            <ul className="tc-mty-liste">{b.l.map((t) => <SikSatir key={t.anahtar} t={t} sizde={neYap(t)?.is ?? null} eylem={eylemi(t)} icerik={geriCekler(t.parcalar)} />)}</ul>
+            <ul className="tc-mty-liste">{(b.siz ? b.l : b.l.slice(0, kac)).map((t) => <SikSatir key={t.anahtar} t={t} sizde={neYap(t)?.is ?? null} eylem={eylemi(t)} icerik={geriCekler(t.parcalar)} />)}</ul>
           </section>
         )))}
-      {liste.length > kac && <Dugme tur="ikincil" simge="down" onClick={() => setKac((n) => n + ILK)}>{liste.length - kac} tane daha</Dugme>}
+      {bilgi.length > kac && <Dugme tur="ikincil" simge="down" onClick={() => setKac((n) => n + ILK)}>{bilgi.length - kac} tane daha</Dugme>}
       {l.data?.sinirda && <p className="tc-stok-not">En yeni 200 kayıt gösteriliyor.</p>}
       {sekme === 'biten' && <p className="tc-stok-not">İstekler son 30 gün, teslimler son 7 gün.</p>}
     </div>

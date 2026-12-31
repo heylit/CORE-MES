@@ -149,7 +149,8 @@ export async function malzemeTakibi(db: Db, k: Kullanici): Promise<MalzemeTakibi
   };
 }
 
-// Var olan listelere izin eklenmesi: satırlar ve sırası değişmez. İstekte iz her zaman vardır; sepette ve teslimde satır arada kapandıysa gelmez.
+// Var olan listelere izin eklenmesi: satırlar ve sırası değişmez. Kişinin kendi kutusundaki ve deponun listesindeki istekte iz her zaman vardır;
+// istek listesinde kişinin görüşü dışındaki istekte, sepette ve teslimde de satır arada kapandıysa gelmez.
 type Izsiz<T> = T extends { takip: TakipEki } ? Omit<T, 'takip'> : T;
 export type IzsizGoturulecek = Omit<GoturulecekCevabi, 'istekler'> & { istekler: Izsiz<GoturulecekCevabi['istekler'][number]>[] };
 export type IzsizKutu = Omit<TeslimKutusuCevabi, 'isteklerim' | 'bendenIstenenler'> & { isteklerim: MalzemeIstegi[]; bendenIstenenler: MalzemeIstegi[] };
@@ -161,11 +162,11 @@ export async function kutuyaTakipEkle(db: Db, k: Kullanici, c: IzsizKutu): Promi
     ...(c.okutarakAlinanlar === undefined ? {} : { okutarakAlinanlar: ekle(c.okutarakAlinanlar, iz.teslim) }) };
 }
 export async function goturulecegeTakipEkle(db: Db, k: Kullanici, c: IzsizGoturulecek): Promise<GoturulecekCevabi> {
-  return { ...c, istekler: await isteklereTakipEkle(db, k, c.istekler) };
+  return { ...c, istekler: istegeEkle(c.istekler, (await izleriOku(db, await gorusu(db, k), { istekler: c.istekler.map((i) => i.id), teslimler: [], sepet: [] })).istek) };
 }
 export async function sepeteTakipEkle(db: Db, k: Kullanici, c: SepetCevabi): Promise<SepetCevabi> {
   return { ...c, satirlar: ekle(c.satirlar, (await izleriOku(db, await gorusu(db, k), { istekler: [], teslimler: [], sepet: c.satirlar.map((x) => x.id) })).sepet) };
 }
-export async function isteklereTakipEkle<T extends { id: number }>(db: Db, k: Kullanici, l: readonly T[]): Promise<(T & { takip: TakipEki })[]> {
-  return istegeEkle(l, (await izleriOku(db, await gorusu(db, k), { istekler: l.map((i) => i.id), teslimler: [], sepet: [] })).istek);
+export async function isteklereTakipEkle<T extends { id: number }>(db: Db, k: Kullanici, l: readonly T[]): Promise<(T & { takip?: TakipEki })[]> {
+  return ekle(l, (await izleriOku(db, await gorusu(db, k), { istekler: l.map((i) => i.id), teslimler: [], sepet: [] })).istek);
 }

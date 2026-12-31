@@ -17,6 +17,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc, type IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { istegiAcanOplar, istegiGorurMu, kaynaktakiOp, opMetni, teslimHali, zincirinBekleyeni, type IstekKaynagi } from './malzeme-takibi-kurallar.ts';
 import { malzemeTakibi, suresiDolanTeslimleriIptal } from './servis.ts';
+import { istekZincirleri } from './sorgular/malzeme-takibi/sorgular.ts';
 
 // 5768: malzemenin isteğinden teslimine kadar izi. Veriler uydurmadır (ORN-).
 const PAROLA = 'dogru-parola-1';
@@ -342,6 +343,34 @@ describe('stok: malzeme takibi (gerçek PostgreSQL)', { timeout: 240_000 }, () =
     await o().sahip.sorgu('UPDATE stok_teslim SET is_emri_id = $2 WHERE id = $1', [t.id, ucuncu]);
     const son = await izi('operator', `i${i2.id}`);
     assert.deepEqual([son.op, son.parcalar[0]!.op], ['OP 20 ya da 30', 'OP 30 ORN adım 3']);
+  });
+
+  test('istek listesi: görüşü dışındaki istek listeyi düşürmez, satır izsiz gelir; depoda iz vardır', async () => {
+    const h = await kart(), i = await ac('operator', h, null, '3');
+    await ortam!.vt.sorgu("INSERT INTO rol (kod, ad) VALUES ('ornokur', 'ORN okur')");
+    for (const x of ['sayfa.stok', 'stok.istek']) await ortam!.vt.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, $1 FROM rol WHERE kod = 'ornokur'", [x]);
+    await giris('okur', 'ornokur');
+    const satiri = async (kim: string) => tamam(await istek<MalzemeIstekleriCevabi>(kim, 'GET', '/stok/malzeme-istekleri?sayfaBoyu=100')).satirlar.find((x) => x.id === i.id)!;
+    const okur = await satiri('okur'), depo = await satiri('depo');
+    assert.equal('takip' in okur, false);
+    assert.equal(depo.takip!.t.anahtar, `i${i.id}`);
+    const { takip: _iz, ...izsiz } = depo;
+    assert.deepEqual(okur, izsiz);
+  });
+
+  test('kendini ya da sonrakini gösteren kimlik zincir kurmaz, sorgu biter', async () => {
+    const h = await kart(), a = await istasyon(), i = await ac('operator', h, a.id, '1');
+    const kimlik = (n: number) => `${'x'.repeat(100)}~k${n}`;
+    // Sorgu bitmezse test sınırda asılı kalmasın: yalnız bu bağlantıya kısa süre sınırı.
+    const zincir = (idler: number[]) => o().vt.tx(async (db) => { await db.sorgu("SET LOCAL statement_timeout = '5s'"); return istekZincirleri(db, idler); });
+    const yaz = (id: number, k: string) => o().sahip.sorgu('UPDATE stok_malzeme_istegi SET kaynak_kimligi = $2 WHERE id = $1', [id, k]);
+    await yaz(i.id, kimlik(i.id));
+    assert.deepEqual((await zincir([i.id])).map((x) => [x.kok, x.id]), [[i.id, i.id]]);
+    const j = await ac('operator', h, a.id, '1');
+    await yaz(i.id, kimlik(j.id));
+    await yaz(j.id, `${'x'.repeat(100)}~k${i.id}.2`);
+    assert.deepEqual((await zincir([i.id])).map((x) => [x.kok, x.id]), [[i.id, i.id], [i.id, j.id]]);
+    tamam(await istek('operator', 'GET', '/stok/teslim-kutusu/takip'));
   });
 
   test('okuma sayısı satırla büyümez', async () => {

@@ -1,3 +1,4 @@
+import type { IzliIstek, MalzemeIstegi, MalzemeIstekleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { ParcaHali, MalzemeTakibi, TakipEki, TakipKisisi, TakipParcasi } from '#paylasilan/sozlesme/stok-malzeme-takibi.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
@@ -42,6 +43,21 @@ export const kisaZaman = (iso: string, simdi = new Date()): string => { const d 
 export const isMetniTam = (t: Takip): string => [t.emirNo, t.op, t.urun].filter(Boolean).join(' · ') || 'Emirsiz';
 export const miktarli = (t: Pick<Takip, 'birim'>, m: string | number): string => birimliMiktar(String(m), t.birim);
 export const yerSimgesi = (depo: boolean): SimgeAdi => (depo ? 'depo-rafi' : 'makine');
+
+// İstek listesinde kişinin görüşü dışındaki isteğin izi gelmez; satır isteğin kendi alanlarından çizilir, bilinmeyen kişi ve saat boş kalır.
+export function istekIzi(i: MalzemeIstegi): Takip {
+  const parca = (id: number | null, no: string | null, hal: ParcaHali, miktar: string): TakipParcasi => ({ id, no, hal, miktar, nereden: i.kaynakIstasyonAd ?? 'Depo', op: null, lot: null, partiId: null, goturen: null, sepet: null,
+    gonderim: null, alan: null, kapatan: null, kapanis: null, neden: null, surum: null, onaysiz: null, itiraz: null });
+  const yolda = i.yoldaTeslim ? i.yoldaKismi?.yolda ?? i.miktar : null, kapali = i.durum === 'teslim' || i.durum === 'iptal';
+  return {
+    anahtar: `i${String(i.id)}`, no: i.no, malzemeAd: i.malzemeAd ?? `Kart ${String(i.malzemeId)}`, tur: null, birim: null, istenen: i.miktar, bekleyen: kapali || (yolda !== null && !i.yoldaKismi) ? '0' : i.yoldaKismi?.kalan ?? i.miktar,
+    stokYok: i.durum === 'stok_yok', hazirlik: i.durum === 'hazirlaniyor' || i.durum === 'hazirlandi' ? i.durum : null, isteyen: i.kisiAd === null ? null : { ad: i.kisiAd, ben: false }, acilis: i.acilis,
+    nereden: i.kaynakIstasyonAd ?? 'Depo', nereye: i.istasyonAd ?? i.kisiAd ?? '', depodan: i.kaynakIstasyonId == null, depoya: false, emirNo: i.emirNo ?? null, op: null, urun: i.urunAd ?? null,
+    parcalar: i.durum === 'teslim' ? [parca(null, null, 'alindi', i.karsilanan ?? i.miktar)] : yolda !== null ? [parca(i.yoldaTeslim!.id, i.yoldaTeslim!.no, 'yolda', yolda)] : [],
+    baskalari: [], baskaSayisi: 0, iptal: i.durum === 'iptal', iptalNedeni: i.redNedeni ?? null,
+  };
+}
+export const izliYap = (i: MalzemeIstekleriCevabi['satirlar'][number]): IzliIstek => ({ ...i, takip: i.takip ?? { t: istekIzi(i) } });
 
 // Bir kişinin iki isteği iki kişi sayılmaz; liste sınıra takıldıysa kaç kişi olduğu bilinmez, istek sayısı yazılır.
 export function baskaKac(t: Pick<Takip, 'baskalari' | 'baskaSayisi'>): { n: number; ad: 'kişi' | 'istek' } {
@@ -118,6 +134,7 @@ export function cumle(t: Takip, parca: TakipParcasi | undefined, sizde: Sizde): 
   if (hal === 'yolda' || hal === 'sepette') {
     const benim = orada.filter((x) => x.goturen?.ben === true), baska = orada.filter((x) => x.goturen !== null && !x.goturen.ben);
     const benimki = sizde === 'gotur' || baska.length === 0, l = benimki ? benim : baska, n = miktarli(t, topla(l));
+    if (l.length === 0) return { metin: hal === 'sepette' ? 'Sepette, yola çıkacak' : `Yolda, ${t.nereye} alacak`, simge: HAL[hal].simge };
     if (benimki) return { metin: hal === 'sepette' ? `${kac ? `${n} s` : 'S'}epetinizde, siz götüreceksiniz` : `${kac ? `${n} g` : 'G'}önderdiniz, ${t.nereye} alacak`, simge: 'user' };
     const adlar = [...new Set(l.map((x) => x.goturen!.ad))], kim = adlar.length > 1 ? `${String(adlar.length)} kişi` : adlar[0]!;
     return { metin: `${kim}${kac || adlar.length > 1 || benim.length > 0 ? `, ${n}` : ''} ${hal === 'yolda' ? 'getiriyor' : 'sepetine aldı'}`, simge: adlar.length > 1 ? 'users' : 'user' };

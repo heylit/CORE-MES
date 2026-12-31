@@ -14,7 +14,7 @@ import { useKontrol } from './kontrol.tsx';
 import { useStatuAdi } from './statu.ts';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
-import { takipDurumu } from './malzeme-takibi.ts';
+import { izliYap, takipDurumu } from './malzeme-takibi.ts';
 import { kisaBilgi, MalzemeSatiri } from './MalzemeSatiri.tsx';
 
 // Benden istenenler (soru 96; 4843): istasyonumdan istenenler kabul edilip teslim gönderilir ya da nedeniyle reddedilir; depocuda depodan
@@ -29,7 +29,7 @@ function useDepoIstekleri(acik: boolean): { istekler: IzliIstek[]; gizli: number
     enabled: acik, refetchInterval: 60_000,
   })) });
   return {
-    istekler: l.flatMap((x) => x.data?.satirlar ?? []).filter(istekVerilir),
+    istekler: l.flatMap((x) => x.data?.satirlar ?? []).filter(istekVerilir).map(izliYap),
     gizli: l.reduce((t, x) => t + Math.max(0, (x.data?.toplam ?? 0) - (x.data?.satirlar.length ?? 0)), 0),
     bekliyor: acik && l.some((x) => x.isPending), hata: l.find((x) => x.isError)?.error ?? null, yenile: () => { for (const x of l) if (x.isError) void x.refetch(); },
   };

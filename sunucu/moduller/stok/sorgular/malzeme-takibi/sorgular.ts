@@ -4,7 +4,8 @@ import type { KonumTuru, MalzemeIstegiDurumu, TeslimDurumu } from '#paylasilan/s
 import { ISTEK_SECIMI, type IstekHam } from '../toplama/sorgular.ts';
 
 // Kalanı yeni istekle açılan istekler tek zincirdir: kalanın kimliği kapanan isteğin kimliğinin başı ve `~k<id>` ekidir, aynı isteğin sonraki
-// kalanı `.2`, `.3` diye sürer. Ek kişinin yazdığı kimlikte de geçebileceği için üst isteğin kimliğiyle birlikte aranır.
+// kalanı `.2`, `.3` diye sürer. Ek kişinin yazdığı kimlikte de geçebileceği için üst isteğin kimliğiyle birlikte aranır; kalan üstünden sonra
+// açılır, kendini ya da sonrakini gösteren kimlik zincir kurmaz (yoksa sorgu bitmez).
 export type ZincirHam = IstekHam & { kok: number };
 const EN_COK_KALAN = 20;
 export const istekZincirleri = (db: Db, idler: readonly number[]): Promise<ZincirHam[]> =>
@@ -13,13 +14,13 @@ export const istekZincirleri = (db: Db, idler: readonly number[]): Promise<Zinci
        SELECT id AS bas, id, kaynak_kimligi, 0 AS adim FROM stok_malzeme_istegi WHERE id = ANY($1::int[])
        UNION ALL
        SELECT a.bas, u.id, u.kaynak_kimligi, a.adim + 1 FROM ata a
-         JOIN stok_malzeme_istegi u ON u.id = substring(a.kaynak_kimligi FROM '~k(\\d{1,9})(?:\\.\\d+)?$')::int
+         JOIN stok_malzeme_istegi u ON u.id < a.id AND u.id = substring(a.kaynak_kimligi FROM '~k(\\d{1,9})(?:\\.\\d+)?$')::int
           AND starts_with(a.kaynak_kimligi, left(u.kaynak_kimligi, 100) || '~k' || u.id)
      ), zincir AS (
        SELECT id AS kok, id, kaynak_kimligi FROM (SELECT DISTINCT ON (bas) id, kaynak_kimligi FROM ata ORDER BY bas, adim DESC) k
        UNION
        SELECT z.kok, a.id, a.kaynak_kimligi FROM zincir z CROSS JOIN generate_series(1, ${String(EN_COK_KALAN)}) n
-         JOIN stok_malzeme_istegi a ON a.kaynak_kimligi = left(z.kaynak_kimligi, 100) || '~k' || z.id || CASE WHEN n = 1 THEN '' ELSE '.' || n END
+         JOIN stok_malzeme_istegi a ON a.id > z.id AND a.kaynak_kimligi = left(z.kaynak_kimligi, 100) || '~k' || z.id || CASE WHEN n = 1 THEN '' ELSE '.' || n END
      )
      SELECT z.kok, x.* FROM zincir z JOIN LATERAL (${ISTEK_SECIMI} WHERE i.id = z.id) x ON true ORDER BY z.kok, x.id`, [[...idler]]);
 

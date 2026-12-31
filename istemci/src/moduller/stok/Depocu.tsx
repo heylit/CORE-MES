@@ -283,7 +283,7 @@ function Istek({ i, yeni, bekliyor, al, degistir, devral, ver }: {
   const hal = istekHali(i), ad = istekAdi(i), { t } = i.takip;
   const parcalar: { anahtar: string; simge: 'cart' | 'depo-rafi'; miktar: string; yer: string; dugme: ReactNode }[] = [
     ...i.arabadakiler.map((a) => ({
-      anahtar: `a${String(a.satirId)}`, simge: 'cart' as const, miktar: a.miktar, yer: a.benim ? `Sepetinde, ${gozMetni(a)}` : `${kimde(a)} sepetine aldı`,
+      anahtar: `a${String(a.satirId)}`, simge: 'cart' as const, miktar: a.miktar, yer: a.benim ? `Sepetinizde, ${gozMetni(a)}` : `${kimde(a)} sepetine aldı`,
       dugme: a.benim ? <Dugme tur="ikincil" aria-label={`Değiştir: ${ad}, ${miktarMetni(a.miktar)}`} onClick={() => degistir({ istek: i, a })}>Değiştir</Dugme>
         : <Dugme tur="ikincil" aria-label={`Ben götüreyim: ${ad}, ${miktarMetni(a.miktar)}`} onClick={() => devral({ istek: i, a })}>Ben götüreyim</Dugme>,
     })),
@@ -303,8 +303,8 @@ function Istek({ i, yeni, bekliyor, al, degistir, devral, ver }: {
       alti={parcalar.length === 0 && !i.red ? undefined : (
         <>
           {i.red && <small data-ton="hata"><b>Geri geldi{i.red.neden ? ` (${i.red.neden})` : ''}:</b> {miktarli(t, i.red.miktar)} malzemeyi {i.red.konumKod} gözüne koyun.</small>}
-          {tek ? <span className="tc-mty-raf"><Simge ad={tek.simge} boyut="k" />{tek.yer}</span>
-            : parcalar.map((x) => <div key={x.anahtar} className="tc-mty-parti"><span className="tc-mty-raf"><Simge ad={x.simge} boyut="k" /><b>{miktarli(t, x.miktar)}</b> {x.yer}</span>{x.dugme}</div>)}
+          {tek ? <span className="tc-mty-raf"><Simge ad={tek.simge} boyut="k" /><span>{tek.yer}</span></span>
+            : parcalar.map((x) => <div key={x.anahtar} className="tc-mty-parti"><span className="tc-mty-raf"><Simge ad={x.simge} boyut="k" /><span><b>{miktarli(t, x.miktar)}</b> {x.yer}</span></span>{x.dugme}</div>)}
           {i.aciklama && <small>{i.aciklama}</small>}
         </>
       )} />

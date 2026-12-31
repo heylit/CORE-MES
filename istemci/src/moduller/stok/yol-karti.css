@@ -21,7 +21,7 @@
 .tc-mty:not([data-eylem]) { grid-template-areas: "tur ad kac" "yol yol yol" "soz soz soz" "alti alti alti"; }
 .tc-mty-alti { grid-area: alti; position: relative; z-index: 1; display: grid; gap: var(--b-1); padding-block-start: var(--b-2); border-block-start: var(--cizgi-ince) solid var(--edge); }
 .tc-mty-alti small[data-ton='hata'] { color: var(--stop); font-size: var(--yazi-s); }
-.tc-mty-raf { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-1); }
+.tc-mty-raf { display: flex; align-items: start; gap: var(--b-1); } .tc-mty-raf > .tc-simge { flex: none; margin-block-start: var(--pay-ince); } .tc-mty-raf > span { min-inline-size: 0; overflow-wrap: anywhere; }
 
 /* Yol */
 .tc-mty-yol { display: flex; margin: 0; padding: 0; list-style: none; }
@@ -120,4 +120,6 @@
 .tc-stok-teslim-panel[data-terminal] .tc-mty-parti > .tc-dugme { flex: none; min-inline-size: 6.25rem; padding-inline: var(--b-1); white-space: nowrap; }
 .tc-mty-parti + .tc-mty-parti { margin-block-start: var(--b-1); }
 @media (min-width: 768px) { .tc-stok-teslim-panel[data-terminal] .tc-mty-parti > .tc-dugme { padding-inline: var(--b-3); } }
+/* Tablet: ad iki satıra iner ki yolun son durağı yapışık işlem sütununun altında kalmasın. */
+@media (min-width: 768px) and (max-width: 1023px) { .tc-stok-istek-listesi td .tc-mty-iki { max-inline-size: 8rem; white-space: normal; } .tc-stok-istek-listesi .tc-mty-dugmeler .tc-dugme { padding-inline: var(--b-3); } }
 @media (max-width: 767px) { .tc-mty-dugmeler .tc-dugme { min-block-size: var(--dokunma); } }

@@ -43,6 +43,18 @@ describe('Takip', () => {
     expect(within(kart('ORN biten')).getByText('Siz teslim aldınız')).toBeTruthy();
   });
 
+  it('yirmiden çok kayıtta sırası bakanda olan en eskisi de ilk açılışta üsttedir; bölüm sayısı gerçek toplamdır', async () => {
+    const cok = Array.from({ length: 25 }, (_, i) => satir({ anahtar: `i${String(i + 10)}`, no: `MI-${String(i + 10)}`, malzemeAd: `ORN bekleyen ${String(i)}` }));
+    await ac([...cok, satir({ anahtar: 'i1', malzemeAd: 'ORN gelen', bekleyen: '0', parcalar: [ornekParca()] })], { gelenler: [gelen()] });
+    expect(within(await screen.findByRole('region', { name: 'Sıra sizde' })).getByRole('button', { name: 'Teslim al: ORN gelen, 10 adet' })).toBeTruthy();
+    const baska = screen.getByRole('region', { name: 'Başkası bekleniyor' });
+    expect(within(baska).getByRole('heading').textContent).toContain('25');
+    expect(within(baska).getAllByRole('listitem').filter((x) => x.classList.contains('tc-mty'))).toHaveLength(20);
+    fireEvent.click(screen.getByRole('button', { name: '5 tane daha' }));
+    expect(kart('ORN bekleyen 24')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /tane daha/ })).toBeNull();
+  });
+
   it('teslim alma onay kutusundan geçer ve bugünkü ucu çağırır; gelen istenenden azsa düğme kaçının alınacağını yazar', async () => {
     const { istekler } = await ac([satir({ malzemeAd: 'ORN gelen', bekleyen: '6', parcalar: [ornekParca({ miktar: '4' })] })], { gelenler: [gelen({ miktar: '4' })] }, { 'POST /stok/teslimler/41/teslim-al': () => json(200, { teslim: gelen({ durum: 'teslim' }) }) });
     const dugme = await screen.findByRole('button', { name: 'Teslim al: ORN gelen, 4 adet' });
