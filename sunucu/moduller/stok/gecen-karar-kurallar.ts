@@ -4,7 +4,7 @@
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { KalanKarar, SayilanParca, StoktaDuran } from '../uretim-emirleri/disari.ts';
 import { binde, type GelenOrani } from './kurallar.ts';
-import { ILK_PARCA_RETI, KALITE_KARARI, KARARINI_BEKLER } from './red-paylari-kurallar.ts';
+import { ILK_PARCA_RETI, KALITE_KARARI, KARARINI_BEKLER, SARTLI_KABUL_EDILDI } from './red-paylari-kurallar.ts';
 
 // Tek kalitede yazılan eski ürün girişinden ayırt edilsin diye, önceki adımın kararını bekleyen ayrı girişin açıklamasının sonu.
 export const ONCEKI_KARARI_BEKLER = ' · önceki adımın kararını bekler';
@@ -180,7 +180,7 @@ export function urunGirisleri(giris: bigint, g: { sayim: KaliteDurumu; taban: Ka
     { kalite: kendi ? 'karar_bekliyor' : 'sartli', miktar: sartli, ek: kendi ? SARTLI_GELDI : '' },
     { kalite: 'karar_bekliyor', miktar: onceki - oncekiSartli, ek: ONCEKI_KARARI_BEKLER },
     { kalite: 'karar_bekliyor', miktar: oncekiSartli, ek: `${SARTLI_GELDI}${ONCEKI_KARARI_BEKLER}` },
-    { kalite: 'red', miktar: red, ek: kendi ? KARARINI_BEKLER : '' },
+    { kalite: 'red', miktar: red, ek: kendi ? KARARINI_BEKLER : g.sayim === 'sartli' ? SARTLI_KABUL_EDILDI : '' },
   ];
   return girisler.filter((x) => x.miktar > 0n);
 }
@@ -419,7 +419,7 @@ export function donenPaylari<T extends { kaliteDurumu: KaliteDurumu; miktar: str
 }
 // Bütün olarak geri alınan girişin fazlası yeniden girerken neyi beklediğini korur.
 export const girisinEki = (aciklama: string | null): string =>
-  [`${SARTLI_GELDI}${ONCEKI_KARARI_BEKLER}`, ONCEKI_KARARI_BEKLER, MALZEMENIN_KARARINI_BEKLER, KARARINI_BEKLER, SARTLI_GELDI].find((ek) => aciklama?.endsWith(ek) === true) ?? '';
+  [`${SARTLI_GELDI}${ONCEKI_KARARI_BEKLER}`, ONCEKI_KARARI_BEKLER, MALZEMENIN_KARARINI_BEKLER, KARARINI_BEKLER, SARTLI_GELDI, SARTLI_KABUL_EDILDI].find((ek) => aciklama?.endsWith(ek) === true) ?? '';
 
 // "Stoğa girişi sınırlar"da sayılıp stoğa girmemiş parça: kaybolmuş değildir, stokta aranmaz (5487). adimlar: parçanın stokta başladığından sonrakine,
 // her adım işteki ve kollarındaki karşılıklarıyla. yansiyan: ilkinin stoğa girmiş adedi; olmayanda sayılanın hepsi girmiştir.

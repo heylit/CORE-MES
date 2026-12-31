@@ -1855,7 +1855,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     await assert.rejects(tx(async (db) => partiyiBol(db, yonetici, kolId, { adimSira: 1, adet: 1, birlesmeOpNo: 30, surum: await surum(kolId) })), cok);
     await assert.rejects(tx(async (db) => partileriBirlestir(db, yonetici, e.id, { kaynakEmirId: kolId, surum: await surum(e.id), kaynakSurum: await surum(kolId) })), cok);
     await assert.rejects(tx(async (db) => birlesmePlani(db, yonetici, kolId, { birlesmeOpNo: null, surum: await surum(kolId) })), cok);
-    await assert.rejects(tx(async (db) => isEmirleriniYenile(db, yonetici, kolId, { kaynakRotaRevizyonId: rev, isEmirleri: [] })), cok);
+    await assert.rejects(tx(async (db) => isEmirleriniYenile(db, yonetici, kolId, { kaynakRotaRevizyonId: rev, isEmirleri: [] })), /Çok katmanlı emre rota ancak hiç başlamamışken/);
     await assert.rejects(tx(async (db) => partiyiBol(db, yonetici, e.id, { adimSira: 2, adet: 1, birlesmeOpNo: 30, surum: await surum(e.id) })), cok, 'üstün planlama bölmesi reddedilir (regresyon)');
     // İç içe: kolun kendi hatalı parça kolu (bölme yolu) patlatmayı ve düğümleri taşır.
     const ic = await tx(async (db) => kilitliEmriBol(db, yoneticiId, (await ustEmirBul(db, kolId, true))!, { adimSira: 1, adet: 1 }));

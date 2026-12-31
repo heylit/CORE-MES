@@ -1150,6 +1150,7 @@ export const emirIptalEt = isEmri.adimliIptal;
 
 // Stok (UE12-UE14, K-080).
 export const emirNolari = isEmri.emirNolari;
+export const emirParcalari = isEmri.emirParcalari;
 export const isEmriOzeti = isEmri.isEmriOzeti;
 // 5479: çalışan adım şimdi bitirilse sonraki adımın aldığından eksik kalacak parça. Yetki denetlemez.
 export async function bitisEksigi(db: Db, emirId: number, isEmriId: number): Promise<isEmri.SonrakineEksik | null> {
@@ -1162,6 +1163,8 @@ export const emriUstleriyleKilitle = (db: Db, emirId: number): Promise<void> => 
 export const adimdakiAdet = isEmri.adimdakiAdet;
 export const adimGirenSiniri = isEmri.adimGirenSiniri;
 export const adimdakiPay = isEmri.adimdakiPay;
+export const isinHatalilari = isEmri.isinHatalilari;
+export type { IsinHatalilari } from './is-emri-servis.ts';
 export const adimdakiParcaKollari = isEmri.adimdakiParcaKollari;
 // Toplu sürüm (2431): satın alma kalem bağları gibi listeler iş emri başına sorgu atmasın.
 export const isEmriOzetleri = isEmri.isEmriOzetleri;
@@ -1376,17 +1379,21 @@ export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
 export const emirlerinFiresizIhtiyaci = isEmri.emirlerinFiresizIhtiyaci;
 // 4722: hatalı parça kolunda malzemesi parçanın kendisi olan adım; depo o adıma yeniden malzeme vermez.
 export {
+  birakilanHataliKollari,
   type UsttenAlanKol,
   adimKokleri,
   adimdaAyrilanHatalilar,
+  emirdeKalanHataliAdetleri,
   araAdimKokleri,
   bolunmeAileleri,
   bolunmeAilesi,
   bekleyenHataliKollari,
+  hataliKararlariGetir,
   hataliKolKararlari,
   hataliKolKokleri,
   hataliKolTekrarlari,
   hurdaKararlari,
+  reddedilenHatalilar,
   istekiAdimlar,
   kapananAileler,
   kollarVeAltlari,
@@ -1394,6 +1401,12 @@ export {
   parcaninUgramadigiAdimlar,
   parcayiBirakanEmirler,
   parcayiUsttenAlanKollar,
+  type AdetOlayi,
+  adetOlaylari,
+  planlamaKollari,
+  planlamaKoluVar,
+  planlamaKollarininUstleri,
+  planlamaUstleri,
 } from './sorgular/kapanis/sorgular.ts';
 
 // Stok, emrin refakat kartlarına (Arkon kart listesi) sayılanı ve sınırı buradan alır; kartla verilen miktarı kendisi verir. Yetki denetlemez.
@@ -1759,6 +1772,7 @@ export {
   hataliAdimToplamlari,
   hataliIncelemeKaydi,
   hataliIncelemeyeKilitle,
+  hataliKararOzetleri,
   hataliKarariVer,
   hataliKaydi,
   hataliKayitlari,
@@ -1870,6 +1884,8 @@ export {
   bekleyenEmriTakvimeDagit,
 } from './siparis-acilisi.ts';
 export { altParcaEkleDurumu, altParcaEklemeyeHazirla } from './alt-parca-ekle.ts';
+export { parcalarinSerbestStogu } from './siparis-acilisi.ts';
+export { katmanliEmir, katmanliEmriYenile, katmanliEzilenler, katmanliYenilemeEngeli, type KatmanliEmir } from './katmanli-yenile.ts';
 export type { SiparisAcilisiCozuculeri, SiparisAcilisiRotasi } from './siparis-acilisi.ts';
 export type { RotaBekleyenEmir } from './sorgular.ts';
 // 4895: onaylı siparişin adedi değişince emirlerin hesabı ve yazımı; yetki sipariş onayınındır, yalnız kablolama çağırır.

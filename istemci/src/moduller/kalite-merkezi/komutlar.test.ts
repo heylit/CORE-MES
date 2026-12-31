@@ -20,7 +20,7 @@ describe('Kalite Merkezi Ctrl K komutları (1238)', () => {
   it('komut adresi görünüme dolu form geçişi verir (1230 a)', () => {
     const gecis = (anahtar: string) => adrestenGecis(komutlar.find((k) => k.anahtar === anahtar)?.yol.split('?')[1] ?? '');
     expect(gecis('kalite-ncr-yeni')).toEqual({ ac: 'yeni' });
-    expect(gecis('kalite-giris-muayenesi')).toEqual({ ac: 'yeni', on: { tur: 'Giriş' } });
+    expect(gecis('kalite-giris-muayenesi')).toEqual({ ac: 'yeni', on: { tur: 'muayene', muayeneTuru: 'Giriş' } });
     expect(gecis('kalite-hatali-karar')).toBeNull();
     expect(komutlar.find((k) => k.anahtar === 'kalite-hatali-karar')?.yol).toBe('/kalite-merkezi/hatali-parcalar');
   });

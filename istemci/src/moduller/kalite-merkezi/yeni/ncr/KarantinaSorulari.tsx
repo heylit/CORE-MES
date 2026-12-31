@@ -58,7 +58,7 @@ function MiktarPenceresi({ baslik, partiler, onceki, ileti, bitir }: MiktarSorus
   };
   return (
     <Pencere acik baslik={baslik} kapat={() => bitir(null)}
-      alt={<><Dugme onClick={() => bitir(null)}>Vazgeç</Dugme><Dugme tur="birincil" onClick={tamam}>NCR'yi kapat</Dugme></>}>
+      alt={<><Dugme onClick={() => bitir(null)}>Vazgeç</Dugme><Dugme tur="birincil" onClick={tamam}>Uygunsuzluğu kapat</Dugme></>}>
       {ileti !== null && <p className="tc-km-gkk-hata" role="alert">{ileti}</p>}
       <p>{partiler.length === 0 ? 'Serbest bırakılacak kırmızı parça kalmadı.' : 'Kalan miktar kırmızı kalır; hiç bırakmayacaksanız 0 yazın.'}</p>
       {partiler.map((p, i) => (

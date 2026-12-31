@@ -37,7 +37,6 @@ describe('Arşivlik kayıt', () => {
 });
 
 const suzgec = (ad: string) => screen.findByRole('button', { name: ad });
-const kayitSayisi = (n: number) => screen.findByText(`${String(n)} kayıt`);
 
 describe('Listenin Arşiv süzgeci', () => {
   const NCR = [
@@ -48,47 +47,48 @@ describe('Listenin Arşiv süzgeci', () => {
   it('arşivlik kayıt yalnız Arşiv\'dedir; öteki süzgeçlerde ve sayıda yoktur, hiçbir şey yazılmaz', async () => {
     const { yazmalar } = kmAc('uygunsuzluklar', MUAYENECI, { ncr: NCR });
     expect(await screen.findByText('ORN-NCR-1')).toBeTruthy();
-    fireEvent.click(await suzgec('Tüm durumlar'));
-    await kayitSayisi(2);
+    expect(screen.queryByText('ORN-NCR-2')).toBeNull();
+    fireEvent.click(await suzgec('Kapalı 1'));
+    expect(await screen.findByText('ORN-NCR-2')).toBeTruthy();
     expect(screen.queryByText('ORN-NCR-3')).toBeNull();
-    fireEvent.click(await suzgec('Arşiv'));
-    await kayitSayisi(1);
-    expect(screen.getByText('ORN-NCR-3')).toBeTruthy();
+    fireEvent.click(await suzgec('Arşiv 1'));
+    expect(await screen.findByText('ORN-NCR-3')).toBeTruthy();
+    expect(screen.queryByText('ORN-NCR-2')).toBeNull();
     expect(kayitYazmalari(yazmalar, 'ncr')).toEqual([]);
   });
 
   it('arama boşsa arşivdeki eşleşmeyi söyler ve açar', async () => {
     kmAc('uygunsuzluklar', MUAYENECI, { ncr: NCR });
     await screen.findByText('ORN-NCR-1');
-    fireEvent.change(screen.getByPlaceholderText(/NCR, parça, lot/), { target: { value: 'ORN-NCR-3' } });
+    fireEvent.change(screen.getByPlaceholderText(/No, parça, lot/), { target: { value: 'ORN-NCR-3' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Arşiv içinde 1 kayıt' }));
     expect(await screen.findByText('ORN-NCR-3')).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText(/NCR, parça, lot/), { target: { value: 'ORN-YOK' } });
-    await kayitSayisi(0);
-    expect(screen.queryByRole('button', { name: /Arşiv içinde/ })).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText(/No, parça, lot/), { target: { value: 'ORN-YOK' } });
+    await screen.findByText('“ORN-YOK” için Arşiv süzgecinde kayıt yok.');
+    expect(screen.queryByRole('button', { name: /içinde/ })).toBeNull();
   });
 
   it('arşivlik kayıt yoksa süzgeç çizilmez', async () => {
     kmAc('uygunsuzluklar', MUAYENECI, { ncr: NCR.slice(0, 2) });
     await screen.findByText('ORN-NCR-1');
-    expect(screen.queryByRole('button', { name: 'Arşiv' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Arşiv/ })).toBeNull();
   });
 
   it.each([
-    ['dof', { capa: [{ _id: 'x', no: 'ORN-X', durum: 'Kapalı', kapanis: '2020-01-01' }] }],
-    ['vir', { vir: [{ _id: 'x', no: 'ORN-X', durum: 'Kapalı', _degisti: ESKI }] }],
-    ['biten-muayeneler', { insp: [{ _id: 'x', no: 'ORN-X', sonuc: 'Kabul', _degisti: ESKI }] }],
+    ['uygunsuzluklar', { capa: [{ _id: 'x', no: 'ORN-X', durum: 'Kapalı', kapanis: '2020-01-01' }] }],
+    ['uygunsuzluklar', { vir: [{ _id: 'x', no: 'ORN-X', durum: 'Kapalı', _degisti: ESKI }] }],
+    ['kayitlar', { insp: [{ _id: 'x', no: 'ORN-X', sonuc: 'Kabul', _degisti: ESKI }] }],
     ['lot-kabul', { lot: [{ _id: 'x', no: 'ORN-X', karar: 'Kabul', _degisti: ESKI }] }],
-    ['formlar', { frm: [{ _id: 'x', ad: 'ORN-X', kod: 'F1', durum: 'Onaylandı', _degisti: ESKI }] }],
+    ['kayitlar', { frm: [{ _id: 'x', ad: 'ORN-X', kod: 'F1', durum: 'Onaylandı', _degisti: ESKI }] }],
   ] as const)('%s listesinde de vardır; satırdan ve bağlantıyla açılır', async (gorunum, kayitlar) => {
     kmAc(gorunum, MUAYENECI, kayitlar as unknown as TestKayitlari);
-    const cip = await suzgec('Arşiv');
+    const cip = await screen.findByRole('button', { name: /^Arşiv( 1)?$/ });
     expect(screen.queryByText('ORN-X')).toBeNull();
     fireEvent.click(cip);
     fireEvent.click((await screen.findAllByText('ORN-X'))[0]!);
     expect((await screen.findAllByRole('dialog')).length).toBe(1);
-    // Yazma yetkilisi neden düzenleyemediğini okur; muayene ve formun kendi görüntüleme penceresi vardır.
-    if (['dof', 'vir', 'lot-kabul'].includes(gorunum)) expect(screen.getByText('Kayıt kapalı; değiştirilemez.').closest('.tc-km-onizleme')).toBeNull();
+    // Yazma yetkilisi neden düzenleyemediğini okur; ötekilerin kendi görüntüleme penceresi vardır.
+    if (gorunum === 'lot-kabul') expect(screen.getByText('Kayıt kapalı; değiştirilemez.').closest('.tc-km-onizleme')).toBeNull();
     cleanup();
     // Bağlantıyla gelinen kayıt da açılır; listede görünmese de.
     kmAc(`${gorunum}?ac=x`, MUAYENECI, kayitlar as unknown as TestKayitlari);

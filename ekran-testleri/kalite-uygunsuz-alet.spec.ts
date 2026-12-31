@@ -34,17 +34,17 @@ for (const buyuk of [false, true]) {
     await page.route('**/api/kalite-merkezi/alet-etkileri/9/kapat', (r) => { kapatilan.push(r.request().postDataJSON()); etkiler = []; return r.fulfill({ json: { tamam: true } }); });
 
     await ac('/kalite-merkezi');
-    const liste = page.getByRole('region', { name: 'Kalite işleri' });
+    const liste = page.getByRole('table', { name: 'Kalite işleri' });
     const satir = liste.getByRole('row').filter({ hasText: 'Kumpas ORN-KMP-03' });
-    await expect(satir.getByText('3 ölçüm etkilendi')).toBeVisible();
-    await satir.getByRole('button', { name: 'Aç' }).click();
+    await expect(satir).toContainText('3 ölçüm etkilendi');
+    await satir.click();
     const panel = page.getByRole('dialog', { name: 'Uygunsuz alet · Kumpas ORN-KMP-03' });
     await expect(panel.getByRole('region', { name: 'Bu aletle ölçülenler' }).getByRole('listitem')).toHaveCount(3);
-    await expect(panel.getByRole('button', { name: 'Değerlendirildi' })).toBeDisabled();
-    await expect(panel.getByRole('button', { name: 'Değerlendirildi' })).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByRole('button', { name: /^Değerlendirildi/ })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: /^Değerlendirildi/ })).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
     await panel.getByRole('textbox', { name: /Gerekçe/ }).fill('Parçalar başka aletle yeniden ölçüldü');
-    await panel.getByRole('button', { name: 'Değerlendirildi' }).click();
+    await panel.getByRole('button', { name: /^Değerlendirildi/ }).click();
 
     // Sıradaki iş ölçümdür; önceki işin sonucu içinde yazar.
     const olc = page.getByRole('dialog', { name: 'Ölçüm · ORN-UE-0208 · Op 20' });

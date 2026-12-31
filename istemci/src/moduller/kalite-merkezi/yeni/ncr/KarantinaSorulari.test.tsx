@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmKarantinaSorusu, KmOnaylaGovdesi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { TASLAK_ONEKI } from '../AdimliForm.tsx';
-import { kmAc, YONETICI, type SunucuSecenegi } from '../test-ortak.tsx';
+import { kayitYazmalari, kmAc, YONETICI, type SunucuSecenegi, type TestKayitlari } from '../test-ortak.tsx';
 import { KM_SORGU_ANAHTARI } from '../veri.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -41,29 +40,33 @@ const yaz = (form: HTMLElement, etiket: string | RegExp, value: string) => fireE
 const bas = (kap: HTMLElement, name: string) => fireEvent.click(within(kap).getByRole('button', { name }));
 const pencere = (name: string) => screen.findByRole('dialog', { name });
 
-// Açık kaydı "Tamir" kararıyla kapatıp kaydeder.
-async function kapat(cevaplar: readonly Cevap[], uc?: SunucuSecenegi['uc'], mrb = 'Tamir (müşteri onaylı)') {
-  localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
+const KAPANDI = `${ACIK.no} kapandı`;
+// Kararı verilmiş kaydı açar, "Uygunsuzluğu kapat"a basar.
+async function kapat(cevaplar: readonly Cevap[], uc?: SunucuSecenegi['uc'], mrb = 'Tamir (müşteri onaylı)', ek: TestKayitlari = {}) {
   const { istekler, secenek } = sunucu(cevaplar, uc);
-  const ekran = kmAc('uygunsuzluklar', YONETICI, { ncr: [ACIK] }, secenek);
-  const satir = (await screen.findByText(ACIK.no)).closest('tr')!;
-  fireEvent.click(within(satir).getByRole('button', { name: /Düzenle/ }));
-  const form = await pencere(`${ACIK.no} düzenle`);
-  yaz(form, 'Durum', 'Kapalı');
-  yaz(form, 'MRB kararı', mrb);
-  yaz(form, /Karar gerekçesi/, 'Müşteri onayı MO-1');
-  bas(form, 'Kaydet');
-  // Kapanış yazılmadıysa: form açık, yazılanlar yerinde, "güncellendi" denmemiş. Form adıyla aranmaz: terim işareti (TerimIsaretleri)
-  // bir sonraki karede başlıktaki "NCR"yi ayrı öğeye alır ve okunan ad değişir.
+  const ekran = kmAc('uygunsuzluklar?ac=n1', YONETICI, { ncr: [{ ...ACIK, durum: 'MRB değerlendirmesinde', mrb, mrbGerekce: 'Müşteri onayı MO-1' }], ...ek }, secenek);
+  const adim = await screen.findByRole('region', { name: 'Kapanış' });
+  bas(adim, 'Uygunsuzluğu kapat');
+  // Kapanış yazılmadıysa kaydın penceresi ve kapanış adımı yerindedir, "kapandı" denmemiştir.
   const yazilmadi = () => {
-    expect(form.isConnected && form.closest('[data-kapaniyor]') === null, 'form açık').toBe(true);
-    expect(within(form).getByLabelText<HTMLInputElement>(/Karar gerekçesi/).value).toBe('Müşteri onayı MO-1');
-    expect(within(form).getByLabelText<HTMLSelectElement>('Durum').value).toBe('Kapalı');
-    expect(screen.queryByText('NCR güncellendi')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Kapanış' })).getByRole('button', { name: 'Uygunsuzluğu kapat' })).toBeTruthy();
+    expect(screen.queryByText(KAPANDI)).toBeNull();
     expect(screen.queryByRole('dialog', { name: ADET })).toBeNull();
   };
-  return { ...ekran, form, istekler, yazilmadi };
+  return { ...ekran, istekler, yazilmadi };
 }
+
+describe('Soruda vazgeçilen kapanış (5365)', () => {
+  it('uygunsuzluk açık kalırken müşteri talebi de kapanmaz, "kapandı" denmez', async () => {
+    const talep = { _id: 'v1', no: 'VIR-2026-0001', ncrRef: 'n1', talep: 'Tamir', durum: 'Karar geldi', musteriKarari: 'Tamir onaylandı', musteriYetkili: 'ORN', musteriOnayTarihi: '2026-10-09' };
+    const { istekler, yazmalar, yazilmadi } = await kapat([() => adetIster(lot(1, '2'))], undefined, undefined, { vir: [talep] });
+    bas(await pencere(ADET), 'Vazgeç');
+    expect(await screen.findByText('Kapanış gönderilmedi.')).toBeTruthy();
+    yazilmadi();
+    expect(istekler).toHaveLength(1);
+    expect(yazmalar.filter((y) => y.yol.includes('/kayitlar/vir'))).toEqual([]);
+  });
+});
 
 describe('5383 kapanış penceresi parçanın önceki hâlini söyler', () => {
   const adetler = (p: HTMLElement) => within(p).queryAllByRole<HTMLInputElement>('textbox').map((g) => g.value);
@@ -83,8 +86,8 @@ describe('5383 kapanış penceresi parçanın önceki hâlini söyler', () => {
     const p = await pencere(ADET);
     expect(adetler(p)).toEqual(['3', '0', '4']);
     yaz(p, 'Lot ORN-L7 (en çok 5)', '5');
-    bas(p, "NCR'yi kapat");
-    await screen.findByText('NCR güncellendi');
+    bas(p, "Uygunsuzluğu kapat");
+    await screen.findByText(KAPANDI);
     expect(istekler[1]!.serbestMiktarlar).toEqual([{ partiId: 7, miktar: '5' }, { partiId: 8, miktar: '0' }, { partiId: 9, miktar: '4' }]);
   });
 
@@ -94,35 +97,35 @@ describe('5383 kapanış penceresi parçanın önceki hâlini söyler', () => {
     within(p).getByText('Kalan miktar kırmızı kalır; hiç bırakmayacaksanız 0 yazın.');
     for (const v of ['-1', 'iki', '', '6']) {
       yaz(p, 'Lot ORN-L7 (en çok 5)', v);
-      bas(p, "NCR'yi kapat");
+      bas(p, "Uygunsuzluğu kapat");
       expect(screen.getByRole('dialog', { name: ADET }), v).toBe(p);
     }
     expect((await screen.findAllByText('Miktarı 0 ile 5 arasında, en çok üç ondalıkla yazın.')).length).toBeGreaterThan(0);
     expect(istekler).toHaveLength(1);
     yaz(p, 'Lot ORN-L7 (en çok 5)', '0');
-    bas(p, "NCR'yi kapat");
-    await screen.findByText('NCR güncellendi');
+    bas(p, "Uygunsuzluğu kapat");
+    await screen.findByText(KAPANDI);
     expect(istekler[1]!.serbestMiktarlar).toEqual([{ partiId: 7, miktar: '0' }]);
   });
 
   it('T27 pencere açıkken karar geldiyse kapanmaz, nedenini söyleyip yeni adetle sorar; artık yazılamayan adet silinir', async () => {
     const { istekler } = await kapat([() => adetIster(lot(7, '7')), () => adetDegisti(lot(7, '5', { onerilen: '4', notlar: [RET] })), yazildi]);
-    bas(await pencere(ADET), "NCR'yi kapat");
+    bas(await pencere(ADET), "Uygunsuzluğu kapat");
     const ikinci = await waitFor(() => { const p = screen.getByRole('dialog', { name: ADET }); within(p).getByText(DEGISTI); return p; });
     within(ikinci).getByText(RET);
     expect(adetler(ikinci)).toEqual(['4']);
-    bas(ikinci, "NCR'yi kapat");
-    await screen.findByText('NCR güncellendi');
+    bas(ikinci, "Uygunsuzluğu kapat");
+    await screen.findByText(KAPANDI);
     expect(istekler.map((i) => i.serbestMiktarlar?.map((m) => m.miktar))).toEqual([undefined, ['7'], ['4']]);
   });
 
   it('T27 lotun bırakılacak parçası kalmadıysa söylenir; kapatınca adetsiz gider', async () => {
     const { istekler } = await kapat([() => adetIster(lot(7, '3')), () => adetDegisti(), yazildi]);
-    bas(await pencere(ADET), "NCR'yi kapat");
+    bas(await pencere(ADET), "Uygunsuzluğu kapat");
     const ikinci = await waitFor(() => { const p = screen.getByRole('dialog', { name: ADET }); within(p).getByText('Serbest bırakılacak kırmızı parça kalmadı.'); return p; });
     expect(adetler(ikinci)).toEqual([]);
-    bas(ikinci, "NCR'yi kapat");
-    await screen.findByText('NCR güncellendi');
+    bas(ikinci, "Uygunsuzluğu kapat");
+    await screen.findByText(KAPANDI);
     expect(istekler[2]!.serbestMiktarlar).toEqual([]);
   });
 });
@@ -135,12 +138,12 @@ describe('5398, 5414 adedi kişinin yazacağı parça', () => {
     const p = await pencere(ADET);
     expect(within(p).getAllByRole<HTMLInputElement>('textbox').map((g) => g.value)).toEqual(['35', '']);
     within(p).getByText(YAPILDI);
-    bas(p, "NCR'yi kapat");
+    bas(p, "Uygunsuzluğu kapat");
     await screen.findByText('Miktarı 0 ile 5 arasında, en çok üç ondalıkla yazın.');
     expect(istekler).toHaveLength(1);
     yaz(p, 'Lot ORN-L8 (en çok 5)', '3');
-    bas(p, "NCR'yi kapat");
-    await screen.findByText('NCR güncellendi');
+    bas(p, "Uygunsuzluğu kapat");
+    await screen.findByText(KAPANDI);
     expect(istekler[1]!.serbestMiktarlar).toEqual([{ partiId: 7, miktar: '35' }, { partiId: 8, miktar: '3' }]);
   });
 
@@ -149,17 +152,17 @@ describe('5398, 5414 adedi kişinin yazacağı parça', () => {
     const p = await pencere('Yeniden işlenip kontrolü geçen adet');
     expect(within(p).getByRole<HTMLInputElement>('textbox').value).toBe('');
     yaz(p, 'Lot ORN-L7 (en çok 4)', '3');
-    bas(p, "NCR'yi kapat");
-    await screen.findByText('NCR güncellendi');
+    bas(p, "Uygunsuzluğu kapat");
+    await screen.findByText(KAPANDI);
     expect(istekler[1]).toMatchObject({ govde: { mrb: 'Yeniden işle' }, serbestMiktarlar: [{ partiId: 7, miktar: '3' }] });
   });
 
-  it('kontrol notu istenince nedeni yazılır, form açık kalır, adet sorulmuş sayılmaz', async () => {
+  it('kontrol notu istenince nedeni yazılır, kapanış adımı durur, adet sorulmuş sayılmaz', async () => {
     const NOT = 'Yeniden işlenen parçanın ne ile kontrol edildiğini karar gerekçesine yazın (rapor no ya da ölçü aleti).';
     const { yazilmadi } = await kapat([() => adetIster(lot(7, '4', { onerilen: '' })), () => json(400, { kod: 'DOGRULAMA', mesaj: NOT })], undefined, 'Yeniden işle');
     const p = await pencere('Yeniden işlenip kontrolü geçen adet');
     yaz(p, 'Lot ORN-L7 (en çok 4)', '4');
-    bas(p, "NCR'yi kapat");
+    bas(p, "Uygunsuzluğu kapat");
     await screen.findByText(NOT);
     yazilmadi();
   });
@@ -169,15 +172,15 @@ describe('5380 uygunsuzluk kapanışında adet ve konum soruları', () => {
   it('sunucu adet isteyince pencere açılır; her lotun adedi yazılarak kapanış yeniden gider', async () => {
     const { istekler, fetch } = await kapat([() => adetIster(lot(7, '10'), lot(8, '2.5')), yazildi]);
     const p = await pencere(ADET);
+    expect(fetch.mock.calls.some(([adres]) => adres.includes('/karantina-partileri')), 'soru önceden okunan listeye dayanmaz').toBe(false);
     expect(within(p).getAllByRole('button', { name: 'Kapat' }), 'köşedeki tek "Kapat" vazgeçmedir (KM-10)').toHaveLength(1);
     expect(within(p).getAllByRole<HTMLInputElement>('textbox').map((g) => g.value)).toEqual(['10', '2.5']);
     yaz(p, 'Lot ORN-L7 (en çok 10)', '4,5');
-    bas(p, "NCR'yi kapat");
-    await screen.findByText('NCR güncellendi');
+    bas(p, "Uygunsuzluğu kapat");
+    await screen.findByText(KAPANDI);
     expect(istekler.map((i) => i.serbestMiktarlar)).toEqual([undefined, [{ partiId: 7, miktar: '4.5' }, { partiId: 8, miktar: '2.5' }]]);
     expect(istekler[1]).toMatchObject({ surum: istekler[0]!.surum, govde: { durum: 'Kapalı', mrb: 'Tamir (müşteri onaylı)' } });
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(fetch.mock.calls.some(([adres]) => adres.includes('/karantina-partileri')), 'soru önceden okunan listeye dayanmaz').toBe(false);
+    expect(screen.queryByRole('dialog', { name: ADET })).toBeNull();
   });
 
   it.each([
@@ -191,7 +194,7 @@ describe('5380 uygunsuzluk kapanışında adet ve konum soruları', () => {
     expect(istekler).toHaveLength(1);
   });
 
-  it.each(['Vazgeç', 'Kapat'])('adet sorusunda "%s": kapanış gönderilmez, form açık kalır', async (dugme) => {
+  it.each(['Vazgeç', 'Kapat'])('adet sorusunda "%s": kapanış gönderilmez, kapanış adımı durur', async (dugme) => {
     const { istekler, yazilmadi } = await kapat([() => adetIster(lot(7, '10'))]);
     bas(await pencere(ADET), dugme);
     await screen.findByText('Kapanış gönderilmedi.');
@@ -204,30 +207,30 @@ describe('5380 uygunsuzluk kapanışında adet ve konum soruları', () => {
     const ilk = await pencere(ADET);
     expect(within(ilk).queryByRole('alert')).toBeNull();
     yaz(ilk, 'Lot ORN-L7 (en çok 10)', '4');
-    bas(ilk, "NCR'yi kapat");
+    bas(ilk, "Uygunsuzluğu kapat");
     const ikinci = await waitFor(() => { const p = screen.getByRole('dialog', { name: ADET }); within(p).getByLabelText('Lot ORN-L8 (en çok 3)'); return p; });
     expect(within(ikinci).getAllByRole<HTMLInputElement>('textbox').map((g) => g.value)).toEqual(['4', '3']);
     expect(within(ikinci).getByRole('alert').textContent).toBe(DEGISTI);
-    bas(ikinci, "NCR'yi kapat");
-    await screen.findByText('NCR güncellendi');
+    bas(ikinci, "Uygunsuzluğu kapat");
+    await screen.findByText(KAPANDI);
     expect(istekler[2]!.serbestMiktarlar).toEqual([{ partiId: 7, miktar: '4' }, { partiId: 8, miktar: '3' }]);
   });
 
   it('eski yer bilinmiyorsa adetten sonra konum sorulur; son istek ikisini de taşır', async () => {
     const { istekler } = await kapat([() => adetIster(lot(7, '10')), konumIster, yazildi],
       (_yontem, yol) => (yol === '/kalite-merkezi/karantina-konumlari' ? json(200, { konumlar: [{ id: 4, kod: 'ORN-A1', ad: null }] }) : null));
-    bas(await pencere(ADET), "NCR'yi kapat");
+    bas(await pencere(ADET), "Uygunsuzluğu kapat");
     const k = await pencere(KONUM);
     yaz(k, /Konum/, '4');
     bas(k, 'Serbest bırak');
-    await screen.findByText('NCR güncellendi');
+    await screen.findByText(KAPANDI);
     expect(istekler[2]).toMatchObject({ serbestMiktarlar: [{ partiId: 7, miktar: '10' }], karantinaHedefKonumId: 4 });
   });
 
   it('konum listesi okunamazsa boş seçim gösterilmez, nedeni yazılır', async () => {
     const { yazilmadi } = await kapat([() => adetIster(lot(7, '10')), konumIster],
       (_yontem, yol) => (yol === '/kalite-merkezi/karantina-konumlari' ? json(500, { kod: 'SUNUCU', mesaj: 'Konumlar okunamadı.' }) : null));
-    bas(await pencere(ADET), "NCR'yi kapat");
+    bas(await pencere(ADET), "Uygunsuzluğu kapat");
     await screen.findByText('Konumlar okunamadı.');
     yazilmadi();
     expect(screen.queryByRole('dialog', { name: KONUM })).toBeNull();
@@ -238,35 +241,26 @@ describe('5380 uygunsuzluk kapanışında adet ve konum soruları', () => {
     let degisti = false;
     const { istekler, istemci, yazilmadi } = await kapat([() => adetIster(lot(7, '10')), (istek) => (istek.surum === 2 ? yazildi() : eskiSurum())],
       (_yontem, yol) => (degisti && yol.startsWith('/kalite-merkezi/degisiklikler')
-        ? json(200, { surum: 2, degisiklikler: [{ koleksiyon: 'ncr', kimlik: 'n1', govde: { ...ACIK, _id: undefined, tanim: 'Başkasının yazdığı tanım' }, surum: 2 }] }) : null));
+        ? json(200, { surum: 2, degisiklikler: [{ koleksiyon: 'ncr', kimlik: 'n1', govde: { ...ACIK, _id: undefined, mrb: 'Tamir (müşteri onaylı)', tanim: 'Başkasının yazdığı tanım' }, surum: 2 }] }) : null));
     const p = await pencere(ADET);
     degisti = true;
     await act(() => istemci.refetchQueries({ queryKey: KM_SORGU_ANAHTARI }));
     expect(JSON.stringify(istemci.getQueryData(KM_SORGU_ANAHTARI)), 'ekran yeni hâli okudu').toContain('Başkasının yazdığı tanım');
-    bas(p, "NCR'yi kapat");
+    bas(p, "Uygunsuzluğu kapat");
     await screen.findByText(/Kayıt sizden sonra değişmiş/);
     expect(istekler.map((i) => i.surum)).toEqual([1, 1]);
     yazilmadi();
   });
 
-  it('kaydedilmemiş kayıt doğrudan kapatılırken vazgeçilirse yarım form taslağı silinmez', async () => {
-    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
-    const { istekler, secenek } = sunucu([() => adetIster(lot(7, '10'))]);
-    kmAc('uygunsuzluklar', YONETICI, {}, secenek);
-    fireEvent.click(await screen.findByRole('button', { name: /Uygunsuzluk kaydet/ }));
-    const form = await pencere('Uygunsuzluk kaydet');
-    yaz(form, /^Parça no/, 'ORN-P1');
-    yaz(form, /Uygunsuzluk tanımı/, 'Çap ölçü dışı');
-    yaz(form, 'Durum', 'Kapalı');
-    yaz(form, 'MRB kararı', 'Tamir (müşteri onaylı)');
-    yaz(form, /Karar gerekçesi/, 'Müşteri onayı MO-1');
-    const taslak = () => localStorage.getItem(`${TASLAK_ONEKI}ncr`);
-    await waitFor(() => expect(taslak()).toContain('MO-1'));
-    bas(form, 'Kaydet');
-    bas(await pencere(ADET), 'Vazgeç');
-    await screen.findByText('Kapanış gönderilmedi.');
-    expect(istekler).toHaveLength(1);
-    expect(istekler[0]!.surum).toBeNull();
-    expect(taslak()).toContain('MO-1');
+  // Talep uygunsuzluktan önce kapanırsa ve uygunsuzluk yazılamazsa kayıt yarım kalır.
+  it.each([[true], [false]])('cevabı işlenmiş talep uygunsuzluktan sonra kapanır, kapanış gitmediyse açık kalır (vazgeçildi: %s)', async (vazgecildi) => {
+    const { istekler, yazmalar } = await kapat([() => adetIster(lot(7, '10')), yazildi], undefined, undefined,
+      { vir: [{ _id: 'v1', no: 'VIR-2026-0001', ncrRef: 'n1', durum: 'Karar geldi', musteriKarari: 'Tamir onaylandı' }] });
+    expect(kayitYazmalari(yazmalar, 'vir')).toEqual([]);
+    bas(await pencere(ADET), vazgecildi ? 'Vazgeç' : 'Uygunsuzluğu kapat');
+    await screen.findByText(vazgecildi ? 'Kapanış gönderilmedi.' : KAPANDI);
+    if (!vazgecildi) await waitFor(() => { expect(kayitYazmalari(yazmalar, 'vir')).toHaveLength(1); });
+    expect(istekler).toHaveLength(vazgecildi ? 1 : 2);
+    expect(kayitYazmalari(yazmalar, 'vir').map((y) => (y.govde as { govde: { durum: string } }).govde.durum)).toEqual(vazgecildi ? [] : ['Kapalı']);
   });
 });

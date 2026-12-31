@@ -47,12 +47,19 @@ export interface SiparisAcilisiCozuculeri {
     serbest: (db: Db, malzemeNolari: readonly number[], g: {
       haricEmirler?: readonly number[]; ekKalemler?: readonly { satirId: number; malzemeNo: number; miktar: number }[];
     }) => Promise<Map<number, { serbest: number; bekleyen: number }>>;
+    // Emrin henüz verilmemiş, kendisine de ayrılmamış ihtiyacı (5688).
+    bekledigi: (db: Db, malzemeNolari: readonly number[], emirIdleri: readonly number[]) => Promise<{ emirId: number; malzemeNo: number; miktar: number }[]>;
   };
 }
 let cozucu: SiparisAcilisiCozuculeri | null = null;
 export function siparisAcilisiCozuculeriKaydet(c: SiparisAcilisiCozuculeri | null): void { cozucu = c; }
 // 3296-2 a: bölme rotası aynı çözücüyü kullanır; kayıtlı değilse (kablolamasız test) bölme rotaya bakmaz.
 export const bolmeCozuculeri = (): SiparisAcilisiCozuculeri | undefined => cozucu ?? undefined;
+// 5693: açık emre yeni girecek parçaların serbest stoğu; stok bağlı değilse boş harita.
+export async function parcalarinSerbestStogu(db: Db, malzemeNolari: readonly number[], emirId: number): Promise<Map<number, number>> {
+  const l = malzemeNolari.length === 0 ? undefined : await cozucu?.altParca?.serbest(db, malzemeNolari, { haricEmirler: [emirId] });
+  return new Map([...(l ?? [])].map(([m, x]) => [m, x.serbest]));
+}
 function cozuculer(): SiparisAcilisiCozuculeri {
   if (cozucu === null) throw new Error('Sipariş açılışı için rota ve bağ çözücüsü kayıtlı değil (kablolama.ts).');
   return cozucu;
@@ -277,9 +284,9 @@ async function ac(
   }
   for (const id of esle.iptal) await iptalEt(db, kullanici, id);
   const alt = await acilisKararlari(db, esle.ac.map((p) => ({ ...p, secimler: partininSecimleri(altParcaSecimleri, p) })), {
-    kilitle: true, eskiler: esle.bagla.map((b) => ({ emirId: b.emirId, kalemSira: b.parti.kalemSira, malzemeNo: b.parti.malzemeNo, emirTuru: b.parti.emirTuru, rotaId: b.parti.rotaId })),
+    kilitle: true, eskiler: esle.bagla.map((b) => ({ emirId: b.emirId, kalemSira: b.parti.kalemSira })),
   });
-  uyarilar.push(...alt.uyarilar);
+  uyarilar.push(...[...alt.eskiUyarilari.values()].flat());
   // Stok hesabından sonra dağıtılır: hesap yeniden bağlanan emri kendi numarasıyla tanır.
   for (const b of esle.bagla) {
     const [e] = await s.siparisEmirleriKilitle(db, [b.emirId]);

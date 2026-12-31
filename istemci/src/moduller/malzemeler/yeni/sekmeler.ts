@@ -22,8 +22,8 @@ export interface YeniKartSecenegi { kart?: string; bolum?: string; metin?: strin
 export type DisSayfa = 'operasyon-tipleri' | 'rota-sablonlari' | 'urun-rotalari';
 
 export interface Gezinti {
-  // sekme: malzeme sayfasında açılacak sekme (4520 a: alternatif kaydedilince Alternatifler).
-  katalog: (kimlik?: string, sekme?: 'alternatifler') => void;
+  // sekme: malzeme sayfasında açılacak sekme (alternatif kaydedilince Teknik ve alternatifler).
+  katalog: (kimlik?: string, sekme?: 'teknik') => void;
   yeniKart: (s?: YeniKartSecenegi) => void;
   ayarlar: (bolum?: string) => void;
   kilavuz: () => void;

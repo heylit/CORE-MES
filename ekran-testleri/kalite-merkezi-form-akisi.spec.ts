@@ -9,8 +9,9 @@ test('muayene formu akışta açılır; iş emri seçilince parça dolar; adım 
   await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [
     { kimlik: 'sa-42', no: emirNo, tip: 'Satınalma siparişi', acik: true, malzemeNo: null, parcaNo: 'ORN-MIL-20', parcaAdi: 'Deneme mil', miktar: 40, termin: '2026-12-30', firmaId: null, firmaAd: null },
   ] } }));
-  await ac('/kalite-merkezi/muayeneler');
-  await page.getByRole('button', { name: /Muayene kaydet/ }).first().click();
+  await ac('/kalite-merkezi/kayitlar');
+  await page.getByRole('button', { name: 'Yeni kayıt' }).click();
+  await page.getByRole('menuitem', { name: 'Emirsiz ölçüm' }).click();
   const pencere = page.getByRole('dialog');
   const uretim = pencere.getByRole('region', { name: 'Üretimden' });
   await expect(uretim).toBeVisible();

@@ -36,7 +36,7 @@ export function SiparisSayfasi({ veri, yetki, emir, geri, git }: Ortak & Pick<Ek
         {/* 4060: form bu siparişle açılır; parça ve ilgili alanlar ondan dolar. */}
         {yetki.yaz && emir.no && (
           <>
-            <Dugme simge="check" onClick={() => { git('muayeneler', { ac: 'yeni', on: { emir: emir.no } }); }}>Muayene başlat</Dugme>
+            <Dugme simge="check" onClick={() => { git('kayitlar', { ac: 'yeni', on: { tur: 'muayene', emir: emir.no } }); }}>Muayene başlat</Dugme>
             <Dugme simge="alert" onClick={() => { git('uygunsuzluklar', { ac: 'yeni', on: { emir: emir.no } }); }}>Uygunsuzluk bildir</Dugme>
           </>
         )}

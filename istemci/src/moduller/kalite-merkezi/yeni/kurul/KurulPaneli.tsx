@@ -8,8 +8,9 @@ import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { zamanKisa } from '../bicim.ts';
 import { HATALI_KOKU, KARAR_ADI, KARAR_TONU } from '../hatali/ortak.ts';
 import { telafiAdresi } from '../../../uretim-emirleri/disari.ts';
-import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
+import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, useVeSiradaki, type PanelAkisi } from '../is-akisi.tsx';
 import './kurul.css';
+import '../bugun/bugun.css';
 
 export const KURULLAR_ANAHTARI = ['kalite-merkezi', 'kurullar'] as const;
 const YOKLAMA_MS = 15_000;
@@ -91,6 +92,7 @@ function KurulDosyalari({ kurul: k }: { kurul: KmHataliKurulu }) {
 type Is = 'imza' | 'ret' | 'kabul';
 export function KurulPaneli({ kurul: k, kapat, bitti }: PanelAkisi & { kurul: KmHataliKurulu }) {
   const kilitli = useAcilisKilidi();
+  const veSiradaki = useVeSiradaki();
   const tek = useTekYazim();
   const yenile = useKurulYenile();
   const [ret, retYaz] = useState(false);
@@ -133,9 +135,9 @@ export function KurulPaneli({ kurul: k, kapat, bitti }: PanelAkisi & { kurul: Km
       : is === 'ret' ? (uygulandi ? 'Karar uygulandı, geri alınmaz; ret kayda geçer.' : 'Karar uygulanmaz, kaliteye geri döner.')
         : son && !uygulandi ? 'Son imza: karar hemen uygulanır ve geri alınamaz.' : `${birim} olarak imzalarsınız; imza geri alınamaz.`;
   const dugmeler: Record<Is, ReactNode> = {
-    imza: <><Dugme disabled={yaz.isPending} onClick={() => { retYaz(true); }}>Uygun değil</Dugme><Dugme tur="birincil" simge="check" disabled={eksik !== null || kilitli} yukleniyor={yaz.isPending} onClick={uygula}>Uygun</Dugme></>,
-    ret: <><Dugme disabled={yaz.isPending} onClick={() => { retYaz(false); }}>Vazgeç</Dugme><Dugme tur="tehlike" disabled={eksik !== null || kilitli} yukleniyor={yaz.isPending} onClick={uygula}>{uygulandi ? 'Uygun değil' : 'Uygun değil, geri gönder'}</Dugme></>,
-    kabul: <Dugme tur="birincil" simge="check" disabled={eksik !== null || kilitli} yukleniyor={yaz.isPending} onClick={uygula}>Gerekçeyle kabul et</Dugme>,
+    imza: <><Dugme disabled={yaz.isPending} onClick={() => { retYaz(true); }}>Uygun değil</Dugme><Dugme tur="birincil" simge="check" disabled={eksik !== null || kilitli} yukleniyor={yaz.isPending} onClick={uygula}>{veSiradaki('Uygun')}</Dugme></>,
+    ret: <><Dugme disabled={yaz.isPending} onClick={() => { retYaz(false); }}>Vazgeç</Dugme><Dugme tur="tehlike" disabled={eksik !== null || kilitli} yukleniyor={yaz.isPending} onClick={uygula}>{veSiradaki(uygulandi ? 'Uygun değil' : 'Uygun değil, geri gönder')}</Dugme></>,
+    kabul: <Dugme tur="birincil" simge="check" disabled={eksik !== null || kilitli} yukleniyor={yaz.isPending} onClick={uygula}>{veSiradaki('Gerekçeyle kabul et')}</Dugme>,
   };
   return (
     <>

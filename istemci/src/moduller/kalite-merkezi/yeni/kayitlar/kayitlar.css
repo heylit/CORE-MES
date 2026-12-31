@@ -1,0 +1,11 @@
+/* Kayıtlar listesi, form seçme listesi ve kayıt penceresindeki bağlı kayıtlar (5365). */
+.tc-km-kay-no { display: block; min-inline-size: 150px; max-inline-size: 220px; }
+.tc-km-kay-no small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-km-kay-formlar { display: grid; margin: 0; padding: 0; list-style: none; }
+.tc-km-kay-formlar li { display: flex; align-items: center; gap: var(--b-2); border-block-end: 1px solid var(--edge); }
+.tc-km-kay-form { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: var(--b-3); min-block-size: var(--dokunma); min-inline-size: 0; padding: var(--b-2); border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+button.tc-km-kay-form { cursor: pointer; }
+button.tc-km-kay-form:hover { background: var(--panel2); }
+.tc-km-kay-form > span:first-child { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+.tc-km-kay-form small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-km-kay-form > .tc-rozet { flex: none; }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { KararNeti } from './kurallar.ts';
-import { KARARINI_BEKLER, kirmizidanEksileniDus, type KararYeri, redPaylari, type RedHareketi, type RedUcu } from './red-paylari-kurallar.ts';
+import { KARAR_ICIN_ALINDI, KARARINI_BEKLER, KARARLA_KALKTI, kirmizidanEksileniDus, type KararYeri, redPaylari, type RedHareketi, type RedUcu, RET_KALKINCA_VERILDI, SARTLI_KABUL_EDILDI } from './red-paylari-kurallar.ts';
 
 // 5383: kırmızı parçanın kaynağı (saf). Hareketler işlem işlem verilir; kimlik sıradan gelir.
 const LOT = 1, OTEKI_LOT = 2, YER = 10, KARANTINA = 11, FIRMA = 12, EMIR = 100, OTEKI_EMIR = 200;
@@ -177,6 +177,13 @@ describe('5383: kırmızı parçanın payları (saf)', () => {
     assert.deepEqual(adimda([ac('A', 5n, 'sartli', OTEKI_EMIR)], [say(bekler, 3n)]), [`A karar_bekliyor ${EMIR} 3`], 'kararı sayan işindir');
     assert.deepEqual(adimda([ac('A', 5n, 'sartli')], [say('Üretim sayımı · emir ORN-1 · OP 10', 3n)]), ['A sartli null 3'], 'karar beklemeyen sayımda önceki hâl değişmez');
     assert.deepEqual(adimda([ret(5n)], [say(bekler, 3n)]), ['ilk_parca null null 3'], 'kararı verilmiş parça yeniden karar beklemez');
+    // 5574: şartlı kabul notu
+    const sartli = `Üretim sayımı · emir ORN-1 · OP 10${SARTLI_KABUL_EDILDI}`;
+    assert.deepEqual(adimda([ac('A', 5n)], [say(sartli, 3n)]), ['A sartli null 3']);
+    assert.deepEqual(adimda([ac('A', 5n)], [say(`${sartli} · düzeltildi`, 3n)]), ['A serbest null 3'], 'not yalnız sonda okunur');
+    assert.deepEqual(adimda([ac('A', 5n)], [{ ...say(sartli, 3n), geriCevirme: true }]), ['A serbest null 3'], 'geri çevirme notu taşımaz');
+    assert.deepEqual(adimda([ac('A', 5n, 'karar_bekliyor')], [say(sartli, 3n)]), [`A karar_bekliyor ${EMIR} 3`], 'bekleyen parça beklemeye devam eder');
+    assert.deepEqual(adimda([ret(5n)], [say(sartli, 3n)]), ['ilk_parca null null 3'], 'reddedilen parça şartlı olmaz');
   });
 
   test('işi yazılmadan alınmış bekleyen, onu sonraki adımda sayan ya da sayısını azaltan işin olur; taşınınca olmaz', () => {
@@ -223,6 +230,34 @@ describe('5383: kırmızı parçanın payları (saf)', () => {
   test('yeniden sunulan lotun kabulü önce lot reddini kaldırır; bilinen dönüş belirsizlik yazmaz', () => {
     const kalkti = cevir('red', 'serbest', 4n, { aciklama: 'Lot reddi kalktı · IK-26-2 · emir ORN-1' });
     assert.deepEqual(oku([[ret(3n)], [ret(4n, 'Lot reddi IK-26-1 · emir ORN-1')], [ac('A', 5n)], [kalkti]]), { paylar: ['ilk_parca 3', 'A serbest 5'], belirsiz: 0 });
+  });
+
+  test('5597: lot reddi hatalı parçanın kararıyla kalkıp uygunsuzluğuna dönen parçayı aynı kararın sayımı götürür', () => {
+    const LOT_REDDI = 'Lot reddi IK-1 · emir ORN-1', sonra = uc('red', { statuId: 20 }), karar = `${KARARLA_KALKTI} · emir ORN-1`;
+    const reddedilen = [[ac('A', 3n)], [cevir('serbest', 'red', 5n, { aciklama: LOT_REDDI })], [cevir('red', 'serbest', 3n, { sahip: 'A', aciklama: `${KARAR_ICIN_ALINDI} · ${LOT_REDDI}` }), cevir('serbest', 'red', 3n, { aciklama: LOT_REDDI })]];
+    const kalkan = [cevir('red', 'serbest', 2n, { aciklama: karar }), cevir('serbest', 'red', 2n, { sahip: 'A', aciklama: `${RET_KALKINCA_VERILDI} · ${karar}` })];
+    const sayim: Satir = { ...bos, kaynak: uc('red'), hedef: sonra, miktar: 2n, uretimEmriId: EMIR, aciklama: 'Üretim sayımı · emir ORN-1' };
+    const kapanis: Satir = { ...birak('A', 2n), kaynak: sonra, hedef: uc('serbest', { statuId: 20 }) };
+    assert.deepEqual(pay([...reddedilen, [...kalkan, sayim], [kapanis]]), ['lot_reddi 6']);
+    assert.deepEqual(pay([...reddedilen, kalkan]).sort(), ['A serbest 2', 'lot_reddi 6'], 'sayılmadıysa yerinde uygunsuzluktadır');
+    assert.deepEqual(pay([...reddedilen, kalkan, [sayim]]).sort(), ['A serbest 2', 'lot_reddi 2', 'lot_reddi 4'], 'ayrı sayım hangi parçayı aldığını bilmez');
+  });
+
+  test('5653: sayımın azaltılması aynı işte bırakmayan kararla kapanmış uygunsuzluğun parçasını açık olanınkinden sonra götürür', () => {
+    const op20 = { statuId: 20 };
+    const azalt = (miktar: bigint): Satir => ({ ...bos, kaynak: uc('red', op20), hedef: uc('red'), miktar, uretimEmriId: EMIR, geriCevirme: true });
+    const acik = (sahip: string, miktar: bigint, emir: number | null): Satir => ({ ...ac(sahip, miktar, 'serbest', emir), kaynak: uc('serbest', op20), hedef: uc('red', op20) });
+    const kalan = (miktar: bigint, emir: number | null = EMIR): string[] => {
+      const { paylar } = redPaylari(LOT, [[acik('H', 1n, EMIR)], [acik('B', 2n, emir)], [azalt(miktar)]].flatMap((l, i) => l.map((h) => ({ ...h, id: i + 1, islem: `x${String(i)}` }))),
+        [{ konumId: YER, statuId: 20, miktar: 3n - miktar }, { konumId: YER, statuId: null, miktar }].filter((x) => x.miktar > 0n), new Set(['H']));
+      return paylar.map((p) => `${p.sahip ?? ''} ${String(p.statuId)} ${String(p.miktar)}`).sort();
+    };
+    assert.deepEqual(kalan(1n), ['B 20 1', 'B null 1', 'H 20 1']);
+    assert.deepEqual(kalan(2n, OTEKI_EMIR), ['B 20 1', 'B null 1', 'H null 1'], 'işin kendi hurdası başka işin açık parçasından önce gelir');
+    assert.deepEqual(kalan(3n), ['B null 2', 'H null 1']);
+    const { paylar } = redPaylari(LOT, [[acik('H', 1n, OTEKI_EMIR)], [acik('B', 2n, OTEKI_EMIR)], [azalt(1n)]].flatMap((l, i) => l.map((h) => ({ ...h, id: i + 1, islem: `x${String(i)}` }))),
+      [{ konumId: YER, statuId: 20, miktar: 2n }, { konumId: YER, statuId: null, miktar: 1n }], new Set(['H']));
+    assert.ok(paylar.some((p) => p.sahip === 'H' && p.statuId === 20), 'başka işlerin uygunsuzlukları arasında da açık olan önce eksilir');
   });
 
   test('yeri tutmayan pay aynı hâldeki yere yazılır; açıklanamayan fark kimsenin değildir', () => {

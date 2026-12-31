@@ -68,6 +68,16 @@ export async function sayaninIsleri(db: Db, uretimEmriId: number): Promise<numbe
   return gecis === null ? [uretimEmriId] : [...sayaninPayi(gecis, uretimEmriId).uyeler];
 }
 
+// Sayım hesabı kalitenin sonradan kabul ettiği parçayı bilmez. Beklenen kırmızının, ailede (yolda da) kırmızısı kalmamış ve kabul edilmiş olan kadarı.
+async function kabulEdilmisRed(db: Db, { malzemeId, statuId }: ParcaHali, uretimEmriId: number, red: bigint): Promise<bigint> {
+  if (red <= 0n) return 0n;
+  const aile = (await bolunmeAilesi(db, uretimEmriId)).map((x) => x.emirId), kabul = binde(await sorgular.kabulEdilenKirmizi(db, { malzemeId, statuId, aile }));
+  if (kabul <= 0n) return 0n;
+  const kalan = topla((await sorgular.kaliteNetleri(db, malzemeId, statuId, 'red')).filter((n) => aile.includes(n.uretimEmriId)), (n) => binde(n.net) + binde(n.yolda));
+  const kirmizisiz = red - (kalan > 0n ? kalan : 0n);
+  return kirmizisiz <= 0n ? 0n : enAzi(kabul, kirmizisiz);
+}
+
 // Önceki adımın parçası istasyona teslim alınmadan sayılmışsa: işin serbesti kadarı eksiye düşer, kalanı kararını bekleyen ya da reddedilmiş
 // parçadır ve durduğu yerden alınır. Karar bekleyeni ve reddi olmayan işte null: hepsi eksiye düşer.
 export interface KusurluDuran { konumId: number; partiId: number | null; kaliteDurumu: 'karar_bekliyor' | 'red'; miktar: bigint }
@@ -94,7 +104,8 @@ export async function teslimsizGirdi(
   }
   const sayilan = !g.tekGirdi || isEmriId === null ? { bekleyen: 0, red: 0 } : yansiyanKusurlu(gecis.sonSayim(isEmriId), Number(kalem.adet) / 1000);
   const miktari = (adet: number): bigint => (BigInt(adet) * 1000n * kalem.miktar + kalem.adet - 1n) / kalem.adet;
-  return teslimsizPay(eksik, { serbest: await netSerbest(db, hal, sahip), duran, beklenen: { bekleyen: miktari(sayilan.bekleyen) - dusulen.bekleyen, red: miktari(sayilan.red) - dusulen.red } });
+  const red = miktari(sayilan.red) - dusulen.red;
+  return teslimsizPay(eksik, { serbest: await netSerbest(db, hal, sahip), duran, beklenen: { bekleyen: miktari(sayilan.bekleyen) - dusulen.bekleyen, red: red - await kabulEdilmisRed(db, hal, uretimEmriId, red) } });
 }
 // Kararını bekleyen parça yoldayken sayılmışsa teslim alınınca o kadarı bekleyen değildir: sonraki adımdadır, eksisini kapatır. Karantinadan gelen
 // giriş kontrolünü bekler, ona dokunulmaz.

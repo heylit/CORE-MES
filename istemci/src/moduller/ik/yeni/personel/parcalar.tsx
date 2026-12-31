@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { IkBen } from '#paylasilan/sozlesme/ik.ts';
 import { CokSatir, Girdi, IsaretKutusu, Secim, type Secenek } from '../../../../ortak/arayuz/Alan.tsx';
 import type { IkMotoru, IkSabitleri } from '../motor.ts';
@@ -113,13 +113,12 @@ export function AlanGirdisi({ f, deger, degistir, hata, b }: {
         .map((p) => ({ deger: p.id, baslik: adSoyadMetni(p) + (p.pozisyon ? ` – ${p.pozisyon}` : '') }));
       return <Secim {...ortak} value={metin} secenekler={liste} bosSecenek="Seçiniz" onChange={(o) => { degistir(o.target.value); }} />;
     }
-    case 'departman':
-      return (
-        <Secim
-          {...ortak} value={metin} bosSecenek="Seçiniz" onChange={(o) => { degistir(o.target.value); }}
-          secenekler={b.departmanlar.map((d) => ({ deger: d.id, baslik: d.ad ?? '' }))}
-        />
-      );
+    case 'departman': {
+      const s = b.departmanlar.map((d) => ({ deger: d.id, baslik: d.ad ?? '' }));
+      // Silinmiş departman kutuda boş görünüp yine de gitmesin.
+      if (metin && !s.some((x) => x.deger === metin)) s.push({ deger: metin, baslik: 'Listede olmayan departman' });
+      return <Secim {...ortak} value={metin} bosSecenek="Seçiniz" onChange={(o) => { degistir(o.target.value); }} secenekler={s} />;
+    }
     case 'ismerkezi': {
       const s = b.secenekler.isMerkezleri.map((m) => ({ deger: String(m.id), baslik: m.ad + (m.kod ? ` (${m.kod})` : '') }));
       if (metin && !s.some((x) => x.deger === metin)) s.push({ deger: metin, baslik: `İş merkezi ${metin}` });
@@ -210,5 +209,22 @@ function PrimDuzenleyici({ f, deger, degistir, b }: { f: FormAlani; deger: unkno
       })}
       <p className="tc-ikp-ipucu">Değer alanını boş bırakırsanız Ayarlar’daki değer kullanılır. Prim türleri Ayarlar &gt; Yemek, yol ve prim bölümünden yönetilir.</p>
     </fieldset>
+  );
+}
+
+// Pozisyon alanı: tanım listesinden önerir (tarayıcı öneri listesi), serbest yazıyı da kabul eder; eski kayıtlar bozulmaz.
+export function PozisyonGirdisi({ etiket, zorunlu, deger, oneriler, hata, degistir }: {
+  etiket: string; zorunlu: boolean | undefined; deger: unknown; oneriler: readonly string[]; hata: string | undefined; degistir: (v: string) => void;
+}) {
+  const liste = useId();
+  return (
+    <>
+      <Girdi
+        etiket={etiket} required={zorunlu} name="pozisyon" hata={hata} list={liste} autoComplete="off" value={typeof deger === 'string' ? deger : ''}
+        ipucu={oneriler.length ? 'Listeden seçin ya da yazın; liste Organizasyon’daki pozisyon tanımlarından gelir.' : undefined}
+        onChange={(o) => { degistir(o.target.value); }}
+      />
+      <datalist id={liste}>{oneriler.map((ad) => <option key={ad} value={ad} />)}</datalist>
+    </>
   );
 }

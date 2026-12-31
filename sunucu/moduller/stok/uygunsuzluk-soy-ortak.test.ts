@@ -32,10 +32,11 @@ export function soyOrtami(onek: string) {
   const isinLotu = async (e: Emir, yoksa: number): Promise<SoyLotu> => lot((await vt().tek<{ id: number }>(
     'SELECT p.id::int FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE r.uretim_emri_id = $1 AND r.lot_no IS NOT NULL AND p.malzeme_id = $2 ORDER BY p.id DESC LIMIT 1', [e.id, t.yer.hm]))?.id ?? yoksa);
   const ver = async (e: Emir, parti: number, miktar: number): Promise<SoyLotu> => { await teslimAl(await yolla(e, parti, miktar), miktar); return isinLotu(e, parti); };
-  const kur = async (lotlu: boolean, g: { sayilan?: number; a?: number; b?: number; adet?: number } = {}): Promise<SoyIsi> => {
-    const a = await t.hamsizAc(lotlu), b = await t.hamsizAc(lotlu, a), hm = t.yer.hm;
+  const kur = async (lotlu: boolean, g: { sayilan?: number; a?: number; b?: number; adet?: number; adimlar?: 4; alinca?: (isler: readonly Emir[], parti: number) => Promise<void> } = {}): Promise<SoyIsi> => {
+    const a = await t.hamsizAc(lotlu, undefined, g.adimlar), b = await t.hamsizAc(lotlu, a, g.adimlar), hm = t.yer.hm;
     await t.olur(t.istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: hm, miktar: String(g.adet ?? 40), konumId: t.yer.depo.konum }] }));
     const lt = await lot(await t.ekle('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [hm]));
+    await g.alinca?.([a, b], lt.parti);
     const ul = (g.a ?? 20) > 0 ? await ver(a, lt.parti, g.a ?? 20) : lt, sayilan = g.sayilan ?? 8;
     a.parti = ul.parti;
     if (sayilan > 0) { await t.adimaBasla(a, 10); await t.adimaSay(a, 10, sayilan); }
@@ -66,13 +67,13 @@ export function soyOrtami(onek: string) {
     assert.equal(c.durum, 200, c.metin);
     return { ...c, surum: c.surum! };
   };
-  // Sorulan her lottan kırmızının hepsi bırakılır.
-  const kapat = async (kimlik: string, alanlar: Alanlar, surum: number, mrb: string): Promise<KapanisCevabi> => {
+  // Sorulan her lottan kırmızının hepsi bırakılır; bırakılan verilmişse o.
+  const kapat = async (kimlik: string, alanlar: Alanlar, surum: number, mrb: string, birakilan?: string): Promise<KapanisCevabi> => {
     const yaz = (ek: object) => t.istek<Ham>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`, {
       govde: { no: kimlik, lot: '', emir: '', parcaNo: '', ...alanlar, durum: 'Kapalı', mrb, mrbGerekce: 'ORN gerekçe', kokNeden: 'ORN', duzeltici: 'ORN', sorumlu: 'ORN' }, surum, ...ek });
     let c = await yaz({});
     const soru = (c.govde.hata?.ayrinti ?? c.govde.ayrinti)?.karantinaPartileri ?? null;
-    if (soru !== null) c = await yaz({ serbestMiktarlar: soru.map((x) => ({ partiId: x.partiId, miktar: x.redMiktar })) });
+    if (soru !== null) c = await yaz({ serbestMiktarlar: soru.map((x) => ({ partiId: x.partiId, miktar: birakilan ?? x.redMiktar })) });
     return { durum: c.durum, metin: c.govde.uyari ?? c.govde.hata?.mesaj ?? c.govde.mesaj ?? '', soru };
   };
   const kapandi = async (...x: Parameters<typeof kapat>): Promise<KapanisCevabi> => { const c = await kapat(...x); assert.equal(c.durum, 200, c.metin); return c; };

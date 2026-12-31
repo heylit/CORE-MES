@@ -365,7 +365,7 @@ async function oncedenHurda(db: Db, b: AdimBilgisi, kollar: readonly number[]): 
   return oncekilerde(b.opNo, []);
 }
 // Emirlerin bir adımı. Rework'teyken bölünen partide hatalı adım yoktur, yerinde tekrar adımının kopyası durur (5139). İkisi de olan işte asıl adım okunur.
-async function emirlerinAdimi(db: Db, emirler: readonly number[], opNo: number): Promise<[number, AdimBilgisi][]> {
+export async function emirlerinAdimi(db: Db, emirler: readonly number[], opNo: number): Promise<[number, AdimBilgisi][]> {
   const adimlar = [...await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, emirler)).values()].flat())].filter(([, b]) => !b.zincirDisi && (b.yerineOpNo ?? b.opNo) === opNo);
   const asli = new Set(adimlar.filter(([, b]) => b.opNo === opNo).map(([, b]) => b.uretimEmriId));
   return adimlar.filter(([, b]) => b.opNo === opNo || !asli.has(b.uretimEmriId));

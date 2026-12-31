@@ -33,7 +33,7 @@ import {
   katalogAnahtarCakismalari, katalogAnahtarZorunluMu, katalogOnayEksigi, katalogCakismaAlanlari, katalogKuralAnahtari, katalogKurallariGecerliMi, katalogYeniAnahtar, katalogGecisiDenetle, katalogGecmisiDenetle, katalogGecmisiniBas, katalogIcerigiDegistiMi, katalogSilinirMi,
   kartFirmaKodu, onekFirmaKodu, katalogIptalYetkiliMi, katalogHicOnaylanmadiMi, katalogKodDegisebilirMi, katalogYeniOnek, katalogFirmaKodu, katalogFirmaKoduTurleriGecerliMi, katalogKodOneki, katalogFirmaOneki, katalogOnayAkisiAcikMi, katalogStokKodu,
   katalogAgirlikAlanlari, logoAynasiTazeMi, katalogGkkAyari, katalogNetAgirlikKg, katalogOnayiBas, katalogOnekiTureUyarMi, katalogRolu, katalogSurumUyarMi, katalogTalebiBas, katalogTalepBicimiGecerliMi, katalogTalepYokMu, kartOnayi,
-  katalogTalepDenetle, katalogTalepUygulamaDenetle, katalogKaydiAlanlari, ayarBirimleri, ayarKaliteYogunluklari, ayarKategorileri, kartBilesenKimlikleri, kartOperasyonlari, kartRotaIcerigiDegistiMi, ROTALI_KART_ILETISI, hammaddeOlcuHatasi, hammaddeTanimHatasi, kartZorunluAlanEksigi, kartYerlilikHatasi, katalogSunucuAnahtari, yerTutucuAnahtarMi, kartSahipDenetimleri, kartSahipFirmaId, kartinTekSahibi, SAHIP_NEDENI_EN_AZ, type SahipDenetimi, kartTedarikciFirmaId, katalogAciklamalari, kartBirimDonusumu, kartBirimDonusumleri, kartBirimi, kartTedarikciKimlikleri, tedarikciDegistiMi, kartAletNo, kartAletNolari, kartAletNoYaz, eskiKalibrasyonAlanlariniKoru, denetlenecekKategoriler, MUKERRER_GEREKCE_ILETISI, mukerrerGerekcesiKisaMi, logoAciklamasiDegistiMi, logoAdiDegistiMi, logoBirimiDegistiMi, logoGuncellemeSonucuDurumu, logoKarsiligiHatasi, logoBirimSetiGecersizHatasi, logoDurumSirasi, logoEksikleri, logoHataMetni, ornekKartKimligi,
+  katalogTalepDenetle, katalogTalepUygulamaDenetle, katalogKaydiAlanlari, ayarBirimleri, ayarKaliteYogunluklari, ayarKategorileri, kartBilesenKimlikleri, kartOperasyonlari, kartRotaIcerigiDegistiMi, ROTALI_KART_ILETISI, hammaddeOlcuHatasi, hammaddeTanimHatasi, kartZorunluAlanEksigi, kartYerlilikHatasi, katalogSunucuAnahtari, katalogTipsizKaydi, yerTutucuAnahtarMi, kartSahipDenetimleri, kartSahipFirmaId, kartinTekSahibi, SAHIP_NEDENI_EN_AZ, type SahipDenetimi, kartTedarikciFirmaId, katalogAciklamalari, kartBirimDonusumu, kartBirimDonusumleri, kartBirimi, kartTedarikciKimlikleri, tedarikciDegistiMi, kartAletNo, kartAletNolari, kartAletNoYaz, eskiKalibrasyonAlanlariniKoru, denetlenecekKategoriler, MUKERRER_GEREKCE_ILETISI, mukerrerGerekcesiKisaMi, logoAciklamasiDegistiMi, logoAdiDegistiMi, logoBirimiDegistiMi, logoGuncellemeSonucuDurumu, logoKarsiligiHatasi, logoBirimSetiGecersizHatasi, logoDurumSirasi, logoEksikleri, logoHataMetni, ornekKartKimligi,
 } from './kurallar.ts';
 import type { BirimDonusumu, KimlikliKartOperasyonu, LogoFarkAlani, LogoGuncellemeSonucu, OrnekMalzemeAnahtari } from './kurallar.ts';
 import { musteriMalzemesiMi } from '#paylasilan/tedarik-tipi.ts';
@@ -826,8 +826,13 @@ export async function katalogKartiKaydet(
   const cakismaAlanlari = katalogCakismaAlanlari(malzemeAyari, tur);
   const sunucuAnahtari = katalogSunucuAnahtari(tur, g.kayit);
   const eskiAnahtar = kayitli && kayitli.tur === tur && !cakismaAlanlari && !yerTutucuAnahtarMi(kayitli.benzersizAnahtar) ? kayitli.benzersizAnahtar : null;
-  const varsayilanAnahtar = sunucuAnahtari === undefined ? g.ozet.benzersiz_anahtar?.trim() || null : sunucuAnahtari ?? eskiAnahtar;
-  const anahtar = cakismaAlanlari ? katalogKuralAnahtari(tur, cakismaAlanlari, g.kayit) : varsayilanAnahtar;
+  const anahtarKur = (k: Record<string, unknown>) => (cakismaAlanlari ? katalogKuralAnahtari(tur, cakismaAlanlari, k) : katalogSunucuAnahtari(tur, k) ?? null);
+  const tipsizKayit = katalogTipsizKaydi(tur, g.kayit);
+  const tipsizAnahtar = tipsizKayit && anahtarKur(tipsizKayit);
+  const varsayilanAnahtar = sunucuAnahtari === undefined ? g.ozet.benzersiz_anahtar?.trim() || null
+    : tipsizAnahtar !== null && tipsizAnahtar === eskiAnahtar ? eskiAnahtar : sunucuAnahtari ?? eskiAnahtar;
+  const guncelAnahtar = anahtarKur(g.kayit);
+  const anahtar = !cakismaAlanlari ? varsayilanAnahtar : tipsizAnahtar !== null && tipsizAnahtar === kayitli?.benzersizAnahtar ? tipsizAnahtar : guncelAnahtar;
   // Ekranın değişiklik talebi uygulanınca `mukerrerOnay` düşer (`talepOlustur`); anahtar aynıysa kayıtlı gerekçe korunur,
   // yoksa gerekçeli mükerrer kart bir daha güncellenemezdi.
   const gerekce = g.ozet.mukerrer_gerekcesi?.trim() || (kayitli && kayitli.benzersizAnahtar === anahtar ? kayitli.mukerrerGerekcesi : null) || null;
@@ -886,7 +891,10 @@ export async function katalogKartiKaydet(
   if (!cakismaAlanlari && !anahtar && katalogAnahtarZorunluMu(tur)) throw dogrulama('Bu malzeme türünde benzersiz anahtar zorunludur.', 'ozet.benzersiz_anahtar');
   if (mukerrerGerekcesiKisaMi(gerekce, kayitli?.mukerrerGerekcesi ?? null)) throw dogrulama(MUKERRER_GEREKCE_ILETISI, 'ozet.mukerrer_gerekcesi');
   if (anahtar && !gerekce && yeniDurum !== 'pasif') {
-    const ayni = await s.katalogAyniAnahtarli(db, anahtar, kimlik);
+    const aranan = tipsizAnahtar === null ? [anahtar] : [...new Set([guncelAnahtar ?? anahtar, tipsizAnahtar])];
+    const ayni = (await s.katalogAyniAnahtarli(db, aranan, kimlik))
+      .filter((k) => k.anahtar !== tipsizAnahtar || guncelAnahtar === tipsizAnahtar || anahtarKur(k.kayit) === guncelAnahtar)
+      .map((k) => ({ kimlik: k.kimlik, stokKodu: k.stokKodu }));
     if (ayni.length) throw cakisma(`Bu malzemenin kartı zaten var: ${ayni.map((k) => k.stokKodu).join(', ')}. Mevcut kartı kullan ya da gerekçe yaz.`, { kartlar: ayni });
   }
   const gkk = katalogGkkAyari(tur, g.ozet.gkk_gerekli);

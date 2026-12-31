@@ -37,7 +37,7 @@ for (const buyuk of [false, true]) {
       return r.fulfill({ json: baskilar.length === 1 ? { baskiId: 1, sonuc: 'hata', ileti: 'Yazıcıda kâğıt yok.', etiketSayisi: 0 } : { baskiId: 2, sonuc: 'gonderildi', ileti: null, etiketSayisi: 2 } });
     });
     await ac('/kalite-merkezi');
-    await page.getByRole('region', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-UE-0201' }).getByRole('button', { name: 'Karar ver' }).click();
+    await page.getByRole('table', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-UE-0201' }).click();
     const panel = page.getByRole('dialog', { name: 'Hatalı parça · ORN-UE-0201 · Op 20' });
     await panel.getByLabel('Karar verilecek adet').fill('2');
     await panel.getByRole('button', { name: /^Hurda/ }).click();
@@ -72,7 +72,7 @@ for (const buyuk of [false, true]) {
     if (buyuk) await yazi130(page);
     await siradakiSahte(page);
     await ac('/kalite-merkezi');
-    await page.getByRole('region', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-UE-0201' }).getByRole('button', { name: 'Karar ver' }).click();
+    await page.getByRole('table', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-UE-0201' }).click();
     const panel = page.getByRole('dialog', { name: 'Hatalı parça · ORN-UE-0201 · Op 20' });
     await panel.getByLabel('Karar verilecek adet').fill('2');
     await panel.getByRole('button', { name: /^Hurda/ }).click();

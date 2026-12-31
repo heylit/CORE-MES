@@ -313,6 +313,7 @@
 }
 .tc-rr1-pick:hover { border-color: var(--ink); }
 .tc-rr1-pn { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tc-rr1-ptip { display: block; color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
 
 .tc-rr1-noroute { padding: var(--b-3); color: var(--muted); }
 .tc-rr1-abbr { font-weight: 700; letter-spacing: .04em; font-size: var(--yazi-xs); }

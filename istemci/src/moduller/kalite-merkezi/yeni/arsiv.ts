@@ -2,7 +2,7 @@ import { ayEkle, bugun } from './kurallar.ts';
 import { KAPALI } from './sabitler.ts';
 import type { KmKayit, KmKoleksiyonTipleri } from './tipler.ts';
 
-const ARSIV_AYI = 24;
+export const ARSIV_AYI = 24;
 export type ArsivKolu = 'ncr' | 'capa' | 'vir' | 'insp' | 'lot' | 'frm';
 
 const KAPANDI: { [K in ArsivKolu]: (r: KmKoleksiyonTipleri[K]) => boolean } = {

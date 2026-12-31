@@ -1,4 +1,7 @@
+import { parcaSayisi } from '../../ortak/veri/is-malzemesi.ts';
 import { miktarGirdisi, miktarMetni } from './gorunum.ts';
+
+export { parcaSayisi };
 
 // 4698: ara adım parçası stokta hammaddesinin biriminde durur; satırın birAdet'i bir parçanın kaç birim olduğunu söyler. Operatör parça
 // sayar: satır ve kutu adet gösterir, sunucuya stok miktarı gider. birAdet yoksa bir parça bir birimdir ya da oranı bilinmez, sayı olduğu gibidir.
@@ -6,12 +9,6 @@ import { miktarGirdisi, miktarMetni } from './gorunum.ts';
 type BirAdet = number | undefined;
 export interface Olcu { birAdet?: number | undefined; birim?: string | undefined }
 
-// Stok üç ondalığa yukarı yuvarlanır; o kadarlık fark tam parçayı "2,997 adet" göstermesin.
-export function parcaSayisi(miktar: string | number, birAdet: number): number {
-  const n = Number(miktar) / birAdet;
-  const tam = Math.round(n);
-  return Math.abs(n - tam) <= Math.min(0.49, Math.max(0.01, 0.0011 / birAdet)) ? tam : Math.round(n * 1000) / 1000;
-}
 const adedi = (miktar: string, birAdet: BirAdet): string => (birAdet === undefined ? miktar : String(parcaSayisi(miktar, birAdet)));
 
 export const adetSayisi = (miktar: string, { birAdet }: Olcu): string => miktarMetni(adedi(miktar, birAdet));

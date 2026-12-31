@@ -90,23 +90,23 @@ test('DÖF ve hatalı parça: sayfa açıkken kayıt açılır ve öteki kayda g
   const ek = randomUUID().slice(0, 8);
   for (const [koleksiyon, no] of [['capa', 'DOF'], ['ncr', 'NCR']] as const) {
     for (const x of ['A', 'B']) {
-      await yaz(page.request, `/kalite-merkezi/kayitlar/${koleksiyon}/orn-${ek}-${x}/yaz`, {
+      await yaz(page.request, `/kalite-merkezi/kayitlar/${koleksiyon}/orn-${koleksiyon}-${ek}-${x}/yaz`, {
         govde: { no: `ORN-${no}-${ek}-${x}`, baslik: `ORN kayıt ${x}`, tanim: `ORN kayıt ${x}`, tarih: BAS, acilis: BAS, termin: SON, durum: 'Açık', adim: 0 }, surum: null,
       });
     }
   }
-  const yol = (g: string, x: string) => `/kalite-merkezi/${g}?ac=orn-${ek}-${x}`;
+  const yol = (g: 'dof' | 'uygunsuzluklar', x: string) => `/kalite-merkezi/${g}?ac=orn-${g === 'dof' ? 'capa' : 'ncr'}-${ek}-${x}`;
   await bildirimler(page, [
     { ad: 'ORN DÖF A', yol: yol('dof', 'A') }, { ad: 'ORN DÖF B', yol: yol('dof', 'B') }, { ad: 'ORN DÖF silinmiş', yol: yol('dof', 'yok') },
     { ad: 'ORN NCR A', yol: yol('uygunsuzluklar', 'A') }, { ad: 'ORN NCR B', yol: yol('uygunsuzluklar', 'B') },
   ]);
-  await ac('/kalite-merkezi/dof');
+  await ac('/kalite-merkezi/uygunsuzluklar');
   for (const [ad, no] of [['DÖF', 'DOF'], ['NCR', 'NCR']] as const) {
     for (const x of ['A', 'B', 'B']) {
       await dokun(page, `ORN ${ad} ${x}`);
       const pencere = page.getByRole('dialog').filter({ hasText: `ORN-${no}-${ek}-${x}` });
       await expect(pencere).toBeVisible();
-      await pencere.getByRole('button', { name: 'Vazgeç', exact: true }).click();
+      await pencere.getByRole('button', { name: 'Kapat', exact: true }).first().click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
     }
   }

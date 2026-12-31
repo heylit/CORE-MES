@@ -281,13 +281,18 @@ function patlatmaRotasi(revizyonId: number, icerik: Icerik): PatlatmaRotasi {
 // Kökün rotası verilen revizyondur; alt ürünler emir türünün rotasının yürürlükteki revizyonuyla açılır (türe bağlı rota yoksa
 // Standart, 3247 a). Türe bağlı rotası yürürlükte olmayan alt ürün Seri (Standart) rotasıyla açılır (3411 a).
 // Döngüde zaten okunmuş ürün yeniden okunmaz, döngüyü kural (rotaPatlat) yol üzerinden bulur.
-async function patlatmaRotalari(db: Db, kok: number, kokRevizyon: number, emirTuru: EmirTuru | null): Promise<Map<number, PatlatmaRotasi>> {
+// rotalari (5693): malzeme -> rota; açık emirdeki parça, emrin türü ya da türün rotası sonradan değişse de açıldığı rotada kalır.
+async function patlatmaRotalari(db: Db, kok: number, kokRevizyon: number, emirTuru: EmirTuru | null, rotalari: ReadonlyMap<number, number>): Promise<Map<number, PatlatmaRotasi>> {
   const kokIcerik = await s.icerikOku(db, kokRevizyon);
   const rotalar = new Map<number, PatlatmaRotasi>([[kok, patlatmaRotasi(kokRevizyon, kokIcerik)]]);
   let sinir = [...new Set(kokIcerik.bilesenler.map((b) => b.malzemeId))];
   for (let derinlik = 0; sinir.length > 0 && derinlik <= PATLATMA_AZAMI_KATMAN; derinlik += 1) {
     const yeni = sinir.filter((m) => !rotalar.has(m));
-    const idler = await alturunRevizyonlari(db, yeni, emirTuru);
+    const idler = await alturunRevizyonlari(db, yeni.filter((m) => !rotalari.has(m)), emirTuru);
+    for (const m of yeni) {
+      const rotaId = rotalari.get(m), yururluk = rotaId === undefined ? null : await s.rotaninYururlugu(db, rotaId);
+      if (yururluk !== null) idler.set(m, yururluk.id);
+    }
     const icerikler = await s.iceriklerOku(db, [...idler.values()]);
     const sonraki: number[] = [];
     for (const [urun, rid] of idler) {
@@ -309,9 +314,9 @@ async function alturunRevizyonlari(db: Db, urunler: readonly number[], emirTuru:
 // Patlatma kurulamazsa ileti ürün kodlarıyla yolu gösterir (döngü ya da katman sınırı).
 // Sınır yalnız önizlemededir (4309 D1); emir açılışı (patlat) sınırsız çağırır.
 export async function patlatmaKur(
-  db: Db, revizyonId: number, kokMalzemeId: number, emirTuru: EmirTuru | null = null, sinir?: number,
+  db: Db, revizyonId: number, kokMalzemeId: number, emirTuru: EmirTuru | null = null, sinir?: number, rotalari: ReadonlyMap<number, number> = new Map(),
 ): Promise<{ satirlar: PatlamisSatir[]; derinlik: number; kesilenler: KesilenParca[] } | { ileti: string }> {
-  const p = rotaPatlat(kokMalzemeId, await patlatmaRotalari(db, kokMalzemeId, revizyonId, emirTuru), sinir);
+  const p = rotaPatlat(kokMalzemeId, await patlatmaRotalari(db, kokMalzemeId, revizyonId, emirTuru, rotalari), sinir);
   if (!('ileti' in p)) return p;
   if (p.yol === undefined) return { ileti: p.ileti };
   const adlar = await urunOzetleri(db, p.yol);

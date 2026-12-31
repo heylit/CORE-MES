@@ -107,7 +107,7 @@ for (const buyuk of [false, true]) {
     if (buyuk) await yazi130(page);
     await siradakiSahte(page);
     await ac('/kalite-merkezi');
-    await page.getByRole('region', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-UE-0201' }).getByRole('button', { name: 'Karar ver' }).click();
+    await page.getByRole('table', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-UE-0201' }).click();
     const p = page.getByRole('dialog', { name: 'Hatalı parça · ORN-UE-0201 · Op 20' });
     await p.getByRole('button', { name: /^Rework/ }).click();
     await p.getByRole('button', { name: 'Majör' }).click();

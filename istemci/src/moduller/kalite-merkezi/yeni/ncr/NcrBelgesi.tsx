@@ -2,6 +2,7 @@ import { Belge, BelgeBasi, Imza } from '../Belge.tsx';
 import { trd } from '../bicim.ts';
 import type { Ncr } from '../tipler.ts';
 import type { KmVerisi } from '../veri.ts';
+import './ncr.css';
 
 // KF-01 uygunsuzluk raporu (uygulamadaki ncrDocHTML), bugünkü sayfa düzeninde (203 a).
 export function NcrBelgesi({ veri, n }: { veri: Pick<KmVerisi, 'ayarlar' | 'tpl' | 'sup'>; n: Partial<Ncr> }) {

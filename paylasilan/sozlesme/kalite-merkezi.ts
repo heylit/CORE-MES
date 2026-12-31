@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { kararEtiketi } from './karar-etiketi.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { sifirOlabilirMiktar } from './stok.ts';
@@ -43,7 +44,7 @@ export const kmDosyaParametresi = z.object({ kimlik });
 export const kmDegisiklikSorgusu = z.object({ sonra: z.coerce.number<number>().int().nonnegative().prefault(0) });
 const kayitSurumu = z.number().int().positive();
 // degisti: kaydın son yazılışı; listenin Arşiv süzgeci kapanış günü olmayan kayıtta buna bakar (5364).
-const degisiklik = z.object({ koleksiyon: z.string(), kimlik: z.string(), govde: govde.nullable(), surum: kayitSurumu, degisti: zamanSemasi });
+const degisiklik = z.object({ koleksiyon: z.string(), kimlik: z.string(), govde: govde.nullable(), surum: kayitSurumu, degisti: zamanSemasi, iz: kayitIziSemasi.optional() });
 export const kmDegisiklikCevabi = z.object({ surum: z.number().int().nonnegative(), degisiklikler: z.array(degisiklik) });
 
 // Beklenen sürüm zorunludur: istemcinin gördüğü kayıt sürümü, kaydı yok (ya da silinmiş) biliyorsa null. Arada başkası
@@ -74,7 +75,11 @@ export const kmOnaylaGovdesi = kmYazGovdesi.extend({
 const karantinaPartisi = z.object({
   partiId: z.number().int(), lotNo: z.string().nullable(), redMiktar: z.string(), sayimdaBulunan: z.string().nullable(), onerilen: z.string().optional(), notlar: z.array(z.string()).optional(),
 });
-export const kmKarantinaPartileriCevabi = z.object({ partiler: z.array(karantinaPartisi) });
+// kalan: bırakan ya da yeniden işleyen kararla kapanmış kaydın lotlarında kırmızı kalan parça ve nedeni, lot başına cümle.
+export const kmKarantinaPartileriCevabi = z.object({ partiler: z.array(karantinaPartisi), kalan: z.array(z.string()).optional() });
+// Aynı kararlarla kapanmış uygunsuzluklardan, kendi ayırdığı parçası hâlâ kırmızı duranlar.
+export const kmKirmiziKalanlarCevabi = z.object({ kalanlar: z.array(z.object({ kimlik: z.string(), miktar: z.string() })) });
+export type KmKirmiziKalanlarCevabi = z.output<typeof kmKirmiziKalanlarCevabi>;
 // 5380: bırakılacak bir partinin miktarı bildirilmediyse ya da pencere açıkken değiştiyse kapanış yazılmaz, 409 ONAY_GEREKLI bu ayrıntıyla döner; kişi
 // miktarları yazınca aynı istek `serbestMiktarlar` ile yinelenir. Liste boşsa bırakılacak parça kalmamıştır.
 export const kmKarantinaSorusu = z.object({ karantinaPartileri: z.array(karantinaPartisi) });
@@ -579,6 +584,30 @@ export const kmGirisKayitlariSorgusu = z.object({ baslangic: tarihSemasi, bitis:
   .refine((s) => s.baslangic <= s.bitis, { message: 'Başlangıç bitişten sonra olamaz.', path: ['baslangic'] });
 export const kmGirisKayitlariCevabi = z.object({ kayitlar: z.array(kmGirisKaydi), fason: z.array(kmFasonGkkKarari), sinirda: z.boolean() });
 export type KmGirisKayitlariCevabi = z.output<typeof kmGirisKayitlariCevabi>;
+// Kayıtlar listesinin sunucudan gelen satırları: biten giriş kontrolleri (satın alma, müşteri iadesi, fason) ve kararı verilmiş hatalı parçalar.
+// Yalnız liste satırı kadar alan; ayrıntı kaydın kendi ucundadır. Tür başına en çok KM_KARAR_OZETI_SINIRI satır, son karar üstte; kesilen tür
+// `kesilen`dedir.
+export const KM_KARAR_OZETI_SINIRI = 5000;
+export const KM_KARAR_OZETI_TURLERI = ['giris', 'fason', 'hatali'] as const;
+export const kmGirisOzeti = kmGirisKaydi.pick({
+  malKabulSatirId: true, gkkNo: true, malKabulNo: true, malzemeKod: true, malzemeAd: true, birim: true, partiEtiketi: true, tedarikciAdi: true, siparisNo: true, miktar: true,
+  kabulMiktar: true, hataliMiktar: true, gkkKisiAd: true, karar: true, ncrNo: true, kararKisiAd: true, kararZaman: true,
+}).extend({
+  iade: z.boolean(), musteriAdi: z.string().nullable(), gkkZaman: zamanSemasi,
+  iadeKarari: z.object({ ozet: z.string().nullable(), satirlar: z.array(kmIadeKararSatiri.pick({ karar: true, miktar: true, saglam: true })) }).nullable(),
+});
+export const kmFasonOzeti = kmFasonGkkKarari.extend({ parcaNo: z.string().nullable(), parcaAd: z.string().nullable() });
+export const kmHataliOzeti = z.object({
+  id: z.number().int().positive(), uretimEmriId: z.number().int().positive(), emirNo: z.string(), parcaNo: z.string(), parcaAd: z.string(), opNo: z.number().int(), lotNo: z.string().nullable(), neden: z.string(),
+  adet: z.number().int().positive(), karar: z.enum(HATALI_KARARLARI), kararKisiAd: z.string().nullable(), kararZamani: zamanSemasi, ncrKimlik: z.string().nullable(),
+});
+export const kmKararOzetleriCevabi = z.object({
+  girisler: z.array(kmGirisOzeti), fason: z.array(kmFasonOzeti), hatalilar: z.array(kmHataliOzeti), kesilen: z.array(z.enum(KM_KARAR_OZETI_TURLERI)),
+});
+export type KmGirisOzeti = z.output<typeof kmGirisOzeti>;
+export type KmFasonOzeti = z.output<typeof kmFasonOzeti>;
+export type KmHataliOzeti = z.output<typeof kmHataliOzeti>;
+export type KmKararOzetleriCevabi = z.output<typeof kmKararOzetleriCevabi>;
 export const kmGirisKararGovdesi = z.object({
   karar: z.enum(KM_GIRIS_KARARLARI),
   ncrKimlik: kimlik,

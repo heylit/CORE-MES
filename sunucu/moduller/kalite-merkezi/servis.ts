@@ -18,12 +18,12 @@ import type { KmDofKapatGovdesi, KmEmirKaynagi, KmGirisKarari, KmEmirKaynaklariC
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import type { Siparis } from '#paylasilan/sozlesme/siparisler.ts';
-import type { KmDegisiklikCevabi, KmOlcuAletleriCevabi, KmDosyaCevabi, KmGecmisCevabi, KmIlkParcaBekleyenCevabi, KmIlkParcaCevabi, KmKarantinaPartileriCevabi, KmKarantinaSorusu, KmKimlikCevabi, KmOnaylaCevabi, KmOnaylaGovdesi, KmOzetCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmDegisiklikCevabi, KmOlcuAletleriCevabi, KmDosyaCevabi, KmGecmisCevabi, KmIlkParcaBekleyenCevabi, KmIlkParcaCevabi, KmKarantinaPartileriCevabi, KmKirmiziKalanlarCevabi, KmKarantinaSorusu, KmKimlikCevabi, KmOnaylaCevabi, KmOnaylaGovdesi, KmOzetCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { aletlerVeKayitlari } from '../kalibrasyon/disari.ts';
 import { hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
-import { kisiAdlari, kisiBayrakliMi, kisileriListele } from '../kisiler/disari.ts';
+import { kayitIzleri, kisiAdlari, kisiBayrakliMi, kisileriListele } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeMaliyetBilgileri, malzemeNoKoddan, malzemeOlculeri, malzemeOperasyonlari, malzemeOzetleri, malzemeResimAnahtarlari, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import * as tdKaliteBilgisi from './td-kalite-bilgisi/servis.ts';
@@ -40,7 +40,7 @@ import { projeKodAdlari } from '../projeler/disari.ts';
 import { reworkSecenekleri } from '../rota/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
-  ayrilanBekleyenPartiMi, birakilacakHaller, firmadakiniRedYap, firmadakiRediBirak, serbestKalanAdet, fasonAcikKaldi, fasonDonusunuIsle, GIRIS_KONTROLU, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, lotlarinGkkSatirlari, lotlarinRedPaylari, type LotunRedi, type RedPayi, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, iadeSatirlari, partilerinIadeSatirlari, uygunsuzlukLotlariniKilitle, uygunsuzluktanBirak,
+  ayrilanBekleyenPartiMi, birakilacakHaller, firmadakiniRedYap, firmadakiRediBirak, serbestKalanAdet, fasonAcikKaldi, fasonDonusunuIsle, GIRIS_KONTROLU, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, kirmizisiDuranLotlar, lotlarinGkkSatirlari, lotlarinRedPaylari, type LotunRedi, type RedPayi, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, iadeSatirlari, partilerinIadeSatirlari, uygunsuzlukLotlariniKilitle, uygunsuzluktanBirak,
   benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, lottanDoganlar, sonStokHareketi, urunuBekleyenIsler, ustIstekiKirmizilar, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
 } from '../stok/disari.ts';
 import {
@@ -50,7 +50,7 @@ import {
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
   HATALI_NCR_KAYNAGI, binde, bindeMetni, ayrilacakMiktar, ncrKarantinaMiktari, HATALI_NCR_TANIM_ONEKI, kaynakEmirBagi, ncrAcikMi, ncrKapanisMaddesi, olcumKapanisMaddesi, onayAlaniVarMi, onayDegeriGecerliMi, onayDegisiklikleri, onayiGeriAlinmis, onayliFormMu, onayliFormReddi, pinsiz, sunucuOnayi,
-  OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisDenetimDofuMu, kapanmisKayitMi, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
+  OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisDenetimDofuMu, kapanmisKayitMi, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz, izGosterilir, kayitIziHami,
 } from './kurallar.ts';
 import { DEGISIKLIK_NCR_KAYNAGI } from './degisiklik-uygunsuzlugu-kurallar.ts';
 import { type AyirmaIletisi, ayirmaIletisi, ayirmaSoylenir, bosDoganlarsiz, type EslesmemeNedeni } from './ayirma-iletisi-kurallar.ts';
@@ -65,8 +65,8 @@ import { muayeneGeriAlmaGerekcesi, muayeneNcrGovdesi, muayeneNcrKarari, muayeneN
 import { ayrilanNcrGovdesi, type AyrilanNcrGirdisi, HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, isEmriAqlKurallari, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { GIRIS_KARNE_ANAHTARI, girisKarneSatiri, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
-import { iadeKararMetni, iadeKararOzeti, iadeKarariDurumu } from './iade-karari-kurallar.ts';
+import { GIRIS_KARNE_ANAHTARI, girisKarneSatiri, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
+import { girisSonucu, iadeKararMetni, iadeKararOzeti, iadeKarariDurumu } from './iade-karari-kurallar.ts';
 import { balonOlcumleri } from '#paylasilan/olcum-gecerliligi.ts';
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar, tarihsizAcikKayitlar as tarihsizAyikla } from './kurallar.ts';
@@ -95,7 +95,17 @@ type SerbestMiktarlar = NonNullable<KmOnaylaGovdesi['serbestMiktarlar']>;
 export async function degisiklikler(db: Db, sonra: number, yonetici: boolean): Promise<KmDegisiklikCevabi> {
   const satirlar = await sorgular.degisiklikler(db, sonra);
   const surum = satirlar.length === 0 ? Math.max(sonra, await sorgular.sonSurum(db)) : satirlar[satirlar.length - 1]!.surum;
-  return { surum, degisiklikler: degisiklikleriSuz(satirlar, yonetici) };
+  // İz kullanıcı kayıtları süzüldükten sonra eklenir: yönetici olmayana kullanıcı kaydının açanı da gitmez.
+  const gorunen = degisiklikleriSuz(satirlar, yonetici);
+  const izliler = gorunen.filter(izGosterilir);
+  const izler = new Map((await kayitIzleri(db, izliler.map(kayitIziHami))).map((iz, i) => [izliler[i]!.surum, iz]));
+  return {
+    surum,
+    degisiklikler: gorunen.map(({ yazanId: _y, ilkYazanId: _i, ilkYazildi: _z, ...d }) => {
+      const iz = izler.get(d.surum);
+      return iz === undefined ? d : { ...d, iz };
+    }),
+  };
 }
 export async function kisiDegisiklikleri(db: Db, kullanici: Kullanici, sonra: number): Promise<KmDegisiklikCevabi> {
   return degisiklikler(db, sonra, await kisiBayrakliMi(db, kullanici.id));
@@ -392,9 +402,9 @@ export async function acikNcrPartileri(db: Db, partiIdler: readonly number[], ha
 }
 // 5385: başka açık kaydın ayırdığı ya da kırmızı saydığı parçanın durduğu lotlar, lot numarası bugün o kayda uymasa da.
 // tasinan: parçası bu lota sonradan geçmiş kayıt lotun hepsini tutmaz; kapanış onu pay pay ayırır (5398). Malzemesi açık kayıtta olan ürünün lotu da bu yüzden
-// tutulmaz: o lotun kendi lot reddi kalkabilmelidir.
+// tutulmaz: o lotun kendi lot reddi kalkabilmelidir. bosalan (5572): kaydın saydığı kırmızısı ürüne sarf edilmiş lotlar; kırmızısı kalmasa da söylenir.
 export async function acikKaydinKirmizisi(
-  db: Db, partiIdler: readonly number[], haricKimlik = '', tasinan: (sahip: string, partiId: number) => boolean = () => false,
+  db: Db, partiIdler: readonly number[], haricKimlik = '', tasinan: (sahip: string, partiId: number) => boolean = () => false, bosalan: readonly number[] = [],
 ): Promise<ReadonlySet<number>> {
   const redler = await lotlarinRedPaylari(db, partiIdler);
   const sayanlar = (await sorgular.lotlardanSayanlar(db, partiIdler)).filter((k) => k.kimlik !== haricKimlik && !kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, k.govde));
@@ -402,7 +412,7 @@ export async function acikKaydinKirmizisi(
   const { govdeler } = await payUygunsuzluklari(db, redler);
   const acik = (sahip: string): boolean => { const g = sahip === haricKimlik ? undefined : govdeler.get(sahip); return g !== undefined && !kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, g); };
   const tutar = (partiId: number, p: KapanisPayi): boolean => dogrudanSahipler(p).some((s) => acik(s) && !tasinan(s, partiId));
-  return new Set([...redler].filter(([partiId, { paylar }]) => paylar.length > 0 && (sayilan.has(partiId) || paylar.some((p) => tutar(partiId, p)))).map(([partiId]) => partiId));
+  return new Set([...bosalan.filter((p) => sayilan.has(p)), ...[...redler].filter(([partiId, { paylar }]) => paylar.length > 0 && (sayilan.has(partiId) || paylar.some((p) => tutar(partiId, p)))).map(([partiId]) => partiId)]);
 }
 // Kapanışta parçası bırakılmayan lotlar. Sevk engeli yalnız acikNcrPartileri'dir.
 const acikUygunsuzlukTutar = async (db: Db, partiIdler: readonly number[], haricKimlik: string, tasinan?: (sahip: string, partiId: number) => boolean): Promise<ReadonlySet<number>> =>
@@ -839,8 +849,20 @@ async function birakilmamisUyarisi(db: Db, kimlik: string, govde: Govde): Promis
 export async function karantinaPartileri(db: Db, kimlik: string): Promise<KmKarantinaPartileriCevabi> {
   const govde = await sorgular.kayitGovdesi(db, UYGUNSUZLUK_KOLEKSIYONU, kimlik);
   if (govde === null) return { partiler: [] };
-  const { lotlar, adi } = await kapanisiOku(db, kimlik, govde);
-  return { partiler: sorulacakLotlar(lotlar, adi) };
+  const { lotlar, adi, uyarilar } = await kapanisiOku(db, kimlik, govde);
+  const kapandi = kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, govde) && (serbestBirakanMrb(govde) !== null || yenidenIsleMi(govde));
+  return { partiler: sorulacakLotlar(lotlar, adi), ...(kapandi ? { kalan: [...uyarilar, ...lotlar.flatMap((lot) => kapanisUyarilari(lot, adi, []))] } : {}) };
+}
+// Kapanan kayıt işin bittiğini söyler; bırakılmayan parçası olan listede görünsün diye.
+export async function kirmiziKalanlar(db: Db): Promise<KmKirmiziKalanlarCevabi> {
+  const kapananlar = (await sorgular.kapaliNcrler(db, UYGUNSUZLUK_KAPALI)).filter((n) => serbestBirakanMrb(n.govde) !== null || yenidenIsleMi(n.govde));
+  const defterler = await sorgular.karantinaDefterleri(db, kapananlar.map((n) => n.kimlik));
+  const lotlar = await kirmizisiDuranLotlar(db, [...new Set((await hareketPartileri(db, defterler.map((d) => d.hareketId))).values())]);
+  const kalan = new Map(kapananlar.map((n) => [n.kimlik, 0n]));
+  for (const { paylar } of (await lotlarinRedPaylari(db, lotlar)).values()) {
+    for (const p of paylar) if (p.tur === 'uygunsuzluk' && p.sahip !== null && kalan.has(p.sahip)) kalan.set(p.sahip, kalan.get(p.sahip)! + p.miktar);
+  }
+  return { kalanlar: [...kalan].filter(([, m]) => m > 0n).map(([kimlik, m]) => ({ kimlik, miktar: bindeMetni(m) })) };
 }
 
 export const metinAlani = (d: unknown): string | null => (typeof d === 'string' && d.trim() !== '' ? d.trim() : null);
@@ -859,7 +881,11 @@ export async function sil(
   if (onayliFormReddi(koleksiyon, onceki, null)) throw cakisma(ILETILER.onayliForm);
   if (kapanmisKayitMi(koleksiyon, onceki)) throw cakisma(ILETILER.kapanmisKayit);
   if (await kapaliDofEkiMi(db, koleksiyon, onceki)) throw cakisma(ILETILER.dofEkiKapali);
-  if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU) { await iadeKarariniDenetle(db, kimlik); await hataliNcrDenetle(db, kimlik, onceki, null); }
+  if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU) {
+    if (onceki !== null && await sorgular.ncrBagliMi(db, kimlik)) throw cakisma(ILETILER.ncrBagliSilinmez);
+    await iadeKarariniDenetle(db, kimlik);
+    await hataliNcrDenetle(db, kimlik, onceki, null);
+  }
   if (beklenen === null) {
     if (await sorgular.doluMu(db, koleksiyon, kimlik)) throw eskiSurum();
     return { surum: await sorgular.sonSurum(db) };
@@ -1225,11 +1251,9 @@ async function girisKayitlari(db: Db, idler: readonly number[], liste = false): 
     const gkk = kararlar.find((k) => k.malKabulSatirId === s.malKabulSatirId && k.asama === 'gkk') ?? null;
     const tekKarar = kararlar.find((k) => k.malKabulSatirId === s.malKabulSatirId && k.asama === 'karar') ?? null;
     const adetli = iadeKararlari.filter((k) => k.malKabulSatirId === s.malKabulSatirId);
-    // Adetli karardan önce kapanmış iadenin tek kararı durur.
-    const iadeDurumu = s.malKabulTuru === 'iade' && gkk !== null && tekKarar === null ? iadeKarariDurumu(gkk.hataliMiktar, adetli) : null;
+    const { durum, iadeDurumu, adetliKarar } = girisSonucu(s.malKabulTuru === 'iade', gkk, tekKarar, adetli);
     const son = adetli.at(-1);
-    const ozet = iadeDurumu?.bitti === true ? iadeKararOzeti(adetli) : null;
-    const karar = tekKarar ?? (ozet === null || son === undefined ? null : { karar: ozet.karar, ncrNo: son.ncrNo, kisiId: son.kisiId, zaman: son.zaman, aciklama: ozet.not, yenisiBeklenir: null });
+    const karar = tekKarar ?? (adetliKarar === null ? null : { karar: adetliKarar.ozet.karar, ncrNo: adetliKarar.son.ncrNo, kisiId: adetliKarar.son.kisiId, zaman: adetliKarar.son.zaman, aciklama: adetliKarar.ozet.not, yenisiBeklenir: null });
     const m = malzemeler.get(s.malzemeId);
     const sp = s.siparisSatirId === null ? undefined : siparisler.get(s.siparisSatirId);
     const t = s.siparisSatirId === null ? undefined : talepler.get(s.siparisSatirId);
@@ -1238,7 +1262,7 @@ async function girisKayitlari(db: Db, idler: readonly number[], liste = false): 
     return {
       malKabulSatirId: s.malKabulSatirId, gkkNo: gkk?.gkkNo ?? null, gkkTuru: gkkTuru(m?.tur ?? null), malKabulNo: s.malKabulNo, iade: s.malKabulTuru === 'iade', iadeBilgisi: iadeler.get(s.malKabulSatirId) ?? null, zaman: s.zaman, malzemeId: s.malzemeId, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null,
       birim: m?.birim ?? null, partiId: s.partiId, partiEtiketi: s.partiEtiketi, sertifikaVar: s.sertifikaVar, yenidenGiris: yenidenGirenler.get(s.malKabulSatirId) ?? null, tedarikciAdi: sp?.tedarikciAdi ?? null,
-      siparisNo: sp?.siparisNo ?? null, miktar: s.miktar, durum: iadeDurumu === null ? girisDurumu(gkk, karar) : iadeDurumu.bitti ? 'kapandi' : 'karar_bekliyor',
+      siparisNo: sp?.siparisNo ?? null, miktar: s.miktar, durum,
       iadeKarari: iadeDurumu === null ? null : {
         bekleyen: iadeDurumu.bekleyen, yenidenIslenen: iadeDurumu.yenidenIslenen, ozet: iadeKararMetni(adetli, m?.birim ?? null) || null,
         satirlar: adetli.map((x) => ({

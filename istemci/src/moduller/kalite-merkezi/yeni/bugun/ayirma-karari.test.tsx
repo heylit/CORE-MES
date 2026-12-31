@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmAyirma, KmAyirmaAyrintisi, KmAyirmaKarariCevabi, KmAyirmaOnizlemesi } from '#paylasilan/sozlesme/kalite-merkezi-ayirma.ts';
-import { kmAc, MUHENDIS, OKUYAN } from '../test-ortak.tsx';
+import { kmAc, MUHENDIS, OKUYAN, isAc, isSatiri } from '../test-ortak.tsx';
 import { ayirmaSecenekleri } from './AyirmaKarari.tsx';
 
 // 4877 D3c: sınır dışı ölçümle ayrılan parçanın kararı. Saat sabit (4155); kayıtlar ve adlar sentetiktir.
@@ -32,7 +32,6 @@ function ac(v: Sunucu, k = MUHENDIS) {
   });
   return s;
 }
-const satiri = async () => (await within(await screen.findByRole('table', { name: 'Kalite işleri' })).findByText('ORN-UE-0007 · Op 20')).closest('tr')!;
 const pencere = async (hazir: string | RegExp = 'Sağlam') => {
   const p = within(await screen.findByRole('dialog', { name: 'Ayrılan parça · ORN-UE-0007 · Op 20' }));
   await p.findByRole('button', { name: hazir });
@@ -55,15 +54,16 @@ describe('ayrılan parçanın kararı', () => {
 
   it('şeritteki İşler sayısı ayrılan parçayı da sayar: listedeki satır sayısıyla aynıdır', async () => {
     const s = ac({ a: ayrinti() });
-    await satiri();
+    await isSatiri('ORN-UE-0007');
     const n = within(screen.getByRole('table', { name: 'Kalite işleri' })).getAllByRole('row').length - 1;
     await waitFor(() => { expect(s.serit.sayaclar).toMatchObject({ today: n }); });
   });
 
   it('satır adedi, ölçüyü ve ayrılmayanı yazar; onay yetkisi olmayandan liste istenmez', async () => {
     ac({ a: ayrinti() });
-    const s = within(await satiri());
-    expect([s.getByText('Ayrılan parça'), s.getByText('8 parça ayrıldı'), s.getByText('Balon 2: 20,5'), s.getByText('20 dk bekliyor'), s.getByText(/3 adet sonraki adımda/)].length).toBe(5);
+    const s = (await isSatiri('ORN-UE-0007'));
+    for (const x of [/8 parça ayrıldı/, /balon 2 sınır dışı, 20,5/, /20 dk/]) expect(s.textContent).toMatch(x);
+    expect(within(s).getByTitle(/3 adet sonraki adımda.*Ölçen: Deneme Operatör/)).toBeTruthy();
     cleanup();
     const o = ac({ a: ayrinti() }, OKUYAN);
     await screen.findByText(/Bekleyen iş yok/);
@@ -73,7 +73,7 @@ describe('ayrılan parçanın kararı', () => {
   it('adedin bir kısmı sağlam denir, kalanı aynı pencerede bekler; hatalı için neden ister', async () => {
     const v: Sunucu = { a: ayrinti({ kalan: [] }) };
     const s = ac(v);
-    fireEvent.click(within(await satiri()).getByRole('button', { name: 'Karar ver' }));
+    await isAc('ORN-UE-0007');
     let p = await pencere(/^Sağlam/);
     expect(p.getByText('Ne yapılacağını seçin.')).toBeTruthy();
     karar(p, /^Sağlam/);
@@ -97,7 +97,7 @@ describe('ayrılan parçanın kararı', () => {
   it('birden çok lotta bir kısmına karar verirken lot ister; ilerleyen parça hatalı yazılamaz', async () => {
     const v: Sunucu = { a: ayrinti({ kalan: [], lotlar: [{ refakatPartisiId: 41, etiket: 'ORN-L1', adet: 5 }, { refakatPartisiId: null, etiket: null, adet: 3 }], yerinde: 2, hataliYolu: 'red' }) };
     const s = ac(v);
-    fireEvent.click(within(await satiri()).getByRole('button', { name: 'Karar ver' }));
+    await isAc('ORN-UE-0007');
     const p = await pencere(/^Sağlam/);
     expect(p.getByText('6 adet sonraki adıma geçmiş ya da taşınmış')).toBeTruthy();
     karar(p, /^Sağlam/);
@@ -117,8 +117,8 @@ describe('ayrılan parçanın kararı', () => {
   it('ayrılmayan gerekçeyle kapatılır', async () => {
     const v: Sunucu = { a: ayrinti({ acik: 0, lotlar: [], yerinde: 0 }) };
     const s = ac(v);
-    expect(within(await satiri()).getByText('Ayrılmayan parça')).toBeTruthy();
-    fireEvent.click(within(await satiri()).getByRole('button', { name: 'Karar ver' }));
+    expect(within(await isSatiri('ORN-UE-0007')).getByText('Ayrılmayan parça')).toBeTruthy();
+    await isAc('ORN-UE-0007');
     const p = await pencere(/^Ayrılmayanı kapat/);
     expect(p.queryByRole('button', { name: /^Sağlam/ })).toBeNull();
     karar(p, /^Ayrılmayanı kapat Bakıldı/);
@@ -136,8 +136,8 @@ describe('ayrılan parçanın kararı', () => {
       onizleme: () => ({ ayrilacak: 6, kalan: [], neden: null, yerler: [{ yer: 'ORN raf', adet: 6 }], baskaMakine: true }),
     };
     const s = ac(v);
-    expect(within(await satiri()).getByText('Ayrılamadı')).toBeTruthy();
-    fireEvent.click(within(await satiri()).getByRole('button', { name: 'Karar ver' }));
+    expect(within(await isSatiri('ORN-UE-0007')).getByText('Ayrılamadı')).toBeTruthy();
+    await isAc('ORN-UE-0007');
     const p = await pencere(/^Yeniden ayır/);
     karar(p, /^Yeniden ayır/);
     expect(p.getByText('İş emrini ve makineyi seçin.')).toBeTruthy();
@@ -154,7 +154,7 @@ describe('ayrılan parçanın kararı', () => {
   it('pencere açıkken ayrılan parça ölçülmemiştir: karara kendiliğinden girmez, azalan adet iner', async () => {
     const v: Sunucu = { a: ayrinti({ kalan: [] }), yaz: () => json(409, { kod: 'CAKISMA', mesaj: 'ORN çakışma' }) };
     const s = ac(v);
-    fireEvent.click(within(await satiri()).getByRole('button', { name: 'Karar ver' }));
+    await isAc('ORN-UE-0007');
     const p = await pencere(/^Sağlam/);
     karar(p, /^Sağlam/);
     v.a = ayrinti({ kalan: [], acik: 10, yerinde: 10, lotlar: [{ refakatPartisiId: null, etiket: null, adet: 10 }] });
@@ -173,7 +173,7 @@ describe('ayrılan parçanın kararı', () => {
   it('yoldaki parçanın kararı teslim alınınca verilir', async () => {
     const v: Sunucu = { a: ayrinti({ kalan: [], yerinde: 5, yolda: 3 }) };
     ac(v);
-    fireEvent.click(within(await satiri()).getByRole('button', { name: 'Karar ver' }));
+    await isAc('ORN-UE-0007');
     const p = await pencere(/^Sağlam/);
     expect(p.getByText('3 adet, kararı teslim alınınca verilir')).toBeTruthy();
     expect(p.queryByText(/sonraki adıma geçmiş/)).toBeNull();
@@ -184,7 +184,7 @@ describe('ayrılan parçanın kararı', () => {
   it('karar reddedilince neden yazar, yazılan silinmez; kararı başkası verdiyse söyler', async () => {
     const v: Sunucu = { a: ayrinti({ kalan: [] }) };
     ac(v);
-    fireEvent.click(within(await satiri()).getByRole('button', { name: 'Karar ver' }));
+    await isAc('ORN-UE-0007');
     const p = await pencere(/^Sağlam/);
     karar(p, /^Sağlam/);
     fireEvent.change(p.getByLabelText('Gerekçe'), { target: { value: 'ORN mastarla bakıldı' } });

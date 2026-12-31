@@ -1,12 +1,10 @@
-import { SONUC_ADI, gkkSonucu } from '#paylasilan/gkk-sonucu.ts';
-import type { KmFasonGkkSatiri, KmGirisKaydi, KmGirisKarari, KmGkkTuru, KmIadeKarari, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { SONUC_ADI, gkkSonucu, type SonucGirdisi } from '#paylasilan/gkk-sonucu.ts';
+import type { KmFasonGkkKarari, KmFasonGkkSatiri, KmGirisKaydi, KmGirisKarari, KmGkkTuru, KmIadeKarari, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { YOK } from '../bicim.ts';
 
 export { SONUC_ADI, gkkSonucu, olcumSinirHatasi, olcumSinirSonucu, type GkkSonucu } from '#paylasilan/gkk-sonucu.ts';
 
-// 5677: türün boş formu (GKK-01..04 ya da Formlar'da eklenen GKK şablonu); kayıt istemez. Formlar merkezi de bu adresi açar.
-export const gkkBosFormAdresi = (kod: string): string => `/api/kalite-merkezi/giris/bos-form/${encodeURIComponent(kod)}`;
 export const girisKaydiAnahtari = (id: number) => ['kalite-merkezi', 'giris', 'kayit', id] as const;
 export const GIRIS_KAYITLARI_ANAHTARI = ['kalite-merkezi', 'giris', 'kayitlar'] as const;
 
@@ -20,7 +18,11 @@ export const miktarMetni = (m: string | null): string => (m === null || m.trim()
 
 export const GKK_TURU_ADI: Record<KmGkkTuru, string> = { hammadde: 'Hammadde', yari_mamul: 'Yarı mamul', mamul: 'Mamul', sarf: 'Sarf' };
 
-export function sonucMetni(k: KmGirisKaydi): string {
+export const GKK_SONUC_TONU = { kabul: 'tamam', kismi: 'uyari', sartli: 'uyari', ret: 'hata' } as const;
+export const FASON_SONUC: Record<KmFasonGkkKarari['sonuc'], { ad: string; ton: 'tamam' | 'uyari' | 'hata' }> = {
+  serbest: { ad: 'Serbest', ton: 'tamam' }, sartli: { ad: 'Şartlı', ton: 'uyari' }, red: { ad: 'Red', ton: 'hata' },
+};
+export function sonucMetni(k: SonucGirdisi & Pick<KmGirisKaydi, 'durum'>): string {
   if (k.durum !== 'kapandi') return YOK;
   const s = gkkSonucu(k);
   if (s === null) return YOK;

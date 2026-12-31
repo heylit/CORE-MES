@@ -81,7 +81,7 @@ export function Alternatifler({ yetki, git }: EkranOzellikleri) {
     const tek = x.ortakKartId === null ? x.malzemeler[0] : undefined;
     if (tek !== undefined && x.setId !== null && yetki.tanimYaz) { formYaz({ anaNo: tek.no, setId: x.setId }); return; }
     const kimlik = tek === undefined ? undefined : kartlar.data?.find((k) => k.no === tek.no)?.kimlik;
-    if (kimlik !== undefined) { git.katalog(kimlik, 'alternatifler'); return; }
+    if (kimlik !== undefined) { git.katalog(kimlik, 'teknik'); return; }
     anaYaz('genel');
     gorunumYaz('ortak');
   };

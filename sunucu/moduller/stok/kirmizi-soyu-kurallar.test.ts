@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { type SayimHareketi, soyluRedler } from './kirmizi-soyu-kurallar.ts';
-import { ILK_PARCA_RETI, KARAR_ICIN_ALINDI, KARARINI_BEKLER, type RedHareketi, type RedPayi, UYGUNSUZLUK_SURUYOR } from './red-paylari-kurallar.ts';
+import { ILK_PARCA_RETI, KARAR_ICIN_ALINDI, KARARINI_BEKLER, type RedHareketi, type RedPayi, SARTLI_KABUL_EDILDI, UYGUNSUZLUK_SURUYOR } from './red-paylari-kurallar.ts';
 
 // Lotlar numarayla: 1-9 malzeme, 11 ve sonrası ürün. Kimlik ve an hareketin sırasıdır; miktarlar tam adettir.
 const [TEZGAH, ISLENMIS] = [7, 3];
@@ -36,9 +36,9 @@ class Defter {
     };
   }
   // Ara adım: parça aynı lotta öteki hâle çevrilir.
-  cevir(islem: string, parti: number, miktar: bigint, kaynak: KaliteDurumu, yanlar: readonly [number, number, bigint, bigint][], { is = 1, op = '20' } = {}): void {
+  cevir(islem: string, parti: number, miktar: bigint, kaynak: KaliteDurumu, yanlar: readonly [number, number, bigint, bigint][], { is = 1, op = '20', ek = '' } = {}): void {
     this.say(islem, yanlar.map(([p, m, k, s]) => [p, m, null, k, s]), [], { is, op });
-    const aciklama = `Üretim sayımı · emir ${String(is)} · OP ${op}`;
+    const aciklama = `Üretim sayımı · emir ${String(is)} · OP ${op}${ek}`;
     const id = this.yaz({ islem, uretimEmriId: is, miktar, aciklama }, [parti, null, kaynak], [parti, ISLENMIS, 'red']);
     this.sayimlar.push({ id, islem, uretimEmriId: is, aciklama, giren: true, cevirme: true, malzemeId: 50, statuId: ISLENMIS, partiId: parti, kirmizi: true, miktar });
   }
@@ -224,6 +224,24 @@ describe('5398: kırmızı ürünün uygunsuzluğu', () => {
   test('kararını bekleyen giriş bekler; kararını beklerken sayılmış malzemenin yeri unutulmaz', () => {
     const d = deneyle((x) => { x.ayir('A', 1, 5n, ISLENMIS, 'karar_bekliyor'); x.say('s1', [[1, 10, ISLENMIS, 5n, 0n]], [{ parti: 11, miktar: 3n }, { parti: 11, miktar: 2n, ek: KARARINI_BEKLER }]); });
     assert.deepEqual(d.oku().get(11)!.paylar.map((p) => [p.miktar, p.onceki, p.bekleyenKaynaklar?.map((k) => k.partiId)]), [[3n, 'serbest', [1]], [2n, 'karar_bekliyor', [1]]]);
+  });
+
+  test('5574: şartlı kabul edilen giriş, malzemelerinin hangisi kırmızı olursa olsun şartlıdır; ara adımda kararını bekleyen parça bekler', () => {
+    const onceki = (asil: KaliteDurumu, yanKirmizi: boolean, ek: string): (string | null | undefined)[] => deneyle((x) => {
+      x.ayir('A', 1, 5n, ISLENMIS, asil);
+      if (yanKirmizi) x.ayir('B', 2, 5n);
+      x.say('s1', [[1, 100, ISLENMIS, 5n, 0n], [2, 10, null, yanKirmizi ? 5n : 0n, yanKirmizi ? 0n : 5n]], [{ parti: 11, miktar: 5n, ek }]);
+    }).oku().get(11)!.paylar.map((p) => p.onceki);
+    for (const yan of [false, true]) {
+      assert.deepEqual(onceki('serbest', yan, SARTLI_KABUL_EDILDI), ['sartli'], String(yan));
+      assert.deepEqual(onceki('serbest', yan, `${SARTLI_KABUL_EDILDI} · düzeltildi`), ['serbest'], 'not yalnız sonda okunur');
+    }
+    // Ara adımda parça kendi satırında kalır: kararını bekleyen bekler, beklemeyen şartlı olur.
+    const cevrilen = (asil: KaliteDurumu): (string | null | undefined)[] => deneyle((x) => {
+      x.ayir('A', 1, 5n, null, asil); x.ayir('B', 2, 5n);
+      x.cevir('s1', 1, 5n, 'red', [[2, 10, 5n, 0n]], { ek: SARTLI_KABUL_EDILDI });
+    }).oku().get(1)!.paylar.map((p) => p.onceki);
+    assert.deepEqual([cevrilen('serbest'), cevrilen('karar_bekliyor')], [['sartli'], ['karar_bekliyor']]);
   });
 
   describe('eşleme', () => {

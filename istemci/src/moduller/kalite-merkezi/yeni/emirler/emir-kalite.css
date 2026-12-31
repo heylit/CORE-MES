@@ -4,7 +4,7 @@
 .km-ek-h > .tc-rozet { margin-inline-start: var(--b-1); }
 /* Uzun ad satır kırar: sağa sabit sütunun altında sütun kalmaz. */
 .km-ek-dar { display: block; max-inline-size: calc(var(--dokunma) * 4); white-space: normal; }
-.km-ek-dar[data-kisa] { max-inline-size: calc(var(--dokunma) * 2.2); }
+.km-ek-dar[data-kisa] { min-inline-size: min-content; max-inline-size: calc(var(--dokunma) * 2.2); overflow-wrap: normal; }
 .km-ek-soluk { margin: 0; color: var(--muted); font-size: var(--yazi-s); font-weight: 400; }
 .km-ek-h > .km-ek-hata, .km-ek-hata { color: var(--stop); font-size: var(--yazi-s); }
 .km-ek-bas { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-2); margin: 0 0 var(--b-2); font-size: var(--yazi-m); }

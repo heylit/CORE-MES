@@ -1,12 +1,13 @@
 import { type Db } from '#cekirdek/db.ts';
-import type { BolmeLotGrubu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ACIK_EMIR_DURUMLARI, type BolmeLotGrubu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { cakisma } from '#cekirdek/hata.ts';
-import { type BolmeLotSecimi, emirMalzemeIhtiyaci, emirNolari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, ihtiyacToplami, rezervePaylari } from '../kurallar.ts';
+import { adimdakiAdet, bolunmeAileleri, type BolmeLotSecimi, emirMalzemeIhtiyaci, emirNolari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { binde, bindenMetin, gerekenPaylari, ihtiyacToplami, rezervePaylari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { elleHamPaylastir, tamBolunenler } from './elle-payi.ts';
 import { lotSecimi, partiPaylariniAyir } from './bolunen-lot.ts';
 import { isPayiniDevret } from './pay.ts';
+import { kullanilabilirRezervler } from './rezerv-emri.ts';
 import { adimGirdiPayi, degismeyenParca } from './uretim.ts';
 
 export const DAGITIM_REZERVE_DEGISTI = 'Emrin ayrılan malzemesi bu sırada değişti; dağıtımı yeniden deneyin.';
@@ -29,6 +30,15 @@ async function fasondakiler(db: Db, olay: DagitildiOlayi): Promise<(r: { malzeme
   const gecen = await degismeyenParca(db, { isEmriId, uretimEmriId: olay.uretimEmriId }, BigInt(adet) * 1000n);
   if (gecen !== null) girdiler.push(gecen);
   return (r) => girdiler.reduce((t, g) => (g.malzemeId === r.malzemeId && g.statuId === r.statuId ? t + g.miktar : t), 0n);
+}
+// Partilerin ilk adımlarında, kendi adetlerinin girdisi.
+async function partilerinGirdisi(db: Db, partiler: DagitildiOlayi['partiler']): Promise<(r: { malzemeId: number; statuId: number | null }) => bigint[]> {
+  const girdiler: { malzemeId: number; statuId: number | null; miktar: bigint }[][] = [];
+  for (const p of partiler) {
+    const ilk = (await uretimEmriOzeti(db, p.emirId))?.siradakiIsEmriId ?? null;
+    girdiler.push(ilk === null ? [] : await adimGirdiPayi(db, p.emirId, ilk, await adimdakiAdet(db, ilk, p.adet)) ?? []);
+  }
+  return (r) => girdiler.map((l) => l.reduce((t, x) => (x.malzemeId === r.malzemeId && x.statuId === r.statuId ? t + x.miktar : t), 0n));
 }
 // 4282: emir partilere dağıtılınca ayrılanı partilere adet oranında geçer (ana emir, başlamış olsa da, hammadde ayrılanı tutmaz: sayılan
 // adedinin malzemesi büyük ölçüde tüketilmiştir; Risk N1). Bekleme isteği (gelen malzemeyi bekleyen emir) her partiye kopyalanır, üst
@@ -56,6 +66,7 @@ async function ayrilaniDagit(db: Db, olay: DagitildiOlayi): Promise<void> {
   const nolar = await emirNolari(db, [olay.uretimEmriId]);
   const neden = `Partilere dağıtıldı: ${nolar.get(olay.uretimEmriId) ?? String(olay.uretimEmriId)}`;
   const agirliklar = olay.partiler.map((p) => p.adet);
+  const girdisi = ayrilanlar.some((r) => r.statuId !== null) ? await partilerinGirdisi(db, olay.partiler) : null;
   for (const r of ayrilanlar) {
     const toplam = binde(r.miktar) - fasonda(r);
     if (toplam <= 0n) continue;
@@ -64,13 +75,45 @@ async function ayrilaniDagit(db: Db, olay: DagitildiOlayi): Promise<void> {
     await sorgular.rezerveKaydiYaz(db, { ...anahtar, uretimEmriId: olay.uretimEmriId, tur: 'kaldir', miktar: bindenMetin(toplam), neden, kisiId: olay.kisiId });
     // 5010: elle verileni olan hammaddede parti, elle payından kalanı stoktan bekler; ayrılan da ona göre bölünür (toplam ihtiyacı aşmaz).
     const beklenen = r.statuId === null ? stokPaylari.get(r.malzemeId)?.map(Number) : undefined;
-    for (const [i, pay] of rezervePaylari(toplam, beklenen?.some((x) => x > 0) === true ? beklenen : agirliklar, tamMi(r.malzemeId)).entries()) {
-      if (pay <= 0n) continue;
-      const emirId = olay.partiler[i]!.emirId;
-      await sorgular.rezerveArtir(db, { ...anahtar, uretimEmriId: emirId, miktar: bindenMetin(pay) });
-      await sorgular.rezerveKaydiYaz(db, { ...anahtar, uretimEmriId: emirId, tur: 'ayir', miktar: bindenMetin(pay), neden, kisiId: olay.kisiId });
-      await isPayiniDevret(db, { ...anahtar, kaynakId: olay.uretimEmriId, hedefId: emirId, miktar: pay, neden: 'dagit', kisiId: olay.kisiId });
+    const gereken = r.statuId === null || girdisi === null ? null : gerekenPaylari(toplam, girdisi(r));
+    for (const [i, pay] of (gereken ?? rezervePaylari(toplam, beklenen?.some((x) => x > 0) === true ? beklenen : agirliklar, tamMi(r.malzemeId))).entries()) {
+      if (pay > 0n) await partiyeAyir(db, olay, { ...anahtar, emirId: olay.partiler[i]!.emirId, miktar: pay, neden });
     }
+  }
+}
+async function partiyeAyir(
+  db: Db, g: { uretimEmriId: number; kisiId: number }, { emirId, miktar, neden, ...anahtar }: { malzemeId: number; statuId: number | null; emirId: number; miktar: bigint; neden: string },
+): Promise<void> {
+  await sorgular.rezerveArtir(db, { ...anahtar, uretimEmriId: emirId, miktar: bindenMetin(miktar) });
+  await sorgular.rezerveKaydiYaz(db, { ...anahtar, uretimEmriId: emirId, tur: 'ayir', miktar: bindenMetin(miktar), neden, kisiId: g.kisiId });
+  await isPayiniDevret(db, { ...anahtar, kaynakId: g.uretimEmriId, hedefId: emirId, miktar, neden: 'dagit', kisiId: g.kisiId });
+}
+// 5720: dağıtımda kararını beklediği için kimseye ayrılmamış parça onaylanınca süren partilere adet oranında ayrılır; yoksa aynı parçayı işleyen başka iş
+// onu uyarısız alırdı. parca: onaylanan.
+export async function onaylananiPartilereAyir(db: Db, g: { uretimEmriId: number; kisiId: number }, parca: { malzemeId: number; statuId: number | null; miktar: bigint }): Promise<void> {
+  const { malzemeId, statuId } = parca, aile = statuId === null ? [] : await bolunmeAileleri(db, [g.uretimEmriId], true);
+  const kollar: { emirId: number; adet: number }[] = [];
+  // Yeniden dağıtılmış partinin parçasını kendi partileri sayar. Aile kimlik sırasıyladır: üst emir kolundan önce gelir.
+  const altinda = new Set([g.uretimEmriId]);
+  for (const x of aile) {
+    if (x.ustId === null || !altinda.has(x.ustId) || x.iptal || x.ayrildigiEmirId !== null) continue;
+    altinda.add(x.id);
+    const e = await uretimEmriOzeti(db, x.id);
+    if (e !== null && ACIK_EMIR_DURUMLARI.some((d) => d === e.durum)) kollar.push({ emirId: x.id, adet: e.adet });
+  }
+  if (statuId === null || kollar.length === 0) return;
+  const girdisi = await partilerinGirdisi(db, kollar), partiler = kollar.filter((_, i) => girdisi({ malzemeId, statuId })[i]! > 0n);
+  if (partiler.length === 0) return;
+  await sorgular.rezerveKilidi(db, malzemeId);
+  const uyeler = aile.map((x) => x.id), topla = (l: readonly bigint[]): bigint => l.reduce((t, x) => t + x, 0n);
+  const duran = topla((await sorgular.emirlerinSatirNetleri(db, [malzemeId], uyeler)).flatMap((n) => (n.statuId === statuId ? [binde(n.net)] : [])));
+  const ayrilan = topla((await kullanilabilirRezervler(db, (await sorgular.rezerveler(db, [malzemeId])).filter((r) => r.statuId === statuId && uyeler.includes(r.uretimEmriId)))).map((r) => binde(r.miktar)));
+  const bosta = duran - ayrilan, miktar = bosta < parca.miktar ? bosta : parca.miktar;
+  if (miktar <= 0n) return;
+  const tamMi = await tamBolunenler(db, [g.uretimEmriId, ...partiler.map((p) => p.emirId)], [malzemeId]);
+  const neden = `Kalite onayı, partilere: ${(await emirNolari(db, [g.uretimEmriId])).get(g.uretimEmriId) ?? String(g.uretimEmriId)}`;
+  for (const [i, pay] of rezervePaylari(miktar, partiler.map((p) => p.adet), tamMi(malzemeId)).entries()) {
+    if (pay > 0n) await partiyeAyir(db, g, { malzemeId, statuId, emirId: partiler[i]!.emirId, miktar: pay, neden });
   }
 }
 

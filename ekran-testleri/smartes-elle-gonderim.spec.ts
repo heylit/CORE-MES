@@ -20,10 +20,10 @@ async function sahte(page: Page): Promise<{ gonderilen: unknown[] }> {
     })) } satisfies SmartesEmirDurumlariCevabi });
   });
   await page.route(/\/api\/smartes\/gonderim\/\d+$/, (r) => {
-    void r.fulfill({ json: { emirId: 1, emirNo: 'MM-ORN-1', baglantiAcik: true, elle: true, adimlar: [
-      { isEmriId: 1, opNo: 10, ad: 'Frezeleme', hal: 'guncel', smartesNo: 'ORN-10', farklar: [], neden: null },
-      { isEmriId: 2, opNo: 20, ad: 'Frezeleme', hal: 'degisti', smartesNo: 'ORN-20', farklar: [{ alan: 'Adet', eski: '40', yeni: '50' }], neden: null },
-      { isEmriId: 3, opNo: 30, ad: 'Frezeleme', hal: 'yeni', smartesNo: null, farklar: [{ alan: 'Adet', eski: null, yeni: '50' }], neden: null },
+    void r.fulfill({ json: { emirId: 1, emirNo: 'MM-ORN-1', urun: { kod: 'ORN-1', ad: 'ORN parça' }, baglantiAcik: true, elle: true, adimlar: [
+      { isEmriId: 1, opNo: 10, ad: 'Frezeleme', hal: 'guncel', smartesNo: 'ORN-10', farklar: [], neden: null, parca: null, makineler: [{ ad: 'ORN Freze', secilen: true, smartesKod: 'F-01' }] },
+      { isEmriId: 2, opNo: 20, ad: 'Frezeleme', hal: 'degisti', smartesNo: 'ORN-20', farklar: [{ alan: 'Adet', eski: '40', yeni: '50' }], neden: null, parca: null, makineler: [{ ad: 'ORN Freze', secilen: true, smartesKod: 'F-01' }] },
+      { isEmriId: 3, opNo: 30, ad: 'Frezeleme', hal: 'yeni', smartesNo: null, farklar: [{ alan: 'Adet', eski: null, yeni: '50' }], neden: null, parca: null, makineler: [{ ad: 'ORN Freze', secilen: true, smartesKod: 'F-01' }] },
     ] } satisfies SmartesGonderimOnizlemesi });
   });
   await page.route(/\/api\/smartes\/gonder$/, (r) => {

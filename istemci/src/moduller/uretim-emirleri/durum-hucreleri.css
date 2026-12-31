@@ -33,5 +33,8 @@
 .tc-dh-uyari > .tc-simge { flex: none; color: var(--hold); }
 /* Rozet tablonun dışında (adım penceresi) da listedeki gibi yazılır. */
 .tc-dh-yalitik .tc-rozet:not(.tc-rozet-cizgi) { border-radius: var(--yari-1); font-size: var(--yazi-s); font-weight: 600; letter-spacing: normal; text-transform: none; }
-/* Kısa kayıtta düğmeli durum satırından yüksektir; altındaki adet ve termin satırı onun yanından akmasın, kartın tam genişliğinde dursun. */
-.tc-kisa-alt:has(.tc-dh-yalitik) { display: flow-root; }
+/* Kısa kayıtta emir numarası da durum da basılan alandır, ikisi de parmak boyunda yer tutar: durum numaranın yanına sığmayınca bütünüyle altına iner,
+   basılan alanlar üst üste binmez. */
+.tc-kisa-alt:has(.tc-dh-yalitik) { display: flex; flex-wrap: wrap; align-items: center; }
+.tc-kisa-alt:has(.tc-dh-yalitik) > .tc-kisa-rozet { margin-inline-start: auto; padding-inline-start: var(--b-2); }
+:root .tc-kisa-alt:has(.tc-dh-yalitik) a { display: inline-flex; align-items: center; min-block-size: var(--dokunma); padding-block: 0; }

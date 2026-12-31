@@ -18,6 +18,7 @@ import { dslCoz } from './dsl.ts';
 import { BolumBaskisi, GKK_YANIT_BASLIKLARI } from './FormBelgesi.tsx';
 import { GKK_KATEGORISI, GKK_TURU_ADLARI, GKK_TURU_SIRASI, type GkkAyari } from '#paylasilan/gkk-sablonlari.ts';
 import { FORM_KATEGORILERI, formBul, formListesi, tasarimBaslangici, tasarimHatasi, type ListedekiForm, type SablonTaslagi } from './sablonlar.ts';
+import './formlar.css';
 
 const BOS_GKK: GkkAyari = { turler: [], olcu: false, islem: false, seri: false };
 const GKK_BOLUMLERI = [['olcu', 'Ölçüler (karttaki ölçüler)'], ['islem', 'İşlemler (karttaki operasyonlar)'], ['seri', 'Seri numaraları']] as const;

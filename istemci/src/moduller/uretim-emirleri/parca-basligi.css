@@ -1,0 +1,16 @@
+/* Alt parçalı emirde parçanın başlığı (5765): emir sayfasında grup satırı, emir listesinde alt satır. */
+.tc-parca-basligi, .tc-parca-durum { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); min-inline-size: 0; }
+.tc-parca-basligi { font-weight: 400; text-align: start; white-space: normal; }
+.tc-parca-basligi .tc-rozet { letter-spacing: normal; text-transform: none; }
+.tc-parca-ad { font-weight: 600; }
+.tc-parca-adet, .tc-parca-durum small { color: var(--muted); font-size: var(--yazi-s); }
+.tc-tablo-grup-dugme:has(> .tc-parca-basligi) > .tc-tablo-grup-sayi { display: none; }
+.tc-tablo-kap:not([data-kip='kart']) .tc-tablo tr[data-alt-satir][data-tur~='parca'] > td { background: color-mix(in srgb, var(--panel-solid) 94%, var(--ink)); }
+/* Telefonda parçanın satırı tek öbek başlıktır: dal, kod, ad, adet ve durum yan yana. */
+[data-kip='kart'] .tc-tablo tr[data-alt-satir][data-tur~='parca'] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); background: color-mix(in srgb, var(--panel-solid) 88%, var(--ink)); }
+[data-kip='kart'] .tc-tablo tr[data-alt-satir][data-tur~='parca'] > td { display: contents; }
+[data-kip='kart'] .tc-tablo tr[data-alt-satir][data-tur~='parca'] > td:empty { display: none; }
+[data-kip='kart'] .tc-tablo tr[data-alt-satir][data-tur~='parca'] > td::before { content: none; }
+[data-kip='kart'] .tc-tablo tr[data-alt-satir][data-tur~='parca'] > td[data-sutun='durum'] > * { order: 1; }
+[data-kip='kart'] .tc-tablo tr[data-alt-satir][data-tur~='parca'] .tc-emir-yigin { display: contents; }
+[data-kip='kart'] .tc-parca-satir-adet::after { content: ' adet'; }

@@ -84,12 +84,13 @@ test.describe('4881 iç denetimler', () => {
     const dof = page.getByRole('list', { name: 'Sorular ve cevaplar' }).getByRole('link', { name: /^DOF-/ });
     const dofNo = (await dof.textContent())!;
     await dof.click();
-    await expect(page.getByRole('dialog').getByText(`İç denetim ${no}`)).toBeVisible();
+    const dofPenceresi = page.getByRole('dialog', { name: new RegExp(dofNo) });
+    await expect(dofPenceresi.getByText(`İç denetim ${no}`)).toBeVisible();
     await tasma('DÖF');
-    await page.getByRole('dialog').getByRole('button', { name: 'Vazgeç' }).click();
-    const dofSatiri = page.getByRole('row').filter({ hasText: dofNo });
-    await expect(dofSatiri.getByRole('button', { name: 'Düzenle' })).toBeVisible();
-    await expect(dofSatiri.getByRole('button', { name: "DÖF'ü kapat" })).toHaveCount(0);
+    await expect(dofPenceresi.getByRole('button', { name: 'DÖF formunu aç' })).toBeVisible();
+    await expect(dofPenceresi.getByRole('button', { name: "DÖF'ü kapat" })).toHaveCount(0);
+    await dofPenceresi.getByRole('button', { name: 'Kapat', exact: true }).last().click();
+    await expect(page.getByRole('row').filter({ hasText: dofNo })).toBeVisible();
     await ac('/denetim-hazirlik/yeni/ic-denetimler');
     const planlar = page.getByRole('list', { name: 'Yıllık planlar' });
     await expect(planlar).toBeVisible();

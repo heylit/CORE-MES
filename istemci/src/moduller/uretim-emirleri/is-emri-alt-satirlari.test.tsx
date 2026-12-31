@@ -520,3 +520,23 @@ describe('5656 Durum ve Son durum listede yazılır', () => {
     expect([hucre(ilk!, 'Durum').textContent, within(hucre(ilk!, 'Durum')).queryByRole('button')]).toEqual(['Çalışıyor', null]);
   });
 });
+
+describe('5765 alt parçalı emrin alt satırları', () => {
+  it('her parça kendi satırıyla gelir, işler rotadaki numarayla altındadır; iş numarası değişmez', async () => {
+    const dal = (ad: string, kaynakOpNo: number | null) => ({ ad, malzeme: { id: 9, kod: `DNM-${ad}`, ad: `Deneme ${ad}` }, kaynakOpNo });
+    const parcali = { emir: { ...ayrinti.emir, isEmirleri: [
+      { ...isEmri(70, 10, 'Montaj', null, 'bekliyor'), sira: 4, tur: 'rota', dal: null }, { ...isEmri(71, 1010, 'Tornalama', null, 'tamam'), sira: 1, tur: 'rota', dal: dal('K1', 10) },
+      { ...isEmri(72, 1020, 'Frezeleme', null, 'bekliyor'), sira: 2, tur: 'rota', dal: dal('K1', 20) }, { ...isEmri(73, 1030, 'Tornalama', null, 'bekliyor'), sira: 3, tur: 'rota', dal: dal('K2', 10) }, { ...isEmri(74, 1035, 'Çapak', null, 'bekliyor'), sira: 3.5, tur: 'ek', dal: dal('K2', null) },
+    ] } };
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi), 'GET /adimli-emirler/1': () => json(200, parcali) });
+    ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
+    await screen.findByText('EM-1');
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    await isSatirlari();
+    const satirlar = [...screen.getByRole('table', { name: 'Üretim emirleri' }).querySelectorAll('tr[data-alt-satir]')];
+    const yaz = (b: string) => satirlar.map((r) => r.querySelector(`td[data-baslik="${b}"]`)?.textContent);
+    expect(yaz('Emir / iş emri no')).toEqual(['K1', 'EM-1-1010', 'EM-1-1020', 'K2', 'EM-1-1030', 'EM-1-1035', 'Mamul', 'EM-1-10']);
+    expect(yaz('Malzeme / operasyon')).toEqual(['DNM-K1Deneme K1', 'OP 10TRN Tornalama', 'OP 20TRN Frezeleme', 'DNM-K2Deneme K2', 'OP 10TRN Tornalama', 'iş 1035TRN Çapak', 'DNM-001Deneme mil', 'OP 10TRN Montaj']);
+    expect(yaz('Durum').filter((_, n) => [0, 3, 6].includes(n))).toEqual(['Üretimde1/2 işlem bitti', 'Bekliyor0/2 işlem bitti', 'Bekliyor0/1 işlem bitti']);
+  });
+});

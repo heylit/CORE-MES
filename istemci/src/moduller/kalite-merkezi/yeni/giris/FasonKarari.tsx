@@ -6,7 +6,7 @@ import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import { YOK, zamanKisa } from '../bicim.ts';
-import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
+import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, useVeSiradaki, type PanelAkisi } from '../is-akisi.tsx';
 import { useKararEtiketi } from '../karar-etiketi.tsx';
 import { GIRIS_KAYITLARI_ANAHTARI, fasonKararIhlali, miktarMetni } from './ortak.ts';
 
@@ -22,6 +22,7 @@ const sayi = (m: string): number => (m.trim() === '' ? 0 : Number(m));
 // adet sonraki adıma girdi olur; bekleyen kalmayınca emrin GKK adımı kendiliğinden kapanır (sunucu).
 export function FasonKarari({ satir, kapat, bitti }: { satir: KmFasonGkkSatiri; kapat: () => void; bitti?: PanelAkisi['bitti'] }) {
   const kilitli = useAcilisKilidi();
+  const veSiradaki = useVeSiradaki();
   const tek = useTekYazim();
   const etiket = useKararEtiketi();
   const istemci = useQueryClient();
@@ -66,7 +67,7 @@ export function FasonKarari({ satir, kapat, bitti }: { satir: KmFasonGkkSatiri; 
       alt={(
         <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={yaz.isPending} disabled={ihlal !== null || kilitli}
           aria-describedby={ozetId}>
-          {toplam > 0 ? `Kararı yaz (${String(toplam)} adet)` : 'Kararı yaz'}
+          {veSiradaki(toplam > 0 ? `Kararı yaz (${String(toplam)} adet)` : 'Kararı yaz')}
         </Dugme>
       )}
     >

@@ -36,7 +36,7 @@ export function urunHesabiOrtami(onek: string) {
     return urunu(e);
   };
   // Operasyonun hâlinde duran parçadan kaliteyle çevrilen adet, açıklaması kalitenin kendi kararı. Döner: çevrilebilen.
-  const araCevir = async (e: Emir, op: number, hedef: 'serbest' | 'karar_bekliyor' | 'red', adet: number, kaynak: 'serbest' | 'karar_bekliyor' | 'red' = 'serbest'): Promise<number> => {
+  const araCevir = async (e: Emir, op: number, hedef: 'serbest' | 'sartli' | 'karar_bekliyor' | 'red', adet: number, kaynak: 'serbest' | 'karar_bekliyor' | 'red' = 'serbest'): Promise<number> => {
     const { id } = await t.kisi('yonetici');
     let kalan = adet;
     for (const y of await t.o().vt.sorgu<{ partiId: number; konumId: number; statuId: number; m: number }>(

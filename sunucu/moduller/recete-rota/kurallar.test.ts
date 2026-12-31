@@ -84,6 +84,7 @@ describe('recete-rota durum çevirisi (saf)', () => {
       id: '12', kayitNo: 12, code: 'HM-00012', name: 'Çubuk', type: 'ham', unit: 'KG', cost: null, stock: 12.5, min: 5, aktif: true, kategori: null, kategoriAdi: null, girdiOlabilir: true,
     });
     assert.equal(malzemeCevir({ ...ozet, tur: 'yarimamul' }, undefined).type, 'yari');
+    assert.equal(malzemeCevir({ ...ozet, tur: 'yarimamul' }, undefined, undefined, 'Tornalanmış parça').parcaTipi, 'Tornalanmış parça');
     // Ticari mal ve hizmet reçetede girdi olmaz (kart #1218).
     assert.deepEqual((['ticari_mal', 'hizmet', 'sarf'] as const).map((tur) => malzemeCevir({ ...ozet, tur }, undefined).girdiOlabilir), [false, false, true]);
   });
@@ -289,6 +290,17 @@ describe('recete-rota çok katmanlı emrin düğümleri (saf, 1476-D)', () => {
         adimlar: [{ opNo: 1010, kaynakOpNo: 10, durum: 'bekliyor' }, { opNo: 1020, kaynakOpNo: 20, durum: 'bekliyor' }] },
     ]);
     assert.deepEqual(emirleriCevir([katmanliEmir()]).orders[0]!.dugumler?.map((d) => d.dugum), ['0.1.1', '0.1']);
+  });
+
+  test('5773: alt parçaya elle eklenen iş rotadaki adımın yerine geçmez, ek adımlarda görünür; son iş ise üst adım ona bağlıdır', () => {
+    const e = katmanliEmir();
+    const alt = e.isEmirleri[2]!, kok = e.isEmirleri[4]!;
+    const ekli = { ...e, isEmirleri: [...e.isEmirleri.slice(0, 3), { ...alt, sira: 4, opNo: 1025, tur: 'ek' as const, onculler: [{ opNo: 1020 }] },
+      { ...e.isEmirleri[3]!, sira: 5 }, { ...kok, sira: 6, onculler: [{ opNo: 10 }, { opNo: 1025 }] }] };
+    assert.deepEqual(yersiz(ekli), yersiz(e));
+    const c = emirleriCevir([ekli]);
+    assert.deepEqual(c.orders[0]!.ekAdimlar?.map((x) => [x.opNo, x.tur]), [[1025, 'ek']]);
+    assert.deepEqual([c.opStatus, Object.keys(c.opYer ?? {})], [{ '7|root|1': 'tamam' }, ['7|root|2']]);
   });
 
   test('1559 a: emirde fasona alınan bitmemiş düğüm adımı firmasını ve termin gününü taşır; biten ve içerideki adım taşımaz', () => {

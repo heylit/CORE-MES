@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { GelecekSatiri } from '#paylasilan/sozlesme/malzeme-izi.ts';
 import type { BakiyeSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { ayrilanOzeti, ayrilmamisMetni, eksikAlanlar, gelecekOzeti, gelecekToplamlari, neredeOzeti, uretimdekiler } from './sayilar.ts';
+import { ayrilanOzeti, eksikAlanlar, gelecekOzeti, gelecekToplamlari, neredeOzeti, uretimdekiler } from './sayilar.ts';
 
 type Stok = Parameters<typeof ayrilanOzeti>[0];
 const stok = (serbest: string, rezerveler: [number | null, number, string][]): Stok => ({
@@ -13,11 +13,10 @@ const bakiye = (id: number, miktar: string, serbestte?: boolean): BakiyeSatiri =
 describe('5369 işlere ayrılan', () => {
   test('ara durumdaki parçadan ayrılan sayılmaz; serbest, ayrılan ve ayrılmamış tutar', () => {
     const o = ayrilanOzeti(stok('10.3', [[null, 1, '0.1'], [null, 2, '0.2'], [7, 3, '50']]));
-    expect(o).toEqual({ ayrilan: 0.3, isSayisi: 2, ayrilmamis: 10, aradan: 50 });
-    expect(ayrilmamisMetni(o)).toBe('ayrılmamış 10');
+    expect(o).toEqual({ ayrilan: 0.3, ayrilmamis: 10, aradan: 50 });
   });
-  test('ayrılan serbesti aşınca eksi yazmaz, farkı söyler', () => {
-    expect(ayrilmamisMetni(ayrilanOzeti(stok('5', [[null, 1, '12.5']])))).toBe('ayrılan serbestten 7,5 fazla');
+  test('ayrılan serbesti aşınca fark eksi döner', () => {
+    expect(ayrilanOzeti(stok('5', [[null, 1, '12.5']])).ayrilmamis).toBe(-7.5);
   });
 });
 

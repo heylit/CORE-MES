@@ -78,7 +78,7 @@ test('Proses yeterliliği tablosu açılır; yatay taşma yok; kesilen başlık 
   expect(ag.yazmalar, 'salt okuma').toEqual([]);
 });
 
-// 4877 D4b: Ölçüm analizi aynı ölçümlerden okur; seçilen karakteristiğin grafiği tablonun altında açılır.
+// 4877 D4b: parçanın Ölçüm analizi sekmesi aynı ölçümlerden okur; seçilen karakteristiğin grafiği tablonun altında açılır.
 for (const buyuk of [false, true]) {
   test(`Ölçüm analizi emir ölçümleri${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
     if (buyuk) await yazi130(page);
@@ -86,10 +86,8 @@ for (const buyuk of [false, true]) {
     const sinirli = { ...RESIM, balonlar: RESIM.balonlar.map((b) => (b.no === 2 ? { ...b, alt: '9.95', ust: '10.05' } : b)) };
     await page.route('**/api/kalite-merkezi/studyo/parcalar/900001', (r) => r.fulfill({ json: { ...PARCA, resimler: [sinirli] } }));
     await page.route('**/api/kalite-merkezi/studyo/parcalar', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 900001, resim: 1, model: 0, balon: 3, numunePlani: 1, merkezde: 1 }] } }));
-    await ac('/kalite-merkezi/olcum-analizi');
+    await ac('/kalite-merkezi/parcalar?parca=ORN-PRC-1042&sekme=analiz');
     const alan = page.getByRole('region', { name: 'Emirlerde girilen ölçümler' });
-    await alan.getByRole('button', { name: /^Parça/ }).click();
-    await page.getByRole('option', { name: /ORN-PRC-1042/ }).click();
     const tablo = alan.getByRole('table', { name: 'Proses yeterliliği' });
     const satir = (ad: string) => tablo.getByRole('row').filter({ hasText: ad });
     await expect(satir('1 · Ø10')).toBeVisible();

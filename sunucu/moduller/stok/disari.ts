@@ -112,6 +112,7 @@ export const uygunsuzluktanBirak = (...g: Parameters<typeof servis.uygunsuzlukta
 // 5629: bu işlemde kırmızıya alınıp üst işin yanında duran ürün, kişiye söylenecek cümleyle.
 export const ustIstekiKirmizilar = (db: Db): Promise<string[]> => servis.ustIstekiKirmizilar(db);
 export const uygunsuzlukAyirmalari = (db: Db, hareketIdler: readonly number[]): Promise<servis.UygunsuzlukAyirmasi[]> => servis.uygunsuzlukAyirmalari(db, hareketIdler);
+export const kirmizisiDuranLotlar = async (db: Db, partiIdler: readonly number[]): Promise<number[]> => [...new Set((await sorgular.partilerinRedBakiyeleri(db, partiIdler)).map((b) => b.partiId))];
 export const lotlardaKalan = (db: Db, partiIdler: readonly number[]): Promise<servis.LottaKalan[]> => servis.lotlardaKalan(db, partiIdler);
 // 5385: uygunsuzluğun etkileyebileceği satırlar; lotlar önce uygunsuzlukLotlariniKilitle ile kilitlenir.
 export type { UygunsuzlukAdayi } from './servis.ts';
@@ -462,7 +463,7 @@ export const karantinaIptal = (db: Db, g: { hataliKaydiId: number; kisiId: numbe
 export const karantinaBol = (db: Db, g: Parameters<typeof servis.karantinaBol>[1]): Promise<string | null> => servis.kaliteAkisinda(db, g.kisiId, () => servis.karantinaBol(db, g));
 // 4620 D5d: Kalite Merkezi kararı -K lotunu kapatır, hurdada -H, reworkte -W doğurur; çağıranın işleminde, kalite sayımından önce.
 export async function karantinaKarari(db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarariVeIlerleme> {
-  const { ilerlet, ...sonuc } = await akistan(db, 'kalite', () => servis.karantinaKarariVeIlerleme(db, g));
+  const { ilerlet, ...sonuc } = await cozumKapsaminda(db, () => akistan(db, 'kalite', () => servis.karantinaKarariVeIlerleme(db, g)));
   // Partilerin payı, kararı verilen parça yerine konup yola çıktıktan sonra ayrılır: iki adım parçayı kaynak lotta arar.
   if (ilerlet === null) return servis.kaliteAkisinda(db, g.kisiId, () => Promise.resolve({ ...sonuc, ilerlet }));
   return {
@@ -517,7 +518,9 @@ export const istasyonLotKarari = (db: Db, g: servis.IstasyonLotKarari): Promise<
 // Lotun parçası stokta izleniyor mu; redde geçmeyen parçanın söylenmesi için (5293). Yalnız okur.
 export const lotStoktaIzleniyorMu = (db: Db, g: Parameters<typeof servis.lotStoktaIzleniyorMu>[1]): Promise<boolean> => servis.lotStoktaIzleniyorMu(db, g);
 export const yenidenSunulanLotuKabulEt = (db: Db, g: servis.YenidenKabul): Promise<{ serbest: string; uyari: string | null }> =>
-  servis.kaliteAkisinda(db, g.kisiId, () => servis.yenidenSunulanLotuKabulEt(db, g), (s) => ({ uretimEmriId: g.uretimEmriId, adet: Number(s.serbest) }));
+  servis.kaliteAkisinda(db, g.kisiId, () => servis.yenidenSunulanLotuKabulEt(db, g), (s) => ({ uretimEmriId: g.uretimEmriId, kalkan: s.kalkan })).then(({ serbest, uyari }) => ({ serbest, uyari }));
+// 5572: kabul edilmiş ama parçası kırmızı kalmış lotun bugün yeniden kabulle kalkacak parçası. Yalnız okur.
+export const yenidenKabulDurumu = (db: Db, g: Parameters<typeof servis.yenidenKabulDurumu>[1]): Promise<{ kalkacak: number; engel: string | null }> => servis.yenidenKabulDurumu(db, g);
 export const istasyondanTeslimEdilen = (db: Db, g: { uretimEmriId: number; istasyonId: number }): Promise<string | null> => servis.istasyondanTeslimEdilen(db, g);
 // Reçete ve Rota başlangıçta adımın statüsünü çözen işlevi kaydeder (stok onu ithal edemez). Son ve statüsüz adımda null döner.
 export const adimStatusuCozucusu = (cozucu: servis.AdimStatusuOkuyucusu): void => servis.adimStatusuCozucusuKaydet(cozucu);
@@ -595,7 +598,7 @@ export async function emreMalzemeCiktiMi(db: Db, emirId: number, malzemeIdleri: 
   return (await sorgular.emirlerinNetSarfi(db, [emirId])).some((x) => Number(x.miktar) > 0);
 }
 // 5666: siparişten açılacak emrin alt parçasına kalan stok; yetkiyi çağıran korur.
-export { yeniIseSerbest, type YeniIsSerbesti, type StoktanKalem } from './servis/yeni-is-serbesti.ts';
+export { emirlerinBekledigi, yeniIseSerbest, type YeniIsSerbesti, type StoktanKalem } from './servis/yeni-is-serbesti.ts';
 export const emirBittiYansit = (db: Db, olay: Ilk<typeof servis.emirBittiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirBittiYansit(db, olay));
 export const ayirmayiGeriVer = (db: Db, olay: Ilk<typeof servis.ayirmayiGeriVer>): ReturnType<typeof servis.ayirmayiGeriVer> => akistan(db, 'emir', () => servis.ayirmayiGeriVer(db, olay));
 export const emirIptalYansit = (db: Db, olay: Ilk<typeof servis.emirIptalYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirIptalYansit(db, olay));

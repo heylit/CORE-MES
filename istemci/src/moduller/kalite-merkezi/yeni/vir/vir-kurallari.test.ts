@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ncr } from '../tipler.ts';
-import { enBuyukSapma, gonderilmisIcerikDegisti, ncrKarari, olcuMetni, sinirMetni, sapma, sapmaMetni, virOnDegerleri, virSayisi, virSorunlari, yetkiGerekir } from './vir-kurallari.ts';
+import { enBuyukSapma, gonderilmisIcerikDegisti, ncrKarari, olcuMetni, sinirMetni, sapma, sapmaMetni, virOnDegerleri, virSorunlari, yetkiGerekir } from './vir-kurallari.ts';
 
 // Kayıtlar sentetiktir (ORN- veri).
 const NCR: Ncr = { _id: 'n1', no: 'NCR-2026-0001', parcaNo: 'ORN-P-1', rev: 'C', lot: 'ORN-L-1', miktar: 6, kaynak: 'Final muayene', durum: 'Açık', mrb: 'Karar bekliyor' };
@@ -60,11 +60,5 @@ describe('VIR kuralları', () => {
     expect(gonderilmisIcerikDegisti({ ...g, musteriKarari: 'Tamir onaylandı', durum: 'Karar geldi' }, g)).toBe(false);
     expect(gonderilmisIcerikDegisti({ durum: 'Müşteride', gerekce: 'a' }, g)).toBe(false);
     expect(gonderilmisIcerikDegisti({ durum: 'Taslak', gerekce: 'b' }, { durum: 'Taslak', gerekce: 'a' })).toBe(false);
-  });
-
-  it('rozet müşteride bekleyenleri sayar; 14 günü geçen kötü', () => {
-    expect(virSayisi([{ _id: 'a', durum: 'Taslak' }], '2026-11-30')).toBeNull();
-    expect(virSayisi([{ _id: 'a', durum: 'Müşteride', gonderim: '2026-11-25' }], '2026-11-30')).toEqual({ n: 1, kotu: false });
-    expect(virSayisi([{ _id: 'a', durum: 'Müşteride', gonderim: '2026-11-01' }], '2026-11-30')).toEqual({ n: 1, kotu: true });
   });
 });

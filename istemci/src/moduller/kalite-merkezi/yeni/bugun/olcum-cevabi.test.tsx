@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { KmAyirmaOnizlemesi } from '#paylasilan/sozlesme/kalite-merkezi-ayirma.ts';
 import type { KmCevapBekleyen } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
 import type { KmIsOlcusu, KmOlcumIsi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
-import { kmAc, MUAYENECI, MUHENDIS, OKUYAN, type TestKullanicisi } from '../test-ortak.tsx';
+import { kmAc, MUAYENECI, MUHENDIS, OKUYAN, type TestKullanicisi, isAc, isSatiri } from '../test-ortak.tsx';
 
 // 4877 D3b. Saat sabit (4155); kayıtlar ve adlar sentetiktir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
@@ -46,16 +46,14 @@ const onayla = async (p: ReturnType<typeof within>, ad: string) => {
   await waitFor(() => { expect(p.getByRole('button', { name: ad })).toHaveProperty('disabled', false); }, { timeout: 3000 });
   fireEvent.click(p.getByRole('button', { name: ad }));
 };
-const tablo = async () => within(await screen.findByRole('table', { name: 'Kalite işleri' }));
 
 describe('sınır dışı ölçünün cevabı listeden', () => {
   it('satır değeri ve bekleme süresini gösterir; yanlış yazım cevabı gider, satır düşer', async () => {
     const v: Sunucu = { olcumler: [{ ...BEKLEYEN, yanlisSayisi: 2 }] };
     const { giden } = ac(MUHENDIS, v);
-    const satir = (await (await tablo()).findByText('Sınır dışı ölçü')).closest('tr')!;
-    expect(within(satir).getByText('Balon 2: 20,5')).toBeTruthy();
-    expect(within(satir).getByText('20 dk bekliyor')).toBeTruthy();
-    fireEvent.click(within(satir).getByRole('button', { name: 'Cevapla' }));
+    const satir = await isSatiri('Sınır dışı ölçü');
+    expect(satir.textContent).toMatch(/balon 2: 20,5.*20 dk/);
+    fireEvent.click(satir);
     const p = within(await screen.findByRole('dialog', { name: 'Sınır dışı ölçü · ORN-UE-0007 · Op 20' }));
     expect(p.getByText('19,98 – 20,02')).toBeTruthy();
     expect(p.getByText('Bu ölçüde 2 kez yanlış yazıldı denildi')).toBeTruthy();
@@ -68,8 +66,7 @@ describe('sınır dışı ölçünün cevabı listeden', () => {
   it('kapanmış emirde yalnız "Değer doğru" vardır', async () => {
     const v: Sunucu = { olcumler: [{ ...BEKLEYEN, emirKapandi: true }], onizleme: { ayrilacak: 0, kalan: [], neden: 'emirKapandi', yerler: [], baskaMakine: false } };
     const { giden } = ac(MUHENDIS, v);
-    const satir = (await (await tablo()).findByText('Emir kapandı')).closest('tr')!;
-    fireEvent.click(within(satir).getByRole('button', { name: 'Cevapla' }));
+    await isAc('Emir kapandı');
     const p = within(await screen.findByRole('dialog', { name: /Sınır dışı ölçü/ }));
     expect(p.queryByRole('button', { name: 'Yanlış yazıldı' })).toBeNull();
     expect(p.getByText('Emir kapandı: değer artık düşürülemez.')).toBeTruthy();
@@ -85,7 +82,7 @@ describe('sınır dışı ölçünün cevabı listeden', () => {
   it('"Değer doğru" önce ayrılacak parçayı gösterir; vazgeçilince cevap yazılmaz, onaylanınca görülen adetle gider', async () => {
     const v: Sunucu = { olcumler: [BEKLEYEN], onizleme: { ...ONIZLEME, baskaMakine: true } };
     const { giden } = ac(MUHENDIS, v);
-    fireEvent.click(within((await (await tablo()).findByText('Sınır dışı ölçü')).closest('tr')!).getByRole('button', { name: 'Cevapla' }));
+    await isAc('Sınır dışı ölçü');
     const p = within(await screen.findByRole('dialog', { name: /Sınır dışı ölçü/ }));
     fireEvent.click(p.getByRole('button', { name: 'Değer doğru' }));
     expect(await p.findByText('En çok 8 parça kalite kararına ayrılacak.')).toBeTruthy();
@@ -104,7 +101,7 @@ describe('sınır dışı ölçünün cevabı listeden', () => {
   it('adet bu arada değiştiyse cevap yazılmaz, yeni adet görünür ve o gönderilir', async () => {
     const v: Sunucu = { olcumler: [BEKLEYEN], cevapla: () => { v.onizleme = { ...ONIZLEME, ayrilacak: 6, kalan: [{ yer: 'sonraki-adim', adet: 5 }] }; return json(409, { kod: 'CAKISMA', mesaj: 'Ayrılacak parça değişti; yeni adede bakıp yeniden onaylayın.' }); } };
     const { giden } = ac(MUHENDIS, v);
-    fireEvent.click(within((await (await tablo()).findByText('Sınır dışı ölçü')).closest('tr')!).getByRole('button', { name: 'Cevapla' }));
+    await isAc('Sınır dışı ölçü');
     const p = within(await screen.findByRole('dialog', { name: /Sınır dışı ölçü/ }));
     fireEvent.click(p.getByRole('button', { name: 'Değer doğru' }));
     await p.findByText('ORN torna: 8 adet');
@@ -119,9 +116,8 @@ describe('sınır dışı ölçünün cevabı listeden', () => {
 
   it('kişinin cevaplayamayacağı ölçü listede satır olmaz', async () => {
     ac(OKUYAN, { olcumler: [{ ...BEKLEYEN, cevaplayabilir: false }, { ...BEKLEYEN, olcumId: 91, balonNo: 3 }] });
-    const t = await tablo();
-    expect(await t.findByText('Balon 3: 20,5')).toBeTruthy();
-    expect(t.queryByText('Balon 2: 20,5')).toBeNull();
+    await isSatiri('balon 3: 20,5');
+    expect(screen.queryByText(/balon 2: 20,5/)).toBeNull();
   });
 });
 
@@ -129,7 +125,7 @@ describe('ölçüm panelinde sınır dışı ölçü', () => {
   const panel = async (k: TestKullanicisi, v: Sunucu) => {
     vi.spyOn(performance, 'now').mockReturnValue(0);
     const s = ac(k, v);
-    fireEvent.click(await (await tablo()).findByRole('button', { name: 'Aç' }));
+    await isAc();
     return { ...s, p: within(await screen.findByRole('dialog', { name: 'Ölçüm · ORN-UE-0007 · Op 20' })) };
   };
 

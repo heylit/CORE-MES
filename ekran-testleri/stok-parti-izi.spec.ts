@@ -43,7 +43,9 @@ test.describe('yönetici', () => {
     const no = await kartNo(page, 'ORNEK Yuvarlak çubuk Ø50');
     await ac(`/malzeme-izi/${no}`);
     const lot = page.getByRole('link', { name: /^LT-/ }).first();
-    const lotNo = (await lot.innerText()).trim();
+    // Bağın yazısında lotun yanında tedarikçi lotu ve döküm de durur; pencerenin adı yalnız lottur.
+    const lotNo = /^LT-\d+/.exec((await lot.innerText()).trim())?.[0] ?? '';
+    expect(lotNo).not.toBe('');
     await lot.click();
     await expect(page.getByRole('dialog', { name: `${lotNo} izi` })).toBeVisible();
     await page.goBack();

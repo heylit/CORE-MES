@@ -77,7 +77,7 @@ const muayene = (n: number, sonuc: string, uygun: string) => ({ koleksiyon: 'ins
   chars: [{ ad: 'Delik çapı Ø12 H7', alt: '0', tip: 'Değişken', ust: '0.018', balon: 1, cihaz: '', olcum: '12.031', sonuc: uygun, nominal: '12' }],
 } });
 const BITEN = [muayene(1, 'Ret', 'NOK'), muayene(2, 'Kabul', 'OK'), muayene(3, 'Kabul', 'OK'), muayene(4, 'Kabul', 'OK')];
-const BEKLEYEN = [muayene(1, 'Devam ediyor', ''), muayene(2, 'Beklemede', 'OK'), muayene(3, 'Devam ediyor', ''), muayene(4, 'Beklemede', 'OK')];
+const BEKLEYEN = [1, 2, 3, 4].map((n) => muayene(n, 'Devam ediyor', ''));
 
 const onay = (id: number, ek: Partial<OnaySatiri> = {}): OnaySatiri => ({
   id, tur: 'malzemeler.kart-onay-bekliyor', modul: 'malzemeler', baslik: `Onay bekleyen malzeme kartı: ORN-K-0000${String(id)}`, metin: `ORN-K-0000${String(id)} · ORN Dolgu kartı 0${String(id)}`, yol: '/malzemeler',
@@ -91,9 +91,9 @@ const LISTELER: readonly Liste[] = [
     hazirla: (p) => p.route('**/api/stok/isler', cevap({ satirlar: ISLER, sayilar: SAYI, okunamayanlar: [] } satisfies IslerCevabi)) },
   { ad: 'Üretim Emirleri', yol: '/uretim-emirleri', tablo: 'Üretim emirleri', dugme: null, hazirla: emirleriHazirla },
   { ad: 'Talepler', yol: '/satin-alma/talepler', tablo: 'Talepler', dugme: null, hazirla: talepleriHazirla },
-  { ad: 'Biten muayeneler', yol: '/kalite-merkezi/biten-muayeneler', tablo: 'Biten muayeneler', dugme: /^Rapor/,
+  { ad: 'Kalite kayıtları', yol: '/kalite-merkezi/kayitlar', tablo: 'Kalite kayıtları', dugme: null,
     hazirla: (p) => p.route('**/api/kalite-merkezi/degisiklikler?*', (r) => r.fulfill({ json: { surum: 9, degisiklikler: r.request().url().endsWith('sonra=0') ? BITEN : [] } })) },
-  { ad: 'Bekleyen muayeneler', yol: '/kalite-merkezi/muayeneler', tablo: 'Bekleyen muayeneler', dugme: /^Rapor/,
+  { ad: 'Süren ölçümler', yol: '/kalite-merkezi?suzgec=olcum', tablo: 'Kalite işleri', dugme: null,
     hazirla: (p) => p.route('**/api/kalite-merkezi/degisiklikler?*', (r) => r.fulfill({ json: { surum: 9, degisiklikler: r.request().url().endsWith('sonra=0') ? BEKLEYEN : [] } })) },
   { ad: 'Onaylar', yol: '/onaylar', tablo: 'Bekleyen onaylar', dugme: null, hazirla: (p) => p.route('**/api/bildirimler/onaylar?durum=bekleyen', cevap(ONAYLAR)) },
 ];

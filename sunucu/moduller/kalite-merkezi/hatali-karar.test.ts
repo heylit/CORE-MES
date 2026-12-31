@@ -8,7 +8,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { kmHataliBekleyenCevabi, kmHataliIncelemeCevabi, kmHataliKararCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { kmHataliBekleyenCevabi, kmKararOzetleriCevabi, kmHataliIncelemeCevabi, kmHataliKararCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { hataliCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -17,6 +17,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { reworkuOnayla } from '../../test-ortak.ts';
 import { emirBaslat, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { kapanisNcrDurumu } from './disari.ts';
+import { kararOzetleri } from './karar-ozetleri/servis.ts';
 import { HATALI_NCR_KAYNAGI, HAZIR_OLCU_SINIRI, hazirOlculer, KAYNAK_EMIR_ALANI } from './kurallar.ts';
 import { hataliIncele, hataliKarari } from './servis.ts';
 import * as sorgular from './sorgular.ts';
@@ -143,6 +144,24 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     assert.equal(h.statusCode, 200, h.body);
     const ncr2 = await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'ncr', 'ncr-hp-2'));
     assert.deepEqual([ncr2?.durum, ncr2?.mrb], ['Kapalı', 'Hurda']);
+  });
+
+  test('5365 karar özetleri: karar verilmiş hatalı parça son karar üstte gelir; bekleyen ve iptal edilen gelmez; sınırdan fazlası kesilir', async () => {
+    const e = await calisanEmir(10);
+    const [ilk, ikinci, bekleyen] = [await hatali(e, 1), await hatali(e, 2), await hatali(e, 1)];
+    for (const [id, karar] of [[ikinci, 'hurda'], [ilk, 'kabul']] as const) {
+      assert.equal((await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${id}/karar`, { karar, ncrKimlik: `ncr-ozet-${String(id)}`, ciddiyet: 'Minör' })).statusCode, 200);
+    }
+    const oku = async () => kmKararOzetleriCevabi.parse((await istek('kaliteci', 'GET', '/kalite-merkezi/karar-ozetleri')).json());
+    const c = await oku();
+    assert.deepEqual(c.hatalilar.slice(0, 2).map((k) => [k.id, k.karar, k.adet, k.opNo, k.neden, k.kararKisiAd, k.ncrKimlik]), [
+      [ilk, 'kabul', 1, 10, 'Deneme takım kırılması', 'Deneme kaliteci', `ncr-ozet-${String(ilk)}`], [ikinci, 'hurda', 2, 10, 'Deneme takım kırılması', 'Deneme kaliteci', `ncr-ozet-${String(ikinci)}`],
+    ]);
+    const ayrintili = kmHataliBekleyenCevabi.parse((await istek('kaliteci', 'GET', '/kalite-merkezi/hatali/kararlilar')).json()).kayitlar;
+    assert.deepEqual(c.hatalilar.map((k) => [k.id, k.uretimEmriId, k.emirNo, k.parcaNo, k.parcaAd, k.kararZamani, k.lotNo]).sort(), ayrintili.map((k) => [k.id, k.uretimEmri.id, k.uretimEmri.emirNo, k.uretimEmri.parcaNo, k.uretimEmri.parcaAd, k.kararZamani, k.lot?.karantina ?? null]).sort());
+    assert.deepEqual([c.kesilen, c.hatalilar.some((k) => k.id === bekleyen)], [[], false]);
+    const kesik = await o().vt.tx((db) => kararOzetleri(db, 1));
+    assert.deepEqual([kesik.kesilen, kesik.hatalilar.map((k) => k.id)], [['hatali'], [ilk]]);
   });
 
   test('5364: iz yazılamazsa hatalı parçanın kararı bütünüyle geri döner; karar da uygunsuzluk da stok hareketi de yazılmaz', async () => {

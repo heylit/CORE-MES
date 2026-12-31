@@ -240,7 +240,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   useEffect(() => {
     if (altKimlik === null) return;
     const k = kartlar.find((x) => x.kimlik === altKimlik);
-    if (k) { git.katalog(k.kimlik, 'alternatifler'); return; }
+    if (k) { git.katalog(k.kimlik, 'teknik'); return; }
     bildir('Alternatif açılamadı: ana kart katalogda yok.', 'hata');
     git.katalog();
   }, [altKimlik, kartlar, bildir, git]);
@@ -417,7 +417,7 @@ function acilisTaslagi(
   const metin = arama.get('metin')?.trim() ?? '';
   if (tur !== null || metin !== '') {
     const a = baslangicTaslagi(b, tur);
-    ymOnDolgu(a.taslak, arama);
+    ymOnDolgu(a.taslak, arama, kartlar, K.turAlanlari('yarimamul', b).find((x) => x.k === 'tip')?.opts ?? []);
     hizmetOnDolgu(a, hizmetKartiIstegi(arama));
     return metin === '' ? a : metindenAcilis(a, metin, b);
   }

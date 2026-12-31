@@ -54,3 +54,18 @@ reçetenin tamamını karşılar, patlamış rota tablosu), 1481 a (donmuş anl�
 - Reddedilen yollar: alt parçaya ayrı emir ve emirler arası üst-alt bağı (kapsam kararı); alt revizyon değişince yeniden hesaplanan canlı
   tablo (1481 b); her yarı mamulün stoğa girip stoktan tüketilmesi (1482 b); `op_no`'nun rotadaki gibi kalıp tekilliğin
   (emir, düğüm, op_no) olması (1484 b: dolu tablonun kısıtı değişir, bütün kullanım yerleri taranır).
+
+## Ek (30.12.2026, kart 5693): hiç başlamamış emre yürürlükteki rotalar uygulanır
+
+Kullanıcı kararı 30.12.2026: madde 2'nin "açık emir etkilenmez" ve madde 7'nin "yürürlükteki rotayı yeniden uygulama 409 döner" cümlelerine
+dar istisna.
+
+- Açık çok katmanlı emre yürürlükteki rotalar, kullanıcı "Rotayı güncelle" dediğinde ve emir hiç başlamamışsa uygulanır. Kendiliğinden
+  uygulanmaz.
+- Başlamış, parça girilmiş, partilere dağıtılmış ya da bölünmüş, alt parçası ayrı emirde üretilen, fason siparişi açık ya da firmaya parça
+  göndermiş emre uygulanmaz; emir olduğu gibi kalır ve neden söylenir.
+- Patlatma yine donmuştur: eskisi değişmez ve silinmez, yeni revizyonlardan yeni patlatma yazılır ve emir ona bağlanır.
+- Emirdeki parça açıldığı rotada kalır, o rotanın yürürlükteki revizyonunu alır. Açılışta emre girmeyen parça ve alt ağacı yine girmez;
+  hangi parçaya karşılık geldiği belirsizse hiçbir şey yazılmaz.
+- Aynı operasyonun iş emri, numarası ve ona bağlı satın alma kaydı yerinde kalır; düğüm ve operasyon ikilisiyle bulunur.
+- Bölme, birleştirme, birleşme planı ve kısmi fason yine kapalıdır.

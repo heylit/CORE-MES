@@ -9,7 +9,7 @@ import { DURUMLAR, endeksMetni, yeterlilikKur, type YeterlilikSatiri } from './y
 const endeks = (s: YeterlilikSatiri, v: number | null): string => endeksMetni(s.durum === 'veri-az' ? null : v);
 
 const SUTUNLAR: readonly Sutun<YeterlilikSatiri>[] = [
-  { anahtar: 'no', baslik: 'Karakteristik', sabit: 'sol', kartTamSatir: true, hucre: (s) => `${String(s.no)} · ${s.olcu}` },
+  { anahtar: 'no', baslik: 'Ölçü', sabit: 'sol', kartTamSatir: true, hucre: (s) => `${String(s.no)} · ${s.olcu}` },
   { anahtar: 'durum', baslik: 'Durum', hucre: (s) => <Rozet ton={DURUMLAR[s.durum].ton}>{DURUMLAR[s.durum].ad}</Rozet>, csv: (s) => DURUMLAR[s.durum].ad },
   { anahtar: 'ppk', baslik: 'Ppk', hizala: 'sag', kartta: true, hucre: (s) => endeks(s, s.ppk) },
   { anahtar: 'cpk', baslik: 'Cpk', hizala: 'sag', kartta: true, hucre: (s) => endeks(s, s.cpk) },

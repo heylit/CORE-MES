@@ -425,14 +425,16 @@ export function smartesOperasyonKodu(numara: number, tip: OperasyonTipiKodu | nu
 
 // 4528 b: kodun numarası adımın tür içindeki sırasıdır (3377 a: TRN10, FRZ10, TRN20); OP numarası rotadaki sıradır. Üretim emrinin kendi
 // adımları sayılır (her adım SmartES'te ayrı iş emridir, emre eklenen adım da): iptal edilmemiş, aynı operasyon tipindeki adımlar OP sırasıyla.
+// Çok katmanlı emirde her parça (düğüm) kendi rotasıdır: numara parçanın içinde baştan başlar (5766); düğümsüz adım emrin kendi ürünündür.
 // Sonuç iş emri kimliğinden numaraya; listede olmayan adımın numarası yoktur.
+export const KOK_DUGUM = '0';
 export function turIciNumaralar(
-  adimlar: readonly { isEmriId: number; uretimEmriId: number; opNo: number; operasyonTipiId: number; durum: string }[],
+  adimlar: readonly { isEmriId: number; uretimEmriId: number; opNo: number; operasyonTipiId: number; durum: string; dugum?: string }[],
 ): Map<number, number> {
   const sonuc = new Map<number, number>();
   const sayac = new Map<string, number>();
   for (const a of [...adimlar].filter((x) => x.durum !== 'iptal').sort((x, y) => x.uretimEmriId - y.uretimEmriId || x.opNo - y.opNo)) {
-    const anahtar = `${String(a.uretimEmriId)}|${String(a.operasyonTipiId)}`;
+    const anahtar = `${String(a.uretimEmriId)}|${a.dugum ?? KOK_DUGUM}|${String(a.operasyonTipiId)}`;
     const n = (sayac.get(anahtar) ?? 0) + 1;
     sayac.set(anahtar, n);
     sonuc.set(a.isEmriId, n * 10);
@@ -457,6 +459,34 @@ export function korunanKod(gonderilen: string | null | undefined, tip: Operasyon
   const onek = (tip.smartesOnek ?? tip.kod).toLowerCase();
   const k = gonderilen.toLowerCase();
   return k === tip.kod.toLowerCase() || (k.startsWith(onek) && /^\d+$/.test(k.slice(onek.length))) ? gonderilen : null;
+}
+
+// 5766: çok katmanlı emirde adımın işlediği alt parça; emrin kendi ürününün adımı haritada yoktur. Emre elle eklenen adımın rotada
+// numarası yoktur; düğümü yazılmamışsa önündeki adımın (başta ise ilk adımın) parçasını işler. `adimlar` emir içinde iş sırasındadır.
+export interface AdimParcasi { dugum: string; malzemeNo: number; rotaOpNo: number | null }
+export function adimParcalari(
+  adimlar: readonly { isEmriId: number; uretimEmriId: number }[],
+  dugumler: ReadonlyMap<number, { dugum: string; dugumMalzemeNo: number; kaynakOpNo: number | null }>,
+): Map<number, AdimParcasi> {
+  const sonuc = new Map<number, AdimParcasi>();
+  const sonDugum = new Map<number, { dugum: string; dugumMalzemeNo: number }>();
+  for (const a of [...adimlar].reverse()) { const d = dugumler.get(a.isEmriId); if (d !== undefined) sonDugum.set(a.uretimEmriId, d); }
+  for (const a of adimlar) {
+    const kendi = dugumler.get(a.isEmriId);
+    const d = kendi ?? sonDugum.get(a.uretimEmriId);
+    if (d === undefined) continue;
+    sonDugum.set(a.uretimEmriId, d);
+    if (d.dugum !== KOK_DUGUM) sonuc.set(a.isEmriId, { dugum: d.dugum, malzemeNo: d.dugumMalzemeNo, rotaOpNo: kendi?.kaynakOpNo ?? null });
+  }
+  return sonuc;
+}
+
+// 5766: alt parçanın adımı kendi stok koduyla gider. Daha önce başka stokla (mamulün koduyla) gönderilmiş adım o stokla kalır: iş SmartES'te
+// sürerken stoğu değişmez, otomatik kipte kendiliğinden yeniden gitmez. `parcaKodlari` alt parçanın kendi kodlarıdır (kart, SmartES); emrin kendi
+// ürününde null. Stok yalnız kodla birlikte korunur: tek başına kalsa mamulün aynı kodlu işiyle çakışırdı.
+export interface GidenStok { no: string; ad: string | null }
+export function korunanStok(gonderilen: GidenStok | null, parcaKodlari: readonly string[] | null, korunanKod_: string | null): GidenStok | null {
+  return gonderilen !== null && parcaKodlari !== null && korunanKod_ !== null && !parcaKodlari.includes(gonderilen.no) ? gonderilen : null;
 }
 
 // Bugünkü gönderim kuralı, nedenli: kod kurulamıyorsa nedenKodu ekranın bağlantısını seçer. Tip kodu numara içeriyor ve önek eşlemesi yoksa

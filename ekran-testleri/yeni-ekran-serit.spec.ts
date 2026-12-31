@@ -46,7 +46,7 @@ const SERITLI = [
   ['/arkon/uretim', 'Üretim', 'Üretim'],
   ['/uretim-terminali', 'Üretim Terminali', 'Operatör'],
   ['/malzemeler', 'Malzeme Kataloğu', 'Katalog'], ['/malzemeler/ayarlar', 'Malzeme Kataloğu', 'Ayarlar'],
-  ['/kalite-merkezi/dof', 'Kalite Merkezi', 'Uygunsuzluk'],
+  ['/kalite-merkezi/uygunsuzluklar', 'Kalite Merkezi', 'Uygunsuzluk'],
 ] as const;
 const TEK_MADDELI = new Set<string>(['Üretim Terminali']);
 for (const [yol, menuAdi, madde] of SERITLI) {

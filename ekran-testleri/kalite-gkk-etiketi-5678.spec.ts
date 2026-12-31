@@ -48,7 +48,7 @@ for (const buyuk of [false, true]) {
     if (buyuk) await yazi130(page);
     const baskilar = await hazirla(page);
     await ac('/kalite-merkezi');
-    await page.getByRole('region', { name: 'Kalite işleri' }).getByRole('button', { name: 'GKK yap' }).click();
+    await page.getByRole('table', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-MK-0001' }).click();
     await kabulEt(page);
     const sonuc = page.getByRole('dialog').getByText(BASILDI);
     await expect(sonuc).toBeInViewport({ ratio: 1 });

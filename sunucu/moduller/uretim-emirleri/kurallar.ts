@@ -1349,14 +1349,24 @@ export function rotayiEmreCevir<T extends { opNo: number; operasyonId?: number |
   if (rota.every((r) => r.operasyonId == null)) return [...rota];
   const kimlikle = new Map(emir.flatMap((e) => (e.operasyonId === null ? [] : [[e.operasyonId, e.opNo] as const])));
   const kimliksiz = new Set(emir.filter((e) => e.operasyonId === null).map((e) => e.opNo));
+  return numaralariCevir(emir, rota, (r) => (r.operasyonId == null ? undefined : kimlikle.get(r.operasyonId)) ?? (kimliksiz.has(r.opNo) ? r.opNo : undefined));
+}
+
+// 5693: patlamış rotanın adımları emrin numarasına (düğüm, operasyon) ikilisiyle çevrilir; aynı parça iki düğümdeyse operasyonu emirde iki kez
+// geçer. esler: yeni patlatmanın düğümü -> emirdeki düğüm; eşi olmayan düğümün adımları yenidir.
+export function katmanliRotayiEmreCevir<
+  T extends { opNo: number; operasyonId?: number | null; onculler?: readonly { opNo: number }[] | null; dugum?: { ad: string; kaynakOpNo: number } | null },
+>(emir: readonly { opNo: number; operasyonId: number | null; dugum: string; kaynakOpNo: number }[], rota: readonly T[], esler: ReadonlyMap<string, string>): T[] {
+  return numaralariCevir(emir, rota, (r) => {
+    const dugum = r.dugum == null ? undefined : esler.get(r.dugum.ad);
+    const adimlar = emir.filter((e) => e.dugum === dugum);
+    return (adimlar.find((e) => e.operasyonId !== null && e.operasyonId === r.operasyonId) ?? adimlar.find((e) => e.operasyonId === null && e.kaynakOpNo === r.dugum?.kaynakOpNo))?.opNo;
+  });
+}
+
+function numaralariCevir<T extends { opNo: number; onculler?: readonly { opNo: number }[] | null }>(emir: readonly { opNo: number }[], rota: readonly T[], emirdeki: (r: T) => number | undefined): T[] {
   let enBuyuk = Math.max(0, ...emir.map((e) => e.opNo));
-  const cevir = new Map<number, number>();
-  for (const r of rota) {
-    const n = r.operasyonId == null ? undefined : kimlikle.get(r.operasyonId);
-    if (n !== undefined) cevir.set(r.opNo, n);
-    else if (kimliksiz.has(r.opNo)) cevir.set(r.opNo, r.opNo);
-    else { enBuyuk += 10; cevir.set(r.opNo, enBuyuk); }
-  }
+  const cevir = new Map(rota.map((r) => [r.opNo, emirdeki(r) ?? (enBuyuk += 10)] as const));
   return rota.map((r) => ({
     ...r, opNo: cevir.get(r.opNo)!,
     ...(r.onculler ? { onculler: r.onculler.map((o) => ({ ...o, opNo: cevir.get(o.opNo) ?? o.opNo })) } : {}),
@@ -1585,6 +1595,7 @@ export const EK_ADIM_BASLAMIS = 'Ek adım yalnız başlamamış adımların ön�
 export const EK_ADIM_OP = 'Op numarası emirde tekil ve önceki ile sonraki adımın op numaraları arasında olmalı.';
 export const EK_ADIM_ROTA = 'Rotadan gelen adım koldan çıkarılmaz.';
 export const EK_ADIM_KALDIR_BASLAMIS = 'Yalnız başlamamış ek adım çıkarılır.';
+export const EK_ADIM_KALDIR_SON = 'Bu ek iş alt parçanın son işi ve önündeki iş başlamış; çıkarılırsa yapılan parça montaja geçemez. Ek işi sayarak bitirin.';
 export const BIRLESME_PLANI_KOLDA = 'Birleşme planı yalnız bölünmüş partide (kolda) olur.';
 // Dağıtılmış ana emir üretmez: ona katılan parti kalan adımları görmeden kapanırdı.
 export const BIRLESME_UST_KAYIT = 'Ana emir partilere dağıtıldı, kendisi üretmez; parti ona katılamaz, adımlarını kendisi bitirir.';
@@ -3339,13 +3350,23 @@ export const adimKalani = (hedef: number, s: AdimSayimi | undefined): number => 
 export interface HataliIzKaydi { id: number; adet: number; karar: string | null; kararZamani: string | null }
 export interface HataliIzi { kayitId: number | null; rework?: boolean; islenen: number; kayitlar: readonly HataliIzKaydi[] }
 export interface RedParca { kayitId: number; adet: number; zaman: string }
+export interface BekleyenParca { kayitId: number; adet: number }
 export interface RaftakiHatali { raftaHatali: number; redler: RedParca[] }
 export function raftakiHatali(adimlar: readonly HataliIzi[]): RaftakiHatali {
-  const redler: RedParca[] = [];
+  const { raftaHatali, redler } = raftakiDokum(adimlar);
+  return { raftaHatali, redler };
+}
+// 5717: raftaki hatalının red dışındaki kaydı (kararını bekleyen, rework'te daha işlenmemiş): kendi lotuna ayrılmış olan serbestten çıkmıştır.
+export const raftakiBekleyenler = (adimlar: readonly HataliIzi[]): BekleyenParca[] => raftakiDokum(adimlar).bekleyenler;
+function raftakiDokum(adimlar: readonly HataliIzi[]): RaftakiHatali & { bekleyenler: BekleyenParca[] } {
+  const redler: RedParca[] = [], bekleyenler: BekleyenParca[] = [];
   const reworkteDusen = (k: HataliIzKaydi): number => adimlar.filter((a) => a.kayitId === k.id && a.rework === true)
     .reduce((t, a) => t + a.islenen + a.kayitlar.reduce((n, x) => n + (x.karar === 'hurda' ? x.adet : reworkteDusen(x)), 0), 0);
   const rafta = (k: HataliIzKaydi): number => {
-    if (k.karar === null) return k.adet;
+    if (k.karar === null) {
+      bekleyenler.push({ kayitId: k.id, adet: k.adet });
+      return k.adet;
+    }
     if (k.karar === 'red') {
       if (k.kararZamani !== null) redler.push({ kayitId: k.id, adet: k.adet, zaman: k.kararZamani });
       return k.adet;
@@ -3354,10 +3375,11 @@ export function raftakiHatali(adimlar: readonly HataliIzi[]): RaftakiHatali {
     const tekrar = adimlar.filter((a) => a.kayitId === k.id && a.rework !== true);
     const yeniden = tekrar.flatMap((a) => a.kayitlar);
     const islenmeyen = Math.max(0, k.adet - reworkteDusen(k) - tekrar.reduce((t, a) => t + a.islenen, 0) - yeniden.reduce((t, x) => t + x.adet, 0));
+    if (islenmeyen > 0) bekleyenler.push({ kayitId: k.id, adet: islenmeyen });
     return islenmeyen + yeniden.reduce((t, x) => t + rafta(x), 0);
   };
   const raftaHatali = adimlar.filter((a) => a.kayitId === null).flatMap((a) => a.kayitlar).reduce((t, k) => t + rafta(k), 0);
-  return { raftaHatali, redler };
+  return { raftaHatali, redler, bekleyenler };
 }
 
 // 4695 D5: adımın giren sınırı, insanın saydığı gibi: kola ayrılan hatalı iki tarafta da görünür (giren 11, 9 sağlam + 2 hatalı). İlk
@@ -3876,6 +3898,8 @@ export interface IlerlemeAdimi {
   id: number; sira: number; opNo: number; ad: string; dal: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   saglamAdet: number | null; canliSaglam: number | null; ayarSuresiDk: string | null; birimSureDk: string | null;
   onculler: readonly { id: number }[] | null; adetCarpani: number | null;
+  // Alt parçanın kendi rotasındaki OP; emrin kendi adımında yoktur.
+  rotaOpNo?: number | null;
 }
 
 // Yüzde aşağı yuvarlanır: 99,6 "100" görünmez, 100 yalnız iş bitince. Biten adım her zaman 100'dür (son parçası hurda olsa da iş bitmiştir).
@@ -3919,7 +3943,7 @@ export function emirIlerlemesi(
   })();
   return {
     esas, rota,
-    adimlar: satirlar.map((x) => ({ id: x.a.id, opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde, ...(sonradan.has(x.a.opNo) ? { sonradan: sonradan.get(x.a.opNo)! } : {}) })),
+    adimlar: satirlar.map((x) => ({ id: x.a.id, opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde, ...(x.a.rotaOpNo == null ? {} : { rotaOpNo: x.a.rotaOpNo }), ...(sonradan.has(x.a.opNo) ? { sonradan: sonradan.get(x.a.opNo)! } : {}) })),
   };
 }
 // 4924: birleşen kolun bütün adedi ayrıldıysa ana emre parça dönmemiştir; kol "birleşti" değil hurda (hepsi reddedildiyse red) sayılır.

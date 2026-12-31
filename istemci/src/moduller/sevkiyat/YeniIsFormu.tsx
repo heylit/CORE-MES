@@ -6,8 +6,8 @@ import { CokSatir, Dugme, FiltreCipleri, FormKarti, Girdi, IsaretKutusu, KayitHa
 import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
+import { useFormKimligi } from '../../ortak/veri/form-kimligi.ts';
 import { tarihMetni } from './bicim.ts';
-import { useFormKimligi } from './form-kimligi.ts';
 import { kutuSayisi, sayiHatasi } from './form-sayi.ts';
 import { malsizMi, YON_ADLARI } from './isler.ts';
 import { useFirmaArama, useKalemKomutu } from './veri.ts';
@@ -110,7 +110,7 @@ export function YeniIsFormu({ bugun, yerIsaretler, aracSecer, kapat, acildi }: {
   const [ilk] = useState<Taslak>({
     tur: 'malzeme', yon: 'gelis', firma: null, adresli: false, adres: '', ne: '', olcu: '', miktar: '', kilogram: '', istenenTarih: bugun, ilgili: '', not: '', donuslu: false, donusTarihi: '',
   });
-  const komut = useKalemKomutu(), kimlikle = useFormKimligi();
+  const komut = useKalemKomutu(), kimlikle = useFormKimligi({ yalin: 'iş', belirtili: 'işi' });
   const { bildir } = useBildirim();
   // "Bir malzeme daha" ile kaydedilenler; araç hepsine birlikte seçilir.
   const [kaydedilenler, kaydedilenlerYaz] = useState<readonly number[]>([]);

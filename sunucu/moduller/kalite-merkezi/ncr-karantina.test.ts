@@ -419,6 +419,14 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
     assert.deepEqual(await kalite(a.id), [['red', '5.000']]);
     await kapatMiktarla([{ partiId, miktar: '2' }]);
     assert.deepEqual(await kalite(a.id), [['red', '3.000'], ['serbest', '2.000']]);
+    // 5365: kapanan kayıtta kırmızı kalan parça ve nedeni okunur; başka uygunsuzluğun aynı partide tuttuğu bu kaydın değildir.
+    const kirmiziKalan = async (k: string) => (await o().vt.tx((db) => servis.kirmiziKalanlar(db))).kalanlar.find((x) => x.kimlik === k)?.miktar;
+    assert.equal(await kirmiziKalan('ncr_k1'), '3');
+    assert.match((await o().vt.tx((db) => servis.karantinaPartileri(db, 'ncr_k1'))).kalan!.join(' '), /3 adet/);
+    const ikinci = await ncr('ncr_k1b', { emir: a.no, lot: '' });
+    assert.deepEqual([await kirmiziKalan('ncr_k1'), await kirmiziKalan('ncr_k1b')], ['3', undefined], 'açık kayıt listeye girmez');
+    await kapat('ncr_k1b', { emir: a.no, lot: '', mrb: 'Hurda', mrbGerekce: 'ORN' }, ikinci.surum);
+    assert.equal(await kirmiziKalan('ncr_k1b'), undefined, 'bırakmayan kararda kırmızı kalması beklenendir');
   });
 
   test('KM-K91 karantina ve yerinde red birlikte: miktar önce karantinadan çıkar, hedefte yerindeki redle tek bakiyede serbest olur', async () => {

@@ -16,24 +16,28 @@ const hammadde = (com: Record<string, unknown> = {}, ek: Record<string, unknown>
 beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
-// Üst şeritteki ölçü, ağırlık, ERP kodu ve tedarikçi künyededir; boş kalan tedarikçi "Eksik bilgi" satırında söylenir.
+// Ölçü, ağırlık, ERP kodu ve tedarikçi künyededir; boş kalan önemli alan kendi satırında "Yazılmamış" der, yazabilen oradan açar.
 describe('4715 kart sayfası: künye bilgisi', () => {
-  const deger = (ad: string) => screen.getByText(ad, { selector: 'dt, small' }).nextElementSibling?.textContent;
+  const deger = (ad: string) => within(screen.getByRole('group', { name: 'Künye' })).getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent;
 
   test('ölçü, ağırlık, ERP kodu ve tedarikçi künyede yazar', async () => {
     sunucuKur(OKUYAN, tekKart(hammadde({ eskiKod: 'ORN-ERP-7', ted: 'ORN Tedarikçi' })));
     yeniEkranAc(KART);
-    const kunye = await screen.findByRole('article', { name: 'Föy: HM-MET-C45-0001' });
+    const kunye = await screen.findByRole('group', { name: 'Künye' });
     expect(kunye.textContent).toMatch(/50.*1000/);
     expect(kunye.textContent).toMatch(/15,4\d* kg/);
     expect([deger('ERP kodu'), deger('Tedarikçi')]).toEqual(['ORN-ERP-7', 'ORN Tedarikçi']);
-    expect(screen.queryByText(/^Eksik bilgi/)).toBeNull();
+    expect(screen.queryByText('Yazılmamış')).toBeNull();
+    // Başlıkta yazan aile ve ad künyede yinelenmez.
+    expect(within(kunye).queryByText('Aile')).toBeNull();
   });
 
   test('tedarikçisi yazılmamış kart bunu söyler; ölçüsü ve ağırlığı olmayan türde o satırlar çizilmez', async () => {
     sunucuKur(OKUYAN, tekKart(ornekKayit('mornek1', 'SF-GEN-00001', 'Örnek sarf', 'sarf')));
     yeniEkranAc(KART);
-    expect(await screen.findByText('Eksik bilgi: tedarikçi, marka.')).toBeTruthy();
+    expect(await screen.findAllByText('Yazılmamış')).toHaveLength(2);
+    expect([deger('Tedarikçi'), deger('Marka')]).toEqual(['Yazılmamış', 'Yazılmamış']);
+    expect(screen.queryByRole('button', { name: 'Tedarikçi yaz' })).toBeNull();
     expect(screen.queryByText(/ağırlık/i)).toBeNull();
   });
 });
@@ -44,7 +48,7 @@ describe('4715 kart sayfası: bölüm kalemi', () => {
 
   test.each([
     ['', 'Tanım', 'Kalite ve standart'], ['', 'Form ve ölçüler', 'Form, ölçü, tolerans'], ['', 'Durum ve işlem', 'Kondisyon, üretim, yüzey'],
-    ['', 'Ticari', 'Ticari ve sertifika'], ['', 'Kod ve açıklamalar', 'Özet ve kayıt'], ['?sekme=teknik', 'Teknik özellikler', 'Teknik özellikler'],
+    ['', 'Ticari', 'Ticari ve sertifika'], ['?sekme=teknik', 'Kod ve açıklamalar', 'Özet ve kayıt'], ['?sekme=teknik', 'Teknik özellikler', 'Teknik özellikler'],
   ])('hammadde %s "%s" kalemi "%s" adımını açar, adreste bölüm kalmaz', async (sekme, bolum, adim) => {
     kur(YAZAN, hammadde({ ted: 'ORN Tedarikçi' }, { opts: { durum: 'Islah (+QT)' } }));
     yeniEkranAc(`${KART}${sekme}`);
@@ -55,10 +59,10 @@ describe('4715 kart sayfası: bölüm kalemi', () => {
     expect(JSON.stringify(localStorage)).not.toContain('bolum');
   });
 
-  test.each([['Ticari', 'Ticari bilgiler'], ['Tanım', 'Malzeme türü']])('sarf kartında "%s" kalemi "%s" adımını açar', async (bolum, adim) => {
+  test.each([['Ticari bölümünü değiştir', 'Ticari bilgiler'], ['Marka yaz', 'Ticari bilgiler']])('sarf kartında "%s" "%s" adımını açar', async (dugme, adim) => {
     kur(YAZAN, { ...ornekKayit('mornek1', 'SF-GEN-00001', 'Örnek sarf', 'sarf'), g: { kat: Object.keys(SARF_KAT)[0], ad: 'Örnek sarf' } });
     yeniEkranAc(KART);
-    fireEvent.click(await screen.findByRole('button', { name: `${bolum} bölümünü değiştir` }));
+    fireEvent.click(await screen.findByRole('button', { name: dugme }));
     expect(await screen.findByRole('heading', { name: adim })).toBeTruthy();
   });
 
@@ -67,7 +71,7 @@ describe('4715 kart sayfası: bölüm kalemi', () => {
     yeniEkranAc(`${KART}?sekme=teknik`);
     await screen.findByRole('button', { name: 'Teknik özellikler bölümünü değiştir' });
     expect(screen.getByRole('heading', { name: 'Eşdeğerler ve diğer adlar' })).toBeTruthy();
-    expect(kalemler()).toEqual(['Teknik özellikler']);
+    expect(kalemler()).toEqual(['Kod ve açıklamalar', 'Teknik özellikler']);
   });
 
   test('okuyanda ve kilitli pasif kartta kalem yoktur', async () => {

@@ -553,7 +553,7 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, istenen: readonl
         const adim = ilerleme?.adimlar[sira];
         const fason = fasonMu(i);
         return {
-          isEmriId: i.id, opNo: i.opNo, ad: i.ad, operasyonTipiId: i.operasyonTipiId, durum: i.durum, hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, ...(adim?.sonradan === undefined ? {} : { sonradan: adim.sonradan }), sistemStatusu: sistem,
+          isEmriId: i.id, opNo: i.opNo, ad: i.ad, operasyonTipiId: i.operasyonTipiId, dal: adim?.dal == null ? null : { ad: adim.dal, kaynakOpNo: adim.rotaOpNo ?? null }, durum: i.durum, hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, ...(adim?.sonradan === undefined ? {} : { sonradan: adim.sonradan }), sistemStatusu: sistem,
           elle: elle === null || elle.statu === null ? null : { statu: statuOku(elle.statu), not: elle.aciklama, kisiAdi: adlar.get(elle.kisiId) ?? null, zaman: elle.zaman },
           sonDurum: adimNotuOku(adimNotlari.get(i.id), notAdlari),
           sablondanFark: (opFarklari.get(i.id)?.length ?? 0) + (elleMaddeler.get(i.id) ?? 0),

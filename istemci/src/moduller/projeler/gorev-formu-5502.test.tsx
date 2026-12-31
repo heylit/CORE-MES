@@ -174,19 +174,21 @@ describe('Görev formu', () => {
     let ilk: string | null = null;
     ac(null, { cevap: (y) => { ilk ??= y.kimlik; return y.govde['ad'] === 'ORN B' && y.kimlik === ilk ? YAZILMIS : [503, { kod: 'SUNUCU', mesaj: 'Yok' }]; } });
     doldur('ORN A'); bas('Kaydet');
-    expect(await screen.findByText(/^Cevap gelmedi; görev açılmış olabilir/, undefined, { timeout: 20_000 })).toBeTruthy();
+    expect(await screen.findByText(/^Cevap gelmedi; görev yazılmış olabilir/, undefined, { timeout: 20_000 })).toBeTruthy();
     yaz(/^Görev adı/, 'ORN B');
     for (let i = 0; i < 2; i += 1) { bas('Kaydet'); expect(await screen.findByText(/yeni görev açılmadı\. Formu kapatın/)).toBeTruthy(); }
     expect(new Set(yazmalar.map((y) => y.kimlik)).size).toBe(1);
   });
 
-  it('reddedilen görev düzeltilince yeni kimlikle gider', async () => {
+  // Reddedilen istek sunucuda saklanmaz; aynı kimlik düzeltilmiş görevi de yazar.
+  it('reddedilen görev düzeltilince gider', async () => {
     ac(null, { cevap: (y) => (y.govde['ad'] === 'ORN A' ? [400, { kod: 'GECERSIZ', mesaj: 'ORN ret', alan: 'ad' }] : [200, YONETIM]) });
     doldur('ORN A'); bas('Kaydet');
     expect(await screen.findByText('ORN ret')).toBeTruthy();
     yaz(/^Görev adı/, 'ORN B'); bas('Kaydet');
     await waitFor(() => { expect(kapat).toHaveBeenCalledTimes(1); });
-    expect(new Set(yazmalar.map((y) => y.kimlik)).size).toBe(2);
+    expect(yazmalar.map((y) => y.govde['ad'])).toEqual(['ORN A', 'ORN B']);
+    expect(new Set(yazmalar.map((y) => y.kimlik)).size).toBe(1);
   });
 
   it('başkası değiştirdiyse yazılan kalır, "Kaydı yenile" yeni kaydı getirir', async () => {

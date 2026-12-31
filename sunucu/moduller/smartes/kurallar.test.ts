@@ -17,7 +17,7 @@ import {
   hesapParametreleri, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, adetOnayFarklari, onayaGirerMi, sayimSiniri, surenIsMi, FAULT_SINIRI, gonderimEylemi, kesinRetMi,
   adimRozeti, emirRozeti, GUNCELLEME_ONEKI, PROJE_BEKLEME_IMI, rozetNedeni, ROZET_NEDENI_AZAMI,
   isEmriMetodu, IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, tanimParametreleri, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, TANIM_TUR_AYARLARI,
-  smartesOperasyonKodu, korunanKod, turIciNumaralar, rotaSmartesKodlari, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
+  smartesOperasyonKodu, adimParcalari, korunanKod, korunanStok, turIciNumaralar, rotaSmartesKodlari, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
   aramadaVar, eksikKumesi, eksikSuzgeci, acikEmirlerMetni,
   beklemisSayimMi, kullaniciCoz, smartesYedekKisiNotu, yazimKisisi,
 } from './kurallar.ts';
@@ -850,6 +850,28 @@ describe('4528 b SmartES operasyon kodu tür içinde sayılır, gönderilmiş ko
     const n = turIciNumaralar([adim(4, 40, 1), adim(1, 10, 1), adim(2, 20, 2), adim(3, 30, 1, 'iptal'), adim(5, 10, 1, 'bekliyor', 2)]);
     assert.deepEqual([1, 2, 3, 4, 5].map((id) => n.get(id)), [10, 10, undefined, 20, 10]);
     assert.equal(smartesOperasyonKodu(n.get(4)!, { kod: 'TRN', smartesOnek: null }), 'TRN20');
+  });
+  test('5766: çok katmanlı emirde her parça kendi içinde sayılır; elle eklenen düğümsüz adım önündeki adımın parçasındadır', () => {
+    const d = (dugum: string, dugumMalzemeNo: number, kaynakOpNo: number) => ({ dugum, dugumMalzemeNo, kaynakOpNo });
+    // İş sırası: ek (başta), YM1 10, ek, YM1 20, YM2 10, YM2'nin altı 10, kök 10, ek, kök 20; öteki emir tek katmanlı.
+    const adimlar = [adim(1, 1005, 1), adim(2, 1010, 1), adim(3, 1015, 2), adim(4, 1020, 1), adim(5, 1030, 1), adim(6, 1040, 1), adim(7, 10, 1), adim(8, 15, 1), adim(9, 20, 1), adim(10, 10, 1, 'bekliyor', 2)];
+    const parcalar = adimParcalari(adimlar, new Map([[2, d('0.1', 71, 10)], [4, d('0.1', 71, 20)], [5, d('0.2', 72, 10)], [6, d('0.2.1', 73, 10)], [7, d('0', 70, 10)], [9, d('0', 70, 20)]]));
+    assert.deepEqual([...parcalar].map(([id, p]) => [id, p.dugum, p.malzemeNo, p.rotaOpNo]), [[1, '0.1', 71, null], [2, '0.1', 71, 10], [3, '0.1', 71, null], [4, '0.1', 71, 20], [5, '0.2', 72, 10], [6, '0.2.1', 73, 10]]);
+    const n = turIciNumaralar(adimlar.map((a) => { const p = parcalar.get(a.isEmriId); return p === undefined ? a : { ...a, dugum: p.dugum }; }));
+    assert.deepEqual(adimlar.map((a) => n.get(a.isEmriId)), [10, 20, 10, 30, 10, 10, 10, 20, 30, 10]);
+    assert.equal(adimParcalari(adimlar, new Map()).size, 0);
+  });
+  test('5773: düğümü yazılmış ek adım parçasındadır, rota numarası yoktur', () => {
+    const parcalar = adimParcalari([adim(1, 1010, 1), adim(2, 1015, 2)], new Map([[1, { dugum: '0.1', dugumMalzemeNo: 71, kaynakOpNo: 10 }], [2, { dugum: '0.1', dugumMalzemeNo: 71, kaynakOpNo: null }]]));
+    assert.deepEqual([...parcalar].map(([id, p]) => [id, p.dugum, p.rotaOpNo]), [[1, '0.1', 10], [2, '0.1', null]]);
+  });
+  test('5766: başka stokla gönderilmiş alt parça işi o stokla kalır; kod korunmuyorsa stok da korunmaz', () => {
+    const eski = { no: 'ORN-MAMUL', ad: 'ORN mamul' };
+    assert.deepEqual(korunanStok(eski, ['ORN-YM'], 'TRN20'), eski);
+    assert.equal(korunanStok(eski, ['ORN-YM'], null), null);
+    assert.equal(korunanStok({ no: 'ORN-YM', ad: null }, ['ORN-YM', 'SM-YM'], 'TRN20'), null);
+    assert.equal(korunanStok(eski, null, 'TRN20'), null);
+    assert.equal(korunanStok(null, ['ORN-YM'], 'TRN20'), null);
   });
   // 4608: pencerenin kodu gönderimin iki fonksiyonuyla kurulur; rota tek emir gibi sayılır.
   test('4608: rota kodları tür içi sırayla; araya giren tür bozmaz, önek görünür, fason/sayımsız adım da sayılır, tipsiz null', () => {

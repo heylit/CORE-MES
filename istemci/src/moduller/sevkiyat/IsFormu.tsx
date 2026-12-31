@@ -3,9 +3,9 @@ import { useState } from 'react';
 import type { Arac, Bekleyen, Is, IsGovdesi, IsTuru, Nokta, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Bant, FormKarti, FormPenceresi, Girdi, Secim, useBildirim, type FormOzetSatiri } from '../../ortak/arayuz/index.ts';
 import { useForm } from '../../ortak/veri/form.ts';
+import { useFormKimligi } from '../../ortak/veri/form-kimligi.ts';
 import { IS_TURLERI, IS_TURU_ACIKLAMASI, IS_TURU_ADI, miktarMetni, NOKTA_TURLERI, NOKTA_TURU_ADI, sayiMetni, tarihMetni } from './bicim.ts';
 import { fazlaOnayiSatirlari, useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
-import { useFormKimligi } from './form-kimligi.ts';
 import { kutuMetni, kutuSayisi, sayiHatasi } from './form-sayi.ts';
 import { useIsKomutu } from './veri.ts';
 
@@ -103,7 +103,7 @@ export function IsFormu({ is, bekleyen = null, kalemler = [], durakPaletiGecerli
   is: Is | null; bekleyen?: Bekleyen | null; kalemler?: readonly TumIsSatiri[]; durakPaletiGecerli?: boolean; tarih: string; noktalar: readonly Nokta[]; araclar: readonly Arac[]; kapat: () => void;
 }) {
   const [acilis, acilisYaz] = useState<Taslak>(() => (bekleyen ? bekleyenTaslagi(bekleyen, tarih, noktalar) : taslakOf(is, tarih)));
-  const komut = useIsKomutu(), kimlikle = useFormKimligi();
+  const komut = useIsKomutu(), kimlikle = useFormKimligi({ yalin: 'iş', belirtili: 'işi' });
   const fazlaSevk = useFazlaSevkOnayi();
   const onaylar = kalemler.flatMap(fazlaOnayiSatirlari);
   const { bildir } = useBildirim();

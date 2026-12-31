@@ -2,6 +2,7 @@
 .tc-km1-kutuphane { display: grid; gap: var(--b-5); min-width: 0; }
 .tc-km1-bolum { display: grid; gap: var(--b-3); min-width: 0; }
 .tc-km1-bolum h3 { margin: 0; font-size: var(--yazi-m); }
+.tc-km1-bolum-bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-km1-soluk { color: var(--muted); }
 .tc-km1-bolum > .tc-km1-soluk, .tc-km1-kaynak { margin: 0; font-size: var(--yazi-s); }
 .tc-km1-islemler { display: inline-flex; flex-wrap: wrap; gap: var(--b-2); }

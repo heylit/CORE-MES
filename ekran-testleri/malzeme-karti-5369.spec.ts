@@ -2,7 +2,8 @@ import type { Locator, Page } from '@playwright/test';
 import { HESAPLAR } from './hesaplar.ts';
 import { expect, malzemeKartiAc, tasmaOlc, test } from './ortak.ts';
 
-// 5369: kart özetli açılır: üstte sayılar, Genel'de canlı bölümler, katalog sırasında gezen oklar. Yalnız okuma adımları.
+// Kart özetli açılır: başlıkta ad, resim bilgisi ve sayılar, Özet'te onların açılımı ve künye; oklar katalog sırasında gezer.
+// Yalnız okuma adımları.
 const HAMMADDE = 'ORNEK Yuvarlak çubuk Ø50';
 const MAMUL = 'ORNEK Flanş';
 const kartSayfasi = (page: Page): Locator => page.getByRole('region', { name: 'Malzeme sayfası' });
@@ -23,28 +24,51 @@ test.describe('yönetici', () => {
     const s = await kartAc(page, ac, 'ORNEK Yuvarlak', HAMMADDE);
     const sayilar = s.getByRole('group', { name: 'Kısa durum' }).getByRole('link');
     await expect(sayilar).toHaveCount(3);
-    const ustler = await sayilar.evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(new Set(ustler).size, 'üç sayı aynı satırda').toBe(1);
-    for (const ad of ['Nerede', 'Gelecek ve ayrılan', 'Son hareketler', 'Tanım', 'Ticari']) await expect(s.getByRole('region', { name: ad, exact: true })).toBeVisible();
+    // Sayılar ve künye kaydırmadan başlar: tablette ve masaüstünde ilk ekranda yalnız başlık kalmasın.
+    await expect(sayilar.last()).toBeInViewport({ ratio: 1 });
+    if (page.viewportSize()!.width >= 768) {
+      const ustler = await sayilar.evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top)));
+      expect(new Set(ustler).size, 'üç sayı aynı satırda').toBe(1);
+      await expect(s.getByRole('region', { name: 'Nerede duruyor' })).toBeInViewport({ ratio: 1 });
+    }
+    for (const ad of ['Nerede duruyor', 'Hangi işe ayrıldı', 'Ne zaman geliyor', 'Son hareketler', 'Fiyat']) await expect(s.getByRole('region', { name: ad, exact: true })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     await sayilar.filter({ hasText: 'İşlere ayrılan' }).click();
     await expect(page).toHaveURL(/\?sekme=stok#ayrilan$/);
     await expect(s.getByRole('heading', { name: 'Gidecek' })).toBeInViewport();
-    for (const ad of ['Elde', 'Gelecek', 'Bakiye satırları', 'Kalite ve son partiler', 'Son hareketler']) await expect(s.getByRole('heading', { name: ad, exact: true })).toBeVisible();
+    await expect(s.getByRole('heading', { name: 'Lotlar ve yerleri', exact: true })).toBeVisible();
+    // Ayrılan, Gidecek tablosunun sütunudur; ikinci kez çizilmez.
+    await expect(s.getByRole('heading', { name: 'İşlere ayrılan', exact: true })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge, 'sekmede yatay taşma').toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);
   });
 
-  test('mamul kartında çizim, üretim ve açık siparişler', async ({ page, ag, ac }) => {
+  test('mamul kartında iş emirleri ve siparişler; her sekme taşmadan açılır', async ({ page, ag, ac }) => {
     const s = await kartAc(page, ac, MAMUL, MAMUL);
-    for (const ad of ['Nerede', 'Üretim', 'Açık siparişler', 'Çizim']) await expect(s.getByRole('region', { name: ad, exact: true })).toBeVisible();
-    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    for (const ad of ['Hangi iş emrinde', 'Kime söz verildi']) await expect(s.getByRole('region', { name: ad, exact: true })).toBeVisible();
+    for (const ad of ['Özet', 'Stok ve ihtiyaç', 'Üretim ve satış', 'Teknik ve alternatifler', 'Dosyalar', 'Geçmiş']) {
+      await s.getByRole('tab', { name: ad, exact: true }).click();
+      await expect(s.getByRole('tabpanel', { name: ad })).toBeVisible();
+      await expect(s.getByText('Yükleniyor', { exact: true })).toHaveCount(0);
+      expect((await tasmaOlc(page)).belge, `${ad}: yatay taşma`).toBeLessThanOrEqual(0);
+    }
     expect(ag.hatalar).toEqual([]);
   });
 
   test('oklar katalogdaki sırada gezer, geri tuşu kataloğa döner; adresle açılan kartta ok yoktur', async ({ page, ag, ac }) => {
     const s = await kartAc(page, ac, 'ORNEK Yuvarlak', HAMMADDE);
     const ilk = page.url();
+    // Telefonda oklar menüdedir.
+    if (page.viewportSize()!.width < 768) {
+      await s.getByRole('button', { name: /diğer işlemler$/ }).click();
+      await page.getByRole('menuitem', { name: /^(Sonraki|Önceki) kart$/ }).first().click();
+      await expect(page).not.toHaveURL(ilk);
+      await expect(s.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
+      await page.goBack();
+      await expect(page.getByRole('searchbox', { name: 'Katalogda ara' })).toBeVisible();
+      expect(ag.hatalar).toEqual([]);
+      return;
+    }
     const [sira, toplam] = ((await s.getByText(/^\d+ \/ \d+$/).textContent()) ?? '').split(' / ').map(Number);
     expect(toplam, 'örnek veride en az iki kart').toBeGreaterThan(1);
     const ileri = sira! < toplam!;
@@ -71,12 +95,14 @@ test.describe('yönetici', () => {
     await expect(s.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
     await expect(s.getByRole('group', { name: 'Kısa durum' })).toBeInViewport({ ratio: 1 });
     const adres = page.url();
-    await s.getByRole('button', { name: 'Sonraki kart' }).focus();
-    await page.keyboard.press('Enter');
-    await expect(page).not.toHaveURL(adres);
-    await expect(s.getByRole('button', { name: 'Sonraki kart' })).toBeFocused();
-    await expect(s.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
-    await s.getByRole('button', { name: 'Malzeme Kataloğu', exact: true }).click();
+    if (page.viewportSize()!.width >= 768) {
+      await s.getByRole('button', { name: 'Sonraki kart' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(page).not.toHaveURL(adres);
+      await expect(s.getByRole('button', { name: 'Sonraki kart' })).toBeFocused();
+      await expect(s.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
+    }
+    await page.goBack();
     await expect(satir).toBeInViewport();
     expect(ag.hatalar).toEqual([]);
   });

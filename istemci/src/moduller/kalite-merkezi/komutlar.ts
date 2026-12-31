@@ -9,11 +9,11 @@ export const komutlar: readonly Komut[] = [
   },
   {
     anahtar: 'kalite-dof-yeni', sira: 20, baslik: 'Yeni DÖF / 8D', aciklama: 'Düzeltici ve önleyici faaliyet kaydını açar.',
-    sozcukler: ['capa', 'düzeltici faaliyet'], simge: 'wrench', yol: '/kalite-merkezi/dof?yeni=1', islem: 'kalite-merkezi.yaz', kisa: 'Yeni DÖF',
+    sozcukler: ['capa', 'düzeltici faaliyet'], simge: 'wrench', yol: '/kalite-merkezi/uygunsuzluklar?yeni=1&tur=dof', islem: 'kalite-merkezi.yaz', kisa: 'Yeni DÖF',
   },
   {
     anahtar: 'kalite-giris-muayenesi', sira: 30, baslik: 'Giriş muayenesi yap', aciklama: 'Muayene kaydını giriş türüyle açar.',
-    sozcukler: ['muayene', 'mal kabul kontrolü'], simge: 'eye', yol: '/kalite-merkezi/muayeneler?yeni=1&tur=Giri%C5%9F', islem: 'kalite-merkezi.yaz', kisa: 'Giriş kontrol', sayac: { kaynak: 'kalite-merkezi-giris-is', kalem: 'giris' },
+    sozcukler: ['muayene', 'mal kabul kontrolü'], simge: 'eye', yol: '/kalite-merkezi/kayitlar?yeni=1&tur=muayene&muayeneTuru=Giri%C5%9F', islem: 'kalite-merkezi.yaz', kisa: 'Giriş kontrol', sayac: { kaynak: 'kalite-merkezi-giris-is', kalem: 'giris' },
   },
   {
     anahtar: 'kalite-lot-kabul', sira: 40, baslik: 'Lot kabul (AQL) yap', aciklama: 'Lot kabul kaydını açar.',

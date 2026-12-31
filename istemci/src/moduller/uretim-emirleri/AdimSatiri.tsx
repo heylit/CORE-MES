@@ -33,11 +33,14 @@ export interface AdimSatirEki {
   durumOkur: boolean;
   adimliOkur: boolean;
   durum: { isPending: boolean; isError: boolean; data: AdimDurumuCevabi | undefined; refetch: () => void };
-  adimli: { data: AdimliEmirCevabi | undefined };
+  // isLoading: ilk okuma sürüyor.
+  adimli: { data: AdimliEmirCevabi | undefined; isLoading: boolean };
 }
 
 // malzemeNo: emir sayfası verir (malzemesiz emirde iş emri okunmaz); Adım Durumu sayfası vermez, emir listesinden seçilen emir okunur.
-export function useAdimSatirEki(emirId: number, malzemeNo?: number | null): AdimSatirEki {
+// canli: iş emri penceresi açıkken başkasının sayımı ve bitirmesi kendiliğinden görünür.
+export function useAdimSatirEki(emirId: number, malzemeNo?: number | null, canli = false): AdimSatirEki {
+  const refetchInterval = canli ? 60_000 : false;
   const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
   const adimliOkur = ADIMLI_OKUMA_ISLEMLERI.some((i) => islemler.includes(i));
   const durumOkur = adimliOkur || islemler.includes('sayfa.adim-durumu');
@@ -50,12 +53,16 @@ export function useAdimSatirEki(emirId: number, malzemeNo?: number | null): Adim
     queryKey: anahtarlar.adimDurumu(emirId),
     queryFn: () => api.get<AdimDurumuCevabi>(adimDurumuUcu(emirId)),
     enabled: durumOkur && emirId > 0,
+    refetchInterval,
   });
-  const adimli = useQuery({
+  const okunan = useQuery({
     queryKey: anahtarlar.adimli(emirId),
     queryFn: () => api.get<AdimliEmirCevabi>(`/adimli-emirler/${String(emirId)}`),
     enabled: adimliOkur && malzemeNo !== null && emirId > 0,
+    refetchInterval,
   });
+  // Aynı sorguyu sayfanın başka parçası da çalıştırır; okuma yetkisi olmayana onun getirdiği verilmez.
+  const adimli = { data: adimliOkur ? okunan.data : undefined, isLoading: okunan.isLoading };
   const satir = (opNo: number): AdimSatirBilgisi => {
     const is = adimli.data?.emir.isEmirleri.find((x) => x.opNo === opNo) ?? null;
     const engel = is ? degisimEngeli(is) : null;
@@ -81,6 +88,6 @@ export function useAdimSatirEki(emirId: number, malzemeNo?: number | null): Adim
   return {
     satir, statu, pencere, smartes: { gorunur: adimliOkur, bilgi: smartesEmri, hata: smartes.hata }, durumOkur, adimliOkur,
     durum: { isPending: durum.isPending, isError: durum.isError, data: durum.data, refetch: () => { void durum.refetch(); } },
-    adimli: { data: adimli.data },
+    adimli,
   };
 }

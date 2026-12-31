@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import * as K from '../kurallar/index.ts';
 import { useSihirbaz } from '../sihirbaz/baglam.ts';
 import type { Taslak } from '../sihirbaz/durum.ts';
@@ -52,10 +52,10 @@ export function FoyModeli({ d }: { d: Taslak }) {
   );
 }
 
-// Kart penceresinde föyün altında aynı kesit (yalnız hammadde, kayıtlı ölçü tamken); model yalnız sihirbazda.
-export function KartKesiti({ x, b }: { x: KartKaydi; b: K.KuralBaglami }) {
+// Kartın kesiti (yalnız hammadde, kayıtlı ölçü tamken); çizilemiyorsa null, yeri boş bırakılmaz. Model yalnız sihirbazda.
+export function kartKesiti(x: KartKaydi, b: K.KuralBaglami): ReactNode {
   const g = girdi(x, b);
   const cizim = g ? kesitCizimi(g.form, g.olcu) : null;
-  if (!cizim) return null;
-  return <OlcuKesiti cizim={cizim} kod={x.com.kod} />;
+  return cizim ? <OlcuKesiti cizim={cizim} kod={x.com.kod} /> : null;
 }
+export const KartKesiti = ({ x, b }: { x: KartKaydi; b: K.KuralBaglami }) => kartKesiti(x, b);

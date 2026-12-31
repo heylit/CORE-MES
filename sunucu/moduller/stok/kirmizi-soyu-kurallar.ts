@@ -1,4 +1,4 @@
-import { type BekleyenKaynak, KARARINI_BEKLER, type KaynakBolumu, type RedHareketi, type RedHesabi, redHesabi, type RedPayi, type RedSonucu, type RedYeri, type Soy } from './red-paylari-kurallar.ts';
+import { type BekleyenKaynak, KARARINI_BEKLER, type KaynakBolumu, type RedHareketi, type RedHesabi, redHesabi, type RedPayi, type RedSonucu, type RedYeri, SARTLI_KABUL_EDILDI, type Soy } from './red-paylari-kurallar.ts';
 
 // 5398: uygunsuz malzemeden yapılmış parça hangi uygunsuzluğundur (saf). Sayım, malzemenin kırmızı çıkışını ve ürünün kırmızı girişini aynı işlemde
 // yazar; lot değiştirme tek harekettir, fason dönüşü çıkışını gösterir. Hesap adetledir; kaynağı bulunamayan pay başka kararla kırmızı sayılır.
@@ -85,7 +85,7 @@ export function sayimBolucusu(kaynaklar: readonly SayimKaynagi[], girenToplam: b
     ({ miktar, baska: null, soy: kaynakSoyu(pay, h.hedef!.statuId, h.zaman ?? 0n), onceki: pay.onceki === 'sartli' ? 'sartli' : 'serbest', bekleyenler: bekleyenleri(pay) });
 
   return (h, alinan) => {
-    const bekler = h.aciklama?.endsWith(KARARINI_BEKLER) === true;
+    const bekler = h.aciklama?.endsWith(KARARINI_BEKLER) === true, sartli = h.aciklama?.endsWith(SARTLI_KABUL_EDILDI) === true;
     const temel: (Bolum & { asil?: RedPayi })[] = [];
     let kalan = h.miktar;
     const ver = (b: Bolum & { asil?: RedPayi }): void => { if (b.miktar > 0n) { temel.push(b); kalan -= b.miktar; } };
@@ -124,7 +124,7 @@ export function sayimBolucusu(kaynaklar: readonly SayimKaynagi[], girenToplam: b
       const bekleyenler = yerleriBirlestir([...b.bekleyenler, ...yan.bekleyenler]);
       sonuc.push({
         tur: soy.length > 0 ? 'uygunsuzluk' : 'sayim', sahip: soy[0]?.sahip ?? null, neden: null, uretimEmriId: asil?.uretimEmriId ?? h.uretimEmriId, miktar, turetilen: soy,
-        onceki: bekler ? 'karar_bekliyor' : soy.length === 0 ? null : asil?.onceki === 'karar_bekliyor' || yan.onceki !== 'sartli' ? b.onceki ?? 'serbest' : 'sartli',
+        onceki: bekler ? 'karar_bekliyor' : soy.length === 0 ? null : sartli && asil?.onceki !== 'karar_bekliyor' ? 'sartli' : asil?.onceki === 'karar_bekliyor' || yan.onceki !== 'sartli' ? b.onceki ?? 'serbest' : 'sartli',
         ...(bekleyenler.length === 0 ? {} : { bekleyenKaynaklar: bekleyenler }),
       });
     }

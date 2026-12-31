@@ -26,7 +26,6 @@ const yazildi = () => json(200, { surum: 9 });
 
 // Yeni uygunsuzluk formunu doldurup kaydeder; `/yaz` isteklerine sırayla verilen cevaplar.
 async function kaydet(...cevaplar: (() => Response)[]) {
-  localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
   const istekler: KmYazGovdesi[] = [];
   const uc: SunucuSecenegi['uc'] = (yontem, yol, govde) => {
     if (yontem !== 'POST' || !/^\/kalite-merkezi\/kayitlar\/ncr\/[^/]+\/yaz$/.test(yol)) return null;
@@ -34,12 +33,13 @@ async function kaydet(...cevaplar: (() => Response)[]) {
     return cevaplar[istekler.length - 1]!();
   };
   kmAc('uygunsuzluklar', YONETICI, {}, { uc });
-  fireEvent.click(await screen.findByRole('button', { name: /Uygunsuzluk kaydet/ }));
-  const form = await screen.findByRole('dialog', { name: 'Uygunsuzluk kaydet' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Uygunsuzluk bildir' }));
+  const form = await screen.findByRole('dialog', { name: 'Uygunsuzluk bildir' });
   const alan = (etiket: RegExp, value: string) => fireEvent.change(within(form).getByLabelText(etiket), { target: { value } });
   alan(/^Parça no/, 'ORN-P1');
-  alan(/Uygunsuzluk tanımı/, 'Çap ölçü dışı');
-  fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+  alan(/^Hata tipi/, 'Boyutsal');
+  alan(/^Ne gördünüz/, 'Çap ölçü dışı');
+  fireEvent.click(within(form).getByRole('button', { name: 'Bildir' }));
   return { form, istekler };
 }
 const pencere = () => screen.findByRole('dialog', { name: BASLIK });
@@ -78,10 +78,11 @@ describe('5385 etkilenen parçaların penceresi', () => {
     yaz(p, KIRMIZI, '2');
     expect(toplam(p).textContent).toBe('Yazılan 3,5 / 5Kırmızı olacak 1,5, zaten kırmızı 2, 1,5 adet ayrılmayacak');
     bas(p, 'Kaydet');
-    await screen.findByText('NCR kaydedildi');
+    await screen.findByText(/^NCR-.* açıldı/);
     expect(istekler.map((i) => i.etkilenenParcalar)).toEqual([undefined, [{ anahtar: 'torna', miktar: '1.5' }, { anahtar: 'kirmizi', miktar: '2' }]]);
     expect(istekler[1]).toMatchObject({ surum: istekler[0]!.surum, govde: { no: istekler[0]!.govde.no, tanim: 'Çap ölçü dışı' } });
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: BASLIK })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Uygunsuzluk bildir' })).toBeNull();
   });
 
   it('hiç yazılmadan kaydedilmez, nedeni toplamın yerinde yazar; hiçbiri etkilenmediyse 0 yeter', async () => {
@@ -92,7 +93,7 @@ describe('5385 etkilenen parçaların penceresi', () => {
     yaz(p, HAM, '0');
     expect(within(p).queryByRole('alert')).toBeNull();
     bas(p, 'Kaydet');
-    await screen.findByText('NCR kaydedildi');
+    await screen.findByText(/^NCR-.* açıldı/);
     expect(istekler[1]!.etkilenenParcalar).toEqual([{ anahtar: 'ham', miktar: '0' }]);
   });
 
@@ -123,7 +124,7 @@ describe('5385 etkilenen parçaların penceresi', () => {
     const ileti = await screen.findByText('Kaydedilmedi; yazdıklarınız formda duruyor.');
     expect(ileti.closest('[role="alert"]'), 'düzeltip kaydettikten sonra ekranda kalmasın').toBeNull();
     expect(form.isConnected && form.closest('[data-kapaniyor]') === null).toBe(true);
-    expect(within(form).getByLabelText<HTMLInputElement>(/Uygunsuzluk tanımı/).value).toBe('Çap ölçü dışı');
+    expect(within(form).getByLabelText<HTMLInputElement>(/^Ne gördünüz/).value).toBe('Çap ölçü dışı');
     await waitFor(() => expect(localStorage.getItem(`${TASLAK_ONEKI}ncr`)).toContain('Çap ölçü dışı'));
     expect(istekler).toHaveLength(1);
   });
@@ -142,7 +143,7 @@ describe('5385 etkilenen parçaların penceresi', () => {
     const ikinci = await waitFor(() => { const p = screen.getByRole('dialog', { name: BASLIK }); within(p).getByText(DEGISTI); return p; });
     expect(kutular(ikinci).map((k) => k.value)).toEqual(['1,5', '', '']);
     bas(ikinci, 'Kaydet');
-    await screen.findByText('NCR kaydedildi');
+    await screen.findByText(/^NCR-.* açıldı/);
     expect(istekler[2]!.etkilenenParcalar).toEqual([{ anahtar: 'torna', miktar: '1.5' }]);
   });
 

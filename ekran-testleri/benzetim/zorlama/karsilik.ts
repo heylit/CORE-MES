@@ -44,8 +44,8 @@ function yollar(tur: Karsilastirma, d: Durum, sec: (n: number) => number): Yolla
     case 'tek-tek-say': return isId === undefined ? null : { ilk: [say(isId, 1), say(isId, 1)], ikinci: [say(isId, 2)] };
     case 'hatali-ayir-iptal': return isId === undefined ? null : { ilk: [(b) => kur('hatali-ayir', { ...b, d: adimda(b.d, isId) }), (b) => kur('hatali-iptal', { ...b, d: { ...b.d, hatalilar: b.d.hatalilar.filter((h) => !hatali.has(h.id)) } })], ikinci: [] };
     case 'bitir-geri-al': {
-      // Hedefi tamamlanan adımın bitişi geri alınmaz: devam edilecek eksik yoktur.
-      const biten = calisan.filter(({ e, i }) => i.islenen < e.adet && e.isler.every((o) => o.sira >= i.sira || o.durum === 'tamam'));
+      // Hedefi tamamlanan adımın bitişi geri alınmaz: devam edilecek eksik yoktur. Eksiği telafi emriyle üretilen emirde de alınmaz: parça iki kez üretilirdi.
+      const biten = calisan.filter(({ e, i }) => e.telafiAcik !== true && i.islenen < e.adet && e.isler.every((o) => o.sira >= i.sira || o.durum === 'tamam'));
       const x = biten[sec(biten.length)]?.i.id;
       return x === undefined ? null : { ilk: [(b) => kur('bitir', { ...b, d: adimda(b.d, x) }), (b) => kur('bitisi-geri-al', { ...b, d: { ...b.d, emirler: b.d.emirler.map((e) => ({ ...e, isler: e.isler.filter((i) => i.id === x) })) } })], ikinci: [] };
     }

@@ -1,5 +1,5 @@
 import { EmirSayfasi } from '../../tiklama/emir-sayfasi.ts';
-import { SayiHatasi, bekleGorunsun } from '../../tiklama/ekran.ts';
+import { SayiHatasi, bekleGorunsun, tikla } from '../../tiklama/ekran.ts';
 import { terminaldeEmir } from '../../tiklama/hazirlik.ts';
 import { Kalite } from '../../tiklama/kalite.ts';
 import { sayimlar, sonDenetim } from '../../tiklama/kayitlar.ts';
@@ -69,8 +69,9 @@ export const l1: TiklamaSenaryosu = {
       await sayildi(20, 8);
       sayfa = new EmirSayfasi((await s.cihaz('ornek.planlama')).sayfa, kurulan.emir.id);
       await sayfa.ac();
-      // Hurda kararı parçayı alt emre ayırır; ana emrin sayfası onu "Kollardaki hurda" diye yazar.
-      await bekleGorunsun('Kollardaki hurda 2', sayfa.sayfa.getByText(/Kollardaki hurda 2(?!\d)/), 30_000);
+      // Hurda kararı parçayı alt emre ayırır; ana emrin "Bilgi" sekmesi onu "Kollardaki hurda" satırında yazar.
+      await tikla('Bilgi sekmesi', sayfa.sayfa.getByRole('tab', { name: 'Bilgi' }));
+      await bekleGorunsun('Kollardaki hurda 2', sayfa.sayfa.locator('.tc-bilgi-satir').filter({ hasText: /^Kollardaki hurda2$/ }), 30_000);
       await saglam(8);
     });
     await s.adim(SON, async () => {

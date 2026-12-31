@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmFasonGkkSatiri, KmGirisAyrintisi, KmGirisKaydi, KmHataliIncelemeCevabi, KmHataliSatiri, KmIlkParcaBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { ReworkOnerisi } from '#paylasilan/sozlesme/rework-onerisi.ts';
-import { kmAc, MUHENDIS, type TestKullanicisi } from '../test-ortak.tsx';
+import { kmAc, MUHENDIS, type TestKullanicisi, isAc } from '../test-ortak.tsx';
 
 // 4877 D2: iş listede biter ve sıradaki açılır. Saat sabit (4155); kayıtlar ve adlar sentetiktir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
@@ -72,10 +72,6 @@ function ac(v: Durum, ekIslem: string[] = []) {
   return s;
 }
 const panel = (ad: string | RegExp) => screen.findByRole('dialog', { name: ad });
-async function satirdanAc(metin: string, dugme: string) {
-  const t = await screen.findByRole('table', { name: 'Kalite işleri' });
-  fireEvent.click(within((await within(t).findByText(metin)).closest('tr')!).getByRole('button', { name: dugme }));
-}
 const bas = (p: HTMLElement, ad: string | RegExp) => { fireEvent.click(within(p).getByRole('button', { name: ad })); };
 const kapali = (p: HTMLElement, ad: string | RegExp) => within(p).getByRole<HTMLButtonElement>('button', { name: ad }).disabled;
 const adresler = (s: ReturnType<typeof ac>) => s.yazmalar.map((y) => y.yol.replace('/kalite-merkezi/', ''));
@@ -83,7 +79,7 @@ const adresler = (s: ReturnType<typeof ac>) => s.yazmalar.map((y) => y.yol.repla
 describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
   it('karar, ciddiyet, yaz; sonuç sıradaki panelin üstünde yazar, son işten sonra pencere kapanır', async () => {
     const s = ac({ hatalilar: [hatali(1, 5), hatali(2, 3)] });
-    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    await isAc('ORN-UE-0001');
     const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
     expect(kapali(p, 'Kararı yaz')).toBe(true);
     bas(p, /^Hurda/);
@@ -109,7 +105,7 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
 
   it('5453: geri verilen önerinin nedeni pencerenin başındadır; rework işi isteğe bağlı önerilir, majörde önce kurul imzası yazar', async () => {
     const s = ac({ hatalilar: [hatali(1, 5, { oneri: oneri('geri_verildi', 'ORN makine arızalı') })] });
-    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    await isAc('ORN-UE-0001');
     const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
     expect(within(p).getByRole('note').textContent).toMatch(/geri verdi: ORN makine arızalı \(Deneme Planlama, 04\.03\.2026 06:30\)/);
     bas(p, /^Hurda/);
@@ -129,7 +125,7 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
 
   it('şartlı kabul şart ister; yazılan şart sorulmadan silinmez', async () => {
     const s = ac({ hatalilar: [hatali(1, 5)] });
-    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    await isAc('ORN-UE-0001');
     const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
     bas(p, /^Şartlı kabul/);
     bas(p, 'Kritik');
@@ -148,7 +144,7 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
 
   it('biten işin satırındaki düğme, açık işte yazılan varken sormadan başka sayfaya götürmez', async () => {
     ac({ hatalilar: [hatali(1, 5), hatali(2, 3)] }, ['uretim-emirleri.emir-ac']);
-    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    await isAc('ORN-UE-0001');
     const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
     bas(p, /^Hurda/);
     bas(p, 'Minör');
@@ -159,13 +155,38 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
     bas(await panel('Karar yazılmadı'), 'Geri dön');
     expect(within(p2).getByLabelText<HTMLTextAreaElement>('Gerekçe').value).toBe('Deneme');
     bas(p2, 'Telafi emri aç');
-    bas(await panel('Karar yazılmadı'), 'Kaydetmeden kapat');
+    bas(await panel('Karar yazılmadı'), 'Kaydetmeden geç');
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: /Hatalı parça/ })).toBeNull(); });
+  });
+
+  it('ortadaki iş bitince ardındaki açılır, baştaki değil', async () => {
+    ac({ hatalilar: [hatali(1, 5), hatali(2, 3), hatali(3, 4)] });
+    await isAc('ORN-UE-0002');
+    const p = await panel('Hatalı parça · ORN-UE-0002 · Op 20');
+    bas(p, /^Hurda/);
+    bas(p, 'Minör');
+    bas(p, 'Hurda: 3 adet');
+    await panel('Hatalı parça · ORN-UE-0003 · Op 20');
+  });
+
+  it('ortadaki işi başkası bitirdiyse "Sıradaki iş" onun yerine geçeni açar', async () => {
+    ac({
+      hatalilar: [hatali(1, 5), hatali(2, 3), hatali(3, 4)],
+      kararOncesi: (v) => { v.hatalilar![1] = { ...v.hatalilar![1]!, karar: 'red', kararKisi: { id: 8, ad: 'Deneme Kalite' }, kararZamani: '2026-03-04T06:59:00.000Z' }; return json(409, { kod: 'CAKISMA', mesaj: 'Karar verilmiş.' }); },
+    });
+    await isAc('ORN-UE-0002');
+    const p = await panel('Hatalı parça · ORN-UE-0002 · Op 20');
+    bas(p, /^Hurda/);
+    bas(p, 'Minör');
+    bas(p, 'Hurda: 3 adet');
+    await screen.findByText(/Bu iş bitti: Red, Deneme Kalite/);
+    fireEvent.click(screen.getByRole('button', { name: 'Sıradaki iş' }));
+    await panel('Hatalı parça · ORN-UE-0003 · Op 20');
   });
 
   it('sıradaki işi bu arada başkası bitirdiyse o iş açılmaz, ondan sonraki açılır', async () => {
     ac({ hatalilar: [hatali(1, 5), hatali(2, 3), hatali(3, 4)], kararOncesi: (v) => { v.hatalilar![1]!.karar = 'red'; return null; } });
-    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    await isAc('ORN-UE-0001');
     const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
     bas(p, /^Hurda/);
     bas(p, 'Minör');
@@ -179,7 +200,7 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
       hatalilar: [hatali(1, 5), hatali(2, 3)],
       kararOncesi: (v) => { v.hatalilar![0] = { ...v.hatalilar![0]!, karar: 'red', kararKisi: { id: 8, ad: 'Deneme Kalite' }, kararZamani: '2026-03-04T06:59:00.000Z' }; return json(409, { kod: 'CAKISMA', mesaj: 'Karar verilmiş.' }); },
     });
-    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    await isAc('ORN-UE-0001');
     const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
     bas(p, /^Hurda/);
     bas(p, 'Minör');
@@ -192,7 +213,7 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
 
   it('stokta karşılığı yoksa neden panelde yazar, seçim ve gerekçe durur', async () => {
     ac({ hatalilar: [hatali(1, 5)], kararOncesi: () => json(409, { kod: 'CAKISMA', mesaj: 'Stokta yeterli miktar yok.' }) });
-    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    await isAc('ORN-UE-0001');
     const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
     bas(p, /^Hurda/);
     bas(p, 'Minör');
@@ -218,7 +239,7 @@ describe('4877 D2b: hatalı partinin bir kısmına karar', () => {
   const PANEL = 'Hatalı parça · ORN-UE-0001 · Op 20';
   async function acik(v: Durum, islem: string[] = []) {
     const s = ac(v, islem);
-    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    await isAc('ORN-UE-0001');
     const p = await panel(PANEL);
     bas(p, /^Hurda/);
     bas(p, 'Minör');
@@ -303,7 +324,7 @@ describe('4877 D2b: hatalı partinin bir kısmına karar', () => {
 
   it('yazılan adet pencere kapanırken sorulmadan silinmez', async () => {
     ac({ hatalilar: [hatali(1, 5)] });
-    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    await isAc('ORN-UE-0001');
     const p = await panel(PANEL);
     adetYaz(p, '2');
     bas(p, 'Kapat');
@@ -349,10 +370,10 @@ describe('5678: karardan sonra etiket kendiliğinden basılır; yazıcıya giden
   const ETIKETLER = [{ tur: 'kalite-durum', id: 501, ad: 'ORN-UL-0007 K-01' }, { tur: 'kalite-durum', id: 502, ad: 'ORN-UL-0007 K-02' }, { tur: 'hatali-parca', id: 9, ad: 'ORN-UL-0007-H' }];
   const fasonKarari = async (v: Durum, islem = ['etiket-merkezi.bas']) => {
     const s = ac({ fason: [FASON], emirler: [EMIR], kararOncesi: (d) => { d.fason = []; return json(200, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null, etiketler: ETIKETLER }); }, ...v }, islem);
-    await satirdanAc('ORN-UE-0007 · Op 30', 'Karar ver');
+    await isAc('ORN-UE-0007');
     const p = await panel(FASON_PANELI);
     bas(p, 'Tamamı serbest (10)');
-    const yaz = within(p).getByRole('button', { name: 'Kararı yaz (10 adet)' });
+    const yaz = within(p).getByRole('button', { name: /^Kararı yaz \(10 adet\)/ });
     act(() => { yaz.click(); yaz.click(); });
     return s;
   };
@@ -418,7 +439,7 @@ describe('5678: karardan sonra etiket kendiliğinden basılır; yazıcıya giden
       d.giris = [{ ...GKK, durum: 'kapandi', gkkNo: 'GKK-2026-0002', kabulMiktar: '10.000', hataliMiktar: '0.000' }];
       return json(200, { kayit: d.giris[0], ayrinti: AYRINTI, ...(etiketler === undefined ? {} : { etiketler }) });
     } }, islem);
-    await satirdanAc('MK-0001', 'GKK yap');
+    await isAc('MK-0001');
     const p = await panel(/^Giriş kontrolü · MK-0001/);
     bas(p, 'Kalanı uygun');
     bas(p, "GKK'yı kaydet");
@@ -441,28 +462,34 @@ describe('5678: karardan sonra etiket kendiliğinden basılır; yazıcıya giden
     }
   });
 
-  it('listeden onaylanan ilk parçanın etiketi basılır, sonuç bildirimdedir', async () => {
+  it('onaylanan ilk parçanın etiketi basılır; sırada iş kalmayınca sonucu listenin üstündedir', async () => {
     yaziciSec('kalite-durum');
     const cevaplar = [json(200, { baskiId: 1, sonuc: 'hata', ileti: 'Kâğıt bitti.', etiketSayisi: 0 }), gitti()];
     const s = ac({ emirler: [EMIR], yazici: () => cevaplar.shift()!, kararOncesi: (d) => { d.emirler = []; return json(200, { adet: 6, etiketler: ETIKETLER.slice(0, 1) }); } }, ['etiket-merkezi.bas']);
-    await satirdanAc('ORN-UE-0006 · Op 20', 'Onayla');
-    const kutu = (await screen.findByText('Etiket (ORN-UL-0007 K-01) basılmadı: Kâğıt bitti.')).closest<HTMLElement>('.tc-bildirim')!;
-    const yeniden = within(kutu).getByRole('button', { name: 'Yeniden bas' });
+    await isAc('ORN-UE-0006');
+    const onay = await within(await panel('İlk parça · ORN-UE-0006 · Op 20')).findByRole<HTMLButtonElement>('button', { name: 'Onayla' });
+    await waitFor(() => { expect(onay.disabled).toBe(false); });
+    fireEvent.click(onay);
+    expect(await screen.findByText('Etiket (ORN-UL-0007 K-01) basılmadı: Kâğıt bitti.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const yeniden = screen.getByRole('button', { name: 'Yeniden bas' });
     act(() => { yeniden.click(); yeniden.click(); });
     expect(await screen.findByText('Etiket basıldı, eskisinin üstüne yapıştırın: ORN-UL-0007 K-01')).toBeTruthy();
     expect(baskilar(s)).toEqual([{ tur: 'kalite-durum', idler: [501] }, { tur: 'kalite-durum', idler: [501] }]);
   });
 
-  it('bildirimde: çıktığı bilinmeyen baskıya "Yeniden bas" konmaz; basma izni olmayana etiketten söz edilmez', async () => {
+  it('sırada iş kalmayınca: çıktığı bilinmeyen baskı kendiliğinden yinelenmez; basma izni olmayana etiketten söz edilmez', async () => {
     yaziciSec('kalite-durum');
     const listeden = async (yazici: () => Response, islem: string[]) => {
       const s = ac({ emirler: [EMIR], yazici, kararOncesi: (d) => { d.emirler = []; return json(200, { adet: 6, etiketler: ETIKETLER.slice(0, 1) }); } }, islem);
-      await satirdanAc('ORN-UE-0006 · Op 20', 'Onayla');
+      await isAc('ORN-UE-0006');
+      const onay = await within(await panel('İlk parça · ORN-UE-0006 · Op 20')).findByRole<HTMLButtonElement>('button', { name: 'Onayla' });
+      await waitFor(() => { expect(onay.disabled).toBe(false); });
+      fireEvent.click(onay);
       return s;
     };
     const s = await listeden(() => { throw new TypeError('ag yok'); }, ['etiket-merkezi.bas']);
-    const kutu = (await screen.findByText(/çıktı mı bilinmiyor, yazıcıya bakın/)).closest<HTMLElement>('.tc-bildirim')!;
-    expect(within(kutu).queryByRole('button', { name: 'Yeniden bas' })).toBeNull();
+    expect(await screen.findByText(/çıktı mı bilinmiyor, yazıcıya bakın/)).toBeTruthy();
     expect(baskilar(s)).toHaveLength(1);
     cleanup();
     const t = await listeden(gitti, []);
@@ -476,7 +503,7 @@ describe('5678: karardan sonra etiket kendiliğinden basılır; yazıcıya giden
     yaziciSec('hatali-parca', 'teslim');
     const kabul = async (cevap: (k: KmHataliSatiri) => unknown) => {
       const s = ac({ hatalilar: [hatali(1, 5)], yazici: gitti, kararOncesi: (d) => { const k = d.hatalilar![0]!; d.hatalilar = []; return json(200, cevap(k)); } }, ['etiket-merkezi.bas']);
-      await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+      await isAc('ORN-UE-0001');
       const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
       bas(p, /^Kabul/); bas(p, 'Minör'); bas(p, 'Kabul: 5 adet');
       await waitFor(() => { expect(s.yazmalar.some((y) => y.yol.endsWith('/karar'))).toBe(true); });
@@ -495,10 +522,10 @@ describe('5678: karardan sonra etiket kendiliğinden basılır; yazıcıya giden
 describe('çift dokunuş sıradaki işe karar yazmaz', () => {
   it('kendiliğinden açılan ilk parçanın onayı kısa süre kapalıdır; satırdan açılanınki açıktır', async () => {
     const s = ac({ emirler: [EMIR], fason: [FASON] });
-    await satirdanAc('ORN-UE-0007 · Op 30', 'Karar ver');
+    await isAc('ORN-UE-0007');
     const f = await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
     bas(f, 'Tamamı serbest (10)');
-    bas(f, 'Kararı yaz (10 adet)');
+    bas(f, 'Kararı yaz (10 adet) ve sıradaki');
     const ilk = await panel('İlk parça · ORN-UE-0006 · Op 20');
     const onay = await within(ilk).findByRole<HTMLButtonElement>('button', { name: 'Onayla' });
     expect(onay.disabled).toBe(true);
@@ -509,7 +536,7 @@ describe('çift dokunuş sıradaki işe karar yazmaz', () => {
     await waitFor(() => { expect(adresler(s)).toEqual(['giris/fason/71/karar', 'ilk-parca/6/karar']); });
     cleanup();
     ac({ emirler: [EMIR] });
-    await satirdanAc('ORN-UE-0006 · Op 20', 'ORN-UE-0006 Op 20 ilk parça ölçülerini aç');
+    await isAc('ORN-UE-0006');
     expect((await within(await panel('İlk parça · ORN-UE-0006 · Op 20')).findByRole<HTMLButtonElement>('button', { name: 'Onayla' })).disabled).toBe(false);
   });
 });
@@ -519,7 +546,7 @@ describe('gelen malzeme ve dış işlem dönüşü', () => {
 
   it('bütün maddeler uygun ve sertifika varsa Kabul seçili gelir; kayıttan sonra dış işlem dönüşü açılır', async () => {
     const s = ac({ giris: [GKK], fason: [FASON] });
-    await satirdanAc('MK-0001', 'GKK yap');
+    await isAc('MK-0001');
     const p = await panel(/^Giriş kontrolü · MK-0001/);
     expect(kabul(p)).toBe('false');
     expect(within(p).getByText(/kontrole bakılmadı/)).toBeTruthy();
@@ -543,7 +570,7 @@ describe('gelen malzeme ve dış işlem dönüşü', () => {
 
   it('sertifika eksikse ya da bir madde uygun değilse Kabul seçili gelmez', async () => {
     ac({ giris: [{ ...GKK, sertifikaVar: false }] });
-    await satirdanAc('MK-0001', 'GKK yap');
+    await isAc('MK-0001');
     let p = await panel(/^Giriş kontrolü · MK-0001/);
     bas(p, 'Kalanı uygun');
     expect(kabul(p)).toBe('false');
@@ -552,7 +579,7 @@ describe('gelen malzeme ve dış işlem dönüşü', () => {
     expect(within(p).getByText('Sertifika eklenmemiş; sertifika maddelerini ve sonucu kendiniz seçin.')).toBeTruthy();
     cleanup();
     ac({ giris: [GKK] });
-    await satirdanAc('MK-0001', 'GKK yap');
+    await isAc('MK-0001');
     p = await panel(/^Giriş kontrolü · MK-0001/);
     const madde = within(p).getByRole('group', { name: 'İrsaliye ve sipariş uyumlu' });
     fireEvent.click(within(madde).getByRole('button', { name: 'Uygun değil' }));
@@ -572,7 +599,7 @@ describe('gelen malzemede ölçü, çift dokunuş ve yazılan değer', () => {
   };
   const iadeYaz = async () => {
     const s = ac({ giris: [IADE] });
-    await satirdanAc('MK-0001', 'Karar ver');
+    await isAc('MK-0001');
     const p = await panel(/^Giriş kontrolü · MK-0001/);
     fireEvent.change(within(p).getByRole('combobox', { name: /^Karar/ }), { target: { value: 'hurda' } });
     fireEvent.change(within(p).getByRole('textbox', { name: /^Miktar/ }), { target: { value: '2' } });
@@ -589,7 +616,7 @@ describe('gelen malzemede ölçü, çift dokunuş ve yazılan değer', () => {
 
   it('kart ölçüsü girilmeden Kabul seçili gelmez; ölçü sınır içindeyse gelir', async () => {
     ac({ giris: [GKK], ayrinti: { ...AYRINTI, olculer: [{ ad: 'Kalınlık', deger: '10 mm' }] } });
-    await satirdanAc('MK-0001', 'GKK yap');
+    await isAc('MK-0001');
     const p = await panel(/^Giriş kontrolü · MK-0001/);
     bas(p, 'Kalanı uygun');
     const kabul = () => within(p).getByRole('button', { name: /^Kabul/ }).getAttribute('aria-pressed');
@@ -604,7 +631,7 @@ describe('gelen malzemede ölçü, çift dokunuş ve yazılan değer', () => {
       giris: [GKK], fason: [FASON],
       kararOncesi: (v) => { v.giris = [{ ...GKK, durum: 'kapandi', gkkNo: 'GKK-2026-0009', kabulMiktar: '10.000', hataliMiktar: '0.000' }]; return json(409, { kod: 'CAKISMA', mesaj: 'Yazılmış.' }); },
     });
-    await satirdanAc('MK-0001', 'GKK yap');
+    await isAc('MK-0001');
     const p = await panel(/^Giriş kontrolü · MK-0001/);
     bas(p, 'Kalanı uygun');
     bas(p, "GKK'yı kaydet");
@@ -621,7 +648,7 @@ describe('gelen malzemede ölçü, çift dokunuş ve yazılan değer', () => {
     expect(adresler(s)).toEqual(['giris/11/iade-karari']);
     cleanup();
     const s2 = ac({ fason: [FASON] });
-    await satirdanAc('ORN-UE-0007 · Op 30', 'Karar ver');
+    await isAc('ORN-UE-0007');
     const f = await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
     bas(f, 'Tamamı serbest (10)');
     await ciftBas(s2, within(f).getByRole('button', { name: 'Kararı yaz (10 adet)' }));
@@ -633,7 +660,7 @@ describe('gelen malzemede ölçü, çift dokunuş ve yazılan değer', () => {
     await panel('Karar yazılmadı');
     cleanup();
     ac({ giris: [GKK] });
-    await satirdanAc('MK-0001', 'GKK yap');
+    await isAc('MK-0001');
     const p = await panel(/^Giriş kontrolü · MK-0001/);
     bas(p, /^Kısmi/);
     fireEvent.change(within(p).getByLabelText(/^Uygunsuz/), { target: { value: '3' } });
@@ -648,28 +675,28 @@ describe('sıradaki iş görünen listeden gelir', () => {
       fason: [FASON, { ...FASON, fasonIsEmriId: 72, uretimEmriId: 8, emirNo: 'ORN-UE-0008' }],
       kararOncesi: (v) => { v.fason = [{ ...FASON, bekleyen: '1.000', bekleyenAdet: 1 }, v.fason![1]!]; return json(200, { bekleyenAdet: 1, adimKapandi: false, acikKaldi: null }); },
     });
-    await satirdanAc('ORN-UE-0007 · Op 30', 'Karar ver');
+    await isAc('ORN-UE-0007');
     const f = await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
     fireEvent.change(within(f).getByLabelText('Serbest'), { target: { value: '9' } });
-    bas(f, 'Kararı yaz (9 adet)');
+    bas(f, 'Kararı yaz (9 adet) ve sıradaki');
     expect(await within(await panel('Fason dönüşü kararı · ORN-UE-0008 · Op 30')).findByText(/9 serbest, 1 adet bekliyor$/)).toBeTruthy();
   });
 
   it('5389: karardan sonra açık kalan operasyonun nedeni sonuç satırında yazar', async () => {
     ac({ fason: [FASON, { ...FASON, fasonIsEmriId: 72, uretimEmriId: 8, emirNo: 'ORN-UE-0008' }],
       kararOncesi: (v) => { v.fason = [v.fason![1]!]; return json(200, { bekleyenAdet: 0, adimKapandi: false, acikKaldi: 'katılacak parça bekleniyor' }); } });
-    await satirdanAc('ORN-UE-0007 · Op 30', 'Karar ver');
+    await isAc('ORN-UE-0007');
     const f = await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
     bas(f, 'Tamamı serbest (10)');
-    bas(f, 'Kararı yaz (10 adet)');
+    bas(f, 'Kararı yaz (10 adet) ve sıradaki');
     expect(await within(await panel('Fason dönüşü kararı · ORN-UE-0008 · Op 30')).findByText(/10 serbest\. Operasyon açık kaldı: katılacak parça bekleniyor\./)).toBeTruthy();
   });
 
   it('süzülmüş listede yalnız görünen işler sıradadır', async () => {
     ac({ hatalilar: [hatali(1, 5)], fason: [FASON] });
-    fireEvent.change(await screen.findByPlaceholderText('Kayıt no, parça, lot, kişi, konu'), { target: { value: 'ORN-UE-0001' } });
-    await waitFor(() => { expect(screen.queryByText('ORN-UE-0007 · Op 30')).toBeNull(); });
-    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    fireEvent.change(await screen.findByPlaceholderText('Parça, iş emri, lot, kişi'), { target: { value: 'ORN-UE-0001' } });
+    await waitFor(() => { expect(screen.queryByText('ORN-UE-0007')).toBeNull(); });
+    await isAc('ORN-UE-0001');
     const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
     bas(p, /^Hurda/);
     bas(p, 'Minör');
@@ -680,7 +707,7 @@ describe('sıradaki iş görünen listeden gelir', () => {
 
   it('son işin sonucu düğmesiyle listenin üstünde kalır; yeni iş açılınca kalkar', async () => {
     ac({ hatalilar: [hatali(1, 5)], kararOncesi: (v) => { v.fason = [FASON]; return null; } }, ['uretim-emirleri.emir-ac']);
-    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    await isAc('ORN-UE-0001');
     const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
     bas(p, /^Hurda/);
     bas(p, 'Minör');
@@ -688,7 +715,7 @@ describe('sıradaki iş görünen listeden gelir', () => {
     const satir = (await screen.findByText('Bitti')).closest('div')!;
     expect(within(satir).getByRole('button', { name: 'Telafi emri aç' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    await satirdanAc('ORN-UE-0007 · Op 30', 'Karar ver');
+    await isAc('ORN-UE-0007');
     await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
     expect(screen.queryByText('Bitti')).toBeNull();
   });
@@ -698,7 +725,7 @@ describe('müşteri iadesi', () => {
   const iade = { ...GKK, siparisNo: null, tedarikciAdi: null, iade: true } satisfies KmGirisKaydi;
   it('bütün maddeler uygun olsa da Sağlam seçili gelmez', async () => {
     ac({ giris: [iade] });
-    await satirdanAc('MK-0001', 'GKK yap');
+    await isAc('MK-0001');
     const p = await panel(/^Giriş kontrolü · MK-0001/);
     bas(p, 'Kalanı uygun');
     expect(within(p).getByRole('button', { name: /^Sağlam/ }).getAttribute('aria-pressed')).toBe('false');
@@ -707,12 +734,60 @@ describe('müşteri iadesi', () => {
   it('hatalı adet yazılınca kararı aynı pencerede sorulur, sıradaki işe geçilmez', async () => {
     const bekler: KmGirisKaydi = { ...iade, durum: 'karar_bekliyor', gkkNo: 'GKK-2026-0003', kabulMiktar: '0.000', hataliMiktar: '10.000', iadeKarari: { bekleyen: '10.000', yenidenIslenen: '0', ozet: null, satirlar: [] } };
     ac({ giris: [iade], fason: [FASON], kararOncesi: (v) => { v.giris = [bekler]; return json(200, { kayit: bekler, ayrinti: AYRINTI }); } });
-    await satirdanAc('MK-0001', 'GKK yap');
+    await isAc('MK-0001');
     const p = await panel(/^Giriş kontrolü · MK-0001/);
     bas(p, /^Tamamı hatalı/);
     bas(p, "GKK'yı kaydet");
     bas(await panel("GKK'yı kaydet"), 'Kaydet');
     expect(await within(p).findByRole('button', { name: 'Kararı yaz' })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: /Fason dönüşü/ })).toBeNull();
+  });
+});
+
+describe('sıra ve komşu iş (5365)', () => {
+  const ucu = () => ac({ hatalilar: [hatali(1, 5), hatali(2, 3), hatali(3, 4)] });
+  it('pencere işin yerini yazar, oklar komşu işi açar; yazılan varken sorulur, vazgeçilince yazı durur', async () => {
+    ucu();
+    await isAc('ORN-UE-0002');
+    const p = await panel('Hatalı parça · ORN-UE-0002 · Op 20');
+    expect(within(p).getByText('Bu pencerede yapılan işler: 2 / 3')).toBeTruthy();
+    fireEvent.change(within(p).getByLabelText('Gerekçe'), { target: { value: 'Deneme' } });
+    bas(p, 'Sonraki iş');
+    bas(await panel('Karar yazılmadı'), 'Geri dön');
+    expect(within(p).getByLabelText<HTMLTextAreaElement>('Gerekçe').value).toBe('Deneme');
+    bas(p, 'Sonraki iş');
+    bas(await panel('Karar yazılmadı'), 'Kaydetmeden geç');
+    const p3 = await panel('Hatalı parça · ORN-UE-0003 · Op 20');
+    expect(kapali(p3, 'Sonraki iş')).toBe(true);
+    bas(p3, 'Önceki iş');
+    await panel('Hatalı parça · ORN-UE-0002 · Op 20');
+  });
+
+  it('pencere açıkken ortadaki iş listeden düşerse "Sıradaki iş" onun yerine geçeni açar', async () => {
+    const v: Durum = { fason: [71, 72, 73].map((id) => ({ ...FASON, fasonIsEmriId: id, uretimEmriId: id - 64, emirNo: `ORN-UE-000${String(id - 64)}` })) };
+    const s = ac(v);
+    await isAc('ORN-UE-0008');
+    const p = await panel('Fason dönüşü kararı · ORN-UE-0008 · Op 30');
+    v.fason = v.fason!.filter((x) => x.fasonIsEmriId !== 72);
+    await act(async () => { await s.istemci.invalidateQueries({ queryKey: ['kalite-merkezi', 'giris', 'bekleyenler'] }); });
+    await within(p).findByText(/başkası bitirmiş olabilir/);
+    bas(p, 'Sıradaki iş');
+    await panel('Fason dönüşü kararı · ORN-UE-0009 · Op 30');
+  });
+
+  it('açık işi başkası bitirince pencere ve yazılan kalır, söylenir ve sıradaki önerilir', async () => {
+    const v: Durum = { fason: [FASON, { ...FASON, fasonIsEmriId: 72, uretimEmriId: 8, emirNo: 'ORN-UE-0008' }] };
+    const s = ac(v);
+    await isAc('ORN-UE-0007');
+    const p = await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
+    fireEvent.change(within(p).getByLabelText('Serbest'), { target: { value: '4' } });
+    v.fason = [v.fason![1]!];
+    await act(async () => { await s.istemci.invalidateQueries({ queryKey: ['kalite-merkezi', 'giris', 'bekleyenler'] }); });
+    expect(await within(p).findByText(/başkası bitirmiş olabilir/)).toBeTruthy();
+    expect(within(p).getByLabelText<HTMLInputElement>('Serbest').value).toBe('4');
+    bas(p, 'Sıradaki iş');
+    bas(await panel('Karar yazılmadı'), 'Kaydetmeden geç');
+    await panel('Fason dönüşü kararı · ORN-UE-0008 · Op 30');
+    expect(s.yazmalar).toEqual([]);
   });
 });

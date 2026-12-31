@@ -9,7 +9,7 @@ import type { BirakilacakPay } from './uygunsuzluk-kapanisi.ts';
 
 // 5398: kırmızı parçanın kaynağı yukarı doğru (hangi uygunsuz malzemeden yapıldı) ve aşağı doğru (uygunsuz lottan ne yapıldı) okunur.
 
-export interface OkunanRedler { hareketler: readonly RedHareketi[]; birakmayan: ReadonlySet<string> }
+export interface OkunanRedler { hareketler: readonly RedHareketi[]; birakmayan: ReadonlySet<string>; birakan: readonly string[] }
 
 // oku: lotların kırmızı hareketleri, sahipleriyle. Kaynak lotlar basamak basamak okunur; sahipsiz kırmızı girişi olmayan lotta ek sorgu yoktur.
 export async function soyluPaylar(

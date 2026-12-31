@@ -127,6 +127,7 @@ import { acikIsMi, verilenIsLotu, kapaliIslerinLotlari } from './kendi-lotu.ts';
 import { ikiMusteriliUyarisi } from './musteri-mali.ts';
 import { baskasininLotlari } from './parti-sahibi.ts';
 import { lotTasimasiniKilitle, rezerveyiAsmasin } from './rezerve.ts';
+import { type GelenReddi, gelenReddiHazirla, gelenReddiniYaz } from './ayrilan-reddi.ts';
 import { lotunPaylariniAyir, lotuylaAlacaklar } from './bolunen-lot.ts';
 import { istasyondakiSerbest, tasinanGirdileri } from './uretim-hazirligi.ts';
 
@@ -574,8 +575,10 @@ export async function teslimAl(db: Db, k: Kullanici, id: number, g: TeslimAlGovd
 // fazla: yalnız Teslim al (4404 k1); öteki kapanışlar gönderilenden fazlasını almaz.
 export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar: string, surum: number, alan: string, fazla?: { onay: boolean }): Promise<void> {
   const id = t.id;
+  let gelenReddi: GelenReddi = [];
   await korumali(async () => {
     const alanlar = await teslimdenAlanKollariKilitle(db, t);
+    if (t.kaliteDurumu === 'serbest') gelenReddi = await gelenReddiHazirla(db, kisiId, alanlar.kendi, t);
     // 4620 D4 (T4): lotun teslimi lot satırını bakiyeden önce kilitler (Risk D4 koşul B).
     const lot = await lotuKilitle(db, t.partiId);
     const hazirlik = lot === null ? null : await hazirlikIstekleriniKilitle(db, t.partiId, t.kaynakKonumId);
@@ -626,6 +629,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
   const kapanabilir = t.partiId === null ? t.statuId !== null : binde(miktar) < binde(t.miktar);
   if (kapanabilir && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, kisiId, t.uretimEmriId, t.malzemeId);
   await yoldaykenSayilanBekleyeniKapat(db, kisiId, t, binde(miktar));
+  await gelenReddiniYaz(db, gelenReddi);
   if (t.uretimEmriId !== null) {
     await sayimdanSonraHurdayiDus(db, kisiId, t.uretimEmriId);
     await eksiKapandiysaAdetYaz(db, t.uretimEmriId);

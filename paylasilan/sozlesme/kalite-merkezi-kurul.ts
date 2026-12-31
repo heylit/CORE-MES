@@ -12,7 +12,8 @@ export const kmKurulSatiri = z.object({
 export type KmKurulSatiri = z.output<typeof kmKurulSatiri>;
 // Kalite Merkezi'ni görmeyen imzacı da okur: benzer hata, operatör adı, maliyet ve başka kayda geçiş yoktur.
 export const kmHataliKurulu = z.object({
-  id: kimlik, hataliId: kimlik, hal: z.enum(KURUL_HALLERI), kip: z.enum(KURUL_KIPLERI),
+  // ncrKimlik: kararın uygunsuzluk kaydı; yalnız Kalite Merkezi'ni görene yazılır.
+  id: kimlik, hataliId: kimlik, ncrKimlik: z.string().optional(), hal: z.enum(KURUL_HALLERI), kip: z.enum(KURUL_KIPLERI),
   emirNo: z.string(), opNo: z.number().int(), opAd: z.string(), parcaNo: z.string(), parcaAd: z.string(), adet: z.number().int(), neden: z.string(), lot: z.string().nullable(),
   inceleme: z.string().nullable(), dosyalar: z.array(z.object({ kimlik: z.string(), ad: z.string(), resim: z.boolean(), sonradan: z.boolean() })),
   karar: z.enum(HATALI_KARARLARI), ciddiyet: z.enum(['Majör', 'Kritik']), gerekce: z.string().nullable(), yazan: z.string(), zaman: zamanSemasi,

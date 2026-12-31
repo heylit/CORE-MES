@@ -1,15 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import type { IsMalzemeleriCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { api } from '../../ortak/veri/api.ts';
+import {
+  TESLIM_KUTUSU, eldekiMalzeme, isMalzemeleriAnahtari, isteMiktari, malzemeYetiyor, malzemeYetmesi, type MalzemeYetmesi,
+} from '../../ortak/veri/is-malzemesi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { parcaSayisi } from './parca-adedi.ts';
+
+export { TESLIM_KUTUSU, eldekiMalzeme, isMalzemeleriAnahtari, isteMiktari, malzemeYetiyor, malzemeYetmesi, type MalzemeYetmesi };
 
 // Terminaldeki işin malzeme çipi ile panelin "Bu iş" bölümü (618, karar 615-1 b) aynı sayımı kullanır; ikisi farklı şey söylemesin.
 // Anahtarlar panelinkilerle aynıdır: panelde alınan ya da istenen malzeme çipi de yeniler.
-export const TESLIM_KUTUSU = ['stok', 'teslim-kutusu'] as const;
 export const istasyonSepetiAnahtari = (istasyonId: number) => [...TESLIM_KUTUSU, 'sepet', istasyonId] as const;
 export const gelecekSepetAnahtari = (istasyonId: number) => [...TESLIM_KUTUSU, 'gelecek', istasyonId] as const;
-export const isMalzemeleriAnahtari = (istasyonId: number) => [...TESLIM_KUTUSU, 'is-malzemeleri', istasyonId] as const;
 
 export interface IsMalzemeDurumu {
   // İşin bu istasyondaki stoklanan girdi sayısı; 0 ise rotada girdi yok, çip gösterilmez.
@@ -24,19 +26,8 @@ export interface IsMalzemeDurumu {
   // bunu kalan adetle oranlar. Hesaplanacak girdi yoksa null; sıfır uydurulmaz.
   yetme: MalzemeYetmesi | null;
 }
-// malzemeId ve birAdet (4646): rotadaki Malzeme iste en kısıtlı girdiyi adetle ister.
-export interface MalzemeYetmesi {
-  adetlik: number; kalanAdet: number; miktar: string; birim: string | null; kod: string | null; ad: string | null; malzemeId: number; birAdet: string;
-}
-
 type IsMalzemesi = IsMalzemeleriCevabi['isler'][number]['malzemeler'][number];
-// Emre elle verilen malzeme istasyondan çıkmıştır, bakiyede görünmez; kalan işi istasyondakiyle birlikte karşılar (4675).
-export const eldekiMalzeme = (m: Pick<IsMalzemesi, 'istasyonda' | 'emreVerilen'>): number => Number(m.istasyonda) + Number(m.emreVerilen ?? '0');
-export const malzemeYetiyor = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen'>): boolean => Number(m.gereken) <= eldekiMalzeme(m) + 1e-9;
-
-// Sunucunun yazacağı miktarlar (isMalzemesiIste): istek, eldekiyle yoldakinin ve başkasının istediğinin (5250) karşılamadığı kadardır; başka yerden alma oradaki kadarla sınırlıdır.
-export const isteMiktari = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yolda' | 'istenen'>): string =>
-  (Math.max(0, Math.round((Number(m.gereken) - eldekiMalzeme(m) - Number(m.yolda ?? '0') - Number(m.istenen ?? '0')) * 1000)) / 1000).toFixed(3);
+// Sunucunun yazacağı miktar isteMiktari'dır; başka yerden alma oradaki kadarla sınırlıdır.
 export function yerdenAlinacak(m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yolda' | 'istenen' | 'yerler'>, konumId: number, buEmrin: boolean | null): string {
   const orada = m.yerler.filter((y) => y.konumId === konumId && (buEmrin === null || y.buEmrin === buEmrin)).reduce((t, y) => t + Number(y.miktar), 0);
   return Math.min(Number(isteMiktari(m)), Math.round(orada * 1000) / 1000).toFixed(3);
@@ -57,23 +48,6 @@ export function isMalzemeDurumu(c: IsMalzemeleriCevabi, gelenler: readonly Tesli
   }
   const gelen = gelenler.filter((t) => t.durum === 'yolda' && t.uretimEmriId === uretimEmriId && t.hedef.istasyonId === istasyonId).length;
   return { girdi: malzemeler.length, eksik, istendi, gelen, yetme: malzemeYetmesi(isler) };
-}
-
-// Çalışan adım önce; yoksa ilk adım. Girdinin bir adetlik miktarı sıfır ya da okunamıyorsa o girdi hesaba girmez.
-export function malzemeYetmesi(isler: IsMalzemeleriCevabi['isler']): MalzemeYetmesi | null {
-  const is = isler.find((x) => x.calisiyor) ?? isler[0];
-  if (!is) return null;
-  let en: MalzemeYetmesi | null = null;
-  for (const m of is.malzemeler) {
-    const bir = Number(m.birAdet);
-    const var_ = eldekiMalzeme(m);
-    if (!Number.isFinite(bir) || bir <= 0 || !Number.isFinite(var_)) continue;
-    // Kalan işin miktarı toplamdan bir kez yuvarlanır; bir adetliğe bölmek hepsi burada olan malzemeyi birkaç parça eksik gösterir.
-    const yeter = Math.max(0, Math.floor((m.tasinan ? parcaSayisi(var_, bir) : var_ / bir) + 1e-9));
-    const adetlik = malzemeYetiyor(m) ? Math.max(is.kalanAdet, yeter) : yeter;
-    if (en === null || adetlik < en.adetlik) en = { adetlik, kalanAdet: is.kalanAdet, miktar: m.emreVerilen === undefined ? m.istasyonda : var_.toFixed(3), birim: m.birim, kod: m.kod, ad: m.ad, malzemeId: m.malzemeId, birAdet: m.birAdet };
-  }
-  return en;
 }
 
 // Çipin tek satırı: önce operatörün yapacağı iş (al, iste), sonra beklenen.

@@ -61,18 +61,6 @@ export const gecikti = (c: DofAlanlari, bugun: string) => {
   return c.durum !== KAPALI && k !== null && k < 0;
 };
 
-// Termin sütununun ikinci satırı.
-export function terminMetni(c: DofAlanlari, bugun: string, tarih: (iso: string | undefined) => string): string {
-  if (c.durum === KAPALI) return `kapandı ${tarih(c.kapanis)}`;
-  const k = gunFarki(c.termin, bugun);
-  if (k === null) return '';
-  return k < 0 ? `${-k} gün gecikme` : `${k} gün kaldı`;
-}
-
-export function dofSayisi(liste: readonly DofAlanlari[], bugun: string): { n: number; kotu: boolean } {
-  return { n: liste.filter((x) => x.durum !== KAPALI).length, kotu: liste.some((c) => gecikti(c, bugun)) };
-}
-
 export const YAS_ARALIKLARI = ['0–30', '31–60', '61–90', '90+'] as const;
 
 // Açık DÖF yaşlandırma: açılıştan bu yana geçen gün.

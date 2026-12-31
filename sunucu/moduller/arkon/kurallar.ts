@@ -711,12 +711,12 @@ export function partiKomutu(tur: ArkonKayitTuru, satir: Readonly<Record<string, 
 export interface RotaAnahtari { malzemeNo: number; revizyonId: number | null; opNo: number }
 export function rotaAnahtari(
   ie: { malzemeNo: number; opNo: number; kaynakRotaRevizyonId?: number | null | undefined },
-  dugum: { dugum: string; dugumMalzemeNo: number; kaynakOpNo: number; patlatmaId: number | null } | undefined,
+  dugum: { dugum: string; dugumMalzemeNo: number; kaynakOpNo: number | null; patlatmaId: number | null } | undefined,
   patlatmalar: ReadonlyMap<number, ReadonlyMap<string, { revizyonId: number }>>,
 ): RotaAnahtari {
   if (dugum === undefined) return { malzemeNo: ie.malzemeNo, revizyonId: ie.kaynakRotaRevizyonId ?? null, opNo: ie.opNo };
   const revizyonId = dugum.patlatmaId === null ? null : patlatmalar.get(dugum.patlatmaId)?.get(dugum.dugum)?.revizyonId ?? null;
-  return { malzemeNo: dugum.dugumMalzemeNo, revizyonId, opNo: dugum.kaynakOpNo };
+  return { malzemeNo: dugum.dugumMalzemeNo, revizyonId, opNo: dugum.kaynakOpNo ?? ie.opNo };
 }
 
 // Şablon: aynı malzeme kartının aynı revizyon ve operasyon numaralı, en son yayınlanmış iş emri paketi. Revizyon değişince resim ve kontrol
@@ -2904,22 +2904,24 @@ export const lotKarariDamgala = (govde: unknown, by: string, kayit: LotKaydi, on
   const eski = alanOku(onceki, 'lotKarari');
   return { ...oncekiKararlarla(govde as object, [...oncekiLotKararlari(onceki), ...(kayitMi(eski) ? [eski] : [])]), lotKarari: { ...(alanOku(govde, 'lotKarari') as object), by, kayit } };
 };
-// yeniden (4816): reddedilen lot ayıklanıp yeniden sunuluyor. onceki, kişinin gördüğü ret kaydıdır; N, baktığı lot adedi.
+// yeniden (4816): reddedilen lot ayıklanıp yeniden sunuluyor. onceki, kişinin gördüğü son karar kaydıdır; N, baktığı lot adedi. kabulden (5572):
+// o karar kabuldür; lot yalnız stokta kabulle kalkacak kırmızı parçası varsa açılır, onu çağıran denetler.
 export interface LotKarariGirdisi {
-  istenen: 'Kabul' | 'Ret'; bulunan: Record<LotSinifi, number | null>; not: string | null; anahtar: string; yeniden?: { onceki: string; oncekiAdet: number | null; N: number };
+  istenen: 'Kabul' | 'Ret'; bulunan: Record<LotSinifi, number | null>; not: string | null; anahtar: string; yeniden?: { onceki: string; oncekiAdet: number | null; N: number; kabulden?: true };
 }
 export function lotKarariGirdisi(govde: unknown, onceki: unknown): LotKarariGirdisi | 'lotKarariGecersiz' | 'lotKarariVar' | null {
   const lk = alanOku(govde, 'lotKarari');
   const eski = alanOku(onceki, 'lotKarari');
   if (kayitMi(eski) && kayitMi(alanOku(eski, 'kayit'))) {
     if (lk === undefined || kanonik(disindaKalanlar(lk, KAYIT_ALANLARI)) === kanonik(disindaKalanlar(eski, KAYIT_ALANLARI))) return null;
-    // Yalnız kişinin gördüğü ret yeniden karara açılır: araya başka karar girdiyse numara tutmaz.
+    // Yalnız kişinin gördüğü karar yeniden açılır: araya başka karar girdiyse numara tutmaz.
     const ret = alanOku(eski, 'kayit');
-    if (alanOku(ret, 'karar') !== 'Ret' || !kayitMi(lk) || lk['yeniden'] !== alanOku(ret, 'no')) return 'lotKarariVar';
+    const kabulden = alanOku(ret, 'karar') === 'Kabul';
+    if ((alanOku(ret, 'karar') !== 'Ret' && !kabulden) || !kayitMi(lk) || lk['yeniden'] !== alanOku(ret, 'no')) return 'lotKarariVar';
     const adet = alanOku(ret, 'adet'), N = lk['N'];
     if (!Number.isSafeInteger(N) || (N as number) < 2) return 'lotKarariGecersiz';
     const girdi = yeniLotKarari(lk);
-    return typeof girdi === 'string' ? girdi : { ...girdi, yeniden: { onceki: lk['yeniden'] as string, oncekiAdet: typeof adet === 'number' ? adet : null, N: N as number } };
+    return typeof girdi === 'string' ? girdi : { ...girdi, yeniden: { onceki: lk['yeniden'] as string, oncekiAdet: typeof adet === 'number' ? adet : null, N: N as number, ...(kabulden ? { kabulden } : {}) } };
   }
   if (lk === undefined || lk === null) return null;
   return !kayitMi(lk) || lk['yeniden'] !== undefined ? 'lotKarariGecersiz' : yeniLotKarari(lk);
@@ -2940,7 +2942,7 @@ function yeniLotKarari(lk: Record<string, unknown>): LotKarariGirdisi | 'lotKara
 }
 // Yeniden sunulan lotun kaydına düşen iz: önceki kayıt ve ayıklamada kusurlu ayrılmadıysa bu.
 export const yenidenSunumNotu = (not: string | null, y: NonNullable<LotKarariGirdisi['yeniden']>): string =>
-  [not, `Yeniden sunulan lot; önceki karar ${y.onceki} (Ret).`, y.oncekiAdet !== null && y.N >= y.oncekiAdet ? 'Retten sonra kusurlu parça ayrılmadı.' : null].filter((x) => x !== null).join(' ');
+  [not, `Yeniden sunulan lot; önceki karar ${y.onceki} (${y.kabulden ? 'Kabul' : 'Ret'}).`, y.oncekiAdet !== null && y.N >= y.oncekiAdet ? 'Retten sonra kusurlu parça ayrılmadı.' : null].filter((x) => x !== null).join(' ');
 
 // Stok durumu Arkon'un istek durumlarına: teslim edilen istek Arkon'da tamamdır (operatörün "Aldım"ı stokta yoktur).
 const STOK_ARKON_DURUMU = { acik: 'open', hazirlaniyor: 'prep', teslim: 'done', iptal: 'cancel' } as const;
@@ -3852,7 +3854,8 @@ export function parcaHatalisiEkle(govde: Record<string, unknown>, parcaNo: numbe
 
 // 4816: son lot kararı ret olan pakette lotun yeniden sunulacak adedi ve o adedin planı. onceki, adedin hesaplandığı ret kaydıdır: terminal
 // yeniden kararı yalnız gördüğü ret bu ise verir. Adet sunucunundur; bölünmüş işte ve ilk parça kararında terminal onu bilemez.
-export interface YenidenSunum { onceki: string; N: number; aql: TmiAqlPlani | null }
+// kabulden (5572): son karar kabuldür ama parça stokta kırmızı kalmıştır; kalkacak, yeniden kabulle bırakılacak adet, engel açık uygunsuzluğun iletisidir.
+export interface YenidenSunum { onceki: string; N: number; aql: TmiAqlPlani | null; kabulden?: { kalkacak: number; engel: string | null } }
 // 5439: biten ya da süren operasyona sonradan gelen parça `tmi.devam` taşır: kart ana emrin numarasını ve o operasyonda daha önce sayılanı
 // yazar, "Başlat" yerine "Devam et" der. Paketin kendi emri, adedi ve sayımı gelen parçanınkidir.
 export interface DevamAlani { anaEmirNo: string; onceki: number }

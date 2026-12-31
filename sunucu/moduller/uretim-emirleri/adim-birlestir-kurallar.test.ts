@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { adimBirlestir, yerleriUydur, type AdimHali } from './adim-birlestir-kurallar.ts';
+import { adimBirlestir, ezilenDegerler, yerleriUydur, type AdimHali } from './adim-birlestir-kurallar.ts';
 
 // 5541: "Rotayı güncelle" emirde yapılmış değişikliği ezmez. Veriler uydurmadır.
 const M = (id: number) => ({ tur: 'makine' as const, id });
@@ -143,5 +143,28 @@ describe('rota yeniden uygulanınca adım emirdekiyle birleşir (5541)', () => {
       assert.deepEqual({ ...degismemis.adim, istasyonId: b.istasyonId }, b, JSON.stringify({ a, b }));
       assert.deepEqual([degismemis.satirlar, degismemis.kaynakKorundu], [[], false]);
     }
+  });
+});
+
+describe('elle verilmişken rotadakiyle değişen değerler (5693)', () => {
+  const ezilen = (eski: Partial<AdimHali>, yeni: Partial<AdimHali>, emir: Partial<AdimHali>) => {
+    const g = { eski: rota(eski), yeni: rota(yeni), emir: rota({ istasyonId: 4, ...emir }) };
+    return ezilenDegerler({ ...g, son: adimBirlestir({ ...g, siparisli: false }).adim });
+  };
+  const HICBIRI = { yer: false, hazirlik: null, sure: null, termin: null };
+  test('hem elle hem rotada değişen hazırlık, süre, yer ve termin ayrı ayrı söylenir', () => {
+    assert.deepEqual(ezilen({}, { ayarSuresiDk: '45' }, { ayarSuresiDk: '40' }), { ...HICBIRI, hazirlik: ['40 dk', '45 dk'] });
+    assert.deepEqual(ezilen({}, { birimSureDk: '5' }, { birimSureDk: '9.50' }), { ...HICBIRI, sure: ['9,5 dk', '5 dk'] });
+    assert.deepEqual(ezilen({}, { kaynak: M(3) }, { kaynak: M(2) }), { ...HICBIRI, yer: true });
+    assert.deepEqual(ezilen(FASON, { ...FASON, terminGun: 8 }, { ...FASON, terminGun: 6 }), { ...HICBIRI, termin: ['6 gün', '8 gün'] });
+  });
+  test('rotada tezgâh değişince yalnız elle değişmiş süre de söylenir', () => {
+    assert.deepEqual(ezilen({}, { kaynak: M(3) }, { birimSureDk: '9' }), { ...HICBIRI, sure: ['9 dk', '12 dk'] });
+  });
+  test('elle dokunulmamış, korunmuş ya da rotadakiyle aynı olmuş değer söylenmez', () => {
+    assert.equal(ezilen({}, { kaynak: M(3), ayarSuresiDk: '45', birimSureDk: '5' }, {}), null);
+    assert.equal(ezilen({}, { ayarSuresiDk: '45' }, { kaynak: M(2), birimSureDk: '9' }), null);
+    assert.equal(ezilen({}, { kaynak: M(2), birimSureDk: '9' }, { kaynak: M(2), birimSureDk: '9.0' }), null);
+    assert.equal(ezilen(FASON, { ...FASON, terminGun: 8 }, FASON), null);
   });
 });

@@ -4,7 +4,7 @@ import type { RrYetkisi } from '../yetki.ts';
 import { sayi } from '../bicim.ts';
 import { AramaliSecim, Simge, type AramaliSecenek } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
-import { sayiGirisi, SURE_BIRIM_ADI, SURE_BIRIM_DK, uygunBirim, type Adim, type Bagimlilik, type EksikAlani, type SureBirimi } from './kurallar.ts';
+import { sayiGirisi, SURE_BIRIM_ADI, SURE_BIRIM_DK, uygunBirim, type Adim, type Bagimlilik, type EksikAlani, type Malzeme, type SureBirimi } from './kurallar.ts';
 import type { Haritalar, RotaDuzeni } from './useRotaDuzeni.ts';
 
 // Seçim düzenleme panelinin konusudur. Giren ve yan ürünün kimliği yoktur: adımdaki sırasıyla bulunur.
@@ -196,6 +196,11 @@ export function AramaliSecimAlani({ etiket, deger, secenekler, yaz, kapali, bos 
     </div>
   );
 }
+
+// Seçici satırının kodu ve adı. Aynı üründen çıkan yarı mamullerin adı aynıdır, onları parça tipi ayırır (5784).
+export const SeciciAdi = ({ m }: { m: Malzeme }) => (
+  <span className="tc-rr1-pn"><b>{m.code}</b> {m.name}{m.parcaTipi ? <small className="tc-rr1-ptip">{m.parcaTipi}</small> : null}</span>
+);
 
 export function Bolme({ baslik, children, ek }: { baslik: ReactNode; children: ReactNode; ek?: string }) {
   return (

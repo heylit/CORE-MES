@@ -1,16 +1,19 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { adSoyad } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { PersonelFormu } from '../personel/index.tsx';
 import { ikSabitleri, motorKur, type IkMotoru } from '../motor.ts';
 import type { Aday, Egitim, Gorusme, Performans, Pozisyon } from '../tipler.ts';
-import { useIkDeposu, useIkKomutu, yeniKimlik } from '../veri.ts';
+import { ikAnahtarlari, useIkDeposu, useIkKomutu } from '../veri.ts';
 import {
   ADAY_ALANLARI, bolumAlanlari, EGITIM_ALANLARI, GORUSME_ALANLARI, PERFORMANS_ALANLARI, POZISYON_ALANLARI, type AdayBolumu, type GorusmeBolumu,
 } from './alanlar.ts';
 import { adayAdi, gorusmeSonrasiAsama, gunEkle, ISE_ALINDI, iseGirisTaslagi, kisaGorusmeZamani, kvkkEngeli, REDDEDILDI, satirlar } from './kurallar.ts';
-import { adayBul, bugun, KayitFormu, pozisyonBul, type FormBaglami } from './parcalar.tsx';
+import { ADAY_DUZENI, EGITIM_DUZENI, GORUSME_DUZENI, PERFORMANS_DUZENI, POZISYON_DUZENI } from './duzenler.ts';
+import { KayitFormu } from './KayitFormu.tsx';
+import { adayBul, bugun, pozisyonBul, type FormBaglami } from './parcalar.tsx';
 
 /* ---------------- Performans ---------------- */
 
@@ -21,7 +24,7 @@ export function PerformansFormu({ o, acik, kayit, onDolu, kapat }: PerformansFor
   return (
     <KayitFormu<Performans>
       b={{ depo: o.depo, motor: o.motor }} baslik={kayit ? 'Değerlendirmeyi düzenle' : 'Yeni değerlendirme'} alanlar={PERFORMANS_ALANLARI}
-      kayit={kayit} onDolu={onDolu} yeni={() => ({ id: yeniKimlik('perf'), kind: 'perf' })} kapat={kapat}
+      duzen={PERFORMANS_DUZENI} kayit={kayit} onDolu={onDolu} tur="perf" yeni={(id) => ({ id, kind: 'perf' })} kapat={kapat}
     />
   );
 }
@@ -32,7 +35,7 @@ export function EgitimFormu({ o, kayit, kapat }: { o: IkEkranOzellikleri; kayit:
   return (
     <KayitFormu<Egitim>
       b={{ depo: o.depo, motor: o.motor }} baslik={kayit ? `${kayit.ad ?? 'Eğitim'}: düzenle` : 'Eğitim ekle'} alanlar={EGITIM_ALANLARI}
-      kayit={kayit} yeni={() => ({ id: yeniKimlik('train'), kind: 'train' })} kapat={kapat}
+      duzen={EGITIM_DUZENI} kayit={kayit} tur="train" yeni={(id) => ({ id, kind: 'train' })} kapat={kapat}
     />
   );
 }
@@ -40,16 +43,20 @@ export function EgitimFormu({ o, kayit, kapat }: { o: IkEkranOzellikleri; kayit:
 /* ---------------- Pozisyon ---------------- */
 
 // İlan kodu boşsa motor verir (bugünkü kural); yeni pozisyon taslak ve yayınsız başlar.
-function pozisyonFormuIcerigi(b: FormBaglami, kayit: Pozisyon | null, onDolu: Partial<Pozisyon>, kapat: () => void, kaydedildi?: (j: Pozisyon) => void) {
+function PozisyonKaydi({ b, kayit, onDolu, kapat, kaydedildi }: { b: FormBaglami; kayit: Pozisyon | null; onDolu: Partial<Pozisyon>; kapat: () => void; kaydedildi?: ((j: Pozisyon) => void) | undefined }) {
+  const sorgu = useQueryClient();
+  // Kod eldeki listeden sıradakidir: ikinci basışta aynısı gider. Başkası araya girip aldıysa liste yenilenir, sonraki basış yenisini verir.
+  const kod = useRef<string | null>(null);
   const gun = bugun();
   const ims = b.depo.ben.secenekler.isMerkezleri;
   const tekMerkez = ims.length === 1 && ims[0] ? { isMerkeziId: ims[0].id } : {};
   return (
     <KayitFormu<Pozisyon>
-      b={b} baslik={kayit ? `${kayit.baslik ?? 'Pozisyon'}: düzenle` : 'Pozisyon aç'} alanlar={POZISYON_ALANLARI} kayit={kayit}
+      b={b} baslik={kayit ? `${kayit.baslik ?? 'Pozisyon'}: düzenle` : 'Pozisyon aç'} alanlar={POZISYON_ALANLARI} duzen={POZISYON_DUZENI} kayit={kayit} tur="job"
       onDolu={{ sonBasvuru: gunEkle(gun, 30), ...tekMerkez, ...onDolu } as Partial<Pozisyon>}
-      yeni={() => ({ id: yeniKimlik('job'), kind: 'job', durum: 'Taslak', yayinlar: {}, acilis: gun })}
-      once={(j) => (j.ilanKodu || !b.motor ? j : { ...j, ilanKodu: String(b.motor.newJobCode()) })}
+      yeni={(id) => ({ id, kind: 'job', durum: 'Taslak', yayinlar: {}, acilis: gun })}
+      once={(j) => { if (j.ilanKodu || !b.motor) return j; kod.current ??= String(b.motor.newJobCode()); return { ...j, ilanKodu: kod.current }; }}
+      reddedildi={(h) => { if (h.govde.alan === 'govde.ilanKodu') { kod.current = null; void sorgu.invalidateQueries({ queryKey: ikAnahtarlari.veri }); } }}
       bildirim={kayit ? undefined : 'Pozisyon oluşturuldu. İlan metnini kontrol edip kanallara yayınlayın.'}
       kapat={kapat} sonra={(j) => { kaydedildi?.(j); }}
     />
@@ -57,7 +64,7 @@ function pozisyonFormuIcerigi(b: FormBaglami, kayit: Pozisyon | null, onDolu: Pa
 }
 
 export function PozisyonDuzenle({ o, kayit, onDolu = {}, kapat, kaydedildi }: { o: IkEkranOzellikleri; kayit: Pozisyon | null; onDolu?: Partial<Pozisyon>; kapat: () => void; kaydedildi?: (j: Pozisyon) => void }) {
-  return pozisyonFormuIcerigi({ depo: o.depo, motor: o.motor }, kayit, onDolu, kapat, kaydedildi);
+  return <PozisyonKaydi b={{ depo: o.depo, motor: o.motor }} kayit={kayit} onDolu={onDolu} kapat={kapat} kaydedildi={kaydedildi} />;
 }
 
 // Parçalar arası (sözleşme): P1 "Yerine pozisyon aç" ön dolu açar; depo ve motor buradan okunur.
@@ -66,7 +73,7 @@ export function PozisyonFormu({ acik, onDolu, kapat, kaydedildi }: PozisyonFormu
   const { data: depo } = useIkDeposu();
   const motor = useMemo<IkMotoru | null>(() => (depo ? motorKur([...depo.kayitlar.values()], depo.ayarlar) : null), [depo]);
   if (!acik || !depo) return null;
-  return pozisyonFormuIcerigi({ depo, motor }, null, onDolu, kapat, kaydedildi);
+  return <PozisyonKaydi b={{ depo, motor }} kayit={null} onDolu={onDolu} kapat={kapat} kaydedildi={kaydedildi} />;
 }
 
 /* ---------------- Aday ---------------- */
@@ -90,8 +97,8 @@ export function AdayFormu({ o, kayit, bolumler, onDolu = {}, baslik, kapat, kayd
   return (
     <KayitFormu<Aday>
       b={{ depo: o.depo, motor: o.motor }} baslik={baslik ?? (kayit ? `${adayAdi(kayit)}: düzenle` : 'Aday ekle')}
-      alanlar={bolumAlanlari(ADAY_ALANLARI, bolumler)} kayit={kayit} onDolu={onDolu}
-      yeni={() => ({ id: yeniKimlik('cand'), kind: 'cand', asama: 'Başvuru', basvuruTarihi: gun })}
+      alanlar={bolumAlanlari(ADAY_ALANLARI, bolumler)} duzen={bolumler.length > 1 ? ADAY_DUZENI : undefined} tur="cand" kayit={kayit} onDolu={onDolu}
+      yeni={(id) => ({ id, kind: 'cand', asama: 'Başvuru', basvuruTarihi: gun })}
       once={ret ? (a) => ({ ...a, asama: REDDEDILDI, redTarihi: gun }) : undefined}
       kaydetMetni={ret ? 'Adayı reddet' : undefined} kapat={kapat} sonra={sonra}
     />
@@ -138,9 +145,10 @@ export function GorusmeFormu({ o, kayit, adayId, degerlendir, kapat }: {
     <KayitFormu<Gorusme>
       b={{ depo: o.depo, motor: o.motor }}
       baslik={degerlendir && kayit ? `Değerlendirme: ${adayAdi(aday)}, ${kayit.tur ?? ''}` : kayit ? 'Görüşmeyi düzenle' : 'Görüşme planla'}
-      alanlar={bolumAlanlari(GORUSME_ALANLARI, bolumler)} kayit={kayit} onDolu={adayId ? { candId: adayId } : {}} giris={giris}
-      yeni={() => ({ id: yeniKimlik('intv'), kind: 'intv' })}
+      alanlar={bolumAlanlari(GORUSME_ALANLARI, bolumler)} duzen={degerlendir ? undefined : GORUSME_DUZENI} tur="intv" kayit={kayit} onDolu={adayId ? { candId: adayId } : {}} giris={giris}
+      yeni={(id) => ({ id, kind: 'intv' })}
       once={degerlendir ? (g) => ({ ...g, durum: !g.durum || g.durum === 'Planlandı' ? 'Tamamlandı' : g.durum, degerlendirmeTarihi: gun }) : undefined}
+      yazildiysa="Yazıldıysa adayın aşamasını aday dosyasından kontrol edin."
       kapat={kapat} sonra={sonra}
     />
   );

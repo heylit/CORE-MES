@@ -44,7 +44,7 @@ describe('Kalite kayıtları listesi (5364)', () => {
     expect(screen.queryByRole('link', { name: 'genel' })).toBeNull();
     expect(screen.getAllByText(/Açık → Kapalı/).length).toBe(2);
     expect(screen.getByText('ORN gerekçe')).toBeTruthy();
-    expect(kayitYolu({ koleksiyon: 'insp', kimlik: 'a b', kayitVar: true })).toBe('/kalite-merkezi/muayeneler?ac=a%20b');
+    expect(kayitYolu({ koleksiyon: 'insp', kimlik: 'a b', kayitVar: true })).toBe('/kalite-merkezi/kayitlar?ac=a%20b');
   });
 
   it('süzgeçler sunucuya gider ve ilk sayfaya döner; adresteki arama uygulanır', async () => {

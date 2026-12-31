@@ -10,9 +10,10 @@ export { type PatlatmaDugumu, patlatmaDugumleri, type PatlatmaTuketeni, patlatma
 export { sureler, gerceklesenSureYaz, gerceklesenKabulEt, emirBittiYansit, adimEtkinSureleri, adimEtkinSureleriToplu } from './servis/sureler.ts';
 export {
   type RotaAdimi, type RotaRevizyonu, girdisiEksikRevizyonlar, revizyonGetir, revizyonlar, type DurumRotaAdimi, type DurumRotaRevizyonu, durumRevizyonlari,
-  adimIlkParcaSecimleri, yururluktekiRevizyon, adimBilesenleri, gecerliTalimat, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, revizyonlarinOperasyonKimlikleri, isEmriOperasyonKodlari, urunAgaci, malzemeKullanimi, emreKopyala, emreUygula, revizyonKunyeleri, revizyonYururlukleri, emirRotaKunyeleri,
+  adimIlkParcaSecimleri, yururluktekiRevizyon, adimBilesenleri, gecerliTalimat, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, revizyonlarinOperasyonKimlikleri, isEmriOperasyonKodlari, urunAgaci, malzemeKullanimi, emreKopyala, revizyonKunyeleri, revizyonYururlukleri, emirRotaKunyeleri,
   malzemeAra, olcuAletiTurleri, aparatKullanimi,
 } from './servis/okuma.ts';
+export { emreUygula, emrinYeniRotasi } from './servis/katmanli-yenile.ts';
 export { altParcaAgaci, type AltParcaAgaci } from './servis/alt-parca-agaci.ts';
 export { emreKopyalaToplu } from './servis/emir-toplu.ts';
 export { rotaEkle, rotaAdiYaz, rotaTurleriYaz } from './servis/rotalar.ts';

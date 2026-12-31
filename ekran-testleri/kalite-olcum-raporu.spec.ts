@@ -235,8 +235,7 @@ for (const buyuk of [false, true]) {
   });
   test(`Elle muayene: üretim emri seçilince ölçümün yeri yazar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
     if (buyuk) await yazi130(page);
-    await ac('/kalite-merkezi/muayeneler');
-    await page.getByRole('button', { name: /Muayene kaydet/ }).click();
+    await ac('/kalite-merkezi/kayitlar?yeni=1&tur=muayene');
     await page.getByRole('region', { name: 'Üretimden' }).getByLabel(/İş emri/).fill('MM-ORN-00002-26-12-002');
     await expect(page.getByText(/Üretim emirleri sayfasında emri açıp girin/).first()).toBeVisible();
     await expect(page.getByText('İş emri seçildi')).toHaveCount(0);

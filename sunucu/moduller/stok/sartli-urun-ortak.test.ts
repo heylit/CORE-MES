@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emirDevam } from '../uretim-emirleri/disari.ts';
+import { emirDevam, hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { DALLI, DUZ, gecKararOrtami, ONCULLU } from './gec-karar-ortak.test.ts';
 import type { Is, Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
 
@@ -9,6 +9,9 @@ import type { Is, Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
 export const MALZEMESIZ: Rota = { ad: 'malzemesiz düz', malzemesiz: [], adimlar: [{ op: 10 }, { op: 20 }, { op: 30 }, { op: 40 }] };
 export const MALZEMESIZ_ONCULLU: Rota = { ad: 'malzemesiz öncüllü', malzemesiz: [], adimlar: [{ op: 10, oncul: [] }, { op: 20, oncul: [10] }, { op: 30, oncul: [20] }, { op: 40, oncul: [30] }] };
 const izlenen = (r: Rota): boolean => r === DUZ || r === ONCULLU;
+const ayrik = (n: number) => ({ serbest: 9 - n, sartli: n });
+const KANALLAR = [['terminal', 1, 10], ['ret', 2, 30]] as const;
+const kanalAdi = (r: Rota, kanal: 'ret' | 'terminal', n: number, yer: number): string => `${r.ad} rota, ${kanal === 'ret' ? 'terminal dışı' : 'terminal'}, OP ${String(yer)}'da ${String(n)} şartlı`;
 type Ortam = ReturnType<typeof gecKararOrtami>;
 function araclar(t: Ortam) {
   const satirlar = async (x: Is) => await t.durum(x) as { kart: string; hal: string | null; kalite: string; m: number }[];
@@ -38,15 +41,14 @@ function araclar(t: Ortam) {
     await t.karar(h!, 'sartli_kabul');
     for (const op of [20, 30].filter((o) => o > yer)) await t.say(x.id, op, 9);
   };
-  return { urunu, olc, geriAc, sifirla, sartliGelsin };
+  return { satirlar, urunu, olc, geriAc, sifirla, sartliGelsin };
 }
 export function sartliUrunDenemeleri(sema: string, lotlu: boolean, izli: boolean, rota: 'düz' | 'öncüllü'): void {
   const t = gecKararOrtami(sema, lotlu), isAc = (r: Rota, kanal: 'ret' | 'terminal') => (izli ? t.isAc(r, kanal) : t.malzemesizAc(r)), { urunu, olc, geriAc, sifirla, sartliGelsin } = araclar(t);
   // Rotalar ayrı dosyalarda koşar; böylece her dosya süre sınırının içinde kalır.
   const rotalar = rota === 'düz' ? [izli ? DUZ : MALZEMESIZ] : [izli ? ONCULLU : MALZEMESIZ_ONCULLU];
-  const ayrik = (n: number) => ({ serbest: 9 - n, sartli: n });
-  for (const r of rotalar) for (const [kanal, n, yer] of [['terminal', 1, 10], ['ret', 2, 30]] as const) {
-    const ad = `${r.ad} rota, ${kanal === 'ret' ? 'terminal dışı' : 'terminal'}, OP ${String(yer)}'da ${String(n)} şartlı`;
+  for (const r of rotalar) for (const [kanal, n, yer] of KANALLAR) {
+    const ad = kanalAdi(r, kanal, n, yer);
     for (const [duzen, sayimlar] of [['tek sayım', [8]], ['tek tek', [1, 1, 1, 1, 1, 1, 1, 1]], ['5 + 4', [4, 4]]] as const) test(`${ad}, son operasyonda ${duzen}: ürünün yalnız o kadarı şartlı`, async () => {
       const x = await isAc(r, kanal);
       await sartliGelsin(x, n, yer);
@@ -155,4 +157,90 @@ export function sartliUrunDenemeleri(sema: string, lotlu: boolean, izli: boolean
     await t.say(x.id, 30, 9);
     assert.deepEqual(await urunu(x), { serbest: 9 - sartli, sartli });
   });
+}
+// 5733: şartlı ile sağlam parça birlikte hatalı ayrılır. Yalnız lot akışı açıkken ve malzemesi izlenen rotada ölçülür; ayrı dosyalarda koşar, süre sınırı aşılmasın.
+export function karisikAyrilanDenemeleri(sema: string, rota: 'düz' | 'öncüllü'): void {
+  const t = gecKararOrtami(sema, true), isAc = (r: Rota, kanal: 'ret' | 'terminal') => t.isAc(r, kanal), { satirlar, urunu, sartliGelsin } = araclar(t), r = rota === 'düz' ? DUZ : ONCULLU;
+  for (const [kanal, n, yer] of KANALLAR) {
+    const ad = kanalAdi(r, kanal, n, yer);
+    // 5733: ayrılan üç parça şartlı ile sağlamın karışımıdır; pay ikisinden de alınır, her biri kendi kalitesiyle döner.
+    const karisikAyrilan = async (): Promise<{ x: Is; kayit: number }> => {
+      const x = await isAc(r, kanal);
+      await sartliGelsin(x, n, yer);
+      const [h] = await t.hataliylaBitir(x.id, 6, 3);
+      return { x, kayit: h!.kayit };
+    };
+    const kararVer = (kayit: number, karar: 'kabul' | 'red', kismi: { adet?: number; beklenenAdet?: number } = {}) =>
+      t.yolla((db) => hataliKarariVer(db, t.kim('yonetici'), kayit, { karar, not: 'ORN not', ncrKimlik: null, ...kismi }));
+    const onceki = async (x: Is): Promise<unknown> => (await satirlar(x)).filter((s) => s.kart !== 'ürün').map((s) => [s.kalite, s.m]);
+    test(`${ad}, son operasyonda 3 hatalı, reddedilir: üçü de kırmızıdır`, async () => {
+      const { x, kayit } = await karisikAyrilan();
+      assert.deepEqual(await onceki(x), [['karar_bekliyor', 15]]);
+      await kararVer(kayit, 'red');
+      assert.deepEqual([await urunu(x), await onceki(x)], [{ serbest: 6 }, [['red', 15]]]);
+    });
+    for (const ilk of ['kabul', 'red'] as const) test(`${ad}, son operasyonda 3 hatalı, önce birine ${ilk}, kalana öteki karar: şart yitmez`, async () => {
+      const { x, kayit } = await karisikAyrilan();
+      await kararVer(kayit, ilk, { adet: 1, beklenenAdet: 3 });
+      await kararVer(kayit, ilk === 'kabul' ? 'red' : 'kabul', { beklenenAdet: 2 });
+      const kabul = ilk === 'kabul' ? 1 : 2, sartli = Math.min(n, kabul), serbest = 6 + kabul - sartli;
+      assert.deepEqual([await urunu(x), await onceki(x)], [{ serbest, sartli }, [['red', (3 - kabul) * 5]]]);
+    });
+  }
+  // 5733: 9 parçanın 2'si şartlıdır; karar parça parça verilir, iki kayıt ayrı karara bağlanır ya da kayıt geri alınır.
+  type Kararlar = readonly (readonly [kayit: number, karar: 'kabul' | 'sartli_kabul' | 'red' | 'hurda' | 'rework', kismi?: { adet?: number; beklenenAdet: number }])[];
+  const KARISIK: readonly (readonly [ad: string, saglam: number, ayrilan: readonly number[], kararlar: Kararlar, urun: Record<string, number>, kalan: Record<string, number>])[] = [
+    ['ikisi şartlı, ikisi kabul', 5, [4], [[0, 'sartli_kabul', { adet: 2, beklenenAdet: 4 }], [0, 'kabul', { beklenenAdet: 2 }]], { serbest: 7, sartli: 2 }, {}],
+    ['biri hurda, üçü kabul', 5, [4], [[0, 'hurda', { adet: 1, beklenenAdet: 4 }], [0, 'kabul', { beklenenAdet: 3 }]], { serbest: 7, sartli: 1 }, {}],
+    ['biri yeniden işlenir, üçü reddedilir', 5, [4], [[0, 'rework', { adet: 1, beklenenAdet: 4 }], [0, 'red', { beklenenAdet: 3 }]], { serbest: 5 }, { sartli: 5, red: 15 }],
+    ['iki kayıt: ilki ret, karışığı kabul', 3, [3, 3], [[0, 'red'], [1, 'kabul']], { serbest: 4, sartli: 2 }, { red: 15 }],
+    ['iki kayıt: karışığı ret, ilki kabul', 3, [3, 3], [[1, 'red'], [0, 'kabul']], { serbest: 6 }, { red: 15 }],
+  ];
+  const ikiSartli = async (r: Rota): Promise<Is> => {
+    const x = await isAc(r, 'terminal');
+    await sartliGelsin(x, 2, 20);
+    return x;
+  };
+  const duran = async (x: Is): Promise<Record<string, number>> => Object.fromEntries((await satirlar(x)).filter((s) => s.kart !== 'ürün').map((s) => [s.kalite, s.m]));
+  for (const [ad, saglam, ayrilan, kararlar, urun, kalan] of KARISIK) test(`${r.ad} rota, 2 şartlı, karışık ayrılan: ${ad}`, async () => {
+    const x = await ikiSartli(r), kayitlar = await t.hataliylaBitir(x.id, saglam, ...ayrilan);
+    for (const [i, karar, kismi] of kararlar) await t.yolla((db) => hataliKarariVer(db, t.kim('yonetici'), kayitlar[i]!.kayit, { karar, not: 'ORN not', ncrKimlik: null, ...kismi }));
+    assert.deepEqual([await urunu(x), await duran(x)], [urun, kalan]);
+  });
+  test(`${r.ad} rota, 2 şartlı, karışık ayrılan kayıt geri alınır: her parça kendi kalitesiyle döner`, async () => {
+    const x = await ikiSartli(r);
+    await t.basla(x.id, 40);
+    await t.sayimYaz(x.id, 4);
+    const h = await t.hatali(x.id, 4);
+    assert.deepEqual(await duran(x), { karar_bekliyor: 20 });
+    const c = await t.istek('operator', 'POST', `/uretim-emirleri/${String(x.id)}/hatali-kayitlari/${String(h.kayit)}/iptal`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await duran(x), { serbest: 10, sartli: 10 });
+  });
+  for (const k of ['red', 'kabul', 'sartli_kabul'] as const) {
+    const tam = { red: { serbest: 6 }, kabul: { serbest: 8, sartli: 1 }, sartli_kabul: { serbest: 6, sartli: 3 } }[k];
+    const kirmizi = async (x: Is): Promise<number> => (await satirlar(x)).reduce((n, s) => n + (s.kalite === 'red' ? s.m : 0), 0);
+    const kararVer = (kayit: number) => t.yolla((db) => hataliKarariVer(db, t.kim('yonetici'), kayit, { karar: k, not: 'ORN not', ncrKimlik: null }));
+    test(`${r.ad} rota: ara operasyonda şartlı ile sağlam birlikte ayrılır, ${k}`, async () => {
+      const x = await isAc(r, 'terminal');
+      const [a] = await t.hataliylaBitir(x.id, 8, 1);
+      await t.karar(a!, 'sartli_kabul');
+      const [h] = await t.hataliylaBitir(x.id, 6, 3);
+      await kararVer(h!.kayit);
+      assert.equal(await kirmizi(x), k === 'red' ? 15 : 0);
+      await t.kalaniSay(x.id, k === 'red' ? 6 : 9);
+      assert.deepEqual([await urunu(x), await kirmizi(x)], [tam, k === 'red' ? 15 : 0]);
+    });
+    test(`${r.ad} rota: dağıtılmış işin partisinde şartlı ile sağlam birlikte ayrılır, ${k}`, async () => {
+      const x = await isAc(r, 'terminal');
+      const [a] = await t.hataliylaBitir(x.id, 5, 4);
+      await t.karar(a!, 'sartli_kabul');
+      const [p, q] = await t.dagit(x.id, [8, 1]) as [number, number];
+      const [h] = await t.hataliylaBitir(p, 1, 7);
+      await kararVer(h!.kayit);
+      await t.kalaniSay(q, 1);
+      await t.kalaniSay(p, k === 'red' ? 1 : 8);
+      assert.deepEqual([await urunu(x), await kirmizi(x)], [{ red: { serbest: 1, sartli: 1 }, kabul: { serbest: 5, sartli: 4 }, sartli_kabul: { serbest: 1, sartli: 8 } }[k], k === 'red' ? 35 : 0]);
+    });
+  }
 }

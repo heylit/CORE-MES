@@ -7,16 +7,21 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { kalemKur, type Kalem, type MatrisEmri } from './adim-matrisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { isAdi, kisaIsAdi, parcaGruplari, type ParcaGrubu } from './dal-gruplari.ts';
 import { SonDurumHucresi, StatuHucresi } from './DurumHucreleri.tsx';
 import './is-emirleri-acilimi.css';
 import { adimBekleyeni, adimHatalisi, adimHurdasi, adimSaglami, sureOzeti } from './is-emri-sayimi.ts';
+import { dalRozeti, parcaDurumu } from './ParcaBasligi.tsx';
 
 export type IsEmri = AdimliEmirAyrintisi['isEmirleri'][number];
 // 4659: emir satırının alt satırı iş emridir; aynı sütunlarda çizilir. `ie` yalnız alt satırda vardır.
-export type EmirSatiri = IzlemeEmri & { ie?: { i: IsEmri; emir: AdimliEmirAyrintisi } };
+// 5765: alt parçalı emirde parçanın işleri kendi başlık satırının (`parca`) altındadır.
+export type EmirSatiri = IzlemeEmri & { ie?: { i: IsEmri; emir: AdimliEmirAyrintisi }; altParca?: ParcaGrubu };
 const YOK = '—';
 // Emir satırında iş emrine ait sütun boş kalır (çizgi "değer yok" demektir, burada değer bu satırın değildir).
 const BOS = <span className="tc-ie-emirde-bos" />;
+// Parçanın satırı alt satırdır: boş hücresi telefon kartında başlığıyla da çizilmez.
+const bos = (e: EmirSatiri): ReactNode => (e.altParca ? null : BOS);
 
 // 4669: planda bölünmüş iş salt okunur gösterilir (pay başına kaynak ve adet); bölme ve düzenleme planda.
 function planPaylari(paylar: NonNullable<IsEmri['planPaylari']>): ReactNode {
@@ -40,13 +45,15 @@ export function useIsEmriAltSatirlari() {
   const hata = new Map(acilan.flatMap((id, k) => { const s = sorgular[k]; return s?.isError ? [[id, s.error] as const] : []; }));
   const ac = (id: number) => { setAcilan((l) => (l.includes(id) ? l : [...l, id])); };
   const altSatirlar = (e: EmirSatiri): EmirSatiri[] | null => {
-    if (e.ie) return null;
+    if (e.ie || e.altParca) return null;
     const d = veri.get(e.id);
-    return d ? d.isEmirleri.map((i) => ({ ...e, ie: { i, emir: d } })) : null;
+    if (!d) return null;
+    const is = (i: IsEmri): EmirSatiri => ({ ...e, ie: { i, emir: d } });
+    return parcaGruplari(d.isEmirleri)?.flatMap((g) => [{ ...e, altParca: g }, ...g.isler.map(is)]) ?? d.isEmirleri.map(is);
   };
   // Veri gelene kadar açılan satırın altında yükleniyor; gelince yalnız emir düğmesi (varsa) kalır.
   const ayrinti = (e: EmirSatiri, ust: (emir: AdimliEmirAyrintisi) => ReactNode): ReactNode => {
-    if (e.ie) return null;
+    if (e.ie || e.altParca) return null;
     const d = veri.get(e.id);
     if (d) return d.isEmirleri.length === 0 ? <p className="tc-ie-acilim-bos">Bu emrin iş emri yok.</p> : ust(d);
     const h = hata.get(e.id);
@@ -148,7 +155,7 @@ export function isEmriSutunlari(
   const isHucresi: Record<string, (x: { i: IsEmri; emir: AdimliEmirAyrintisi }, e: EmirSatiri) => ReactNode> = {
     emirNo: ({ i }, e) => <span className="tc-emir-kod tc-emir-no">{isEmriNumarasi(e.emirNo, i.opNo)}</span>,
     // Malzeme sütununun iki satırı iş emrinde operasyon numarası ve operasyondur.
-    parca: ({ i }) => <span className="tc-emir-yigin"><span className="tc-emir-kod">OP {i.opNo}</span><span>{`${i.tip.kod} ${i.ad}`}</span></span>,
+    parca: ({ i }) => <span className="tc-emir-yigin"><span className="tc-emir-kod">{i.dal?.kaynakOpNo == null ? kisaIsAdi({ opNo: i.opNo }) : `OP ${String(i.dal.kaynakOpNo)}`}</span><span>{`${i.tip.kod} ${i.ad}`}</span></span>,
     // 4607 a: SmartES emrinde adımın sayımı SmartES'ten mi CORE terminalinden mi gelir; durumun yanında yazılır.
     durum: ({ i, emir }, e) => {
       const adim = matrisAdimi(e, i);
@@ -165,7 +172,7 @@ export function isEmriSutunlari(
     sonDurum: ({ i }, e) => {
       const adim = matrisAdimi(e, i);
       return adim === undefined ? null
-        : <SonDurumHucresi emirId={e.id} emirNo={e.emirNo} isEmriId={i.id} baslik={`${e.emirNo} · OP ${String(i.opNo)} ${i.ad}`} sonDurum={adim.sonDurum} yazilir={durumlar.yazar} />;
+        : <SonDurumHucresi emirId={e.id} emirNo={e.emirNo} isEmriId={i.id} baslik={`${e.emirNo} · ${isAdi(i, i.ad)}`} sonDurum={adim.sonDurum} yazilir={durumlar.yazar} />;
     },
     adimDurumu: ({ i }, e) => { const k = kalem(e, i); return k !== null && durumlar.uyar?.(k) === true ? <span className="tc-as-uyan">Süzgece uyuyor</span> : null; },
     hazirlik: ({ i }, e) => { const k = kalem(e, i); return k === null ? null : durumlar.hazirlik(k); },
@@ -178,11 +185,18 @@ export function isEmriSutunlari(
     baslama: ({ i }) => zamanMetni(i.baslama),
     bitis: ({ i }) => zamanMetni(i.bitis),
   };
+  // Parçanın satırı: hangi parça, kaç adet, ne durumda. Adet ilk işin hedefidir: sonraki işlerin hedefi önceki kayıplar kadar düşer.
+  const parcaHucresi: Record<string, (g: ParcaGrubu, e: EmirSatiri) => ReactNode> = {
+    emirNo: (g) => dalRozeti(g.dal),
+    parca: (g, e) => { const m = g.malzeme ?? { kod: e.parcaNo, ad: e.parcaAd }; return <span className="tc-emir-yigin"><b className="tc-emir-kod">{m.kod}</b><span>{m.ad}</span></span>; },
+    adet: (g, e) => { const n = g.dal === null ? e.adet : g.isler[0] === undefined ? null : matrisAdimi(e, g.isler[0])?.hedef ?? null; return n === null ? null : <span className="tc-parca-satir-adet">{n}</span>; },
+    durum: (g) => parcaDurumu(g.isler),
+  };
   // Başlık iki satır türünü birlikte adlandırır (emir ve iş emri aynı sütunda).
   const ortakBaslik: Record<string, string> = { emirNo: 'Emir / iş emri no', parca: 'Malzeme / operasyon' };
   const sarili = emirSutunlari.map((s): Sutun<EmirSatiri> => {
     const is = isHucresi[s.anahtar];
-    return { ...s, baslik: ortakBaslik[s.anahtar] ?? s.baslik, ...(s.anahtar === 'durum' ? { kirilmaz: true } : {}), hucre: (e: EmirSatiri) => (e.ie ? (is ? is(e.ie, e) : null) : s.hucre(e)) };
+    return { ...s, baslik: ortakBaslik[s.anahtar] ?? s.baslik, ...(s.anahtar === 'durum' ? { kirilmaz: true } : {}), hucre: (e: EmirSatiri) => (e.altParca ? parcaHucresi[s.anahtar]?.(e.altParca, e) ?? null : e.ie ? (is ? is(e.ie, e) : null) : s.hucre(e)) };
   });
   const secilen = (x: { i: IsEmri; emir: AdimliEmirAyrintisi }, emirNo: string): ReactNode => {
     const { i } = x;
@@ -195,15 +209,15 @@ export function isEmriSutunlari(
   };
   const planlanan: Sutun<EmirSatiri> = {
     anahtar: 'planlanan', baslik: 'Planlanan makine / kişi', kartta: true, kartTamSatir: true, suzgecsiz: true, csv: false,
-    hucre: (e) => (e.ie ? planlananHucresi(e.ie.i) : BOS),
+    hucre: (e) => (e.ie ? planlananHucresi(e.ie.i) : bos(e)),
   };
   const secilenSutun: Sutun<EmirSatiri> = {
-    anahtar: 'secilen', baslik: 'Seçilen makine / kişi', kirilmaz: true, kartta: true, kartTamSatir: true, suzgecsiz: true, csv: false, hucre: (e) => (e.ie ? secilen(e.ie, e.emirNo) : BOS),
+    anahtar: 'secilen', baslik: 'Seçilen makine / kişi', kirilmaz: true, kartta: true, kartTamSatir: true, suzgecsiz: true, csv: false, hucre: (e) => (e.ie ? secilen(e.ie, e.emirNo) : bos(e)),
   };
   const ekler: Sutun<EmirSatiri>[] = [planlanan, secilenSutun];
   const isEk: Sutun<EmirSatiri>[] = [
-    { anahtar: 'bekleyen', baslik: 'Bekleyen', hizala: 'sag', mono: true, suzgecsiz: true, csv: false, hucre: (e) => (e.ie ? bekleyenHucresi(e.ie.i) : BOS) },
-    { anahtar: 'sure', baslik: 'Süre (ayar + adet)', kirilmaz: true, suzgecsiz: true, csv: false, hucre: (e) => (e.ie ? sureOzeti(e.ie.i) ?? YOK : BOS) },
+    { anahtar: 'bekleyen', baslik: 'Bekleyen', hizala: 'sag', mono: true, suzgecsiz: true, csv: false, hucre: (e) => (e.ie ? bekleyenHucresi(e.ie.i) : bos(e)) },
+    { anahtar: 'sure', baslik: 'Süre (ayar + adet)', kirilmaz: true, suzgecsiz: true, csv: false, hucre: (e) => (e.ie ? sureOzeti(e.ie.i) ?? YOK : bos(e)) },
   ];
   const sonra = (anahtar: string, yeni: Sutun<EmirSatiri>[], l: Sutun<EmirSatiri>[]) => {
     const k = l.findIndex((s) => s.anahtar === anahtar);

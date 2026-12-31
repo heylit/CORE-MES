@@ -261,6 +261,21 @@ describe('test şemasını göç sonrası duruma döndürme (gerçek PostgreSQL)
     return JSON.stringify({ parcalar, diziler });
   };
 
+  // Kurucu yoksa kopya da yoktur: eski yol sunucunun kendi ayarıyla koşar.
+  test('kopyada sorgu planı bir kez kurulur; TMIV2_TEST_DOGAL_PLAN=1 iken PostgreSQL kendi seçer (gerçek PostgreSQL)', { timeout: 120_000 }, async () => {
+    if (kurucuOku() === null) return;
+    const once = process.env['TMIV2_TEST_DOGAL_PLAN'];
+    try {
+      for (const [deger, beklenen] of [['0', 'force_generic_plan'], ['1', 'auto']] as const) {
+        process.env['TMIV2_TEST_DOGAL_PLAN'] = deger;
+        const o = await testVeritabaniKur('sablon_plan');
+        try { assert.equal((await o.vt.tek<{ plan: string }>("SELECT current_setting('plan_cache_mode') AS plan"))?.plan, beklenen); } finally { await o.kaldir(); }
+      }
+    } finally {
+      if (once === undefined) delete process.env['TMIV2_TEST_DOGAL_PLAN']; else process.env['TMIV2_TEST_DOGAL_PLAN'] = once;
+    }
+  });
+
   // Atlanan test Windows işinde kırmızıdır: kurucu yoksa aynı test eski yolu denetler. Eski yolda bu bölümün kurduğu ortama bakılır:
   // bütün göçleri bir kez daha uygulayıp silmek Windows CI'da 44-109 sn sürüyor, yavaş makinede 120 sn sınırını aşıyordu.
   test('kurucu varsa her dosya kendi kopyasını alır (göçler uygulanmış, uygulama kullanıcısı şemayı değiştiremez, kaldırınca kopya silinir); yoksa eski yolla kendi şemasını alır (gerçek PostgreSQL)',
@@ -280,8 +295,6 @@ describe('test şemasını göç sonrası duruma döndürme (gerçek PostgreSQL)
         const gocSayisi = async (o: TestVeritabani): Promise<number> => Number((await o.vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM goc_kaydi'))?.n);
         assert.ok(await gocSayisi(a) > 0);
         assert.equal(await gocSayisi(a), await gocSayisi(b));
-        // Kopyada saklanan plan her çağrıda yeniden kurulmaz.
-        assert.equal((await a.vt.tek<{ plan: string }>("SELECT current_setting('plan_cache_mode') AS plan"))?.plan, 'force_generic_plan');
         await a.sahip.sorgu('CREATE TABLE yalniz_a (x int)');
         assert.equal((await b.vt.tek<{ var: boolean }>("SELECT to_regclass('yalniz_a') IS NOT NULL AS var"))?.var, false);
         await assert.rejects(a.vt.sorgu('CREATE TABLE olmamali (x int)'), (h: unknown) => (h as { code?: string }).code === '42501');

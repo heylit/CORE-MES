@@ -442,13 +442,13 @@ const yuzdeSemasi = z.number().int().min(0).max(100);
 // 5439: aynı operasyonda sonradan bitirilen hatalı parçalar (kabul edilen ya da tekrar işlenen); adımın kendi sayımına girmez. Yoksa gelmez.
 const sonradanSemasi = z.number().int().positive().optional();
 // hedef: adımın işleyeceği adet (önceki biten adımın kaybı düşülmüş); yapilan: biten adımda kapanış sağlamı, çalışanda canlı sağlam sayacı.
-// dal: çok katmanlı emirde alt parçanın dal adı ("K1"); kök adımında null.
+// dal: çok katmanlı emirde alt parçanın dal adı ("K1"); kök adımında null. rotaOpNo: alt parçanın kendi rotasındaki OP; kök adımında ve elle eklenen adımda yok.
 // id: iş emri kimliği; dallı rotada OP numarası tekrarlanır. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
 export const emirIlerlemesiSemasi = z.object({
   esas: z.enum(ILERLEME_ESASLARI),
   rota: yuzdeSemasi,
   adimlar: z.array(z.object({
-    id: KIMLIK.optional(), opNo: z.number().int(), ad: z.string(), dal: z.string().nullable(), durum: z.lazy(() => isEmriDurumu),
+    id: KIMLIK.optional(), opNo: z.number().int(), ad: z.string(), dal: z.string().nullable(), rotaOpNo: z.number().int().optional(), durum: z.lazy(() => isEmriDurumu),
     hedef: z.number().int().nonnegative(), yapilan: z.number().int().nonnegative(), yuzde: yuzdeSemasi, sonradan: sonradanSemasi,
   })),
 });
@@ -1107,7 +1107,7 @@ export const isEmriSemasi = z.object({
   }).nullable().optional(),
   // Çok katmanlı emirde alt parçanın adımı (1476): dal adı ("K1"), alt parça ve kendi rotasındaki op no; kök adımında ya da tek
   // katmanlı emirde null. İsteğe bağlı: sunucu her zaman yazar.
-  dal: z.object({ ad: z.string(), malzeme: kodluKayit, kaynakOpNo: z.number().int() }).nullable().optional(),
+  dal: z.object({ ad: z.string(), malzeme: kodluKayit, kaynakOpNo: z.number().int().nullable() }).nullable().optional(),
   // 4669: bu adımın bir kısmı fasona ayrılırsa kolun ana emre katıldığı adım (adımdan adet alan ilk adım; dallı rotada sıradaki adım
   // olmayabilir). Son adımda null. İsteğe bağlı: sunucu her zaman yazar.
   kismiKatilimOpNo: z.number().int().nullable().optional(),
@@ -2108,6 +2108,8 @@ export const adimMatrisiCevabi = z.object({
       ad: z.string(),
       // 4627: Hazırlık listesinin "Operasyona göre" görünümü adımı şablonun türüyle gruplar. İsteğe bağlı: eski istemci verisi geçerli kalır.
       operasyonTipiId: KIMLIK.nullable().optional(),
+      // 5765: çok katmanlı emirde alt parçanın dal adı ("K1") ve kendi rotasındaki OP; emrin kendi adımında null.
+      dal: z.object({ ad: z.string(), kaynakOpNo: z.number().int().nullable() }).nullable().optional(),
       durum: isEmriDurumu,
       hedef: z.number().int().nonnegative(),
       yapilan: z.number().int().nonnegative(),

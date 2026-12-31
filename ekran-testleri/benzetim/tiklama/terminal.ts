@@ -392,9 +392,15 @@ export class KontrolTerminali {
   async bitirDepoyaVer(depoYeri: string): Promise<void> {
     await yazmayiBekle('Bitir', this.sayfa, OLAY, () => basiliTut('Bitir', dugme(this.sayfa, BITIR)));
     const p = await bekleGorunsun('İş emri tamamlandı penceresi', this.sayfa.getByRole('dialog').filter({ hasText: 'İş emri tamamlandı' }));
-    await tikla('Teslim yeri', dugme(p, /^Teslim yeri: /));
-    await tikla(depoYeri, dugme(this.sayfa, new RegExp(`${depoYeri}$`)));
-    await yazmayiBekle('Etiket bas ve teslim et', this.sayfa, TESLIM, async () => { await tikla('Etiket bas ve teslim et', dugme(p, /teslim et$/i)); await teslimiOnayla(this.sayfa); });
+    // Son adımdan çıkan her lot kendi satırında durur ve kendi yeriyle teslim edilir.
+    const teslimEt = dugme(p, /teslim et$/i);
+    await bekleGorunsun('Etiket bas ve teslim et', teslimEt.first());
+    for (let kalan = await teslimEt.count(); kalan > 0; kalan -= 1) {
+      await tikla('Teslim yeri', dugme(p, /^Teslim yeri: /).first());
+      await tikla(depoYeri, dugme(this.sayfa, new RegExp(`${depoYeri}$`)));
+      await yazmayiBekle('Etiket bas ve teslim et', this.sayfa, TESLIM, async () => { await tikla('Etiket bas ve teslim et', teslimEt.first()); await teslimiOnayla(this.sayfa); });
+      await sayiyiBekle('Teslim edilmemiş satır', kalan - 1, () => teslimEt.count(), BULMA_SURESI);
+    }
     await pencereleriKapat(this.sayfa);
   }
 }

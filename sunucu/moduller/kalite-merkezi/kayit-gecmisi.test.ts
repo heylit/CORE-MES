@@ -64,6 +64,35 @@ describe('Kalite Merkezi kayıt geçmişi ve kilit (gerçek PostgreSQL)', () => 
     await assert.rejects(o().sahip.sorgu('TRUNCATE kalite_merkezi_belge_gecmisi'));
   });
 
+  test('5365: değişiklik akışı kaydı açanı ve son düzenleyeni verir; silinen kayıtta ve ayarda iz yoktur, kullanıcı kaydı yalnız yöneticiye gider', async () => {
+    const v1 = await yaz(birinci, 'vir', 'vir_i1', { no: 'VIR-I1', durum: 'Taslak' });
+    const izi = async (kimlik: string, yonetici = false) => (await servis.degisiklikler(o().vt, 0, yonetici)).degisiklikler.find((d) => d.kimlik === kimlik);
+    const ilk = await izi('vir_i1');
+    assert.deepEqual([ilk?.iz?.acan.ad, ilk?.iz?.acan.zaman === ilk?.degisti, ilk?.iz?.duzenleyen], ['Deneme birinci', true, null]);
+    const v2 = await yaz(ikinci, 'vir', 'vir_i1', { no: 'VIR-I1', durum: 'Taslak', lot: 'ORN-L1' }, v1.surum);
+    const v3 = await yaz(birinci, 'vir', 'vir_i1', { no: 'VIR-I1', durum: 'Taslak', lot: 'ORN-L2' }, v2.surum);
+    const son = await izi('vir_i1');
+    assert.deepEqual([son?.iz?.acan, son?.iz?.duzenleyen], [ilk?.iz?.acan, { ad: 'Deneme birinci', zaman: son?.degisti }]);
+    await o().vt.tx((db) => servis.sil(db, birinci, 'vir', 'vir_i1', v3.surum));
+    assert.deepEqual([(await izi('vir_i1'))?.govde, (await izi('vir_i1'))?.iz], [null, undefined]);
+    await yaz(birinci, 'settings', 'genel', { firma: 'Deneme' });
+    await yaz(birinci, 'kullanici', 'k_i1', { ad: 'Deneme' });
+    const ayar = await izi('genel');
+    assert.deepEqual([ayar?.govde, ayar?.iz], [{ firma: 'Deneme' }, undefined]);
+    assert.equal(await izi('k_i1'), undefined);
+    assert.equal((await izi('k_i1', true))?.iz?.acan.ad, 'Deneme birinci');
+  });
+
+  test('5365: bağlı DÖF ya da müşteri onayı olan uygunsuzluk silinmez; bağ kalkınca silinir', async () => {
+    const n = await yaz(birinci, 'ncr', 'ncr_b1', { no: 'NCR-B1', durum: 'Açık' });
+    for (const [kol, kimlik, govde] of [['capa', 'capa_b1', { no: 'DOF-B1', durum: 'Açık' }], ['vir', 'vir_b1', { no: 'VIR-B1', durum: 'Taslak' }]] as const) {
+      const b = await yaz(birinci, kol, kimlik, { ...govde, ncrRef: 'ncr_b1' });
+      await assert.rejects(o().vt.tx((db) => servis.sil(db, birinci, 'ncr', 'ncr_b1', n.surum)), /Bağlı DÖF ya da müşteri onayı/);
+      await o().vt.tx((db) => servis.sil(db, birinci, kol, kimlik, b.surum));
+    }
+    await o().vt.tx((db) => servis.sil(db, birinci, 'ncr', 'ncr_b1', n.surum));
+  });
+
   test('KM-K89 kilit: kapalı NCR ve Kabul ya da Ret sonuçlu muayene yazılamaz ve silinemez (409); düzeltme yeni kayıtla yapılır', async () => {
     const acik = await yaz(birinci, 'ncr', 'ncr_k1', { no: 'NCR-K1', durum: 'Açık' });
     const kapali = await o().vt.tx((db) => servis.onayla(db, birinci, 'ncr', 'ncr_k1', { no: 'NCR-K1', durum: 'Kapalı', mrb: 'Hurda' }, acik.surum));

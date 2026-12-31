@@ -8,7 +8,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { hammaddeTanimHatasi, kartZorunluAlanEksigi, katalogSunucuAnahtari, yerTutucuAnahtarMi } from './kurallar.ts';
+import { hammaddeTanimHatasi, kartZorunluAlanEksigi, katalogSunucuAnahtari, katalogTipsizKaydi, yerTutucuAnahtarMi } from './kurallar.ts';
 
 type Nesne = Record<string, unknown>;
 const PAROLA = 'dogru-parola-1';
@@ -84,6 +84,12 @@ test('B11: benzersiz anahtar ekranın `kartAnahtari` kuralıyla sunucuda kurulur
   for (const tedarik of [[], ['Satın alma'], ['Satın alma', 'Müşteri malzemesi']]) assert.equal(sarf({ tedarik }), sarf({}));
   assert.equal(katalogSunucuAnahtari('yarimamul', { g: { resim: 'TR-2045 01', rev: 'B' } }), 'YM|R|tr204501|b');
   assert.equal(katalogSunucuAnahtari('mamul', { g: { musteri: 'Müşteri A' } }), 'MM|M|müşteria');
+  // 5784: yarı mamulde parça tipi kimliğe girer; mamulde girmez. Tipi yazılmamış kartın anahtarı eski biçimdedir.
+  const tipli = { g: { resim: 'ORN-R1', rev: 'A', musteri: 'ORN-M1', tip: 'Tornalanmış parça' } };
+  assert.deepEqual([katalogSunucuAnahtari('yarimamul', tipli), katalogSunucuAnahtari('yarimamul', { g: { ...tipli.g, resim: '' } }), katalogSunucuAnahtari('mamul', tipli)],
+    ['YM|R|ornr1|a|tornalanmışparça', 'YM|M|ornm1|tornalanmışparça', 'MM|R|ornr1|a']);
+  assert.equal(katalogSunucuAnahtari('yarimamul', katalogTipsizKaydi('yarimamul', tipli)!), 'YM|R|ornr1|a');
+  assert.equal(katalogTipsizKaydi('mamul', tipli), null);
   assert.equal(katalogSunucuAnahtari('ticari_mal', { g: { urunKodu: 'ABC-12 X', marka: 'Deneme' } }), 'TM|deneme|abc12x');
   assert.equal(katalogSunucuAnahtari('demirbas', { g: { plaka: 'DENEME 01' } }), 'DB|P|deneme01');
   // Kurulamayan anahtar null; hizmet undefined (ekranın anahtarı).
@@ -222,7 +228,7 @@ describe('B11 ve 157 a: kart kaydı sihirbazın zorunlu adımlarını ve sunucun
     assert.equal(es.statusCode, 409, es.body);
     assert.equal(await satir('y4'), null);
     assert.equal((await YM('y5', { resim: '-', rev: 'A', musteri: 'ORN-M 5' })).statusCode, 200);
-    assert.equal((await satir('y5'))?.benzersiz_anahtar, 'YM|M|ornm5');
+    assert.equal((await satir('y5'))?.benzersiz_anahtar, 'YM|M|ornm5|talaşlıişlenmişparça');
   });
 
   test('izinli: eski kuralla kurulmuş yer tutucu anahtar kayıtta düşer; gerçek eski anahtar korunur (e2)', async () => {
@@ -241,6 +247,61 @@ describe('B11 ve 157 a: kart kaydı sihirbazın zorunlu adımlarını ve sunucun
     await vt().sorgu("UPDATE malzeme_katalog_karti SET benzersiz_anahtar = 'YM|M|', varsayilan_anahtar = 'YM|M|' WHERE kimlik = 'y7'");
     t = (await satir('y7'))!;
     assert.equal((await kaydet('y7', { ...t.kayit, g: { ...(t.kayit['g'] as Nesne), musteri: 'ORN-M 7' } }, t.surum, null)).statusCode, 200);
-    assert.equal((await satir('y7'))?.benzersiz_anahtar, 'YM|M|ornm7');
+    assert.equal((await satir('y7'))?.benzersiz_anahtar, 'YM|M|ornm7|talaşlıişlenmişparça');
+  });
+
+  test('izinli 5784: aynı mamulün başka tipteki yarı mamulü gerekçesiz kaydolur, aynı tip gerekçe ister', async () => {
+    const g = { resim: 'ORN-R 84', rev: 'A', musteri: 'ORN-M 84', mamul: 'MM-KRL-00084' };
+    assert.equal((await YM('t1', { ...g, tip: 'Tornalanmış parça' })).statusCode, 200);
+    const freze = await YM('t2', { ...g, tip: 'Frezelenmiş parça' });
+    assert.equal(freze.statusCode, 200, freze.body);
+    const es = await YM('t3', { ...g, tip: 'tornalanmış  PARÇA' });
+    assert.equal(es.statusCode, 409, es.body);
+    assert.equal(await satir('t3'), null);
+    const s = (await satir('t1'))!;
+    assert.equal((await kaydet('t1', { ...s.kayit, com: { ...(s.kayit['com'] as Nesne), not: 'Yalnız not' } }, s.surum, null)).statusCode, 200, 'ilk kart ikincisi varken de kaydedilir');
+  });
+
+  test('izinli 5784: aynı tip iki yarı mamul aynı anda kaydedilince biri 409 alır', async () => {
+    const g = { resim: 'ORN-R 87', rev: 'A', tip: 'Tornalanmış parça' };
+    const [a, b] = await Promise.all([YM('z1', g), YM('z2', g)]);
+    assert.deepEqual([a.statusCode, b.statusCode].sort(), [200, 409], `${a.body} ${b.body}`);
+  });
+
+  test('izinli 5784: eski anahtarlı kart, çakışma ayarında varsayılan kural başka alanla seçiliyken de anahtarını korur', async () => {
+    const g = { resim: 'ORN-R 88', rev: 'A', proje: 'ORN-P', tip: 'Tornalanmış parça' };
+    const kural = JSON.stringify({ kurallar: { yarimamul: { cakisma: ['_varsayilan', 'proje', 'cikisOp'] } } });
+    await vt().sorgu("INSERT INTO malzeme_katalog_ayari (anahtar, deger, guncelleyen_kisi_id) SELECT 'malzeme', $1::jsonb, min(id) FROM kisi", [kural]);
+    try {
+      assert.equal((await YM('v1', g)).statusCode, 200);
+      assert.equal((await satir('v1'))?.benzersiz_anahtar, 'K|yarimamul|_varsayilan=YM|R|ornr88|a|tornalanmışparça|proje=ornp', 'kalkan alan kuraldan düşer');
+      const eski = 'K|yarimamul|_varsayilan=YM|R|ornr88|a|proje=ornp';
+      await vt().sorgu('UPDATE malzeme_katalog_karti SET benzersiz_anahtar = $1 WHERE kimlik = $2', [eski, 'v1']);
+      const s = (await satir('v1'))!;
+      assert.equal((await kaydet('v1', { ...s.kayit, com: { ...(s.kayit['com'] as Nesne), not: 'Yalnız not' } }, s.surum, null)).statusCode, 200);
+      assert.equal((await satir('v1'))?.benzersiz_anahtar, eski);
+      assert.equal((await YM('v2', g)).statusCode, 409);
+      assert.equal((await YM('v3', { ...g, tip: 'Frezelenmiş parça' })).statusCode, 200);
+    } finally { await vt().sorgu("DELETE FROM malzeme_katalog_ayari WHERE anahtar = 'malzeme'"); }
+  });
+
+  test('izinli 5784: tipsiz eski anahtarlı kart anahtarını korur; yeni kart onunla bugünkü kuralla karşılaştırılır', async () => {
+    const g = { resim: 'ORN-R 85', rev: 'A' };
+    assert.equal((await YM('t5', { ...g, tip: 'Tornalanmış parça' })).statusCode, 200);
+    await vt().sorgu("UPDATE malzeme_katalog_karti SET benzersiz_anahtar = 'YM|R|ornr85|a', varsayilan_anahtar = 'YM|R|ornr85|a' WHERE kimlik = 't5'");
+    const es = await YM('t6', { ...g, tip: 'Tornalanmış parça' });
+    assert.equal(es.statusCode, 409, es.body);
+    assert.deepEqual((es.json() as { ayrinti?: { kartlar?: { kimlik: string }[] } }).ayrinti?.kartlar?.map((k) => Object.keys(k).sort()), [['kimlik', 'stokKodu']]);
+    // Tip zorunlu değilken kaydolmuş kart resmini buna çevirirse yine aynı karttır.
+    assert.equal((await YM('t7', { resim: 'ORN-R 86', rev: 'A' })).statusCode, 200);
+    await vt().sorgu("UPDATE malzeme_katalog_karti SET kayit = kayit #- '{g,tip}', benzersiz_anahtar = 'YM|R|ornr86|a', varsayilan_anahtar = 'YM|R|ornr86|a' WHERE kimlik = 't7'");
+    const eski = (await satir('t7'))!;
+    const tipsiz = await kaydet('t7', { ...eski.kayit, g: { ...(eski.kayit['g'] as Nesne), ...g } }, eski.surum, null);
+    assert.equal(tipsiz.statusCode, 409, tipsiz.body);
+    assert.match(tipsiz.body, /kartı zaten var/);
+    assert.equal((await YM('t8', { ...g, tip: 'Frezelenmiş parça' })).statusCode, 200);
+    const s = (await satir('t5'))!;
+    assert.equal((await kaydet('t5', { ...s.kayit, com: { ...(s.kayit['com'] as Nesne), not: 'Yalnız not' } }, s.surum, null)).statusCode, 200);
+    assert.deepEqual([(await satir('t5'))?.benzersiz_anahtar, (await satir('t5'))?.varsayilan_anahtar], ['YM|R|ornr85|a', 'YM|R|ornr85|a']);
   });
 });

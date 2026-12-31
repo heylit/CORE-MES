@@ -720,8 +720,9 @@ export function katalogSunucuAnahtari(tur: string, kayit: Nesne): string | null 
   }
   if (tur === 'yarimamul' || tur === 'mamul') {
     const on = tur === 'mamul' ? 'MM' : 'YM';
-    if (kimlikVar(g['resim'])) return [on, 'R', nm(g['resim']), nm(varMi(g['rev']) ? g['rev'] : '')].join('|');
-    if (kimlikVar(g['musteri'])) return [on, 'M', nm(g['musteri'])].join('|');
+    const tip = tur === 'yarimamul' && kimlikVar(g['tip']) ? [nm(g['tip'])] : [];
+    if (kimlikVar(g['resim'])) return [on, 'R', nm(g['resim']), nm(varMi(g['rev']) ? g['rev'] : ''), ...tip].join('|');
+    if (kimlikVar(g['musteri'])) return [on, 'M', nm(g['musteri']), ...tip].join('|');
     return null;
   }
   if (tur === 'sarf') {
@@ -740,6 +741,11 @@ export function katalogSunucuAnahtari(tur: string, kayit: Nesne): string | null 
   }
   return null;
 }
+
+// 5784: parça tipi kimliğe girmeden önce kurulmuş yarı mamul anahtarı ("YM|R|resim|rev", "YM|M|müşteri") bu kayıttan kurulur. Kart yalnız kural değişti diye
+// değişmiş sayılmasın diye kendi kaydında korunur; aynı kart ararken bu anahtarlı kartlar bugünkü kuralla yeniden karşılaştırılır.
+export const katalogTipsizKaydi = (tur: string, kayit: Nesne): Nesne | null =>
+  (tur === 'yarimamul' && nesneMi(kayit['g']) ? { ...kayit, g: { ...kayit['g'], tip: '' } } : null);
 
 // MKK-16: çakışma alanları tür ayarındadır (`malzeme` ayarı `kurallar[tür].cakisma`, kullanıcı kartı "Uyarı ve engel" 15.10.2026).
 // Liste varsa benzersiz anahtarı sunucu o alanlardan kurar; alanlardan biri boşsa kartın anahtarı yoktur (denetlenmez).
@@ -764,7 +770,9 @@ export function katalogCakismaAlanlari(malzemeAyari: Record<string, unknown> | n
   const kural = nesneMi(kurallar) ? kurallar[tur] : undefined;
   const liste = nesneMi(kural) ? kural['cakisma'] : undefined;
   if (!Array.isArray(liste) || !liste.length || !katalogCakismaListesiGecerliMi(liste)) return null;
-  const alanlar = [...new Set(liste as string[])].sort();
+  // `cikisOp` alanı karttan kalktı (5784); ayarda seçili kalmışsa yok sayılır, öteki alanlarla denetim sürer.
+  const alanlar = [...new Set(liste as string[])].filter((a) => a !== 'cikisOp').sort();
+  if (!alanlar.length) return null;
   return alanlar.length === 1 && alanlar[0] === CAKISMA_VARSAYILAN_ALANI ? null : alanlar;
 }
 const cakismaNormu = (s: string): string => s.toLocaleLowerCase('tr').replace(/[^a-z0-9çğıöşü]/g, '');

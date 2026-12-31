@@ -5,7 +5,7 @@ import type { KmIlkParcaBekleyenCevabi, KmIlkParcaCevabi, KmIlkParcaGovdesi } fr
 import type { KmIlkParcaOlculeriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import type { KmNumuneCevabi, KmNumuneIsteGovdesi, KmOlcumGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { parcaRevMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
-import { BilgiListesi, Dugme, Rozet, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { BilgiListesi, Rozet, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { ilkParcaGerekceIster, ilkParcaOlcuOzeti, ilkParcaOnayMetni, ilkParcaPeriyodikBekliyor, PERIYODIK_BEKLER, PERIYODIK_YERI } from '../../ilk-parca-olcusu.ts';
@@ -43,13 +43,12 @@ function ResimUyarisi({ e }: { e: Emir }) {
 }
 
 // 325 a: ilk parça kararı bekleyen açık emirler, 744 a ile adım başına (satırda OP; karar o adıma gider, iş emirsiz eski emirde OP yok).
-// Karar onay işlemi ister; liste yalnız onaylayabilen kişide istenir. 4591: satırlar Bugün'ün ortak tablosundadır; kanca satırları ve
-// paneli verir; paneli açan ve sıradakine geçen listedir. 4901: ölçüsü tam olan ilk parça satırdan tek dokunuşla onaylanır; gerekçe isteyen onay ve ret ölçülerin yanında verilir.
+// Karar onay işlemi ister; liste yalnız onaylayabilen kişide istenir. Kanca listeyi ve paneli verir; paneli açan ve sıradakine geçen Kalite işleri'dir.
 export type IlkParcaEmri = Emir;
 export const useIlkParcaBekleyenler = (etkin: boolean, aralik = YOKLAMA_MS) => useQuery({
   queryKey: ILK_PARCA_ANAHTARI, queryFn: () => api.get<KmIlkParcaBekleyenCevabi>('/kalite-merkezi/ilk-parca/bekleyenler'), refetchInterval: aralik, enabled: etkin,
 });
-export function useIlkParcaKarari(etkin: boolean, yazabilir: boolean, ac: (e: Emir) => void) {
+export function useIlkParcaKarari(etkin: boolean, yazabilir: boolean) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const tek = useTekYazim();
@@ -58,47 +57,27 @@ export function useIlkParcaKarari(etkin: boolean, yazabilir: boolean, ac: (e: Em
   const yenile = () => Promise.all([ILK_PARCA_ANAHTARI, OLCULER_ANAHTARI, OLCUM_ISLERI_ANAHTARI, AYIRMALAR_ANAHTARI].map((queryKey) => istemci.invalidateQueries({ queryKey })));
   const karar = useMutation({
     // Karar tekrar korumalıdır: cevabı kaybolan gönderim aynı kimlikle yinelenir, deftere ikinci karar yazılmaz.
-    mutationFn: ({ emir, secim, neden, gorulen }: { emir: Emir; secim: Karar; neden?: string; gorulen?: number | null | undefined; bitti?: PanelAkisi['bitti'] }) => tekrarKorumaliGonder((d) => api.post<KmIlkParcaCevabi>(
+    mutationFn: ({ emir, secim, neden, gorulen }: { emir: Emir; secim: Karar; neden?: string; gorulen?: number | null | undefined; bitti: PanelAkisi['bitti'] }) => tekrarKorumaliGonder((d) => api.post<KmIlkParcaCevabi>(
       `/kalite-merkezi/ilk-parca/${String(emir.uretimEmriId)}/karar`,
       ilkParcaGovdesi(emir, secim, neden, gorulen),
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
     )),
     onSuccess: (cevap, { emir, secim, bitti }) => {
       const sonuc = `${secim === 'onay' ? 'İlk parça onaylandı' : 'İlk parça reddedildi'}: ${String(cevap.adet)} adet`;
-      if (bitti !== undefined) return bitti({ ileti: cevap.uyari === undefined ? `${emir.emirNo}: ${sonuc}` : `${emir.emirNo}: ${sonuc}. ${cevap.uyari}`, ton: cevap.uyari === undefined ? 'tamam' : 'uyari', ...etiket.panele(cevap.etiketler) });
-      etiket.bildirimle(cevap.etiketler);
-      if (cevap.uyari !== undefined) bildir('uyari', cevap.uyari);
-      else bildir('tamam', sonuc);
-      istemci.setQueryData<KmIlkParcaBekleyenCevabi>(ILK_PARCA_ANAHTARI, (o) => o && { emirler: o.emirler.filter((e) => ilkParcaAnahtari(e) !== ilkParcaAnahtari(emir)) });
-      void yenile();
-      return undefined;
+      // Uyarıyla dönen kararda geçen parça yoksa "onaylandı: 0 adet" yazmaz.
+      return bitti({ ileti: `${emir.emirNo}: ${[cevap.uyari === undefined || cevap.adet > 0 ? sonuc : null, cevap.uyari].filter(Boolean).join('. ')}`, ton: cevap.uyari === undefined ? 'tamam' : 'uyari', ...etiket.panele(cevap.etiketler) });
     },
     onSettled: tek.birak,
     // Panel ve yazılan gerekçe açık kalır; liste ve ölçüler yenilenir, çünkü ret çoğunlukla ölçünün bu arada değişmesindendir.
     onError: (h) => { bildir('hata', hataIletisi(h, 'Karar verilemedi.')); void yenile(); },
   });
-  const bekleyen = karar.isPending ? ilkParcaAnahtari(karar.variables.emir) : null;
-  const islem = (e: Emir) => (ilkParcaPeriyodikBekliyor(e) ? null : (
-    <span className="tc-km1-gorev-eylem">
-      {!ilkParcaGerekceIster(e, 'onay') && (
-        <Dugme tur="ikincil" disabled={bekleyen !== null} yukleniyor={bekleyen === ilkParcaAnahtari(e)}
-          onClick={() => { if (tek.al()) karar.mutate({ emir: e, secim: 'onay', gorulen: e.olcu?.sonOlcumId }); }}>Onayla</Dugme>
-      )}
-      <Dugme disabled={bekleyen !== null} aria-label={`${e.emirNo}${e.opNo === null ? '' : ` Op ${String(e.opNo)}`} ilk parça ölçülerini aç`} onClick={() => { ac(e); }}>Aç</Dugme>
-    </span>
-  ));
-  const olcuRozeti = (e: Emir) => {
-    if (ilkParcaPeriyodikBekliyor(e)) return <><Rozet ton="uyari">{PERIYODIK_BEKLER}</Rozet><small className="tc-km1-soluk">{PERIYODIK_YERI}</small></>;
-    const ozet = ilkParcaOlcuOzeti(e);
-    return ozet && <Rozet ton={OZET_TONU[ozet.ton]}>{ozet.metin}</Rozet>;
-  };
   const panel = (e: Emir, akis: PanelAkisi) => (
     <IlkParcaPaneli
       emir={e} yazabilir={yazabilir} yenile={yenile} kapat={akis.kapat} yaziliyor={karar.isPending ? karar.variables.secim : null}
       karar={(secim, neden, gorulen) => { if (tek.al()) karar.mutate({ emir: e, secim, neden, gorulen, bitti: akis.bitti }); }}
     />
   );
-  return { liste, emirler: liste.data?.emirler ?? [], islem, olcuRozeti, resimUyarisi: (e: Emir) => <ResimUyarisi e={e} />, panel };
+  return { liste, panel };
 }
 
 function IlkParcaPaneli({ emir: e, yazabilir, yenile, kapat, yaziliyor, karar }: {
@@ -144,7 +123,7 @@ function IlkParcaPaneli({ emir: e, yazabilir, yenile, kapat, yaziliyor, karar }:
         </>
       )}
       olculer={e.isEmriId === null ? [] : o?.olculer} hata={olculer.error} yenile={yenile} bosMesaj="Bu parçanın ölçüsü tanımlı değil."
-      kararlar={{
+      kararlar={ilkParcaPeriyodikBekliyor(e) ? { dugmeler: [], not: `${PERIYODIK_BEKLER}. ${PERIYODIK_YERI}` } : {
         dugmeler: [{ karar: 'ret', etiket: 'Reddet', gerekceIster: true }, { karar: 'onay', etiket: gerekceli ? 'Gerekçeyle onayla' : 'Onayla', gerekceIster: gerekceli }],
         not: null,
       }}

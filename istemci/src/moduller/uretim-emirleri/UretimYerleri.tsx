@@ -10,6 +10,7 @@ import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-k
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { IS_EMRI_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { isAdi } from './dal-gruplari.ts';
 import { FasonFirmaSecici, useFasonFirmalari } from './FasonFirmaAlani.tsx';
 import type { FasonFirmaSecimi } from './fason-satiri.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, zamanMetni } from './gorunum.ts';
@@ -45,7 +46,7 @@ export function OtomatikKontrolRozeti({ adim }: { adim: KontrolAdimi }) {
   return etiket === null ? null : <> <Rozet ton="bilgi">{etiket}</Rozet> <small>{KONTROL_KALITEDEN}</small></>;
 }
 
-export const dalMetni = (d: NonNullable<IsEmri['dal']>): string => `${d.malzeme.kod ?? d.malzeme.ad} · rotada OP ${String(d.kaynakOpNo)}`;
+export const dalMetni = (d: NonNullable<IsEmri['dal']>): string => `${d.malzeme.kod ?? d.malzeme.ad} · ${d.kaynakOpNo === null ? 'ek adım' : `rotada OP ${String(d.kaynakOpNo)}`}`;
 
 // Sağlam yoksa "yok"; ilk parça kararı bekleyen sayım sağlama girmez, yanında ayrı yazılır (sıfır uydurulmaz).
 export function saglamMetni(a: Pick<IsEmri, 'saglamAdet' | 'kararBekliyor'>): string {
@@ -221,15 +222,15 @@ export function YerPenceresi({ emirId, surum, adim, kapat, kismi = null }: {
     },
     onSuccess: async () => {
       bildir('tamam', bolunur
-        ? `OP ${adim.opNo}: ${String(kAdet)} adet kol olarak fasona ayrıldı; OP ${String(kismi!.katilimOpNo)} adımında ana emre katılır.`
-        : `OP ${adim.opNo} ${yer === 'ic' ? 'iç üretime' : 'fasona'} alındı.`);
+        ? `${isAdi(adim)}: ${String(kAdet)} adet kol olarak fasona ayrıldı; OP ${String(kismi!.katilimOpNo)} adımında ana emre katılır.`
+        : `${isAdi(adim)} ${yer === 'ic' ? 'iç üretime' : 'fasona'} alındı.`);
       kapat();
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
     },
     onError: (x) => { bildir('hata', hataIletisi(x, 'Üretim yeri değişmedi.')); },
   });
   return (
-    <Pencere acik kapat={kapat} baslik={`OP ${adim.opNo} ${adim.ad}: nerede yapılsın?`} alt={(
+    <Pencere acik kapat={kapat} baslik={`${isAdi(adim, adim.ad)}: nerede yapılsın?`} alt={(
       <>
         <Dugme onClick={kapat}>Vazgeç</Dugme>
         <Dugme tur="birincil" simge="check" disabled={!gecerli} yukleniyor={yaz.isPending} onClick={() => yaz.mutate()}>Kaydet</Dugme>

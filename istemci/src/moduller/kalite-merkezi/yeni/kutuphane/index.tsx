@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Dugme, SayfaBasligi, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { sadelestir } from '../../../../ortak/veri/arama-metni.ts';
 import { AcikKayit } from '../AcikKayit.tsx';
 import { AdimliForm, type FormVerisi, type KmAlan } from '../AdimliForm.tsx';
-import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
+import type { EkranOzellikleri } from '../sekmeler.ts';
 import type { Bayrak } from '../tipler.ts';
 import { useKmKomutu } from '../veri.ts';
 import { TEKNIK_KUTUPHANE } from './teklib.ts';
@@ -19,15 +20,18 @@ export const BAYRAK_ALANLARI: readonly KmAlan[] = [
   { k: 'kanal', etiket: 'Ölçüm kanalı', tur: 'secim', secenekler: ['', 'CMM', 'Manuel', 'Görsel'], genis: 'yarim', ipucu: 'Boş: otomatik karar' },
 ];
 
-export const TeknikKutuphaneSayaci: KmSayaci = null;
 
-export function TeknikKutuphane({ veri, yetki }: EkranOzellikleri) {
+export function Isaretler({ veri, yetki }: Pick<EkranOzellikleri, 'veri' | 'yetki'>) {
   const komut = useKmKomutu();
   const { bildir } = useBildirim();
   // null: form kapalı; 'yeni': yeni bayrak; kayıt: düzenleme.
   const [form, formYaz] = useState<Bayrak | 'yeni' | null>(null);
   const [siliniyor, siliniyorYaz] = useState<string | null>(null);
-  const bayraklar: readonly Bayrak[] = veri.bayrak;
+  const [ara, araYaz] = useState('');
+  const aranan = sadelestir(ara).split(' ').filter(Boolean);
+  const uyar = (...alanlar: (string | undefined)[]): boolean => { const m = sadelestir(alanlar.filter(Boolean).join(' ')); return aranan.every((x) => m.includes(x)); };
+  const bayraklar = veri.bayrak.filter((b) => uyar(b.metin, b.sekil, b.anlam, b.sinif, b.ozel, b.kanal));
+  const bolumler = TEKNIK_KUTUPHANE.map((b) => ({ ...b, satirlar: b.satirlar.filter((r) => uyar(...r)) })).filter((b) => b.satirlar.length > 0);
   const silebilir = yetki.silebilir('bayrak');
 
   const kaydet = async (kayit: Bayrak | null, kimlik: string, d: FormVerisi) => {
@@ -61,7 +65,7 @@ export function TeknikKutuphane({ veri, yetki }: EkranOzellikleri) {
       hucre: (b) => (
         <span className="tc-km1-islemler">
           {yetki.yaz && <Dugme simge="edit" onClick={() => { formYaz(b); }}>Düzenle</Dugme>}
-          {silebilir && <Dugme tur="tehlike" simge="trash" yukleniyor={siliniyor === b._id} onClick={() => { void sil(b); }}>Sil</Dugme>}
+          {silebilir && <Dugme simge="trash" yukleniyor={siliniyor === b._id} onClick={() => { void sil(b); }}>Sil</Dugme>}
         </span>
       ),
     });
@@ -69,22 +73,21 @@ export function TeknikKutuphane({ veri, yetki }: EkranOzellikleri) {
 
   return (
     <div className="tc-km1-kutuphane">
-      <SayfaBasligi
-        baslik="Teknik kütüphane" simge="layers"
-        alt="Resimlerde geçen işaretler, anlamları ve nasıl ölçüldükleri. Firmanıza ve müşterilerinize özel bayrakları (ör. altıgen içinde B111) burada tanımlayın; resim okunurken otomatik uygulanır."
-        birincil={yetki.yaz ? { etiket: 'Bayrak tanımla', simge: 'plus', yap: () => { formYaz('yeni'); } } : undefined}
-      />
+      <Girdi etiket="İşaretlerde ara" type="search" placeholder="İşaret, ad ya da anlam" value={ara} onChange={(o) => { araYaz(o.target.value); }} />
       <section className="tc-km1-bolum" aria-label="Firma ve müşteri bayrakları">
-        <h3>Firma ve müşteri bayrakları</h3>
+        <div className="tc-km1-bolum-bas">
+          <h3>Firma ve müşteri bayrakları</h3>
+          {yetki.yaz && <Dugme simge="plus" onClick={() => { formYaz('yeni'); }}>Bayrak tanımla</Dugme>}
+        </div>
         {bayraklar.length > 0
           ? <Tablo etiket="Firma ve müşteri bayrakları" sutunlar={sutunlar} satirlar={bayraklar} satirAnahtari={(b) => b._id} />
-          : (
+          : veri.bayrak.length > 0 ? <p className="tc-km1-soluk">Aramaya uyan bayrak yok.</p> : (
             <p className="tc-km1-soluk">
               Henüz tanımlı bayrak yok. Resimde bir bayrak bulunduğunda anlamı burada yoksa karakteristik "Kritik" işaretlenir ve kontrol notu eklenir.
             </p>
           )}
       </section>
-      {TEKNIK_KUTUPHANE.map((b) => (
+      {bolumler.map((b) => (
         <section key={b.baslik} className="tc-km1-bolum" aria-label={b.baslik}>
           <h3>{b.baslik}</h3>
           <div className="tc-km1-isaretler">

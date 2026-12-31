@@ -64,7 +64,7 @@ describe('İkame ve alternatifler listesi (4629)', () => {
     expect(await screen.findByText('0 · uyan yok')).toBeTruthy();
   });
 
-  test('malzemenin kendi satırı malzeme sayfasının Alternatifler sekmesini, ortak kart Genel kurallar > Ortak kartlar görünümünü açar', async () => {
+  test('malzemenin kendi satırı malzeme sayfasının Teknik ve alternatifler sekmesini, ortak kart Genel kurallar > Ortak kartlar görünümünü açar', async () => {
     sunucuKur(OKUYAN, yollar);
     yeniEkranAc(ADRES);
     fireEvent.click(await screen.findByText('2 malzeme'));
@@ -72,6 +72,6 @@ describe('İkame ve alternatifler listesi (4629)', () => {
     fireEvent.click(screen.getByRole('tab', { name: /^Alternatifler/ }));
     fireEvent.click(await screen.findByText('HM-MET-C45-0001'));
     await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/kart/mornek1'));
-    expect(screen.getByTestId('arama').textContent).toBe('?sekme=alternatifler');
+    expect(screen.getByTestId('arama').textContent).toBe('?sekme=teknik');
   });
 });

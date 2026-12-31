@@ -80,6 +80,27 @@ test('liste: tek tabloda açık emirler, sayılı Filtre paneli, "Şu an" sütun
 });
 
 // 4284: ortak tabloda sütun süzgeci değer listesiyle; etkin süzgeç çip olur. Telefonda başlık yoktur, süzgeç araç satırındaki penceredir.
+// 5746: uzun durum numaranın yanına sığmayınca altına iner; ikisinin basılan alanı ayrı ve parmak boyunda kalır.
+test.describe('dokunmatik telefon', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test('liste: telefonda emir numarası ile durum düğmesi üst üste binmez', async ({ page, ac }) => {
+    const g = page.viewportSize()!;
+    test.skip(g.width >= 768, 'kısa kayıt yalnız telefondadır');
+    for (const width of [g.width, 390]) {
+      await page.setViewportSize({ width, height: g.height });
+      await ac('/uretim-emirleri');
+      const kayitlar = page.getByRole('table', { name: 'Üretim emirleri' }).locator('.tc-kisa-alt');
+      // Örnek veride en uzun durum budur; numaranın yanına sığmadığı hâl de ölçülsün.
+      await expect(kayitlar.filter({ hasText: 'Başladı · Çalışıyor' }).first()).toBeVisible();
+      const olculer = await kayitlar.evaluateAll((l) => l.map((k) => {
+        const [n, d] = [k.querySelector('a')!.getBoundingClientRect(), k.querySelector('button')!.getBoundingClientRect()];
+        return { uste: Math.min(n.right, d.right) - Math.max(n.left, d.left) > 0 && Math.min(n.bottom, d.bottom) - Math.max(n.top, d.top) > 0, boy: Math.round(Math.min(n.height, d.height)) };
+      }));
+      expect(olculer.filter((o) => o.uste || o.boy < 44), `${String(width)}: üst üste ya da alçak`).toEqual([]);
+    }
+  });
+});
+
 test('süzgeç: Durum değer listesinden seçim, çip ve "Emirlerde ara"; telefonda Süzgeç penceresi', async ({ page, ag, ac }) => {
   await ac('/uretim-emirleri');
   const tablo = page.getByRole('table', { name: 'Üretim emirleri' });

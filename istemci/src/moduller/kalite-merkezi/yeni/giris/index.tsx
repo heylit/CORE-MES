@@ -13,6 +13,7 @@ import { YOK, zamanKisa } from '../bicim.ts';
 import { useYapilanMuayeneler } from '../../../uretim-emirleri/disari.ts';
 import { EtiketSimgesi } from '../karar-etiketi.tsx';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
+import { useKmMenusu } from '../KmMenusu.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { FasonKarari } from './FasonKarari.tsx';
 import { GkkFormu, gkkPdfAdresi } from './GkkFormu.tsx';
@@ -23,7 +24,7 @@ import {
   MUAYENE_SUTUNLARI, YAPILAN_MUAYENE_SUTUNLARI, bugun, muayeneIslemi, muayeneSatirAnahtari, muayeneSatirlari, siradakiIs, type MuayeneIsi, type MuayeneListeSatiri,
 } from './muayene/satirlar.tsx';
 import {
-  GIRIS_KAYITLARI_ANAHTARI, GKK_TURU_ADI, bekleyenAnahtari, gkkSonucu, miktarMetni, sonucMetni, type BekleyenSatir,
+  FASON_SONUC, GIRIS_KAYITLARI_ANAHTARI, GKK_SONUC_TONU, GKK_TURU_ADI, bekleyenAnahtari, gkkSonucu, miktarMetni, sonucMetni, type BekleyenSatir,
 } from './ortak.ts';
 import './giris.css';
 
@@ -134,10 +135,9 @@ const KAYIT_SUTUNLARI: Sutun<KmGirisKaydi>[] = [
   ...talepSutunlari<KmGirisKaydi>((k) => k),
   { anahtar: 'form', baslik: 'Form', mono: true, kirilmaz: true, sirala: true, bossaGizle: true, hucre: (k) => yaziOrNull(k.sablonKodu) },
 ];
-const SONUC_TONU = { kabul: 'tamam', kismi: 'uyari', sartli: 'uyari', ret: 'hata' } as const;
 const YAPILAN_SUTUNLARI: Sutun<KmGirisKaydi>[] = [
   ...KAYIT_SUTUNLARI,
-  { anahtar: 'sonuc', baslik: 'Sonuç', sirala: true, hucre: (k) => <Rozet ton={SONUC_TONU[gkkSonucu(k) ?? 'kabul']}>{sonucMetni(k)}</Rozet>, csv: (k) => sonucMetni(k) },
+  { anahtar: 'sonuc', baslik: 'Sonuç', sirala: true, hucre: (k) => <Rozet ton={GKK_SONUC_TONU[gkkSonucu(k) ?? 'kabul']}>{sonucMetni(k)}</Rozet>, csv: (k) => sonucMetni(k) },
   { anahtar: 'ncr', baslik: 'NCR', mono: true, kirilmaz: true, sirala: true, bossaGizle: true, hucre: (k) => k.ncrNo ?? null },
 ];
 
@@ -184,9 +184,6 @@ const BEKLEYEN_SUTUNLARI: Sutun<BekleyenSatir>[] = [
     csv: (s) => (s.tur === 'fason' ? 'Fason dönüşü' : girisKaynagi(s.k)),
   },
 ];
-const FASON_SONUC: Record<KmFasonGkkKarari['sonuc'], { ad: string; ton: 'tamam' | 'uyari' | 'hata' }> = {
-  serbest: { ad: 'Serbest', ton: 'tamam' }, sartli: { ad: 'Şartlı', ton: 'uyari' }, red: { ad: 'Red', ton: 'hata' },
-};
 // Karar satırı dönüşün tamamı değil tek sonucun adedidir; gelen, uygun ve uygunsuz diye bölünmez.
 const FASON_YAPILAN_SUTUNLARI: Sutun<KmFasonGkkKarari>[] = [
   tarihSutunu('Tarih', (k) => k.zaman),
@@ -287,6 +284,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
       : <KayitIslemi k={x.k} ac={acikYaz} />),
   }], []);
   const kaynaktaSutunlari = useMemo(() => [...MUAYENE_SUTUNLARI, muayeneIslemi(muayeneAc)], []);
+  const menu = useKmMenusu();
   const [ara, araYaz] = useAdresAramasi();
   const bekleyenIzgara = useIzgaraListesi<BekleyenSatir>({
     anahtar: 'km-gkk-bekleyen-2', sutunlar: bekleyenSutunlari, satirlar: bekleyenSatirlari, degerListesi: true,
@@ -327,7 +325,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
     ],
   };
   const arac = <S,>(iz: { arama?: NonNullable<ReturnType<typeof useIzgaraListesi<S>>['arama']>; gorunum: ReturnType<typeof useIzgaraListesi<S>>['gorunum'] }) => ({
-    ...(iz.arama ? { arama: iz.arama } : {}), suzgec: durumCipleri, csv: { ad: `gkk-${sekme}` }, gorunum: iz.gorunum,
+    ...(iz.arama ? { arama: iz.arama } : {}), suzgec: durumCipleri, csv: { ad: `gkk-${sekme}` }, gorunum: iz.gorunum, secenekler: menu,
   });
   const bosMesaj = (suzuluyor: boolean, bos: string) => (suzuluyor ? 'Aramaya ya da süzgece uyan kayıt yok' : bos);
 

@@ -30,8 +30,8 @@ const DURUMLAR: Emir[] = [
   emir(5, 'smartesten', [adim(51, 10, 'smartesten', { smartesNo: 'ORN-W5' })]),
 ];
 const satir = (isEmriId: number, opNo: number, hal: SmartesGonderimOnizlemesi['adimlar'][number]['hal'], ek: object = {}) =>
-  ({ isEmriId, opNo, ad: 'Torna', hal, smartesNo: null, farklar: [], neden: null, ...ek });
-const ONIZLEME: SmartesGonderimOnizlemesi = { emirId: 1, emirNo: 'EM-1', baglantiAcik: true, elle: true, adimlar: [
+  ({ isEmriId, opNo, ad: 'Torna', hal, smartesNo: null, farklar: [], neden: null, parca: null, makineler: null, ...ek });
+const ONIZLEME: SmartesGonderimOnizlemesi = { emirId: 1, emirNo: 'EM-1', baglantiAcik: true, elle: true, urun: { kod: 'ORN-001', ad: 'ORN mil' }, adimlar: [
   satir(11, 10, 'kucuk-degisim', { smartesNo: 'EM-1-10', farklar: [{ alan: 'Termin', eski: '01.12.2026', yeni: '15.12.2026' }] }),
   satir(12, 20, 'degisti', { smartesNo: 'EM-1-20', farklar: [{ alan: 'Adet', eski: '40', yeni: '50' }] }),
   satir(13, 30, 'yeni', { farklar: [{ alan: 'Adet', eski: null, yeni: '50' }] }),
@@ -78,6 +78,29 @@ describe('5099 SmartES rozetinden gönderme', () => {
     await waitFor(() => { expect(gonderilen(istekler)).toEqual([{ isEmirleri: [11, 12] }]); });
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     expect(screen.getByText('2 adım SmartES\'e gönderiliyor.')).toBeTruthy();
+  });
+
+  it('5766: yarı mamulün adımları kendi başlığında ve rotasındaki OP ile; gidecek makine yazar, eksik makinenin sonucu söylenir', async () => {
+    const parca = (dal: string, kod: string, rotaOpNo: number | null) => ({ dal, kod, ad: `ORN ${dal}`, rotaOpNo });
+    const mk = (ad: string, smartesKod: string | null, secilen = true) => ({ ad, secilen, smartesKod });
+    const istekler = kur(GONDEREN, { adimlar: [
+      satir(21, 1010, 'yeni', { parca: parca('K1', 'ORN-YM1', 10), makineler: [mk('ORN Torna', 'T-01'), mk('ORN Torna 2', 'T-02', false), mk('ORN Torna 3', null, false)] }),
+      satir(22, 1030, 'yeni', { parca: parca('K2', 'ORN-YM2', 10), makineler: [mk('ORN Freze', null)] }),
+      satir(23, 1035, 'yeni', { parca: parca('K2', 'ORN-YM2', null), makineler: [mk('ORN Freze', null), mk('ORN Freze 2', 'F-02', false)] }),
+      satir(24, 10, 'yeni', { makineler: [] }),
+      satir(25, 20, 'gitmez', { neden: 'Fason adım' }),
+    ] });
+    await menuAc('EM-1');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Değişikliği gönder/ }));
+    const pencere = await screen.findByRole('dialog', { name: /EM-1: SmartES'e gönder/ });
+    await within(pencere).findByRole('checkbox', { name: 'OP 10 Torna (iş 1010)' });
+    const satirlar = within(pencere).getAllByRole('row').slice(1).map((r) => r.querySelector('.tc-smartes-parca')?.textContent ?? r.querySelector('td')?.textContent);
+    expect(satirlar).toEqual(['K1ORN-YM1ORN K1', 'OP 10 Torna (iş 1010)', 'K2ORN-YM2ORN K2', 'OP 10 Torna (iş 1030)', 'Torna (ek adım, iş 1035)', 'MamulORN-001ORN mil', 'OP 10 Torna', 'OP 20 Torna']);
+    const makine = [...pencere.querySelectorAll('td[data-baslik="Makine"]')].map((h) => h.textContent);
+    expect(makine).toEqual(['ORN Torna (T-01)Aday: ORN Torna 2 (T-02)', "ORN FrezeSmartES kodu yok, makinesiz giderMakineyi SmartES'te operatör seçer",
+      'ORN FrezeSmartES kodu yok, yalnız aday giderAday: ORN Freze 2 (F-02)', "Makine seçilmediMakineyi SmartES'te operatör seçer", '—']);
+    fireEvent.click(within(pencere).getByRole('button', { name: '4 adımı gönder' }));
+    await waitFor(() => { expect(gonderilen(istekler)).toEqual([{ isEmirleri: [21, 22, 23, 24] }]); });
   });
 
   it('sırada olan emirde madde nedeniyle kapalıdır; bağlantı kapalıyken pencere söyler ve göndermez', async () => {
