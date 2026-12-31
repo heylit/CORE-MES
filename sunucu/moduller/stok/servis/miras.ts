@@ -7,8 +7,12 @@ import {
   adimdaKatilmisKollar,
   adimdakiAdet,
   adimdakiParcaKollari,
+  adimHedefleri as isinAdimHedefleri,
   araAdimKokleri,
   aralikAdetleri,
+  bitmisAdimHedefleri,
+  bolunmeAileleri,
+  hataliKolKararlari,
   bolunmeAilesi,
   emirDurumlari,
   emirlerinIsEmriIdleri,
@@ -188,7 +192,8 @@ export async function mirastaKabulEdilen(
     const kabul = mirasEksigi({ ...await mirasHali(db, y, k.malzemeId, k.statuId, k.hedefStatuId, k.miras), oncekiIstenen: await mirastanOncekiIstenen(db, y, k.miras, k.miktar) + yazilan });
     return kabul < eksik ? kabul : eksik;
   }
-  const kabul = eksik - await hesapKapsaminda(db, () => duranPay(db, y, { ...k, miras: k.miras! }, eksik));
+  const kabul = eksik - await hesapKapsaminda(db, () => duranPay(db, y, { ...k, miras: k.miras! }, eksik)) - await sayilacakPay(db, y, k.miras, k.malzemeId, k.statuId)
+    - (y.parcaninAdimi === undefined || k.statuId === null ? 0n : (await kararlarinEksisi(db, y.uretimEmriId, k.malzemeId, k.statuId)).oteki);
   if (kabul <= 0n) return 0n;
   const aile = (await bolunmeAilesi(db, y.uretimEmriId)).map((a) => a.emirId);
   const kart = await malzemeOzeti(db, k.malzemeId);
@@ -196,6 +201,83 @@ export async function mirastaKabulEdilen(
     y.uyarilar?.add(mirasEksigiUyarisi(k.miras.opNo, bindenMetin(kabul), kart?.birim ?? null, kart?.kod ?? null));
   }
   return kabul;
+}
+// 5739: hatalı parça, önceki operasyonu daha sayılmamışken ayrılmış olabilir. toplam: o operasyondan geçmiş olacak adet (açıksa hedefi, bittiyse
+// sağlamı); sayilacak: açık operasyonda daha sayılmamış olan.
+async function oncekiAdimdaki(db: Db, emir: number, opNo: number): Promise<{ toplam: bigint; sayilacak: bigint; hedefler: ReadonlyMap<number, number> }> {
+  const hedefler = await isinAdimHedefleri(db, [emir]), bitenler = await bitmisAdimHedefleri(db, [emir]), sayilanlar = await adimSayilanlari(db, [emir], opNo);
+  let toplam = 0n, sayilacak = 0n;
+  for (const [id, b] of await adimBilgileri(db, [...hedefler.keys()])) {
+    if (b.opNo !== opNo) continue;
+    const s = sayilanlar.get(id) ?? { saglam: 0n, hurda: 0n }, hedef = BigInt(hedefler.get(id) ?? 0) * 1000n;
+    toplam += bitenler.has(id) ? s.saglam : hedef;
+    if (!bitenler.has(id)) sayilacak += sifirdan(hedef - s.saglam - s.hurda);
+  }
+  return { toplam, sayilacak, hedefler };
+}
+// Sayılacak adet kadarı eksiye yazılır, operasyon sayılınca kapanır (5732).
+async function sayilacakPay(db: Db, y: UretimYazimi, miras: PlanMirasi, malzemeId: number, statuId: number | null): Promise<bigint> {
+  if (y.parcaninAdimi === undefined) return 0n;
+  const { sayilacak } = await oncekiAdimdaki(db, y.parcaninAdimi.uretimEmriId, miras.opNo);
+  if (sayilacak <= 0n) return 0n;
+  const pay = birikimliMiktar(sayilacak, 0n, miras.miktar, miras.bolen, miras.oran), stoktan = await stoktanGelecek(db, { kol: y.uretimEmriId, parti: y.parcaninAdimi.uretimEmriId }, malzemeId, statuId);
+  return stoktan === null ? pay : enAzi(pay, stoktan);
+}
+// Ailede ayrılan parçalara verilen kararların bu hâlde açık eksisi: işin kendi ayırdıklarının dışındakiler (oteki). kendiKollari: işin ayırdıkları.
+export async function kararlarinEksisi(db: Db, emir: number, malzemeId: number, statuId: number): Promise<{ oteki: bigint; kendiKollari: number[] }> {
+  const ayrilanlar = (await bolunmeAileleri(db, [emir], true)).filter((x) => x.ayrildigiEmirId != null);
+  const kararli = new Set((await hataliKolKararlari(db, ayrilanlar.map((x) => x.id))).map((k) => k.kolId));
+  const kendi = ayrilanlar.filter((x) => x.id === emir || x.ayrildigiEmirId === emir).map((x) => x.id);
+  const otekiler = [...kararli].filter((id) => !kendi.includes(id));
+  const eksiler = otekiler.length === 0 ? [] : await sorgular.emirlerinAcikEksileri(db, { emirler: otekiler, malzemeId, statuId, teslimId: null });
+  return { oteki: eksiler.reduce((t, e) => t + binde(e.miktar), 0n), kendiKollari: kendi };
+}
+// 5739: malzemesinin bir kısmı elle verilmiş işte parçanın bu hâline stoktan girecek olanın kullanılmamışı; elle verilenle yapılacak parça stoğa hiç
+// girmez, ona eksi yazılsa kapanmazdı. parti: parçayı ayıran iş. Elle verilen yoksa ya da ihtiyaç bilinmiyorsa null.
+export async function stoktanGelecek(db: Db, y: { kol: number; parti: number }, malzemeId: number, statuId: number | null): Promise<bigint | null> {
+  if (statuId === null) return null;
+  const emir = y.parti, isler = await ihtiyaciOrtakIsler(db, emir, malzemeId);
+  if (isler === null) return null;
+  const { elle } = await elleSarfi(db, isler.sahip, malzemeId);
+  if (elle <= 0n) return null;
+  const cekilen = (await sorgular.emrinHavuzAkisi(db, isler.hepsi, malzemeId)).reduce((t, a) => (a.kaynakStatuId === statuId ? t + binde(a.miktar) : t), 0n);
+  const kalan = sifirdan(sifirdan(isler.ihtiyac - elle) - cekilen);
+  // Bölünen işin stoğu bölmede ona ayrılmıştır: bölüm kendi ayrılanı kadar bekler. İhtiyacın sahibi ve ayrılanı kaldırılmış bölüm, ötekilere
+  // ayrılandan kalanı bekler; bölümünki 0 sayılsaydı parça elle verilenden sanılır, önceki operasyon sayılınca serbest kalırdı.
+  const ayrilan = async (id: number): Promise<bigint> => (await sorgular.emrinRezerveToplamlari(db, id)).reduce((t, x) => (x.malzemeId === malzemeId ? t + binde(x.miktar) : t), 0n);
+  const kendi = emir === isler.sahip ? 0n : await ayrilan(emir);
+  if (kendi > 0n) return enAzi(kalan, kendi);
+  let otekiler = 0n;
+  for (const id of isler.hepsi) if (id !== emir && id !== y.kol) otekiler += await ayrilan(id);
+  return sifirdan(kalan - otekiler);
+}
+// Malzemeyi geçtikten sonra bölünen iş ve ayrılan parça ihtiyaç taşımaz: ihtiyaç da elle verilen de bölündüğü iştedir, hâle gireni birlikte kullanırlar.
+async function ihtiyaciOrtakIsler(db: Db, emirId: number, malzemeId: number): Promise<{ sahip: number; ihtiyac: bigint; hepsi: number[] } | null> {
+  const aile = new Map((await bolunmeAileleri(db, [emirId], true)).map((x) => [x.id, x]));
+  const ihtiyaci = async (id: number): Promise<bigint | undefined> => (await firesizIhtiyac(db, id)).get(malzemeId);
+  const sahibi = async (id: number): Promise<number | null> => {
+    for (let x = aile.get(id); x !== undefined; x = x.ustId === null ? undefined : aile.get(x.ustId)) if (await ihtiyaci(x.id) !== undefined) return x.id;
+    return null;
+  };
+  const sahip = await sahibi(emirId), hepsi: number[] = [];
+  if (sahip === null) return null;
+  for (const id of aile.keys()) if (await sahibi(id) === sahip) hepsi.push(id);
+  return { sahip, ihtiyac: (await ihtiyaci(sahip))!, hepsi };
+}
+// Mirası olmayan (düz rota) kararın eksiğinden elle verilenle karşılanan.
+export async function elledenGelecek(db: Db, y: UretimYazimi, k: { malzemeId: number; statuId: number | null; miras?: unknown }, eksik: bigint): Promise<bigint> {
+  const parti = y.parcaninAdimi?.uretimEmriId;
+  const stoktan = parti === undefined || k.miras !== undefined || eksik <= 0n ? null : await stoktanGelecek(db, { kol: y.uretimEmriId, parti }, k.malzemeId, k.statuId);
+  return stoktan === null ? 0n : sifirdan(eksik - stoktan);
+}
+// Kararla hurda olan parça önceki operasyondan geçmiştir: o operasyondan, parçanın ayrıldığı adıma gerekmeyen adet. Kalanı hammaddeden düşebilir.
+export async function oncekindenGelecek(db: Db, y: UretimYazimi, oncekiOp?: number): Promise<bigint> {
+  const parca = y.parcaninAdimi;
+  if (parca === undefined) return 0n;
+  const opNo = oncekiOp ?? (await adimBilgisi(db, parca.isEmriId))?.oncekiOpNolari.at(-1);
+  if (opNo === undefined) return 0n;
+  const { toplam, hedefler } = await oncekiAdimdaki(db, parca.uretimEmriId, opNo);
+  return sifirdan(toplam - BigInt(hedefler.get(parca.isEmriId) ?? 0) * 1000n);
 }
 // Eksiğin, gerçekten var olan bir parçanın karşıladığı kadarı kabul edilmez, istasyonda eksiye yazılır; parça gelince ya da kardeş onu bırakınca
 // kapanır. 5298: önce işe ayrılı olup istasyona daha gelmemiş olandır (yolda ya da başka yerde duran). Kabul edilseydi teslim alındığında bitmiş
