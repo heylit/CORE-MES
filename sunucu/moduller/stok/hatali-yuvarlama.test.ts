@@ -67,6 +67,23 @@ describe('5728: hatalı parça ayrılmış işte yuvarlama', { timeout: 280_000 
     for (const birim of ['1.3333', '0.0175']) assert.equal((await kos(birim, 9, 0, [{ ayir: 1 }, { ayir: 1 }, { say: 6 }, { karar: 'red', kacinci: 0 }])).ham, ihtiyac(9, birim));
   });
 
+  // Bilinen sınır (5728/KOD.md): yeniden işlemeye giden parça sayılana kadar bu hesapta yarımdır. Bugünkü değerler; düzeltilirse bu satırlar değişir.
+  test('yeniden işlemeye giden parça: bilinen sınır', async () => {
+    const son: Adim[] = [{ ayir: 1 }, { ayir: 1 }, { karar: 'rework', kacinci: 0 }, { say: 5 }, { ayir: 1 }];
+    assert.equal((await kos('1.3333', 9, 0, son)).uyari.length, 1, 'son hatalı stoksuz doğar');
+    assert.equal((await kos('1.3333', 9, 0, son.map((a) => ('karar' in a ? { ...a, karar: 'kabul' as const } : a)))).uyari.length, 0);
+    const az: Adim[] = [{ ayir: 1 }, { ayir: 2 }, { say: 1 }, { say: 2 }, { karar: 'rework', kacinci: 1 }, { karar: 'kabul', kacinci: 0 }, { say: 1 }];
+    assert.deepEqual([(await kos('1.3333', 8, 1, az)).uyari.length, (await kos('1.3333', 8, 2, az)).uyari.length > 0], [0, true]);
+  });
+  // Adıma takılan malzeme (13 parça, her birine 1,3846 kg; verilen 18 kg): en sonda ayrılana kalan verilir, artık ve eksik kalmaz.
+  test('takılan malzemede en son hatalı', async () => {
+    t.kanalSec('ret');
+    const x = await t.kur({ adet: 13, stok: '13', adimlar: [{ op: 10, ham: '1', ikinci: '1.3846' }, { op: 20 }, { op: 30 }] });
+    const s = await uygula(x.id, x.ikinci, [{ ayir: 1 }, { ayir: 1 }, { say: 9 }, { ayir: 1 }]);
+    const duran = await t.o().sahip.sorgu<{ k: string; n: number }>('SELECT kalite_durumu AS k, count(*)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND miktar <> 0 GROUP BY 1', [x.ikinci]);
+    assert.deepEqual([s, duran], [{ uyari: [], eksi: 0 }, [{ k: 'karar_bekliyor', n: 3 }]]);
+  });
+
   let z = 5728;
   const zar = (n: number): number => { z = (Math.imul(z, 1664525) + 1013904223) >>> 0; return Math.floor((z / 2 ** 32) * n); };
   for (let n = 0; n < 20; n += 1) {
