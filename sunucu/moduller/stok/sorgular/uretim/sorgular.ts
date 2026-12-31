@@ -1163,11 +1163,11 @@ export const elleIyilesenler = (db: Db, g: { uretimEmriId: number; basliklar: re
         AND NOT EXISTS (SELECT 1 FROM unnest($2::text[]) b(baslik) WHERE starts_with(COALESCE(h.aciklama, ''), b.baslik))
       GROUP BY 1, 2, 3, 4`, [g.uretimEmriId, [...g.basliklar], ['serbest', 'sartli', 'karar_bekliyor', 'red']]);
 // Bir bölümü taşınmadan sayılmış alt parçanın (5830) girdiği hâl ve kalite kalite alınanı; sayımla geri dönen düşülür. Eksinin satırı serbesttir: kırmızıyı ve
-// bekleyeni açıklaması, şartlıyı girdiği kalite söyler.
+// bekleyeni açıklaması, şartlıyı ve işin kendi ilk parçası beklerken girmiş kırmızıyı girdiği kalite söyler.
 export const eksidenKusurluAlinan = (db: Db, uretimEmriId: number): Promise<{ statuId: number; red: string; bekleyen: string; sartli: string; hepsi: string }[]> => db.sorgu(
   `WITH x AS (
      SELECT h.hedef_statu_id AS statu, h.miktar, h.parti_id IS NULL AS eksiden, CASE WHEN h.kaynak_kalite_durumu <> 'serbest' OR h.parti_id IS NOT NULL THEN h.kaynak_kalite_durumu WHEN h.aciklama LIKE '%${MALZEMESI_REDDEDILMIS}' THEN 'red'
-              WHEN h.aciklama LIKE '%${MALZEMENIN_KARARINI_BEKLER}' THEN 'karar_bekliyor' WHEN h.hedef_kalite_durumu = 'sartli' THEN 'sartli' ELSE 'serbest' END AS kalite
+              WHEN h.aciklama LIKE '%${MALZEMENIN_KARARINI_BEKLER}' THEN 'karar_bekliyor' WHEN h.hedef_kalite_durumu IN ('sartli', 'red') THEN h.hedef_kalite_durumu ELSE 'serbest' END AS kalite
        FROM stok_hareketi h WHERE h.uretim_emri_id = $1 AND h.tur = 'transfer' AND h.kaynak_statu_id IS NULL AND h.hedef_statu_id IS NOT NULL
      UNION ALL
      SELECT h.kaynak_statu_id, -h.miktar, h.parti_id IS NULL, CASE WHEN h.hedef_kalite_durumu <> 'serbest' OR h.parti_id IS NOT NULL THEN h.hedef_kalite_durumu ELSE h.kaynak_kalite_durumu END

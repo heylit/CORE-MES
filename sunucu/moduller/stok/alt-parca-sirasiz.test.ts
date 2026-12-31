@@ -11,6 +11,10 @@ const DIZILER: readonly (readonly [string, string])[] = [
   ['1 u20+1 u30+3 u10+1 u20+4 u10+3 u20+1 u10+2 u30+3', '1/0/5/0'],
   ['0 Asartli u10+3 u30+4 u10+2 u20+2 u20+4 u30+1 u10+1 u30+1', '0/6/0/0'],
   ['0 Aret u10+3 u20+1 G u30+3 u10+2 u20+5 u10+1 u30+3', '0/0/0/6'],
+  // İşin kendi ilk parçası beklerken taşınmadan giren reddedilmiş alt parça.
+  ['0 Aret u10?3 u30+4 u20+3 u10+3 u20+3 u30+2 Uonay', '0/0/0/6'],
+  ['0 Aret u10?3 G u10+3 u20+1 u20+1 u20+1 u30+4 u20+2 u30+2 u20+1 Uonay', '0/0/0/6'],
+  ['1 Aret u10?2 u10+1 u30+4 u10+3 G u30+2 u20+2 u20+3 u20+1 Uonay', '1/0/0/5'],
 ];
 
 describe('taşınmamış kararsız alt parçayla sırasız ve parça parça sayım', { timeout: 280_000 }, () => {
