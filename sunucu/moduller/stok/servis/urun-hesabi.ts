@@ -71,7 +71,7 @@ const hedefi = (isin: IsinUrunu, gecis: AdimGecisi, yansiyan: bigint | null): Ur
 
 // 5563: sayım geçmişinin kırmızı dediği parçanın tutma kaydı; düşülen stok satırı serbest ya da eksidir, kaydı taşımaz. İşi birden çok karar reddettiyse çok olanınki: ret bırakmaz, hangisinin
 // yazıldığı parçanın hâlini değiştirmez.
-function reddedenKaydi(gecis: AdimGecisi | null, g: { uretimEmriId: number; isEmriId: number }): TutanKaydi | null {
+export function reddedenKaydi(gecis: AdimGecisi | null, g: { uretimEmriId: number; isEmriId: number }): TutanKaydi | null {
   const r = gecis?.reddeden(g.isEmriId) ?? null;
   return r === null ? null : r.ayirmaId === null ? ilkParcaKaydi(g.uretimEmriId, r.isEmriId) : olcumKaydi(r.ayirmaId);
 }
