@@ -135,6 +135,20 @@ describe('uretim-emirleri iş emirleri değişti olayı (2327-1 a; gerçek Postg
     assert.deepEqual(ikinci.olaylar, [], JSON.stringify(ikinci.sonuc));
   });
 
+  test('5837: kontrol lotlarına bölünmüş adımı çıkaran rota uygulanmaz; adım rotada kalıyorsa lotlarıyla durur', async () => {
+    const a = await istasyon();
+    const e = await ac(4, [a.makine, a.makine, a.makine]);
+    const lotlar = async () => (await o().sahip.sorgu<{ i: number }>('SELECT is_emri_id AS i FROM uretim_emirleri_kontrol_lotu WHERE is_emri_id = ANY($1::int[]) AND kapandi IS NULL ORDER BY 1', [e.adimlar])).map((x) => x.i);
+    const [, op20, op30] = e.adimlar;
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_kontrol_lotu (is_emri_id, lot_no, adet, acan_id) SELECT x, 1001, 4, $2 FROM unnest($1::int[]) x', [[op20, op30], yoneticiId]);
+    const uygula = () => tx((db) => isEmirleriniYenile(db, kim('planlama_proje'), e.id, { kaynakRotaRevizyonId: rev, isEmirleri: [adim(1, a.makine), { ...adim(2, a.makine), birimSureDk: '2.5' }] }));
+    await assert.rejects(uygula(), { message: 'OP 30 kontrol lotlarına bölünmüş, kaldırılamaz. Önce emrin kalite sayfasından tek lot yapın.' });
+    assert.deepEqual(await lotlar(), [op20, op30]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_kontrol_lotu SET kapandi = now() WHERE is_emri_id = $1', [op30]);
+    assert.deepEqual((await uygula()).degisenler.filter((x) => x.includes('çıkarıldı')), ['OP 30 çıkarıldı']);
+    assert.deepEqual(await lotlar(), [op20]);
+  });
+
   test('kola ek adım konunca ve kaldırılınca kolun olayı', async () => {
     const [a, b] = [await istasyon(), await istasyon()];
     const e = await ac(4, [a.makine, b.makine]);
