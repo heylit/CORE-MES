@@ -574,7 +574,7 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
   test('3118: GKK numara alır, şablonlu kontrol listesi ve hatalının kararı tek istekte yazılır; değişen şablon 409, zorunlu alan 400', async () => {
     const hm = await kabulEt(await kart('hammadde', null, { form: 'cubuk', dims: { d: 40, l: 3000 }, grade: 'DNM-1' }), '4');
     const oku = async (id: number) => kmGirisCevabi.parse((await istek('kaliteci', 'GET', `/kalite-merkezi/giris/${id}`)).json());
-    const yil = String(new Date().getFullYear());
+    const yil = tesisGunu(Date.now()).slice(0, 4);
     const once = await oku(hm.malKabulSatirId);
     assert.deepEqual([once.kayit.gkkTuru, once.kayit.gkkNo, once.ayrinti.kartTuruKodu, once.ayrinti.gkkNoBicimi], ['hammadde', null, 'hammadde', `GKK-${yil}-0001`]);
     assert.deepEqual(once.ayrinti.olculer, [{ ad: 'Çap', deger: '40 mm' }, { ad: 'Boy', deger: '3000 mm' }]);
