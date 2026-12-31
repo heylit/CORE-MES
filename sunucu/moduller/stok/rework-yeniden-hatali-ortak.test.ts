@@ -44,7 +44,7 @@ export function yenidenHataliDenemeleri(sema: string, lotlu: boolean): void {
         await t.kalaniSay(b!.kol, 2);
         assert.deepEqual(await gelen(x), {});
         await t.kalaniSay(x.id, 9);
-        await t.urun(x, { serbest: 9 });
+        await t.urun(x, lotlu && k === 'sartli_kabul' ? { serbest: 7, sartli: 2 } : { serbest: 9 });
       });
       // Akış kapalıyken şartlı parçanın payı ayrı işin konusudur (5549).
       for (const ilk of lotlu ? ['kabul', 'sartli_kabul'] as const : ['kabul'] as const) test(`${ad(r)}: ${ilk} edilmiş partiden ayrılan parça yine hatalı, hurda`, async () => {
