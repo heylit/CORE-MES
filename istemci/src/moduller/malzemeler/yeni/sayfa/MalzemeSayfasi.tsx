@@ -133,7 +133,7 @@ function Sayfa({ kart, kartlar, b, yetki, git }: Pick<EkranOzellikleri, 'yetki' 
           <DurumListeleri d={durumu} />
           <Kart>
             <Kunye
-              x={x} b={b} g={g} kgFiyati={kgFiyatlari ? kgFiyatlari.get(kart.kimlik) ?? null : undefined} fiyatKilitli={!yetki.kgFiyatiOkur} eksikYaz={eksikYaz}
+              x={x} b={b} g={g} kgFiyati={kgFiyatlari ? kgFiyatlari.get(kart.kimlik) ?? null : undefined} fiyatKilitli={!yetki.kgFiyatiOkur} eksikYaz={eksikYaz && durum !== 'taslak'}
               sonAlisUstte={sonAlis !== null && durumu.hal !== 'gizli'} duzenle={yazar ? kartiAc : null}
             />
           </Kart>

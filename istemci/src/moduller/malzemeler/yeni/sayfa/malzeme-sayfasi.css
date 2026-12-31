@@ -9,6 +9,7 @@
 .tc-ms h3 { margin: 0; font-size: var(--yazi-s); font-weight: 700; }
 .tc-mk-kart-bilgisi { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); min-width: 0; }
 .tc-ms-not { margin: 0; font-size: var(--yazi-s); font-weight: 400; color: var(--muted); }
+.tc-ms :is(.tc-ms-not, dd) > .tc-dugme { margin-inline-start: var(--b-2); }
 .tc-ms-mono { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .tc-ms-gec { color: var(--stop); }
 .tc-ms-bag { color: var(--done); font-weight: 600; }
@@ -133,8 +134,13 @@
   .tc-ms-listeler, .tc-ms-kunye { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container tc-ms (min-width: 50rem) {
-  .tc-ms-listeler { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .tc-ms-kunye { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+}
+/* Dört liste ancak sipariş ve emir numarası bölünmeden sığınca yan yana durur. */
+@container tc-ms (min-width: 56rem) {
+  .tc-ms-listeler { display: flex; }
+  .tc-ms-liste-bolum { flex: 1 1 0; }
+  .tc-ms-liste-bolum:is([data-tur="ayrilan"], [data-tur="uretim"]):has(li) { flex-grow: 1.3; }
 }
 /* Dört bölümün dördüncüsü tek başına alta düşmesin. */
 @container tc-ms (min-width: 50rem) and (max-width: 60rem) {
@@ -195,7 +201,9 @@
   .tc-ms-ad { display: contents; }
   .tc-ms-ad h2 { grid-column: 1 / -1; }
   .tc-ms-eylem { grid-area: 2 / 2; align-self: start; }
-  .tc-ms-kimlik { grid-area: 2 / 1; }
+  .tc-ms-kimlik, .tc-ms-kimlik > div { display: contents; }
+  .tc-ms-kod { grid-area: 2 / 1; align-content: start; }
+  .tc-ms-resim { grid-area: 3 / 1 / auto / -1; }
   .tc-ms-bas > :is(.tc-ms-durum, .tc-ms-durum-bos) { grid-column: 1 / -1; }
   .tc-ms-kod { column-gap: var(--b-2); }
   .tc-ms-kod .tc-kopyala { margin-inline-start: calc(-1 * var(--b-2)); }

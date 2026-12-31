@@ -83,7 +83,7 @@
 .tc-mk-uyari[data-ton="hata"] { border-left-color: var(--stop); }
 .tc-mk-logo-durum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0 0 var(--b-3); }
 
-.tc-mk-onay, .tc-mk-talep { display: grid; gap: var(--b-2); margin-bottom: var(--b-3); padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); }
+.tc-mk-onay, .tc-mk-talep { display: grid; gap: var(--b-2); padding: var(--b-3) var(--b-4); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel); }
 .tc-mk-onay-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-mk-onay-bilgi { flex: 1 1 auto; min-width: 0; font-size: var(--yazi-s); color: var(--muted); }
 .tc-mk-neden { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2); }

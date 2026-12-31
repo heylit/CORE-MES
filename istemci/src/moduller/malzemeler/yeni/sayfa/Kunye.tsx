@@ -152,7 +152,7 @@ export function Kunye(o: KunyeOzellikleri) {
   );
 }
 
-// Taslakta onayı durduran ve önerilen boş alanlar tek satırda. Öteki kartta önerilen alan künyede kendi satırında yazar; burada yalnız
+// Taslakta onayı durduran ve önerilen boş alanlar tek satırda; künye onları yinelemez. Öteki kartta önerilen alan künyede kendi satırında yazar; burada yalnız
 // ayarda zorunlu olup künyede satırı olmayan alan söylenir.
 export function EksikBilgi({ eksik, kunyede, taslak, onayAkisi, tamamla }: {
   eksik: EksikOzeti; kunyede: readonly string[]; taslak: boolean; onayAkisi: boolean; tamamla: (() => void) | null;

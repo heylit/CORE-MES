@@ -71,7 +71,7 @@ describe('4715 kart sayfası: bölüm kalemi', () => {
     yeniEkranAc(`${KART}?sekme=teknik`);
     await screen.findByRole('button', { name: 'Teknik özellikler bölümünü değiştir' });
     expect(screen.getByRole('heading', { name: 'Eşdeğerler ve diğer adlar' })).toBeTruthy();
-    expect(kalemler()).toEqual(['Teknik özellikler', 'Kod ve açıklamalar']);
+    expect(kalemler()).toEqual(['Kod ve açıklamalar', 'Teknik özellikler']);
   });
 
   test('okuyanda ve kilitli pasif kartta kalem yoktur', async () => {

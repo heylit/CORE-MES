@@ -278,10 +278,11 @@ describe('mamulde önemli alanlar', () => {
     expect(screen.queryByLabelText('Teknik resim')).toBeNull();
   });
 
-  test('taslakta onay için gerekenler önce ve ayrı; Tamamla onların bölümünü açar. Aktif kartta yalnız künyede satırı olmayan söylenir', async () => {
+  test('taslakta onay için gerekenler önce ve ayrı, künye onları yinelemez; Tamamla onların bölümünü açar. Aktif kartta yalnız künyede satırı olmayan söylenir', async () => {
     const g = { ad: 'ORN', resim: '' };
     ac('mamul', g, { onay: { durum: 'taslak' } }, { musteri: true, resim: true });
     expect(await screen.findByText('Onay için gerekli: teknik resim no, müşteri parça no. Eksik bilgi: net ağırlık.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Net ağırlık yaz' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Tamamla' }));
     expect(await screen.findByRole('textbox', { name: /^Müşteri parça no/ })).toBeTruthy();
     cleanup();

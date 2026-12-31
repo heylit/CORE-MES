@@ -88,13 +88,15 @@ export function KartBilgisi({ kart, kartlar, yetki, b, mesgul, ac, talepIslemi, 
   );
 }
 
-// Teknik sekmenin föyü: eşdeğerler, teknik ve ek özellikler, kod ve açıklamalar, karttaki operasyonlar.
+// Teknik sekmenin föyü. Kısa bölümler önce: uzun özellik listesi sona kalınca iki sütun dengelenir.
 export function KartTeknik({ kart, b, yetki, git }: Pick<Ozellikler, 'kart' | 'b' | 'yetki' | 'git'>) {
   if (!teknikBolumuVar(kart.kayit, b)) return null;
+  const veri = K.foyVerisi(kart.kayit, b);
+  const uzun = (baslik: string) => baslik === 'Teknik özellikler';
   return (
     <Kart>
       <Foy
-        veri={K.foyVerisi(kart.kayit, b)} suz={teknikMi} basliksiz agirlik={false} duzenle={bolumDuzenle(kart, yetki, b, git)}
+        veri={{ ...veri, bolumler: [...veri.bolumler.filter((f) => !uzun(f.baslik)), ...veri.bolumler.filter((f) => uzun(f.baslik))] }} suz={teknikMi} basliksiz agirlik={false} duzenle={bolumDuzenle(kart, yetki, b, git)}
         bolumAdi={(baslik) => BOLUM_ADI[baslik] ?? baslik}
       />
     </Kart>

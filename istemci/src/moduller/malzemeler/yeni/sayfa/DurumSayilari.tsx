@@ -61,7 +61,7 @@ export function DurumSayilari({ d, sonAlis, birim }: { d: KartDurumu; sonAlis: F
 function Liste({ s }: { s: DurumSutunu }) {
   const ad = AD[s.tur].soru;
   return (
-    <section className="tc-ms-liste-bolum" aria-label={ad}>
+    <section className="tc-ms-liste-bolum" data-tur={s.tur} aria-label={ad}>
       <h3>{ad}</h3>
       {s.hal === 'yukleniyor' ? <p className="tc-ms-not" role="status">Yükleniyor</p>
         : s.hal === 'hata' ? <p className="tc-ms-not" role="status">Okunamadı <Dugme simge="rotate" onClick={s.yenile}>Yenile</Dugme></p>

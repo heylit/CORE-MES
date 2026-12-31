@@ -28,7 +28,7 @@ const ILK_SATIR = `${TABLO} tr[data-r="0"]`, TUR_HUCRESI = `${ILK_SATIR} > th + 
 
 const LOGO_SATIRI = '.tc-mk-logo-serit', LISTE = '.tc-mk-tablo-kutu';
 const TASLAK = `${LISTE} tr[data-satir="logo-910001"]`, BEKLEYEN = `${LISTE} tr[data-satir="orn-bekleyen"]`;
-const ONAY = '.tc-mk-onay', KIMLIK = '.tc-ms-kimlik';
+const ONAY = '.tc-mk-onay', KIMLIK = '.tc-ms-kod';
 
 export const gosterimler: readonly GosterimTanimi[] = [
   {
