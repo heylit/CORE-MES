@@ -30,6 +30,13 @@ export function cizimTuru(ad: string): CizimTuru | null {
   return null;
 }
 
+// Gönderim sırası (5824): kartın ilk modeli yayına girer. Süre hesabı bazı cepleri IGES'te okuyamadığı için aynı parçanın STEP'i önce
+// gider; IGES sona kalır, ötekilerin seçim sırası değişmez.
+const igesMi = (ad: string): boolean => /\.(iges|igs)$/i.test(ad);
+export function gonderimSirasi<T extends { dosya: File }>(liste: readonly T[]): T[] {
+  return [...liste.filter((x) => !igesMi(x.dosya.name)), ...liste.filter((x) => igesMi(x.dosya.name))];
+}
+
 export const CIZIM_KABULU = '.pdf,.step,.stp,.iges,.igs';
 
 // Raf iki gruba ayrılır (3305 a): kullanıcı türü grup başlığından okur; dosyanın türü yine uzantıdan gelir (`cizimTuru`). Sıra Resimler paneliyle aynıdır.

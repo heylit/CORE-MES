@@ -4,7 +4,7 @@ import { Dugme, Girdi, Rozet, Simge, type RozetTonu } from '../../../../ortak/ar
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { DosyaHatasi, malzemeBelgesiYukle, useMalzemeResimYetkisi } from '../../../cizimler/disari.ts';
 import { useSihirbaz } from './baglam.ts';
-import { CIZIM_GRUPLARI, cizimEkle, cizimHedefi, dosyaHedefi, hedefMetni, ortadanKisalt, rafVar, tasimaIletisi, type BekleyenCizim, type CizimDurumu, type CizimGrubu } from './cizim-rafi.ts';
+import { CIZIM_GRUPLARI, cizimEkle, cizimHedefi, dosyaHedefi, gonderimSirasi, hedefMetni, ortadanKisalt, rafVar, tasimaIletisi, type BekleyenCizim, type CizimDurumu, type CizimGrubu } from './cizim-rafi.ts';
 import type { Sihirbaz } from './baglam.ts';
 
 const DURUM: Readonly<Record<CizimDurumu, { ad: string; ton: RozetTonu }>> = {
@@ -153,7 +153,7 @@ export function useCizimYukleme(s: Pick<Sihirbaz, 'taslak' | 'kartlar' | 'ciziml
   const { taslak: d, kartlar, cizimler, cizimlerYaz, bildir, tazeleArttir } = s;
   const [suruyor, suruyorYaz] = useState(false);
   const no = d.id ? kartlar.find((k) => k.kimlik === d.id)?.no : undefined;
-  const bekleyen = cizimler.find((c) => c.durum === 'bekler');
+  const bekleyen = gonderimSirasi(cizimler).find((c) => c.durum === 'bekler');
   useEffect(() => {
     if (!no || !bekleyen || suruyor) return;
     suruyorYaz(true);

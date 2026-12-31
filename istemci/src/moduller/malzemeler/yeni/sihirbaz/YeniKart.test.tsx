@@ -687,8 +687,8 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     expect(within(raf).getAllByText('ORN-2045-01 · Rev B')).toHaveLength(2);
     expect(yukleme.cagrilar).toHaveLength(0);
     fireEvent.click(within(raf).getByRole('button', { name: 'ORN-2045-01_Rev-B.step kaldır' }));
-    // 4343 a: ikinci modeli (5817: IGES) sunucu taslak bırakır (ilk model yayında); raf onu Taslak gösterir.
-    fireEvent.change(girdi, { target: { files: [new File(['y'], 'ORN-2045-01_Rev-B.step'), new File(['t'], 'TASLAK-ORN-2045-02.igs')] } });
+    // 5824: IGES önce seçilse de STEP önce gider. 4343 a: ikinci modeli (5817: IGES) sunucu taslak bırakır (ilk model yayında); raf onu Taslak gösterir.
+    fireEvent.change(girdi, { target: { files: [new File(['t'], 'TASLAK-ORN-2045-02.igs'), new File(['y'], 'ORN-2045-01_Rev-B.step')] } });
     // 3479: dosya başına no ve revizyon karttan dolu açılır; düzenlenen yalnız o dosyayla gider, "Karttan al" geri döndürür.
     const pdfKare = within(resimGrubu).getByRole('listitem', { name: 'ORN-2045-01_Rev-B.pdf' });
     fireEvent.click(within(pdfKare).getByRole('button', { name: 'ORN-2045-01_Rev-B.pdf teknik resim no ve revizyonu düzenle' }));

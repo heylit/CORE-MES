@@ -76,6 +76,15 @@ describe('toplu eklenen kartlara 3B model ve PDF', () => {
     expect(gidenler()).toMatchObject([{ no: 101, ad: 'ORN-10_B.igs', tur: '3b-model' }, { no: 102, ad: 'ORN-20.IGES', tur: '3b-model' }]);
   });
 
+  test('5824: aynı kartın IGES\'i önce seçilse de STEP önce gider', async () => {
+    await ac();
+    sec(dosya('ORN-10_B.igs'), dosya('ORN-10_B.step'));
+    fireEvent.click(satir('ORN-10_B.step').getByRole('button', { name: 'ORN-KOD-1 kartına bağla' }));
+    yukle(2);
+    expect(await screen.findByText('2 dosya gitti.')).toBeTruthy();
+    expect(gidenler()).toMatchObject([{ no: 101, ad: 'ORN-10_B.step' }, { no: 101, ad: 'ORN-10_B.igs' }]);
+  });
+
   test('revizyonu farklı dosya önerilen karta bağlanınca dosyadaki revizyonla gider; elle değiştirilebilir', async () => {
     await ac();
     sec(dosya('ORN-10 Rev C.pdf'), dosya('ORN-20 Rev D.pdf'));
