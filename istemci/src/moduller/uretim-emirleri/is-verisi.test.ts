@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { IsEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import type { Adim } from './adim-tablosu.ts';
-import { birimYaz, duruslar, eksikGirdiler, isAnlari, isSayilari, olculenBirim, oncekiIsler, parcaMetni, planFarki, verdigi, yettigiAdet, yuzdeFarki, type IsMalzemesi, type MalzemeIsi } from './is-verisi.ts';
+import { birimYaz, duruslar, eksikGirdiler, isAnlari, isSayilari, olculenBirim, oncekiIsler, parcaMetni, planFarki, simdiGirdisi, verdigi, yettigiAdet, yuzdeFarki, type IsGirdisi, type IsMalzemesi, type MalzemeIsi } from './is-verisi.ts';
 
 // 5767: iş emri penceresinin sayıları. Veriler uydurmadır.
 const saat = (s: string) => `2026-11-11T${s}:00.000Z`;
@@ -94,5 +94,17 @@ describe('5767 malzeme', () => {
     expect(eksikGirdiler(bu([cubuk, girdi({ istasyonda: '96' }), girdi({ tasinan: true })]))).toEqual([cubuk]);
     expect(yettigiAdet(bu([cubuk]), cubuk)).toBe(20);
     expect(eksikGirdiler(undefined)).toEqual([]);
+  });
+  const cumle = (l: IsMalzemesi[], ek: object = {}) => {
+    const a = adim({ durum: 'bekliyor', sistemStatusu: 'malzeme', nedenler: [], tedarik: [], maddeler: [], onaylar: [], elleEksikler: [], ...ek });
+    const mg = { acik: () => true, kisa: (_: string, ad: string) => ad } as unknown as IsGirdisi['mg'];
+    const isi = bu(l);
+    return simdiGirdisi({ emirId: 5, a, is: is(20), isler: [], adimlar: [], mg }, { bu: isi, eksik: eksikGirdiler(isi), onceki: { verenler: [], bitmeyen: [], belirsiz: false }, satirlar: [], hedef: 48, kalan: 48, bekleyen: 0, hurda: 0, saglam: 0, birimDk: null });
+  };
+  it('iki eksik malzemede yetecek adet en azı olandan', () => {
+    expect(cumle([girdi(), girdi({ malzemeId: 10, istasyonda: '14' })]).malzeme?.adetlik).toBe(7);
+  });
+  it('terminale gönderilmemiş olmak durduran hazırlık eksiği sayılmaz; kendi cümlesi vardır', () => {
+    expect(cumle([], { maddeler: ['yayin', 'cnc'].map((m) => ({ madde: m, hal: 'eksik', ham: 'eksik' })) }).durduran).toHaveLength(1);
   });
 });
