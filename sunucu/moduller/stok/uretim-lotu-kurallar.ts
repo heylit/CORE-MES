@@ -3,8 +3,9 @@
 // -D ve -E doğar, -C1 doğmaz; geçmiş soy tablosundadır (T5).
 
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { bindenMetin, iptalKartIletisi, KALITE_DURUMU_ADI } from './kurallar.ts';
+import { binde, bindenMetin, iptalKartIletisi, KALITE_DURUMU_ADI } from './kurallar.ts';
 import type { IptalKart } from './kurallar.ts';
+import { YUVARLAMA, type GirdiPayi } from './hatali-pay-kurallar.ts';
 
 // I ve O rakamla, K/H/W kalite ekleriyle karışmasın diye atlanır (V4): 21 harf.
 export const LOT_HARFLERI = 'ABCDEFGJLMNPQRSTUVXYZ' as const;
@@ -54,10 +55,17 @@ export function kaliteLotu(lotNo: string | null, kaliteKarari: string | null | u
 // değildir: kolun parçası kendi lotundadır, sorulsa kişi yalnız onu seçebilirdi.
 export interface HataliLotAdayi { lotNo: string; kendi: boolean; sayildi: boolean; malzemeId: number }
 // İstasyonda öteki dalın ya da yan malzemenin lotu da durabilir: parçanın malzemesi biliniyorsa onlar aday değildir.
-export function hataliLotAdaylari(bulunan: ReadonlyMap<number, HataliLotAdayi>, malzemeler: ReadonlySet<number>): Map<number, string> {
-  const lotlar = [...bulunan].filter(([, l]) => malzemeler.size === 0 || malzemeler.has(l.malzemeId));
+// artikta: içinde yalnız yuvarlama artığı kalan lotlar (5770); parça duran başka lot varken onlar sorulmaz.
+export function hataliLotAdaylari(bulunan: ReadonlyMap<number, HataliLotAdayi>, malzemeler: ReadonlySet<number>, artikta: ReadonlySet<number> = new Set()): Map<number, string> {
+  const uygunlar = [...bulunan].filter(([, l]) => malzemeler.size === 0 || malzemeler.has(l.malzemeId)), dolu = uygunlar.filter(([id]) => !artikta.has(id));
+  const lotlar = dolu.length > 0 ? dolu : uygunlar;
   const kendiVar = lotlar.some(([, l]) => l.kendi);
   return new Map(lotlar.filter(([, l]) => !kendiVar || l.kendi || l.sayildi).map(([id, l]) => [id, l.lotNo]));
+}
+// Lotta duran, bir parçaya yetmiyorsa ve yuvarlama kadarsa parça değil, bölünme artığıdır. Payı bilinmeyen adımda karar verilmez.
+export function artikLotlar(duran: readonly { id: number; miktar: string }[], pay: readonly GirdiPayi[], adet: number): Set<number> {
+  const enAz = pay.reduce<bigint | null>((m, k) => (m === null || k.miktar < m ? k.miktar : m), null);
+  return new Set(enAz === null ? [] : duran.filter((d) => binde(d.miktar) <= YUVARLAMA && binde(d.miktar) * BigInt(adet) < enAz).map((d) => d.id));
 }
 // Hatalı parçanın aranacağı malzemeler: parça ilerleyen malzemenin lotundadır (4706); adımdaki parça onu içermiyorsa kendi malzemesinin. İşte
 // birbirinin yerine geçen kartlar aynı malzemedir: değişimden önce verilen lot da parçanın olabilir. Boş: parçanın malzemesi bilinmiyor.
