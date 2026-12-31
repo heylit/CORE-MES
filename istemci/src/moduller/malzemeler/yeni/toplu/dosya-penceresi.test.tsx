@@ -41,22 +41,22 @@ async function ac(okuma: () => Promise<unknown> = () => Promise.resolve([])) {
     return <DosyaPenceresi kartlar={KARTLAR} b={b} kapat={kapat} />;
   }
   render(<QueryClientProvider client={istemci}><Kapsam /></QueryClientProvider>);
-  await screen.findByLabelText('PDF ve STEP dosyalarını seç');
+  await screen.findByLabelText('PDF, STEP ve IGES dosyalarını seç');
 }
 const dosya = (ad: string, icerik = ad) => new File([icerik], ad);
-const sec = (...l: File[]) => { fireEvent.change(screen.getByLabelText('PDF ve STEP dosyalarını seç'), { target: { files: l } }); };
+const sec = (...l: File[]) => { fireEvent.change(screen.getByLabelText('PDF, STEP ve IGES dosyalarını seç'), { target: { files: l } }); };
 const satir = (ad: string) => within(screen.getByRole('listitem', { name: ad }));
 const yukle = (n: number) => { fireEvent.click(screen.getByRole('button', { name: `Yükle (${String(n)})` })); };
 
 beforeEach(() => { sahne.gidenler.length = 0; sahne.belgeler.clear(); sahne.engel = null; kapat.mockClear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
-describe('toplu eklenen kartlara STEP ve PDF', () => {
+describe('toplu eklenen kartlara 3B model ve PDF', () => {
   test('dosyalar kartına eşlenir; "Yükle" denmeden gitmez, kartsız dosya gönderilmez', async () => {
     await ac();
     sec(dosya('ORN-10_B.pdf'), dosya('ORN-20.step'), dosya('baska.pdf'), dosya('parca.sldprt'));
     expect(await screen.findByText('2 dosya hazır, 1 dosya kart bekliyor.')).toBeTruthy();
-    expect(screen.getByText('Yalnız PDF ve STEP eklenir. Alınmayan 1 dosya: parca.sldprt.')).toBeTruthy();
+    expect(screen.getByText('Yalnız PDF, STEP ve IGES eklenir. Alınmayan 1 dosya: parca.sldprt.')).toBeTruthy();
     expect(satir('ORN-10_B.pdf').getByText('ORN-10 · Rev B')).toBeTruthy();
     expect(satir('baska.pdf').getByText('Adından kart bulunamadı')).toBeTruthy();
     expect(gidenler()).toEqual([]);
@@ -65,6 +65,15 @@ describe('toplu eklenen kartlara STEP ve PDF', () => {
     expect(gidenler()).toEqual([
       { no: 101, ad: 'ORN-10_B.pdf', tur: 'teknik-resim', resimNo: 'ORN-10', antetRev: 'B', acilis: true }, { no: 102, ad: 'ORN-20.step', tur: '3b-model', resimNo: 'ORN-20', antetRev: 'A', acilis: true },
     ]);
+  });
+
+  test('5817: IGES de 3B model olarak kartına gider', async () => {
+    await ac();
+    expect(screen.getByLabelText<HTMLInputElement>('PDF, STEP ve IGES dosyalarını seç').accept).toBe('.pdf,.step,.stp,.iges,.igs');
+    sec(dosya('ORN-10_B.igs'), dosya('ORN-20.IGES'));
+    yukle(2);
+    expect(await screen.findByText('2 dosya gitti.')).toBeTruthy();
+    expect(gidenler()).toMatchObject([{ no: 101, ad: 'ORN-10_B.igs', tur: '3b-model' }, { no: 102, ad: 'ORN-20.IGES', tur: '3b-model' }]);
   });
 
   test('revizyonu farklı dosya önerilen karta bağlanınca dosyadaki revizyonla gider; elle değiştirilebilir', async () => {
@@ -178,7 +187,7 @@ describe('toplu eklenen kartlara STEP ve PDF', () => {
     const okuma = () => (bozuk ? Promise.reject(new Error('yok')) : Promise.resolve([]));
     const p = ac(okuma);
     expect(await screen.findByText('Kartların bugünkü hâli okunamadı.')).toBeTruthy();
-    expect(screen.queryByLabelText('PDF ve STEP dosyalarını seç')).toBeNull();
+    expect(screen.queryByLabelText('PDF, STEP ve IGES dosyalarını seç')).toBeNull();
     bozuk = false;
     fireEvent.click(screen.getByRole('button', { name: /dene|yenile/i }));
     await p;

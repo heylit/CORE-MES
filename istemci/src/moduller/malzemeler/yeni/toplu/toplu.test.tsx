@@ -370,17 +370,17 @@ describe('toplu malzeme ekleme', () => {
     expect(kayitlar(istekler).map((k) => (k.kayit['onay'] as { durum: string }).durum)).toEqual(['taslak']);
   });
 
-  it('"STEP ve PDF ekle" yalnız mamul ya da yarı mamul açılınca çıkar; pencere açılan kartları tanır', async () => {
+  it('"3B model ve PDF ekle" yalnız mamul ya da yarı mamul açılınca çıkar; pencere açılan kartları tanır', async () => {
     sunucu();
     yeniEkranAc(ADRES);
     await yapistir(0, 'Malzeme / ad', '6082 Ø40x3000');
     fireEvent.click(dugme('Taslağa kaydet (1)'));
     await screen.findByText('1 malzeme taslağa düştü.');
-    expect(screen.queryByRole('button', { name: 'STEP ve PDF ekle' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '3B model ve PDF ekle' })).toBeNull();
     await yapistir(1, 'Malzeme türü', 'Tür\tAd\tResim no\nMamul\tORN gövde\tORN-R-1');
     fireEvent.click(dugme('Taslağa kaydet (1)'));
-    fireEvent.click(await screen.findByRole('button', { name: 'STEP ve PDF ekle' }));
-    fireEvent.change(await screen.findByLabelText('PDF ve STEP dosyalarını seç'), { target: { files: [new File(['x'], 'orn_r_1.pdf')] } });
+    fireEvent.click(await screen.findByRole('button', { name: '3B model ve PDF ekle' }));
+    fireEvent.change(await screen.findByLabelText('PDF, STEP ve IGES dosyalarını seç'), { target: { files: [new File(['x'], 'orn_r_1.pdf')] } });
     expect(await screen.findByText('1 dosya hazır.')).toBeTruthy();
   });
 

@@ -42,7 +42,7 @@ export function CizimRafi({ serit = false }: { serit?: boolean }) {
   const ekle = (dosyalar: readonly File[], tur: CizimGrubu['tur']) => {
     cizimlerYaz((l) => {
       const s = cizimEkle(l, dosyalar, tur);
-      if (s.reddedilen.length) bildir(`Yalnız PDF ve STEP eklenir: ${s.reddedilen.join(', ')}.`, 'hata');
+      if (s.reddedilen.length) bildir(`Yalnız PDF, STEP ve IGES eklenir: ${s.reddedilen.join(', ')}.`, 'hata');
       const tasima = tasimaIletisi(s.tasinan, s.liste);
       if (tasima !== null) bildir(tasima, 'bilgi');
       return s.liste;

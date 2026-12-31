@@ -23,7 +23,7 @@ function dosyaKarti(k: KatalogKarti, b: KuralBaglami): DosyaKarti {
   return { kimlik: k.kimlik, no: k.no, kod: k.kayit.com.kod ?? '', ad: K.finalAd(k.kayit, b), resimNo: resimNo(k.kayit), rev: resimRevizyonu(k.kayit), yeni: durum === 'taslak' || durum === 'onayda' };
 }
 
-// Toplu tablodan açılan kartlara STEP ve PDF (5550 D2). Dosyalar yalnız bu pencerede durur; "Yükle" denmeden hiçbiri gitmez.
+// Toplu tablodan açılan kartlara 3B model ve PDF (5550 D2). Dosyalar yalnız bu pencerede durur; "Yükle" denmeden hiçbiri gitmez.
 export function DosyaPenceresi({ kartlar, b, kapat }: { kartlar: readonly KatalogKarti[]; b: KuralBaglami; kapat: () => void }) {
   const istemci = useQueryClient();
   const [okuma, okumaYaz] = useState<'okunuyor' | 'tamam' | 'hata'>('okunuyor');
@@ -55,7 +55,7 @@ export function DosyaPenceresi({ kartlar, b, kapat }: { kartlar: readonly Katalo
   const ekle = (dosyalar: readonly File[]) => {
     const yeni = dosyalar.flatMap((dosya) => { const tur = cizimTuru(dosya.name); return tur === null ? [] : [{ anahtar: `${dosya.name}|${String(dosya.size)}|${String(dosya.lastModified)}`, dosya, tur }]; });
     const alinmayan = dosyalar.filter((d) => cizimTuru(d.name) === null).map((d) => d.name);
-    mesajYaz(alinmayan.length === 0 ? null : `Yalnız PDF ve STEP eklenir. Alınmayan ${String(alinmayan.length)} dosya: ${alinmayan.slice(0, 3).join(', ')}${alinmayan.length > 3 ? ' ve ötekiler' : ''}.`);
+    mesajYaz(alinmayan.length === 0 ? null : `Yalnız PDF, STEP ve IGES eklenir. Alınmayan ${String(alinmayan.length)} dosya: ${alinmayan.slice(0, 3).join(', ')}${alinmayan.length > 3 ? ' ve ötekiler' : ''}.`);
     listeYaz((l) => esleyerekEkle(l, yeni, hedefler));
   };
   const degistir = (anahtar: string, p: Partial<EklenenDosya>) => { listeYaz((l) => l.map((x) => (x.anahtar === anahtar ? { ...x, ...p } : x))); };
@@ -81,7 +81,7 @@ export function DosyaPenceresi({ kartlar, b, kapat }: { kartlar: readonly Katalo
   const ozet = [dusen > 0 && `${String(dusen)} dosya gönderilemedi`, hazir > dusen && `${String(hazir - dusen)} dosya hazır`, kartsiz > 0 && `${String(kartsiz)} dosya kart bekliyor`, giden > 0 && `${String(giden)} dosya gitti`].filter((x) => x !== false).join(', ');
   return (
     <Pencere
-      acik kapat={kapatIste} baslik="STEP ve PDF ekle" tur="yan" yaziSorusu={false}
+      acik kapat={kapatIste} baslik="3B model ve PDF ekle" tur="yan" yaziSorusu={false}
       alt={soruyor
         ? <><span className="tc-mt-dosya-soru" role="alert">{suruyor ? 'Yükleme sürüyor.' : `${String(liste.length - giden)} dosya gönderilmedi.`} Kapatınca kalanlar silinir.</span><Dugme onClick={() => { soruyorYaz(false); }}>Kalsın</Dugme><Dugme tur="tehlike" onClick={kapat}>Kapat</Dugme></>
         : <><Dugme onClick={kapatIste}>Kapat</Dugme>{suruyor
@@ -93,9 +93,9 @@ export function DosyaPenceresi({ kartlar, b, kapat }: { kartlar: readonly Katalo
       {okuma === 'tamam' && (
         <div className="tc-mt-dosyalar">
           <label className="tc-mt-birak" onDragOver={(e) => { e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (!suruyor) ekle([...e.dataTransfer.files]); }}>
-            <Simge ad="upload" /><span>PDF ve STEP dosyalarını bırak ya da seç</span>
+            <Simge ad="upload" /><span>PDF, STEP ve IGES dosyalarını bırak ya da seç</span>
             <small>Dosya, adındaki teknik resim no ile kartına bağlanır. Sayfa yenilenirse yeniden seçilir.</small>
-            <input type="file" multiple accept={CIZIM_KABULU} disabled={suruyor} aria-label="PDF ve STEP dosyalarını seç" onChange={(e) => { ekle([...(e.target.files ?? [])]); e.target.value = ''; }} />
+            <input type="file" multiple accept={CIZIM_KABULU} disabled={suruyor} aria-label="PDF, STEP ve IGES dosyalarını seç" onChange={(e) => { ekle([...(e.target.files ?? [])]); e.target.value = ''; }} />
           </label>
           {mesaj !== null && <Bant ton="uyari" rol="status">{mesaj}</Bant>}
           {ozet !== '' && <p className="tc-mt-dosya-ozet" role="status">{ozet}.</p>}

@@ -3,8 +3,8 @@ import { CIZIM_GRUPLARI, cizimEkle, cizimTuru, dosyaHedefi, hedefMetni, ortadanK
 import type { Taslak } from './durum.ts';
 
 describe('3242 d çizim rafı kuralları', () => {
-  test('PDF teknik resim, STEP ve STP 3B model; öteki biçim alınmaz', () => {
-    expect(['a.pdf', 'b.PDF', 'c.step', 'd.STP', 'e.dxf', 'f.iges', 'g'].map(cizimTuru)).toEqual(['teknik-resim', 'teknik-resim', '3b-model', '3b-model', null, null, null]);
+  test('PDF teknik resim, STEP ve IGES 3B model; öteki biçim alınmaz', () => {
+    expect(['a.pdf', 'b.PDF', 'c.step', 'd.STP', 'e.iges', 'f.IGS', 'g.dxf', 'h'].map(cizimTuru)).toEqual(['teknik-resim', 'teknik-resim', '3b-model', '3b-model', '3b-model', '3b-model', null, null]);
   });
 
   test('aynı ad ve boyuttaki dosya iki kez eklenmez; desteklenmeyen adıyla döner', () => {
@@ -25,7 +25,7 @@ describe('3242 d çizim rafı kuralları', () => {
   });
 
   test('3305 a: raf iki grup, sıra 3B model sonra teknik resim; her grup kendi biçimini kabul eder', () => {
-    expect(CIZIM_GRUPLARI.map((g) => [g.tur, g.ad, g.kabul])).toEqual([['3b-model', '3B model', '.step,.stp'], ['teknik-resim', 'Teknik resim', '.pdf']]);
+    expect(CIZIM_GRUPLARI.map((g) => [g.tur, g.ad, g.kabul])).toEqual([['3b-model', '3B model', '.step,.stp,.iges,.igs'], ['teknik-resim', 'Teknik resim', '.pdf']]);
   });
 
   test('3305 a: başka grubun alanına bırakılan dosya kendi türüyle girer, taşınan sayılır ve bir sonraki eklemede vurgu kalkar', () => {
