@@ -128,28 +128,30 @@ export function kapanisFasonu(parcalar: readonly FasonParcasi[]): KapanisMaddeBi
 }
 
 // Sayım düşünce geri çevrilen parçanın kalitesi (1214 O-1): parça ileri çevrilirken sayımın kalitesini almış olabilir (138 a); geri
-// dönen, ileri çevirmenin kaynak kalitesine döner. İleri çevirmeler en yenisi önce gelir; daha önce geri çevrilen kadarı en yenilerden
-// düşülür (geri çevirme en yeniden başlar). Kaydı yetmeyen kısım (eski kayıt) varsayılan kaliteyle döner. Miktarlar binde.
-export function geriCevirmeKaliteleri(
-  ileri: readonly { miktar: bigint; kaynakKalite: KaliteDurumu }[], geriCevrilen: bigint, istenen: bigint, varsayilan: KaliteDurumu,
-): { kalite: KaliteDurumu; miktar: bigint }[] {
+// dönen, ileri çevirmenin kaynak kalitesine döner, en son çevrilen önce. Hareketler eskiden yeniye okunur; kalite, parçanın önceki hâldeki
+// kalitesidir. Daha önce dönen, o kaliteden çevrilenlerin en yenisini kapatır: sayı azaltılıp yeniden artırılınca hangi parçanın döndüğü yalnız
+// toplamdan bilinmez (5558). Kaydı yetmeyen kısım (eski kayıt) varsayılan kaliteyle döner. Miktarlar binde.
+export interface StatuCevirmesi { ileri: boolean; kalite: KaliteDurumu; miktar: bigint }
+export function geriCevirmeKaliteleri(hareketler: readonly StatuCevirmesi[], istenen: bigint, varsayilan: KaliteDurumu): { kalite: KaliteDurumu; miktar: bigint }[] {
+  const duran: { kalite: KaliteDurumu; miktar: bigint }[] = [];
+  const dus = (satirlar: readonly (typeof duran)[number][], miktar: bigint): bigint => satirlar.reduce((kalan, x) => {
+    const m = x.miktar < kalan ? x.miktar : kalan;
+    x.miktar -= m;
+    return kalan - m;
+  }, miktar);
+  for (const { ileri, kalite, miktar } of hareketler) {
+    if (ileri) duran.unshift({ kalite, miktar });
+    else dus(duran, dus(duran.filter((x) => x.kalite === kalite), miktar));
+  }
   const sonuc: { kalite: KaliteDurumu; miktar: bigint }[] = [];
-  const ekle = (kalite: KaliteDurumu, miktar: bigint) => {
-    const son = sonuc.at(-1);
-    if (son?.kalite === kalite) son.miktar += miktar;
-    else sonuc.push({ kalite, miktar });
-  };
-  let atla = geriCevrilen, kalan = istenen;
-  for (const h of ileri) {
-    if (kalan <= 0n) break;
-    let m = h.miktar;
-    if (atla > 0n) { const d = atla < m ? atla : m; atla -= d; m -= d; }
-    if (m <= 0n) continue;
-    const al = m < kalan ? m : kalan;
-    ekle(h.kaynakKalite, al);
+  let kalan = istenen;
+  for (const { kalite, miktar } of [...duran, { kalite: varsayilan, miktar: istenen }]) {
+    const al = miktar < kalan ? miktar : kalan, son = sonuc.at(-1);
+    if (al <= 0n) continue;
+    if (son?.kalite === kalite) son.miktar += al;
+    else sonuc.push({ kalite, miktar: al });
     kalan -= al;
   }
-  if (kalan > 0n) ekle(varsayilan, kalan);
   return sonuc;
 }
 // 5420: istasyonda bir hâle çevrilmiş, hâlâ o hâlde bekleyen parçanın önceki hâli, en son çevrilen önce. Hareketler eskiden yeniye okunur: önceki hâline

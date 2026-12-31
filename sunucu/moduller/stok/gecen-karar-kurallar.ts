@@ -314,8 +314,9 @@ export const girisUzakligi = (aranan: KaliteDurumu, yazilan: KaliteDurumu, sartl
 // Önceki adıma dönen parçaların oradaki bugünkü hâli, adetle. miktar: hepsinin miktarı. gec: beklerken ilerlemiş parça, o ilerideyken verilmiş kararla
 // bugün serbest, kırmızı olabilir mi. Malzemesinin kararını da bekliyor olabilecek parça serbest sayılmaz.
 // kararBitti: işte parçanın bekleyebileceği karar kalmadı.
+// bilinmez (5558): sayım hesabı dönen parçayı tanımıyor (hatalıyken şartlı kabul edilmiştir); alındığı adımın kendi kararını bekler, önceki adımınkini değil.
 // ham (5487): dönen, parçanın ham maddesidir; hangi kaliteyle çıkmış olursa olsun reddedilmişinki kırmızı döner.
-export type DonenHaller = Readonly<Record<ParcaHali, number>> & { readonly miktar?: bigint; readonly ham?: true; readonly kararBitti?: true; readonly gec: { readonly serbest: boolean; readonly red: boolean } };
+export type DonenHaller = Readonly<Record<ParcaHali, number>> & { readonly miktar?: bigint; readonly ham?: true; readonly kararBitti?: true; readonly bilinmez?: true; readonly gec: { readonly serbest: boolean; readonly red: boolean } };
 interface KaliteMiktari { kalite: KaliteDurumu; miktar: bigint }
 export interface DonenCikis<T> { cikis: T; miktar: bigint; paylar: KaliteMiktari[] }
 const donenAdet = (h: DonenHaller): number => h.serbest + h.bekleyen + h.red;
@@ -348,7 +349,7 @@ export function beklerDonenler(miktar: bigint, haller: DonenHaller): (yazilan: r
     const yazildigiGibi = enAzi(disarida, fark < 0n ? -fark : 0n);
     disarida -= yazildigiGibi;
     fark += yazildigiGibi;
-    if ((fark < 0n && !haller.gec.serbest) || (fark <= kirinti && fark >= -kirinti)) return [...yazilan];
+    if ((fark > 0n && haller.bilinmez === true) || (fark < 0n && !haller.gec.serbest) || (fark <= kirinti && fark >= -kirinti)) return [...yazilan];
     return yazilan.flatMap((x) => {
       const degisen = bekler(x) ? enAzi(x.miktar, fark < 0n ? -fark : 0n) : enAzi(x.miktar, fark > 0n ? fark : 0n);
       fark += bekler(x) ? degisen : -degisen;

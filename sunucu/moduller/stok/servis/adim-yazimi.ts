@@ -545,10 +545,10 @@ async function cevirmeyiGeriAl(db: Db, y: UretimYazimi, c: Cevirme & { miktar: b
     const eksiden = a.partiId === null ? enAzi(a.miktar, eksiKalan) : 0n;
     eksiKalan -= eksiden;
     // 1214 O-1: parça ileri çevrilmeden önceki kalitesine döner; lotsuz eksiden çevrilen serbest eksiyi kapatır.
-    const ileri = await sorgular.emrinStatuCevirmeleri(db, {
+    const cevirmeler = await sorgular.emrinStatuCevirmeleri(db, {
       uretimEmriId: y.uretimEmriId, malzemeId: c.malzemeId, konumId: y.konumId, partiId: a.partiId, kaynakStatuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId, hedefKalite: a.kaliteDurumu,
     });
-    const yazilan = geriCevirmeKaliteleri(ileri.ileri.map((h) => ({ miktar: binde(h.miktar), kaynakKalite: h.kaynakKalite })), binde(ileri.geriCevrilen), a.miktar, a.kaliteDurumu);
+    const yazilan = geriCevirmeKaliteleri(cevirmeler.map((h) => ({ ...h, miktar: binde(h.miktar) })), a.miktar, a.kaliteDurumu);
     // 5401: teslim alınmadan ya da ara adımı atlanarak sayılmış parça yerinde de bekler ya da kırmızı görünür. Dönen onu ikinci kez göstermez, açık
     // eksiyi serbest kapatır.
     const h = a.kaliteDurumu === 'red' ? 'red' : a.kaliteDurumu === 'karar_bekliyor' ? 'bekleyen' : null;
