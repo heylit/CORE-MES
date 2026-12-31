@@ -19,6 +19,7 @@ import { kusurluGecisiYaz } from './kusurlu-gecis.ts';
 import { type AyrilabilirParca, parcaKalitesiniCevir, type ParcaKalitesiIstegi } from './olcum-ayirmasi.ts';
 import { korumali } from './ortak.ts';
 import { besledigiEmreAyir, ustIstekiKirmizilar } from './rezerve.ts';
+import { onaylananiPartilereAyir } from './rezerve-paylastir.ts';
 import { type BekleyenHal, type KararIsleyici, kararIsleyicisi } from './uygunsuzluk-karari.ts';
 import { rettedeRedineYetistir, yersizKirmizi } from './urun-hesabi.ts';
 import { kartOnce } from './yazim-tipleri.ts';
@@ -121,9 +122,15 @@ export async function kaliteKarariYansit(db: Db, g: KaliteKarariYansimasi): Prom
   const iletiler = await korumali(() => (gecis == null || isEmriId === null || gecis.yalnizAdimda(isEmriId) ? adimdakiKarar(db, g) : gecenKarar(db, {
     ...g, gecis, isEmriId, neden: g.karar === 'ret' ? ILK_PARCA_RETI : `${KALITE_KARARI}: onay`, isle: () => { gecis.kararVer(isEmriId, g.karar === 'ret'); }, ...(g.karar === 'ret' ? { urunuYetistir: rettenSonra(db, gecis, g, isEmriId) } : {}),
   })));
-  if (g.karar === 'onay') await onaylananlaEksiyiKapat(db, g.kisiId, g.uretimEmriId);
+  if (g.karar === 'onay') await onaydanSonra(db, g, binde(g.adet));
   iletiler.push(...await korumali(() => kusurluGecisiYaz(db, g)), ...await ustIstekiKirmizilar(db));
   return { uyari: tekSatir(iletiler) };
+}
+// adet: onaylanan (binde).
+async function onaydanSonra(db: Db, g: { uretimEmriId: number; isEmriId: number | null; kisiId: number }, adet: bigint): Promise<void> {
+  await onaylananlaEksiyiKapat(db, g.kisiId, g.uretimEmriId);
+  const parca = await adimParcasi(db, g.uretimEmriId, g.isEmriId, adet);
+  if (parca !== null) await onaylananiPartilereAyir(db, g, parca);
 }
 // Stokla uzlaştırılmış hesap, sırası bozuk işte stoktaki kaymayı da taşır: ürünün reddi sayımların kendisinden okunur.
 function rettenSonra(db: Db, gecis: AdimGecisi, g: { uretimEmriId: number; kisiId: number }, isEmriId: number): () => Promise<number> {
@@ -139,7 +146,7 @@ export async function ayrilanOnayiniYansit(db: Db, { gecis, ayirmaId, ...g }: Ay
   const cevir = (enCok: number): ReturnType<typeof parcaKalitesiniCevir> => parcaKalitesiniCevir(db, { ...g, enCok, kaynak: 'karar_bekliyor', hedef: 'serbest' });
   if (gecis === null || gecis.yalnizAdimda(g.isEmriId)) {
     const cevrilen = await cevir(g.enCok);
-    await onaylananlaEksiyiKapat(db, g.kisiId, g.uretimEmriId);
+    await onaydanSonra(db, g, BigInt(g.enCok) * 1000n);
     return { ...cevrilen, uyari: null };
   }
   let adimda!: AyrilabilirParca;
@@ -154,7 +161,7 @@ export async function ayrilanOnayiniYansit(db: Db, { gecis, ayirmaId, ...g }: Ay
       });
     },
   }));
-  await onaylananlaEksiyiKapat(db, g.kisiId, g.uretimEmriId);
+  await onaydanSonra(db, g, BigInt(g.enCok) * 1000n);
   return { ...adimda, uyari: tekSatir(iletiler) };
 }
 

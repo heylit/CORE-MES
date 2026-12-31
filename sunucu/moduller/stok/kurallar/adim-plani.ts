@@ -704,6 +704,10 @@ export const yoldaKararsizIletisi = (adet: string): string =>
 export const uygunsuzluktaKararIletisi = (karar: 'onay' | 'ret', adet: string): string => (karar === 'onay'
   ? `${adet} adet uygunsuzlukta; onaylandı, uygunsuzluk kapanışında bırakılana kadar kırmızı kalır.`
   : `${adet} adet uygunsuzlukta; reddedildi, uygunsuzluk kapansa da kırmızı kalır.`);
+export const ayrilanRedBulunamadi = (miktar: string, o: { kod: string | null; birim: string | null } | null): string =>
+  `Reddedilen parçanın ${miktar}${o?.birim == null ? '' : ` ${o.birim}`} kadarı${o?.kod == null ? '' : ` (${o.kod})`} stokta bulunamadı; kırmızıya alınmadı.`;
+export const ayrilanRedLotuBelirsiz = (miktar: string, o: { kod: string | null; birim: string | null } | null): string =>
+  `Reddedilen parçanın ${miktar}${o?.birim == null ? '' : ` ${o.birim}`} kadarı${o?.kod == null ? '' : ` (${o.kod})`} hangi lottan ayrıldığı yazılmadığı için kırmızıya alınmadı; lotta serbest duruyor.`;
 export const bulunamayanKararIletisi = (adet: string): string => `${adet} adet stokta bulunamadı; karar o parçalara işlenmedi.`;
 
 // Sayımın girdisi kaynak sırasıyla alınır; serbest olmayan (karar bekleyen, red) istasyondaki parça rezerve dışıdır ve uyarıyla

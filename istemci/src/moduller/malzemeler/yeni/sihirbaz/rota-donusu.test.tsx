@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { bolumAc, json, sunucuKur, YAZAN, yeniEkranAc } from '../test-ortak.tsx';
 import { kodGrubu } from '../kurallar/cekirdek/kod-yapisi.ts';
+import { ORNEK_AYAR } from '../ornek-veri.ts';
+import { YM_TIP, YM_TIP_GRUPLARI } from '../kurallar/cekirdek/ym-tipleri.ts';
 import { donusAdresi, rotayaDonus, ymOnDolgu } from './rota-donusu.ts';
+import type { KatalogKarti } from '../tipler.ts';
 import type { Taslak } from './durum.ts';
 
 beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
@@ -27,17 +30,31 @@ describe('rotaya dönüş adresi sınırı', () => {
     expect(donusAdresi('/recete-rota/schema', 'YM 1')).toBe('/recete-rota/schema?ciktiKod=YM%201');
   });
 
-  test('önden doldurma yalnız yarı mamulde; boş parametre alanı doldurmaz', () => {
-    const q = new URLSearchParams({ ad: 'ORN Mil OP 10 Torna (CNC)', op: 'Torna (CNC)', mamul: 'MM-ORN-00001' });
-    const ym = taslak('yarimamul');
-    ymOnDolgu(ym, q);
-    expect(ym.g).toEqual({ ad: 'ORN Mil OP 10 Torna (CNC)', cikisOp: 'Torna (CNC)', mamul: 'MM-ORN-00001' });
-    const hm = taslak('hammadde');
-    ymOnDolgu(hm, q);
-    expect(hm.g).toEqual({});
-    const bos = taslak('yarimamul');
-    ymOnDolgu(bos, new URLSearchParams({ ad: '  ', op: '' }));
-    expect(bos.g).toEqual({});
+  test('5784 önden doldurma: ad, resim no, revizyon ve müşteri no ürünün kartından; yalnız yarı mamulde, boş değer alanı doldurmaz', () => {
+    const urun = (tur: string, ad: string, g: Record<string, unknown>) => [{ kimlik: 'u1', no: 1, surum: 1, kayit: { tur, com: { kod: 'MM-ORN-00001', ad }, g } }] as unknown as KatalogKarti[];
+    const dolgu = (q: Record<string, string>, kartlar: KatalogKarti[] = [], tur = 'yarimamul') => { const d = taslak(tur); ymOnDolgu(d, new URLSearchParams(q), kartlar, YM_TIP); return d.g; };
+    const q = { ad: 'ORN Mil', mamul: 'MM-ORN-00001' };
+    const dolu = { ad: 'ORN Mil', resim: 'ORN-TR-1', rev: 'B', musteri: 'ORN-M-1', model: 'V2' };
+    expect(dolgu(q, urun('mamul', 'ORN Mil V2', dolu))).toEqual({ ad: 'ORN Mil V2', mamul: 'MM-ORN-00001', resim: 'ORN-TR-1', rev: 'B', musteri: 'ORN-M-1' });
+    expect(dolgu(q, urun('mamul', 'ORN Mil', { ad: 'ORN Mil', resim: 'ORN-TR-1', rev: '', musteri: ' ' }))).toEqual({ ad: 'ORN Mil', mamul: 'MM-ORN-00001', resim: 'ORN-TR-1' });
+    expect(dolgu(q, urun('yarimamul', 'ORN Mil (ORN-TR-1 rev B)', dolu)), 'yarı mamulün parça adı; resim ve revizyon ada girmez').toMatchObject({ ad: 'ORN Mil' });
+    expect(dolgu(q), 'kart listede yoksa adresteki ad').toEqual({ ad: 'ORN Mil', mamul: 'MM-ORN-00001' });
+    expect(dolgu(q, urun('mamul', 'ORN Mil', dolu), 'hammadde')).toEqual({});
+    expect(dolgu({ ad: '  ' }, urun('mamul', 'ORN Mil', dolu))).toEqual({});
+  });
+
+  test('5784 parça tipi adımın operasyon kodundan gelir; parçayı değiştirmeyen, bilinmeyen operasyon ve ayarda gizlenmiş tip öneri vermez', () => {
+    const tip = (op: string, tipler = YM_TIP) => { const d = taslak('yarimamul'); ymOnDolgu(d, new URLSearchParams({ op }), [], tipler); return d.g.tip; };
+    expect(['TST', 'KTR', 'imm', 'ISL', 'ISI', 'ZNN', 'TBY', 'PRC', 'FSN'].map((x) => tip(x))).toEqual(['Kesilmiş çubuk / kütük', 'Tornalanmış parça', 'Frezelenmiş parça',
+      'Islah edilmiş parça', 'Isıl işlem görmüş parça', 'Yüzey işlemli / kaplanmış parça', 'Boyalı parça', 'Montaj grubu', 'Fasonda işlenmiş parça']);
+    expect(['DGR', 'MSK', 'LMK', 'BM', 'PKT', 'ORN', ''].map((x) => tip(x))).toEqual(Array.from({ length: 7 }, () => undefined));
+    expect(tip('TRN', YM_TIP.filter((x) => x !== 'Tornalanmış parça'))).toBeUndefined();
+  });
+
+  test('5784 her parça tipinin üç harfli kodu ve operasyonu tektir', () => {
+    const tipler = YM_TIP_GRUPLARI.flatMap((g) => g.tipler);
+    for (const l of [tipler.map((t) => t[0]), tipler.map((t) => t[1]), tipler.flatMap((t) => t[2]?.split(' ') ?? [])]) expect(new Set(l).size).toBe(l.length);
+    expect(tipler.every((t) => /^[A-Z]{3}$/.test(t[1]))).toBe(true);
   });
 
   test('yeni parça tiplerinin kod grubu; eski on tipin grubu değişmez', () => {
@@ -55,8 +72,8 @@ describe('rotaya dönüş adresi sınırı', () => {
 });
 
 describe('Malzeme Ekle rotadan açılınca (4352)', () => {
-  const ac = (donus: string | null = DONUS) => {
-    const q = new URLSearchParams({ tur: 'yarimamul', ad: 'ORN Mil OP 10 Torna (CNC)', op: 'Torna (CNC)', mamul: 'MM-ORN-00001', ...(donus === null ? {} : { donus }) });
+  const ac = (donus: string | null = DONUS, op?: string) => {
+    const q = new URLSearchParams({ tur: 'yarimamul', ad: 'ORN Mil', mamul: 'MM-ORN-00001', ...(op ? { op } : {}), ...(donus === null ? {} : { donus }) });
     yeniEkranAc(`/malzemeler/yeni?${q.toString()}`);
   };
   const kaydetKur = () => {
@@ -77,12 +94,35 @@ describe('Malzeme Ekle rotadan açılınca (4352)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Kataloğa kaydet' }));
   };
 
-  test('ad, çıktığı operasyon ve ait olduğu mamul dolu gelir', async () => {
+  test('ad ve ait olduğu mamul dolu gelir; çıktığı operasyon alanı yoktur', async () => {
     sunucuKur(YAZAN);
     ac();
-    expect(((await screen.findByLabelText(/^Parça adı/)) as HTMLInputElement).value).toBe('ORN Mil OP 10 Torna (CNC)');
-    expect(screen.getByRole('radio', { name: 'Torna (CNC)' }).getAttribute('aria-checked')).toBe('true');
+    expect(((await screen.findByLabelText(/^Parça adı/)) as HTMLInputElement).value).toBe('ORN Mil');
+    expect(screen.queryByText('Çıktığı operasyon')).toBeNull();
     expect((screen.getByLabelText('Ait olduğu mamul') as HTMLInputElement).value).toBe('MM-ORN-00001');
+  });
+
+  test('5784 parça tipleri operasyon grubuyla açılır: adımın tipi seçili ve grubu açık; öteki gruba bakmak seçimi değiştirmez', async () => {
+    sunucuKur(YAZAN);
+    ac(DONUS, 'SMT');
+    expect((await screen.findByRole('radio', { name: 'Sementasyonlu parça' })).getAttribute('aria-checked')).toBe('true');
+    const grup = (ad: string) => within(screen.getByRole('group', { name: 'Parça tipi grupları' })).getByRole('button', { name: ad });
+    expect(grup('Isıl işlem').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('radio', { name: 'Tornalanmış parça' })).toBeNull();
+    fireEvent.click(grup('Talaşlı imalat'));
+    expect(screen.getByRole('radio', { name: 'Tornalanmış parça' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('Parça tipi: Sementasyonlu parça')).toBeTruthy();
+    fireEvent.click(grup('Isıl işlem'));
+    expect(screen.getByRole('radio', { name: 'Sementasyonlu parça' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('5784 ayarda eklenen tip "Eklenen" grubunda çıkar, gizlenen çıkmaz ve seçili gelmez', async () => {
+    sunucuKur(YAZAN, { 'GET /malzeme-katalogu-ayarlari': () => json(200, { ...ORNEK_AYAR, malzeme: { ...ORNEK_AYAR.malzeme, listeler: { 'alan|ALAN.ym_tanim|tip': { gizle: ['Tornalanmış parça'], ekle: ['ORN tipi'] } } } }) });
+    ac(DONUS, 'TRN');
+    expect(await screen.findByRole('radio', { name: 'Frezelenmiş parça' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Tornalanmış parça' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Eklenen' }));
+    expect(screen.getAllByRole('radio', { name: /ORN tipi/ })).toHaveLength(1);
   });
 
   test('kaydedince rotaya kart koduyla döner; katalog kendi kayıt bildirimini vermez', async () => {
@@ -92,7 +132,7 @@ describe('Malzeme Ekle rotadan açılınca (4352)', () => {
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/recete-rota/schema'); });
     expect(screen.getByTestId('arama').textContent).toBe('?urun=11&adim=o10&ciktiKod=YM-TRN-00001');
     const kayit = istekler.find((i) => i.yol.endsWith('/kaydet'));
-    expect((kayit?.govde as { kayit: { g: Record<string, unknown> } }).kayit.g).toMatchObject({ cikisOp: 'Torna (CNC)', mamul: 'MM-ORN-00001', tip: 'Tornalanmış parça' });
+    expect((kayit?.govde as { kayit: { g: Record<string, unknown> } }).kayit.g).toMatchObject({ ad: 'ORN Mil', mamul: 'MM-ORN-00001', tip: 'Tornalanmış parça' });
     expect(screen.queryByText(/YM-TRN-00001 kaydedildi/)).toBeNull();
   });
 

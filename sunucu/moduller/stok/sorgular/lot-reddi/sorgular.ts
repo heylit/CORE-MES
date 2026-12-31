@@ -61,12 +61,12 @@ export const uygunsuzlugaDonenler = (db: Db, konumId: number, partiIdler: readon
     [konumId, partiIdler, RET_KALKINCA_VERILDI]);
 // 5383: konumun kırmızı satırından başka yere, başka lota ya da stoktan (stoktan) çıkan parça; geri alınmış çıkış sayılmaz.
 // hedefPartiId: aynı yerde ve operasyonda geçtiği öteki lot; hatalı ayrılanın lotuysa hataliya. Başka yere gittiyse null.
-export interface KirmizidanCikan { hareketId: number; partiId: number; statuId: number | null; miktar: string; stoktan: boolean; hedefPartiId: number | null; hataliya: boolean; sarfEden: number | null }
+export interface KirmizidanCikan { hareketId: number; partiId: number; statuId: number | null; miktar: string; stoktan: boolean; hedefPartiId: number | null; hataliya: boolean; sarfEden: number | null; emirId: number | null; zaman: string }
 export const kirmizidanCikanlar = (db: Db, konumId: number, partiIdler: readonly number[]): Promise<KirmizidanCikan[]> =>
   db.sorgu(
     `SELECT h.id::int AS "hareketId", h.parti_id::int AS "partiId", h.kaynak_statu_id AS "statuId", h.miktar::text, h.hedef_konum_id IS NULL AS stoktan, CASE WHEN h.cikis_nedeni = 'uretime_sarf' THEN h.uretim_emri_id END AS "sarfEden",
             CASE WHEN h.hedef_konum_id = $1 AND h.hedef_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id THEN h.hedef_parti_id END::int AS "hedefPartiId",
-            h.hedef_parti_id <> h.parti_id AND ${HATALI_LOTU('h.hedef_parti_id')} AS hataliya FROM stok_hareketi h
+            h.hedef_parti_id <> h.parti_id AND ${HATALI_LOTU('h.hedef_parti_id')} AS hataliya, h.uretim_emri_id AS "emirId", h.zaman::text AS zaman FROM stok_hareketi h
       WHERE h.parti_id = ANY($2::bigint[]) AND h.kaynak_konum_id = $1 AND h.kaynak_kalite_durumu = 'red'
         AND (h.hedef_konum_id IS DISTINCT FROM $1 OR COALESCE(h.hedef_parti_id, h.parti_id) <> h.parti_id)
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [konumId, partiIdler]);
@@ -128,9 +128,9 @@ export const kirmizidanAyrilanlar = (db: Db, konumId: number, malzemeIdler: read
           OR h.hedef_konum_id = $2 AND h.hedef_kalite_durumu = 'red' AND h.parti_id IN (SELECT id FROM p WHERE karar IS DISTINCT FROM 'hurda') AND h.hedef_parti_id NOT IN (SELECT id FROM p))
       GROUP BY h.malzeme_id`, [malzemeIdler, konumId, emirId]);
 // Sayımı geri alınıp konuma, sayımdan önceki hâline dönen parça, eskiden yeniye.
-export const sayimdanDonenler = (db: Db, konumId: number, malzemeId: number, emirId: number): Promise<{ malzemeId: number; miktar: string; zaman: string }[]> =>
+export const sayimdanDonenler = (db: Db, konumId: number, malzemeId: number, emirId: number): Promise<{ malzemeId: number; miktar: string; zaman: string; serbest: boolean }[]> =>
   db.sorgu(
-    `SELECT h.malzeme_id AS "malzemeId", h.miktar::text AS miktar, (extract(epoch FROM h.zaman) * 1000000)::bigint::text AS zaman FROM stok_hareketi h
+    `SELECT h.malzeme_id AS "malzemeId", h.miktar::text AS miktar, h.hedef_kalite_durumu <> 'red' AS serbest, (extract(epoch FROM h.zaman) * 1000000)::bigint::text AS zaman FROM stok_hareketi h
       WHERE h.malzeme_id = $1 AND h.hedef_konum_id = $2 AND h.uretim_emri_id = $3 AND (h.kaynak_konum_id IS NULL OR h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id) ORDER BY h.id`, [malzemeId, konumId, emirId]);
 // 5625: emrin konumdaki lot retleri ve reddi kaldıran hareketleri, yazılış sırasıyla. once: hareket verilen andan (işin bölünmesinden) önce mi.
 export const lotReddiHareketleri = (db: Db, konumId: number, malzemeIdler: readonly number[], emirId: number, an: string): Promise<(StatuMiktari & { ret: boolean; once: boolean; zaman: string; aciklama: string })[]> =>

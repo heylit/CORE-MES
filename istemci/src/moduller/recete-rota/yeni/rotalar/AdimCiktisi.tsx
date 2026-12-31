@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
-import { ciktiAdaylari, ciktiEngeli, ciktiYaz, statuAdi, turKisa, ymOlusturYolu, type Adim, type Malzeme } from './kurallar.ts';
-import { Bolme } from './ortak.tsx';
+import { ciktiAdaylari, ciktiEngeli, ciktiYaz, turKisa, ymOlusturYolu, type Adim, type Malzeme } from './kurallar.ts';
+import { Bolme, SeciciAdi } from './ortak.tsx';
 
 const LISTE_BOYU = 8;
 
 // Ara adımın çıktısı (3320 a): girenler gibi malzeme listesinden seçilir. Seçim yoksa adım statülü ara hâl çıkarır (bugünkü davranış);
 // seçilen kart adım bitince stoğa girer, sonraki adım onu tüketir. Son adımda bölüm yoktur (çıktı ürünün kendisidir).
 // 4352: "YM kartı oluştur" aday olsa da olmasa da durur; Malzeme Ekle önden dolu açılır, kayıttan sonra bu adıma döner.
-export function AdimCiktisi({ liste, sahip, adimlar, a, duzen, statuluBaslik, opAdi, rotali, yaz }: {
-  liste: readonly Malzeme[]; sahip: Malzeme; adimlar: readonly Adim[]; a: Adim; duzen: boolean; statuluBaslik: string; opAdi: string | null;
+export function AdimCiktisi({ liste, sahip, adimlar, a, duzen, statuluBaslik, opKodu, rotali, yaz }: {
+  liste: readonly Malzeme[]; sahip: Malzeme; adimlar: readonly Adim[]; a: Adim; duzen: boolean; statuluBaslik: string; opKodu: string | null;
   rotali: (id: string) => boolean; yaz: (f: (x: Adim) => Adim, metin: string) => void;
 }) {
   const git = useNavigate();
@@ -61,7 +61,7 @@ export function AdimCiktisi({ liste, sahip, adimlar, a, duzen, statuluBaslik, op
                 {bulunan.map((m) => (
                   <button key={m.id} type="button" role="option" aria-selected={false} className="tc-rr1-pick" title={`${m.code} ${m.name}`}
                     onMouseDown={(e) => { e.preventDefault(); }} onClick={() => { sec(m); }}>
-                    <span className={`tc-rr1-slot tc-rr1-slot-${m.type}`}>{turKisa(m.type)}</span><span className="tc-rr1-pn"><b>{m.code}</b> {m.name}</span>
+                    <span className={`tc-rr1-slot tc-rr1-slot-${m.type}`}>{turKisa(m.type)}</span><SeciciAdi m={m} />
                   </button>
                 ))}
               </span>
@@ -72,8 +72,8 @@ export function AdimCiktisi({ liste, sahip, adimlar, a, duzen, statuluBaslik, op
       {uyari && <p className="tc-rr1-warnbox" role="alert">{uyari}</p>}
       {duzen && adaylar.length === 0 && a.ciktiId == null && <p className="tc-rr1-ipucu">Uygun yarı mamul kartı yok.</p>}
       {duzen && a.ciktiId == null && (
-        <Dugme tur="ikincil" simge="plus" title={`Malzeme Ekle açılır: tür YM, ad "${sahip.name} ${statuAdi(a, opAdi)}". Kaydedince bu adımın çıktısı olur.`}
-          onClick={() => { void git(ymOlusturYolu(sahip, a, opAdi, yer.pathname)); }}>
+        <Dugme tur="ikincil" simge="plus" title={`Malzeme Ekle açılır; adı, revizyonu, teknik resim ve müşteri parça numarası ${sahip.code} kartından dolu gelir. Kaydedince bu adımın çıktısı olur.`}
+          onClick={() => { void git(ymOlusturYolu(sahip, a, opKodu, yer.pathname)); }}>
           YM kartı oluştur
         </Dugme>
       )}

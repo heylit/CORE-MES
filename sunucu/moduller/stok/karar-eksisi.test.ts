@@ -38,10 +38,10 @@ for (const paket of ['karar', 'urun'] as const) for (const bolum of [0, 1]) desc
     await alindi(t, 3);
     assert.deepEqual(await durum(), { girdi: [0, 0], urun: [['serbest', 'lotlu', 2]], cikis: [once.cikis[0]!.with(4, 'lotlu')] });
   });
-  test('red stok yazmaz, karar teslimden sonraysa eksi doğmaz, iptal edilen kaydın kolunda hareket yoktur', async () => {
+  test('reddedilen gelen malzemeden kırmızıya alınır, eksi yazmaz; karar teslimden sonraysa eksi doğmaz, iptal edilen kaydın kolunda hareket yoktur', async () => {
     const red = await alinmadan(2, 1, 'red');
-    await alindi(red.t, 3);
-    assert.deepEqual([await durum(), (await hareketleri([red.k.kol])).length], [{ girdi: [1, 0], urun: [['serbest', 'lotlu', 2]], cikis: [] }, 0]);
+    await alindi(red.t, 3, true);
+    assert.deepEqual([await durum(), (await hareketleri([red.k.kol])).length], [{ girdi: [0, 0], urun: [['serbest', 'lotlu', 2]], cikis: [] }, 0]);
     const sonra = await alinmadan(2, 1, null);
     await alindi(sonra.t, 3);
     assert.deepEqual((await durum()).girdi, [1, 0]);
@@ -415,10 +415,12 @@ for (const paket of ['karar', 'urun'] as const) for (const bolum of [0, 1]) desc
       await yeniFreze();
       const e = await emirAc(8);
       await op10(e, 8);
-      const t = await gonder(e, 8);
+      const ilk = ne === 'red' ? await gonder(e, 7) : null, t = await gonder(e, ne === 'red' ? 1 : 8);
       await basla(e.id);
       await say(e.id, 1);
       for (let i = 0; i < n; i += 1) { const k = await ayir(e.id, 1); if (ne === 'kabul' || i % 2 === 1) await karar(k, ne); }
+      // Reddedilen parça ilk gelen malzemeden bir kez kırmızıya alınır (5717); ölçülen, sonraki teslimin okumasıdır.
+      if (ilk !== null) await alindi(ilk, 7, true);
       // Ürün yoldadır: eksi okunur, kapanmaz.
       if (ne === 'kabul') await urunuGonder(e.id, n + 1, yer.depo);
       const alan = await kisi('yonetici');
@@ -429,14 +431,14 @@ for (const paket of ['karar', 'urun'] as const) for (const bolum of [0, 1]) desc
           const asil = db[ad].bind(db) as (...x: unknown[]) => Promise<unknown>;
           Object.assign(db, { [ad]: (...x: unknown[]) => { s += 1; return asil(...x); } });
         }
-        await teslimAl(db, alan, t.id, { surum: t.surum, alinan: '8' });
+        await teslimAl(db, alan, t.id, { surum: t.surum, alinan: ne === 'red' ? '1' : '8' });
       });
       return s;
     };
-    const [yok, bir, bes] = [await olc(0, 'red'), await olc(1, 'red'), await olc(5, 'red')];
-    // Ailede hatalı kol da varken gelen parçanın payı bir kez okunur (20 okuma); kayıt sayısıyla büyümediğini aşağıdaki eşitlik ölçer.
+    const [yok, bir, bes] = [await olc(0, 'red'), await olc(2, 'red'), await olc(6, 'red')];
+    // Ailede hatalı kol da varken gelen parçanın payı bir kez okunur (34 okuma); kayıt sayısıyla büyümediğini aşağıdaki eşitlik ölçer.
     // Parçanın sahibi de değişir: kayıt noktası açılır, devir yazılır, nokta bırakılır (3).
-    assert.ok(bir <= yok + 1 + 20 + 3, `${String(yok)} ${String(bir)}`);
+    assert.ok(bir <= yok + 34 + 3, `${String(yok)} ${String(bir)}`);
     assert.equal(bes, bir);
     const [birEksi, besEksi] = [await olc(1, 'kabul'), await olc(5, 'kabul')];
     assert.equal(besEksi - birEksi, 4 * 3, `${String(birEksi)} ${String(besEksi)}`);

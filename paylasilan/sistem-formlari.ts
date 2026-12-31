@@ -45,6 +45,10 @@ export const SISTEM_FORMU_ANAHTARLARI = SISTEM_FORMLARI.map((f) => f.anahtar) as
 const KODLAR: ReadonlySet<string> = new Set(SISTEM_FORMLARI.flatMap((f) => (f.kod === null ? [] : [numaraAnahtari(f.kod)])));
 export const sistemKoduMu = (numara: string): boolean => KODLAR.has(numaraAnahtari(numara));
 
-// Boş hâli Kalite Merkezi'nin Kayıtlar sayfasında basılır; oraya taşınmış (kapanan) formun ve ticari belgelerin boş hâli yoktur.
-export const bosFormYolu = (f: SistemFormu): string | null =>
-  (f.bolum !== 'kalite' || f.kod === null || Object.hasOwn(KAPANAN_KALITE_FORMLARI, f.kod) ? null : `/kalite-merkezi/kayitlar?form-ara=${encodeURIComponent(f.kod)}`);
+// Giriş kontrol formunun boş hâlini sunucu PDF olarak çizer (5677); ötekiler Kalite Merkezi'nin Kayıtlar sayfasında basılır.
+// Oraya taşınmış (kapanan) formun ve ticari belgelerin boş hâli yoktur.
+const gkkBosFormAdresi = (kod: string): string => `/api/kalite-merkezi/giris/bos-form/${encodeURIComponent(kod)}`;
+export const bosFormYolu = (f: SistemFormu): string | null => {
+  if (f.bolum !== 'kalite' || f.kod === null || Object.hasOwn(KAPANAN_KALITE_FORMLARI, f.kod)) return null;
+  return f.yol === GKK.yol ? gkkBosFormAdresi(f.kod) : `/kalite-merkezi/kayitlar?form-ara=${encodeURIComponent(f.kod)}`;
+};

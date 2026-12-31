@@ -1393,6 +1393,7 @@ export {
   hataliKolKokleri,
   hataliKolTekrarlari,
   hurdaKararlari,
+  reddedilenHatalilar,
   istekiAdimlar,
   kapananAileler,
   kollarVeAltlari,

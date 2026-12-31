@@ -49,4 +49,8 @@ describe('5624 sıra dışı sayımda hurda ve ilk parça kararı (gerçek Postg
     '30-1 30ret 20ret': [[-3, 0, 0], [2, 0, 5], [0, 0, 2]],
   };
   for (const [devami, beklenen] of Object.entries(BEKLENEN)) test(`${SAYIM}, sonra ${devami}`, async () => { assert.deepEqual(await kos(devami), beklenen); });
+  // Bilinen sınır (5697): reddedilen 7 iken 8 kırmızı çıkar, bir sağlam fazladan kırmızıdır; kabul edilerek düzelir. Sayım stokla uzlaştırılmış hesaba geçerse 7 olur.
+  test('bilinen sınır 5697: hurdadan sonra kalan sağlamın hepsi ilerletilmişse ret bir sağlamı fazladan kırmızı yapar', async () => {
+    assert.deepEqual(await kos('30onay 40+3 20ret'), [[-4, 0, 0], [0, 0, 5], [2, 0, 3]]);
+  });
 });

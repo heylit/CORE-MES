@@ -153,6 +153,14 @@ describe('sistemde doldurulan formlar ve dosyalar', () => {
     expect(within(satir).getByText('Form, sistemde doldurulur: Kalite Merkezi, Kayıtlar')).toBeTruthy();
     expect(within(satir).getByRole('link', { name: 'Boş form' }).getAttribute('href')).toBe('/kalite-merkezi/kayitlar?form-ara=KF-08');
     expect(within(t).queryByText('Teklif talep formu')).toBeNull();
+    // Giriş kontrol formu Kalite Merkezi'nin sayfasında değil, sunucunun çizdiği PDF'te boştur.
+    cleanup();
+    yetki.liste = [...KALITE, 'kalite-merkezi.onayla'];
+    kur('/formlar', []);
+    const gkk = within(within(await tablo()).getByText('GKK-01').closest('tr') as HTMLElement).getByRole('link', { name: 'Boş form' });
+    expect(gkk.getAttribute('href')).toBe('/api/kalite-merkezi/giris/bos-form/GKK-01');
+    expect(gkk.getAttribute('target')).toBe('_blank');
+    yetki.liste = KALITE;
     cleanup();
     const bagli = belge(1, { tur: 'form', sistemFormu: 'KF-08', ad: 'ORN-FOD listesi' });
     kur('/formlar', [bagli]);

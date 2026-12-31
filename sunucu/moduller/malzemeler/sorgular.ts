@@ -99,12 +99,12 @@ export async function katalogSiraAl(db: Db, onek: string): Promise<number> {
   return satir!.son_sira;
 }
 
-export function katalogAyniAnahtarli(db: Db, anahtar: string, haric: string): Promise<{ kimlik: string; stokKodu: string }[]> {
+export function katalogAyniAnahtarli(db: Db, anahtarlar: readonly string[], haric: string): Promise<{ kimlik: string; stokKodu: string; kayit: Record<string, unknown>; anahtar: string }[]> {
   return db.sorgu(
-    `SELECT kimlik, stok_kodu AS "stokKodu" FROM malzeme_katalog_karti
-      WHERE benzersiz_anahtar = $1 AND kimlik <> $2 AND onay_durumu IN ('taslak', 'onayda', 'aktif')
+    `SELECT kimlik, stok_kodu AS "stokKodu", kayit, benzersiz_anahtar AS anahtar FROM malzeme_katalog_karti
+      WHERE benzersiz_anahtar = ANY($1::text[]) AND kimlik <> $2 AND onay_durumu IN ('taslak', 'onayda', 'aktif')
       ORDER BY stok_kodu`,
-    [anahtar, haric],
+    [anahtarlar, haric],
   );
 }
 
@@ -315,6 +315,13 @@ export async function tamKodluKartlar(db: Db, kod: string): Promise<number[]> {
         AND (${SADE('k.stok_kodu')} = $1 OR ${SADE(`btrim(${COM_METNI('eskiKod')})`)} = $1 OR ${SADE(`btrim(${COM_METNI('tkod')})`)} = $1
             OR EXISTS (SELECT 1 FROM unnest(k.onceki_kodlar) o WHERE ${SADE('o')} = $1))
       ORDER BY (${SADE('k.stok_kodu')} = $1) DESC, k.no`, [aramaSade(kod), icindeDeseni(kod)])).map((x) => x.no);
+}
+
+export async function yariMamulTipleri(db: Db): Promise<Map<number, string>> {
+  const l = await db.sorgu<{ no: number; tip: string }>(
+    `SELECT no, btrim(kayit -> 'g' ->> 'tip') AS tip FROM malzeme_katalog_karti
+      WHERE tur = 'yarimamul' AND onay_durumu = 'aktif' AND jsonb_typeof(kayit -> 'g' -> 'tip') = 'string' AND btrim(kayit -> 'g' ->> 'tip') <> ''`);
+  return new Map(l.map((x) => [x.no, x.tip]));
 }
 
 export function katalogMalzemeOzeti(db: Db, no: number): Promise<KatalogMalzemeOzeti | null> {

@@ -37,7 +37,7 @@ export async function kaynakSatirlari(db: Db, lotId: number, konumId: number | n
 }
 
 // Kalemler hedef lotun kendi partisine aynı yer ve statüde geçer; hedef kalite verilmezse kaynağınki kalır.
-export async function payiLotaTasi(db: Db, kisiId: number, hedef: LotUcu, kalemler: readonly PayKalemi[], ek: { hedefKalite?: KaliteDurumu; payKendi?: number } = {}): Promise<void> {
+export async function payiLotaTasi(db: Db, kisiId: number, hedef: LotUcu, kalemler: readonly PayKalemi[], { aciklama, ...ek }: { hedefKalite?: KaliteDurumu; payKendi?: number; aciklama?: string } = {}): Promise<void> {
   await siraliKilitle(db, ...kalemler.map((t) => ({ malzemeId: t.malzemeId, konumId: t.konumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kalite })));
   const partiler = new Map<number, number>((await sorgular.lotPartileri(db, hedef.id)).map((p) => [p.malzemeId, p.partiId]));
   for (const t of kalemler) {
@@ -46,8 +46,8 @@ export async function payiLotaTasi(db: Db, kisiId: number, hedef: LotUcu, kaleml
     });
     partiler.set(t.malzemeId, hedefParti);
     await lotaDevret(db, kisiId, {
-      malzemeId: t.malzemeId, konumId: t.konumId, kaynakParti: t.partiId, hedefParti, miktar: bindenMetin(t.miktar), uretimEmriId: hedef.uretimEmriId, lotNo: hedef.lotNo,
-      statuId: t.statuId, kalite: t.kalite, ...ek,
+      malzemeId: t.malzemeId, konumId: t.konumId, kaynakParti: t.partiId, hedefParti, miktar: bindenMetin(t.miktar), uretimEmriId: hedef.uretimEmriId,
+      ...(aciklama === undefined ? { lotNo: hedef.lotNo } : { aciklama }), statuId: t.statuId, kalite: t.kalite, ...ek,
     });
   }
 }

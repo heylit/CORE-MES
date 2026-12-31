@@ -45,6 +45,17 @@ const secenekler = (panel: HTMLElement) =>
   within(panel).queryAllByRole('option').filter((o) => o.closest('[aria-label="Çıktı malzemesi seçenekleri"]')).map((o) => o.textContent ?? '');
 
 describe('3320 a ara adımın çıktısı malzeme listesinden', () => {
+  it('5784: seçici satırı yarı mamulün parça tipini de yazar; tipi olmayan kartta yalnız kod ve ad', async () => {
+    const d = durum();
+    kur({ ...d, items: d.items.map((m) => (m.id === '14' ? { ...m, parcaTipi: 'Tornalanmış parça' } : m)) });
+    rrAc('/recete-rota/schema');
+    const panel = await adimPaneli();
+    ara(panel, 'ORN');
+    const satir = (kod: string) => within(panel).getByRole('option', { name: new RegExp(kod) }).textContent;
+    expect(satir('ORN-YM-0101')).toBe('YMORN-YM-0101 ORN-YM-0101 adıTornalanmış parça');
+    expect(satir('ORN-MM-0031')).toBe('MMORN-MM-0031 ORN-MM-0031 adı');
+  }, 30000);
+
   it('kabul: ara adımda YM kartı seçilir, rota modülüne çıktı olarak kaydedilir; son adımda bölüm yok', async () => {
     const istekler = kur();
     rrAc('/recete-rota/schema');
@@ -119,8 +130,7 @@ describe('3320 a ara adımın çıktısı malzeme listesinden', () => {
     const q = new URLSearchParams(metin.slice(metin.indexOf('?')));
     expect(metin).toMatch(/^Gidilen adres: \/malzemeler\/yeni\?/);
     expect(q.get('tur')).toBe('yarimamul');
-    expect(q.get('ad')).toBe('Örnek mil OP 10 Tornalama');
-    expect(q.get('op')).toBe('Tornalama');
+    expect(q.get('ad')).toBe('Örnek mil');
     expect(q.get('mamul')).toBe('MM-0001');
     expect(q.get('donus')).toBe('/recete-rota/schema?urun=11&adim=o10');
   }, 30000);

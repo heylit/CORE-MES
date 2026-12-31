@@ -277,10 +277,11 @@ export function kartAnahtari(d: Taslak): string {
         return ['HM', d.fam, gk, d.form, FORMS[d.form]!.dims.map(([k]) => _ak((d.dims || {})[k])).join('x'), _nm((d.opts || {}).durum || ''), _nm((d.opts || {}).yuzey || '')].join('|');
     }
     if (t === 'yarimamul' || t === 'mamul') {
+        const tip = t === 'yarimamul' && _dolu(g.tip) ? [_nm(g.tip)] : [];
         if (_dolu(g.resim))
-            return [t === 'mamul' ? 'MM' : 'YM', 'R', _nm(g.resim), _nm(g.rev || '')].join('|');
+            return [t === 'mamul' ? 'MM' : 'YM', 'R', _nm(g.resim), _nm(g.rev || ''), ...tip].join('|');
         if (_dolu(g.musteri))
-            return [t === 'mamul' ? 'MM' : 'YM', 'M', _nm(g.musteri)].join('|');
+            return [t === 'mamul' ? 'MM' : 'YM', 'M', _nm(g.musteri), ...tip].join('|');
         return '';
     }
     if (t === 'sarf') {

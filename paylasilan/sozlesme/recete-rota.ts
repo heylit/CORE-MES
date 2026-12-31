@@ -73,6 +73,8 @@ export const durumMalzemeSemasi = z.object({
   aktif: z.boolean(),
   kategori: z.string().nullable(),
   kategoriAdi: z.string().nullable(),
+  // Yarı mamul kartının parça tipi; aynı üründen çıkan yarı mamulleri seçicide ayırır (5784). Başka türde ve boşsa alan gelmez.
+  parcaTipi: z.string().optional(),
   // Reçetede girdi olarak seçilebilir mi (ticari mal ve hizmet olamaz; kural rota modülünde).
   girdiOlabilir: z.boolean(),
 });

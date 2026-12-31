@@ -167,7 +167,8 @@ function _hmCakismaDegeri(x: Taslak, k: string): string | undefined {
 }
 // Varsayılan kural seçim olarak listede olabilir (1879): değeri kartın varsayılan anahtarıdır, olduğu gibi karşılaştırılır.
 export function cakismaAlanlariOku(tur: string): string[] {
-    const l = Array.isArray(turKurali(tur).cakisma) ? turKurali(tur).cakisma as string[] : [];
+    // `cikisOp` alanı karttan kalktı (5784); ayarda seçili kalmışsa yok sayılır, öteki alanlarla denetim sürer.
+    const l = Array.isArray(turKurali(tur).cakisma) ? (turKurali(tur).cakisma as string[]).filter(k => k !== 'cikisOp') : [];
     return l.length === 1 && l[0] === '_varsayilan' ? [] : l;
 }
 function _cNorm(k: string, v: string): string { return k === '_varsayilan' ? v : _nm(v); }
@@ -193,6 +194,10 @@ export function cakismaBosAlanlari(x: Taslak): string[] {
 // yoksa iki kart aynı ürün sayılır; kaydeden gerekçe yazar, onaylayan kartta görür (4927).
 const _urunAyrilir = (g: Nesne, h: Nesne): boolean => _nm(g['rev']) !== _nm(h['rev'])
     || ['resim', 'musteri'].some(k => _dolu(g[k]) && _dolu(h[k]) && _nm(g[k]) !== _nm(h[k]));
+// Aynı üründen çıkan yarı mamuller aynı resmi, revizyonu ve müşteri numarasını taşır; onları parça tipi ayırır (5784).
+// Tip daha seçilmemişse karar verilmez, benzer denir.
+const _tipNotu = (tur: string, g: Nesne, h: Nesne): string => tur !== 'yarimamul' || !_dolu(h['tip']) || _nm(g['tip']) === _nm(h['tip']) ? ''
+    : _dolu(g['tip']) ? `; parça tipi farklı (${String(h['tip'])})` : `; parça tipi seçilmedi (bu kartın tipi ${String(h['tip'])})`;
 export function benzerKartlar(d: Taslak = D, liste?: readonly Taslak[] | null): BenzerKart[] {
     liste = liste || _katalog();
     const out: BenzerKart[] = [];
@@ -236,16 +241,18 @@ export function benzerKartlar(d: Taslak = D, liste?: readonly Taslak[] | null): 
         }
         const g = d.g || {}, h = x.g || {};
         if (tur === 'yarimamul' || tur === 'mamul') {
+            const tipNotu = _tipNotu(tur, g, h), seviye = tipNotu ? 'benzer' : 'ayni';
             if (_dolu(g.resim) && _nm(g.resim) === _nm(h.resim)) {
-                _nm(g.rev) === _nm(h.rev) ? ekle(x, 'ayni', 'Aynı teknik resim ve revizyon') : ekle(x, 'benzer', `Aynı teknik resim, farklı revizyon (${h.rev || '—'})`);
+                _nm(g.rev) === _nm(h.rev) ? ekle(x, seviye, 'Aynı teknik resim ve revizyon' + tipNotu) : ekle(x, 'benzer', `Aynı teknik resim, farklı revizyon (${h.rev || '—'})`);
                 continue;
             }
             if (_dolu(g.musteri) && _nm(g.musteri) === _nm(h.musteri)) {
-                ekle(x, 'ayni', 'Aynı müşteri parça no');
+                const baskaResim = tur === 'yarimamul' && _dolu(g.resim) && _dolu(h.resim);
+                ekle(x, baskaResim ? 'benzer' : seviye, 'Aynı müşteri parça no' + (baskaResim ? '; teknik resim farklı' : tipNotu));
                 continue;
             }
             if (adN && _nm(x.com && x.com.ad) === adN)
-                ekle(x, _urunAyrilir(g, h) ? 'benzer' : 'ayni', 'Aynı ad');
+                ekle(x, _urunAyrilir(g, h) ? 'benzer' : seviye, 'Aynı ad' + tipNotu);
             continue;
         }
         if (tur === 'sarf') {

@@ -48,6 +48,7 @@ import { kalanlariniIptalEt } from './teslim.ts';
 import { farktanSonraKalan } from './rezerve.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
 import { besledigiIzlesin } from './rezerve.ts';
+import { onaylananiPartilereAyir } from './rezerve-paylastir.ts';
 import { tersFarklari, yoldakiEngeli } from './yoldaki.ts';
 
 // ---- Düşüm: çıkış ve taşıma (DEP-02…DEP-06, DEP-09, DEP-23) ---------------------------------------------------------------------
@@ -248,7 +249,12 @@ export async function kaliteDegistir(db: Db, kisiId: number, d: KaliteDegisimi):
   }));
   await bakiyeDegistir(db, { ...anahtar, kaliteDurumu: d.kaynak, fark: -d.miktar, yerindeKaliyor: true });
   await bakiyeDegistir(db, { ...anahtar, kaliteDurumu: d.hedef, fark: d.miktar, ilkGiris: b?.ilkGiris ?? null });
-  await besledigiIzlesin(db, kisiId, { ...d, miktar: d.miktar - (d.izlenmeyen ?? 0n) });
+  const izlenen = d.miktar - (d.izlenmeyen ?? 0n);
+  await besledigiIzlesin(db, kisiId, { ...d, miktar: izlenen });
+  // Reddedilmiş parça sonradan kabul edilince ayrılanı, onaylanmış gibi partilerin olur (5720). Ara operasyonda ayrılan yalnız serbest parçayı tutar.
+  const isi = d.statuId === null || d.kaynak !== 'red' || d.hedef !== 'serbest' || izlenen <= 0n ? null
+    : d.uretimEmriId ?? (d.partiId === null ? null : (await sorgular.partiBul(db, d.partiId))?.uretimEmriId ?? null);
+  if (isi !== null) await onaylananiPartilereAyir(db, { uretimEmriId: isi, kisiId }, { malzemeId: d.malzemeId, statuId: d.statuId, miktar: izlenen });
   return id;
 }
 

@@ -9,6 +9,9 @@ export const KALITE_KARARI = 'Kalite kararı';
 // 5612: ara hâlden eksiye serbest yazılmış geçişin kırmızı ya da bekleyen parçadan yeniden yazılması.
 export const KUSURLU_GECIS = 'Önceki operasyonun parçası sonradan sayıldı';
 export const ILK_PARCA_RETI = `${KALITE_KARARI}: ret`;
+// 5717: lotuna ayrılmamış reddedilen parçanın kırmızıya alınması; kaydın payından ne kadarının serbestten çıktığı buradan okunur.
+export const AYRILAN_REDDI = `${KALITE_KARARI} red · hatalı kaydı `;
+export const ayrilanReddiAciklamasi = (hataliKaydiId: number): string => `${AYRILAN_REDDI}${String(hataliKaydiId)}`;
 export const OLCUM_KARARI = 'Sınır dışı ölçüm';
 export const NUMUNE_REDDI = 'Numune reddi';
 export const GIRIS_KONTROLU = 'Giriş kontrolü';

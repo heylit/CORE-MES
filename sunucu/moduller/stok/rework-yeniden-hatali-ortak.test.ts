@@ -86,7 +86,7 @@ export function yenidenHataliDenemeleri(sema: string, lotlu: boolean): void {
         // Akış kapalıyken lot yoktur: ilk ayrılmada da parça hâlinde serbest durur, sahibi işinin payıdır.
         assert.deepEqual(await gelen(x), lotlu ? { karar_bekliyor: 10 } : { serbest: 10 });
         await t.karar(c, 'red');
-        assert.deepEqual(await gelen(x), lotlu ? { red: 10 } : { serbest: 10 });
+        assert.deepEqual(await gelen(x), { red: 10 });
         await t.kalaniSay(x.id, 7);
         await t.urun(x, { serbest: 7 });
       });

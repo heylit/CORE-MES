@@ -84,6 +84,7 @@ describe('recete-rota durum çevirisi (saf)', () => {
       id: '12', kayitNo: 12, code: 'HM-00012', name: 'Çubuk', type: 'ham', unit: 'KG', cost: null, stock: 12.5, min: 5, aktif: true, kategori: null, kategoriAdi: null, girdiOlabilir: true,
     });
     assert.equal(malzemeCevir({ ...ozet, tur: 'yarimamul' }, undefined).type, 'yari');
+    assert.equal(malzemeCevir({ ...ozet, tur: 'yarimamul' }, undefined, undefined, 'Tornalanmış parça').parcaTipi, 'Tornalanmış parça');
     // Ticari mal ve hizmet reçetede girdi olmaz (kart #1218).
     assert.deepEqual((['ticari_mal', 'hizmet', 'sarf'] as const).map((tur) => malzemeCevir({ ...ozet, tur }, undefined).girdiOlabilir), [false, false, true]);
   });

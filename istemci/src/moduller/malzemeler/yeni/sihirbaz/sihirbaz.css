@@ -125,6 +125,11 @@
 .tc-my-gecersiz, .tc-my-girdi input:invalid { border-color: var(--stop); }
 
 .tc-my-cipler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-my-cipsekmeleri { display: flex; flex-wrap: wrap; column-gap: var(--b-4); }
+.tc-my-cipsekmeleri button {
+  min-block-size: var(--dokunma); padding: 0; font: inherit; font-size: var(--yazi-s); color: var(--muted); background: none; border: 0; border-block-end: medium solid transparent; cursor: pointer;
+}
+.tc-my-cipsekmeleri button[aria-pressed='true'] { color: var(--ink); font-weight: 600; border-block-end-color: var(--ink); }
 .tc-my-cip {
   display: inline-flex; gap: var(--b-1); align-items: center; min-block-size: var(--dokunma); padding: var(--b-1) var(--b-3);
   font: inherit; font-size: var(--yazi-s); color: var(--ink); background: var(--panel-solid); border: thin solid var(--edge); border-radius: var(--yari-tam); cursor: pointer;

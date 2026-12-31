@@ -177,6 +177,7 @@ export function malzemeCevir(
   ozet: KatalogMalzemeOzeti,
   stok: { serbest: string; kritikSeviye: string | null } | undefined,
   disarida?: string,
+  parcaTipi?: string,
 ): DurumMalzemesi {
   return {
     id: String(ozet.id),
@@ -192,6 +193,7 @@ export function malzemeCevir(
     aktif: ozet.onayDurumu === 'aktif',
     kategori: ozet.kategori,
     kategoriAdi: ozet.kategoriAdi,
+    ...(parcaTipi === undefined ? {} : { parcaTipi }),
     girdiOlabilir: girdiOlabilirMi(ozet.tur),
   };
 }

@@ -5,8 +5,6 @@ import { YOK } from '../bicim.ts';
 
 export { SONUC_ADI, gkkSonucu, olcumSinirHatasi, olcumSinirSonucu, type GkkSonucu } from '#paylasilan/gkk-sonucu.ts';
 
-// 5677: türün boş formu (GKK-01..04 ya da Formlar'da eklenen GKK şablonu); kayıt istemez. Formlar merkezi de bu adresi açar.
-export const gkkBosFormAdresi = (kod: string): string => `/api/kalite-merkezi/giris/bos-form/${encodeURIComponent(kod)}`;
 export const girisKaydiAnahtari = (id: number) => ['kalite-merkezi', 'giris', 'kayit', id] as const;
 export const GIRIS_KAYITLARI_ANAHTARI = ['kalite-merkezi', 'giris', 'kayitlar'] as const;
 

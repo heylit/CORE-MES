@@ -26,7 +26,7 @@ describe('5427 hatalı parça, karar ve geri verme (gerçek PostgreSQL)', { time
         await karar(k.kayit, 'red');
         const r = await geriVer(k, '5');
         assert.equal(r.durum, 400);
-        if (eski) assert.equal(r.govde.mesaj, `Burada 2 hatalı parça var (${k.hLot.lotNo}), red kararı verildi. En çok 3 gönderilir; hatalı için "Kaliteye teslim et"e basın.`);
+        assert.equal(await stok(k.x), `B/hm1/${op(statulu)}/red=2 B/hm1/${op(statulu)}/serbest=3`, 'payı ana lotta kalmış kaydın parçası da kararla ayrılır');
         assert.deepEqual((await listede(k)).map((h) => [h.adet, h.karar]), [[2, 'red']]);
         const [t] = (await kalite.kaliteye(k.kayit)).teslimler;
         await kalite.al(t!);
@@ -144,7 +144,7 @@ describe('5427 hatalı parça, karar ve geri verme (gerçek PostgreSQL)', { time
           assert.equal(yazilan.status, 'fulfilled', ad);
           assert.equal(verilen.status === 'fulfilled' ? (verilen.value as { durum: number }).durum : 0, 400, ad);
           // Yolda parça yok; stok yalnız kararın yazdığıdır.
-          const kalan = { hurda: 'B/hm1/10/serbest=3', red: eski ? 'B/hm1/10/serbest=5' : 'B/hm1/10/red=2 B/hm1/10/serbest=3', kabul: 'B/hm1/10/serbest=3 B/hm1/20/serbest=2' }[kr];
+          const kalan = { hurda: 'B/hm1/10/serbest=3', red: 'B/hm1/10/red=2 B/hm1/10/serbest=3', kabul: 'B/hm1/10/serbest=3 B/hm1/20/serbest=2' }[kr];
           assert.equal(await stok(k.x), kalan, ad);
           await defterTutar(k.x);
         }

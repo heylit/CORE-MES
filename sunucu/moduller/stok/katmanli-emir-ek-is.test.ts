@@ -88,7 +88,7 @@ for (const lotlu of [true, false]) describe(`çok katmanlı emre eklenen iş, lo
     await t.bitir(k.id); await t.karar(h, 'red');
     if (op === 1015) await say(k, [1020, 7]);
     const s = await t.hal(k);
-    assert.deepEqual([topla(s.alt1), topla(s.ham1)], [{ serbest: 7 }, lotlu ? { red: 2 } : { serbest: 2 }]);
+    assert.deepEqual([topla(s.alt1), topla(s.ham1)], [{ serbest: 7 }, { red: 2 }]);
     await say(k, ...alt2, [10, 7], [20, 7]);
     await bitti(k, 7);
   });

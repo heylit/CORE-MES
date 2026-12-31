@@ -49,8 +49,18 @@ describe('5642 ölçümle ayrılan hatalı parçanın kararı (gerçek PostgreSQ
       await yurut(e, '20+3');
       return { e, k: await ayrilan(e, 20, 3) };
     };
-    // Reddedilen, hatalı lotunda kırmızıdır; lotsuz işte önceki operasyonda bekler.
-    const reddedilen = 'lotlu' in lotlu ? [6, 0, 3, 0] : [6, 3, 0, 0];
+    // Reddedilen kırmızıdır: lot akışında hatalı lotunda, lotsuz işte önceki operasyonda (5717).
+    const reddedilen = [6, 0, 3, 0];
+    // Payı parça parça karara bağlanır: reddedilen kadarı kırmızıdır, bekleyen kalan sonraki kararını kendi parçasıyla alır.
+    for (const [ilk, son, red] of [['red', 'kabul', 1], ['kabul', 'red', 2]] as const) test(`${akis}: üç parçanın biri ${ilk}, ikisi ${son}`, async () => {
+      const { e, k } = await kur();
+      await kararVer(k, ilk, { adet: 1, beklenenAdet: 3 });
+      assert.deepEqual([(await halde(10)).slice(0, 2), (await halde(10))[2]], [[6, 2], ilk === 'red' ? 1 : 0]);
+      await kararVer(k, son, { adet: 2, beklenenAdet: 2 });
+      assert.deepEqual([await halde(10), await halde(20)], [[6, 0, red, 0], [3 - red, 0, 0, 0]]);
+      // Reddedilen, işin ayrılanında kalmaz (135).
+      if (!('lotlu' in lotlu)) assert.equal((await o().vt.tek<{ m: number }>('SELECT sum(miktar)::int AS m FROM stok_rezerve WHERE uretim_emri_id = $1', [e.id]))!.m, 9 - red);
+    });
     for (const [ne, op10, op20, sonra, sayilan, biten] of [
       ['rework', [6, 0, 0, 0], [3, 0, 0, 0], [9, 0, 0, 0], 9, [9, 0, 0, 0]],
       ['kabul', [6, 0, 0, 0], [3, 0, 0, 0], [9, 0, 0, 0], 9, [9, 0, 0, 0]],
@@ -78,9 +88,9 @@ describe('5642 ölçümle ayrılan hatalı parçanın kararı (gerçek PostgreSQ
       await kararVer(k, 'red');
       await yurut(e, '20+3');
       const ikinci = await ayrilan(e, 20, 3);
-      assert.deepEqual(await halde(10), 'lotlu' in lotlu ? [3, 3, 3, 0] : [3, 6, 0, 0]);
+      assert.deepEqual(await halde(10), [3, 3, 3, 0]);
       await kararVer(ikinci, 'kabul');
-      assert.deepEqual([await halde(10), await halde(20)], ['lotlu' in lotlu ? [3, 0, 3, 0] : [3, 3, 0, 0], [3, 0, 0, 0]]);
+      assert.deepEqual([await halde(10), await halde(20)], [[3, 0, 3, 0], [3, 0, 0, 0]]);
     });
     test(`${akis}: kararın bir bölümü verilir; kalan bekler`, async () => {
       const { e, k } = await kur();
@@ -120,7 +130,7 @@ describe('5642 ölçümle ayrılan hatalı parçanın kararı (gerçek PostgreSQ
       const ikinci = await ayrilan(e, 20, 3);
       const sonuc = await Promise.allSettled([kararVer(k, 'red'), kararVer(ikinci, 'kabul'), kararVer(ikinci, 'kabul')]);
       assert.deepEqual(sonuc.map((x) => x.status).sort(), ['fulfilled', 'fulfilled', 'rejected']);
-      assert.deepEqual([await halde(10), await halde(20)], ['lotlu' in lotlu ? [3, 0, 3, 0] : [3, 3, 0, 0], [3, 0, 0, 0]]);
+      assert.deepEqual([await halde(10), await halde(20)], [[3, 0, 3, 0], [3, 0, 0, 0]]);
     });
     test(`${akis}: karardan sonra sayım azaltılır; bırakılan yeniden beklemez`, async () => {
       const { e, k } = await kur();
@@ -178,8 +188,8 @@ describe('5642 ölçümle ayrılan hatalı parçanın kararı (gerçek PostgreSQ
     assert.ok(new Set((await lotlar(10)).map(([p]) => p)).size > 1, 'iki lot');
     await kararVer(ilk, 'red');
     await kararVer(ikinci, 'kabul');
-    assert.deepEqual((await lotlar(10)).filter(([, q]) => q === 'karar_bekliyor'), bekleyen, 'reddedilen yerinde kalır');
-    assert.deepEqual([await halde(10), await halde(20)], [[3, 3, 0, 0], [3, 0, 0, 0]]);
+    assert.deepEqual((await lotlar(10)).filter(([, q]) => q === 'red'), bekleyen.map(([p, , m]) => [p, 'red', m]), 'reddedilen kendi lotunda kırmızıdır');
+    assert.deepEqual([await halde(10), await halde(20)], [[3, 0, 3, 0], [3, 0, 0, 0]]);
   });
   test('lot akışı açık: karar beklerken kalan parça sayılır, bekleyen onunla ilerlemez', async () => {
     const e = await ac({ es: true, baslat: 10, lotlu: true });
@@ -223,6 +233,6 @@ describe('5642 ölçümle ayrılan hatalı parçanın kararı (gerçek PostgreSQ
     await kararVer(ilk, 'red');
     await yurut(e, '20+3');
     await kararVer(await ayrilan(e, 20, 3), 'kabul');
-    assert.deepEqual([await halde(10), await halde(20)], [[3, 3, 0, 0], [3, 0, 0, 0]]);
+    assert.deepEqual([await halde(10), await halde(20)], [[3, 0, 3, 0], [3, 0, 0, 0]]);
   });
 });
