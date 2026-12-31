@@ -68,7 +68,14 @@ export function payKalemleri(pay: readonly GirdiPayi[], satirlar: readonly LotSa
         continue;
       }
     }
-    const satir = (typeof kirmizi === 'boolean' && !donenVar ? yeten(k.miktar, kirmizi) : null) ?? icinden(satirlar, k.miktar, null) ?? (donenVar ? null : icinden(yedek, k.miktar, null));
+    const oylesi = typeof kirmizi === 'boolean' && !donenVar ? yeten(k.miktar, kirmizi) : null;
+    const satir = oylesi ?? icinden(satirlar, k.miktar, null) ?? (donenVar ? null : icinden(yedek, k.miktar, null));
+    // Aranan kalitede payından birkaç binde az kaldıysa parça odur (5770): öteki kaliteden alınsaydı kırmızı yerine sağlam ayrılırdı.
+    const yakin = typeof kirmizi === 'boolean' && !donenVar && oylesi === null && satir !== null && k.miktar > 2n * YUVARLAMA ? yeten(k.miktar - YUVARLAMA, kirmizi) : null;
+    if (yakin !== null) {
+      ekle(yakin, yakin.miktar);
+      continue;
+    }
     if (satir === null) {
       // Pay tek satıra sığmıyorsa önce döndüğü satırlardan, kalanı aynı yerdeki öteki satırlardan dolar: bir kısmı kırmızı lotun hepsi ayrılınca pay eksik
       // değildir (5722). Kararını bekleyen satır başka parçanındır, ondan alınmaz.
