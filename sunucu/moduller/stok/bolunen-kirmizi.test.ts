@@ -70,4 +70,26 @@ describe('bölünen işte üst işin kırmızı parçası', { timeout: 420_000 }
     await t.say(ust, 30, 35);
     assert.deepEqual(await liste(kol), [[20, 10]]);
   });
+
+  // Kolun parçası, üst işin eksisinin olduğu istasyonda durur ya da orada ürün olmuştur: kapanış onu yerinden oynatmaz.
+  for (const [ad, once] of [['hepsi sağlam', 'serbest'], ['bir kısmı kırmızı', 'red']] as const) test(`kol ürününü verdikten sonra üst iş operasyonu bitirir: ${ad}`, async () => {
+    const { id } = await t.kisi('yonetici'), statuId = t.statu.get(10)!;
+    const { ust, kol } = await t.bol(false, async (e) => {
+      if (once === 'red') await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId: e.parti, hedef: 'red', aciklama: 'ORN karar', uretimEmriId: e.id, satirlar: [{ konumId: e.ist.konum, statuId, kaliteDurumu: 'serbest', miktar: '10' }] }));
+      await (await t.gonder(e, once === 'red' ? 10 : 3, once))();
+    });
+    await t.olur(t.istek('yonetici', 'POST', `/adimli-emirler/${String(kol.id)}/birlesme-plani`, { birlesmeOpNo: null, surum: await t.surumu(kol.id) }));
+    await t.say(kol, 20, 12);
+    await t.say(ust, 20, 5);
+    await t.say(kol, 20, 18);
+    for (const op of [20, 30]) {
+      if (op === 30) await t.say(kol, 30, 30);
+      await t.bitir(kol, op);
+    }
+    await t.bitir(ust, 20);
+    await t.say(ust, 30, 5);
+    await t.bitir(ust, 30);
+    assert.equal(await t.parcalar(ust, kol), once === 'red' ? 'ürün red 10, ürün serbest 25' : 'ürün serbest 35');
+    await t.defter();
+  });
 });

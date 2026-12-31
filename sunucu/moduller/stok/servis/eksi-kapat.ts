@@ -434,6 +434,8 @@ async function cevirmeyiKapat(
       if (m <= 0n) continue;
       type Yeri = { konumId: number; statuId: number | null; kalite: UrunYeri['kaliteDurumu'] };
       const tasi = async (parti: number | null, kaynak: Yeri, hedef: Yeri, kimin: number, not: string): Promise<void> => {
+        // Kolun parçası eksinin yerinde de durabilir: olduğu yere taşıma yazılmaz.
+        if (kaynak.konumId === hedef.konumId && kaynak.statuId === hedef.statuId && kaynak.kalite === hedef.kalite) return;
         await sorgular.hareketYaz(db, hareket({
           tur: 'transfer', malzemeId, miktar: bindenMetin(m), kisiId, partiId: parti, partiSecimi: parti === null ? null : 'kisi', uretimEmriId: kimin, aciklama: not,
           kaynakKonumId: kaynak.konumId, kaynakStatuId: kaynak.statuId, kaynakKaliteDurumu: kaynak.kalite, hedefKonumId: hedef.konumId, hedefStatuId: hedef.statuId, hedefKaliteDurumu: hedef.kalite,
