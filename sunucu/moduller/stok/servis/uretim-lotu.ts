@@ -9,7 +9,7 @@ import { revizyonKunyeleri } from '../../rota/disari.ts';
 import { besleyenIsler, bilesenIkameleri, bolunmeAilesi, butunOnculler, type EmirAdimi, emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKollari, emriStoktanOnceKilitle, hataliKolKararlari, isEmriOperasyonKimlikleri, kapananAileler, lotBirlesmesiIcinEmirleriKilitle, lotlarinSaglami, lotlarinSonAdimi, uretimEmriOzeti, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { EMIR_DURUMLARI, type HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { beklemiyorIletisi } from '../artan-kurallar.ts';
-import { payAyrimi, payKalemleri, type PayKalemi } from '../hatali-pay-kurallar.ts';
+import { payAyrimi, payKalemleri, type GirdiPayi, type PayKalemi } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin, iptalKartIletisi, istekListeEngeli, lotlariSec, planaSayilirMi } from '../kurallar.ts';
 import { UYGUNSUZLUK_KAPANDI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -17,7 +17,7 @@ import { ayrilaniBeklet, ayrilaniBirak } from './ayrilan-birak.ts';
 import { besleyeninPartisiMi, uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
-  BIRLESMIS_LOT, hataliLotAdaylari, parcaninMalzemeleri, type HataliLotAdayi, hataliLotuMu, type KokSayaclari, numaraDegismedi, numaraDegismezNedeni, numaraDegisti, birlesmeEngeli, devirUyarisi, type DevredilecekLot, hedefDevirEngeli, lotDevirEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, lotBolmeSatiri, lotDogmazNedeni, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
+  artikLotlar, BIRLESMIS_LOT, hataliLotAdaylari, parcaninMalzemeleri, type HataliLotAdayi, hataliLotuMu, type KokSayaclari, numaraDegismedi, numaraDegismezNedeni, numaraDegisti, birlesmeEngeli, devirUyarisi, type DevredilecekLot, hedefDevirEngeli, lotDevirEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, lotBolmeSatiri, lotDogmazNedeni, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
 } from '../uretim-lotu-kurallar.ts';
 import { artaniSahibininIsineVer, sahibininIsineVer } from './musteri-mali.ts';
 import { beklenenHaller, haldeAyniNumara, siraliAdimlar } from './beklenen-hal.ts';
@@ -506,8 +506,8 @@ export async function karantinaAyir(db: Db, g: KarantinaIstegi): Promise<Karanti
   if (g.hataliKaydiId !== undefined && (r.lot === null || (await duranPay(db, r.lot.id)).length === 0)) await ayrilaniBeklet(db, { kisiId: g.kisiId, uretimEmriId: g.uretimEmriId, kayitId: g.hataliKaydiId });
   return r;
 }
-const parcadakiMalzemeler = async (db: Db, g: KarantinaIstegi): Promise<number[]> =>
-  (await adimdakiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet) ?? await reworktekiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet) ?? []).filter((x) => x.miktar > 0n).map((x) => x.malzemeId);
+const parcadakiPay = async (db: Db, g: KarantinaIstegi): Promise<GirdiPayi[]> =>
+  (await adimdakiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet) ?? await reworktekiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet) ?? []).filter((x) => x.miktar > 0n);
 async function karantinaLotuAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaAyirmasi> {
   const yok = { lot: null, saglam: null, uyari: null };
   // Aday: işin ve ona katılmış partilerin lotu; payı bekleyen partide bütün üst işlerin lotu da.
@@ -515,7 +515,8 @@ async function karantinaLotuAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaA
   const emirler = [...new Set([...kendi, ...(g.ustEmirId === null ? [] : [g.ustEmirId, ...(await emirAilesi(db, [g.uretimEmriId])).ustleri(g.uretimEmriId)])])];
   const emirdenMi = (r: RefakatPartisiHam): boolean => emirler.includes(r.uretimEmriId);
   let lotId: number | null = null, yonlendi: string | null = null, baskaYerde = false;
-  const uygun = parcaninMalzemeleri(await parcadakiMalzemeler(db, g), (await adimBilgisi(db, g.isEmriId))?.tasinan?.malzemeNo ?? null, await bilesenIkameleri(db, emirler));
+  const parcada = await parcadakiPay(db, g);
+  const uygun = parcaninMalzemeleri(parcada.map((x) => x.malzemeId), (await adimBilgisi(db, g.isEmriId))?.tasinan?.malzemeNo ?? null, await bilesenIkameleri(db, emirler));
   if (g.refakatPartisiId !== null) {
     const r = await sorgular.etkinRefakatPartisiBul(db, g.refakatPartisiId);
     if (r === null) throw dogrulama('Malzeme kartı bulunamadı.', 'refakatPartisiId');
@@ -543,7 +544,9 @@ async function karantinaLotuAyir(db: Db, g: KarantinaIstegi): Promise<KarantinaA
       return bulunan;
     };
     const bulunan = await bul([...konumdakiler.map((k) => [k, false] as const), ...g.adimKartlari.map((k) => [k, true] as const)]);
-    let adaylar = hataliLotAdaylari(bulunan, uygun);
+    const artikta = bulunan.size < 2 || konumId === null ? new Set<number>()
+      : artikLotlar(await sorgular.konumdakiLotMiktarlari(db, [...bulunan].filter(([, l]) => !l.sayildi).map(([id]) => id), konumId), parcada, g.adet);
+    let adaylar = hataliLotAdaylari(bulunan, uygun, artikta);
     // 5748: parça önceki istasyondan taşınmadan ayrılmıştır: aday, işin nerede olursa olsun stoğu olan lotlarıdır.
     if (adaylar.size === 0 && konumId !== null && g.refakatPartisiId === null) {
       adaylar = hataliLotAdaylari(await bul((await sorgular.konumdakiEmirLotlari(db, emirler, null)).map((k) => [k, false] as const)), uygun);

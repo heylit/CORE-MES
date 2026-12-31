@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { istasyonLotKarari, yenidenSunulanLotuKabulEt } from './disari.ts';
-import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
+import { type Ayrilan, hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 
 // 5753: OP 20'de duran 9 parça reddedilir, iş 5 + 4 bölünür, bölünen işin n parçası yeniden kabul edilir (3'ü kırmızı 1'i serbest gibi). Sonra parçalar hatalı
 // ayrılır: kesirli kiloda da ayrılan her parça bekler, kalan parçanın kalitesi değişmez. Bölünürken aşağı yuvarlanan lot birkaç gram eksik olabilir.
 // Veriler uydurmadır (ORN-).
 describe('5753: bölünmüş işin kesirli kilolu parçası hatalı ayrılır', { timeout: 280_000 }, () => {
   const t = hataliElleOrtami('stok_bolunmus_karma_kesir', { lotlu: true });
-  const kur = async (birim: string, kabul: number): Promise<{ id: number; kol: number; ham: number }> => {
+  interface Is { id: number; kol: number; ham: number; ist: number; ret: string }
+  const kabulEt = async (x: Is, emir: number, adet: number, lotNo: string): Promise<void> => {
+    const op = (await t.o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [emir]))!.id;
+    await t.tx((db) => yenidenSunulanLotuKabulEt(db, { istasyonId: x.ist, kisiId: t.yonetici(), uretimEmriId: emir, isEmriId: op, adet: String(adet), lotNo, redler: [x.ret] }));
+  };
+  const kur = async (birim: string, kabul: number): Promise<Is> => {
     t.kanalSec('ret');
     const x = await t.kur({ birAdet: birim, adet: 9, stok: (Math.ceil(Number(birim) * 9000 - 1e-6) / 1000).toFixed(3) });
     await t.basla(x.id);
@@ -21,10 +26,10 @@ describe('5753: bölünmüş işin kesirli kilolu parçası hatalı ayrılır', 
     await t.tx((db) => istasyonLotKarari(db, { ...ortak, uretimEmriId: x.id, isEmriId: a.id, adet: '9', karar: 'ret', lotNo: ret, redler: [] }));
     const c = await t.istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${String(x.id)}/bol`, { adimSira: a.sira, adet: 4, surum: a.surum, birlesmeOpNo: 30 });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    const kol = c.govde.altEmirId, op = (await t.o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [kol]))!.id;
-    if (kabul > 0) await t.tx((db) => yenidenSunulanLotuKabulEt(db, { ...ortak, uretimEmriId: kol, isEmriId: op, adet: String(kabul), lotNo: `ORN-K-${String(x.id)}`, redler: [ret] }));
+    const sonuc = { id: x.id, kol: c.govde.altEmirId, ham: x.ham, ist: a.ist, ret };
+    if (kabul > 0) await kabulEt(sonuc, sonuc.kol, kabul, `ORN-K-${String(x.id)}`);
     t.uyarilar.splice(0);
-    return { id: x.id, kol, ham: x.ham };
+    return sonuc;
   };
   const kalan = async (ham: number): Promise<Record<string, number>> => Object.fromEntries((await t.o().sahip.sorgu<{ k: string; m: number }>(
     'SELECT kalite_durumu AS k, round(sum(miktar) * 1000)::int AS m FROM stok_bakiye WHERE malzeme_id = $1 AND miktar <> 0 GROUP BY 1', [ham])).map((r) => [r.k, r.m]));
@@ -67,5 +72,34 @@ describe('5753: bölünmüş işin kesirli kilolu parçası hatalı ayrılır', 
     assert.equal(son['karar_bekliyor'] ?? 0, bekleyen, JSON.stringify(son));
     assert.deepEqual([son['serbest'], (son['red'] ?? 0) + bekleyen], [once['serbest'], once['red']]);
     assert.equal(uyari.includes('stoksuz doğdu'), bekleyen === 0, uyari);
+  });
+  // 5770: art arda ayırma, karar ve kabul lotta birkaç gram artık bırakır; artık ne ayrı bir lot diye sorulur ne de sıradaki parçanın payını eksik bırakır.
+  // a üst iş (5 parça), b bölünen (4). aH3 üç parça ayrılır, k/s/h/r/w son ayrılanın kararı, aK2 iki parça yeniden kabul, aB başlar.
+  // Beklenen: serbest, karar bekleyen, kırmızı, şartlı; 5 kg'da artık yoktur, sonuç aynıdır.
+  const KARARLAR = { k: 'kabul', s: 'sartli_kabul', h: 'hurda', r: 'red', w: 'rework' } as const;
+  const DIZILER: readonly (readonly [number, string, readonly number[]])[] = [
+    [2, 'aK2 aH3 k bH2 aH1', [6, 3, 0, 0]],
+    [2, 'bH3 h aH3 k bH1 h aH1 w aH1', [4, 1, 0, 0]],
+    [4, 'aB aH2 aH1 aK3 bH1', [4, 4, 1, 0]],
+    [4, 'aB bH1 w bH1 h bH2 h aH1 h aH1', [1, 1, 3, 0]],
+    [2, 'aK2 aH3 r bH3 s bK1 bH1', [2, 1, 3, 3]],
+    [4, 'aB bB aH3 w aK2 aH1', [7, 1, 1, 0]],
+  ];
+  for (const birim of ['5', '1.3333', '0.0143']) for (const [n, dizi, beklenen] of DIZILER) test(`${birim} kg, 4 parçanın ${String(n)}'i kabul, sonra ${dizi}`, async () => {
+    const x = await kur(birim, n), uyari: string[] = [], baslayan = new Set<number>();
+    let son: Ayrilan | null = null;
+    for (const [i, olay] of dizi.split(' ').entries()) {
+      const e = olay.startsWith('a') ? x.id : x.kol, adet = Number(olay.slice(2));
+      if (olay in KARARLAR) await t.karar(son!, KARARLAR[olay as keyof typeof KARARLAR]);
+      else if (olay[1] === 'K') await kabulEt(x, e, adet, `ORN-K${String(i)}-${String(x.id)}`);
+      else {
+        if (olay[1] === 'B') await t.basla(e);
+        else son = await (baslayan.has(e) ? t.hatali(e, adet) : t.hataliylaKolsuz(e, adet));
+        baslayan.add(e);
+      }
+      uyari.push(...t.uyarilar.splice(0).filter((u) => /eksik|yetmiyor|boşta|stoksuz|birden çok/.test(u)));
+    }
+    const kalanlar = await kalan(x.ham);
+    assert.deepEqual([['serbest', 'karar_bekliyor', 'red', 'sartli'].map((k) => Math.round((kalanlar[k] ?? 0) / (Number(birim) * 1000))), uyari], [beklenen, []], JSON.stringify(kalanlar));
   });
 });

@@ -81,11 +81,17 @@ export async function girdiPayi(db: Db, g: { kaynakId: number; uretimEmriId: num
   // Payın hangi kaliteden alınacağı biliniyorsa kalan da o kaliteden okunur; iki kaliteye yayılan payınki iki satırın toplamıdır.
   const kalani = (k: GirdiPayi): bigint => {
     const enCok = (uygun: (b: LotSatiri) => boolean): bigint => elde.reduce((m, b) => (b.malzemeId === k.malzemeId && b.statuId === k.statuId && uygun(b) && b.miktar > m ? b.miktar : m), 0n);
-    if (yayilan || g.kirmizi == null) return (yayilan ? enCok((b) => b.kaliteDurumu === 'red') : 0n) + enCok((b) => kullanilabilirMi(b.kaliteDurumu));
+    const [kirmizisi, sagi] = [enCok((b) => b.kaliteDurumu === 'red'), enCok((b) => kullanilabilirMi(b.kaliteDurumu))];
+    if (yayilan) return kirmizisi + sagi;
+    // Kalitesi bilinmeyen payda sağlam yoksa parça kırmızı satırdadır (5770).
+    if (g.kirmizi == null) return sagi > 0n ? sagi : kirmizisi;
     const kendisi = (b: LotSatiri): boolean => (g.kirmizi === true ? b.kaliteDurumu === 'red' : kullanilabilirMi(b.kaliteDurumu));
     // Lotta öteki kaliteden yalnız bölünme artığı kaldıysa o da bu parçanındır.
     const otekiler = burada.reduce((t, b) => (b.malzemeId === k.malzemeId && b.statuId === k.statuId && b.kaliteDurumu !== 'karar_bekliyor' && !kendisi(b) ? t + b.miktar : t), 0n);
-    return enCok(kendisi) + (otekiler <= YUVARLAMA ? otekiler : 0n);
+    // Aranan kaliteden yalnız artık kaldıysa parça lotun öteki kalitesindedir.
+    const kendinden = enCok(kendisi);
+    if (kendinden <= YUVARLAMA && kendinden < k.miktar) return kendinden + burada.reduce((m, b) => (b.malzemeId === k.malzemeId && b.statuId === k.statuId && b.kaliteDurumu !== 'karar_bekliyor' && !kendisi(b) && b.miktar > m ? b.miktar : m), 0n);
+    return kendinden + (otekiler <= YUVARLAMA ? otekiler : 0n);
   };
   for (const k of ayrim.kendi) kendi.push({ ...k, miktar: await ayrilanaKalan(db, g, k, kalani(k)) ?? k.miktar });
   const secim = payKalemleri(kendi, burada, malzemeler, donen, g.kirmizi, g.yedek);
