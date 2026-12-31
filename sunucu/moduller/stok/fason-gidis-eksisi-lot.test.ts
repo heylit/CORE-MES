@@ -7,8 +7,8 @@ import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 // 5619: önceki operasyon sayılmadan fasona giden parça, sonradan sayılınca üretim lotuna girer. İstasyondaki lotsuz eksi, parça firmadan
 // dönünce lotla kapanır. Ölçü: lotlar toplanınca her adımda lot akışı kapalıyken çıkan stok. Veriler uydurmadır.
 interface Satir { yer: string; op: number | null; lotlu: boolean; emir: number | null; m: number }
-for (const bolum of [0, 1]) describe(`sayılmadan fasona gönderilip sonra sayılan iş, ${bolum + 1}. bölüm`, { timeout: 280_000 }, () => {
-  const test = bolumunTesti(bolum, 2);
+for (const bolum of [0, 1, 2]) describe(`sayılmadan fasona gönderilip sonra sayılan iş, ${bolum + 1}. bölüm`, { timeout: 280_000 }, () => {
+  const test = bolumunTesti(bolum, 3);
   const acik = fasonOrtami(`stok_gidis_eksisi_acik_${bolum}`, { lotlu: true }), kapali = fasonOrtami(`stok_gidis_eksisi_kapali_${bolum}`, { lotlu: false });
   type Ortam = typeof acik;
   // op: parçayı bu hâle getiren operasyon, null: hammadde. emir: lotun işi.
