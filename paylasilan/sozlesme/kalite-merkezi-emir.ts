@@ -54,6 +54,8 @@ const lotSiniflari = z.array(z.object({ sinif: z.enum(KM_AQL_SINIFLARI), n: z.nu
 export const kmEmirPartisi = z.object({
   // Adım makineler arasında bölünmediyse boş; bölündüyse terminaldeki partinin numarası.
   no: z.number().int().nullable(), adet: z.number().int(), sayilan: z.number().int().nullable(),
+  // Parti kontrol lotuysa kaçıncı olduğu; numara lotlar yeniden bölününce değişir, ekranda bu yazılır.
+  lot: z.object({ sira: z.number().int(), toplam: z.number().int() }).nullable(),
   // Kalite adımında sınıf başına numune ve izin verilen kusurlu parça; öteki adımlarda boş.
   siniflar: lotSiniflari,
   // Numunede ölçülecek balonlar; numuneler kümeye sırasıyla bakar (aynı küme yüzlerce parçada yinelenir).

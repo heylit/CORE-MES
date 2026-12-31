@@ -57,6 +57,29 @@ describe('Kalite Merkezi AQL planı (564 2 a, 4 a)', () => {
     assert.deepEqual([eski, bugun('Ret', 0), bugun('Ret', 4), bugun('Ret', 5), bugun('Kabul', 4), bugun('Kabul', 5)].map(sikilik), [D, AQL_SIKI, AQL_SIKI, D, AQL_SIKI, AQL_NORMAL].map((s) => [s, s]));
   });
 
+  test('5682 kontrol lotlarına bölünmüş iş sıkılık geçmişine tek kayıt girer: biri ret ise ret, hepsi kabulse kabul, yarım kalan hiç', () => {
+    let sira = 0;
+    const lot = (karar: string, emirLotu?: Lot['emirLotu'], ek: Partial<Lot> = {}): Lot => {
+      sira++;
+      return { _id: `l${String(sira)}`, anahtar: 'P1|IC', tarih: '2026-12-20', no: `LOT-2026-${String(sira).padStart(4, '0')}`, karar, ...(emirLotu === undefined ? {} : { emirLotu }), ...ek };
+    };
+    const is = (isEmriId: number, kararlar: string, sayi = kararlar.length) => [...kararlar].map((k, i) => lot(k === 'K' ? 'Kabul' : 'Ret', { isEmriId, no: i + 1, sayi }));
+    const sikilik = (lotlar: Lot[]) => {
+      const sunucuda = lotSikiligi(lotlar as unknown as Record<string, unknown>[], 'P1|IC');
+      assert.equal(sunucuda, gecisDurumu(lotlar, 'P1|IC').st);
+      return sunucuda;
+    };
+    const sikida = [lot('Ret'), lot('Ret')];
+    assert.equal(sikilik(is(1, 'KRRKR')), AQL_NORMAL, 'üç reddi tek ret');
+    assert.equal(sikilik([...is(1, 'KR'), ...is(2, 'RKK')]), AQL_SIKI, 'iki ayrı operasyonun reddi iki ret');
+    assert.equal(sikilik([...is(1, 'R', 3), lot('Ret')]), AQL_SIKI, 'yarım kalan işin reddi hemen girer');
+    assert.equal(sikilik([...sikida, ...is(1, 'KKKKK')]), AQL_SIKI, 'beş lotun kabulü tek kabul');
+    assert.equal(sikilik([...sikida, ...[1, 2, 3, 4].flatMap((id) => is(id, 'KK')), ...is(5, 'KK', 3)]), AQL_SIKI, 'üçüncü lotu karar almamış iş girmez');
+    assert.equal(sikilik([...sikida, ...[1, 2, 3, 4, 5].flatMap((id) => is(id, 'KK'))]), AQL_NORMAL);
+    assert.equal(sikilik([...is(1, 'KR'), lot('Kabul', { isEmriId: 1, no: 2, sayi: 2 }, { yenidenSunum: true }), lot('Ret')]), AQL_SIKI, 'yeniden sunumun kabulü reddi silmez');
+    assert.equal(sikilik([lot('Kabul'), lot('Ret'), lot('Ret')]), AQL_SIKI, 'bölünmemiş işin lotu ayrı ayrı sayılır');
+  });
+
   test('KM-K564a muayene planı: numune örneklemeli sınıfların en büyüğü, karar yalnız sayısı verilen sınıflarda; sıfır uydurulmaz', () => {
     const ayar = varsayilanAqlAyari(null);
     assert.deepEqual(ayar, { seviye: 'II', kr: AQL_YUZDE_YUZ, mj: '1.0', mn: '2.5' });

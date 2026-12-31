@@ -1,6 +1,6 @@
 import type { TakipIsi } from '#paylasilan/sozlesme/is-takibi.ts';
 import { isinYeri, kuyrukIsiMi, planEtiketi, tmiPlani, yayinda, type PlanReferansi, type PlanliPaket } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
-import { bolunmusMu, parcaNumarasi } from '../../../../../../arkon/web/src/data/parca.ts';
+import { bolunmusMu, kontrolLotu, parcaNumarasi } from '../../../../../../arkon/web/src/data/parca.ts';
 import type { Pkg, Result, User } from '../../../../../../arkon/shared/model.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { gunAySaat, sayi } from '../cekirdek/bicim.ts';
@@ -16,7 +16,7 @@ export interface TahtaIsi { anahtar: string; tur: KartTuru; p: Pkg | null; r: Re
 
 const tmiAlani = (p: PlanliPaket): PlanliPaket['tmi'] => p.tmi;
 export const isEmriKimligi = (p: Pkg): number | null => p.tmi?.isEmriId ?? null;
-const turu = (p: Pkg): KartTuru => (bolunmusMu(p) ? 'butun' : parcaNumarasi(p) !== null ? 'pay' : isEmriKimligi(p) !== null ? 'is' : 'disi');
+const turu = (p: Pkg): KartTuru => (bolunmusMu(p) ? 'butun' : parcaNumarasi(p) !== null || kontrolLotu(p) !== null ? 'pay' : isEmriKimligi(p) !== null ? 'is' : 'disi');
 export const bittiMi = (i: TahtaIsi): boolean => i.r?.state === 'done' || (i.p !== null && tmiAlani(i.p)?.bitti === true);
 const takipAnahtari = (id: number): string => `is:${String(id)}`;
 
@@ -209,8 +209,8 @@ export const isNo = (i: TahtaIsi): string => i.s?.emirNo ?? i.p?.no ?? '';
 export const opNo = (i: TahtaIsi): number | null => i.s?.opNo ?? i.p?.tmi?.opNo ?? null;
 export const parcaAdi = (i: TahtaIsi): string => i.s?.parcaAd ?? i.s?.parcaNo ?? (i.p?.part || 'Adsız parça');
 export function kartAdi(i: TahtaIsi): string {
-  const no = i.p === null ? null : parcaNumarasi(i.p), op = opNo(i);
-  return `${isNo(i)}${op === null ? '' : ` OP ${String(op)}`}${no === null ? '' : ` parça ${String(no)}`}`;
+  const no = i.p === null ? null : parcaNumarasi(i.p), lot = kontrolLotu(i.p), op = opNo(i);
+  return `${isNo(i)}${op === null ? '' : ` OP ${String(op)}`}${lot !== null ? ` lot ${String(lot.sira)}` : no === null ? '' : ` parça ${String(no)}`}`;
 }
 export function terminYazisi(i: TahtaIsi): string {
   if (i.s !== null) return terminMetni(i.s.termin);

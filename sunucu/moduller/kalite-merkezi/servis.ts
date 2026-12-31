@@ -72,7 +72,7 @@ import { balonOlcumleri } from '#paylasilan/olcum-gecerliligi.ts';
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar, tarihsizAcikKayitlar as tarihsizAyikla } from './kurallar.ts';
 import type { AcikDof, DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
-import { AQL_DURDURULDU, AQL_SIKI, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotNumunesi, lotSikiligi, lotunAqlAyari, muayenePlani, numuneBasamaklari, musteriAqlAyarlari, siradakiLotNo, varsayilanAqlAyari, yenidenBaslatmaGovdesi } from './kurallar.ts';
+import { AQL_DURDURULDU, AQL_SIKI, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotNumunesi, lotSikiligi, lotunAqlAyari, sonrakiKardeslerDisinda, muayenePlani, numuneBasamaklari, musteriAqlAyarlari, siradakiLotNo, varsayilanAqlAyari, yenidenBaslatmaGovdesi } from './kurallar.ts';
 import type { AqlSiddeti, GecerliAqlAyari, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani, NumuneBasamagi } from './kurallar.ts';
 import {
   EMIR_KOLEKSIYONU, EMIR_TIPI, PARCA_KOLEKSIYONU, satinAlmaKaynagi, PARCA_TURLERI, emirBaglari, emirKaynakSirasi, emirKimligi, eskiEmirNo, eskiEmirTipi, parcaKartiMalzemeNo, parcaKartiNo, sayiMetni,
@@ -1733,25 +1733,29 @@ export async function etkinAqlKurallari(
 export type MuayenePlaniSonucu = { plan: MuayenePlani } | { durduruldu: true } | { gecersiz: true };
 // Muayene planının okumaları. Tekil: her çağrı güncel kaydı okur (lot kararı). Toplu: ayar ve lotlar ilk istekte bir kez okunur; yalnız
 // arada yazmayan, çok plan isteyen okuma (paket listesi) kullanır.
-export interface MuayeneOkumasi { genelAyar: () => Promise<Record<string, unknown> | null>; lotlar: () => Promise<Record<string, unknown>[]> }
+export interface MuayeneOkumasi { genelAyar: () => Promise<Record<string, unknown> | null>; lotlar: () => Promise<Record<string, unknown>[]>; olcumBasi: (isEmriId: number, no: number) => Promise<string | null> }
 const tekilMuayeneOkumasi = (db: Db): MuayeneOkumasi => ({
   genelAyar: () => sorgular.kayitGovdesi(db, 'settings', 'genel'),
   lotlar: async () => (await sorgular.koleksiyonKayitlari(db, LOT_KOLEKSIYONU)).map((l) => l.govde),
+  olcumBasi: (isEmriId, no) => sorgular.lotOlcumBasi(db, isEmriId, no),
 });
 export function topluMuayeneOkumasi(db: Db): MuayeneOkumasi {
   const tekil = tekilMuayeneOkumasi(db);
   let ayar: ReturnType<MuayeneOkumasi['genelAyar']> | undefined, lotlar: ReturnType<MuayeneOkumasi['lotlar']> | undefined;
-  return { genelAyar: () => (ayar ??= tekil.genelAyar()), lotlar: () => (lotlar ??= tekil.lotlar()) };
+  return { ...tekil, genelAyar: () => (ayar ??= tekil.genelAyar()), lotlar: () => (lotlar ??= tekil.lotlar()) };
 }
 export async function muayenePlaniOner(db: Db, g: {
   parcaNo: string; N: number; ayar: MuayeneAqlAyari | null; op?: { malzemeNo: number; opNo: number; isEmriId?: number }; uretimEmriId?: number; aqlKurali?: GecerliAqlAyari | null;
-  yenidenSunum?: true;
+  yenidenSunum?: true; kontrolLotu?: { isEmriId: number; no: number };
 }, okuma: MuayeneOkumasi = tekilMuayeneOkumasi(db)): Promise<MuayenePlaniSonucu> {
   const kural = g.ayar !== null ? null
     : g.aqlKurali !== undefined ? g.aqlKurali
       : g.op === undefined ? null
         : (await etkinAqlKurallari(db, [{ anahtar: '', ...g.op, uretimEmriId: g.uretimEmriId ?? null }])).get('')?.ayar ?? null;
-  const sikilik = lotSikiligi(await okuma.lotlar(), lotAnahtari(g.parcaNo, ''));
+  const lotlar = await okuma.lotlar(), bugunku = lotSikiligi(lotlar, lotAnahtari(g.parcaNo, ''));
+  // Ölçümü başlamış kontrol lotunun numunesi, aynı operasyonun sonradan karara bağlanan lotuyla değişmez.
+  const olcumBasi = g.kontrolLotu === undefined || bugunku === AQL_DURDURULDU ? null : await okuma.olcumBasi(g.kontrolLotu.isEmriId, g.kontrolLotu.no);
+  const sikilik = olcumBasi === null ? bugunku : lotSikiligi(sonrakiKardeslerDisinda(lotlar, g.kontrolLotu!.isEmriId, olcumBasi), lotAnahtari(g.parcaNo, ''));
   // Durdurma yeni lotu keser; muayeneyi durduran lotun ayıklanan kalanı en sıkı planla karara girer, yoksa o parçanın çıkışı kalmaz (4816).
   const siddet = sikilik === AQL_DURDURULDU && g.yenidenSunum === true ? AQL_SIKI : sikilik;
   if (siddet === AQL_DURDURULDU) return { durduruldu: true };
@@ -1797,7 +1801,7 @@ export async function lotKarariYaz(
   const ret = lotIstegiReddi(istek);
   if (ret !== null) throw dogrulama(ILETILER[ret]);
   const kimlik = lotKimligi(istek.kaynak, istek.kaynakAnahtari);
-  const sonuc = await muayenePlaniOner(db, { parcaNo: istek.parcaNo, N: istek.N, ayar: istek.ayar, uretimEmriId: istek.uretimEmriId, ...(istek.op === undefined ? {} : { op: istek.op }), ...(istek.yenidenSunum ? { yenidenSunum: true } : {}) });
+  const sonuc = await muayenePlaniOner(db, { parcaNo: istek.parcaNo, N: istek.N, ayar: istek.ayar, uretimEmriId: istek.uretimEmriId, ...(istek.op === undefined ? {} : { op: istek.op }), ...(istek.emirLotu === undefined ? {} : { kontrolLotu: istek.emirLotu }), ...(istek.yenidenSunum ? { yenidenSunum: true } : {}) });
   if ('durduruldu' in sonuc) throw cakisma(ILETILER.lotDurduruldu);
   if ('gecersiz' in sonuc) throw dogrulama(ILETILER.lotBuyuklugu);
   const onceki = await sorgular.kayitGovdesi(db, LOT_KOLEKSIYONU, kimlik);

@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
-import { cizimHazir, doluEmirSahte, EMIR, SEYREK_EMIR, YENIDEN_BOLUNEN_EMIR } from './kalite-uretim-emri-sahte.ts';
+import { sahteTerminal } from './sahte-terminal.ts';
+import { cizimHazir, doluEmirSahte, EMIR, OLCULMEMIS_EMIR, SEYREK_EMIR, YENIDEN_BOLUNEN_EMIR } from './kalite-uretim-emri-sahte.ts';
 
 // 5682: üretim emrinin kalite planı tek tabloda, ölçüm ve lot kararı pencerede. TMIV2_EKRAN_GORUNTU verilirse her ekranın çekimi oraya yazılır.
 const GORUNTU = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
@@ -146,6 +147,72 @@ for (const yazi of [100, 130]) {
     await bak(page, bilgi, '26-yeniden-karar', yazi);
   });
 }
+
+for (const yazi of [100, 130]) {
+  test(`kalite operasyonu lotlara bölünür, her lot kendi sekmesinde ölçülür; yeniden tek lot olur (yazı %${String(yazi)})`, async ({ page, ac }, bilgi) => {
+    if (yazi === 130) await yazi130(page);
+    const { giden, lot } = await doluEmirSahte(page, OLCULMEMIS_EMIR);
+    lot.gelmeyen = 4;
+    await ac('/kalite-merkezi/is-emirleri');
+    await page.getByText(EMIR.no).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: 'OP 40 aç' }).click();
+    const pencere = page.getByRole('dialog', { name: /^OP 40 / });
+    const bol = pencere.getByRole('button', { name: 'Lotlara böl' });
+    await bol.scrollIntoViewIfNeeded();
+    await resimHazir(page);
+    await bak(page, bilgi, '30-tek-lot', yazi);
+    await bol.click();
+    const lotlar = page.getByRole('dialog', { name: /^Lotlara böl/ });
+    await lotlar.getByLabel('Her lotta kaç parça').fill('15');
+    await expect(lotlar.getByLabel('Lot 3 parça sayısı')).toHaveValue('10');
+    await bak(page, bilgi, '31-lotlara-bol', yazi);
+    await lotlar.getByLabel('Lot 3 parça sayısı').fill('9');
+    await expect(lotlar.getByText('Lotların toplamı 39, operasyonun adedi 40; ikisi eşit olmalı.')).toBeVisible();
+    const kaydet = lotlar.getByRole('button', { name: 'Böl', exact: true });
+    await expect(kaydet).toBeDisabled();
+    await lotlar.getByLabel('Lot 3 parça sayısı').fill('1');
+    await expect(lotlar.getByText(/^Bir lottaki parça sayısı 2 ya da daha büyük/)).toBeInViewport();
+    await bak(page, bilgi, '35-hatali-lot', yazi);
+    await lotlar.getByLabel('Lot 3 parça sayısı').fill('10');
+    await kaydet.scrollIntoViewIfNeeded();
+    await expect(kaydet).toBeInViewport({ ratio: 1 });
+    await kaydet.click();
+    await expect.poll(() => giden).toEqual([{ adet: 40, adetler: [15, 15, 10] }]);
+    await expect(lotlar).toHaveCount(0);
+    const iki = pencere.getByRole('tab', { name: /^Lot 2 \/ 3/ });
+    await iki.click();
+    await expect(pencere.getByText('Her birinin kararı ayrı')).toBeVisible();
+    await expect(pencere.getByRole('heading', { name: /Lot 2 \/ 3/ }).or(pencere.getByText(/^Lot 2 \/ 3/)).first()).toBeVisible();
+    await resimHazir(page);
+    await bak(page, bilgi, '32-uc-lot', yazi);
+    // Parçası gelmemiş lot: karar baştan kapalıdır, ölçüm açıktır.
+    await pencere.getByRole('tab', { name: /^Lot 3 \/ 3/ }).click();
+    const karar = pencere.getByRole('region', { name: 'Lot kararı' });
+    await expect(karar.getByText(/^Bu lotun 4 parçası daha gelmedi/)).toBeVisible();
+    await expect(karar.getByRole('button', { name: 'Lotu kabul et' })).toBeDisabled();
+    await expect(pencere.getByRole('button', { name: 'Kaydet, sonraki parça' })).toBeVisible();
+    await resimHazir(page);
+    await karar.evaluate((b) => { b.scrollIntoView({ block: 'start' }); });
+    await bak(page, bilgi, '34-parcasi-gelmemis-lot', yazi);
+    const degistir = pencere.getByRole('button', { name: 'Lotları değiştir' });
+    await degistir.scrollIntoViewIfNeeded();
+    await degistir.click();
+    const yeni = page.getByRole('dialog', { name: /^Lotları değiştir/ });
+    await expect(yeni.getByLabel('Lot 1 parça sayısı')).toHaveValue('15');
+    await yeni.getByRole('button', { name: 'Tek lot yap' }).click();
+    await page.getByRole('dialog', { name: 'Tek lot yap' }).getByRole('button', { name: 'Tek lot yap' }).click();
+    await expect.poll(() => giden.length).toBe(2);
+    await expect(pencere.getByRole('button', { name: 'Lotlara böl' })).toBeAttached();
+  });
+}
+
+test('Üretim Terminali: her kontrol lotu kendi sırası ve adediyle ayrı iştir', async ({ page, ac }) => {
+  const lot = (sira: number, adet: number, isEmriId: number) => ({ target: adet, op: 'Op 40 · Son kontrol', tmi: { emirId: 9907, isEmriId, opNo: 40, parca: { no: 1000 + sira, sayi: 3, adet, lot: { sira, toplam: 3 } } } });
+  await sahteTerminal(page, { no: 'UE-ORN-5682', ...lot(1, 15, 99800) }, { durum: 'queued', gelen: false, eksik: false, digerleri: [{ ek: { no: 'UE-ORN-5682', ...lot(2, 15, 99801) } }, { ek: { no: 'UE-ORN-5682', ...lot(3, 10, 99802) } }] });
+  await ac('/uretim-terminali');
+  await expect(page.getByRole('region', { name: 'Aktif iş emri' }).getByText('Lot 1 / 3', { exact: true })).toBeInViewport({ timeout: 15_000 });
+  await cek(page, '33-terminalde-lotlar');
+});
 
 test('seyrek hâller: bölünmüş iş, ölçüsüz operasyon ve reddedilmiş lot kendini anlatır', async ({ page, ac }) => {
   await doluEmirSahte(page, SEYREK_EMIR);

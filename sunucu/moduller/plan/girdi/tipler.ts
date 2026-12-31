@@ -186,6 +186,8 @@ export interface MotorVerisi {
   opAdet?: Record<string, number>;
   // 4367: AQL kurallı kalite adımının numunesi (Kalite Merkezi); işlem kimliğiyle. Motor süreyi n / N oranıyla sayar.
   opNumune?: Record<string, MotorNumunesi>;
+  // 5682: kontrol lotlarına bölünmüş kalite adımı; işlem kimliğiyle. Planda ayrıca bölünmez.
+  opLotlu?: Record<string, number>;
   devamsizlik?: MotorDevamsizligi[];
   satinalma?: MotorSatinAlmasi[];
   ayarlar: MotorAyarlari;
@@ -206,7 +208,7 @@ export interface AlanKaynagi {
   // Verinin sahibi modül (klasör adı); sayfa alanında 'plan'. elle alanda önerilen sahiptir: kesin sahip 1719'un sahiplik sorusuyla belli olur.
   sahip: string;
   // Yeni yolu kuran kart (1683 b planı).
-  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362 | 4366 | 4367 | 4375 | 4381 | 4931 | 4971;
+  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362 | 4366 | 4367 | 4375 | 4381 | 4931 | 4971 | 5682;
 }
 
 // Üst düzey alanların kaynak tablosu; satisfies her MotorVerisi alanının yazılmasını zorlar (TASARIM.md 3).
@@ -224,6 +226,7 @@ export const UST_ALAN_KAYNAKLARI = {
   siparisler: { kaynak: 'karma', sahip: 'uretim-emirleri', kart: 1717 },
   opAdet: { kaynak: 'sunucu', sahip: 'uretim-emirleri', kart: 1717 },
   opNumune: { kaynak: 'sunucu', sahip: 'kalite-merkezi', kart: 4367 },
+  opLotlu: { kaynak: 'sunucu', sahip: 'uretim-emirleri', kart: 5682 },
   fasoncular: { kaynak: 'karma', sahip: 'musteri-tedarikci', kart: 1717 },
   malzemeler: { kaynak: 'karma', sahip: 'malzemeler', kart: 1718 },
   satinalma: { kaynak: 'karma', sahip: 'satin-alma', kart: 1718 },

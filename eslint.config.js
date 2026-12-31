@@ -48,6 +48,8 @@ const ZODSUZ = [
   'kimlik-no',
   'km-operasyon',
   'kod-sozlugu',
+  'kontrol-lotu-bolme',
+  'kontrol-lotu-gecmisi',
   'liste-gorunumu',
   'logo-baglanti-metni',
   'lsv2-makineleri',

@@ -9,7 +9,7 @@ export interface SirasizOlcum { parti: number | null; balonId: number; adet: num
 export interface LotKarariOzeti { parti: number | null; no: string; sonuc: 'Kabul' | 'Ret'; kisi: string | null; tarih: string | null }
 // Lotun son kararı, reddedildiği anlar ve (yeniden sunulan lotta) karara sunulan adet.
 export interface LotGecmisi { karar: LotKarariOzeti; retler: string[]; adet: number | null }
-export interface AdimPartisi { no: number | null; adet: number; sayilan: number | null }
+export interface AdimPartisi { no: number | null; adet: number; sayilan: number | null; lot?: { sira: number; toplam: number } | null }
 
 // Bölünmüş adımın sayımı partisini taşımayabilir (makinesiz sayım). Bitmiş adımda her parti o kadar fazla sayılmış olabilir: ölçülmemiş parçası
 // sessiz kalmasın. Süren adımda partinin sayımı değişmez, bilinmeyen adet ayrıca söylenir.
@@ -101,7 +101,7 @@ export function partiHesabi(g: PartiGirdisi): KmEmirPartisi {
   });
   const { parti: _p, ...karar } = g.karar ?? { parti: null };
   return {
-    ...g.parti, siniflar, kumeler: g.numuneler.kumeler, numuneler, yapilan: numuneler.filter(tam).length, sinirDisi: numuneler.filter((n) => n.hal === 'bozuk').length,
+    ...g.parti, lot: g.parti.lot ?? null, siniflar, kumeler: g.numuneler.kumeler, numuneler, yapilan: numuneler.filter(tam).length, sinirDisi: numuneler.filter((n) => n.hal === 'bozuk').length,
     olculecek: Math.min(eksikler.length, Math.max(0, ...eksikBalon.values())), karar: g.karar === null ? null : karar as KmEmirPartisi['karar'], yeniden: null,
   };
 }
