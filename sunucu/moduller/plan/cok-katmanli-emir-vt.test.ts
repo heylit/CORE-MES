@@ -302,11 +302,12 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
     assert.ok(Date.parse(yt.baslangic) >= Date.parse(ya.bitis), 'ana emrin tüketen adımı ayrı emrin son adımını bekler');
   });
   // 5780: elle eklenen iş, arkasına (öncülü yoksa önüne) girdiği parçanın siparişinde dizilir; üst parçanın aynı anahtarlı adımına bağlanmaz.
-  // altlar: alt parçaların adım sayısı; ekler: [önündeki işin sırası (-1: en başa), numara farkı]; sira: plandaki iş sırası (E: eklenen).
-  for (const [ad, altlar, kokAdim, ekler, beklenen] of [
+  // altlar: alt parçaların adım sayısı; biten: ekleme öncesi biten ilk iş sayısı; ekler: [önündeki işin sırası (-1: en başa), numara farkı]; sira: plandaki iş sırası (E: eklenen).
+  for (const [ad, altlar, kokAdim, ekler, beklenen, biten = 0] of [
     ['tek adımlı alt parçanın sonuna', [1, 1], 1, [[0, 5]], [[0, 'E0'], ['E0', 2]]],
     ['alt parçanın iki işinin arasına', [2, 1], 1, [[0, 5]], [[0, 'E0'], ['E0', 1], [1, 3], [2, 3]]],
     ['alt parçanın sonuna art arda iki iş', [1, 1], 2, [[0, 3], [1, 3]], [[0, 'E0'], ['E0', 'E1'], ['E1', 2], [2, 3]]],
+    ['alt parçanın bitmiş işinin arkasına art arda iki iş', [2, 1], 1, [[0, 3], [1, 3]], [['E0', 'E1'], ['E1', 1], [1, 3], [2, 3]], 1],
     ['ana ürünün iki işinin arasına', [1, 1], 2, [[2, 5]], [[0, 2], [1, 2], [2, 'E0'], ['E0', 3]]],
     ['ilk alt parçanın önüne', [2, 1], 1, [[-1, -5]], [['E0', 0], [0, 1], [1, 3], [2, 3]]],
   ] as const) test(`çok katmanlı emirde ${ad} eklenen iş plana yerleşir, sırası korunur (5780)`, async () => {
@@ -325,6 +326,7 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
       `SELECT id, uretim_emri_id AS u, op_no AS n, operasyon_tipi_id AS tip FROM uretim_emirleri_is_emri
         WHERE uretim_emri_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1) ORDER BY sira`, [k.isEmriIdleri[0]]));
     const ilk = await oku(), eklenen: number[] = [];
+    for (const x of ilk.slice(0, biten)) await o.vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 5 WHERE id = $1", [x.id]));
     for (const [sira, fark] of ekler) {
       const l = await oku(), once = sira < 0 ? null : l[sira]!, komsu = once ?? l[0]!;
       const { emir } = await tamam<{ emir: { surum: number } }>(c.planlama, 'GET', `/adimli-emirler/${komsu.u}`);
