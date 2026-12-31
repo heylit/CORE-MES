@@ -9,6 +9,7 @@ export interface SiparisEmriSatiri {
   arsiv: boolean;
   malzemeNo: number;
   emirTuru: EmirTuru;
+  adet: number;
   siparisSatiriId: number | null;
   siparisPartiId: number | null;
   projeId: number | null;
@@ -22,7 +23,7 @@ export interface SiparisEmriSatiri {
   // 5666: alt parçaları kendi içinde üreten emir (1476).
   cokKatmanli: boolean;
 }
-const SECIM = `e.id, e.emir_no AS "emirNo", e.durum, e.arsiv, e.malzeme_no AS "malzemeNo", e.emir_turu AS "emirTuru",
+const SECIM = `e.id, e.emir_no AS "emirNo", e.durum, e.arsiv, e.malzeme_no AS "malzemeNo", e.emir_turu AS "emirTuru", e.adet,
   e.siparis_satiri_id AS "siparisSatiriId", e.siparis_parti_id AS "siparisPartiId", e.proje_id AS "projeId",
   e.cozulen_siparis_id AS "cozulenSiparisId",
   e.acilis_kaynagi AS "acilisKaynagi", e.rota_bekliyor AS "rotaBekliyor", e.surum, e.patlatma_id IS NOT NULL AS "cokKatmanli",
@@ -78,13 +79,13 @@ export function kalemdenCoz(db: Db, idler: readonly number[], siparisId: number)
   );
 }
 
-// Yeniden onayda çözülmüş emir eş partiye bağlanır; adedi ve teslimi kaleme uyar, teslim kalemin terminine bağlıdır (3244 b).
+// Yeniden onayda çözülmüş emir eş partiye bağlanır; teslimi kalemin terminine bağlıdır (3244 b). Adedi çağıran `adediYaz` ile yazar.
 // projeId yalnız sipariş bu arada başka projeye geçtiyse verilir.
-export function kalemeBagla(db: Db, id: number, g: { satirId: number; partiId: number | null; adet: number; teslim: string | null; projeId: number | null }): Promise<unknown> {
+export function kalemeBagla(db: Db, id: number, g: { satirId: number; partiId: number | null; teslim: string | null; projeId: number | null }): Promise<unknown> {
   return db.sorgu(
-    `UPDATE uretim_emri SET siparis_satiri_id = $2, siparis_parti_id = $3, adet = $4, teslim = $5::date, teslim_bagli = true,
-            cozulen_siparis_id = NULL, proje_id = COALESCE($6, proje_id), surum = surum + 1 WHERE id = $1`,
-    [id, g.satirId, g.partiId, g.adet, g.teslim, g.projeId],
+    `UPDATE uretim_emri SET siparis_satiri_id = $2, siparis_parti_id = $3, teslim = $4::date, teslim_bagli = true,
+            cozulen_siparis_id = NULL, proje_id = COALESCE($5, proje_id), surum = surum + 1 WHERE id = $1`,
+    [id, g.satirId, g.partiId, g.teslim, g.projeId],
   );
 }
 

@@ -11,14 +11,15 @@ import { malzemeOzeti } from '../malzemeler/disari.ts';
 import { projeKoduIleBul, projeSecenekleri, projeyeSiparisEkle, siparisinProjeleri, siparistenProjeAc } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import type { SiparisDurumOlayi, SiparisKapandiOlayi, SiparisOnaylandiOlayi } from '../siparisler/disari.ts';
+import { adediYaz, adetCozuculeri, bagUyarilari } from './adet-degisimi.ts';
 import { musteriDegisimiKorumali } from './emir-musterisi.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
-import { rotaBekleyenEmirAc, takvimPartilerineDagit } from './is-emri-servis.ts';
+import { emirlerinMalzemeIhtiyaci, rotaBekleyenEmirAc, takvimPartilerineDagit } from './is-emri-servis.ts';
 import * as s from './sorgular.ts';
 import { altParcaKararlari, type AltParcaIstegi, type AltParcaSonucu } from './siparis-alt-parcalari.ts';
 import { fazlaAcilisUyarisi } from './kurallar.ts';
 import {
-  PROJE_KODU_GECERSIZ, PROJE_KODU_KULLANILIYOR, TAKVIM_ROTA_BEKLIYOR, acilacakPartiler, altParcalarEklenemedi, dokunulmamisMi, eksikAcmaIslemleri, essizKalanUyarisi, kapanistaAcikMi, projeKoduGecerliMi,
+  PROJE_KODU_GECERSIZ, PROJE_KODU_KULLANILIYOR, TAKVIM_ROTA_BEKLIYOR, acilacakPartiler, altParcalarEklenemedi, dokunulmamisMi, eksikAcmaIslemleri, essizKalanUyarisi, bolunmusAdetUyarisi, kapanistaAcikMi, MALZEMESI_VERILMIS, projeKoduGecerliMi,
   projeKoduOnerisi, reworkPartisiUyarisi, takvimDagitimi, takvimDagitimUyarisi, yenidenEsle, taslakKalmaNedeni, yetkiEksikIletisi, type AcilisPartisi,
 } from './siparis-acilisi-kurallar.ts';
 import { kalemdeKalanlar } from './siparis-adedi-kurallar.ts';
@@ -280,6 +281,40 @@ interface ProjeSecimi { projeKodu?: string | undefined; projeId?: number | undef
 type AltParcaSecimSatiri = NonNullable<SiparisOnaylandiOlayi['altParcaSecimleri']>[number];
 const partininSecimleri = (secimler: readonly AltParcaSecimSatiri[] | undefined, p: { kalemId: number; partiId: number | null }): Map<number, AltParcaSecimi> =>
   new Map((secimler ?? []).filter((x) => x.kalemId === p.kalemId && x.partiId === p.partiId).map((x) => [x.malzemeNo, x.secim]));
+type Eslesme = Awaited<ReturnType<typeof acilisEslesmesi>>;
+// Adedi değişecek ve iptal olacak emirlerin ayırma kilitleri ilk yazmadan önce tek sırada alınır: emir emir alınsaydı malzeme sırası
+// başka işlerinkiyle ters düşebilirdi. Malzemesi verilmiş olanlar döner.
+async function adetIcinKilitle(db: Db, emirler: ReadonlyMap<number, s.SiparisEmriSatiri>, esle: Eslesme): Promise<ReadonlySet<number>> {
+  const degisen = esle.bagla.filter((b) => { const e = emirler.get(b.emirId); return e !== undefined && !e.altVar && e.adet !== b.parti.adet; });
+  const idler = [...degisen.map((b) => b.emirId), ...esle.iptal].sort((a, b) => a - b);
+  if (idler.length === 0) return new Set();
+  const c = adetCozuculeri();
+  const ihtiyac = await emirlerinMalzemeIhtiyaci(db, idler);
+  const malzemeler = new Set([...ihtiyac.values()].flatMap((l) => (l ?? []).map((x) => x.malzemeNo)));
+  for (const id of idler) for (const m of (await c.ayrilanlar(db, id)).keys()) malzemeler.add(m);
+  const verilmis = new Set<number>();
+  for (const id of idler) if (await c.malzemeCiktiMi(db, id, [...malzemeler], true)) verilmis.add(id);
+  return verilmis;
+}
+
+// Kilitten önce okunan emir bu arada plana alınmış, adedi değişmiş ya da malzemesi yola çıkmış olabilir; eşleşme kilitli hâliyle kurulur.
+async function kilitliEslesme(db: Db, d: Durum, projeId: number, yalnizKalemler?: readonly number[]) {
+  const kilitli = new Map((await s.siparisEmirleriKilitle(db, d.emirler.filter((e) => e.siparisSatiriId === null).map((e) => e.id))).map((e) => [e.id, e]));
+  d.emirler = d.emirler.map((e) => kilitli.get(e.id) ?? e);
+  const esle = await acilisEslesmesi(db, d, projeId, yalnizKalemler);
+  return { kilitli, esle, verilmis: await adetIcinKilitle(db, kilitli, esle) };
+}
+
+// Emrin adedi kaleme uyar; iz, stok ve plan haberi öteki adet yollarıyla aynı yazımdan gelir (4474, 4895). Onay hiçbir uyarıda durmaz.
+async function adediUydur(db: Db, kullanici: Kullanici, siparisNo: string, e: s.SiparisEmriSatiri, adet: number, malzemesiVerilmis: boolean): Promise<string[]> {
+  if (e.adet === adet) return [];
+  if (e.altVar) return [`${e.emirNo}: ${bolunmusAdetUyarisi(e.adet, adet)}`];
+  const guncel = await s.ustEmirBul(db, e.id);
+  if (guncel === null) return [];
+  await adediYaz(db, guncel, { adet, neden: `Sipariş ${siparisNo} yeniden onaylandı.`, kisiId: kullanici.id, ayrilanKalsin: malzemesiVerilmis });
+  return [...(malzemesiVerilmis ? [MALZEMESI_VERILMIS] : []), ...await bagUyarilari(db, guncel, adet, adetCozuculeri())].map((u) => `${e.emirNo}: ${u}`);
+}
+
 async function ac(
   db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, projeId: secilen, altParcaSecimleri, yalnizKalemler }: ProjeSecimi & { yalnizKalemler?: readonly number[] | undefined },
 ): Promise<SiparisAcilisiSonucu> {
@@ -289,7 +324,9 @@ async function ac(
   // Partisi "Rework" diye emirsiz geçen siparişin karşılıksız kalan taslağı yine iptal edilir.
   const bosta = on.reworkler.length > 0 && on.iptal.length > 0;
   if (d.proje !== null && on.ac.length === 0 && on.bagla.length === 0 && !bosta) {
-    return { projeId: d.proje.id, acilan: 0, baglanan: 0, uyarilar: [...uyarilar, ...on.kalan.map((e) => essizKalanUyarisi(e.emirNo))] };
+    const { esle: son } = on.iptal.length === 0 ? { esle: on } : await kilitliEslesme(db, d, d.proje.id, yalnizKalemler);
+    for (const id of son.iptal) await iptalEt(db, kullanici, id);
+    return { projeId: d.proje.id, acilan: 0, baglanan: 0, uyarilar: [...uyarilar, ...son.kalan.map((e) => essizKalanUyarisi(e.emirNo))] };
   }
   const eksik = eksikAcmaIslemleri((i) => islemVarMi(kullanici, i as Islem));
   if (eksik.length > 0) throw yetkiYok(yetkiEksikIletisi(eksik));
@@ -304,7 +341,7 @@ async function ac(
       kod, ad: projeAdi(d), baslangic: null, bitis: null, aciklama: 'Sipariş onayıyla açıldı.', butceTutari: null, butceParaBirimi: null,
     })).projeId;
   }
-  const esle = await acilisEslesmesi(db, d, projeId, yalnizKalemler);
+  const { kilitli, esle, verilmis } = await kilitliEslesme(db, d, projeId, yalnizKalemler);
   // 4370 madde 4: açılan ve bağlanan partiler kalemi aşarsa kalem başına uyarı (açılış durmaz); telafi ve rework partisi kaleme sayılmaz.
   const yeniAdet = new Map<number, number>();
   for (const p of [...esle.bagla.map((b) => b.parti), ...esle.ac]) {
@@ -313,12 +350,14 @@ async function ac(
   const acikAdet = new Map((yeniAdet.size === 0 ? [] : await s.satirlarinGelirAdetleri(db, [...yeniAdet.keys()])).map((x) => [x.satirId, Number(x.adet)]));
   const kalemProjesi = (kalemId: number): number => d.siparis.satirlar.find((k) => k.id === kalemId)?.proje?.id ?? projeId;
   const projeleri = acilisProjeleri(d, projeId);
-  const eskiProje = new Map(d.emirler.map((e) => [e.id, e.projeId]));
   for (const b of esle.bagla) {
     await musteriDegisimiKorumali(db, () => s.kalemeBagla(db, b.emirId, {
-      satirId: b.parti.kalemId, partiId: b.parti.partiId, adet: b.parti.adet, teslim: b.parti.teslim,
-      projeId: projeleri.has(eskiProje.get(b.emirId) ?? null) ? null : kalemProjesi(b.parti.kalemId),
+      satirId: b.parti.kalemId, partiId: b.parti.partiId, teslim: b.parti.teslim,
+      projeId: projeleri.has(kilitli.get(b.emirId)?.projeId ?? null) ? null : kalemProjesi(b.parti.kalemId),
     }));
+  }
+  for (const b of esle.bagla) {
+    uyarilar.push(...await adediUydur(db, kullanici, d.siparis.no, kilitli.get(b.emirId)!, b.parti.adet, verilmis.has(b.emirId)));
   }
   for (const id of esle.iptal) await iptalEt(db, kullanici, id);
   uyarilar.push(...esle.kalan.map((e) => essizKalanUyarisi(e.emirNo)));
