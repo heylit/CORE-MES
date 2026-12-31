@@ -2,7 +2,7 @@ import { inspect } from 'node:util';
 import { kayitNoktasi, vtHataIzi, type Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { bolunmeAileleri, bolunmeAilesi, emirDurumlari, emirlerinKatildigi, emrinBirlesmisKollari, hataliKolKararlari, kollarinDallari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol, uretimEmriOzeti, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
+import { bolunmeAileleri, bolunmeAilesi, emirDurumlari, emirlerinKatildigi, emrinBirlesmisKollari, hataliKolKararlari, kabulEdilenKaliteAdimlari, kollarinDallari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol, uretimEmriOzeti, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, eksiKapanisiCikisNotu, eksiKapanisiNotu, eksiKapanisPayi, etiketsizKalan, kirmizidanOncekiEksi, lotsuzSatirAcigi } from '../kurallar.ts';
 import { birimlerinBiraktigi, type SatirHareketi } from '../birakilan-kurallar.ts';
 import { girisinEki, ONCEKI_KARARI_BEKLER, SARTLI_GELDI } from '../gecen-karar-kurallar.ts';
@@ -217,7 +217,9 @@ async function lotlaKapat(db: Db, kisiId: number, t: Gelen, kalan: { alinan: big
     const kendisinin = t.uretimEmriId !== null && k.birim.id === emrinBirimi(k.aile, t.uretimEmriId).id;
     const sinirli = k.gidisSiniri === undefined && k.eksiler.length > 0 && t.statuId !== null && t.uretimEmriId !== null && k.aile.length > 1 && (!kendisinin || await otekininPayiVar(k));
     let sinir = sinirli ? (await emrinDuranEksisi(db, t.malzemeId, t.statuId!, k.uretimEmriId))?.duranEksi ?? null : k.gidisSiniri ?? null;
-    if (t.kaliteDurumu === 'red' && k.eksiler.length > 0) {
+    // Ayrılıp kabul edilen parçanın kararı verilmiştir: kırmızı lot onun yerine geçmez, eksisi sağlam parçayı bekler.
+    if (t.kaliteDurumu === 'red' && k.eksiler.length > 0 && (await kabulEdilenKaliteAdimlari(db, [k.uretimEmriId])).some((x) => x.hataliEmirId !== k.uretimEmriId)) sinir = 0n;
+    else if (t.kaliteDurumu === 'red' && k.eksiler.length > 0) {
       const kalanEksi = k.eksiler.reduce((x, e) => x + binde(e.miktar), 0n) - await kirmizidanOncekiler(db, t, k);
       if (sinir === null || kalanEksi < sinir) sinir = kalanEksi > 0n ? kalanEksi : 0n;
     }
