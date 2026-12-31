@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { planlamaUstleri } from '../../uretim-emirleri/disari.ts';
+import { kullanilabilirMi } from '../alis-sirasi-kurallar.ts';
 import { ayniSatir, BIRLIKTE_TUTULDU, payAyrimi, payBolustur, payKalemleri, type GirdiPayi, type KarmaPay, type LotSatiri, type PayKalemi } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import { hataliParcaLotuMu } from '../malzeme-karti-kurallar.ts';
@@ -10,6 +11,7 @@ import { ayrilaniBirak } from './ayrilan-birak.ts';
 import { kokeni, malzemeAdlari, takilanKokenleri, takilanlar, takilanPartiyeDondu, takilanYok } from './takilan-pay.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { ayrilanKirmizidanMi } from './lot-reddi.ts';
+import { ayrilanaKalan } from './miras.ts';
 import { partiRevizyonu, siraliKilitle, uretimPartisi } from './ortak.ts';
 import { adimGirdiPayi, degismeyenParca, reworktekiGirdiPayi, reworktekiParcaPayi } from './uretim.ts';
 import { lotaDevret, lotPartisiSagla } from './uretim-lotu.ts';
@@ -74,10 +76,18 @@ export async function girdiPayi(db: Db, g: { kaynakId: number; uretimEmriId: num
   const parcaninki = pay;
   pay = [...pay, ...(await reworktekiGirdiPayi(db, g.uretimEmriId, g.isEmriId, g.adet)).filter((k) => malzemeler.has(k.malzemeId) && !parcaninki.some((x) => x.malzemeId === k.malzemeId && x.statuId === k.statuId)
     && satirlar.some((r) => r.malzemeId === k.malzemeId && r.statuId === k.statuId && r.miktar >= k.miktar))];
-  const { kendi, takilan } = payAyrimi(pay, satirlar, malzemeler);
-  const burada = satirlar.filter((b) => g.konumId === null || b.konumId === g.konumId || donen.some((d) => ayniSatir(d, b))), secim = payKalemleri(kendi, burada, malzemeler, donen, g.kirmizi, g.yedek);
+  const burada = satirlar.filter((b) => g.konumId === null || b.konumId === g.konumId || donen.some((d) => ayniSatir(d, b)));
+  const ayrim = payAyrimi(pay, satirlar, malzemeler), kendi: GirdiPayi[] = [];
+  // Payın hangi kaliteden alınacağı biliniyorsa kalan da o kaliteden okunur; iki kaliteye yayılan payın kalanı tek satırda aranmaz.
+  const uygun = (b: LotSatiri): boolean => (g.kirmizi === true ? b.kaliteDurumu === 'red' : kullanilabilirMi(b.kaliteDurumu)), elde = [...burada, ...(g.yedek ?? [])];
+  const yayilan = g.kirmizi != null && typeof g.kirmizi !== 'boolean';
+  for (const k of ayrim.kendi) {
+    const enCok = elde.reduce((m, b) => (b.malzemeId === k.malzemeId && b.statuId === k.statuId && uygun(b) && b.miktar > m ? b.miktar : m), 0n);
+    kendi.push({ ...k, miktar: (yayilan ? null : await ayrilanaKalan(db, g, k, enCok)) ?? k.miktar });
+  }
+  const secim = payKalemleri(kendi, burada, malzemeler, donen, g.kirmizi, g.yedek);
   // Fasondan dönüp istasyona taşınmadan sayılan parça kabul yerinde durur: pay orada bulunmazsa reddi kırmızıya çevrilecek parçayı bulamaz.
-  return { secim: 'eksik' in secim ? payKalemleri(kendi, satirlar, malzemeler, donen, g.kirmizi, g.yedek) : secim, otekiler: takilan };
+  return { secim: 'eksik' in secim ? payKalemleri(kendi, satirlar, malzemeler, donen, g.kirmizi, g.yedek) : secim, otekiler: ayrim.takilan };
 }
 
 // Üretim lotu akışında bölünmüş işin kabul edilmiş parçası kendi lotunda, kararı bekleyen kırmızısı üst işin lotundadır; seçilen lot birini tutar.
