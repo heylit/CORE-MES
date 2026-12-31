@@ -78,8 +78,10 @@ async function altlarinkiniDus(db: Db, satirlar: Kaynak[], g: Yer & { uretimEmri
   const kendininki = (x: Kaynak): boolean => x.konumId === g.konumId && x.partiEmriId !== null && kendi.includes(x.partiEmriId);
   if (new Set(satirlar.filter(kendininki).map((x) => x.kaliteDurumu)).size < 2) return satirlar;
   const altlarinki = new Map<string, bigint>();
-  for (const alt of soy.uyeler.filter((e) => !kendi.includes(e) && soy.ustleri(e).includes(g.uretimEmriId))) {
-    for (const [k, m] of (await gecenleriIzle(db, g, [alt], soy.ustleri(alt))).netler) ekle(altlarinki, k, m);
+  const altlar = soy.uyeler.filter((e) => !kendi.includes(e) && soy.ustleri(e).includes(g.uretimEmriId));
+  // İşe katılmış kol, başka kolda ayrılan hatalı parçadan gelmiş olabilir: aldığı o kolun bıraktığındandır.
+  for (const alt of [...altlar, ...kendi.filter((e) => soy.ustleri(e).some((u) => altlar.includes(u)))]) {
+    for (const [k, m] of (await gecenleriIzle(db, g, [alt], soy.ustleri(alt))).netler) if (m < 0n || altlar.includes(alt)) ekle(altlarinki, k, m);
   }
   return satirlar.flatMap((x) => {
     const onlarin = kendininki(x) ? altlarinki.get(anahtar(x)) ?? 0n : 0n, kalan = binde(x.serbest) - onlarin;
