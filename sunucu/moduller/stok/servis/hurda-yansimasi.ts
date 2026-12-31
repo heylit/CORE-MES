@@ -79,6 +79,7 @@ import {
   hurdaninParcasiOnce,
   kilitliPayYeter,
   ortuluyleTamamla,
+  yoldakiniBekle,
 } from './girdi-secimi.ts';
 import {
   type MirasDuzeltmesi,
@@ -518,7 +519,7 @@ async function hurdaHmDus(
     const sec = async () => {
       const h = await stokHakki(db, y.malzemeId, statuId, ayrilmamis ? null : y.uretimEmriId, istenen);
       const hak = h.toplam;
-      const satirlar = await hurdaninParcasiOnce(db, y, y.malzemeId, statuId, await dusumAdaylari(db, y, y.malzemeId, statuId, tasinan, { tekIs: hak < istenen, musteri: h.musteri }));
+      const satirlar = await yoldakiniBekle(db, y, y.malzemeId, statuId, istenen, await hurdaninParcasiOnce(db, y, y.malzemeId, statuId, await dusumAdaylari(db, y, y.malzemeId, statuId, tasinan, { tekIs: hak < istenen, musteri: h.musteri })));
       return satirBasinaTek(girdiSec(ayrilmamis ? satirlar.flatMap(({ kendi: _kendi, ...x }) => (x.kaliteDurumu === 'serbest' ? [x] : [])) : satirlar, istenen, hak, ayrilmamis || statuId === null ? null : await aileSiniri(db, y.malzemeId, statuId, y.uretimEmriId), h.bizden));
     };
     const secilen = ayrilmamis ? await sec() : await eksikseKilitliSec(db, y, y.malzemeId, statuId, istenen, () => ortuluyleTamamla(db, y, y.malzemeId, statuId, istenen, sec, statuId === (statuAdaylari[0] ?? null) ? mirasKabulu(db, y, mirasKalemi) : kabulYok));

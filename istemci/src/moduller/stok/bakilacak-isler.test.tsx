@@ -87,4 +87,10 @@ describe('Bakılacak işler kartı (5515)', () => {
     const [a] = satirlar(await screen.findByRole('table', { name: 'Bakılacak işler' }));
     for (const x of ['OP 27', '4 adet', 'Bekleyebilir', 'Operasyon eksik adetle bitmiş', 'Sayılan 5, gereken 9', 'Ayrı ilerleyen parti: ORN-IS-1/1', 'Yapılacak: Bilerek eksik kapatılmadıysa Üretim Terminali\'nde bu operasyonu açın', 'sırayla aynısını yapın']) expect(a).toContain(x);
   });
+
+  it('5771: teslim alınmadan sayılan kırmızı parça bekletilmez ve ürünün lotuna uygunsuzluk açtırır', async () => {
+    goster(() => json(200, { ...LISTE, satirSayisi: 1, satirlar: [is({ neden: 'atlanan-kirmizi', once: true, opNo: 20, miktar: '3', ayrinti: ['Lot ORN-UL-3, kırmızı parçanın durduğu yer ORN-IST'] })] }));
+    const [a] = satirlar(await screen.findByRole('table', { name: 'Bakılacak işler' }));
+    for (const x of ['OP 20', '3 adet', 'Kırmızı parça teslim alınmadan sayılmış', 'Lot ORN-UL-3', 'ürünün lotu) uygunsuzluk açın']) expect(a).toContain(x);
+  });
 });

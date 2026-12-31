@@ -1,11 +1,11 @@
 import type { BakilacakIs, BakilacakIsNedeni } from '#paylasilan/sozlesme/stok.ts';
 import type { EksikDal } from '../uretim-emirleri/disari.ts';
-import type { DonusAkisi, DonusHareketi, EksikTeslim, GecenIs, GecenIsYeri, GirmeyenUrun, IslemeyenLot, KarisanIs } from './sorgular/bakilacak-isler/sorgular.ts';
+import type { IsEksisi, DonusAkisi, DonusHareketi, DuranKirmizi, EksikTeslim, GecenIs, GecenIsYeri, GirmeyenUrun, IslemeyenLot, KarisanIs } from './sorgular/bakilacak-isler/sorgular.ts';
 
 // 5515: hesabın satırlarından ekranın satırları. Miktar her zaman "en çok"tur; bilinmiyorsa null kalır.
 type Satir = Omit<BakilacakIs, 'emirNo' | 'birim' | 'once'>;
 // Reddedilmiş parça serbest görünüyor olabilir: beklemez. Ötekilerde parça tutuluyor ya da yalnız sayısı yanlıştır.
-const ONCE: readonly BakilacakIsNedeni[] = ['karismis', 'hurda', 'gecmis', 'erken', 'alis-lotu'];
+const ONCE: readonly BakilacakIsNedeni[] = ['karismis', 'hurda', 'gecmis', 'erken', 'alis-lotu', 'atlanan-kirmizi'];
 export const onceMi = (neden: BakilacakIsNedeni): boolean => ONCE.includes(neden);
 const op = (no: number): string => `OP ${String(no)}`;
 const binde = (miktar: number): number => Math.round(miktar * 1000);
@@ -134,6 +134,18 @@ export function girmeyenSatiri(u: GirmeyenUrun): Satir {
     ayrinti: [`Sayılan ${u.sayilan === null ? 'bilinmiyor' : String(u.sayilan)}, ürüne giren ${sade(u.giren)}`, `İstasyonda (${u.konumKod}) ${sade(u.kalan)} ham malzeme gibi duruyor`],
   };
 }
+
+// Kırmızıdan ve eksiden az olanı kadar parça serbest ilerlemiş olabilir. Bölünmüş işte kırmızı üst işin, eksi kolun olabilir (koku: emrin bölünmediği işi).
+export const atlananSatirlari = (kirmizilar: readonly DuranKirmizi[], eksiler: readonly IsEksisi[], koku: (emirId: number) => number): Satir[] => eksiler.flatMap((e) => {
+  const l = kirmizilar.filter((k) => koku(k.emirId) === koku(e.emirId) && k.malzemeId === e.malzemeId && k.statuId === e.statuId);
+  if (l.length === 0) return [];
+  const kirmizi = l.reduce((t, k) => t + binde(Number(k.miktar)), 0), miktar = Math.min(kirmizi, binde(Number(e.miktar)));
+  const adlar = (sec: (k: DuranKirmizi) => string[]): string => [...new Set(l.flatMap(sec))].sort().join(', ');
+  return [{
+    anahtar: `atlanan-kirmizi-${String(e.emirId)}-${String(e.statuId)}`, neden: 'atlanan-kirmizi', emirId: e.emirId, opNo: e.opNo, miktar: String(miktar / 1000), malzemeId: e.malzemeId, sevkEdildi: false, elde: true,
+    ayrinti: [`Lot ${adlar((k) => k.lotlar)}, kırmızı parçanın durduğu yer ${adlar((k) => k.yerler)}`, 'Sevk edildiyse kalite değerlendirsin', 'Satır, işin serbest parçası kalmayınca ya da istasyondaki kırmızı kayıt hurdaya ayrılınca kalkar'],
+  }];
+});
 
 export const eksikDalSatiri = (d: EksikDal & { engel: string | null }): Satir => ({
   anahtar: `eksik-dal-${String(d.isEmriId)}`, neden: 'eksik-dal', emirId: d.emirId, opNo: d.opNo, miktar: String(d.eksik), malzemeId: null, sevkEdildi: false, elde: true,
