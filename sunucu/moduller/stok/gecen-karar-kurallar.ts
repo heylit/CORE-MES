@@ -10,6 +10,8 @@ import { ILK_PARCA_RETI, KALITE_KARARI, KARARINI_BEKLER, SARTLI_KABUL_EDILDI } f
 export const ONCEKI_KARARI_BEKLER = ' · önceki adımın kararını bekler';
 // Yan malzemesi bekler olduğu için bekler giren ürün: adımların kararı onu serbest bırakmaz.
 export const MALZEMENIN_KARARINI_BEKLER = ' · malzemenin kararını bekler';
+// Lotsuz eksiden, reddedilmiş alt parçanın yerine alınmış parça (5830): eksinin satırı serbesttir, reddi yalnız bu söyler.
+export const MALZEMESI_REDDEDILMIS = ' · malzemesi reddedilmiş';
 // Karar bekler giren ürünün önceki operasyonda şartlı kabul edilmiş kadarı: onay onu serbest değil şartlı bırakır (5538).
 export const SARTLI_GELDI = ' · şartlı kabul edilmiş';
 // Rette, hiçbir kararı beklemediği hâlde bekler duran parçanın serbest bırakılması. "Kalite kararı: ret" ile başlamaz: işlenmiş ret sayılmasın.
@@ -419,7 +421,7 @@ export function donenPaylari<T extends { kaliteDurumu: KaliteDurumu; miktar: str
 }
 // Bütün olarak geri alınan girişin fazlası yeniden girerken neyi beklediğini korur.
 export const girisinEki = (aciklama: string | null): string =>
-  [`${SARTLI_GELDI}${ONCEKI_KARARI_BEKLER}`, ONCEKI_KARARI_BEKLER, MALZEMENIN_KARARINI_BEKLER, KARARINI_BEKLER, SARTLI_GELDI, SARTLI_KABUL_EDILDI].find((ek) => aciklama?.endsWith(ek) === true) ?? '';
+  [`${SARTLI_GELDI}${ONCEKI_KARARI_BEKLER}`, ONCEKI_KARARI_BEKLER, MALZEMENIN_KARARINI_BEKLER, MALZEMESI_REDDEDILMIS, KARARINI_BEKLER, SARTLI_GELDI, SARTLI_KABUL_EDILDI].find((ek) => aciklama?.endsWith(ek) === true) ?? '';
 
 // "Stoğa girişi sınırlar"da sayılıp stoğa girmemiş parça: kaybolmuş değildir, stokta aranmaz (5487). adimlar: parçanın stokta başladığından sonrakine,
 // her adım işteki ve kollarındaki karşılıklarıyla. yansiyan: ilkinin stoğa girmiş adedi; olmayanda sayılanın hepsi girmiştir.

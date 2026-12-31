@@ -65,7 +65,6 @@ import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, geriAlinandaYold
 import { emirleriyle, katildigiEmir, kollarinLotlari, lotuEmriyle } from './kol-emri.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
 import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, gozBakiyeleri, hareketleriCevir, aktifKonum, elleHedefKonumu, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
-import { altParcaVerilir } from './alt-parca-karari.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import { refakatPartileriCevir, refakatPartisiAc, refakatPartisiOku } from './refakat.ts';
 import { eksisiDuranKapaliIsler, kapaliEmrinPayi, kapaliIslerinHammaddesiyle, kapaliIslerleBol } from './kapali-is.ts';
@@ -1830,7 +1829,6 @@ export async function sepettenCek(db: Db, k: Kullanici, g: SepettenCekGovdesi): 
     && s.partiId === partiId && s.statuId === statuId && (s.kaliteDurumu ?? 'serbest') === kaliteDurumu && (g.uretimEmriId === undefined || s.uretimEmriId === (g.uretimEmriId === null ? null : Number(g.uretimEmriId))));
   if (!x) throw dogrulama('Bu parça önceki istasyonun sepetinde yok ya da sonraki adımı bu istasyon değil.', 'malzemeId');
   if (binde(g.miktar) > binde(x.miktar)) throw dogrulama(`Sepette ${bindenMetin(binde(x.miktar))} var; fazlası çekilemez.`, 'miktar');
-  await altParcaVerilir(db, { ...x, partiId, statuId, kalite: kaliteDurumu, hedefKonumId: hedef });
   const miktar = bindenMetin(binde(g.miktar));
   const id = await korumali(async () => {
     await lotTasimasiniKilitle(db, { malzemeId: x.malzemeId, partiId, statuId, kalite: kaliteDurumu, konumId: kaynak, uretimEmriId: x.uretimEmriId, miktar: binde(miktar) });

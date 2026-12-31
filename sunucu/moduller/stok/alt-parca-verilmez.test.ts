@@ -1,8 +1,10 @@
 // 5830: kararı verilmemiş ya da reddedilmiş alt parça üst işin istasyonuna onun adıyla verilmez; ayrıca bölünmüş, dağıtılmış, iki katlı ve tek
 // operasyonlu işler. Dizinin yazımı alt-parca-karari-ortak'tadır. Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { kararliAltParcaOrtami } from './alt-parca-karari-ortak.test.ts';
+import { partiKaliteDurumuYap } from './disari.ts';
 
 const BEKLER = 'Kararı bekleyen malzeme bu işe verilemez; önce kalite kararı verilsin.', RED = 'Reddedilmiş malzeme bu işe verilemez; önce kalite kararı verilsin.';
 
@@ -44,6 +46,7 @@ describe('kararı verilmemiş alt parça verilmez', { timeout: 280_000 }, () => 
       ['tek operasyon, red', { opler: 1 }, '0 Aret G u10+6', '0/0/0/6 e0 d0'],
       ['tek operasyon, taşınmadan', { opler: 1 }, '0 u10+6', '0/0/6/0 e6 d6'],
       ['tek operasyon, taşınmadan red', { opler: 1 }, '1 Aret u10+6', '1/0/0/5 e6 d6'],
+      ['tek operasyon, taşınmadan, üst işin onayı', { opler: 1 }, '0 u10?6 Uonay', '0/0/6/0 e6 d6'],
       ['tek operasyon, geri alınır', { opler: 1 }, '0 u10+6 u10-6 Aonay G u10+6', '6/0/0/0 e0 d0'],
       ['bağsız alt iş', { bagsiz: true }, '0 u10+6 u20+6 u30+6', '6/0/0/0 e6 d6'],
     ] as const) test(`${akis}, ${ad}: ${dizi}`, async () => {
@@ -53,6 +56,29 @@ describe('kararı verilmemiş alt parça verilmez', { timeout: 280_000 }, () => 
       await t.defter();
     });
   }
+  for (const [hedef, okutulan] of [['red', '0/0/0/6 e0 d6'], ['karar_bekliyor', '0/0/6/0 e0 d6']] as const) test(`verildikten sonra ${hedef} olan lot, okutulursa sağlamın yanında da sayılır`, async () => {
+    for (const okut of [true, false]) {
+      const c = await kur(true, 0);
+      await adim(c, 'Aonay');
+      await t.ver(c, 6);
+      const [lot] = await t.ustLotlari(c), kisi = (await t.kisi('yonetici')).id;
+      await t.tx((db) => partiKaliteDurumuYap(db, kisi, { partiId: lot!.parti, hedef, aciklama: 'ORN karar' }));
+      await adim(c, 's+6');
+      if (okut) await t.kartlaSay(c.ust, lot!.kart, 6); else await adim(c, 'u10+6');
+      assert.equal(await hal(c), okut ? okutulan : '6/0/0/0 e0 d6');
+      await t.defter();
+    }
+  });
+  test('istasyon sepetinden kararsız ya da reddedilmiş parça çekilmez', async () => {
+    const c = await kur(true, 0), once = await teslimSayisi();
+    for (const kaliteDurumu of ['karar_bekliyor', 'red']) {
+      const r = await t.istek('yonetici', 'POST', '/stok/teslim-kutusu/sepet/cek', { istasyonId: c.ust.yer.id, kaynakIstasyonId: c.alt.is.ist.id, malzemeId: c.alt.urun, partiId: c.alt.parti, statuId: null,
+        miktar: '1', kaliteDurumu, uretimEmriId: c.ust.is.id, kaynakKimligi: randomUUID() });
+      assert.equal(r.durum, 400);
+      assert.match(JSON.stringify(r.govde), /"alan":"kaliteDurumu"/);
+    }
+    assert.equal(await teslimSayisi(), once);
+  });
   test('uyarı alt parçanın kararını söyler; malzemesi gelmeden sayıldı demez', async () => {
     await t.ayarla('uretim-emirleri.uyari-istasyonda-red', true);
     const c = await kur(true, 0);

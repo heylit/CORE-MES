@@ -16,6 +16,12 @@ const DIZILER: readonly (readonly [string, string])[] = [
   ['1 u10?6 Uonay u20+6 u30+6', '1/0/5/0 e6 d6'],
   ['0 u10?6 Uret u20+6 u30+6', '0/0/0/6 e6 d6'],
   ['0 u10+6 u20+6 G dk u30+6', '0/0/6/0 e6 d6'],
+  // Son operasyondan başlayarak sayım: eksiden alınan parçanın kararı, sayılmış ürüne sonradan işler.
+  ['0 Aret u30+6 u20+6 u10+6', '0/0/0/6 e6 d6'],
+  ['0 u30+6 u20+6 u10+6', '0/0/6/0 e6 d6'],
+  ['0 u30+6 u10+6 u20+6', '0/0/6/0 e6 d6'],
+  ['0 u30+3 u10+6 u20+6 u30+3', '0/0/6/0 e6 d6'],
+  ['1 u30+6 u20+6 u10+6', '1/0/5/0 e6 d6'],
 ];
 
 describe('taşınmamış kararsız alt parçayla sayım', { timeout: 280_000 }, () => {

@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
-import { MALZEMENIN_KARARINI_BEKLER, SARTLI_GELDI } from '../../gecen-karar-kurallar.ts';
+import { MALZEMENIN_KARARINI_BEKLER, MALZEMESI_REDDEDILMIS, SARTLI_GELDI } from '../../gecen-karar-kurallar.ts';
 import { EKSI_KAPANDI, MALZEME_YERI_TURLERI, RAFA_HEDEF_TURLERI, type AlanGecisi, type EksiOlayi, type FasonKaynakYerleri, type HamOlayi, type SevkBakiyesi } from '../../kurallar.ts';
 import { KUSURLU_GECIS } from '../../red-paylari-kurallar.ts';
 import { FASON_GKK_ACIKLAMASI, FASON_NCR_KALIBI } from '../fason-gkk/sorgular.ts';
@@ -1127,7 +1127,8 @@ export const urundeElleCevrilenler = (
 const ISIN_ARA_PARCASI_SQL = `WITH isin AS (SELECT * FROM stok_hareketi WHERE uretim_emri_id = $1 AND malzeme_id <> $2),
         yaptigi AS (SELECT DISTINCT malzeme_id FROM isin WHERE tur = 'giris' AND giris_kaynagi = 'uretim')`;
 const KUSURLU_MALZEME_SQL = `EXISTS (SELECT 1 FROM isin h WHERE h.kaynak_statu_id IS NULL AND h.kaynak_kalite_durumu IN ('red', 'karar_bekliyor') AND h.malzeme_id NOT IN (SELECT malzeme_id FROM yaptigi)
-             AND (h.cikis_nedeni = 'uretime_sarf' OR (h.tur = 'transfer' AND h.hedef_statu_id IS NOT NULL)))`;
+             AND (h.cikis_nedeni = 'uretime_sarf' OR (h.tur = 'transfer' AND h.hedef_statu_id IS NOT NULL)))
+       OR EXISTS (SELECT 1 FROM isin h WHERE h.kaynak_statu_id IS NULL AND h.parti_id IS NULL AND (h.aciklama LIKE '%${MALZEMENIN_KARARINI_BEKLER}' OR h.aciklama LIKE '%${MALZEMESI_REDDEDILMIS}'))`;
 export const baskaKusurVar = async (db: Db, g: { uretimEmriId: number; urunNo: number; basliklar: readonly string[] }): Promise<boolean> => (await db.tek<{ var: boolean }>(
   `${ISIN_ARA_PARCASI_SQL}
    SELECT ${KUSURLU_MALZEME_SQL}
