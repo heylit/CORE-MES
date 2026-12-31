@@ -24,6 +24,8 @@ export function eksiKapanisiCikisNotu(teslimNo: string | null, aciklama: string 
 // İşaret notun başında ya da sonundadır; kişinin kendi açıklamasında geçen söz sayılmaz.
 const KAPANIS_NOTU = new RegExp(`^(İlerleyen parça|Teslim \\S+) ${EKSI_KAPANDI}( · |$)|(^| · )(İlerleyen parça|Teslim \\S+) ${EKSI_KAPANDI}$`, 'u');
 export const eksiKapanisiMi = (aciklama: string | null): boolean => aciklama !== null && KAPANIS_NOTU.test(aciklama);
+// Kapanışın yeniden yazdığı hareketin kendi açıklaması, işaretsiz.
+export const kapananinAciklamasi = (aciklama: string): string => aciklama.replace(KAPANIS_NOTU, '');
 // Kapanışı yazan teslimin numarası; ilerleyen parçanın kapanışında teslim yoktur.
 export function kapatanTeslimNo(aciklama: string | null): string | null {
   const m = aciklama === null ? null : KAPANIS_NOTU.exec(aciklama);

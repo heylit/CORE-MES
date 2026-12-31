@@ -40,6 +40,7 @@ type EmirliGelen = Gelen & { uretimEmriId: number };
 const kapatirMi = (kalite: string): kalite is 'serbest' | 'sartli' | 'red' => kalite === 'serbest' || kalite === 'sartli' || kalite === 'red';
 const lotunKalitesi = <K extends string>(t: Pick<Gelen, 'kaliteDurumu'>, kalite: K): K | 'sartli' | 'red' =>
   (t.kaliteDurumu === 'red' ? 'red' : kalite === 'serbest' && t.kaliteDurumu === 'sartli' ? 'sartli' : kalite);
+const enAzi = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const EKSI_KAPANAN_YERLER = ['istasyon', 'ara_alan'];
 export const eksiKapananYerMi = async (db: Db, konumId: number): Promise<boolean> => EKSI_KAPANAN_YERLER.includes((await sorgular.konumBul(db, konumId))?.tur ?? '');
 type Anahtar = Parameters<typeof siraliKilitle>[1];
@@ -246,10 +247,27 @@ async function kirmizidanOncekiler(db: Db, t: Gelen, k: EmirEksisi): Promise<big
     const birakilan = await lotlarinBirakilani(db, { emirler, konumId, malzemeId, statuId, kalite: 'karar_bekliyor' }, k.aile);
     for (const b of bekleyenler) if (b.konumId === konumId) gelecek += birakilan.get(b.partiId!) ?? 0n;
   }
+  // Kırmızı parça daha yokken sayılan, o gün üretilmiş sağlam parçadandır: işin başka istasyonda duran sağlamı kadarı onu bekler.
+  if (statuId !== null && t.partiId !== null) {
+    const once = binde(await sorgular.kirmizidanOnceSayilan(db, { emirler, malzemeId, statuId, partiId: t.partiId }));
+    const duran = once <= 0n ? 0n : await baskaIstasyondakiSaglam(db, { emirler, malzemeId, statuId }, yerler, k.aile);
+    gelecek += duran < once ? duran : once;
+  }
   const oncekiler = emirler.filter((e) => e < k.uretimEmriId);
   if (gelecek <= 0n || oncekiler.length === 0) return gelecek;
   for (const e of await sorgular.emirlerinAcikEksileri(db, { emirler: oncekiler, malzemeId, statuId, teslimId: t.id })) gelecek -= binde(e.miktar);
   return gelecek > 0n ? gelecek : 0n;
+}
+
+async function baskaIstasyondakiSaglam(db: Db, y: { emirler: readonly number[]; malzemeId: number; statuId: number }, haric: ReadonlySet<number>, aile: Aile): Promise<bigint> {
+  let toplam = 0n;
+  const satirlar = (await sorgular.malzemeBakiyeleri(db, y.malzemeId)).filter((b) => b.statuId === y.statuId && b.partiId !== null && !haric.has(b.konumId) && binde(b.miktar) > 0n);
+  for (const kalite of ['serbest', 'sartli'] as const) for (const konumId of new Set(satirlar.filter((b) => b.kaliteDurumu === kalite).map((b) => b.konumId))) {
+    if (!await eksiKapananYerMi(db, konumId)) continue;
+    const birakilan = await lotlarinBirakilani(db, { ...y, konumId, kalite }, aile);
+    for (const b of satirlar) if (b.konumId === konumId && b.kaliteDurumu === kalite) toplam += enAzi(binde(b.miktar), birakilan.get(b.partiId!) ?? 0n);
+  }
+  return toplam;
 }
 
 type LotsuzYer = { konumId: number; statuId: number | null; kaliteDurumu: sorgular.LotsuzUrun['kaliteDurumu'] };
