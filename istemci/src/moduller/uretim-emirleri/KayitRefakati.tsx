@@ -30,7 +30,7 @@ const YOK = '—';
 const ARAMA_BEKLEME_MS = 300;
 // Ayrı süre ve adet sütunları bu genişlikten sonra yana kaymadan sığar; darda aynı değerler alt alta yazılır.
 const GENIS_KAP = 1000;
-const COK_BUYUK = 'Bu emrin kayıtları tek seferde okunamayacak kadar çok. Tablo görünümünde sayfa sayfa bakın.';
+export const COK_BUYUK = 'Bu emrin kayıtları tek seferde okunamayacak kadar çok. Tablo görünümünde sayfa sayfa bakın.';
 
 type Ton = 'run' | 'stop' | 'bekle' | 'fason' | 'yol' | 'stok';
 // Duran işin süresi devam satırında yazar: durduran satır turuncu, devam ettiren yeşildir.
@@ -39,12 +39,13 @@ const hareketTonu = (s: UretimAkisiSatiri): Ton =>
   (s.sonuc === 'reddedildi' || s.sonuc === 'eslenemedi' || (s.hurda ?? 0) > 0 ? 'stop' : s.sonuc === 'bekliyor' || DURDURAN.has(s.islem) ? 'bekle'
     : s.asama === 'uretim' || s.sureTuru === 'duraklama' || s.sureTuru === 'bekletme' ? 'run' : s.asama === 'fason' ? 'fason' : s.asama === 'stok' || s.asama === 'malzeme' ? 'yol' : 'stok');
 const SURE_ADI = { calisma: 'Süre', ayar: 'Ayar', duraklama: 'Durdu', bekletme: 'Bekledi', katilim: 'Çalıştı' } as const;
-const gunu = (s: UretimAkisiSatiri): string => tesisGunu(Date.parse(s.zaman));
+export const gunu = (s: UretimAkisiSatiri): string => tesisGunu(Date.parse(s.zaman));
 
 function Cip({ ad, children }: { ad: string; children: ReactNode }) {
   return <span className="tc-kr-cip">{ad} <b>{children}</b></span>;
 }
-function Hareket({ s, onceki, gunYaz }: { s: UretimAkisiSatiri; onceki: UretimAkisiSatiri | null; gunYaz: boolean }) {
+// satirinMakinesi: çevresinde zaten yazan makine; aynıysa yinelenmez.
+export function Hareket({ s, onceki, gunYaz, satirinMakinesi = null }: { s: UretimAkisiSatiri; onceki: UretimAkisiSatiri | null; gunYaz: boolean; satirinMakinesi?: string | null }) {
   const fark = onceki === null || s.saatsiz === true || onceki.saatsiz === true ? null : Math.floor((Date.parse(s.zaman) - Date.parse(onceki.zaman)) / 60_000);
   const yer = [yerYazisi(s.nereden), yerYazisi(s.nereye)].filter((y) => y !== null).join(' → ');
   const makine = s.makine?.ad ?? s.istasyon?.ad ?? null;
@@ -66,7 +67,7 @@ function Hareket({ s, onceki, gunYaz }: { s: UretimAkisiSatiri; onceki: UretimAk
             {s.sureDk !== null && <Cip ad={SURE_ADI[s.sureTuru ?? 'calisma']}>{deger(gunluSure(s.sureDk))}{s.sureTuru === 'calisma' && ` ${BASTAN_BITISE}`}</Cip>}
             {s.giren !== null && <Cip ad="Malzeme">{girenMetni(s)}</Cip>}
             {yer !== '' && <Cip ad="Yer">{yer}</Cip>}
-            {makine !== null && <Cip ad="Makine">{makine}</Cip>}
+            {makine !== null && makine !== satirinMakinesi && <Cip ad="Makine">{makine}</Cip>}
             {s.kart !== undefined && <Cip ad="Kart"><span className="mono">{s.kart.no}</span></Cip>}
             {s.ureten !== null && <Cip ad="Kişi">{s.ureten.ad}</Cip>}
             {s.bagliEmir !== undefined && <Cip ad="Emir"><Link to={`/uretim-emirleri/${String(s.bagliEmir.id)}?sekme=kayitlar`} className="mono tc-ua-baglanti">{s.bagliEmir.no}</Link></Cip>}

@@ -3,29 +3,28 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { AdimStatusu, IsEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  Dugme, DurumKutusu, FazlaRozeti, GidisFazlasi, Menu, Pencere, Rozet, Simge, Tablo, useBildirim, useIzgaraListesi, useTelefon, type MenuOgesi, type Sutun,
+  Dugme, DurumKutusu, FazlaRozeti, GidisFazlasi, Menu, Rozet, Simge, Tablo, useBildirim, useIzgaraListesi, useTelefon, type MenuOgesi, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { ADIM_DURUMU_YAZ, STATU } from './adim-durumu.ts';
 import { ACIK, OBEK, OBEKLER, elleDegeri, gecerliStatu, gecmisMetni, hazirlikOzeti, isNedeni, isNedenleri, type Adim, type Obek } from './adim-tablosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { HazirlikBolumu, paketiAcilir, type AcilimGirdisi } from './AdimAcilimi.tsx';
+import { paketYolu, paketiAcilir } from './AdimAcilimi.tsx';
 import { useAdimSatirEki, type AdimSatirBilgisi } from './AdimSatiri.tsx';
 import type { EklemeYuvasi, TabloSatiri } from './AdimTablosu.tsx';
 import { isAdi, kisaIsAdi, parcaGruplari } from './dal-gruplari.ts';
 import { SonDurumHucresi, StatuHucresi } from './DurumHucreleri.tsx';
-import { AdimMuayenesi } from './EmrinMuayeneleri.tsx';
 import { MADDE, halGorunumu } from './hazirlik-bilgisi.ts';
 import { maddeGorunumu, useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
 import { HazirlikProjesiDugmesi, HazirlikProjesiPenceresi } from './HazirlikProjesi.tsx';
 import { girenAsimiRozeti, kalitedeRozeti, kaynakMetni, planlananHucresi } from './is-emri-alt-satirlari.tsx';
 import { adimBekleyeni, adimHatalisi, adimHurdasi, adimSaglami, sureOzeti } from './is-emri-sayimi.ts';
 import { IsEmriDuzenle, isEmriKilitleri, isEmriYetkisi } from './IsEmriDuzenle.tsx';
-import { KontrolListesi } from './KontrolListesi.tsx';
+import { IsEmriPenceresi, type IsKonusu, type OpGrubu, type PencereGirdisi } from './IsEmriPenceresi.tsx';
 import { useMuayeneBelgeleri } from './MuayeneBelgeleri.tsx';
 import { kaynakHucresi, zamanHucresi } from './plan-hucreleri.tsx';
-import { ParcaBasligi } from './ParcaBasligi.tsx';
+import { ParcaBasligi, dalRozeti } from './ParcaBasligi.tsx';
 import { SMARTES_DURUM_ADI, SmartesAdimRozeti } from './SmartesRozeti.tsx';
 import { FasonGkkOzeti, OtomatikKontrolRozeti, fasonMu, yerMetni } from './UretimYerleri.tsx';
 import { AdimYazilamayani } from './YazilamayanSayim.tsx';
@@ -33,13 +32,14 @@ import './uretim-emirleri.css';
 import './adim-tablosu.css';
 import './is-emri-tablosu.css';
 
-// Emir sayfasının iş emirleri (5660, 5661): satır açılmaz. Durum, son durum, hazırlık ve kontrol sütundur; hücreye basınca yalnız o konunun
-// penceresi açılır, seyrek işler satır menüsündedir. Satırları Reçete ve Rota verir (alt emir, ek adım, öneri saati); verilmezse adım durumundan türer.
+// Emir sayfasının iş emirleri (5660, 5661, 5767): satıra basınca işin bütün bilgisi tek pencerede açılır; hazırlık ve kontrol hücreleri aynı pencereyi
+// kendi konusunda açar, durum ve son durum kendi küçük penceresindedir. Seyrek işler satır menüsündedir. Satırları Reçete ve Rota verir (alt emir, ek adım, öneri saati); verilmezse adım durumundan türer.
 // sira: alt parçalı emirde iş sırası, ötekinde operasyon numarası. parca: alt parçalı emirde işin parçası (dal adı, mamulde boş).
 interface Satir { opNo: number; sira: number; parca: string | null; adMetni: string; yer: string | null; a: Adim | null; is: IsEmri | null; sm: AdimSatirBilgisi['smartes'] }
-type KonuPenceresi = { konu: 'hazirlik' | 'kontrol'; opNo: number };
+interface AcikPencere { konu: IsKonusu; opNo: number }
 const IZGARA = 'uretim-emri-is-emirleri';
 const YOK = '—';
+const ETKILESIMLI = 'a, button, input, select, textarea, label, [role="menu"], [role="dialog"]';
 const SIRA_DEGERLERI: Readonly<Record<string, (s: Satir) => number | null>> = { op: (s) => s.sira };
 const statuAl = (s: Satir): AdimStatusu | null => (s.a === null ? null : gecerliStatu(s.a));
 const kontrolSayisi = (a: Adim) => ({ tamam: a.liste.filter((m) => m.tamam).length, toplam: a.liste.length });
@@ -51,7 +51,6 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
   // Emri okuyan üst modülün önbelleği yenilensin.
   degisti?: (() => void) | undefined;
 }) {
-  const eki = useAdimSatirEki(emirId, malzemeNo);
   const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
   const mg = maddeGorunumu(useHazirlikMaddeleri().data?.maddeler);
   const istemci = useQueryClient();
@@ -60,10 +59,11 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
   const [adres, adresYaz] = useSearchParams();
   const [filtre, filtreYaz] = useState<Obek | null>(null);
   // Adres `op` ile o işin hazırlığı açık gelir (Arkon özeti ve bildirimler buraya gider).
-  const [pencere, pencereYaz] = useState<KonuPenceresi | null>(() => {
+  const [pencere, pencereYaz] = useState<AcikPencere | null>(() => {
     const n = Number(adres.get('op'));
     return !ustKayit && Number.isInteger(n) && n > 0 ? { konu: 'hazirlik', opNo: n } : null;
   });
+  const eki = useAdimSatirEki(emirId, malzemeNo, pencere !== null);
   const [duzenOp, duzenOpYaz] = useState<number | null>(null);
   const [projeAcik, projeAcikYaz] = useState(false);
   const telefon = useTelefon();
@@ -73,6 +73,12 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
   const yazilir = islemler.includes(ADIM_DURUMU_YAZ) && emirAcik;
   const okunuyor = eki.durumOkur && eki.durum.isPending;
   const adimlar = v?.adimlar ?? [];
+  const basilan = useRef<EventTarget | null>(null);
+  const satirBasildi = (s: Satir) => {
+    const { current: e } = basilan;
+    if (s.a === null || !(e instanceof Element) || e.closest('tr[data-satir]') === null || e.closest(ETKILESIMLI) !== null) return;
+    pencereYaz({ konu: 'ozet', opNo: s.opNo });
+  };
 
   const kapat = () => {
     pencereYaz(null);
@@ -193,7 +199,7 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
     if (ustKayit || s.a === null) return null;
     const { tamam, toplam } = kontrolSayisi(s.a);
     return <SayiDugmesi ad={`${isi(s)} kontrol listesi`} hazir={tamam} toplam={toplam} ton={toplam > 0 && tamam === toplam ? 'tamam' : 'pasif'} simge="list"
-      alt={s.a.muayene === true ? <EksikBelge emirId={emirId} isEmriId={s.a.isEmriId} /> : null} ac={() => { pencereYaz({ konu: 'kontrol', opNo: s.opNo }); }} />;
+      alt={s.a.muayene === true ? <EksikBelge emirId={emirId} isEmriId={s.a.isEmriId} /> : null} ac={() => { pencereYaz({ konu: 'kalite', opNo: s.opNo }); }} />;
   };
   const saglamHucresi = (s: Satir): ReactNode => {
     if (ustKayit) return null;
@@ -277,10 +283,43 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
   const izgara = useIzgaraListesi<Satir>({ anahtar: IZGARA, sutunlar, siraDegeri: SIRA_DEGERLERI, degerListesi: true, satirlar: gorunen });
   const genel = v === undefined ? [] : v.hazirlik.maddeler.filter((m) => !m.isEmriDuzeyi && mg.acik(m.madde) && ['tamam', 'eksik', 'muaf'].includes(m.durum));
   const duzenIs = duzenOp === null ? undefined : emir?.isEmirleri.find((x) => x.opNo === duzenOp);
-  const g: AcilimGirdisi | null = acikAdim === null || v === undefined ? null : {
-    emirId, v, adim: acikAdim, bilgi: eki.satir(acikAdim.opNo), yer: null, baslangic: null, ek: null, odak: null, yazilir,
-    muafVerir: islemler.includes('uretim-emirleri.hazirlik-muaf') && emirAcik, islemler, mg, smartesOkunamadi: eki.smartes.hata,
-  };
+  const acikSatir = acikAdim === null ? undefined : veri.find((s) => s.opNo === acikAdim.opNo) ?? { opNo: acikAdim.opNo, adMetni: acikAdim.ad, a: acikAdim, is: eki.satir(acikAdim.opNo).isEmri, sm: null };
+  const pencereGirdisi = ((): PencereGirdisi | null => {
+    if (acikSatir === undefined || acikAdim === null || v === undefined) return null;
+    const { is, sm } = acikSatir;
+    const a = acikAdim;
+    const satir = veri.find((s) => s.opNo === a.opNo);
+    const dalMalzemesi = is === null ? null : gruplar?.find((x) => x.isler.some((i) => i.id === is.id))?.malzeme ?? null;
+    return {
+      g: { emirId, a, is, isler: emir?.isEmirleri ?? [], adimlar, mg },
+      hazirlik: {
+        emirId, v, adim: a, bilgi: eki.satir(a.opNo), yer: null, baslangic: null, ek: null, odak: null, yazilir,
+        muafVerir: islemler.includes('uretim-emirleri.hazirlik-muaf') && emirAcik, islemler, mg, smartesOkunamadi: eki.smartes.hata,
+      },
+      ad: isi({ opNo: a.opNo, is }, a.ad), emirNo: v.emirNo, parca: dalMalzemesi ?? v.urun, adet: v.adet, teslim: v.teslim,
+      durum: (
+        <>
+          <StatuHucresi emirId={emirId} emirNo={v.emirNo} emirDurumu={v.durum} adim={a} yazilir={yazilir} ayrinti={<DurumAyrintisi a={a} is={is} sureOzet={null} />} />
+          {(is?.eksikAltParcalar ?? []).map((p) => <Rozet key={p.ad} ton="uyari">{`Alt parça bekleniyor: ${p.ad} ${p.malzeme.kod ?? p.malzeme.ad}`}</Rozet>)}
+        </>
+      ),
+      not: satir !== undefined && (a.sonDurum != null || yazilir) ? notHucresi(satir) : null,
+      menu: satir === undefined ? [] : menuAl(satir).filter((m) => m.anahtar !== 'paket'), paket: paketYolu(a, islemler), smartes: sm?.durum == null ? null : SMARTES_DURUM_ADI[sm.durum],
+      genelHazirlik: genel.length === 0 ? null : (
+        <div className="tc-at-genel" role="group" aria-label="Emir geneli hazırlık">
+          <b>Emir geneli</b>
+          {genel.map((m) => {
+            const x = halGorunumu(m.madde, m.durum);
+            return <span key={m.madde} className="tc-at-genel-madde"><Rozet ton={x.ton}><Simge ad={x.simge} boyut="k" />{mg.kisa(m.madde, MADDE[m.madde].kisa)}</Rozet><small>{MADDE[m.madde].sahip}</small></span>;
+          })}
+        </div>
+      ),
+      isBekliyor: eki.adimli.isLoading,
+    };
+  })();
+  const opSatiri = (s: Satir) => ({ opNo: s.opNo, no: s.is?.dal?.kaynakOpNo ?? s.opNo, ad: s.adMetni, a: s.a });
+  const opGruplari: OpGrubu[] = gruplar === null ? [{ anahtar: '', baslik: null, isler: veri.map(opSatiri) }]
+    : gruplar.map((x) => ({ anahtar: x.dal ?? '', baslik: <>{dalRozeti(x.dal)} <span>{(x.dal === null ? v?.urun : x.malzeme)?.ad}</span></>, isler: veri.filter((s) => s.parca === (x.dal ?? '')).map(opSatiri) }));
   const temizle = () => { filtreYaz(null); izgara.suzgeciTemizle(); };
   const sonOp = satirlar.at(-1)?.opNo ?? 0;
   const projeDagitir = islemler.includes('projeler.hazirlik-dagit') && emirAcik && !ustKayit;
@@ -290,7 +329,8 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
     ...(eklenebilir ? [{ anahtar: 'adim-ekle', baslik: 'Adım ekle', simge: 'plus' as const, sec: () => { ekleme.ac(sonOp); } }] : []),
   ];
   return (
-    <section className="tc-iet" aria-label="İş emirleri">
+    // Yakalama evresi: hücredeki düğmenin açtığı pencerelerin tıklaması da satıra kabarır; satırın kendi yerine basılıp basılmadığı buradan bilinir.
+    <section className="tc-iet" aria-label="İş emirleri" onClickCapture={(o) => { basilan.current = o.target; }} onKeyDownCapture={(o) => { basilan.current = o.target; }}>
       {eki.durumOkur && eki.durum.isError && <DurumKutusu durum="hata" mesaj="Adım durumu alınamadı." yenile={eki.durum.refetch} />}
       {/* 3809: kontrol adımının tipi yoksa adım konamaz; sessiz atlanmaz. */}
       {(emir?.kontrolUyarilari ?? []).map((u) => <p key={u} className="tc-emir-not" role="status"><Simge ad="alert" boyut="k" /> {u}</p>)}
@@ -299,6 +339,7 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
         <Tablo<Satir>
           etiket="İş emirleri" sabitSira sikisik kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.opNo}
           {...(gruplar === null ? {} : { grup: { yol: (s: Satir) => (s.parca === null ? [] : [s.parca]), baslik: (yol: readonly string[]) => parcaBasligi(yol[0]) } })}
+          {...(ustKayit ? {} : { satirSec: satirBasildi })}
           serit={(s) => { const x = statuAl(s); return x === null || ustKayit ? null : STATU[x].ton; }}
           satirTuru={(s) => { const x = statuAl(s); return x === null ? undefined : OBEK[x]; }}
           bosMesaj="Bu süzgece uyan iş emri yok." bosEylem={<Dugme simge="x" onClick={temizle}>Süzgeci temizle</Dugme>}
@@ -320,29 +361,8 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
             gorunum: izgara.gorunum, csv: { ad: v === undefined ? 'is-emirleri' : `is-emirleri-${v.emirNo}` },
           }} />
       )}
-      {g !== null && pencere?.konu === 'hazirlik' && (
-        <Pencere acik tur="yan" kapat={kapat} baslik={`${isi({ opNo: g.adim.opNo, is: g.bilgi.isEmri }, g.adim.ad)}: hazırlık`}>
-          <div className="tc-iet-pencere">
-            {genel.length > 0 && (
-              <div className="tc-at-genel" role="group" aria-label="Emir geneli hazırlık">
-                <b>Emir geneli</b>
-                {genel.map((m) => {
-                  const x = halGorunumu(m.madde, m.durum);
-                  return <span key={m.madde} className="tc-at-genel-madde"><Rozet ton={x.ton}><Simge ad={x.simge} boyut="k" />{mg.kisa(m.madde, MADDE[m.madde].kisa)}</Rozet><small>{MADDE[m.madde].sahip}</small></span>;
-                })}
-              </div>
-            )}
-            <HazirlikBolumu g={g} />
-          </div>
-        </Pencere>
-      )}
-      {g !== null && pencere?.konu === 'kontrol' && (
-        <Pencere acik tur="yan" kapat={kapat} baslik={`${isi({ opNo: g.adim.opNo, is: g.bilgi.isEmri }, g.adim.ad)}: kontrol listesi`}>
-          <div className="tc-iet-pencere">
-            <KontrolListesi emirId={emirId} adim={g.adim} yazar={yazilir} sablonVar={g.v.yetki.sablon} />
-            {g.adim.muayene === true && <AdimMuayenesi emirId={emirId} isEmriId={g.adim.isEmriId} opNo={g.adim.opNo} bitti={g.adim.durum === 'tamam'} />}
-          </div>
-        </Pencere>
+      {pencereGirdisi !== null && pencere !== null && (
+        <IsEmriPenceresi p={pencereGirdisi} gruplar={opGruplari} konu={pencere.konu} konuDegistir={(konu) => { pencereYaz({ ...pencere, konu }); }} sec={(opNo) => { pencereYaz({ ...pencere, opNo }); }} kapat={kapat} />
       )}
       {projeAcik && <HazirlikProjesiPenceresi emirId={emirId} kapat={() => { projeAcikYaz(false); }} />}
       {eki.pencere}
