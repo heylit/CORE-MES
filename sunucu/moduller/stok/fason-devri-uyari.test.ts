@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { KADEME_KAYNAKLARI } from '#paylasilan/sozlesme/kademe-sabitleri.ts';
 import type { FasonTasimaCevabi, FasonTasiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kademeleriIlerlet, kademeTatilCozucusuKaydet } from '../bildirim/disari.ts';
 import { type Cevap, type Emir, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
 
@@ -26,11 +26,14 @@ describe('teslim alınmayan fason parçasının kademeli uyarısı (gerçek Post
     const c = tamam(await istek<FasonTasiCevabi>('operator', 'POST', `/stok/fason-adimlari/${String(e.op20)}/birak`, { kaynakKonumId: e.ist.konum, malzemeId: e.malzeme, statuId: e.statu, adet, gorulenKalan, kaynakKimligi: randomUUID() }));
     return { id: c.birakmaId!, an: Date.parse((await oku(e)).birakmalar.find((b) => b.id === c.birakmaId)!.zaman) };
   };
-  // Hafta sonunu atlayarak ilerler: sınır iş saatidir, test hangi gün koşarsa koşsun aynı sonucu verir.
-  const isSaatiSonra = (an: number, dakika: number): Date => {
+  // Sınırın hemen öncesi ve sonrası. Hafta sonu sayılmaz; sonrası sınırla aynı günde kalır, çünkü gece yarısını geçen ilk bakış
+  // gecikmenin ikinci günüdür ve doğrudan yöneticiye çıkar. Test hangi saatte koşarsa koşsun aynı sonucu verir.
+  const sinir = (an: number, saat: number): { once: Date; sonra: Date } => {
     let t = an;
-    for (let kalan = dakika; kalan > 0; t += 60_000) if (!haftaSonu(t)) kalan -= 1;
-    return new Date(t);
+    while (haftaSonu(t)) t = tesisGunBasi(tesisGunu(t)) + 24 * SAAT;
+    t += saat * SAAT;
+    while (haftaSonu(t)) t += 24 * SAAT;
+    return { once: new Date(t - 5 * 60_000), sonra: new Date(Math.min(t + 5 * 60_000, tesisGunBasi(tesisGunu(t)) + 24 * SAAT - 1)) };
   };
   const ertesiIsGunu = (d: Date): Date => { let t = d.getTime() + 24 * SAAT; while (haftaSonu(t)) t += 24 * SAAT; return new Date(t); };
   const ilerlet = async (simdi: Date): Promise<void> => { const s = await o().vt.tx((db) => kademeleriIlerlet(db, simdi)); assert.deepEqual(s.hatali, []); };
@@ -49,7 +52,7 @@ describe('teslim alınmayan fason parçasının kademeli uyarısı (gerçek Post
     const e = await uretilen({ firma: await firma() }, 3, 0);
     await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firma_id = NULL, fason_firmasiz = true WHERE id = $1', [e.op20]);
     const b = await birak(e, 3, 3);
-    const gecikti = isSaatiSonra(b.an, 245);
+    const gecikti = sinir(b.an, 4).sonra;
     await ilerlet(gecikti);
     assert.deepEqual([await giden(e, 'gecikti'), await giden(e, 'yoneticide')], [[], []]);
     await ilerlet(ertesiIsGunu(gecikti));
@@ -63,9 +66,9 @@ describe('teslim alınmayan fason parçasının kademeli uyarısı (gerçek Post
     await alanAc();
     const e = await uretilen({ firma: await firma(), ikiLot: true }, 7, 0);
     const b = await birak(e, 7, 7);
-    await ilerlet(isSaatiSonra(b.an, 235));
+    await ilerlet(sinir(b.an, 4).once);
     assert.deepEqual([await giden(e, 'gecikti'), await takip(e)], [[], []]);
-    const gecikti = isSaatiSonra(b.an, 245);
+    const gecikti = sinir(b.an, 4).sonra;
     await ilerlet(gecikti);
     await ilerlet(gecikti);
     assert.deepEqual([await giden(e, 'gecikti'), await takip(e)], [['alan', 'yonetici'], [3]], 'iki lotlu bırakma tek uyarıdır');
@@ -84,14 +87,14 @@ describe('teslim alınmayan fason parçasının kademeli uyarısı (gerçek Post
     await ayarla({ acik: true, saat: 2 });
     const e = await uretilen({ firma: await firma() }, 2, 0);
     const b = await birak(e, 2, 2);
-    await ilerlet(isSaatiSonra(b.an, 115));
+    await ilerlet(sinir(b.an, 2).once);
     assert.deepEqual(await giden(e, 'gecikti'), []);
-    await ilerlet(isSaatiSonra(b.an, 125));
+    await ilerlet(sinir(b.an, 2).sonra);
     assert.deepEqual(await giden(e, 'gecikti'), ['alan', 'yonetici']);
     await ayarla({ acik: false, saat: 2 });
     const k = await uretilen({ firma: await firma() }, 2, 0);
     const c = await birak(k, 2, 2);
-    await ilerlet(isSaatiSonra(c.an, 600));
+    await ilerlet(ertesiIsGunu(sinir(c.an, 2).sonra));
     assert.deepEqual([await giden(k, 'gecikti'), await takip(k), await takip(e)], [[], [], []]);
   });
 });
