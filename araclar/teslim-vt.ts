@@ -1039,7 +1039,8 @@ export function bulutListesi(plan: readonly TestAdimi[], bul: (desen: string) =>
 }
 
 const ansisiz = (metin: string): string => stripVTControlCharacters(metin).replaceAll('\r', '');
-export interface ParcaKaydi { planli: string[]; biten: string[]; atlanan: string[] }
+// kirmizi: günlükte düşen dosya ya da deneme satırı var.
+export interface ParcaKaydi { planli: string[]; biten: string[]; atlanan: string[]; kirmizi: boolean }
 // Bir parçanın günlüğü: iş akışı koşacak dosyaları "PLAN: <dosya>" diye yazar, koşucu biteni "bitti: <dosya> (<sn> sn)" (test-sirali.ts).
 export function parcaGunlugu(metin: string): ParcaKaydi {
   const duz = ansisiz(metin);
@@ -1047,6 +1048,7 @@ export function parcaGunlugu(metin: string): ParcaKaydi {
     planli: [...duz.matchAll(/(?:^|\s)PLAN: (\S+\.test\.ts)$/gm)].map((m) => m[1]!),
     biten: [...duz.matchAll(/(?:^|\s)bitti: (\S+\.test\.ts) \(\d+ sn\)$/gm)].map((m) => m[1]!),
     atlanan: [...duz.matchAll(/(?:^|\s)﹣ (.+?) \([\d.]+ms\)(?: #.*)?$/gm)].map((m) => m[1]!),
+    kirmizi: /(?:^|\s)(?:DÜŞTÜ: |✖ )/m.test(duz),
   };
 }
 
@@ -1063,7 +1065,8 @@ export function parcaHatalari(liste: readonly string[], parcalar: readonly Parca
   ];
 }
 
-export interface BulutIsi { ad: string; basladi: boolean; yesil: boolean; kayit: ParcaKaydi | null }
+// yarida: testler koşarken, iş sınırına varmadan iptal edildi (parcaYaridaMi).
+export interface BulutIsi { ad: string; basladi: boolean; yesil: boolean; yarida: boolean; kayit: ParcaKaydi | null }
 export interface BulutKosusu {
   id: number; url: string; akis: string; olay: string; durum: string; sonuc: string | null; deneme: number; dal: string; commit: string; agac: string;
   // Koşunun adı "Yazar testi <kart> <taban sha>": girdiler API'de başka yerde görünmez.
@@ -1084,15 +1087,28 @@ export function bulutKosuHatalari(k: BulutKosusu, g: { kart: string; dal: string
   ];
 }
 
-// Kırmızı koşuda düşmüş sayılan dosyalar: test adımı başlamış ve yeşil bitmemiş parçaların bitmeyen dosyaları (düşen, iptal edilen, süresi
-// dolan). Hiçbir parçada test başlamadıysa makine hatasıdır, null döner.
-export function dusmusDosyalar(isler: readonly BulutIsi[]): string[] | null {
+// Yeşil bitmemiş koşudan kalanlar. Hiçbir parçada test başlamadıysa null döner.
+// dusen: test adımı başlamış ve yeşil bitmemiş parçaların bitmeyen dosyaları (düşen, süresi dolan).
+// bilinmeyen: elle iptal edilen koşuda günlüğü iptale kadar kırmızısız parçanın bitmeyen dosyaları; sonuçları yok, düşmüş sayılmaz. Günlüğünde
+// tek kırmızı satır olan parça böyle sayılmaz: deneme satırı dosyasını yazmaz, düşeni görüp koşuyu iptal etmek düşüşü silmemelidir.
+export function kirmiziKalanlar(isler: readonly BulutIsi[], iptalEdildi: boolean): { dusen: string[]; bilinmeyen: string[] } | null {
   if (!isler.some((i) => i.basladi)) return null;
-  return [...new Set(isler.filter((i) => i.basladi && !i.yesil).flatMap((i) => {
+  const dusen = new Set<string>(), bilinmeyen = new Set<string>();
+  for (const i of isler) {
+    if (!i.basladi || i.yesil) continue;
     if (i.kayit === null || i.kayit.planli.length === 0) throw new Okunamadi(`${i.ad} günlüğünde dosya listesi yok`);
-    const biten = new Set(i.kayit.biten);
-    return i.kayit.planli.filter((d) => !biten.has(d));
-  }))].sort();
+    const biten = new Set(i.kayit.biten), kume = iptalEdildi && i.yarida && !i.kayit.kirmizi ? bilinmeyen : dusen;
+    for (const d of i.kayit.planli) if (!biten.has(d)) kume.add(d);
+  }
+  return { dusen: [...dusen].sort(), bilinmeyen: [...bilinmeyen].filter((d) => !dusen.has(d)).sort() };
+}
+
+// GitHub iş sınırına dayanan işi de "cancelled" yazabilir; ayıran süredir. Sınıra pay bırakılır, süresi okunamayan iş yarıda sayılmaz.
+export const BULUT_IS_SINIRI_DK = 40;
+const IS_SINIRI_PAYI_DK = 5;
+export function parcaYaridaMi(i: { sonuc: string | null; adimSonucu: string | null; acilis: string | null; bitis: string | null }): boolean {
+  const dk = (Date.parse(i.bitis ?? '') - Date.parse(i.acilis ?? '')) / 60_000;
+  return i.sonuc === 'cancelled' && i.adimSonucu === 'cancelled' && dk >= 0 && dk < BULUT_IS_SINIRI_DK - IS_SINIRI_PAYI_DK;
 }
 
 // Yorum ve boşluk dışında içerik. Metindeki "//" de yorum sanılabilir: yanılma yönü "değişmemiş"tir, kanıt kabul edilmez.
@@ -1132,8 +1148,10 @@ export function bulutKaniti(kaynak: BulutKaynagi, kosuNo: number, g: { kart: str
   for (const eski of kaynak.gecmis(g.kart, g.dal)) {
     if (eski.id === kosuNo || (eski.sonuc === 'success' && eski.deneme === 1)) continue;
     if (eski.durum !== 'completed') { satirlar.push(`Süren başka koşu: ${eski.url}`); continue; }
-    const dusen = dusmusDosyalar(kaynak.isler(eski.id));
-    if (dusen === null) { satirlar.push(`Testi başlamadan düşen koşu, sayılmadı: ${eski.url}`); continue; }
+    const kalan = kirmiziKalanlar(kaynak.isler(eski.id), eski.sonuc === 'cancelled');
+    if (kalan === null) { satirlar.push(`Testi başlamadan düşen koşu, sayılmadı: ${eski.url}`); continue; }
+    const { dusen, bilinmeyen } = kalan;
+    if (bilinmeyen.length > 0) satirlar.push(`İptal edilen koşu, sonucu bilinmeyen ${String(bilinmeyen.length)} dosya (${eski.url}): ${bilinmeyen.join(', ')}`);
     const degisen = dusen.length === 0 ? [] : kaynak.degisenler(eski.commit);
     for (const d of dusen) {
       const aciklanir = dususAciklanir(d, degisen, g.testKaynaklari);
@@ -1175,7 +1193,7 @@ const SAYFA = 100;
 const EN_COK_SAYFA = 10;
 const GECMIS_GUN = 30;
 interface HamKosu { id: number; html_url: string; path: string; event: string; status: string; conclusion: string | null; run_attempt: number; head_branch: string; head_sha: string; display_title: string; created_at: string; updated_at: string; head_commit: { tree_id: string } | null; repository: { id: number }; head_repository: { id: number } | null }
-interface HamIs { id: number; name: string; conclusion: string | null; steps?: { name: string; status: string; conclusion: string | null }[] }
+interface HamIs { id: number; name: string; conclusion: string | null; started_at?: string | null; completed_at?: string | null; steps?: { name: string; status: string; conclusion: string | null }[] }
 
 export function depoAdi(kok: string): string {
   const adres = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: kok, encoding: 'utf8' }).stdout.trim();
@@ -1220,7 +1238,9 @@ export function githubBulutKaynagi(kok: string, agac: string, depo: string, cagi
     isler: (id) => sayfala(`actions/runs/${String(id)}/jobs?filter=all`, (c: { jobs: HamIs[] }) => c.jobs).filter((i) => i.name.startsWith('sunucu')).map((i) => {
       const adim = i.steps?.find((a) => a.name === BULUT_TEST_ADIMI);
       const basladi = adim !== undefined && adim.conclusion !== 'skipped' && adim.status !== 'queued' && adim.status !== 'pending';
-      return { ad: i.name, basladi, yesil: i.conclusion === 'success', kayit: basladi ? parcaGunlugu(gh(`actions/jobs/${String(i.id)}/logs`)) : { planli: [], biten: [], atlanan: [] } };
+      return { ad: i.name, basladi, yesil: i.conclusion === 'success',
+        yarida: parcaYaridaMi({ sonuc: i.conclusion, adimSonucu: adim?.conclusion ?? null, acilis: i.started_at ?? null, bitis: i.completed_at ?? null }),
+        kayit: basladi ? parcaGunlugu(gh(`actions/jobs/${String(i.id)}/logs`)) : { planli: [], biten: [], atlanan: [], kirmizi: false } };
     }),
     degisenler: (commit) => {
       const git = (...a: string[]) => spawnSync('git', ['-c', 'core.quotePath=false', ...a], { cwd: agac, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
