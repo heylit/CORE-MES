@@ -83,13 +83,15 @@ export async function reddedilenAltParca(db: Db, g: { emirler: readonly number[]
   }
   return g.haller.map((h) => girenler.reduce((t, x) => (x.yeri <= Math.max(...h.adimlar.map((a) => sira.indexOf(a))) ? t + x.adet : t), 0));
 }
-// Şartlı malzemenin girdiği hâl (yeri) ve orada sağlam malzemeden yapılmış olabilecek adet.
-export function sartliGirenler(alinanlar: readonly sorgular.KusurluAlinan[], haller: readonly Hal[], gecis: AdimGecisi): { yeri: number; saglam: number }[] {
+// Şartlı ya da kararını bekleyen malzemenin girdiği hâl (yeri), orada sayılan, bekleyenden yapılmış ve sağlamdan yapılmış olabilecek adet.
+export function kusurluGirenler(alinanlar: readonly sorgular.KusurluAlinan[], haller: readonly Hal[], gecis: AdimGecisi): { yeri: number; sayilan: number; bekleyen: number; saglam: number; sartli: boolean }[] {
   const isinki = isinHaliMi(haller);
   return alinanlar.filter((x) => !isinki(x)).flatMap((x) => {
     const adim = x.isEmriId === null ? undefined : gecis.asilAdim(x.isEmriId);
     const yeri = haller.findIndex((h) => (adim === undefined ? ayniHal(h, { malzemeId: x.malzemeId, statuId: x.hedefStatuId }) : h.adimlar.includes(adim)));
-    return yeri < 0 ? [] : [{ yeri, saglam: Math.floor(gecis.sayilani(haller[yeri]!.adimlar.flatMap((a) => gecis.esleri(a))) * (1 - Number(x.sartli) / Number(x.hepsi)) + 1e-9) }];
+    if (yeri < 0) return [];
+    const sayilan = gecis.sayilani(haller[yeri]!.adimlar.flatMap((a) => gecis.esleri(a)));
+    return [{ yeri, sayilan, bekleyen: Math.ceil(sayilan * Number(x.bekleyen) / Number(x.hepsi) - 1e-9), saglam: Math.floor(sayilan * (1 - Number(x.sartli) / Number(x.hepsi)) + 1e-9), sartli: Number(x.sartli) > 0 }];
   });
 }
 // Hepsi kilitlenir: bekleyen teslimler, sonra satırlar; aynı işin iki kararı birbirini ters sırada beklemez. Aynı malzemeyi o anda yazan başka iş ters
