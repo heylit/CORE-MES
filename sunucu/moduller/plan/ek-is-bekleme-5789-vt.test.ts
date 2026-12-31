@@ -108,6 +108,13 @@ describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 
     });
   }
 
+  test('fason bekleme süresi dolmadan döndüyse sonraki iş kalan beklemeyi beklemez (5798)', async () => {
+    const { makineA, makineB } = durum(), emir = await ac([adim(makineA, { beklemeDk: 10 * 24 * 60 }), adim(makineB, { bilesenler: [] })]);
+    const [ilk, son] = await oku(emir), donen = await ekle(emir, ilk!.n, ilk!.n + 3, await fason());
+    await o.vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 5 WHERE id = ANY($1::int[])", [[ilk!.id, donen]]));
+    for (const yer of await yerleri()) assert.ok(yer(son!.id).bas < Date.now() + 2 * GUN, new Date(yer(son!.id).bas).toISOString()); // saat-serbest: üst sınır, yalnız 10 günlük beklemenin sayılmadığını ayırır
+  });
+
   test('bir dalı bitmiş, ardında elle 5 gün fason; öteki dalın 1 günlük rota fasonu onun yerine sayılmaz (5797)', async () => {
     const { makineA, makineB } = durum(), f = await fason();
     const emir = await ac([adim(makineA), adim(makineA, { dal: 'A', bilesenler: [] }), adim(makineB, { dal: 'B', bilesenler: [] }), adim(0, { dal: 'B', ...f, terminGun: 1, ayarSuresiDk: null, birimSureDk: null, bilesenler: [] }), adim(makineB, { birlesen: ['A', 'B'], bilesenler: [] })]);

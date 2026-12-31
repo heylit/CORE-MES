@@ -1511,7 +1511,7 @@ async function gidenAdetler(db: Db, isEmirleri: readonly IsEmriSatiri[]): Promis
 // Ardındaki bütün işler bitmiş ya da başlamış fasonsa parça beklemeyi geçmiştir; kalan bekleme sayılmaz (5798).
 const parcasiYolda = (emrin: readonly IsEmriSatiri[], adim: IsEmriSatiri): boolean => {
   const ardillar = emrin.filter((x) => adetOnculleri(emrin, x).some((o) => o.id === adim.id));
-  return ardillar.some((x) => x.durum !== 'tamam') && ardillar.every((x) => x.durum === 'tamam' || (fasonMu(x) && x.baslama !== null));
+  return ardillar.length > 0 && ardillar.every((x) => x.durum === 'tamam' || (fasonMu(x) && x.baslama !== null));
 };
 
 export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Promise<EmirDilimiSatiri[]> {
