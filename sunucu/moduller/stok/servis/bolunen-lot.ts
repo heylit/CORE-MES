@@ -15,7 +15,7 @@ import type { RefakatPartisiHam } from '../sorgular.ts';
 import { hurdaLotuMu, karantinaLotuMu, sonrakiEk } from '../uretim-lotu-kurallar.ts';
 import { cozumKapsaminda, hesapKapsaminda } from './adim-okumasi.ts';
 import { birimPaylariOku, tamBolunenler } from './elle-payi.ts';
-import { kabulEdilenleEksiyiKapat, lotlaEksiyiKapat } from './eksi-kapat.ts';
+import { kararVerilenleEksiyiKapat, lotlaEksiyiKapat } from './eksi-kapat.ts';
 import { ailedeEksileriKapat } from './kardes-kapanisi.ts';
 import { akistan, karariCikanlariAl, siraliKilitle } from './ortak.ts';
 import { adimGirdiPayi, adimStatusu, degismeyenParca, statuler, ustPayiniGecir } from './uretim.ts';
@@ -473,7 +473,7 @@ export const kaliteAkisinda = <T>(db: Db, kisiId: number, yaz: () => Promise<T>,
   const partiler = karariCikanlariAl(db);
   if (partiler.length > 0) {
     await lotunPaylariniAyir(db, kisiId, partiler, g.kabul?.(sonuc) ?? null);
-    const uyarilar = g.araAdim === true ? [] : await kabulEdilenleEksiyiKapat(db, kisiId, partiler);
+    const uyarilar = g.araAdim === true ? [] : await kararVerilenleEksiyiKapat(db, kisiId, partiler);
     if (uyarilar.length > 0) kapanisUyarilari.set(db, [...kapanisUyarilari.get(db) ?? [], ...uyarilar]);
   }
   return sonuc;

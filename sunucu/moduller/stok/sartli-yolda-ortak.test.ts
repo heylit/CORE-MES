@@ -4,12 +4,13 @@ import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { gecisleriOku } from '../../../ekran-testleri/benzetim/denetci/kurallar/k23-parca-gecisi.ts';
 import type { BasIsi } from './bas-operasyon-ortak.test.ts';
 import { partiKaliteDurumuYap } from './disari.ts';
+import { donenlerinEksisiniKapat } from './servis/teslim.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 import { urunHesabiOrtami } from './urun-hesabi-ortak.test.ts';
 
 // 5744: OP 10 başka istasyondadır; parçası OP 20'nin istasyonuna yola çıkar, teslim alınmadan sayılır. yurut'un olaylarına ek: S3 OP 10'da duran sağlamın 3'ü
 // şartlı kabul edilir (B3 beklere, R3 kırmızıya alınır), G4 serbestten, Gs4 şartlıdan (Gb, Gr) 4'ü yola çıkar, A sıradaki teslim alınır, A3 yalnız 3'ü alınır,
-// b>s2 istasyonda bekleyen 2 parça şartlı kabul edilir (k serbest, s şartlı, b bekler, r kırmızı). Veriler uydurmadır (ORN-).
+// b>s2 istasyonda bekleyen 2 parça şartlı kabul edilir (k serbest, s şartlı, b bekler, r kırmızı), X sıradaki teslim geri çekilir, M dakikalık iş koşar. Veriler uydurmadır (ORN-).
 const KALITE = { s: 'sartli', b: 'karar_bekliyor', r: 'red' } as const;
 type Kalite = 'serbest' | (typeof KALITE)[keyof typeof KALITE];
 
@@ -42,6 +43,8 @@ export function sartliYoldaOrtami(onek: string) {
   };
   const al = (g: { id: number; surum: number; miktar: string }, adet = g.miktar): Promise<TeslimCevabi> =>
     t.olur(t.istek<TeslimCevabi>('alan', 'POST', `/stok/teslimler/${String(g.id)}/teslim-al`, { surum: g.surum, alinan: adet }));
+  const geriCek = (g: { id: number; surum: number }): Promise<unknown> => t.olur(t.istek('yonetici', 'POST', `/stok/teslimler/${String(g.id)}/iptal-et`, { surum: g.surum }));
+  const dakikalik = donenlerinEksisiniKapat;
   // İşin parçası: "OP20 sartli 3", lotsuz satırda "OP20 lotsuz serbest -1"; ürün "ürün ...". Ham madde yazılmaz.
   const parcalar = async (e: Emir): Promise<string> => {
     const s = await t.o().vt.sorgu<{ statu: number | null; urun: boolean; lotsuz: boolean; q: string; m: number }>(
@@ -56,6 +59,8 @@ export function sartliYoldaOrtami(onek: string) {
       if (hal !== null) await cevir(e, 10, 'serbest', KALITE[hal[1]!.toLowerCase() as 's' | 'b' | 'r'], Number(hal[2]), 'ilk');
       else if (git !== null) yolda.push(await gonder(e, git[1] === '' ? 'serbest' : KALITE[git[1] as 's' | 'b' | 'r'], Number(git[2])));
       else if (gel !== null) uyarilar.push((await al(yolda.shift()!, gel[1] === '' ? undefined : gel[1])).uyari ?? '');
+      else if (olay === 'X') await geriCek(yolda.shift()!);
+      else if (olay === 'M') await t.tx(dakikalik);
       else if (don !== null) await cevir(e, 10, don[1] === 'k' ? 'serbest' : KALITE[don[1] as 'b' | 's' | 'r'], don[2] === 'k' ? 'serbest' : KALITE[don[2] as 's' | 'r'], Number(don[3]), 'son');
       else uyarilar.push(...await t.yurut(e, olay));
       iz.push(`${olay}: ${await parcalar(e)}`);
@@ -67,5 +72,5 @@ export function sartliYoldaOrtami(onek: string) {
     const disi = (await gecisleriOku(t.o().sahip)).filter((g) => g.fazla > 0n);
     assert.deepEqual(disi.map((g) => [g.hareket.id, g.islem, ...g.kalite, ...g.yer]), []);
   };
-  return { ...t, al, cevir, gecisler, gonder, kos, parcalar };
+  return { ...t, al, cevir, dakikalik, gecisler, geriCek, gonder, kos, parcalar };
 }

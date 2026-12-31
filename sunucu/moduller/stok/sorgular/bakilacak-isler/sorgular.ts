@@ -462,3 +462,29 @@ export const kirmiziOlmadanIlerleyenler = async (db: Db, l: readonly { emirler: 
                      AND (i.parti IS NOT NULL OR b.konum_id = i.konum))
        OR (i.statu IS NULL AND EXISTS (SELECT 1 FROM stok_hareketi c WHERE c.parti_id = i.parti AND c.malzeme_id = i.malzeme AND c.tur = 'cikis' AND COALESCE(c.kaynak_kalite_durumu, 'serbest') <> 'red'))`,
   [l.flatMap((x, n) => x.emirler.map(() => n)), l.flatMap((x) => [...x.emirler]), l.map((_x, n) => n), l.map((x) => x.malzemeId), l.map((x) => x.statuId)])).map((x) => x.sira));
+// 5771: kırmızı lotu geldiğinde eksisi kapanan, ürünü ise sevke ayrılmış ya da elden çıkmış olduğundan kırmızıya alınamayan işler. Kapanış notundan
+// tanınır; miktar ürün adedidir: kırmızı parçanın payına düşen üründen kırmızı girmiş ya da kırmızıya alınmış olan çıkar.
+export const kirmiziylaKapananlar = async (db: Db): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `SELECT DISTINCT h.uretim_emri_id AS id FROM stok_hareketi h WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.kaynak_kalite_durumu = 'red' AND h.parti_id IS NOT NULL
+      AND h.uretim_emri_id IS NOT NULL AND h.aciklama LIKE $1 AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) ORDER BY 1`, [`%${EKSI_KAPANDI}%`])).map((x) => x.id);
+export interface KirmizisizUrun { emirId: number; miktar: string; lotlar: string[] }
+export const kirmiziyaAlinamayanlar = (db: Db, isler: readonly { emirId: number; emirler: readonly number[] }[]): Promise<KirmizisizUrun[]> => db.sorgu<KirmizisizUrun>(
+  `WITH uye AS (SELECT * FROM unnest($1::int[], $2::int[]) t(asil, emir)),
+   sarf AS (
+     SELECT u.asil, h.malzeme_id, h.kaynak_statu_id, h.parti_id, h.kaynak_kalite_durumu AS kalite, h.aciklama, h.miktar - COALESCE((SELECT sum(g.miktar) FROM stok_hareketi g WHERE g.geri_alinan_id = h.id), 0) AS m
+       FROM uye u JOIN stok_hareketi h ON h.uretim_emri_id = u.emir AND h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf'),
+   oran AS (
+     SELECT asil, max(o) AS o FROM (
+       SELECT asil, COALESCE(sum(m) FILTER (WHERE kalite = 'red'), 0) / NULLIF(sum(m), 0) AS o FROM sarf
+        GROUP BY asil, malzeme_id, kaynak_statu_id HAVING bool_or(m > 0 AND kalite = 'red' AND parti_id IS NOT NULL AND aciklama LIKE $3)) x GROUP BY 1),
+   giris AS (
+     SELECT u.asil, h.malzeme_id, h.parti_id, h.hedef_kalite_durumu AS kalite, h.miktar - COALESCE((SELECT sum(g.miktar) FROM stok_hareketi g WHERE g.geri_alinan_id = h.id), 0) AS m
+       FROM uye u JOIN stok_hareketi h ON h.uretim_emri_id = u.emir AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' WHERE EXISTS (SELECT 1 FROM oran o WHERE o.asil = u.asil)),
+   kirmizi AS (
+     SELECT l.asil, sum(CASE WHEN h.tur = 'geri_alma' AND h.kaynak_kalite_durumu = 'red' THEN -h.miktar
+                             WHEN h.hedef_kalite_durumu = 'red' AND h.kaynak_kalite_durumu IS DISTINCT FROM 'red' THEN h.miktar ELSE 0 END) AS m
+       FROM (SELECT DISTINCT asil, malzeme_id, parti_id FROM giris) l JOIN stok_hareketi h ON h.malzeme_id = l.malzeme_id AND h.parti_id = l.parti_id GROUP BY 1)
+   SELECT asil AS "emirId", eksik::text AS miktar, lotlar FROM (
+     SELECT g.asil, round(o.o * sum(g.m), 0) - COALESCE(k.m, 0) AS eksik, COALESCE(array_agg(DISTINCT p.lot_no) FILTER (WHERE p.lot_no IS NOT NULL), '{}') AS lotlar
+       FROM giris g JOIN oran o ON o.asil = g.asil LEFT JOIN kirmizi k ON k.asil = g.asil LEFT JOIN stok_parti p ON p.id = g.parti_id GROUP BY g.asil, o.o, k.m) x
+    WHERE eksik > 0 ORDER BY 1`, [isler.flatMap((x) => x.emirler.map(() => x.emirId)), isler.flatMap((x) => [...x.emirler]), `%${EKSI_KAPANDI}%`]);
