@@ -8,10 +8,10 @@ import { urunHesabiOrtami } from './urun-hesabi-ortak.test.ts';
 describe('ham maddesi karar beklerken ilk parça reddi (gerçek PostgreSQL)', { timeout: 280_000 }, () => {
   const t = urunHesabiOrtami('stok_bekleyen_ham_reddi');
   const HALLER = ['serbest', 'sartli', 'karar_bekliyor', 'red'] as const;
-  const dizi = async (lotlu: boolean, ham: KaliteDurumu, d: string): Promise<number[]> => {
+  const dizi = async (lotlu: boolean, ham: 'serbest' | 'sartli' | 'karar_bekliyor', d: string): Promise<number[]> => {
     if (lotlu) await t.ayarla('stok.uretim-lotu-akisi', null).catch(() => undefined);
     const e = await t.ac(lotlu ? { lotlu: true } : {});
-    await t.hamHali(e, ham);
+    if (ham !== 'serbest') await t.hamHali(e, ham);
     await t.yurut(e, d);
     const u = await t.o().vt.sorgu<{ k: KaliteDurumu; m: number }>(
       `SELECT b.kalite_durumu AS k, sum(b.miktar)::float8 AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id

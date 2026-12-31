@@ -140,8 +140,8 @@ describe('5494 sırasız sayılan iş (gerçek PostgreSQL)', { timeout: 300_000 
   });
   test('K13: sayım geçmişinin bilmediği kusuru olan işte ürün, düştüğü satırın kalitesini taşımayı sürdürür', async () => {
     // Uygunsuz ya da kararını bekleyen ham maddeden yapılan ve ara operasyonda lot kararıyla kırmızıya alınan parça serbest ürün olmaz.
-    // Kararın serbest bıraktığı iki parça OP 20'nin eksisini hemen kapatır: biri reddedilenin yerine geçer, biri serbest kalır (5754).
-    for (const [hal, urun] of [['red', [0, 0, 7]], ['karar_bekliyor', [1, 4, 2]]] as const) {
+    // Ret, ham maddesi karar bekleyen öteki parçayı serbest bırakmaz (5787).
+    for (const [hal, urun] of [['red', [0, 0, 7]], ['karar_bekliyor', [0, 5, 2]]] as const) {
       const ham = await ac();
       await t.hamHali(ham, hal);
       assert.deepEqual(await sonuc(ham, '20+3 10?2 10ret 10+5 20+4 30+7'), urun, hal);
