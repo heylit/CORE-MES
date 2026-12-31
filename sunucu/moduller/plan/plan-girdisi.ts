@@ -216,7 +216,7 @@ export interface CozumIstegi extends PlanBenzetimi {
   // 1202: kuyruk işinin önündeki bitmemiş fasonun kalan süresi (gün; Üretim Emirleri'nin fasonBekleGun'u). Motor öncülü fason değilse uygular.
   // 4194 a: muayeneGun bunun kaynağında muayene payıdır; öncül rotadaki fasonsa motor fasonun süresine ek olarak yalnız onu bekletir.
   // 5782: onculler, beklemenin ardında olduğu işler; alt parçanınki kendi siparişinin sonunda bekletilir (montaj bağı oradan kurulur).
-  fasonBekleme?: { anahtar: string; gun: number; muayeneGun?: number; onculler?: { anahtar: string; gun: number; muayeneGun: number }[] }[];
+  fasonBekleme?: { anahtar: string; gun: number; muayeneGun?: number; onculler?: { anahtar: string | null; gun: number; muayeneGun: number }[] }[];
   // 1888 b: kişiye yerleşen işler kişinin el tezgâhında dizilir. kisiAdaylari: anahtarın aday kişileri (yoksa yalnız kuyruğun kişisi);
   // kisiSabitleri kişinin yeri sabit işleridir (el tezgâhı o aralıkta doludur).
   kisiKuyruklari?: { kisiId: number; anahtarlar: string[] }[];

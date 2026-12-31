@@ -98,7 +98,7 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   hedefsizAyarsiz(st);
   kuyrukMakineleriniEkle(k, st.D, istek, opOf);
   kuyruktanKisiTezgahiniCikar(st.D, istek, opOf);
-  const fasonBaglari = fasonBeklemeleriniEkle(st.D, istek, opOf);
+  const fasonBaglari = fasonBeklemeleriniEkle(st, istek, opOf);
   /* 690 b: emirler arası öncül (parti kolu, Motor A'nın B7 kuralı); motor öncülü yalnız rotadan, emrin içinde kurar */
   st.ekOncul = [...(istek.baglar || []).map(x => [opOf[x.anahtar], opOf[x.oncul]]), ...fasonBaglari].filter(([a, p]) => a && p && a !== p);
   /* 5185: kuyruğun makinesi planın verdiği yerdir; rotada başka makine seçili olsa da iş orada dizilir */
@@ -320,7 +320,8 @@ function ekAdimlariEkle(k, D, istek, opOf, kisiYeri) {
    çıkan bir fason adımı konur: iş öncülünün bitişinden, öncülü yoksa şimdiden o süre sonra başlar. */
 /* 5782: üst parçanın beklediği alt parça ayrı siparişdir, üst adım onun ardılsız adımlarını bekler (montajUygula). Alt parçanın sonundaki fason
    o siparişin son işine bağlanır; üst adımın önüne konan öncülsüz fason şimdiden sayılırdı. */
-function fasonBeklemeleriniEkle(D, istek, opOf) {
+function fasonBeklemeleriniEkle(st, istek, opOf) {
+  const D = st.D, bitti = st.bitti || {};
   const bekle = istek.fasonBekleme || [], baglar = []; if (!bekle.length) return baglar;
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
@@ -330,6 +331,8 @@ function fasonBeklemeleriniEkle(D, istek, opOf) {
     return u && (u.rota || []).some(y => String(y.k) === k) ? { sid, k, s, u } : null;
   };
   const adimi = (u, k) => u.rota.find(y => String(y.k) === String(k)) || {};
+  /* fason adımın önündeki ilk iş: art arda fasonlar geriye doğru geçilir */
+  const fasonZinciri = (u, k) => { const l = [], kuyruk = [String(k)]; while (kuyruk.length) { const q = kuyruk.pop(); if (l.includes(q)) continue; l.push(q); const r = adimi(u, q); if (r.fason) for (const [p] of r.bag || []) kuyruk.push(String(p)); } return l; };
   const emreOzel = (sid, s, u) => {
     if (u.emreOzel) return u;
     const o = Object.assign({}, u, { id: u.id + '#' + sid, emreOzel: true, rota: u.rota.map(y => Object.assign({}, y)) });
@@ -344,9 +347,10 @@ function fasonBeklemeleriniEkle(D, istek, opOf) {
   for (const x of bekle) {
     const y = +x.gun > 0 ? yer(x.anahtar) : null;
     if (!y || adimi(y.u, y.k).fason) continue;
+    const { k } = y, bag = (adimi(y.u, k).bag || []).map(b => b.slice()), onunde = [];
     for (const o of x.onculler || []) {
       const a = yer(o.anahtar);
-      if (!a || a.sid === y.sid) continue;
+      if (!a || a.sid === y.sid) { onunde.push({ a, gun: +o.gun || 0, muayeneGun: +o.muayeneGun || 0 }); continue; }
       const fason = a.u.rota.find(r => r.fason && (r.bag || []).some(([q]) => String(q) === a.k));
       const son = fason ? String(fason.k) : a.k, gun = fason ? +o.muayeneGun || 0 : +o.gun;
       /* 5789: ek işi başka alt parçanın ilk işi de bekliyorsa (istek.baglar) onu montaj değil bu bağ bekletir; işin değil fasonun bitişi beklenir */
@@ -356,13 +360,22 @@ function fasonBeklemeleriniEkle(D, istek, opOf) {
       const u = emreOzel(a.sid, a.s, a.u);
       fasonKoy(u, u.rota.findIndex(r => String(r.k) === son) + 1, 's' + son, gun, [[son, 'b']]);
     }
-    const { k } = y, bag = adimi(y.u, k).bag || [];
-    /* 4194 a: öncül rotadaki fasonsa motor onun süresini bilir; yalnız kaynağında muayene payı (muayeneGun) ek bekleme olur */
-    const gun = bag.some(([q]) => !!adimi(y.u, q).fason) ? +x.muayeneGun || 0 : +x.gun;
-    if (!(gun > 0)) continue;
-    const u = emreOzel(y.sid, y.s, y.u), i = u.rota.findIndex(r => String(r.k) === k), fk = 'f' + k;
-    fasonKoy(u, i, fk, gun, bag.map(b => b.slice()));
-    u.rota[i + 1] = Object.assign({}, u.rota[i + 1], { bag: [[fk, 'b']] });
+    /* Öncülü ayrıca bildirilmeyen bekleme (listesiz düz emir) adımın bütün öncüllerinin ardındadır */
+    if (!(x.onculler || []).length) onunde.push({ a: null, gun: +x.gun, muayeneGun: +x.muayeneGun || 0, hepsi: true });
+    /* 5797: bekleme yalnız kendi öncülünün ardında sürer; birleşen adımın öteki dallarının bitişine eklenmez */
+    onunde.forEach((o, n) => {
+      const ardinda = q => o.a === null || fasonZinciri(y.u, q).includes(o.a.k);
+      /* 4194 a: öncül rotadaki fasonsa motor onun süresini bilir; yalnız kaynağında muayene payı (muayeneGun) ek bekleme olur */
+      const fas = bag.find(([q]) => adimi(y.u, q).fason && ardinda(String(q))), gun = fas ? o.muayeneGun : o.gun;
+      if (!(gun > 0)) return;
+      const once = fas && !o.hepsi ? [fas] : o.a ? [bag.find(([q]) => String(q) === o.a.k) || [o.a.k, 'b']]
+        : bag.length < 2 || o.hepsi ? bag : bag.filter(([q]) => bitti[y.sid + '.' + q]);
+      const u = emreOzel(y.sid, y.s, y.u), i = u.rota.findIndex(r => String(r.k) === k), fk = 'f' + k + (n ? '_' + n : '');
+      fasonKoy(u, i, fk, gun, once.map(b => b.slice()));
+      const kalan = (u.rota[i + 1].bag || []).filter(([q]) => !once.some(([p]) => String(p) === String(q)));
+      u.rota[i + 1] = Object.assign({}, u.rota[i + 1], { bag: [...kalan, [fk, 'b']] });
+      y.u = u;
+    });
   }
   return baglar;
 }

@@ -4,7 +4,7 @@ import type { MotorYerlesimiCevabi, PlanCevabi } from '#paylasilan/sozlesme/plan
 import { planTestOrtami } from './plan-ortak.test.ts';
 
 // Elle eklenen iş rotada yoktur; motor onu ve arkasındaki beklemeyi yalnız sunucunun gönderdiği bağlardan bilir.
-describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 5792)', () => {
+describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 5792, 5797)', () => {
   const o = planTestOrtami();
   const { c, tamam, durum } = o;
   const GUN = 86_400_000;
@@ -45,6 +45,24 @@ describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 
         const taban = (ek === null ? once - 60_000 : yer(ek).bit) + (fasonlu ? 5 * GUN : 0);
         for (const x of [a1!, a2!]) assert.ok(yer(x.id).bas >= taban && yer(x.id).bas < taban + 2 * GUN, `${String(x.n)}: ${new Date(yer(x.id).bas).toISOString()}`);
         assert.ok(yer(kok!.id).bas >= Math.max(yer(a1!.id).bit, yer(a2!.id).bit));
+      }
+    });
+  }
+
+  for (const [ad, isli, bitmis] of [['iş ve ardına fason', true, false], ['yalnız fason', false, false], ['fason, önündeki iş bitmişken', false, true]] as const) {
+    test(`dallı rotanın ortak işinden sonra ${ad}: iki dal da bekler, birleşen iş ikinci kez beklemez (5797)`, async () => {
+      const { makineA, makineB } = durum();
+      const emir = await ac([adim(makineA), adim(makineA, { dal: 'A', bilesenler: [] }), adim(makineB, { dal: 'B', bilesenler: [] }), adim(makineB, { birlesen: ['A', 'B'], bilesenler: [] })]);
+      const [ortak, d1, d2, birlesen] = await oku(emir);
+      const ek = isli ? await ekle(emir, ortak!.n, ortak!.n + 2, { kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: '600', birimSureDk: '1' }) : ortak!.id;
+      await ekle(emir, ortak!.n + (isli ? 2 : 0), ortak!.n + 4, await fason());
+      const once = Date.now() - 60_000;
+      if (bitmis) await o.vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 5 WHERE id = $1", [ek]));
+      for (const yer of await yerleri()) {
+        const taban = (bitmis ? once : yer(ek).bit) + 5 * GUN;
+        for (const x of [d1!, d2!]) assert.ok(yer(x.id).bas >= taban && yer(x.id).bas < taban + GUN, `${String(x.n)}: ${new Date(yer(x.id).bas).toISOString()}`);
+        const son = Math.max(yer(d1!.id).bit, yer(d2!.id).bit);
+        assert.ok(yer(birlesen!.id).bas >= son && yer(birlesen!.id).bas < son + GUN, new Date(yer(birlesen!.id).bas).toISOString());
       }
     });
   }

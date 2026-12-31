@@ -4482,7 +4482,8 @@ export interface PlanIsEmri {
   // 4366 a: motora giden bekleme (gün): fasonBekleGun'den rota adımlarının adım sonrası beklemesi çıkmış hâli (motor onu kendisi kurar).
   motorBekleGun?: number;
   // 5782: beklemenin hangi plan öncülünün ardında olduğu (iş emri ve ondan sonraki gün); montaj adımında öncüller ayrı parçalarındır.
-  fasonOnculleri?: { isEmriId: number; gun: number; muayeneGun: number }[];
+  // isEmriId null: önündeki iş bitmiştir, gün şimdiden sayılır.
+  fasonOnculleri?: { isEmriId: number | null; gun: number; muayeneGun: number }[];
   // Çalışan adımın gerçekleşeni (denetim #23): adımın başladığı an, işlenen net adet (sağlam, hurda, karar bekleyen, red; düzeltme
   // dahil) ve son sayım anı. Plan çalışan adımın kalan süresini bunlardan bulur. Çalışmayan adımda yoktur.
   adimBaslama?: string | null;
@@ -4762,7 +4763,8 @@ async function acikAdimlar<R extends number | null>(
     const gun = motorFasonBeklemesi(dal, i.sira, (x) => tahminler.get(`${i.uretimEmriId}|${x.sira}`) ?? null, simdi, (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun);
     if (gun <= 0) return [];
     const muayeneGun = muayeneBeklemesi(dal, i.sira, simdi, fasonGun);
-    return plandakiOnculler(dal, tekli, plandaki).map((x) => ({ isEmriId: x.isEmriId, gun, muayeneGun }));
+    const onundeki: (number | null)[] = plandakiOnculler(dal, tekli, plandaki).map((x) => x.isEmriId);
+    return (onundeki.length === 0 ? [null] : onundeki).map((isEmriId) => ({ isEmriId, gun, muayeneGun }));
   });
   return satirlar.flatMap((i) => {
     const e = i.emir;
