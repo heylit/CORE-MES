@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { BasIsi } from './bas-operasyon-ortak.test.ts';
+import { partiKaliteDurumuYap } from './disari.ts';
 import { sartliYoldaOrtami } from './sartli-yolda-ortak.test.ts';
 
 // 5761: şartlı parça yoldayken sayılıp ürün olmuş; sayım azaltılıp yeniden yazılınca şart, verilen adetten çok ürüne geçmez.
@@ -24,5 +25,19 @@ describe('şartlı parçanın ürünü azaltılıp yeniden yazılır', { timeout
     assert.equal(r.son, beklenen, r.iz.join('\n'));
     await t.defter();
     await t.gecisler();
+  });
+
+  // Kişinin şartlı yaptığı ürün, teslimle gelen şartlının hesabına girmez.
+  test('biri teslimde, biri elle şartlı: birer birer azaltma ve yeniden sayma', async () => {
+    const { e } = await t.kos('10+4 S1 Gs1 G3 20+4 30+4 A A'), { id } = await t.kisi('yonetici');
+    const u = (await t.o().vt.tek<{ p: number; k: number }>(
+      "SELECT b.parti_id::int AS p, b.konum_id::int AS k FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE p.uretim_emri_id = $1 AND b.malzeme_id <> $2 AND b.kalite_durumu = 'serbest' AND b.miktar > 0", [e.id, t.yer.hm]))!;
+    await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId: u.p, hedef: 'sartli', aciklama: 'ORN elle', uretimEmriId: e.id, satirlar: [{ konumId: u.k, statuId: null, kaliteDurumu: 'serbest', miktar: '1' }] }));
+    const iz = [await t.parcalar(e)];
+    for (const o of ['30-1', '30-1', '30-1', '30-1', '30+4']) { await t.yurut(e, o); iz.push(await t.parcalar(e)); }
+    assert.deepEqual(iz, [
+      'ürün sartli 2, ürün serbest 2', 'OP20 serbest 1, ürün sartli 2, ürün serbest 1', 'OP20 serbest 2, ürün sartli 2', 'OP20 sartli 1, OP20 serbest 2, ürün sartli 1', 'OP20 sartli 1, OP20 serbest 3', 'ürün sartli 1, ürün serbest 3',
+    ]);
+    await t.defter();
   });
 });
