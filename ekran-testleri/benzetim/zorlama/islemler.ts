@@ -69,10 +69,15 @@ const cikan = (d: Durum, o: Is | null): number => {
   return o === null || sahip === undefined ? 0 : o.saglam + o.kabul + d.emirler.filter((k) => k.birlestigiId === sahip.id).flatMap((k) => k.isler).filter((x) => x.opNo === o.opNo).reduce((t, x) => t + x.saglam + x.kabul, 0);
 };
 const oncekindenCikan = (d: Durum, e: Emir, i: Is): number => (i.opNo === 10 ? isAdedi(d, e, i) : cikan(d, onceki(d, e, i)));
-// Önceki adımdan çıkan parça üst emir ile kolların ortak havuzudur: birinin saydığını ya da firmaya gönderdiğini öteki sayamaz.
+// Önceki adımdan çıkan parça, o adımı kendisi yapmayan emirlerin (üst emir ile kollar) ortak havuzudur: birinin saydığını ya da firmaya gönderdiğini
+// öteki sayamaz. Önceki adımı kendisi yapan kol kendi parçasını işler, havuzdan almaz; sonradan birleştiyse o parça da havuzdadır.
 const ailesi = (d: Durum, e: Emir): Emir[] => { const kok = e.ustId ?? e.id; return d.emirler.filter((x) => (x.id === kok || x.ustId === kok) && x.durum !== 'taslak'); };
-const adimdaIslenen = (d: Durum, e: Emir, i: Is): number =>
-  ailesi(d, e).flatMap((x) => x.isler).filter((x) => x.opNo === i.opNo).reduce((t, x) => t + (x.fasonFirmaId === null ? x.islenen : x.saglam + Math.max(0, x.giden)), 0);
+const adimdaIslenen = (d: Durum, e: Emir, i: Is): number => {
+  const havuz = onceki(d, e, i)?.id;
+  const sahip = d.emirler.find((x) => x.isler.some((y) => y.id === havuz))?.id;
+  return ailesi(d, e).flatMap((k) => k.isler.map((x) => ({ k, x }))).filter(({ k, x }) => x.opNo === i.opNo && (x.id === i.id || onceki(d, k, x)?.id === havuz || (sahip !== undefined && k.birlestigiId === sahip)))
+    .reduce((t, { x }) => t + (x.fasonFirmaId === null ? x.islenen : x.saglam + Math.max(0, x.giden)), 0);
+};
 // Adıma gelmiş ve henüz işlenmemiş adet.
 // Birleşen kolun adımda işlediği parça, birleştiği emrin adedindendir.
 const birleseninIsledigi = (d: Durum, e: Emir, i: Is): number =>
@@ -90,6 +95,15 @@ const gonderilebilir = (d: Durum, e: Emir, i: Is): number => {
   const kendisinin = d.bakiyeler.filter((b) => b.istasyonId === o.istasyonId && b.statuId === statu && b.kalite === 'serbest').flatMap((b) => b.sahipler).filter((x) => aile.has(x.emirId)).reduce((t, x) => t + x.miktar, 0);
   return Math.floor(Math.min(duran - baskasinin, kendisinin) / PARCA_BASI);
 };
+// Payından çok sayan işin fazlası lotsuz eksi yazar. Ürün onu, ailede operasyonu son bitiren iş bitince üst işin duran parçasıyla kapatır (5785): önce
+// kapatsa üst işin sayacağı parçayı alırdı. Toplamda çıkandan çok sayılmışsa eksi bununla açıklanmaz.
+export function kardesiBekleyenEksi(d: Durum, emirId: number, statuId: number | null): boolean {
+  const e = d.emirler.find((x) => x.id === emirId);
+  const cikanOp = d.statuler.find((x) => x.id === statuId)?.opNo;
+  const i = e?.isler.find((x) => cikanOp !== undefined && x.opNo > cikanOp);
+  if (e === undefined || i === undefined || i.islenen <= e.adet) return false;
+  return ailesi(d, e).some((k) => k.id !== e.id && k.isler.some((x) => x.opNo === i.opNo && x.durum !== 'tamam' && x.durum !== 'iptal') && k.durum !== 'iptal') && oncekindenCikan(d, e, i) >= adimdaIslenen(d, e, i);
+}
 // Sayılacak parçası dururken bitirilen iş; sonraki adımlar parça bekler.
 export const eksikBitenler = (d: Durum): { e: Emir; i: Is }[] => isler(d, (i, e) => i.durum === 'tamam' && i.fasonFirmaId === null && kalan(d, e, i) >= 1);
 // Emir böyle bitince sayılmayan parçası istasyonda kalır ve kimsenin olur (ana emir no, en çok adet).
@@ -112,6 +126,23 @@ export const arkon = (tur: 'events' | 'counts', satir: Record<string, unknown>):
 });
 export const paket = (i: Is): string => `tmi-ie-${metin(i.id)}`;
 const EVENTS = 'POST /arkon/kayitlar/:tur/ekle';
+
+// Bölünen kolun işi makinesiz doğar, makine seçilmeden terminale çıkmaz. Dörtte birinde başka istasyonun makinesi seçilir: art arda iki operasyon aynı istasyonda yapılabilir.
+export const makineSec = (d: Durum, x: { e: Emir; i: Is }, n: number): Istek | null => {
+  const istasyonlar = new Set(d.emirler.flatMap((e) => e.isler.filter((i) => i.opNo === x.i.opNo && i.istasyonId !== null).map((i) => i.istasyonId)));
+  const m = kat(n % 4 === 3 ? d.tezgahlar : d.tezgahlar.filter((t) => istasyonlar.has(t.istasyonId)), Math.floor(n / 4));
+  return m === null ? null : { hesap: PLANLAMA, yontem: 'POST', yol: `/api/adimli-emirler/${metin(x.e.id)}/adim-kaynagi`, govde: { opNo: x.i.opNo, kaynak: { tur: 'makine', id: m.id }, surum: x.e.surum } };
+};
+export const yayinla = (i: Is): Istek => {
+  const id = paket(i);
+  return {
+    hesap: PLANLAMA, yontem: 'POST', yol: `/api/arkon/belgeler/pkgs/${id}/yaz`,
+    govdeKur: async (oku) => {
+      const p = (alan(await oku('/api/arkon/belgeler/pkgs'), 'belgeler') as { kimlik?: unknown; govde?: object }[] | undefined)?.find((b) => b.kimlik === id);
+      return { taban: null, govde: { ...p?.govde, status: 'published', steps: [{ id: 's1' }] }, kaynak: 'y1' };
+    },
+  };
+};
 
 // Elle işlem rezervi, statüyü ya da yeri akış dışında değiştirir: eksi kalması ve emirsiz kalan parçanın kullanılması beklenir.
 const ELLE_SUSTURUR = ['K1', 'K3', 'K4', 'K5', 'K6'] as const;
@@ -155,15 +186,14 @@ export const ISLEMLER: readonly Islem[] = [
     ad: 'terminale-yayinla', uc: 'POST /arkon/belgeler/:depo/:kimlik/yaz', agirlik: 4,
     istek({ d }, s) {
       const x = kat(isler(d, (i, e) => i.durum === 'bekliyor' && !i.yayinda && i.fasonFirmaId === null && (e.durum === 'planli' || e.durum === 'basladi')), eleman(s, 0));
-      if (x === null) return null;
-      const id = paket(x.i);
-      return {
-        hesap: PLANLAMA, yontem: 'POST', yol: `/api/arkon/belgeler/pkgs/${id}/yaz`,
-        govdeKur: async (oku) => {
-          const p = (alan(await oku('/api/arkon/belgeler/pkgs'), 'belgeler') as { kimlik?: unknown; govde?: object }[] | undefined)?.find((b) => b.kimlik === id);
-          return { taban: null, govde: { ...p?.govde, status: 'published', steps: [{ id: 's1' }] }, kaynak: 'y1' };
-        },
-      };
+      return x === null ? null : yayinla(x.i);
+    },
+  },
+  {
+    ad: 'makine-sec', uc: 'POST /adimli-emirler/:id/adim-kaynagi', agirlik: 3,
+    istek({ d }, s) {
+      const x = kat(isler(d, (i, e) => i.durum === 'bekliyor' && i.makineKod === null && i.fasonFirmaId === null && (e.durum === 'planli' || e.durum === 'basladi')), eleman(s, 0));
+      return x === null ? null : makineSec(d, x, eleman(s, 1));
     },
   },
   {
@@ -375,6 +405,14 @@ export const ISLEMLER: readonly Islem[] = [
       const kol = kat(d.emirler.filter((e) => acik(e) && e.ustId !== null), eleman(s, 0));
       const ust = d.emirler.find((e) => e.id === kol?.ustId);
       return kol === null || ust === undefined ? null : { hesap: PLANLAMA, yontem: 'POST', yol: `/api/adimli-emirler/${metin(ust.id)}/birlestir`, govde: { kaynakEmirId: kol.id, surum: ust.surum, kaynakSurum: kol.surum } };
+    },
+  },
+  {
+    // Kol ayrı ilerler: birleşme adımını ve sonrasını kendisi yapar, üst işten önce de bitebilir. Planı olmayan kolu ürün reddeder.
+    ad: 'birlesme-plani-kaldir', uc: 'POST /adimli-emirler/:id/birlesme-plani', agirlik: 1,
+    istek({ d }, s) {
+      const kol = kat(d.emirler.filter((e) => acik(e) && e.ustId !== null && e.durum !== 'bitti'), eleman(s, 0));
+      return kol === null ? null : { hesap: PLANLAMA, yontem: 'POST', yol: `/api/adimli-emirler/${metin(kol.id)}/birlesme-plani`, govde: { birlesmeOpNo: null, surum: kol.surum } };
     },
   },
   {

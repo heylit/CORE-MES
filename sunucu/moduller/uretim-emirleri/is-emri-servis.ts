@@ -193,6 +193,7 @@ import {
   arsivdeFasonDonusuAcik,
   ayriIlerleyenAdet,
   beklemeBitisi,
+  adetOnculleri,
   beklemeKalaniSaat,
   bilesenOlabilirMi,
   birlesmeBeklemeIhlali,
@@ -265,6 +266,7 @@ import {
   kolParcasiAradaKalir,
   sonAdimDegisimi,
   statuRevizyonlari,
+  verilmisParcaIhlali,
   type IsEmriPlani,
   isEmriKilitleri,
   kalemProjesiFarkiUyarisi,
@@ -929,6 +931,17 @@ export async function bagliMuayeneler(db: Db, isEmriIdleri: readonly number[]): 
   return new Set([...kararli, ...[...sonRandevu].filter(([, hal]) => hal === 'acik').map(([id]) => id)]);
 }
 
+// 5546: başka işten artan parça verilmiş adımlar (parça o adımın çıktısıdır) ve parçanın numaralı lotla gelip gelmediği. Rota uygulandıktan sonra stok, karşılığı kalmayan onay isteğini kapatır.
+// Bağlı değilse parça verilmemiş sayılır (yalnız testte ve stoksuz kurulumda).
+export type VerilmisParcaOkuyucusu = (db: Db, uretimEmriId: number, adimlar: readonly { isEmriId: number; opNo: number }[]) => Promise<ReadonlyMap<number, boolean>>;
+let verilmisParca: VerilmisParcaOkuyucusu | null = null;
+export function verilmisParcaOkuyucusuKaydet(o: VerilmisParcaOkuyucusu | null): void { verilmisParca = o; }
+export const verilmisParcaliIsler = async (db: Db, uretimEmriId: number, adimlar: readonly { id: number; opNo: number }[]): Promise<ReadonlyMap<number, boolean>> =>
+  await verilmisParca?.(db, uretimEmriId, adimlar.map((i) => ({ isEmriId: i.id, opNo: i.opNo }))) ?? new Map<number, boolean>();
+export type RotaUygulandiDinleyicisi = (db: Db, uretimEmriId: number) => Promise<void>;
+let rotaUygulandi: RotaUygulandiDinleyicisi | null = null;
+export function rotaUygulandiDinleyicisiKaydet(d: RotaUygulandiDinleyicisi | null): void { rotaUygulandi = d; }
+
 // Bekleyen adımların rotadan gelen malzemesini korunan adımların emirdeki malzemesine göre düzeltir (bekleyenMalzemeleri); listeyi yerinde
 // değiştirir, "değişenler" satırlarını döner. İkame edilmiş malzeme rotadaki asıl kartıyla sayılır.
 async function korunanMalzemesiniDus(
@@ -1139,12 +1152,13 @@ export async function isEmirleriniYenile(
   const parcalar = await s.girilmisParcalar(db, mevcut.map((i) => i.id));
   const girilen = new Map(parcalar.map((x) => [x.isEmriId, x.adet]));
   const koldan = new Map(parcalar.map((x) => [x.isEmriId, x.koldan]));
+  const verilmis = await verilmisParcaliIsler(db, uretimEmriId, mevcut);
   // Otomatik kontrol adımı güncellemede silinip yeniden konur; sıra onsuz karşılaştırılır.
   const ardindakiler = (l: readonly IsEmriSatiri[], id: number): IsEmriSatiri[] => {
     const gorunen = gorunenAdimlar(l, new Set(l.filter((i) => otomatikKontrolMu(i) && i.durum === 'bekliyor').map((i) => i.id)));
     return gorunen.filter((i) => adimOnculleri(gorunen, i).some((x) => x.adim.id === id));
   };
-  const sonAdimMi = async (): Promise<Map<number, boolean>> => new Map((await s.adimUretimSatirlariGetir(db, korunanIds)).map((x) => [x.isEmriId, x.sonAdim]));
+  const sonAdimMi = async (): Promise<Map<number, boolean>> => new Map((await s.adimUretimSatirlariGetir(db, [...new Set([...korunanIds, ...verilmis.keys()])])).map((x) => [x.isEmriId, x.sonAdim]));
   const sondu = await sonAdimMi();
   const malzemeFarklari = await korunanMalzemesiniDus(db, uretimEmriId, g.isEmirleri, mevcut, plan, new Set([...plan.koru, ...korunan]));
   for (const i of bekleyenGkk) await bekleyeniSil(db, i.id);
@@ -1197,7 +1211,7 @@ export async function isEmirleriniYenile(
   if (e.kaynakRotaRevizyonId !== null && girdi.dugumler === undefined) {
     const kalan = mevcut.filter((i) => !plan.sil.includes(i.opNo));
     const yazilan = statuRevizyonlari(kalan.map((i) => ({
-      id: i.id, baslamis: i.durum !== 'bekliyor', rotadaVar: rotada.has(i.opNo), girilen: girilen.get(i.id) ?? 0, statuRevizyonId: baglar.get(i.id)?.statuRevizyonId ?? null,
+      id: i.id, baslamis: i.durum !== 'bekliyor', rotadaVar: rotada.has(i.opNo), girilen: girilen.get(i.id) ?? 0, verilmis: verilmis.has(i.id), statuRevizyonId: baglar.get(i.id)?.statuRevizyonId ?? null,
     })), e.kaynakRotaRevizyonId);
     // Güncellenmeyen adımın değerleri geldiği revizyonundur; sonraki güncelleme onu emirde değiştirilmiş sanmasın.
     await s.degerRevizyonuKoru(db, kalan.filter((i) => plan.koru.includes(i.opNo) || korunan.includes(i.opNo)).map((i) => i.id), e.kaynakRotaRevizyonId);
@@ -1211,6 +1225,8 @@ export async function isEmirleriniYenile(
     opNo: i.opNo, girilen: girilen.get(i.id) ?? 0, sondu: sondu.get(i.id) === true, son: son.get(i.id) === true,
   })), plan.sil);
   if (sonAdimIhlali !== null) throw cakisma(sonAdimIhlali);
+  const verilmisIhlali = verilmisParcaIhlali(mevcut.filter((i) => verilmis.has(i.id)).map((i) => ({ opNo: i.opNo, cikar: plan.sil.includes(i.opNo), son: son.get(i.id) === true, lotla: verilmis.get(i.id) === true })));
+  if (verilmisIhlali !== null) throw cakisma(verilmisIhlali);
   const kolParcali = mevcut.filter((i) => (koldan.get(i.id) ?? 0) > 0 && ardindakiler(hepsi, i.id).some((x) => x.durum !== 'tamam'));
   if (kolParcali.length > 0) {
     const yeni = await s.isEmirleriGetir(db, [uretimEmriId]);
@@ -1221,6 +1237,7 @@ export async function isEmirleriniYenile(
     if (arada !== null) throw cakisma(arada);
   }
   await siradakiIstasyonuYaz(db, uretimEmriId);
+  await rotaUygulandi?.(db, uretimEmriId);
   if (degisti || girdi.dugumler !== undefined) await isEmirleriDegistiBildir(db, { uretimEmriId, kisiId });
   return { degisenler };
 }
@@ -1493,6 +1510,12 @@ async function gidenAdetler(db: Db, isEmirleri: readonly IsEmriSatiri[]): Promis
   return new Map([...grupla(await s.fasonHareketleriGetir(db, idler), (h) => h.isEmriId)].map(([id, h]) => [id, fasonOzeti(h).gonderilen]));
 }
 
+// Ardındaki bütün işler bitmiş ya da başlamış fasonsa parça beklemeyi geçmiştir; kalan bekleme sayılmaz (5798).
+const parcasiYolda = (emrin: readonly IsEmriSatiri[], adim: IsEmriSatiri): boolean => {
+  const ardillar = emrin.filter((x) => adetOnculleri(emrin, x).some((o) => o.id === adim.id));
+  return ardillar.length > 0 && ardillar.every((x) => x.durum === 'tamam' || (fasonMu(x) && x.baslama !== null));
+};
+
 export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Promise<EmirDilimiSatiri[]> {
   const emirler = await dilimEmirleri(db, secim);
   const isEmirleri = await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, emirler.map((e) => e.id)), (i) => i.uretimEmriId);
@@ -1530,7 +1553,7 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Pro
       ...(i.kontrolDisi ? { kontrolDisi: true as const, disKontrolGecenGun: disKontrolGecenGun(emreGore.get(e.id) ?? [], i, simdi) } : {}),
       ...((g) => (g === null ? {} : { fasonGidis: g }))(fasonGidisleri.get(i.id) ?? null),
       ...((n) => (n > 0 ? { fasonGiden: n } : {}))(fasonGidenleri.get(i.id) ?? 0),
-      ...((k) => (k === null ? {} : { beklemeKalanSaat: k }))(beklemeKalaniSaat(i, simdi)), beklemeDk: i.beklemeDk,
+      ...((k) => (k === null || parcasiYolda(emreGore.get(e.id) ?? [], i) ? {} : { beklemeKalanSaat: k }))(beklemeKalaniSaat(i, simdi)), beklemeDk: i.beklemeDk,
     })),
   }]));
 }
@@ -1544,6 +1567,10 @@ const fasonFazlalari = (gidis: FasonGidisFazlasi | undefined, bildirimler: reado
 // Bütün adımlarıyla emir: stok, rota ve plan hesabı karar bekleyen parçanın adımlarını da bilir. Ekrana giden okuma adimliGorunum'dur.
 export const adimliAyrinti = (db: Db, id: number): Promise<AdimliEmirAyrintisi> => ayrintiOku(db, id, new Set(), false);
 export const adimliGorunum = async (db: Db, id: number): Promise<AdimliEmirAyrintisi> => ayrintiOku(db, id, await s.gizliAdimlar(db, [id]), true);
+async function bagliSiparis(db: Db, satirId: number | null): Promise<AdimliEmirAyrintisi['bagliSiparis']> {
+  const satir = satirId === null ? undefined : (await siparisSatiriOzetleri(db, [satirId])).get(satirId);
+  return satir === undefined ? null : { no: satir.siparisNo, durum: satir.siparisDurumu };
+}
 async function ayrintiOku(db: Db, id: number, gizli: ReadonlySet<number>, ekran: boolean): Promise<AdimliEmirAyrintisi> {
   const e = await s.ustEmirBul(db, id);
   if (e === null || (e.malzemeNo === null && !e.arsiv)) throw bulunamadi(EMIR_YOK);
@@ -1653,6 +1680,7 @@ async function ayrintiOku(db: Db, id: number, gizli: ReadonlySet<number>, ekran:
     },
     altParcaEmirleri: await s.besleyenEmirler(db, id),
     dagitilmamisTakvim: (await dagitilmamisTakvimler(db, [id])).get(id) ?? null,
+    ...(ekran ? { bagliSiparis: await bagliSiparis(db, e.siparisSatiriId) } : {}),
     kilitler: { ...emirKilitleri(kilitEmri), isEmirleri: gorunen.map((i) => ({ opNo: i.opNo, ...isEmriKilitleri(kilitEmri, i) })) },
     eski: eski === null ? null : {
       durum: eski.eskiDurum, istasyon: istasyonAdi(ad, eski.istasyonId), baslama: eski.baslama, bitis: eski.bitis, saglamAdet: eski.saglamAdet,
@@ -4467,6 +4495,9 @@ export interface PlanIsEmri {
   muayeneBekleGun?: number;
   // 4366 a: motora giden bekleme (gün): fasonBekleGun'den rota adımlarının adım sonrası beklemesi çıkmış hâli (motor onu kendisi kurar).
   motorBekleGun?: number;
+  // 5782: beklemenin hangi plan öncülünün ardında olduğu (iş emri ve ondan sonraki gün); montaj adımında öncüller ayrı parçalarındır.
+  // isEmriId null: önündeki iş bitmiştir, gün şimdiden sayılır. gecilen: arada kalan, plana girmeyen adımların (fason, muayene) OP numaraları.
+  fasonOnculleri?: { isEmriId: number | null; gun: number; muayeneGun: number; gecilen: number[] }[];
   // Çalışan adımın gerçekleşeni (denetim #23): adımın başladığı an, işlenen net adet (sağlam, hurda, karar bekleyen, red; düzeltme
   // dahil) ve son sayım anı. Plan çalışan adımın kalan süresini bunlardan bulur. Çalışmayan adımda yoktur.
   adimBaslama?: string | null;
@@ -4738,10 +4769,27 @@ async function acikAdimlar<R extends number | null>(
     const cevap = await operasyonKoduCozucusu(db, rotali.map((i) => ({ revizyonId: i.emir.kaynakRotaRevizyonId!, operasyonId: kimlikler.get(i.id) ?? null, opNo: i.opNo })));
     rotali.forEach((i, n) => kodlar.set(i.id, cevap[n] ?? null));
   }
+  // Bekleme bir öncülün yolunda aranır: adım yalnız o öncülü bekliyormuş gibi okunur.
+  const fasonOnculleri = (emrin: IsEmriSatiri[], i: IsEmriSatiri): NonNullable<PlanIsEmri['fasonOnculleri']> => adimOnculleri(emrin, i).flatMap((o) => {
+    const l = i.onculler == null ? [{ id: o.adim.id, tur: o.tur, devirAdedi: o.devirAdedi }] : i.onculler.filter((x) => x.id === o.adim.id);
+    const tekli = { ...i, onculler: l }, dal = emrin.map((x) => (x.id === i.id ? tekli : x));
+    const tahmin = (x: { sira: number }) => tahminler.get(`${i.uretimEmriId}|${x.sira}`) ?? null, gelis = (x: { id?: number }) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null);
+    const sure = (bitenKalani: boolean) => motorFasonBeklemesi(dal, i.sira, tahmin, simdi, gelis, fasonGun, bitenKalani);
+    const gun = sure(false);
+    if (gun <= 0) return [];
+    const muayeneGun = muayeneBeklemesi(dal, i.sira, simdi, fasonGun, tahmin, gelis);
+    const onundeki: (number | null)[] = plandakiOnculler(dal, tekli, plandaki).map((x) => x.isEmriId);
+    const gecilen = planaGirmeyenler(dal, tekli, plandaki);
+    return onundeki.length === 0 ? [{ isEmriId: null as number | null, gun: sure(true), muayeneGun, gecilen }] : onundeki.map((isEmriId) => ({ isEmriId, gun, muayeneGun, gecilen }));
+  });
   return satirlar.flatMap((i) => {
     const e = i.emir;
     const revizyon = e.kaynakRotaRevizyonId;
     if (e.malzemeNo === null || !revizyonUyar(revizyon)) return [];
+    const emrin = butun.filter((x) => x.uretimEmriId === e.id);
+    // Öncül listesi olmayan bağımsız adım sırasındaki öncekini beklemez; listesi olan (alt parçanın ilk işi) listesindekini bekler (5789).
+    const motorBekleGun = i.bagimlilik === 'bagimsiz' && i.onculler == null ? 0 : motorFasonBeklemesi(emrin, i.sira, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, simdi, (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun);
+    const fasonlu = motorBekleGun > 0 ? fasonOnculleri(emrin, i) : [];
     const makine = fiiliMakine(i);
     const kaynak: AtanabilirKaynak | null = i.makineId !== null ? { tur: 'makine', id: i.makineId } : i.kisiId !== null ? { tur: 'kisi', id: i.kisiId } : null;
     return [{
@@ -4754,9 +4802,9 @@ async function acikAdimlar<R extends number | null>(
       durum: e.durum === 'taslak' ? 'taslak' : e.baslamis ? 'basladi' : 'planli', adimDurumu: i.durum, ekAciklama: i.ekAciklama,
       fasonBekleGun: fasonBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, simdi,
         (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun),
-      muayeneBekleGun: muayeneBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, simdi, fasonGun),
-      motorBekleGun: motorFasonBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, simdi,
-        (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun),
+      muayeneBekleGun: muayeneBeklemesi(emrin, i.sira, simdi, fasonGun, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null)),
+      motorBekleGun,
+      ...(fasonlu.length === 0 ? {} : { fasonOnculleri: fasonlu }),
       ...(i.durum === 'calisiyor' ? { adimBaslama: i.baslama, islenenAdet: islenen.get(i.id)?.adet ?? 0, sonSayimAni: islenen.get(i.id)?.sonAn ?? null, sonKurulumAni: adimSonKurulumAni(i.baslama, kurulumOlaylari.get(i.id) ?? []) } : {}),
       ...(makine === undefined ? {} : { fiiliMakineId: makine }),
     }];
@@ -4777,6 +4825,19 @@ function plandakiOnculler(emrin: readonly IsEmriSatiri[], adim: IsEmriSatiri, pl
   };
   coz(adim, null, new Set());
   return sonuc;
+}
+// plandakiOnculler'in atladığı bitmemiş adımların OP numaraları.
+function planaGirmeyenler(emrin: readonly IsEmriSatiri[], adim: IsEmriSatiri, plandaki: ReadonlySet<number>): number[] {
+  const sonuc = new Map<number, number>();
+  const coz = (a: IsEmriSatiri): void => {
+    for (const { adim: x } of adimOnculleri(emrin, a)) {
+      if (x.durum === 'tamam' || plandaki.has(x.id) || sonuc.has(x.id)) continue;
+      sonuc.set(x.id, x.opNo);
+      coz(x);
+    }
+  };
+  coz(adim);
+  return [...sonuc.values()];
 }
 
 // İş emrine kopyalanan kontrol listesi (emir açılırken rotanın talimatından); Arkon paketi rotanın bugünkü talimatı yerine bunu gösterir.

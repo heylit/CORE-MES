@@ -12,6 +12,7 @@ import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { useDarTablo } from './dar-tablo.ts';
 import { birimliMiktar } from './gorunum.ts';
 import { Hareketler } from './Hareketler.tsx';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
@@ -64,6 +65,7 @@ export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {
   if (kaynak === 'sayim-farki') return { pencere: 'sayim', ek: { sekme: 'onay' } };
   if (kaynak === 'fazla') return { pencere: 'fazla', ek: { [alt === 'is' ? 'fazlaIsi' : 'fazlaSatiri']: s.anahtar.split(':')[2] ?? '' } };
   if (kaynak === 'defter') return { yol: '/stok/malzemeler?gorunum=defter' };
+  if (kaynak === 'kapali-eksi') return id === null ? null : { yol: `/stok/malzemeler/${String(id)}` };
   if (kaynak !== 'pano') return null;
   if (alt === 'eksi' || alt === 'kritik') return { yol: `/stok/malzemeler?durum=${alt}` };
   if (alt === 'logo-farki') return { pencere: 'mal-kabul', ek: { sekme: 'yapilanlar', logoDurumu: 'fark_var' } };
@@ -104,6 +106,9 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   'fason-hurda': { etiket: 'Firmada hurda / kayıp', kisa: 'Hurda', simge: 'trash', hedef: (s, id) => (id === null ? null : { hurda: hurdaSatiri(s, id) }) },
   // 4746: biten ürün sevkiyat planlamayı beklemeden gönderilir; taşıma seçilir.
   'sevkiyata-birak': { etiket: 'Sevk et', simge: 'upload', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { gonder: g }; } },
+  // 5812: bitmiş işin eksisi depodan iş adına gönderilerek kapanır; panel lot, iş ve istasyon seçili açılır.
+  'ise-gonder': { etiket: 'Gönder', simge: 'upload', birincil: true, hedef: ({ iseGonder: g }) => (g === undefined ? null
+    : { panel: { sekme: 'et', teslim: { konumId: g.konumId, malzemeId: g.malzemeId, partiId: g.partiId, statuId: null, is: { uretimEmriId: g.uretimEmriId, istasyonId: g.istasyonId, konumKod: g.konumKod, miktar: g.miktar } } } }) },
 };
 
 export const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
@@ -307,6 +312,8 @@ function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hat
 export const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } | null => {
   const alt = malzemeKimligi(s);
   if (s.emirsizDonus === true) return { metin: [s.nereden, s.aciklama].filter(Boolean).join(' · '), ipucu: `Fason firması: ${s.nereden ?? 'bilinmiyor'}` };
+  // 5812: eksinin kimin olduğu ilk ekranda okunur; Konu sütunu oraya sığmaz.
+  if (s.anahtar.startsWith('kapali-eksi:')) return { metin: [s.ozet, alt?.metin].filter(Boolean).join(' · '), ipucu: [s.ozet, alt?.ipucu].filter(Boolean).join(' · ') };
   if (!/^(fasona|fason|sevk):/.test(s.anahtar) || s.tur !== 'fason') return alt;
   const firma = `${s.nereye ?? 'Firma seçilmedi'}${s.aciklama === FASON_SIPARISI_YOK ? ' · sipariş yok' : ''}`;
   // 5415: bırakılan parçada depocunun ilk aradığı yeridir; Nereden sütunu da ilk ekrana sığmaz.
@@ -330,6 +337,7 @@ const malzemeKimligi = (s: IsSatiri): { metin: string; ipucu: string } | null =>
 // 5455: fason satırında parçanın hangi operasyondan çıktığı; kart adı ve kodu bunu söylemez.
 export const parcaStatusu = (s: IsSatiri): string | null => (s.parcaHali === undefined ? null : parcaStatusuMetni(s.parcaHali));
 
+const malzemeMetni = (s: IsSatiri): string | null => [s.malzeme, parcaStatusu(s), malzemeAltYazisi(s)?.metin].filter(Boolean).join(' · ') || null;
 const miktarMetni = (s: IsSatiri): string | null => (s.miktar === null ? null : birimliMiktar(s.miktar, s.birim));
 const durumMetni = (s: IsSatiri): string => (s.emirIptal ? 'Emri iptal' : s.durum);
 
@@ -361,6 +369,29 @@ const SIRA_DEGERI = {
   ...Object.fromEntries(ADETLER.map((a) => [a.anahtar, a.deger])),
 };
 
+// 5823: tablette ve dizüstünde yapışık iki sütunun arasına az sütun sığar. Satırın kimliği ne ve ne kadardır: malzeme, miktar ve no tek hücrede
+// başta durur; No sütunu yinelenmesin diye sondadır. Malzemesi olmayan işte (sayım, özet uyarısı) işin konusu yazar.
+function darSutunlar(l: readonly Sutun<IsSatiri>[]): Sutun<IsSatiri>[] {
+  const bul = (a: string) => l.filter((s) => s.anahtar === a);
+  const [malzeme, no, islem] = [bul('malzeme'), bul('no'), bul('islem')];
+  const onde = [...bul('tur'), ...bul('durum')];
+  const kimlik = malzeme.map((s): Sutun<IsSatiri> => ({ ...s, baslik: 'Malzeme ve no', kes: false, bossaGizle: false, sabit: 'sol',
+    // Satırın seçim kutusu adını buradan alır: aynı malzemenin iki işi numarasıyla ayrılır.
+    csv: (x) => [malzemeMetni(x) ?? x.ozet, ozetSatiri(x) ? null : x.no].filter(Boolean).join(' · '),
+    suzgecMetni: malzemeMetni,
+    hucre: (x) => {
+      const alt = malzemeAltYazisi({ ...x, birakilan: undefined }), statu = parcaStatusu(x);
+      return (<span className="tc-stok-dar-is">
+        <strong>{x.malzeme ?? x.ozet}</strong>
+        {statu !== null && <small className="tc-stok-parca-statusu">{statu}</small>}
+        {alt !== null && <small title={alt.ipucu}>{alt.metin}</small>}
+        {!ozetSatiri(x) && <span>{x.miktar !== null && <b>{miktarMetni(x)}</b>}<small className="tc-stok-dar-no">{x.no}</small></span>}
+      </span>);
+    } }));
+  const basta = new Set(['malzeme', 'no', 'islem', 'tur', 'durum']);
+  return [...kimlik, ...onde, ...l.filter((s) => !basta.has(s.anahtar)), ...no.map(({ sabit: _sabit, ...s }) => s), ...islem];
+}
+
 const SON_GELEN_ONCE: Siralama = { alan: 'zaman', yon: 'azalan' };
 
 const emirParametresi = (p: URLSearchParams): number | null => { const n = Number(p.get('emir')); return Number.isInteger(n) && n > 0 ? n : null; };
@@ -377,6 +408,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
   const harita = useQuery({ queryKey: [...anahtarlar.hepsi, 'harita-ozeti'], queryFn: () => api.get<HaritaOzetiCevabi>('/stok/harita-ozeti'), enabled: tanimlar });
   const eslenmemis = tanimlar ? harita.data?.eslenmemis ?? 0 : 0;
   const telefon = useTelefon();
+  const darTablo = useDarTablo();
   // Aracı onaylayabilen kişi satırları işaretleyip araç ve şoförü bir kez seçer. Telefonda seçim kartları uzatır; tablo menüsünden açılır.
   const cikisYapar = useIslem('stok.cikis'), planYazar = useIslem('sevkiyat.plan-yaz'), aracOnaylar = useIslem('sevkiyat.onayla');
   const topluVar = cikisYapar && planYazar && aracOnaylar;
@@ -416,7 +448,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     const sayilar = telefon ? '' : ADETLER.filter((a) => (a.anahtar === 'hazir' || a.anahtar === 'firmada') && a.deger(s) !== null).map((a) => `${a.baslik} ${String(a.deger(s))}`).join(' · ');
     return <>{dugmeler}{sayilar !== '' && <span className="tc-stok-neden tc-stok-eylem-adet">{sayilar}</span>}{neden}</>;
   };
-  const sutunlar: Sutun<IsSatiri>[] = [
+  const tamSutunlar: Sutun<IsSatiri>[] = [
     // Özet satırının (pano:) "no"su kayıt sayısıdır, belge no gibi gösterilmez.
     { anahtar: 'no', baslik: 'No', mono: true, kirilmaz: true, sabit: 'sol', sirala: true, csv: (s) => (ozetSatiri(s) ? null : s.no),
       hucre: (s) => (ozetSatiri(s) ? <span className="tc-stok-alt">—</span> : s.no) },
@@ -435,7 +467,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: durumMetni, hucre: (s) => <Rozet ton={s.emirIptal ? 'uyari' : s.ton}>{durumMetni(s)}</Rozet> },
     // Depocunun ilk baktığı ne ve ne kadar: 1280'de Malzeme ve Miktar ilk ekranda, uzun Konu kesilerek sonra.
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true,
-      csv: (s) => [s.malzeme, parcaStatusu(s), malzemeAltYazisi(s)?.metin].filter(Boolean).join(' · ') || null,
+      csv: malzemeMetni,
       hucre: (s) => {
         const alt = malzemeAltYazisi(telefon ? s : { ...s, birakilan: undefined }), statu = parcaStatusu(s);
         return alt === null && statu === null ? s.malzeme : <span className="tc-stok-islenen-hucre">{s.malzeme}{statu !== null && <small className="tc-stok-parca-statusu">{statu}</small>}{alt !== null && <small title={alt.ipucu}>{alt.metin}</small>}</span>;
@@ -469,6 +501,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
       : <EtiketMerkeziDugmesi tur="lot" idler={[s.etiket.partiId]} ad={`${s.etiket.no} etiketi`}>{s.etiket.no}</EtiketMerkeziDugmesi>) },
     { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false, hucre: eylemDugmeleri },
   ];
+  const sutunlar = darTablo ? darSutunlar(tamSutunlar) : tamSutunlar;
   const izgara = useIzgaraListesi<IsSatiri>({ anahtar: 'stok-depo-isleri', sutunlar, satirlar, degerListesi: true, siraDegeri: SIRA_DEGERI, ilkSiralama: SON_GELEN_ONCE,
     arama: { yerTutucu: 'No, emir, iş emri, malzeme adı ya da kodu, proje, konum' } });
   // Satır sınırı aşılınca bazı işler listede yoktur; sessizce eksilmesin. Gerçek sayı bilinmiyorsa yalnız gösterilen yazılır.

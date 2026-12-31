@@ -12,7 +12,8 @@ import type { KategoriAnahtari } from './kategoriler.ts';
 export type GorevEylemi =
   | { tur: 'gorunum'; gorunum: KmGorunum; gecis?: KmGecis }
   | { tur: 'yol'; yol: string }
-  | { tur: 'formOnayi'; kayit: FormKaydi };
+  | { tur: 'formOnayi'; kayit: FormKaydi }
+  | { tur: 'yenidenBaslat'; parcaNo: string };
 
 // Öncelik uygulamadakiyle aynıdır: 0 en acil (kırmızı), 1 acil (sarı), 4 hazırlık.
 export interface Gorev {
@@ -135,11 +136,14 @@ export function bugunGorevleri(veri: KmVerisi, onaylayabilir: boolean, yazabilir
       eylemMetni: 'Görüntüle', eylem: { tur: 'gorunum', gorunum: 'kayitlar', gecis: { ac: b._id } },
     });
   }
+  // Tedarikçili lot artık açılmaz: durdurulmuş eskisinin yapılacak işi yoktur.
   for (const { son, s } of butunAnahtarlar(veri.lot)) {
-    if (s.st !== DURDURULDU) continue;
+    if (s.st !== DURDURULDU || son.tedarikci) continue;
     T.push({
-      oncelik: 1, grup: 'Lot kabul', kategori: 'lot-kabul', baslik: `${son.parcaNo ?? ''}: kabul muayenesi durduruldu`, alt: s.sonraki, kimlik: `lot:${son._id}`, konu: 'Kabul muayenesi durduruldu', parca: dolu1(son.parcaNo),
-      eylemMetni: 'Görüntüle', eylem: { tur: 'gorunum', gorunum: 'lot-kabul' },
+      oncelik: 1, grup: 'Kontrol lotu', kategori: 'kontrol-lotu', baslik: `${son.parcaNo ?? ''}: kabul muayenesi durduruldu`, alt: s.sonraki, kimlik: `lot:${son._id}`, konu: 'Kabul muayenesi durduruldu', parca: dolu1(son.parcaNo),
+      ...(onaylayabilir
+        ? { eylemMetni: 'Yeniden başlat', eylem: { tur: 'yenidenBaslat', parcaNo: son.parcaNo ?? '' } }
+        : { eylemMetni: 'Üretim emirleri', eylem: { tur: 'gorunum', gorunum: 'is-emirleri' } }),
     });
   }
   // Sıralama kararlıdır: aynı öncelikte ekleme sırası (uygulamadaki grup sırası) korunur.

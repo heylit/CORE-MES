@@ -55,7 +55,7 @@ export interface Muayene extends KmKayit {
 }
 
 export interface Lot extends KmKayit {
-  no?: string; tarih?: string; tip?: string; parcaNo?: string; parcaAdi?: string; tedarikci?: string; lotNo?: string; emir?: string;
+  no?: string; tarih?: string; tip?: string; sonLotNo?: string; parcaNo?: string; parcaAdi?: string; tedarikci?: string; lotNo?: string; emir?: string;
   siparis?: string; N?: number | null; yenidenSunum?: boolean; seviye?: string; kr?: string; mj?: string; mn?: string;
   bKr?: number | null; bMj?: number | null; bMn?: number | null; muayeneci?: string; not?: string; anahtar?: string; siddet?: string;
   karar?: string; plan?: Record<string, { kod: string; n: number; ac: number; re: number; aql: string }>;
@@ -148,7 +148,7 @@ export interface KmKoleksiyonTipleri {
 
 // Görünüm anahtarı ikinci menü yolunun son parçasıdır (paylasilan/sayfalar/kalite-merkezi.ts); Kalite işleri köktür.
 export const KM_GORUNUMLERI = [
-  'bugun', 'giris-kontrolu', 'hatali-parcalar', 'bakilacak-isler', 'lot-kabul', 'is-emirleri', 'uygunsuzluklar', 'parcalar', 'resimler', 'cihazlar', 'alet-turleri', 'kayitlar', 'gostergeler',
+  'bugun', 'giris-kontrolu', 'hatali-parcalar', 'bakilacak-isler', 'is-emirleri', 'uygunsuzluklar', 'parcalar', 'resimler', 'cihazlar', 'alet-turleri', 'kayitlar', 'gostergeler',
 ] as const;
 export type KmGorunum = (typeof KM_GORUNUMLERI)[number];
 

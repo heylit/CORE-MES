@@ -702,6 +702,14 @@ export async function parcaSaglami(db: Db, paketId: string, haricCid: string | n
   return satir?.adet ?? 0;
 }
 
+// 5682: emir sayfasından kabul edilen lotun sayımı (kaydının kimliği); yoksa null.
+export async function emirdenKabulSayimi(db: Db, paketId: string): Promise<string | null> {
+  return (await db.tek<{ cid: string }>("SELECT cid FROM arkon_kayit WHERE tur = 'counts' AND paket_id = $1 AND govde->>'emirdenKabul' = 'true' LIMIT 1", [paketId]))?.cid ?? null;
+}
+export async function sayimYansimasi(db: Db, cid: string): Promise<{ sonuc: string; neden: string | null } | null> {
+  return db.tek("SELECT y.sonuc, y.neden FROM arkon_tmi_yansima y JOIN arkon_kayit k ON k.id = y.kayit_id AND k.zaman = y.kayit_zaman WHERE k.tur = 'counts' AND k.cid = $1", [cid]);
+}
+
 // Paketin son sağlam sayımı: sunucunun yazdığı düzeltme satırı aynı istasyona ve iş merkezine düşer. Sayımı olmayan pakette null.
 export async function sonSaglamKaydi(db: Db, paketId: string): Promise<(KonumKimlikleri & { govde: Record<string, unknown> }) | null> {
   return db.tek(

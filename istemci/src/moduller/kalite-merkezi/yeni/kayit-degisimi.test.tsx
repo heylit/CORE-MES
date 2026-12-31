@@ -13,7 +13,7 @@ const adimdan = (bolum: RegExp, ad: string) => async () => { fireEvent.click(wit
 const FORMLAR: { gorunum: string; kayitlar: TestKayitlari; alan: RegExp; kalan: string; duzenle?: () => Promise<void> }[] = [
   { gorunum: 'uygunsuzluklar', kayitlar: { ncr: cift('n', { durum: 'Açık' }) }, alan: /^Parça no/, kalan: 'P-2', duzenle: kmBildirimDuzenle },
   { gorunum: 'uygunsuzluklar', kayitlar: { vir: cift('v', { durum: 'Taslak' }) }, alan: /^Parça no/, kalan: 'P-2', duzenle: adimdan(/^Müşteri onayı/, 'Talep formunu aç') },
-  { gorunum: 'lot-kabul', kayitlar: { lot: cift('l', { N: 100 }) }, alan: /^Parça no/, kalan: 'P-2' },
+  { gorunum: 'kayitlar', kayitlar: { lot: [1, 2].map((n) => ({ ...cift('l', { N: 100 })[n - 1]!, parcaAdi: `Mil ${String(n)}` })) }, alan: /^Parça adı/, kalan: 'Mil 2' },
   { gorunum: 'muayeneler', kayitlar: { insp: cift('i', { tur: 'Final', sonuc: 'Devam ediyor', chars: [] }) }, alan: /^Parça no/, kalan: 'P-2' },
   { gorunum: 'uygunsuzluklar', kayitlar: { capa: [1, 2].map((n) => ({ _id: `c${String(n)}`, no: `C-000${String(n)}`, baslik: `Sapma ${String(n)}`, durum: 'Açık' })) }, alan: /^Problem başlığı/, kalan: 'Sapma 2', duzenle: adimdan(/^DÖF/, 'DÖF formunu aç') },
   { gorunum: 'tedarikciler', kayitlar: { sup: [1, 2].map((n) => ({ _id: `s${String(n)}`, kod: `T-${String(n)}`, ad: `Deneme ${String(n)}`, onay: 'Onaylı' })) }, alan: /^Firma adı/, kalan: 'Deneme 2', duzenle: async () => { fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' })); } },

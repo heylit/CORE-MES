@@ -19,6 +19,7 @@ import { EmirSecici } from './EmirSecici.tsx';
 import { PartiBelgeleri } from './PartiBelgeleri.tsx';
 import { PartiIziPenceresi } from './PartiIzi.tsx';
 import { paneliAc } from './panel-olayi.ts';
+import { binde, bindenMetin } from './teslim-plani.ts';
 import { useStatuAdi, useStatuParcalari } from './statu.ts';
 import { MALZEME_BOLUMLERI, MalzemeBolumIcerigi, MalzemeBolumSecici, MalzemeOzetSeridi, malzemeSekmeleri, type MalzemeBolumu } from './MalzemeBolumleri.tsx';
 import './stok.css';
@@ -43,6 +44,13 @@ const URETILEN_SUTUNLARI: Sutun<SonParti>[] = [
   { anahtar: 'zaman', baslik: 'Üretim', hucre: (p) => zamanMetni(p.kayitZamani) },
   { anahtar: 'durum', baslik: 'Durum', hucre: (p) => (p.uretim?.geriAlindi ? <Rozet ton="pasif">Girişi geri alındı</Rozet> : 'Üretildi') },
 ];
+// 5812: bakiye tablosunun altında eksinin işleri. Başka işin orada duran malzemesi satırı işlerin eksisinden az gösteriyorsa nedeni de yazılır.
+const EKSI_ISI = { bitti: 'bitti', iptal: 'iptal edildi', acik: 'sürüyor' } as const;
+export function eksininIsleri({ miktar, eksiIsler = [] }: Pick<BakiyeSatiri, 'miktar' | 'eksiIsler'>, birim: string | null): string[] {
+  const toplam = eksiIsler.reduce((t, x) => t + binde(x.miktar), 0), fark = toplam + binde(miktar);
+  return [...eksiIsler.map((x) => `${x.emirNo} (${EKSI_ISI[x.durum]}): ${birimliMiktar(x.miktar, birim)} eksik`),
+    ...(eksiIsler.length > 0 && fark > 0 ? [`Toplam eksik ${birimliMiktar(bindenMetin(toplam), birim)}. Burada başka işin ${birimliMiktar(bindenMetin(fark), birim)} malzemesi durduğu için ${birimliMiktar(miktar, birim)} görünüyor.`] : [])];
+}
 const PARTI_SINIRI = 50;
 
 // Malzemenin son partileri: satın alınanlar bağlı sertifikalarıyla (#1013), üretilenler emriyle (4927). İkisi ayrı okunur; üretilen partiler
@@ -139,11 +147,12 @@ export function CikisFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void })
   const nedenler = kalite === 'red' ? elleNedenler(false).filter((n) => n.deger === 'fire') : elleNedenler(iade);
   const [neden, setNeden] = useState<ElleNeden>(kalite === 'red' ? 'fire' : 'uretime_sarf');
   const [emir, setEmir] = useState('');
+  const [not, setNot] = useState('');
   const { komut, onayPenceresi } = useStokKomutu((g: CikisGovdesi) => korumaliPost<HareketCevabi>('/stok/cikis', g), 'Çıkış yazıldı.', kapat);
   return (
     <Pencere acik kapat={kapat} baslik={`Çıkış: ${b.konumKod}`} tur="yan"
       alt={<Dugme tur="birincil" yukleniyor={komut.isPending} onClick={() => komut.mutate({
-        malzemeId: b.malzemeId, konumId: b.konumId, partiId: b.partiId, miktar: miktarGirdisi(miktar), ...nedenGovdesi(neden), ...(neden === 'uretime_sarf' && emir ? { uretimEmriId: Number(emir) } : {}),
+        malzemeId: b.malzemeId, konumId: b.konumId, partiId: b.partiId, miktar: miktarGirdisi(miktar), ...nedenGovdesi(neden, not.trim()), ...(neden === 'uretime_sarf' && emir ? { uretimEmriId: Number(emir) } : {}),
         ...(kalite === 'serbest' ? {} : { kaliteDurumu: kalite, statuId: b.statuId }),
       })}>Stoktan düş</Dugme>}>
       <div className="tc-stok-form">
@@ -151,6 +160,7 @@ export function CikisFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void })
         <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(e) => setMiktar(e.target.value)} required />
         <Secim etiket="Neden" value={neden} onChange={(e) => setNeden(e.target.value as typeof neden)} secenekler={nedenler} />
         {neden === 'uretime_sarf' && <EmirSecici deger={emir} degistir={setEmir} ipucu="Sarf emre bağlanır; otomatik düşüm üretim kaydı gelince açılır." />}
+        <Girdi etiket="Açıklama" value={not} onChange={(e) => setNot(e.target.value)} maxLength={150} ipucu="İsteğe bağlı; hangi iş için çıktığını yazın. Stok hareketinin Not sütununda görünür." />
       </div>
       {onayPenceresi}
     </Pencere>
@@ -289,6 +299,7 @@ export function MalzemeAyrinti() {
   const kartMusterinin = sahibi({ malzemeId: s.malzemeId }) !== null;
   const kirilimMetni = kartMusterinin ? null : sahiplikKirilimi(m.data.bakiyeler, sahibi, (x) => birimliMiktar(x, s.birim));
   // Statülü stok çıkışa, taşımaya ve sepete kapalıdır (STK-S3); statülü satırda yalnız "Statü değiştir" vardır (3999 b, 4105 a).
+  const eksiler = m.data.bakiyeler.filter((b) => (b.eksiIsler ?? []).length > 0);
   const serbestBakiyeler = m.data.bakiyeler.filter((b) => b.statuId === null);
   // Rota tanımında açılmış ama stoğu olmayan statü salt okunur satırdır: miktar uydurulmaz, işlem yoktur.
   // Hurdadaki ve karantinadaki de içindedir; "serbest" yalnız başlıktaki sayının adıdır (4889).
@@ -360,7 +371,14 @@ export function MalzemeAyrinti() {
         <MalzemeBolumSecici ad={s.ad ?? `Kart ${s.malzemeId}`} sekmeler={malzemeSekmeleri(m.data, sayimGorur)} secili={bolum} sec={bolumSec} />
         <div className="tc-stok-bolum">
       {bolum !== 'ozet' ? <MalzemeBolumIcerigi bolum={bolum} id={id} m={m.data} /> : <>
-      <Kart baslik="Bakiye satırları"><Tablo etiket="Bakiye satırları" kip="kaydir" sutunlar={sutunlar} satirlar={m.data.bakiyeler} satirAnahtari={(b) => b.id} bosMesaj="Bu malzemenin stoğu yok." /></Kart>
+      <Kart baslik="Bakiye satırları"><Tablo etiket="Bakiye satırları" kip="kaydir" sutunlar={sutunlar} satirlar={m.data.bakiyeler} satirAnahtari={(b) => b.id} bosMesaj="Bu malzemenin stoğu yok." />
+        {eksiler.map((b) => (
+          <div key={b.id} className="tc-stok-eksi-isleri">
+            <strong>{b.konumKod}: eksinin işleri</strong>
+            <ul className="tc-stok-liste">{eksininIsleri(b, s.birim).map((x) => <li key={x}>{x}</li>)}</ul>
+          </div>
+        ))}
+      </Kart>
       {statuluVar && <Kart baslik="Statü kırılımı"><Tablo etiket="Statü kırılımı" kip="kaydir" sutunlar={kirilimSutunlari} satirlar={kirilim} satirAnahtari={(k) => k.statuId ?? 0} /></Kart>}
       {rezerveVar && (
         <Kart baslik="Rezerve" sag={ayirabilir ? <Dugme simge="lock" onClick={() => setIslem({ tur: 'rezerve-et' })}>Rezerve et</Dugme> : undefined}>

@@ -384,6 +384,25 @@ describe('Çıkış ve onaylı eksi', () => {
     expect(son.miktar).toBe('5');
     expect(son.partiId).toBe(4);
   });
+  it('5813: çıkışın açıklaması gövdeye yazılır; boşsa gitmez', async () => {
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/malzemeler/901': () => json(200, AYRINTI),
+      'POST /stok/cikis': () => json(200, { hareketIdler: [99], onayliEksi: false }),
+    });
+    ac('/stok/malzemeler/901');
+    const cikis = async (aciklama: string) => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Çıkış' }));
+      const p = await screen.findByRole('dialog', { name: /^Çıkış: / });
+      fireEvent.change(within(p).getByLabelText(/^Miktar/), { target: { value: '5' } });
+      fireEvent.change(within(p).getByLabelText(/Neden/), { target: { value: 'diger' } });
+      fireEvent.change(within(p).getByLabelText(/^Açıklama/), { target: { value: aciklama } });
+      fireEvent.click(within(p).getByRole('button', { name: 'Stoktan düş' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Çıkış: / })).toBeNull());
+      return istekler.filter((i) => i.yol === '/stok/cikis').at(-1)!.govde as Record<string, unknown>;
+    };
+    expect(await cikis(' ORN-IS-7 için ')).toMatchObject({ cikisNedeni: 'diger', aciklama: 'ORN-IS-7 için' });
+    expect(await cikis('  ')).not.toHaveProperty('aciklama');
+  });
   it('virgülsüz ve noktadan sonra üç rakamlı miktar sunucuya gitmez, uyarıyla durur (soru 71)', async () => {
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/malzemeler/901': () => json(200, AYRINTI),

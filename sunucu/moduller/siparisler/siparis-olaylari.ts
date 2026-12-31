@@ -28,6 +28,9 @@ export interface SiparisDurumOlayi {
   adediArtanlar?: readonly number[] | undefined;
 }
 
+// 5819: kapanan siparişte iptal edilen emirlerin numarasını dinleyici yazar; kapatana cevapla döner.
+export interface SiparisKapandiOlayi extends SiparisDurumOlayi { iptalEdilenEmirler: string[] }
+
 type Dinleyici<O> = (db: Db, olay: O) => Promise<void>;
 export type SiparisOnaylandiDinleyicisi = Dinleyici<SiparisOnaylandiOlayi>;
 export type SiparisDurumDinleyicisi = Dinleyici<SiparisDurumOlayi>;
@@ -50,6 +53,7 @@ function olay<O>(): { dinle: (d: Dinleyici<O>) => () => void; bildir: (db: Db, o
 const onaylandi = olay<SiparisOnaylandiOlayi>();
 const onayiGeriAlindi = olay<SiparisDurumOlayi>();
 const iptalEdildi = olay<SiparisDurumOlayi>();
+const kapandi = olay<SiparisKapandiOlayi>();
 
 export const siparisOnaylandiDinle = onaylandi.dinle;
 export const siparisOnaylandiBildir = onaylandi.bildir;
@@ -57,6 +61,8 @@ export const siparisOnayiGeriAlindiDinle = onayiGeriAlindi.dinle;
 export const siparisOnayiGeriAlindiBildir = onayiGeriAlindi.bildir;
 export const siparisIptalEdildiDinle = iptalEdildi.dinle;
 export const siparisIptalEdildiBildir = iptalEdildi.bildir;
+export const siparisKapandiDinle = kapandi.dinle;
+export const siparisKapandiBildir = kapandi.bildir;
 
 // Sipariş değişti (2067, kart 3288-2): açılış, düzenleme ve her durum geçişi aynı işlemde verilir; Ortak Dosyalar siparişin klasörünü
 // açar, adını ve arşiv durumunu eşitler. Dinleyici güncel kaydı kendisi okur.

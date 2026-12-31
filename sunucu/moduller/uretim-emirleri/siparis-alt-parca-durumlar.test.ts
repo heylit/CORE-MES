@@ -101,6 +101,8 @@ describe('5666 çok katmanlı emir ve sipariş yaşamı (gerçek PostgreSQL)', (
     const olc = async (urun: number, kalem = 1): Promise<{ sorgu: number; ms: number }> => {
       const s = await siparisYaz(Array.from({ length: kalem }, () => ({ malzemeNo: urun, miktar: '3', termin: T })));
       const say = () => istekBoyutlari().filter((b) => b.yol === '/api/siparisler/:id/onayla').reduce((n, b) => n + b.toplamSorgu, 0);
+      // Oturumun son görülmesi dakikada bir yazılır; ölçülen isteğe denk gelen yazım sayıyı bir artırırdı.
+      await o().sahip.sorgu('UPDATE oturum SET son_gorulme = now()');
       const once = say(), bas = performance.now();
       await onayla(s);
       return { sorgu: say() - once, ms: performance.now() - bas };

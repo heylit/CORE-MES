@@ -48,7 +48,7 @@ export function katmanliOrtam(ad: string, lotlu: boolean) {
       SELECT $1, 'taslak', $2, '2026-12-01', '2027-02-01', 20, $3, id FROM projeler_proje WHERE kod = 'EP.PROJE' RETURNING id`, [`ORN-KT-${String(k.id)}`, firma, t.yonetici()]);
     const satir = await tek("INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat, termin) VALUES ($1, 1, $2, $3, 5, '2027-02-01') RETURNING id", [siparis, k.urun, adetler[0] + adetler[1]]);
     for (const [i, adet] of adetler.entries()) await sh.sorgu('INSERT INTO siparisler_teslim_takvimi (satir_id, sira, adet, termin) VALUES ($1, $2, $3, $4)', [satir, i + 1, adet, `2027-01-${String(10 + i)}`]);
-    await sh.sorgu("UPDATE uretim_emri SET durum = 'taslak', acilis_kaynagi = 'siparis_onayi' WHERE id = $1", [k.id]);
+    await sh.sorgu("UPDATE uretim_emri SET durum = 'taslak', acilis_kaynagi = 'siparis_onayi', cozulen_siparis_id = $2 WHERE id = $1", [k.id, siparis]);
     const c = await olur(t.istek<{ acilisUyarilari?: string[] }>('yonetici', 'POST', `/siparisler/${String(siparis)}/onayla`, { surum: 1 }));
     const p = (await sh.sorgu<{ id: number }>('SELECT id FROM uretim_emri WHERE ust_emir_id = $1 ORDER BY id', [k.id])).map((x) => x.id);
     assert.equal(p.length, 2, JSON.stringify(c.acilisUyarilari));

@@ -141,11 +141,13 @@ export function FirmaAlani({ d, dg, hata, V, side, etiket }: GovdeOzellikleri & 
 }
 
 // `data-git`: özetli formda özet satırı kutuya gider; eski düzende etkisizdir.
+export const paraBirimiYamasi = (V: GovdeOzellikleri['V'], pb: string): Pick<AkisDegerleri, 'pb' | 'pbKur'> => ({ pb, pbKur: pb === 'TRY' ? '' : kutuMetni(V.kurlar[pb]?.kur) });
+// Siparişten gelen birimin finansta hesabı ve kuru olmayabilir; listede olmasa kutu başka birim gösterirdi.
 export function ParaBirimiAlani({ d, dg, hata, V }: GovdeOzellikleri) {
   return (
     <>
-      <div data-yarim=""><Secim etiket="Para birimi" value={d.pb} secenekler={paraBirimleri(V).map((p) => ({ deger: p, baslik: p }))}
-        onChange={(e) => { const pb = e.target.value; dg({ pb, pbKur: pb === 'TRY' ? '' : kutuMetni(V.kurlar[pb]?.kur) }); }} /></div>
+      <div data-yarim=""><Secim etiket="Para birimi" value={d.pb} secenekler={[...new Set([...paraBirimleri(V), d.pb])].map((p) => ({ deger: p, baslik: p }))}
+        onChange={(e) => dg(paraBirimiYamasi(V, e.target.value))} /></div>
       {d.pb !== 'TRY' && (
         <div data-yarim="" data-git="pbKur"><Girdi etiket={`Kur (1 ${d.pb} = ? TRY)`} required inputMode="decimal" autoComplete="off" value={d.pbKur} hata={hata('pbKur')} onChange={(e) => dg({ pbKur: e.target.value })} /></div>
       )}

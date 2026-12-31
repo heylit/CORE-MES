@@ -61,7 +61,7 @@ describe('arkon (gerçek PostgreSQL)', () => {
     const cevap = await app.inject({
       method: yontem,
       url: `/api${yol}`,
-      headers: { ...(cerez ? { cookie: cerez } : {}), ...(yontem === 'POST' && (yol === '/uretim-emirleri' || yol === '/arkon/iletiler') ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) },
+      headers: { ...(cerez ? { cookie: cerez } : {}), ...(yontem === 'POST' && (yol === '/uretim-emirleri' || yol === '/arkon/iletiler' || yol.startsWith('/arkon/kontrol-lotlari/')) ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) },
       ...(govde === undefined ? {} : { payload: govde as object }),
     });
     return { durum: cevap.statusCode, govde: (cevap.body ? cevap.json() : undefined) as T };
@@ -270,7 +270,7 @@ describe('arkon (gerçek PostgreSQL)', () => {
   });
 
   test('uç tanımı: okuma ve yazma uçları Arkon, Üretim Terminali ya da Kuyruk sayfasını ister (sayfası olmayan Arkon rollü kişi okuyamaz, yazamaz)', async () => {
-    const okuma = uclar.filter((u) => u.yontem === 'GET' && !u.yol.startsWith('/arkon/tmi-yansimalari') && u.yol !== '/arkon/son-olaylar' && !u.yol.startsWith('/arkon/anomali') && u.yol !== '/arkon/eksik-isler' && !u.yol.startsWith('/arkon/hazirlik-maddeleri') && u.yol !== '/arkon/gunluk-hedefler' && !u.yol.startsWith('/arkon/uretim-panosu'));
+    const okuma = uclar.filter((u) => u.yontem === 'GET' && !u.yol.startsWith('/arkon/tmi-yansimalari') && !u.yol.startsWith('/arkon/kontrol-lotlari/') && u.yol !== '/arkon/son-olaylar' && !u.yol.startsWith('/arkon/anomali') && u.yol !== '/arkon/eksik-isler' && !u.yol.startsWith('/arkon/hazirlik-maddeleri') && u.yol !== '/arkon/gunluk-hedefler' && !u.yol.startsWith('/arkon/uretim-panosu'));
     assert.equal(okuma.length, 27);
     // Günlük hedef (4640) Üretim > Pano sekmesinin kapısıyla okunur; ayrıntı gunluk-hedef.test.ts.
     assert.deepEqual(uclar.find((u) => u.yol === '/arkon/gunluk-hedefler')?.yetki, { biri: ['arkon.planlama', 'arkon.hazirlik', 'arkon.kalite', 'arkon.amir', 'arkon.bakim', 'arkon.yonetici'] });
@@ -281,7 +281,9 @@ describe('arkon (gerçek PostgreSQL)', () => {
     // Son olayları Fabrika Haritası da okur (#1122).
     assert.deepEqual(uclar.find((u) => u.yol === '/arkon/son-olaylar')?.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.atolye'] });
     for (const u of okuma) assert.deepEqual(u.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] }, u.yol);
-    const yazma = uclar.filter((u) => u.yontem === 'POST' && !u.yol.startsWith('/arkon/tmi-yansimalari') && !u.yol.startsWith('/arkon/kuyruk-sira/') && !u.yol.startsWith('/arkon/saha-atamasi/') && !u.yol.startsWith('/arkon/hazirlik-maddeleri') && !u.yol.startsWith('/arkon/operator-hazirligi/'));
+    // Kontrol lotu (5682) Kalite Merkezi'nin emir sayfasındadır: kapısı o modülün okuma ve onay işlemidir.
+    assert.deepEqual(uclar.filter((u) => u.yol.startsWith('/arkon/kontrol-lotlari/')).map((u) => [u.yontem, u.yetki]), [['GET', 'kalite-merkezi.oku'], ['POST', 'kalite-merkezi.onayla']]);
+    const yazma = uclar.filter((u) => u.yontem === 'POST' && !u.yol.startsWith('/arkon/tmi-yansimalari') && !u.yol.startsWith('/arkon/kontrol-lotlari/') && !u.yol.startsWith('/arkon/kuyruk-sira/') && !u.yol.startsWith('/arkon/saha-atamasi/') && !u.yol.startsWith('/arkon/hazirlik-maddeleri') && !u.yol.startsWith('/arkon/operator-hazirligi/'));
     assert.equal(yazma.length, 16);
     // Operatör hazırlığı işareti (4272) terminalde üretim işlemine bağlıdır; ayrıntı operator-hazirligi.test.ts.
     assert.equal(uclar.find((u) => u.yol === '/arkon/operator-hazirligi/:isEmriId/isaretle')?.yetki, 'terminal.uret');
@@ -1021,6 +1023,8 @@ describe('arkon (gerçek PostgreSQL)', () => {
     { yontem: 'POST', yol: '/arkon/tmi-yansimalari/999999999/yeniden-dene' },
     { yontem: 'GET', yol: '/arkon/ben' },
     { yontem: 'GET', yol: '/arkon/gonderme-kurallari' },
+    { yontem: 'GET', yol: '/arkon/kontrol-lotlari/999999999/999999999' },
+    { yontem: 'POST', yol: '/arkon/kontrol-lotlari/999999999/999999999/karar', govde: { parti: null, karar: 'kabul', bulunan: { Kritik: 0, Majör: 0, Minör: 0 }, not: null, onceki: null, lotAdedi: 2, kabulAdedi: 0 } },
     { yontem: 'GET', yol: '/arkon/eksik-islerim' },
     { yontem: 'GET', yol: '/arkon/bitis-eksigi?paket=tmi-ie-999999999' },
     { yontem: 'POST', yol: '/arkon/sayarak-bitir', govde: {
@@ -1129,10 +1133,10 @@ describe('arkon (gerçek PostgreSQL)', () => {
       // canlı planda olmayan işin sıralaması 409'dur (yetkiden geçti).
       // Çizim Merkezi'nden alma paketi düzenleyen rolündür (operatörün değil). Kuyruk sırası ayrı işlemdir; bilinmeyen istasyon 404.
       // Cihaz bağı (3392 a) istasyon yönetimi ister; bilinmeyen istasyon 422'dir (yetkiden geçti).
-      const yoneticiyle = uc.yol.endsWith('/sil') || uc.yol.startsWith('/arkon/tmi-yansimalari') || uc.yol === '/arkon/plan-sira/sirala' || uc.yol.startsWith('/arkon/cizim-merkezi') || uc.yol === '/arkon/makine-devral' || uc.yol === '/arkon/calisma-devral' || uc.yol === '/arkon/kural-gecisi' || uc.yol.startsWith('/arkon/kuyruk-sira/') || uc.yol.startsWith('/arkon/saha-atamasi/') || uc.yol === '/arkon/cihaz-bagi';
+      const yoneticiyle = uc.yol.endsWith('/sil') || uc.yol.startsWith('/arkon/kontrol-lotlari/') || uc.yol.startsWith('/arkon/tmi-yansimalari') || uc.yol === '/arkon/plan-sira/sirala' || uc.yol.startsWith('/arkon/cizim-merkezi') || uc.yol === '/arkon/makine-devral' || uc.yol === '/arkon/calisma-devral' || uc.yol === '/arkon/kural-gecisi' || uc.yol.startsWith('/arkon/kuyruk-sira/') || uc.yol.startsWith('/arkon/saha-atamasi/') || uc.yol === '/arkon/cihaz-bagi';
       const kabul = await istek(yoneticiyle ? yonetici : operator, uc.yontem, uc.yol, uc.govde);
       const bulunamaz = uc.yol.startsWith(`/arkon/dosyalar/${OZET}`) && uc.yontem === 'GET' || uc.yol.endsWith('/yeniden-dene') || uc.yol.endsWith('/999999999/ekle') || uc.yol === '/arkon/sayarak-bitir' || uc.yol === '/arkon/makine-devral' || uc.yol === '/arkon/calisma-devral' || uc.yol === '/arkon/kural-gecisi' || uc.yol.startsWith('/arkon/refakat-kartlari') || uc.yol.startsWith('/arkon/kuyruk-sira/') || uc.yol.startsWith('/arkon/saha-atamasi/') || uc.yol.startsWith('/arkon/numuneler/') || uc.yol.startsWith('/arkon/is-emirleri/');
-      assert.equal(kabul.durum, bulunamaz ? 404 : uc.yol === '/arkon/plan-sira/sirala' ? 409 : uc.yol === '/arkon/cihaz-bagi' ? 422 : 200, `${uc.yontem} ${uc.yol}: ${JSON.stringify(kabul.govde)}`);
+      assert.equal(kabul.durum, bulunamaz ? 404 : uc.yol === '/arkon/plan-sira/sirala' || uc.yol.startsWith('/arkon/kontrol-lotlari/') && uc.yontem === 'POST' ? 409 : uc.yol === '/arkon/cihaz-bagi' ? 422 : 200, `${uc.yontem} ${uc.yol}: ${JSON.stringify(kabul.govde)}`);
     }
   });
 

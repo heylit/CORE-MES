@@ -10,11 +10,12 @@ import { sadelestir } from '../../../../ortak/veri/arama-metni.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { sayiMetni, trd } from '../bicim.ts';
 import { useKmMenusu } from '../KmMenusu.tsx';
-import { bugun, tedarikciNcr, tedarikciNotu, tedarikciPpm, tedarikciRiski } from '../kurallar.ts';
+import { bugun, tedarikciNcr, tedarikciNotu, tedarikciRiski } from '../kurallar.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { YENI_KAYIT, type Tedarikci } from '../tipler.ts';
 import { Iki } from '../uygunsuzluk/ortak.tsx';
 import { useKmKomutu } from '../veri.ts';
+import { firmaninHatalisi, useHataliParca } from './hatali-parca.ts';
 import { TedarikciFormu } from './TedarikciFormu.tsx';
 import '../gostergeler/k4.css';
 import '../uygunsuzluk/uygunsuzluk.css';
@@ -34,7 +35,7 @@ const SUTUNLAR: readonly Sutun<KarneSatiri>[] = [
   { anahtar: 'risk', baslik: 'Risk', csv: (k) => k.risk.join('; '), hucre: (k) => (k.risk.length > 0 ? <span className="tc-km4-risk tc-km4-risk-hucre" title={k.risk.join('; ')}>{k.risk.join('; ')}</span> : null) },
   { anahtar: 'kalite', baslik: 'Kalite', hizala: 'sag', mono: true, siraDegeri: (k) => k.s.kaliteSkor ?? null, csv: (k) => k.s.kaliteSkor ?? null, hucre: (k) => k.s.kaliteSkor ?? null },
   { anahtar: 'teslimat', baslik: 'Teslimat', hizala: 'sag', mono: true, siraDegeri: (k) => k.s.teslimatSkor ?? null, csv: (k) => k.s.teslimatSkor ?? null, hucre: (k) => k.s.teslimatSkor ?? null },
-  { anahtar: 'ppm', baslik: 'PPM (90 gün)', hizala: 'sag', mono: true, siraDegeri: (k) => k.ppm, csv: (k) => k.ppm, hucre: (k) => (k.ppm === null ? null : sayiMetni(k.ppm)) },
+  { anahtar: 'ppm', baslik: 'PPM (12 ay)', hizala: 'sag', mono: true, siraDegeri: (k) => k.ppm, csv: (k) => k.ppm, hucre: (k) => (k.ppm === null ? null : sayiMetni(k.ppm)) },
   { anahtar: 'uygunsuzluk', baslik: 'Uygunsuzluk (12 ay)', hizala: 'sag', mono: true, siraDegeri: (k) => k.uygunsuzluk, csv: (k) => k.uygunsuzluk, hucre: (k) => k.uygunsuzluk },
   { anahtar: 'sertifika', baslik: 'Sertifika bitişi', siraDegeri: (k) => k.s.sertBitis || null, suzgecMetni: (k) => (k.s.sertBitis ? trd(k.s.sertBitis) : ''), csv: (k) => [sertifikalar(k), k.s.sertBitis].filter(Boolean).join(' '), hucre: (k) => (k.s.sertBitis || sertifikalar(k) ? <Iki ust={<Bitis s={k.s} />} alt={sertifikalar(k)} /> : null) },
   { anahtar: 'durum', baslik: 'Değerlendirme', kirilmaz: true, csv: (k) => (k.durum === null ? null : TD_DURUM_ADLARI[k.durum]), hucre: (k) => k.durum && <Rozet ton={durumTonu(k.durum)}>{TD_DURUM_ADLARI[k.durum]}</Rozet> },
@@ -70,17 +71,16 @@ export function TedarikciKarnesi({ veri, yetki, gecis, gecisTamam }: EkranOzelli
     queryFn: () => api.get<TdListeCevabi>('/kalite-merkezi/tedarikci-degerlendirmeleri'),
     retry: false,
   });
+  const hatali = useHataliParca();
   const satirlar = useMemo(() => {
     const durumlar = new Map((td.data?.firmalar ?? []).map((f) => [f.id, f.durum]));
-    const ppm = tedarikciPpm(veri, 90).by;
     return veri.sup.map((s): KarneSatiri => {
-      const p = ppm[s._id];
       return {
-        s, sinif: s.kaliteSkor == null && s.teslimatSkor == null ? null : tedarikciNotu(s).metin, ppm: p !== undefined && p.r > 0 ? Math.round((p.b / p.r) * 1e6) : null,
+        s, sinif: s.kaliteSkor == null && s.teslimatSkor == null ? null : tedarikciNotu(s).metin, ppm: firmaninHatalisi(hatali.data?.firmalar ?? [], s),
         uygunsuzluk: tedarikciNcr(s, veri.ncr), risk: tedarikciRiski(s, veri.ncr), durum: typeof s.firmaId === 'number' ? durumlar.get(s.firmaId) ?? null : null,
       };
     }).sort((a, b) => b.risk.length - a.risk.length || adi(a).localeCompare(adi(b), 'tr'));
-  }, [veri, td.data]);
+  }, [veri, td.data, hatali.data]);
   const aranan = sadelestir(ara);
   const uygun = useMemo(() => {
     const p = aranan.split(' ').filter(Boolean);
@@ -118,7 +118,7 @@ export function TedarikciKarnesi({ veri, yetki, gecis, gecisTamam }: EkranOzelli
             <div className="tc-km4-karne">
               <BilgiListesi satirlar={[
                 ['Sınıf', k.sinif && <Rozet ton={SINIF_TONU[k.sinif]}>{k.sinif}</Rozet>], ['Kalite', k.s.kaliteSkor], ['Teslimat', k.s.teslimatSkor],
-                ['PPM (90 gün)', k.ppm === null ? null : sayiMetni(k.ppm)], ['Uygunsuzluk (12 ay)', k.uygunsuzluk],
+                ['PPM (12 ay)', k.ppm === null ? null : sayiMetni(k.ppm)], ['Uygunsuzluk (12 ay)', k.uygunsuzluk],
               ]} />
               <BilgiListesi satirlar={[
                 ['Değerlendirme', k.durum && <Rozet ton={durumTonu(k.durum)}>{TD_DURUM_ADLARI[k.durum]}</Rozet>], ['Kritiklik', k.s.kritik || null], ['Sertifikalar', sertifikalar(k) || null],

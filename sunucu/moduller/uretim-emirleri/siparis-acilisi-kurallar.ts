@@ -1,5 +1,5 @@
 import { AZAMI_DAGITIM_PARTISI, type EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { SiparisAcilisiAtlamasi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
+import type { KapanistaKalmaNedeni, SiparisAcilisiAtlamasi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import { PROJE_KODU_BICIMI, PROJE_KODU_EN_COK } from '#paylasilan/sozlesme/projeler.ts';
 
 // 3272: sipariş onayında proje ve emirlerin kendiliğinden açılması. Saf kurallar; okuma ve yazma siparis-acilisi.ts'tedir.
@@ -110,27 +110,46 @@ export interface DokunmaBilgisi { acilisKaynagi: 'siparis_onayi' | null; durum: 
 export const dokunulmamisMi = (e: DokunmaBilgisi): boolean =>
   e.acilisKaynagi === 'siparis_onayi' && e.durum === 'taslak' && !e.arsiv && !e.tedarikVar && !e.stokVar && !e.altVar;
 
+// 5819: sipariş kapanırken emrin hâlâ açık olup olmadığı ve taslak emrin neden iptal olmayıp kaldığı. Planlı ve başlamışın durumu yeter.
+export const kapanistaAcikMi = (e: { durum: string; arsiv: boolean }): boolean => !e.arsiv && e.durum !== 'bitti' && e.durum !== 'iptal';
+export function taslakKalmaNedeni(e: DokunmaBilgisi & { istasyonVar: boolean }): KapanistaKalmaNedeni | null {
+  if (e.durum !== 'taslak') return null;
+  return e.altVar ? 'parti' : e.stokVar ? 'malzeme' : e.istasyonVar ? 'istasyon' : e.tedarikVar ? 'tedarik' : 'ayri';
+}
+
 // UE-SA-04 (3272-2 a): rota bekleyen emrin adımı yoktur; planlanmaz, rota yürürlüğe girince dolar.
 export const ROTA_BEKLIYOR_PLANLANMAZ = 'Bu emir rota bekliyor; adımı olmadan plana alınmaz. Rota yürürlüğe girince emre uygulanır.';
 export const rotaBekliyorIhlali = (rotaBekliyor: boolean): string | null => (rotaBekliyor ? ROTA_BEKLIYOR_PLANLANMAZ : null);
 
 // UE-SA-05 (3272-3 a): yeniden onayda siparişten çözülmüş dokunulmamış emirler eksik partilere yeniden bağlanır: aynı malzeme ve emir
-// türü, açılış sırasıyla. Eşi kalmayan çözülmüş emir iptal olur, eşi olmayan parti yeni emir açar.
-export interface CozulmusEmir { id: number; malzemeNo: number; emirTuru: EmirTuru }
-export function yenidenEsle<P extends { malzemeNo: number; emirTuru: EmirTuru }>(
+// türü; önce adedi de aynı olanlar (talebi ve ayrılanı o adede göredir), kalanlar açılış sırasıyla. Eşi kalmayan çözülmüş emir iptal olur, eşi olmayan parti yeni emir açar.
+export interface CozulmusEmir { id: number; malzemeNo: number; emirTuru: EmirTuru; adet: number }
+export function yenidenEsle<P extends { malzemeNo: number; emirTuru: EmirTuru; adet: number }>(
   eksikler: readonly P[], cozulmusler: readonly CozulmusEmir[],
 ): { bagla: { parti: P; emirId: number }[]; ac: P[]; iptal: number[] } {
   const bos = [...cozulmusler].sort((a, b) => a.id - b.id);
-  const bagla: { parti: P; emirId: number }[] = [];
-  const ac: P[] = [];
-  for (const p of eksikler) {
-    const i = bos.findIndex((e) => e.malzemeNo === p.malzemeNo && e.emirTuru === p.emirTuru);
-    if (i < 0) { ac.push(p); continue; }
-    bagla.push({ parti: p, emirId: bos[i]!.id });
-    bos.splice(i, 1);
+  const esi = new Map<P, number>();
+  for (const adetli of [true, false]) {
+    for (const p of eksikler) {
+      if (esi.has(p)) continue;
+      const i = bos.findIndex((e) => e.malzemeNo === p.malzemeNo && e.emirTuru === p.emirTuru && (!adetli || e.adet === p.adet));
+      if (i < 0) continue;
+      esi.set(p, bos[i]!.id);
+      bos.splice(i, 1);
+    }
   }
-  return { bagla, ac, iptal: bos.map((e) => e.id) };
+  return {
+    bagla: eksikler.flatMap((p) => { const emirId = esi.get(p); return emirId === undefined ? [] : [{ parti: p, emirId }]; }),
+    ac: eksikler.filter((p) => !esi.has(p)), iptal: bos.map((e) => e.id),
+  };
 }
+
+export const essizKalanUyarisi = (emirNo: string): string =>
+  `${emirNo} siparişte karşılıksız kaldı; satın alması, stok hareketi ya da partisi olduğu için iptal edilmedi. Gerekmiyorsa emri kendiniz iptal edin.`;
+
+export const MALZEMESI_VERILMIS = 'Malzemesi verilmiş; ayrılanı ve miktarı denetleyin.';
+export const bolunmusAdetUyarisi = (adet: number, istenen: number): string =>
+  `Beklerken partilere bölünmüş; adedi ${String(adet)} kaldı, kalem ${String(istenen)} istiyor. Emri elle düzeltin.`;
 
 // "Rework" türünde yeni emir açılmaz; bu çeşitte kayıtlı eski siparişin onayı bu yüzden durmaz, partisi emirsiz geçer.
 export const reworkPartisiUyarisi = (kalemSira: number, adet: number): string =>

@@ -41,10 +41,10 @@ for (const yazi of ['', YAZI_130]) {
     await expect(kayit('ORN-GKK-0012')).toBeVisible();
     await tasmaz(page, 'liste');
     const tur = page.getByRole('group', { name: 'Kayıt türü' });
-    await tur.getByRole('button', { name: 'Lot kabul 1' }).click();
+    await tur.getByRole('button', { name: 'Lot kararı 1' }).click();
     await expect(kayit('ORN-MUA-0001')).toHaveCount(0);
     await kayit('ORN-KABUL-0001').click();
-    const pencere = page.getByRole('dialog', { name: /Lot kabul · ORN-KABUL-0001/ });
+    const pencere = page.getByRole('dialog', { name: /Lot kararı · ORN-KABUL-0001/ });
     await expect(pencere.getByText('4 majör', { exact: false })).toBeVisible();
     await tasmaz(page, 'kayıt');
     await pencere.getByRole('region', { name: 'Aynı iş emrinin öteki kayıtları' }).getByRole('button', { name: /ORN-MUA-0001/ }).click();

@@ -13,7 +13,7 @@ describe('Kalite Merkezi Ctrl K komutları (1238)', () => {
   it('yeni kayıt komutları yazma, hatalı parça kararı onay işlemi ister (ekrandaki düğmelerle aynı)', () => {
     expect(Object.fromEntries(komutlar.map((k) => [k.anahtar, k.islem]))).toEqual({
       'kalite-ncr-yeni': 'kalite-merkezi.yaz', 'kalite-dof-yeni': 'kalite-merkezi.yaz', 'kalite-giris-muayenesi': 'kalite-merkezi.yaz',
-      'kalite-lot-kabul': 'kalite-merkezi.yaz', 'kalite-hatali-karar': 'kalite-merkezi.onayla',
+      'kalite-lot-kabul': 'kalite-merkezi.oku', 'kalite-hatali-karar': 'kalite-merkezi.onayla',
     });
   });
 

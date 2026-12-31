@@ -14,6 +14,7 @@ export const CMM_ILETILER = {
   xmlBuyuk: 'QIF dosyası çok derin ya da çok büyük.',
   qifSonucYok: 'QIF dosyasında karakteristik ölçümü yok (Results bölümü).',
   yazilacakYok: 'Yazılacak eşleşmiş satır yok.',
+  atlananKirmizi: 'Dosyada yazılmadan atlanacak sınır dışı ölçü var; hiçbir ölçü yazılmadı.',
   cokOlcum: 'Bir yüklemede en çok 500 ölçü yazılır.',
   onayDisi: 'Onaylanan satır nominal farkı olan satır değil.',
 } as const;
@@ -301,12 +302,15 @@ export function satirlariDegerlendir(ham: readonly CmmHamSatir[], balonlar: read
 }
 
 // Yazılacak satırlar: eşleşenler ve satır satır onaylanan nominal farkları. Onaylanan numara nominal farkı olmayan satırı gösteriyorsa
-// istek reddedilir (önizleme ile yazma arasında dosya ya da plan değişmiş olabilir).
+// istek reddedilir (önizleme ile yazma arasında dosya ya da plan değişmiş olabilir). Sınır dışı bir satır atlanacaksa hiçbiri yazılmaz: yoksa
+// kırmızı ölçü kayda girmeden dosya yazılmış görünür. En kötüsü seçilip yazılmaz: bir balonun satırları başka özellik (çap, konum) ya da başka
+// parça olabilir, silinemeyen kayda yanlış değer girer.
 export function yazilacakSatirlar(satirlar: readonly KmCmmSatiri[], onaylananlar: readonly number[]): KmCmmSatiri[] | { ret: CmmIletisi } {
   const onay = new Set(onaylananlar);
   const farklar = new Set(satirlar.filter((s) => s.durum === 'nominalFarki').map((s) => s.satir));
   if ([...onay].some((n) => !farklar.has(n))) return { ret: 'onayDisi' };
   const yazilacak = satirlar.filter((s) => s.durum === 'eslesti' || (s.durum === 'nominalFarki' && onay.has(s.satir)));
+  if (satirlar.some((s) => s.uygun === false && !yazilacak.includes(s))) return { ret: 'atlananKirmizi' };
   if (yazilacak.length === 0) return { ret: 'yazilacakYok' };
   if (yazilacak.length > 500) return { ret: 'cokOlcum' };
   return yazilacak;

@@ -5,7 +5,7 @@ import { istasyonAdlari } from '../../istasyonlar/disari.ts';
 import { hataliGirdileri, isEmriPlanBilgileri } from '../../uretim-emirleri/disari.ts';
 import { hataliEngeli, hataliLotEngeli, type EngelHatalisi, type HataliEylem } from '../hatali-koruma-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
-import { geridenAra, girdiKalemleri, hataliPayiDagit, hataliPayiLottaMi, type HataliPayi } from '../malzeme-karti-kurallar.ts';
+import { eksidekiPay, geridenAra, girdiKalemleri, hataliPayiDagit, hataliPayiLottaMi, type HataliPayi } from '../malzeme-karti-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import * as etiketSorgulari from '../sorgular/etiket/sorgular.ts';
 import { topluOkumaKapsaminda } from './adim-okumasi.ts';
@@ -19,19 +19,28 @@ export async function hataliPaylari(db: Db, lotIdler: readonly number[]): Promis
   const sonuc = new Map<number, KayitPayi[]>();
   const baglar = await etiketSorgulari.lotlarinHatalilari(db, lotIdler);
   if (baglar.length === 0) return sonuc;
-  const kayitlar = new Map((await hataliGirdileri(db, [...new Set(baglar.map((b) => b.hataliKaydiId))])).filter((k) => hataliPayiLottaMi(k.karar)).map((k) => [k.id, k]));
+  const girdiler = await hataliGirdileri(db, [...new Set(baglar.map((b) => b.hataliKaydiId))]);
+  const hurdalar = [...new Set(girdiler.flatMap((k) => (k.karar === 'hurda' ? [k.hedefEmirId] : [])))];
+  const acik = new Map((await etiketSorgulari.kararHurdasininEksileri(db, hurdalar)).map((x) => [`${String(x.uretimEmriId)}|${String(x.malzemeId)}`, binde(x.miktar)]));
+  const eksili = new Set([...acik.keys()].map((a) => Number(a.split('|')[0])));
+  const kayitlar = new Map(girdiler.filter((k) => hataliPayiLottaMi(k.karar) || (k.karar === 'hurda' && eksili.has(k.hedefEmirId))).map((k) => [k.id, k]));
   if (kayitlar.size === 0) return sonuc;
   const planlar = await isEmriPlanBilgileri(db, [...new Set([...kayitlar.values()].map((k) => k.isEmriId))]);
   const konumlar = new Map((await sorgular.istasyonKonumlari(db, [...new Set([...planlar.values()].flatMap((p) => (p.istasyonId === null ? [] : [p.istasyonId])))])).map((k) => [k.istasyonId, k.konumId]));
   return topluOkumaKapsaminda(db, async () => {
     await adimlariHazirla(db, [...new Set([...kayitlar.values()].flatMap((k) => k.girdiler.map((g) => g.isEmriId)))]);
+    const lotlarin = new Map<number, Map<string, bigint>>();
     for (const b of baglar) {
+      const lotun = lotlarin.get(b.lotId) ?? new Map(acik);
+      lotlarin.set(b.lotId, lotun);
       const k = kayitlar.get(b.hataliKaydiId);
       if (k === undefined) continue;
       const istasyonId = planlar.get(k.isEmriId)?.istasyonId ?? null;
       const konumId = istasyonId === null ? null : konumlar.get(istasyonId) ?? null;
       for (const g of k.girdiler) {
-        const pay = geridenAra(girdiKalemleri(await adimGirdiPayi(db, k.uretimEmriId, g.isEmriId, g.adet) ?? []), await adimGelenYollari(db, k.uretimEmriId, g.isEmriId, g.adet));
+        const hepsi = geridenAra(girdiKalemleri(await adimGirdiPayi(db, k.uretimEmriId, g.isEmriId, g.adet) ?? []), await adimGelenYollari(db, k.uretimEmriId, g.isEmriId, g.adet));
+        const pay = k.karar !== 'hurda' ? hepsi
+          : hepsi.map((p) => ({ ...p, miktar: eksidekiPay(p.miktar, lotun, `${String(k.hedefEmirId)}|${String(p.malzemeId)}`) })).filter((p) => p.miktar > 0n);
         sonuc.set(b.lotId, [...sonuc.get(b.lotId) ?? [], ...pay.map((p) => ({ ...p, konumId, adet: g.adet, kayitId: k.id, kayitAdedi: k.adet, karar: k.karar, uretimEmriId: k.uretimEmriId, hataliLotNo: b.hataliLotNo, istasyonId }))]);
       }
     }
@@ -41,7 +50,8 @@ export async function hataliPaylari(db: Db, lotIdler: readonly number[]): Promis
 
 // ---- 5427: hatalının ana lotta duran payı gönderilmez ------------------------------------------------------------------------------------
 // İstasyonu olmayan adımda ayrılıp red kararı verilmiş parçayı stoktan çıkaracak yol yoktur; payı tutulursa lot kilitli kalırdı.
-const korunan = (p: KayitPayi): boolean => p.karar !== 'red' || p.istasyonId !== null;
+// Hurdası yazılmış parça tutulmaz: malzemesinin görünen payı önceki operasyon sayılınca düşer.
+const korunan = (p: KayitPayi): boolean => p.karar !== 'hurda' && (p.karar !== 'red' || p.istasyonId !== null);
 type LotStogu = sorgular.UretimLotuStokHam;
 interface LotHatalisi { stok: LotStogu[]; paylar: KayitPayi[]; kalan: bigint[]; dusen: { pay: KayitPayi; satir: number; miktar: bigint }[] }
 const dagit = (stok: LotStogu[], paylar: KayitPayi[]): LotHatalisi => ({ stok, paylar, ...hataliPayiDagit(stok.map((s) => ({ ...s, miktar: binde(s.miktar) })), paylar) });

@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { canliPaylar } from '../plan/disari.ts';
 import { elleOnayliMaddeler, gelenParcaAdimlari } from '../uretim-emirleri/disari.ts';
+import { lotSunumlari, type LotSunumu } from './lot-adedi.ts';
 import { acilanPaketler, parcaPaketKimligi, terminaldeMi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { IsEmriPaketDurumu } from './sorgular.ts';
@@ -48,14 +49,15 @@ export async function isEmriTerminalHalleri(db: Db, isEmriIdler: readonly number
 
 // 5682: Kalite Merkezi'nin emir sayfası için adımın terminale gidip gitmediği ve bölünmüş adımda partileri. Partinin numarası paketinin
 // numarasıdır; sayılan, terminalin o paketteki sağlam ve hurdasıdır.
-export async function adimTerminalHalleri(db: Db, isEmriIdler: readonly number[]): Promise<Map<number, { terminalde: boolean; partiler: { no: number; adet: number; sayilan: number; makineId: number | null; kisiId: number | null }[]; numuneSurumleri: (number | null)[] }>> {
+export async function adimTerminalHalleri(db: Db, isEmriIdler: readonly number[]): Promise<Map<number, { terminalde: boolean; partiler: { no: number; adet: number; sayilan: number; makineId: number | null; kisiId: number | null }[]; numuneSurumleri: (number | null)[]; sunumlar: LotSunumu[] }>> {
   const haller = await isEmriTerminalHalleri(db, isEmriIdler);
   const paylar = await canliPaylar(db, [...haller.keys()]);
   const sayilanlar = await sorgular.paketSayilanlari(db, [...paylar].flatMap(([id, l]) => l.map((p) => parcaPaketKimligi(id, p.no))));
   // Emre özel planla giden paketin numune planı okunurken güncel yazılır, eskimez.
   const numuneler = (await sorgular.yayindakiNumuneSurumleri(db, [...haller.keys()])).filter((n) => !n.emir);
+  const sunumlar = await lotSunumlari(db, new Map([...haller.keys()].map((id) => [id, paylar.get(id) ?? []])));
   return new Map([...haller].map(([id, terminalde]) => [id, {
-    terminalde, numuneSurumleri: numuneler.filter((n) => n.isEmriId === id).map((n) => n.surum), partiler: (paylar.get(id) ?? []).map((p) => ({ ...p, sayilan: sayilanlar.get(parcaPaketKimligi(id, p.no)) ?? 0 })),
+    terminalde, sunumlar: sunumlar.get(id) ?? [], numuneSurumleri: numuneler.filter((n) => n.isEmriId === id).map((n) => n.surum), partiler: (paylar.get(id) ?? []).map((p) => ({ ...p, sayilan: sayilanlar.get(parcaPaketKimligi(id, p.no)) ?? 0 })),
   }]));
 }
 

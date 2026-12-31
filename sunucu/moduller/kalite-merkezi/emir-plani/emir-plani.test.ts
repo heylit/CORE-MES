@@ -10,9 +10,10 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kmEmirKalitesi, kmEmirPlani, type KmEmirPlaniGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
 import type { KmNumuneKurali } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { kablola } from '../../../kablolama.ts';
+import { kilitteBekleyenler } from '../../../test-ortak.ts';
 import { uygulamaSecenekleri } from '../../../uygulama-secenekleri.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../../kisiler/disari.ts';
-import { emirBaslat, uretimEmriAc } from '../../uretim-emirleri/disari.ts';
+import { emirBaslat, emriUstuyleKilitle, uretimEmriAc } from '../../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../../uretim-emirleri/disari.ts';
 import { emirBolunduPlani, isEmriIlkParcaPlanlari, lotKarariYaz, numuneAdetleri } from '../disari.ts';
 import { STUDYO_ILETILER } from '../kurallar.ts';
@@ -155,7 +156,7 @@ describe('emre özel numune planı (5682, gerçek PostgreSQL)', () => {
     await yazilir(e, { kurallar: [HER2] }, 1);
     assert.deepEqual(await n(), ['genel', [500, 50, 50]]);
     await yazilir(e, { kurallar: [aql('0.65', [2])], emirSurumu: 1 }, 1);
-    assert.deepEqual(await n(), ['emir', [500, 80, 50]]);
+    assert.deepEqual(await n(), ['emir', [null, 80, 50]], 'kritik ölçü seçilmedi');
     const olculen = await numuneler(e, 1);
     assert.deepEqual([olculen.length, olculen[0]], [50, [1, [2]]], 'yalnız seçilen ölçü istenir');
     const adet = await tx((db) => numuneAdetleri(db, [{ anahtar: 'a', isEmriId: e.isler[1]!, malzemeNo: urunNo, opNo: 20, parcaNo: 'ORN', N: 500, uretimEmriId: e.id }]));
@@ -180,6 +181,39 @@ describe('emre özel numune planı (5682, gerçek PostgreSQL)', () => {
     await yazilir(yeni, { kurallar: [aql('0.40')] });
     const a = (await sayfa(yeni.id)).adimlar[0]!;
     assert.deepEqual([a.plan?.tabanGecti, a.plan?.aql?.mj, a.partiler[0]!.siniflar![1]!.n], [false, '0.40', 80]);
+  });
+
+  test('lot kuralının ölçü seçimi parçada da emirde de aynı geçer; sıkılaştırılmış parçada ölçü çıkaramaz, istenmeyen sınıf ölçülmüş görünmez', async () => {
+    const [urun, r] = await kart(5), resim = await resimEkle(urun, 'ORN sıkı seçim'), kritik = await balonEkle(resim, 1, true);
+    await balonEkle(resim, 2, false);
+    const ac = async (): Promise<Emir> => {
+      const c = await tx((db) => uretimEmriAc(db, kisi, { malzemeNo: urun, adet: 500, teslim: null, kaynakRotaRevizyonId: r, projeId, isEmirleri: [adim(20, { tur: 'makine', id: kaliteMakinesi }, { sira: 1 })] }));
+      return { id: c.uretimEmriId, isler: c.isEmriIdleri };
+    };
+    const oku1 = async (x: Emir) => { const a = (await sayfa(x.id)).adimlar[0]!, p = a.partiler[0]!; return [p.numuneler.filter((n) => p.kumeler[n.kume]!.includes(kritik)).length, p.siniflar![0]!.n, p.siniflar![0]!.bulunan, a.plan?.tabanGecti]; };
+    const e = await ac(), oteki = await ac(), dar = aql('1.0', [2]), parcaNo = (await sayfa(e.id)).parcaNo!;
+    assert.deepEqual(await oku1(e), [500, 500, 0, false]);
+    await yazilir(e, { kurallar: [dar] });
+    assert.deepEqual([await oku1(e), await oku1(oteki)], [[0, null, null, false], [500, 500, 0, false]]);
+    await o().sahip.sorgu('INSERT INTO kalite_merkezi_numune_plani (malzeme_no, op_no, kurallar, guncelleyen_id) VALUES ($1, 20, $2::jsonb, $3)', [urun, JSON.stringify([dar]), kisi.id]);
+    assert.deepEqual(await oku1(oteki), [0, null, null, false], 'parçanın planında da seçim geçer');
+    for (let i = 0; i < 2; i += 1) await tx((db) => lotKarariYaz(db, kisi, { kaynak: 'arkon', kaynakAnahtari: `emp-secim:${String(i)}`, uretimEmriId: oteki.id, parcaNo, parcaAdi: null, N: 500, ayar: null, bulunan: { Kritik: null, Majör: 50, Minör: null }, not: null }));
+    assert.deepEqual([await oku1(e), await oku1(oteki)], [[500, 500, 0, true], [500, 500, 0, false]], 'önceden yazılmış seçim o lotta geçmez');
+    await reddedilir('planSikiGevsek', 409, oteki, { kurallar: [dar] });
+    await yazilir(oteki, { kurallar: [aql('1.0')] });
+  });
+
+  test('lot kararı yazılırken plan değiştirilmez: karar bitene kadar bekler, sonra reddedilir', async () => {
+    const e = await emirAc(), is = e.isler[1]!;
+    let yazim: ReturnType<typeof planYaz> | undefined;
+    await tx(async (db) => {
+      await emriUstuyleKilitle(db, e.id);
+      yazim = planYaz(e, { kurallar: [aql('0.65')] }, 1);
+      await kilitteBekleyenler(o().sahip, (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid, 1);
+      await lotKarariYaz(db, kisi, { kaynak: 'arkon', kaynakAnahtari: `${paket(is)}:1`, uretimEmriId: e.id, parcaNo: 'ORN-KILIT', parcaAdi: null, N: 10, ayar: null, bulunan: { Kritik: 0, Majör: 0, Minör: 0 }, not: null });
+    });
+    const c = (await yazim)!;
+    assert.deepEqual([c.durum, (c.govde() as { mesaj: string }).mesaj], [409, STUDYO_ILETILER.planLotKararli]);
   });
 
   test('kilit: karara bağlanan lotun, reddedilip yeniden sunulacak lotun, biten operasyonun, iptal emrin planı değişmez; bölünmüş adımda son lota kadar açıktır', async () => {

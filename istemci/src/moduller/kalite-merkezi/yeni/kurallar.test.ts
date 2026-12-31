@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ayEkle, devDurumu, dofGecikti, gunKaldi, icinde, karakteristikSonucu, karantina, kilitliMi, lottanNcr, parcaDizini, parcaDurumu, tedarikciNotu,
-  tedarikciPpm, tedarikciRiski,
+  tedarikciRiski,
 } from './kurallar.ts';
 
 const BUGUN = '2026-03-15';
@@ -70,7 +70,14 @@ describe('karantina ve parça dizini', () => {
     const q = karantina({ ncr, insp, lot }, BUGUN);
     expect(q.map((x) => x.ref)).toEqual(['NCR-1', 'LOT-1', 'MUA-1']);
     expect(q[1]!.gecis).toMatchObject({ ac: 'yeni', on: { parcaNo: 'P3', lot: 'A', ciddiyet: 'Majör', kaynak: 'Giriş muayene' } });
-    expect(lottanNcr(lot[0]!).tanim).toContain('3 / 1');
+    expect(lottanNcr(lot[0]!).tanim).toContain('0 / 3 / 1');
+  });
+
+  it('lottan açılan uygunsuzluk: yazılmamış sayı 0 gösterilmez, kabul edilen lota "ret" denmez', () => {
+    const l = { _id: 'l2', no: 'LOT-2', karar: 'Ret', parcaNo: 'P3', emir: 'UE-2', N: 40 };
+    expect(lottanNcr(l).tanim).toBe('LOT-2 lot muayenesinde ret.');
+    expect(lottanNcr({ ...l, bMj: 2 }).tanim).toContain('— / 2 / —');
+    expect(lottanNcr({ ...l, karar: 'Kabul' })).toMatchObject({ emir: 'UE-2', miktar: 40, tanim: 'LOT-2 ile kabul edilen lotta sonradan bulundu.' });
   });
 
   it('parça dizini üretilen kartlardan da satır açar; kaydına bağlı kart ve aynı numaralı kayıt tek satırdır (1993 a)', () => {
@@ -103,10 +110,5 @@ describe('karantina ve parça dizini', () => {
     expect(p1.capa).toHaveLength(1);
     expect(parcaDurumu(p1).metin).toBe('Kritik NCR');
     expect(parcaDurumu(d.find((p) => p.k === 'P3')!).metin).toBe('Ret');
-  });
-
-  it('tedarikçi ppm; teslim yoksa null', () => {
-    expect(tedarikciPpm({ lot, insp: [], ncr: [{ _id: 'n', tedarikci: 's1', tarih: '2026-03-13', miktar: 2 }] }, 30, BUGUN).toplam).toBe(20000);
-    expect(tedarikciPpm({ lot: [], insp: [], ncr: [] }, 30, BUGUN).toplam).toBeNull();
   });
 });

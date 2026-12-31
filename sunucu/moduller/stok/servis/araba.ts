@@ -1,7 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { GoturulecekCevabi, SepetCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { SepetCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { IzsizGoturulecek } from './malzeme-takibi.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
@@ -14,7 +15,7 @@ import { islerineBagla, istekIstasyonlari, istekKapsaminiDenetle, istekleriAdlan
 
 // Depocunun iki listesinden Götürülecek (4868): açık istekler, arabadakiler ve alınacak göz tek okumada. Sorgu sayısı istekle büyümez.
 const LISTE_SINIRI = 500;
-export async function goturulecekler(db: Db, k: Kullanici): Promise<GoturulecekCevabi> {
+export async function goturulecekler(db: Db, k: Kullanici): Promise<IzsizGoturulecek> {
   const istasyonlar = await istekIstasyonlari(db, k);
   const ham = await sorgular.acikIstekler(db, istasyonlar, LISTE_SINIRI);
   const toplam = ham.length < LISTE_SINIRI ? ham.length : await sorgular.acikIstekSayisi(db, istasyonlar);
@@ -68,7 +69,7 @@ export async function goturulecekler(db: Db, k: Kullanici): Promise<GoturulecekC
 export async function arabadanDevral(db: Db, k: Kullanici, satirId: number, eskiKisiId: number): Promise<SepetCevabi> {
   const once = await sorgular.sepetSatiriSahibi(db, satirId);
   if (once === null || once.kisiId !== eskiKisiId) throw cakisma(SATIR_BASKASINDA);
-  if (once.kisiId === k.id) throw cakisma('Bu satır zaten arabanızda.');
+  if (once.kisiId === k.id) throw cakisma('Bu satır zaten sepetinizde.');
   if (once.istekId === null) throw cakisma('Yalnız isteğe bağlı satır devralınır.');
   const istek = (await sorgular.istekBul(db, once.istekId, true))!;
   await istekKapsaminiDenetle(db, k, istek.istasyonId);
@@ -79,7 +80,7 @@ export async function arabadanDevral(db: Db, k: Kullanici, satirId: number, eski
   const digerArabalar = (await sorgular.arabadakiler(db, [istek.id])).filter((x) => x.kisiId !== eskiKisiId).reduce((t, x) => t + binde(x.miktar), 0n);
   const kalan = istegeKalan(istek.miktar, await sorgular.istegeTeslimler(db, istek.id));
   const tasinan = devralinacakMiktar(binde(istek.miktar), kalan, binde(satir.miktar), digerArabalar);
-  if (tasinan <= 0n) throw cakisma(kalan <= 0n ? ISTEK_TAMAMI_GITTI : 'İsteğin kalanı zaten arabada; bu satır fazla.');
+  if (tasinan <= 0n) throw cakisma(kalan <= 0n ? ISTEK_TAMAMI_GITTI : 'İsteğin kalanı zaten sepette; bu satır fazla.');
   const miktar = bindenMetin(tasinan), artan = binde(satir.miktar) - tasinan;
   const benim = (await sorgular.sepetSatirlari(db, k.id, true)).find((x) => x.istekId === istek.id && x.malzemeId === satir.malzemeId && x.kaynakKonumId === satir.kaynakKonumId
     && x.partiId === satir.partiId && x.refakatPartisiId === satir.refakatPartisiId);
@@ -94,7 +95,7 @@ export async function arabadanDevral(db: Db, k: Kullanici, satirId: number, eski
   const birim = o?.birim ? ` ${o.birim}` : '';
   await bildirimGonder(db, {
     tur: 'stok.araba-devralindi', kayitNo: istek.no, baslik: `${istek.no}: ${o?.ad ?? o?.kod ?? 'malzeme'} artık başkasında`.slice(0, 200),
-    metin: `${miktar}${birim} malzemeyi ${(await kisiAdlari(db, [k.id])).get(k.id) ?? 'başka depocu'} götürüyor; arabandan çıktı.${artan > 0n ? ` ${bindenMetin(artan)}${birim} fazla; istasyona başka yoldan gitti, depoya geri koy.` : ''}`,
+    metin: `${miktar}${birim} malzemeyi ${(await kisiAdlari(db, [k.id])).get(k.id) ?? 'başka depocu'} götürüyor; sepetinden çıktı.${artan > 0n ? ` ${bindenMetin(artan)}${birim} fazla; istasyona başka yoldan gitti, depoya geri koy.` : ''}`,
     kisiler: [eskiKisiId], haric: k.id, kaynakKimlik: `${istek.no}:${satirId}`,
   });
   return sepet(db, k.id);

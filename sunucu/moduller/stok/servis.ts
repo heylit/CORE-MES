@@ -11,6 +11,7 @@ export * from './servis/teslim.ts';
 export * from './servis/uretim-etiketi.ts';
 export * from './servis/teslim-penceresi.ts';
 export * from './servis/araba.ts';
+export * from './servis/malzeme-takibi.ts';
 export * from './servis/takim.ts';
 export * from './servis/toplama.ts';
 export * from './servis/uretim.ts';

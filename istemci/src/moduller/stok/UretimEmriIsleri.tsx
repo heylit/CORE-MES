@@ -13,6 +13,8 @@ import { useFasonGonder } from './FasonGonder.tsx';
 import { EYLEM, IsPenceresiAc, PENCERELER, PENCERE_PARAMETRELERI, eylemEtiketi, type IsHedefi } from './Isler.tsx';
 import { SayfaBasi, hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { paneliAc } from './panel-olayi.ts';
+import { YolHucresi } from './SikSatir.tsx';
+import { useIstekYolu } from './Takip.tsx';
 import './stok.css';
 
 // 4655 (sürüm 3, karar a): Stok Merkezi > Üretim emri işleri. Ortak tablo: her açık emir bir satır; satır açılınca
@@ -144,6 +146,7 @@ const kalemMetni = (k: NonNullable<EmirYoluSatiri['malzeme']>['kalemler'][number
 
 function Liste({ satirlar, suzuluyor, git }: { satirlar: readonly EmirYoluSatiri[]; suzuluyor: boolean; git: (h: IsHedefi) => void }) {
   const transfer = useIslem('stok.transfer');
+  const yolu = useIstekYolu(useIslem('stok.istek') && satirlar.some((s) => s.malzeme?.istek != null));
   const tek = (s: EmirYoluSatiri) => (s.malzeme !== null && s.malzeme.kalemler.length === 1 ? s.malzeme.kalemler[0]! : null);
   const sutunlar: Sutun<EmirYoluSatiri>[] = [
     { anahtar: 'no', baslik: 'Emir', mono: true, kirilmaz: true, sabit: 'sol', sirala: true, csv: (s) => s.emirNo, hucre: (s) => s.emirNo },
@@ -177,7 +180,7 @@ function Liste({ satirlar, suzuluyor, git }: { satirlar: readonly EmirYoluSatiri
       hucre: (s) => { const m = s.malzeme; const k = tek(s); if (m === null || (k !== null && k.rezerve === '0')) return null;
         return k === null ? m.rezerveFisNo : `${kalemMetni(k, (y) => y.rezerve)}${m.rezerveFisNo ? ` · ${m.rezerveFisNo}` : ''}`; } },
     { anahtar: 'istek', baslik: 'İstek', kirilmaz: true, kartta: true, csv: (s) => s.malzeme?.istek?.no ?? null,
-      hucre: (s) => { const i = s.malzeme?.istek; return i ? `${i.no} · ${i.durum}` : null; } },
+      hucre: (s) => { const i = s.malzeme?.istek, t = yolu(i?.no); return !i ? null : t ? <YolHucresi t={t} /> : `${i.no} · ${i.durum}`; } },
     { anahtar: 'siparis', baslik: 'Sipariş · termin', kes: true, kartta: true, csv: siparisMetni, hucre: siparisMetni },
     { anahtar: 'sevk', baslik: 'Sevk', kartta: true, csv: (s) => s.sevk?.durum ?? null,
       hucre: (s) => { const v = s.sevk; return v === null ? null : [v.durum, v.tarih, v.adet === null ? null : `${v.adet} adet`, v.nokta].filter(Boolean).join(' · '); } },

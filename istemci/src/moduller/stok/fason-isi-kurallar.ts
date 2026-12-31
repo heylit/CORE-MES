@@ -40,5 +40,5 @@ export function fasonIsiMetni(is: FasonIsi): string {
 // "İsteyen yok" ya da "açık teslim değil" depocuya parçanın işi yokmuş gibi görünürdü. Fason işi yoksa null.
 export function fasonaGidecekIletisi(ad: string, c: OkutCozCevabi): string | null {
   const isler = okutulanFasonIsleri(c);
-  return isler.length === 0 ? null : `${ad}: ${isler.map(fasonIsiMetni).join(' ')} İşi yapmak için Diğer'de okut.`;
+  return isler.length === 0 ? null : `${ad}: ${isler.map(fasonIsiMetni).join(' ')} İşi yapmak için Okut'ta okut.`;
 }

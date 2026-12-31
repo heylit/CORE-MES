@@ -39,7 +39,7 @@ test('5416: iki satır seçilir, araç ve şoför bir kez seçilir; gönderileme
     await page.getByLabel('Tablo seçenekleri').first().click();
     await page.getByRole('button', { name: 'Toplu seç' }).click();
   }
-  for (const no of ['ORN-SA-41', 'ORN-SA-42']) await page.getByRole('checkbox', { name: `Seç: ${no}` }).check();
+  for (const no of ['ORN-SA-41', 'ORN-SA-42']) await page.getByRole('checkbox', { name: new RegExp(`^Seç: .*${no}`) }).check();
   await page.getByRole('button', { name: 'Araçla gönder' }).click();
   const pencere = page.getByRole('dialog', { name: /Araçla gönder/ });
   const gonder = pencere.getByRole('button', { name: 'Aracı onayla ve gönder' });

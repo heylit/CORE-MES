@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AcikSiparisSatiri, IsKutusuCevabi, MalzemeIstegi, ParcaHazirlaCevabi, RafaYerlestirCevabi, UretimeVerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { EYLEM, PENCERE_PARAMETRELERI, inceleHedefi } from './Isler.tsx';
+import { EYLEM, PENCERE_PARAMETRELERI, inceleHedefi, malzemeAltYazisi } from './Isler.tsx';
 import { islerCevabi, isSatiri } from './isler-ornek.ts';
 import { DEPOCU, OKUYUCU, ac, json, ornekGonderim, ornekTeslim, sunucuKur } from './test-ortak.tsx';
 
@@ -61,6 +61,15 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ birak: 'fason:77', gorulenIsId: null, tasima: 'biz', eylem: 'plana-birak' });
     expect(istekler.filter((i) => i.yol === '/stok/isler').length).toBeGreaterThan(once);
+  });
+  it('5812: bitmiş işin eksisi: malzemenin altında kimin olduğu, düğmenin altında nedeni; Gönder paneli işin yeri ve miktarıyla açar, Aç malzeme kartına gider', () => {
+    const ek = { tur: 'uyari' as const, ozet: 'Bitmiş işin malzemesi verilmemiş', malzeme: 'ORN Çubuk', malzemeKod: 'ORN-K-1' };
+    const iseGonder = { konumId: 11, konumKod: 'ORN-R1-04', malzemeId: 3, partiId: 31, uretimEmriId: 7, istasyonId: 4, miktar: '2' };
+    const s = isSatiri({ ...ek, anahtar: 'kapali-eksi:7:3:21:0', iseGonder });
+    expect(malzemeAltYazisi(s)?.metin).toBe('Bitmiş işin malzemesi verilmemiş · ORN-K-1');
+    expect(EYLEM['ise-gonder'].hedef(s, 7)).toEqual({ panel: { sekme: 'et', teslim: { konumId: 11, malzemeId: 3, partiId: 31, statuId: null, is: { uretimEmriId: 7, istasyonId: 4, konumKod: 'ORN-R1-04', miktar: '2' } } } });
+    expect(EYLEM['ise-gonder'].hedef(isSatiri({ ...ek, anahtar: 'kapali-eksi:7:3:21:0' }), 7)).toBeNull();
+    expect([inceleHedefi(s, 3), inceleHedefi(s, null)]).toEqual([{ yol: '/stok/malzemeler/3' }, null]);
   });
   it('5415: bırakılan parçanın yeri ve eksik almanın nedeni düğmenin altında yazar; "Teslim al" o adımın penceresini açar', async () => {
     const S = isSatiri({ anahtar: 'fasona:70', tur: 'fason', no: 'ORN-SA-70', malzeme: 'ORN Flanş', miktar: '4', birim: 'adet', nereden: 'Çıkış alanı: ORN Torna (4)', nereye: 'ORN Kaplama', durum: 'Teslim alınacak',

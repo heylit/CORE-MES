@@ -4,8 +4,8 @@ import {
   kmBelgeParametresi, kmDegisiklikCevabi, kmDegisiklikSorgusu, kmDosyaBaglaGovdesi, kmDosyaCevabi, kmDofKapatGovdesi, kmDosyaParametresi,
   kmEmirKaynaklariCevabi, kmEslesmeSayimiCevabi, kmParcaKaynaklariCevabi, kmParcaKaynaklariSorgusu,
   kmHataliBekleyenCevabi, kmHataliIncelemeCevabi, kmHataliIncelemeGovdesi, kmHataliKararCevabi, kmHataliKararGovdesi, kmHataliParametresi,
-  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmKararOzetleriCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmIadeKarariGovdesi, kmIadeYenidenKontrolGovdesi, kmGirisParametresi, kmGirisPdfSorgusu, kmGkkBosFormParametresi,
-  kmGecmisCevabi, kmIlkParcaBekleyenCevabi, kmIlkParcaCevabi, kmIlkParcaGovdesi, kmIlkParcaParametresi, kmKarantinaKonumlariCevabi, kmKarantinaPartileriCevabi, kmKirmiziKalanlarCevabi, kmKimlikCevabi, kmOlcuAletleriCevabi, kmOnayGeriAlGovdesi, kmOnaylaCevabi, kmOnaylaGovdesi, kmOzetCevabi, kmSilGovdesi, kmSurumCevabi, kmTamamCevabi, kmTedarikciFirmalariCevabi, kmYazGovdesi,
+  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmKararOzetleriCevabi, kmTedarikciHataliParcaCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmIadeKarariGovdesi, kmIadeYenidenKontrolGovdesi, kmGirisParametresi, kmGirisPdfSorgusu, kmGkkBosFormParametresi,
+  kmGecmisCevabi, kmIlkParcaBekleyenCevabi, kmIlkParcaCevabi, kmIlkParcaGovdesi, kmIlkParcaParametresi, kmKarantinaKonumlariCevabi, kmKarantinaPartileriCevabi, kmKirmiziKalanlarCevabi, kmUygunsuzlukEtiketleriCevabi, kmKimlikCevabi, kmOlcuAletleriCevabi, kmOnayGeriAlGovdesi, kmOnaylaCevabi, kmOnaylaGovdesi, kmOzetCevabi, kmSilGovdesi, kmSurumCevabi, kmTamamCevabi, kmTedarikciFirmalariCevabi, kmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { kmIlkParcaOlculeriCevabi, kmIlkParcaOlculeriParametresi, kmIlkParcaOlculeriSorgusu, kmOlcumIsiCevabi, kmOlcumIsiParametresi, kmOlcumIsleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import { kmAletEtkileriCevabi, kmAletEtkisiCevabi, kmAletEtkisiKapatGovdesi, kmAletEtkisiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-alet-etkisi.ts';
@@ -14,7 +14,7 @@ import {
 } from '#paylasilan/sozlesme/kalite-merkezi-ayirma.ts';
 import { kmCevapBekleyenlerCevabi, kmOlcumCevabiGovdesi, kmOlcumCevabiParametresi, kmOlcumCevabiSonucu } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
 import {
-  kmEmirKaliteListesi, kmEmirKaliteParametresi, kmEmirKaliteSorgusu, kmEmirKalitesi, kmParcaOlcumleriCevabi, kmEmirPlani, kmEmirPlaniGovdesi, kmParcaOlcumleriParametresi, kmParcaOlcumleriSorgusu,
+  kmEmirKaliteListesi, kmEmirKaliteParametresi, kmEmirKaliteSorgusu, kmEmirKalitesi, kmParcaOlcumleriCevabi, kmEmirPlani, kmEmirPlaniGovdesi, kmLotYenidenBaslatCevabi, kmLotYenidenBaslatGovdesi, kmParcaOlcumleriParametresi, kmParcaOlcumleriSorgusu,
 } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
 import * as aletEtkisi from './alet-etkisi/servis.ts';
 import { emirKaliteListesi, emirKalitesi, parcaninOlcumleri } from './emir-kalitesi/servis.ts';
@@ -24,10 +24,11 @@ import * as belgeKaydi from './belge-kaydi/servis.ts';
 import * as uygunlukBelgesi from './belge-kaydi/uygunluk.ts';
 import { kmBelgeCikarCevabi, kmBelgeCikarGovdesi, kmBelgeEmriParametresi, kmCikanBelgeParametresi, kmFaiCevabi, kmFaiCikarGovdesi, kmFaiSorgusu, kmOlcumRaporuCevabi, kmUygunlukCevabi, kmUygunlukCikarGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import { ayirmaKarari } from './ayirma/karar.ts';
-import { etiketleriyle, girisEtiketiyle } from './karar-etiketi/servis.ts';
+import { etiketleriyle, girisEtiketiyle, uygunsuzlukEtiketleri } from './karar-etiketi/servis.ts';
 import * as ayirma from './ayirma/servis.ts';
 import * as olcumCevabi from './olcum-cevabi/servis.ts';
 import { kararOzetleri } from './karar-ozetleri/servis.ts';
+import { tedarikciHataliParcalari } from '../musteri-tedarikci/disari.ts';
 import * as olcumIsleri from './olcum-isleri/servis.ts';
 import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
@@ -138,7 +139,7 @@ export const uclar: Uc[] = [
     // Kaydın içeriği (fotoğraflar dahil) deftere kopyalanmaz; kayıt adresle, beklenen sürüm seçimle kalır (kullanıcı kararı 16.10.2026).
     denetim: 'govdesiz',
     denetimOzeti: (g) => ({ surum: g.surum }),
-    isle: ({ db, kullanici, parametre, govde }) => servis.yaz(db, kullanici, parametre.koleksiyon, parametre.kimlik, govde.govde, govde.surum, { cevap: govde.etkilenenParcalar }),
+    isle: ({ db, kullanici, parametre, govde }) => etiketleriyle(db, servis.yaz(db, kullanici, parametre.koleksiyon, parametre.kimlik, govde.govde, govde.surum, { cevap: govde.etkilenenParcalar })),
   }),
   uc({
     yontem: 'POST',
@@ -150,7 +151,7 @@ export const uclar: Uc[] = [
     cevap: kmOnaylaCevabi,
     // Onaylanan içerik deftere tam girer: neyin onaylandığı ve kapandığı izlenir (kayıt yazmanın gövdesiz kararı onay ucunu kapsamaz).
     isle: ({ db, kullanici, parametre, govde }) =>
-      servis.onayla(db, kullanici, parametre.koleksiyon, parametre.kimlik, govde.govde, govde.surum, govde.karantinaHedefKonumId, govde.serbestMiktarlar, null, { cevap: govde.etkilenenParcalar }),
+      etiketleriyle(db, servis.onayla(db, kullanici, parametre.koleksiyon, parametre.kimlik, govde.govde, govde.surum, govde.karantinaHedefKonumId, govde.serbestMiktarlar, null, { cevap: govde.etkilenenParcalar })),
   }),
   uc({
     yontem: 'POST', yol: '/kalite-merkezi/dof/:kimlik/kapat', yetki: 'kalite-merkezi.denetim-dofu-kapat', tekrarKorumali: true, kilitlenmedeYinele: true,
@@ -169,6 +170,10 @@ export const uclar: Uc[] = [
   uc({
     yontem: 'GET', yol: '/kalite-merkezi/kirmizi-kalanlar', yetki: 'kalite-merkezi.onayla', cevap: kmKirmiziKalanlarCevabi,
     isle: ({ db }) => servis.kirmiziKalanlar(db),
+  }),
+  uc({
+    yontem: 'GET', yol: '/kalite-merkezi/uygunsuzluk-etiketleri', yetki: 'kalite-merkezi.oku', cevap: kmUygunsuzlukEtiketleriCevabi,
+    isle: ({ db }) => uygunsuzlukEtiketleri(db),
   }),
   uc({
     yontem: 'GET',
@@ -194,6 +199,10 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.tedarikci-gor',
     cevap: tdListeCevabi,
     isle: ({ db }) => tedarikciDegerlendirmesi.liste(db),
+  }),
+  uc({
+    yontem: 'GET', yol: '/kalite-merkezi/tedarikci-hatali-parca', yetki: 'kalite-merkezi.oku', cevap: kmTedarikciHataliParcaCevabi,
+    isle: async ({ db }) => ({ firmalar: await tedarikciHataliParcalari(db) }),
   }),
   // 4524 D3 (karar 1 a): tedarikçinin kalite bilgisi firma kartında. Okuma Kalite Merkezi okuyanın; yazma bugünkü tedarikçi kaydı yetkisiyle.
   uc({
@@ -1154,7 +1163,7 @@ export const uclar: Uc[] = [
     parametre: kmParcaOlcumleriParametresi,
     sorgu: kmParcaOlcumleriSorgusu,
     cevap: kmParcaOlcumleriCevabi,
-    isle: async ({ db, parametre, sorgu }) => ({ olcumler: await parcaninOlcumleri(db, { ...parametre, sira: sorgu.sira, parti: sorgu.parti ?? null }) }),
+    isle: async ({ db, parametre, sorgu }) => ({ olcumler: await parcaninOlcumleri(db, { ...parametre, sira: sorgu.sira, parti: sorgu.parti ?? null, yeniden: sorgu.yeniden === '1' }) }),
   }),
   uc({
     yontem: 'GET',
@@ -1173,6 +1182,15 @@ export const uclar: Uc[] = [
     govde: kmEmirPlaniGovdesi,
     cevap: kmEmirPlani,
     isle: ({ db, kullanici, parametre, govde }) => emirPlaniYaz(db, kullanici.id, parametre.uretimEmriId, parametre.isEmriId, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/lotlar/yeniden-baslat',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    govde: kmLotYenidenBaslatGovdesi,
+    cevap: kmLotYenidenBaslatCevabi,
+    isle: ({ db, kullanici, govde }) => servis.lotuYenidenBaslat(db, kullanici, govde.parcaNo),
   }),
   uc({
     yontem: 'POST',

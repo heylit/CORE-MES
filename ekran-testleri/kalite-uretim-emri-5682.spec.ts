@@ -99,7 +99,7 @@ for (const yazi of [100, 130]) {
 
   test(`kontrol lotu: kararın neyi değiştirdiği karardan önce yazar (yazı %${String(yazi)})`, async ({ page, ac }, bilgi) => {
     if (yazi === 130) await yazi130(page);
-    await doluEmirSahte(page);
+    const { giden, lot } = await doluEmirSahte(page);
     await ac('/kalite-merkezi/is-emirleri');
     await page.getByText(EMIR.no).filter({ visible: true }).first().click();
     await page.getByRole('button', { name: 'OP 40 aç' }).click();
@@ -111,8 +111,39 @@ for (const yazi of [100, 130]) {
     if (bilgi.project.name === 'g1280') await expect(pencere.getByRole('button', { name: /^Kontrol 3 / }).first()).toBeVisible({ timeout: 15_000 });
     await karar.scrollIntoViewIfNeeded();
     await expect(karar.getByText('Kabul edilirse')).toBeVisible();
-    await expect(karar.getByText(/40 parça stokta kırmızı olur/)).toBeVisible();
+    await expect(karar.getByText("40 parça OP 40'da sağlam sayılır, stoğa ve sevke açılır.")).toBeVisible();
+    await expect(karar.getByRole('button', { name: 'Lotu kabul et' })).toBeEnabled();
     await bak(page, bilgi, '6-lot-karari', yazi);
+    await karar.getByLabel('Majör sınıfında bulunan kusurlu parça').fill('2');
+    await expect(karar.getByText(/40 parça stokta kırmızı olur/)).toBeVisible();
+    const reddet = karar.getByRole('button', { name: 'Lotu reddet' });
+    await expect(reddet).toBeDisabled();
+    await karar.getByLabel('Ret gerekçesi').fill('Yüzeyde çizik var');
+    await reddet.scrollIntoViewIfNeeded();
+    await bak(page, bilgi, '23-lot-reddi', yazi);
+    await reddet.click();
+    await page.getByRole('dialog', { name: 'Lotu reddet' }).getByRole('button', { name: 'Reddet', exact: true }).click();
+    await expect(karar.getByText('Lot reddedildi · LOT-2026-0008')).toBeVisible();
+    await expect(karar.getByText('40 parça stokta kırmızıya geçti. Yüzeyde çizik var. Deneme Kaliteci, 04.12.2026. Karar değişmez')).toBeVisible();
+    expect(giden).toEqual([{ parti: null, karar: 'ret', bulunan: { Kritik: 0, Majör: 2, Minör: 0 }, not: 'Yüzeyde çizik var', lotAdedi: 40, onceki: null, kabulAdedi: 0 }]);
+    // Retten hemen sonra: kusurlu ayrılmadı, form kendiliğinden açılmaz.
+    await expect(karar.getByText('Retten sonra parça ayrılmadı')).toBeVisible();
+    await expect(karar.getByRole('button', { name: /^Lotu / })).toHaveCount(0);
+    await karar.scrollIntoViewIfNeeded();
+    await bak(page, bilgi, '24-lot-reddedildi', yazi);
+    // Terminalde 3 parça ayrıldıktan sonra kalan 37 parça yeniden karara sunulur.
+    lot.ayrilan = 3;
+    await ac('/kalite-merkezi/is-emirleri');
+    await page.getByText(EMIR.no).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: 'OP 40 aç' }).click();
+    await expect(karar.getByText('Yeniden karara sunulacak: 37 parça')).toBeVisible();
+    await resimHazir(page);
+    await karar.scrollIntoViewIfNeeded();
+    await bak(page, bilgi, '25-lot-ayiklandi', yazi);
+    await karar.getByRole('button', { name: 'Ayıklandı, yeniden karar ver' }).click();
+    await expect(karar.getByLabel('Kabul edilen parça')).toHaveValue('37');
+    await karar.getByRole('button', { name: 'Lotu kabul et' }).scrollIntoViewIfNeeded();
+    await bak(page, bilgi, '26-yeniden-karar', yazi);
   });
 }
 
@@ -129,7 +160,7 @@ test('seyrek hâller: bölünmüş iş, ölçüsüz operasyon ve reddedilmiş lo
   };
   await ac2(10, '8-bolunmus-is', async (p) => { await p.getByRole('tab', { name: /^Parti 2/ }).click(); await expect(p.getByText('0 / 2 parça ölçüldü, 2 parça bekliyor')).toBeVisible(); await resimHazir(page); });
   await ac2(20, '9-olcusuz-operasyon', async (p) => { await expect(p.getByText('Bu operasyon için resimde işaretli ölçü yok')).toBeVisible(); });
-  await ac2(40, '10-reddedilmis-lot', async (p) => { const ret = p.getByText(/Lot reddedildi/); await ret.scrollIntoViewIfNeeded(); await expect(ret).toBeVisible(); await expect(p.getByText('Lot kararı verildi; ölçümler değişmez.')).toBeAttached(); await resimHazir(page); });
+  await ac2(40, '10-reddedilmis-lot', async (p) => { await expect(p.getByText('Operasyon bitti; reddedilen lot yeniden karara sunulmaz.')).toBeAttached(); const ret = p.getByText(/Lot reddedildi/); await ret.scrollIntoViewIfNeeded(); await expect(ret).toBeVisible(); await expect(p.getByText('Lot kararı verildi; ölçümler değişmez.')).toBeAttached(); await resimHazir(page); });
 });
 
 test('iş ölçüm yazılırken yeniden bölünürse yazılan değer ve nedeni ekranda kalır', async ({ page, ac }) => {

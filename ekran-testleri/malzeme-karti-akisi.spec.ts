@@ -63,7 +63,7 @@ test('4706: eski etiketle malzeme alınır, iş kart sormadan başlar ve sayım 
   await expect(basla).toBeVisible({ timeout: 20_000 });
   // El okuyucu tuşları 60 ms'den sık basar; tuş tuş gönderim yüklü makinede bunu aşar, bu yüzden okutma sayfanın içinden tek seferde gelir.
   await page.evaluate(() => { for (const key of [...'TS:70', 'Enter']) document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
-  const kutu = page.getByRole('dialog', { name: 'Teslim alıyor musun?' });
+  const kutu = page.getByRole('dialog', { name: 'Teslim alıyor musunuz?' });
   await expect(kutu).toBeVisible();
   expect(alinan, 'okutmak teslim almaz').toEqual([]);
   const once = listeOkundu;

@@ -168,6 +168,8 @@ describe('Sipariş formu penceresi (4516 M2)', () => {
     const sonKagit = () => formPdf.mock.calls.at(-1)?.[0] as Kagit;
     const metin = { dil: 'tr' as const, icerik: { ...ICERIK, baslik: 'Kayıtlı başlık', sartlar: ['Kayıtlı şart'] } };
     const istekler = sunucuKur(YAZAR, { metin, surum: 3, degisir: true });
+    await siparisPdf(kayittanKagit({ ...SIPARIS, onaylayan: 'ORN Kisi A' }, true), 5);
+    expect(kagitMetinleri(sonKagit())).toContain('ORN Kisi A');
     await siparisPdf(veri, 5);
     expect(sonKagit().baslik).toBe('KAYITLI BAŞLIK');
     expect(kagitMetinleri(sonKagit())).toContain('Kayıtlı şart');

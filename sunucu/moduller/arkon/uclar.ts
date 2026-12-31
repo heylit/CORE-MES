@@ -11,11 +11,13 @@ import {
 } from '#paylasilan/sozlesme/arkon.ts';
 import { ARKON_SAYFA_ISLEMLERI } from '#paylasilan/sozlesme/arkon.ts';
 import { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
+import { kontrolLotlariCevabi, kontrolLotuKararCevabi, kontrolLotuKararGovdesi, kontrolLotuParametresi } from '#paylasilan/sozlesme/kontrol-lotu.ts';
 import { gunlukHedefCevabi, gunlukHedefSorgusu } from '#paylasilan/sozlesme/gunluk-hedef.ts';
 import { isTakibiCevabi, isTakibiSorgusu } from '#paylasilan/sozlesme/is-takibi.ts';
 import { uretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { isAdimlari, makineCizelgesi, panoIsiParametresi, panoMakineParametresi } from '#paylasilan/sozlesme/uretim-panosu-ayrinti.ts';
 import { anomaliOlaylari } from './anomali-zaman.ts';
+import { kontrolLotlari, kontrolLotunaKararVer } from './emir-lot-karari.ts';
 import { gunlukHedefleri } from './gunluk-hedef.ts';
 import { isTakibi } from './is-takibi.ts';
 import { eksikIsler, eksikIslerim } from './eksik-is/servis.ts';
@@ -135,6 +137,26 @@ export const uclar = [
     govde: belgeYazGovdesi,
     cevap: belgeYazCevabi,
     isle: ({ db, kullanici, parametre, govde, denetimEki }) => servis.belgeYaz(db, kullanici, parametre.depo, parametre.kimlik, govde, denetimEki),
+  }),
+  // 5682: kontrol lotu emrin kalite sayfasında okunur ve orada karara bağlanır; terminal kalite yetkisi serviste ayrıca aranır.
+  uc({
+    yontem: 'GET',
+    yol: '/arkon/kontrol-lotlari/:uretimEmriId/:isEmriId',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kontrolLotuParametresi,
+    cevap: kontrolLotlariCevabi,
+    isle: async ({ db, parametre }) => ({ lotlar: await kontrolLotlari(db, parametre) }),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/arkon/kontrol-lotlari/:uretimEmriId/:isEmriId/karar',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    parametre: kontrolLotuParametresi,
+    govde: kontrolLotuKararGovdesi,
+    cevap: kontrolLotuKararCevabi,
+    isle: ({ db, kullanici, parametre, govde, gunluk }) => kontrolLotunaKararVer(db, kullanici, parametre, govde, gunluk),
   }),
   uc({
     yontem: 'POST',

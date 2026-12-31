@@ -2,7 +2,7 @@ import type { DenetciVt } from '../denetci/kural.ts';
 import { PARCA_BASI } from './dunya.ts';
 import { durumOku } from './durum.ts';
 import type { Bakiye, Durum, Emir, Is } from './durum.ts';
-import { sayilmadanBiten } from './islemler.ts';
+import { kardesiBekleyenEksi, sayilmadanBiten } from './islemler.ts';
 import type { Istek } from './islemler.ts';
 
 // "Durulunca" kuralları yarım işte meşru olarak tutmaz (Test E2). Dizi bitince yarım kalan iş insanın yapacağı gibi kapatılır: yoldaki teslim
@@ -158,6 +158,7 @@ export async function durul(a: { vt: DenetciVt; yap: Yap; kimlik: (ad: string) =
   // eksiyi kapatabilecek parça duruyorsa ürün onu kapatmalıydı.
   for (const b of d.bakiyeler) {
     if (b.miktar >= 0) continue;
+    if (b.borclular.length > 0 && b.borclular.every((x) => kardesiBekleyenEksi(d, x.emirId, b.statuId))) { aciklanan.add(b.statuId); continue; }
     const ayni = d.bakiyeler.filter((x) => x.malzemeId === b.malzemeId && x.statuId === b.statuId);
     if (ayni.reduce((t, x) => t + x.miktar, 0) < -PARCA_BASI / 1000 || !ayni.some((x) => x.miktar > 0 && x.konumId === b.konumId && kapatabilen(d, b, x) > 0)) aciklanan.add(b.statuId);
   }

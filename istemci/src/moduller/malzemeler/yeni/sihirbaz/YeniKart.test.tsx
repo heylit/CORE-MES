@@ -643,7 +643,7 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     expect(giden[0]).toMatchObject({ form: 'cubuk', com: { birim } });
   });
 
-  test('3242 d: yeni yarı mamulde föydeki rafa PDF ve STEP seçilir; kayıtta kartın numarası, teknik resim no ve revizyonuyla Çizim Merkezi\'ne gider', async () => {
+  test('3242 d: yeni yarı mamulde föydeki rafa PDF, STEP ve IGES seçilir; kayıtta kartın numarası, teknik resim no ve revizyonuyla Çizim Merkezi\'ne gider', async () => {
     yukleme.cagrilar.length = 0;
     const taslak = {
       ...ornekKayit('', '', '', 'yarimamul'), id: undefined, fam: null, cls: null, grade: null, form: null, dims: {},
@@ -673,13 +673,13 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     // 3305 a: iki grup; PDF 3B model alanına bırakılsa da teknik resim grubuna geçer.
     const modelGrubu = within(raf).getByRole('region', { name: '3B model' });
     const resimGrubu = within(raf).getByRole('region', { name: 'Teknik resim' });
-    const girdi = within(modelGrubu).getByLabelText('3B model seç (STEP, STP)') as HTMLInputElement;
-    expect(girdi.accept).toBe('.step,.stp');
+    const girdi = within(modelGrubu).getByLabelText('3B model seç (STEP, IGES)') as HTMLInputElement;
+    expect(girdi.accept).toBe('.step,.stp,.iges,.igs');
     // 4951 a: teknik resmi yalnız yayınlayabilen kişi hemen yayına alır.
     expect(within(raf).getByText(/3B model hemen yayında olur; teknik resmi çizim yayınlama yetkisi olan biri yayınlar\./)).toBeTruthy();
     expect((within(resimGrubu).getByLabelText('Teknik resim seç (PDF)') as HTMLInputElement).accept).toBe('.pdf');
     fireEvent.change(girdi, { target: { files: [new File(['x'], 'ORN-2045-01_Rev-B.pdf'), new File(['y'], 'ORN-2045-01_Rev-B.step'), new File(['z'], 'kroki.dxf')] } });
-    expect(await screen.findByText('Yalnız PDF ve STEP eklenir: kroki.dxf.')).toBeTruthy();
+    expect(await screen.findByText('Yalnız PDF, STEP ve IGES eklenir: kroki.dxf.')).toBeTruthy();
     expect(await screen.findByText('ORN-2045-01_Rev-B.pdf teknik resim olarak alındı.')).toBeTruthy();
     expect(within(resimGrubu).getByRole('listitem', { name: 'ORN-2045-01_Rev-B.pdf' }).className).toContain('tc-my-cz-tasindi');
     expect(within(modelGrubu).getByRole('listitem', { name: 'ORN-2045-01_Rev-B.step' })).toBeTruthy();
@@ -687,8 +687,8 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     expect(within(raf).getAllByText('ORN-2045-01 · Rev B')).toHaveLength(2);
     expect(yukleme.cagrilar).toHaveLength(0);
     fireEvent.click(within(raf).getByRole('button', { name: 'ORN-2045-01_Rev-B.step kaldır' }));
-    // 4343 a: ikinci STEP'i sunucu taslak bırakır (ilk model yayında); raf onu Taslak gösterir.
-    fireEvent.change(girdi, { target: { files: [new File(['y'], 'ORN-2045-01_Rev-B.step'), new File(['t'], 'TASLAK-ORN-2045-02.step')] } });
+    // 5824: IGES önce seçilse de STEP önce gider. 4343 a: ikinci modeli (5817: IGES) sunucu taslak bırakır (ilk model yayında); raf onu Taslak gösterir.
+    fireEvent.change(girdi, { target: { files: [new File(['t'], 'TASLAK-ORN-2045-02.igs'), new File(['y'], 'ORN-2045-01_Rev-B.step')] } });
     // 3479: dosya başına no ve revizyon karttan dolu açılır; düzenlenen yalnız o dosyayla gider, "Karttan al" geri döndürür.
     const pdfKare = within(resimGrubu).getByRole('listitem', { name: 'ORN-2045-01_Rev-B.pdf' });
     fireEvent.click(within(pdfKare).getByRole('button', { name: 'ORN-2045-01_Rev-B.pdf teknik resim no ve revizyonu düzenle' }));
@@ -708,10 +708,10 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
       [100, 'ORN-2045-01_Rev-B.pdf', { tur: 'teknik-resim', resimNo: 'ORN-2045-01', antetRev: 'C', acilis: true }],
       [100, 'ORN-2045-01_Rev-B.step', { tur: '3b-model', resimNo: 'ORN-2045-01', antetRev: 'B', acilis: true }],
     ]);
-    expect(yukleme.cagrilar[2]?.ad).toBe('TASLAK-ORN-2045-02.step');
+    expect(yukleme.cagrilar[2]).toMatchObject({ ad: 'TASLAK-ORN-2045-02.igs', g: { tur: '3b-model', resimNo: 'ORN-2045-01', antetRev: 'B', acilis: true } });
     // 4343 a: açılışta STEP de PDF gibi yayına girer; rozet sunucunun durumudur (taslak bırakılan Taslak).
     expect(await within(raf).findAllByText('Yayında')).toHaveLength(2);
-    expect(within(within(raf).getByRole('listitem', { name: 'TASLAK-ORN-2045-02.step' })).getByText('Taslak')).toBeTruthy();
+    expect(within(within(raf).getByRole('listitem', { name: 'TASLAK-ORN-2045-02.igs' })).getByText('Taslak')).toBeTruthy();
     expect(within(raf).getAllByText('Taslak')).toHaveLength(1);
     expect(within(raf).queryByRole('button', { name: /kaldır/ })).toBeNull();
     expect(within(raf).queryByLabelText(/ seç \(/)).toBeNull();

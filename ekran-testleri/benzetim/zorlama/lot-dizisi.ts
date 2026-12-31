@@ -11,7 +11,11 @@ const KAPALI: ReadonlySet<string> = new Set(['hurda-erken']);
 // Ayar açık fabrikada tohumdan çekilen her deneme (dizi, kesinti, iki yol) listesini buradan alır; kayıtlı dizi bütün işlemleri kullanır.
 export const acikTohumununIslemleri = (tohum: number): readonly Islem[] => tohumunIslemleri(tohum).filter((x) => !KAPALI.has(x.ad));
 export const lotDizisiIslemleri = (): readonly Islem[] => [...LOT_ISLEMLERI, ...ISLEMLER.filter((x) => !KAPALI.has(x.ad))];
-export const lotTohumununIslemleri = (tohum: number): readonly Islem[] => [...LOT_ISLEMLERI, ...acikTohumununIslemleri(tohum)];
+// Dört diziden birinde ağırlık bölünen koldadır: kol, dizi bitmeden bütün operasyonlarını tamamlayabilsin ve üst iş ondan sonra sürsün.
+export const kolDizisiMi = (tohum: number): boolean => tohum % 4 === 1;
+const KOL_KATLARI: Readonly<Record<string, number>> = { 'kolu-yurut': 10, 'birlesme-plani-kaldir': 10 };
+export const lotTohumununIslemleri = (tohum: number): readonly Islem[] =>
+  [...LOT_ISLEMLERI, ...acikTohumununIslemleri(tohum)].map((x) => (kolDizisiMi(tohum) ? { ...x, agirlik: x.agirlik * (KOL_KATLARI[x.ad] ?? 1) } : x));
 
 const adim = (islem: string, ...secim: number[]): Adim => ({ islem, secim: [secim[0] ?? 0, secim[1] ?? 0, 0, 0] });
 // Emre veriş biçimi (`VERIS_ORANLARI` sırası): tek lotla tamamı, iki lot, yarısı, hiç. Sonuncusu istasyondaki malzemeyle eski akışta yürür.

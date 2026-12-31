@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { DurumKutusu } from '../../../ortak/arayuz/DurumKutusu.tsx';
 import { Dugme } from '../../../ortak/arayuz/Dugme.tsx';
@@ -6,6 +6,7 @@ import { Sekmeler } from '../../../ortak/arayuz/Sekmeler.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { AletTurleri, OlcuAletleri } from '../../kalibrasyon/disari.ts';
+import { taslakYaz } from './AdimliForm.tsx';
 import { bolumSekmeleri, gorunumTanimi, gorunumYolu, OLCU_ALETLERI_YOLU, type KmGecis, type KmGorunum } from './sekmeler.ts';
 import { YENI_KAYIT } from './tipler.ts';
 import { KaliteMerkeziCizimOrtami } from './cizim-ortami.tsx';
@@ -115,6 +116,8 @@ function YalnizOlcuAletleri() {
 // Kalite Merkezi ekranı (199 b, 582): sayfayı gören herkes açar. Sayfalar kabuğun ikinci menü şeridindedir (5365). Teknik resim Üretim Hazırlık'la aynı çizim ortamında açılır (2032 a).
 export function KaliteMerkeziYeni() {
   const islem = useYetki();
+  // Kalkan lot formunun yarım kalmış taslağı artık sorulmaz.
+  useEffect(() => { taslakYaz('lot', null); }, []);
   if (!islem.hazir) return <DurumKutusu durum="yukleniyor" />;
   if (islem.var('sayfa.kalibrasyon') && !(islem.var('sayfa.kalite-merkezi') && islem.var('kalite-merkezi.oku'))) return <YalnizOlcuAletleri />;
   return (

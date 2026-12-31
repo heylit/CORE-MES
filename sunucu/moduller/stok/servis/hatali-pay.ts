@@ -173,8 +173,13 @@ export async function payGeriKoy(db: Db, kisiId: number, hataliId: number, kayna
   const donen: PayKalemi[] = [];
   for (const t of donusler) {
     const partiId = await lotPartisiSagla(db, kisiId, kaynak, t.malzemeId);
+    // Kararın kalitesi parçanın durduğu yerde yazılır: başka istasyonda duran önce kendi hâliyle oraya gider.
+    if (t.hedefKonumId !== t.konumId) await lotaDevret(db, kisiId, {
+      malzemeId: t.malzemeId, konumId: t.konumId, hedefKonumId: t.hedefKonumId, kaynakParti: t.partiId, hedefParti: t.partiId, miktar: bindenMetin(t.miktar), uretimEmriId: kaynak.uretimEmriId,
+      aciklama: `Kalite kararı · ${kaynak.lotNo}`, statuId: t.statuId, kalite: t.kalite,
+    });
     await lotaDevret(db, kisiId, {
-      malzemeId: t.malzemeId, konumId: t.konumId, hedefKonumId: t.hedefKonumId, kaynakParti: t.partiId, hedefParti: partiId, miktar: bindenMetin(t.miktar), uretimEmriId: kaynak.uretimEmriId,
+      malzemeId: t.malzemeId, konumId: t.hedefKonumId, kaynakParti: t.partiId, hedefParti: partiId, miktar: bindenMetin(t.miktar), uretimEmriId: kaynak.uretimEmriId,
       aciklama: `Kalite kararı · ${kaynak.lotNo}`, statuId: t.statuId, kalite: t.kalite, hedefKalite: t.hedefKalite,
     });
     const onceki = donen.find((d) => d.partiId === partiId && d.statuId === t.statuId && d.konumId === t.hedefKonumId && d.kalite === t.hedefKalite);

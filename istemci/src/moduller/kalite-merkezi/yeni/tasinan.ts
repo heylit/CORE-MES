@@ -7,7 +7,7 @@ const YETKILER = '/personel/sistem-yetkileri';
 export const KALITE_KAYITLARI_YOLU = '/denetim/kalite-kayitlari';
 export const FORM_BASLIGI_AYARI = '/ayarlar?bolum=kalite&konu=kalite-ortak-baslik';
 
-// Birleşen sayfanın yeni yeri (5365): `ac` kaydı, `yeni` formu açar; ikisi de yoksa liste o sayfanın süzgeciyle gelir. Aranan metin taşınır.
+// Birleşen sayfanın yeni yeri (5365, 5682): `ac` kaydı, `yeni` formu açar; ikisi de yoksa liste o sayfanın süzgeciyle gelir. Aranan metin taşınır.
 type Alanlar = Readonly<Record<string, string>>;
 interface YeniYer { yer: KmGorunum; ac?: string; yeni?: Alanlar; liste?: Alanlar }
 const BIRLESEN: Readonly<Record<string, YeniYer>> = {
@@ -44,6 +44,8 @@ function birlesenAdres(gorunum: string, sorgu: string): string | undefined {
 export function eskiAdresinYeri(gorunum: string, sorgu: string, gorur: (islem: Islem) => boolean): string {
   const yeni = birlesenAdres(gorunum, sorgu);
   if (yeni !== undefined) return yeni;
+  // Eski lot kaydı Kayıtlar'dadır; yeni karar üretim emrinden verilir.
+  if (gorunum === 'lot-kabul') { const ac = new URLSearchParams(sorgu).get('ac'); return ac ? adresKur(gorunumYolu('kayitlar'), new URLSearchParams({ ac })) : gorunumYolu('is-emirleri'); }
   if (gorunum === 'terimler') return `${KOK_YOL}?pencere=terimler`;
   if (gorunum === 'kutuphane') return `${KOK_YOL}?pencere=isaretler`;
   if (gorunum === 'kullanicilar') return gorur('kisiler.rol-yonet') ? YETKILER : KOK_YOL;

@@ -82,7 +82,7 @@ export function YerlestirModu({ komut: ustKomut }: { komut?: KomutIsleyici }) {
         <strong><Simge ad="target" /> {durum.goz ? `Göz ${durum.goz.kod}` : 'Önce gözü okut'}</strong>
         {durum.goz && <span className="tc-stok-not">{durum.satirlar.length} satır</span>}
       </div>
-      <KodOkuyucu kendiliginden dokunmatikteOdakYok okundu={okundu} geribildirim={gecmis} komut={komut}
+      <KodOkuyucu sik dokunmatikteOdakYok okundu={okundu} geribildirim={gecmis} komut={komut}
         ipucu={durum.goz ? 'Bu göze konan lot ya da malzemeyi okut; bitince Kaydet.' : 'Malzemeyi koyacağın gözün etiketini okut.'} />
       {durum.satirlar.length > 0 && (
         <ul className="tc-stok-seri-satirlar" aria-label="Yerleştirilecekler">

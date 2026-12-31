@@ -43,13 +43,13 @@ const DUGME: Record<ParcaEylemi, { ad: string; simge: SimgeAdi; ikincil?: true }
   'geri-al': { ad: 'Geri al', simge: 'back', ikincil: true },
 };
 const KUTU: Record<KutuEylemi, { baslik: string; dugme: string }> = {
-  cek: { baslik: 'Teslim alıyor musun?', dugme: 'Teslim al' },
-  iste: { baslik: 'Depodan istiyor musun?', dugme: 'İste' },
-  gonder: { baslik: 'Teslim ediyor musun?', dugme: 'Teslim et ve etiket bas' },
-  geri: { baslik: 'Geri veriyor musun?', dugme: 'Geri ver ve etiket bas' },
-  'geri-cek': { baslik: 'Geri çekiyor musun?', dugme: 'Geri çek' },
-  sevkiyata: { baslik: 'Sevkiyat alanına taşıyor musun?', dugme: 'Taşı ve etiket bas' },
-  'geri-al': { baslik: 'Geri alıyor musun?', dugme: 'Geri al' },
+  cek: { baslik: 'Teslim alıyor musunuz?', dugme: 'Teslim al' },
+  iste: { baslik: 'Depodan istiyor musunuz?', dugme: 'İste' },
+  gonder: { baslik: 'Teslim ediyor musunuz?', dugme: 'Teslim et ve etiket bas' },
+  geri: { baslik: 'Geri veriyor musunuz?', dugme: 'Geri ver ve etiket bas' },
+  'geri-cek': { baslik: 'Geri çekiyor musunuz?', dugme: 'Geri çek' },
+  sevkiyata: { baslik: 'Sevkiyat alanına taşıyor musunuz?', dugme: 'Taşı ve etiket bas' },
+  'geri-al': { baslik: 'Geri alıyor musunuz?', dugme: 'Geri al' },
 };
 const ILK = 6;
 // Bundan uzun yazılı düğme dar yerde satırın altına iner.

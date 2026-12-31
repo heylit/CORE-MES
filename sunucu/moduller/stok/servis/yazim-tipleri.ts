@@ -22,7 +22,7 @@ import { kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir } from 
 // kaliteDurumu: ilk parça kararı beklenirken sayılan parça stoğa karar bekliyor girer (131 b); hatalı parçanın şartlı kabulü şartlı (1211); yoksa serbest.
 // Kalite kararının hareketi kalite adımındadır; parçayı işleyen adım açıklamada okunur.
 export const kararOpu = (parca: ParcaninAdimi | undefined, opNo: number | undefined): string =>
-  (parca === undefined || opNo === undefined ? '' : ` · hatalı adım OP ${String(opNo)}`);
+  (parca === undefined || opNo === undefined ? '' : `${sorgular.KARAR_OPU}${String(opNo)}`);
 // Sayımın refakat kartı (#126): kart emre ait ve açık olmalı, yoksa sayım reddedilir (ret sayımı geri alır). Kartın lotu ve kartla
 // sayılmış partiler önce kullanılır; kartsız sayımda liste boştur ve seçim bugünkü gibidir. Birleşmiş kolun kartı birleştiği karta
 // yönlenir; kart kendi emrine yazılmışsa (birleşmeden önceki sayımın geri alınması) yönlenmez. 4694 b: üretim lotunun stoğu numarayla birlikte

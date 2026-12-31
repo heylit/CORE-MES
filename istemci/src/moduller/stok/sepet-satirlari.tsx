@@ -24,15 +24,22 @@ import { birakilir, degerinYeri, DEPODA_NOTU, satirinYerleri, sonAdimMi, sonAdim
 import { TeslimSatiri } from './TeslimSatiri.tsx';
 import { teslimsizEtiketlenir, UretimEtiketiEylemi } from './uretim-etiketi.tsx';
 import { fasonAdimi, fasonaHazir, kaliteGovdesi, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
+import { kisiMetni, parcasi } from './malzeme-takibi.ts';
+import { MalzemeSatiri } from './MalzemeSatiri.tsx';
 
 // Malzeme · Teslim panelinin ve terminalin iki sepetinin (745) ortak satırları: gelen teslim, önceki istasyonda bekleyen, istasyonda duran.
 const yeniKimlik = yeniIstekKimligi;
 
 // Kontrol kutusunun satırı ile toplu almanın yazdığı komut aynı yerden kurulur; gösterilen sayı yazılan sayıdır.
+const alEki = ({ takip }: Teslim): string | null => {
+  if (!takip) return null;
+  const { t } = takip, p = parcasi(takip);
+  return [p?.op ?? t.op, p?.lot && `Lot ${p.lot}`, t.isteyen === null ? 'İsteksiz gönderildi' : t.isteyen.ben ? 'Siz istediniz' : `İsteyen ${t.isteyen.ad}`, p?.goturen && `Götüren ${kisiMetni(p.goturen)}`].filter(Boolean).join(' · ');
+};
 export const teslimAlIsi = (t: Teslim, alinan: string, yaz: (g: TeslimAlGovdesi) => Promise<unknown> = (g) => korumaliPost(`/stok/teslimler/${t.id}/teslim-al`, g)): KontrolIsi => ({
   anahtar: `t${t.id}`, ad: hataliAdi(t) ?? [t.malzemeAd ?? t.no, kaliteAdi(t.kaliteDurumu)].filter(Boolean).join(' · '), is: isMetni(t), miktar: adetMetni(alinan, t), nereden: t.kaynak.ad ?? t.kaynak.kod, nereye: t.hedef.ad ?? t.hedef.kod, imza: t.miktar,
   hedefYer: t.hedef.istasyonId == null ? { konumId: t.hedef.konumId } : { istasyonId: t.hedef.istasyonId },
-  not: alinan === t.miktar ? null : `Gönderilen ${adetMetni(t.miktar, t)}`, yaz: (_kimlik, ek) => yaz({ surum: t.surum, alinan, ...ek }), ...(t.hataliKaydiId === undefined ? {} : { hatali: true, bolunmez: t.hataliLotNo }),
+  ekBilgi: alEki(t), not: alinan === t.miktar ? null : `Gönderilen ${adetMetni(t.miktar, t)}`, yaz: (_kimlik, ek) => yaz({ surum: t.surum, alinan, ...ek }), ...(t.hataliKaydiId === undefined ? {} : { hatali: true, bolunmez: t.hataliLotNo }),
 });
 
 // 545 T4: çoğu teslim tam gelir; tek dokunuş gönderilen miktarı alır. 4404 k1: "Sayıyı düzelt" saydığı adedi açar; azı eksik alımdır (kalan
@@ -49,18 +56,11 @@ export function GelenTeslim({ t, bitti, sade = false }: { t: Teslim; bitti?: () 
   const sayilan = stokMiktari(alinan, t.miktar, t);
   const fazla = alinan.trim() !== '' && Number.isFinite(Number(sayilan)) && Number(sayilan) > Number(t.miktar) ? Math.round((Number(sayilan) - Number(t.miktar)) * 1000) / 1000 : null;
   const duzeltilen = duzeltAcik && alinan.trim() !== '';
-  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: [
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musunuz?', dugme: 'Teslim al', isler: [
     teslimAlIsi(t, duzeltilen ? sayilan : t.miktar, (g) => al.komut.mutateAsync({ ...g, ...(duzeltilen && fazla !== null ? { fazlaOnayi: true as const } : {}) })),
   ] });
-  return (
-    <TeslimSatiri t={t} {...(sade ? { gelen: true } : {})}>
-      <div className={sade ? 'tc-stok-terminal-eylem' : 'tc-stok-dugmeler'}>
-        <Dugme tur={duzeltAcik ? 'ikincil' : 'birincil'} simge="check" yukleniyor={al.komut.isPending && !duzeltAcik} disabled={al.komut.isPending}
-          {...(sade ? { 'aria-label': `Teslim al, ${adetMetni(t.miktar, t)}` } : {})}
-          onClick={() => { setDuzeltAcik(false); kontrol.sor([teslimAlIsi(t, t.miktar, (g) => al.komut.mutateAsync(g))]); }}>{sade ? 'Teslim al' : `Teslim al, ${adetMetni(t.miktar, t)}`}</Dugme>
-        <Dugme simge={sade ? 'edit' : undefined} {...(sade ? { 'aria-label': 'Sayıyı düzelt', title: 'Sayıyı düzelt' } : {})} onClick={() => setDuzeltAcik((a) => !a)} aria-expanded={duzeltAcik}>{sade ? null : 'Sayıyı düzelt'}</Dugme>
-        <Dugme simge="x" {...(sade ? { 'aria-label': 'Reddet', title: 'Reddet' } : {})} onClick={() => setRedAcik((a) => !a)} aria-expanded={redAcik}>{sade ? null : 'Reddet'}</Dugme>
-      </div>
+  const formlar = (
+    <>
       {duzeltAcik && (
         <div className="tc-stok-dugmeler">
           <Girdi etiket={kutuAdi('Sayılan', t)} inputMode="decimal" value={alinan} onChange={(o) => setAlinan(o.target.value)} />
@@ -81,6 +81,30 @@ export function GelenTeslim({ t, bitti, sade = false }: { t: Teslim; bitti?: () 
           <Dugme tur="tehlike" yukleniyor={red.komut.isPending} disabled={neden.trim() === ''} onClick={() => red.komut.mutate({ surum: t.surum, neden })}>Reddi gönder</Dugme>
         </div>
       )}
+    </>
+  );
+  if (sade && t.takip) {
+    return (
+      <>
+        <MalzemeSatiri ek={t.takip} ad={hataliAdi(t) ?? undefined} ustu={<KaliteRozeti durum={t.kaliteDurumu} />}
+          icerik={<><div className="tc-stok-dugmeler"><Dugme simge="edit" onClick={() => setDuzeltAcik((a) => !a)} aria-expanded={duzeltAcik}>Sayıyı düzelt</Dugme><Dugme simge="x" onClick={() => setRedAcik((a) => !a)} aria-expanded={redAcik}>Reddet</Dugme></div>{formlar}</>}>
+          <Dugme tur="birincil" yukleniyor={al.komut.isPending} aria-label={`Teslim al, ${adetMetni(t.miktar, t)}`} onClick={() => { setDuzeltAcik(false); kontrol.sor([teslimAlIsi(t, t.miktar, (g) => al.komut.mutateAsync(g))]); }}>Teslim al</Dugme>
+        </MalzemeSatiri>
+        {kontrol.pencere}
+        {al.onayPenceresi}
+      </>
+    );
+  }
+  return (
+    <TeslimSatiri t={t} {...(sade ? { gelen: true } : {})}>
+      <div className={sade ? 'tc-stok-terminal-eylem' : 'tc-stok-dugmeler'}>
+        <Dugme tur={duzeltAcik ? 'ikincil' : 'birincil'} simge="check" yukleniyor={al.komut.isPending && !duzeltAcik} disabled={al.komut.isPending}
+          {...(sade ? { 'aria-label': `Teslim al, ${adetMetni(t.miktar, t)}` } : {})}
+          onClick={() => { setDuzeltAcik(false); kontrol.sor([teslimAlIsi(t, t.miktar, (g) => al.komut.mutateAsync(g))]); }}>{sade ? 'Teslim al' : `Teslim al, ${adetMetni(t.miktar, t)}`}</Dugme>
+        <Dugme simge={sade ? 'edit' : undefined} {...(sade ? { 'aria-label': 'Sayıyı düzelt', title: 'Sayıyı düzelt' } : {})} onClick={() => setDuzeltAcik((a) => !a)} aria-expanded={duzeltAcik}>{sade ? null : 'Sayıyı düzelt'}</Dugme>
+        <Dugme simge="x" {...(sade ? { 'aria-label': 'Reddet', title: 'Reddet' } : {})} onClick={() => setRedAcik((a) => !a)} aria-expanded={redAcik}>{sade ? null : 'Reddet'}</Dugme>
+      </div>
+      {formlar}
       {kontrol.pencere}
       {al.onayPenceresi}
     </TeslimSatiri>
@@ -128,7 +152,7 @@ export function OncekiSepetSatiri({ istasyonId, x, sade = false }: { istasyonId:
   const { cek, cekYaz } = useOncekiCek(istasyonId, miktariBirak);
   const buradaki = useIstasyonAdi(istasyonId);
   const isi = (m: string) => cekIsi(x, m, buradaki, (k) => cekYaz(x, m, k));
-  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: [isi(eksikAcik && miktar.trim() !== '' ? stokMiktari(miktar, x.miktar, x) : x.miktar)] });
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musunuz?', dugme: 'Teslim al', isler: [isi(eksikAcik && miktar.trim() !== '' ? stokMiktari(miktar, x.miktar, x) : x.miktar)] });
   const tamaminiSor = () => { setEksikAcik(false); kontrol.sor([isi(x.miktar)]); };
   const eksikFormu = eksikAcik && (
     <div className="tc-stok-dugmeler">
@@ -264,7 +288,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
   const buradaki = useIstasyonAdi(istasyonId);
   const hedefAdi = yerAdi(kutu, yer, x);
   const giden = adet === adetGirdisi(x.miktar, x) ? x.miktar : stokMiktari(adet, x.miktar, x);
-  const kontrol = useKontrol({ baslik: 'Gönderiyor musun?', dugme: depoda ? 'Etiket bas ve taşı' : 'Etiket bas ve teslim et', isler: hedef === null ? [] : [{
+  const kontrol = useKontrol({ baslik: 'Gönderiyor musunuz?', dugme: depoda ? 'Etiket bas ve taşı' : 'Etiket bas ve teslim et', isler: hedef === null ? [] : [{
     ...gonderIsi(x, giden, buradaki, hedefAdi),
     yaz: (kaynakKimligi) => gonder.komut.mutateAsync({
       malzemeId: x.malzemeId, miktar: giden, partiId: x.partiId, statuId: x.statuId, kaynak: { istasyonId }, hedef,
@@ -452,7 +476,7 @@ export function RotayaGoreGonder({ istasyonId, satirlar, suruyor }: {
   const teslimler = useRef<Teslim[]>([]);
   // 4404: her teslim ayrı malzeme etiketidir; bütün etiketler tek iletide söylenir.
   const kontrol = useKontrol({
-    baslik: 'Hepsini gönderiyor musun?', dugme: 'Etiket bas ve teslim et', isler: gidenler.map((x) => rotayaGonderIsi(istasyonId, x, buradaki, (t) => { teslimler.current.push(...t); })),
+    baslik: 'Hepsini gönderiyor musunuz?', dugme: 'Etiket bas ve teslim et', isler: gidenler.map((x) => rotayaGonderIsi(istasyonId, x, buradaki, (t) => { teslimler.current.push(...t); })),
     bitti: (n) => { etiketle(teslimler.current, { on: `${n} satır rotadaki sonraki istasyona gönderildi.` }); teslimler.current = []; },
   });
   useEffect(() => { suruyor?.(kontrol.suruyor); }, [kontrol.suruyor, suruyor]);

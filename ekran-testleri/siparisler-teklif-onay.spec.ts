@@ -22,7 +22,7 @@ test('Fiyatı düşürülen teklif sürümü onay bekler: neden, form uyarısı 
     t = await post(page, `/siparisler/teklifler/${String(t.id)}/surum-ver`, { surum: t.surum, fiyatlar: t.satirlar.map((s) => ({ satirId: s.id, birimFiyat })), kdvOrani: '20' });
   }
   await ac(`/siparisler/teklifler/${String(t.id)}`);
-  await expect(page.getByText('fiyat önceki sürüme göre %20 düşük, sınır %10')).toBeVisible();
+  await expect(page.getByText('fiyat, önce verilen en yüksek fiyatın %20 altında, sınır %10')).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
 
   await page.getByRole('button', { name: 'Teklif formu' }).click();
@@ -35,7 +35,7 @@ test('Fiyatı düşürülen teklif sürümü onay bekler: neden, form uyarısı 
 
   await page.getByRole('button', { name: 'Teklifi onayla' }).click();
   const pencere = page.getByRole('dialog', { name: 'Teklifi onayla' });
-  await expect(pencere.getByText('%20 düşük')).toBeVisible();
+  await expect(pencere.getByText('%20 altında')).toBeVisible();
   await pencere.getByRole('button', { name: 'Onayla' }).click();
   await expect(page.getByText(/^Onaylayan: /).first()).toBeVisible();
   await expect(page.getByText('Müdür onayı bekliyor')).toHaveCount(0);

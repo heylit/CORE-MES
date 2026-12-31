@@ -139,6 +139,9 @@
 .km-np-kural { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-1); padding: var(--b-2); border-radius: var(--yari-1); background: var(--panel2); min-width: 0; }
 .km-np-kural[data-hata] { outline: var(--cizgi-ince) solid var(--stop); }
 .km-np-satir { display: flex; align-items: center; gap: var(--b-1); min-width: 0; }
+/* Büyük yazıda iki açılır kutu yan yana sığmaz; seçim kesilmesin. */
+.km-np-kim { flex-wrap: wrap; }
+.km-np-kim > .km-np-secim { flex-basis: calc(var(--yazi-s) * 10); }
 .km-np-secim, .km-np-n {
   min-height: var(--dokunma); min-width: 0; width: 100%; flex: 1 1 0; padding: 0 var(--b-1); border: var(--cizgi-ince) solid var(--edge);
   border-radius: var(--yari-1); background: var(--bg); color: var(--ink); font: inherit; font-size: var(--yazi-s);
@@ -318,10 +321,11 @@
 /* 4367: AQL lot kuralı satırı: seçimler etiketli sütunlar halinde sarar; örnek lot satırında sonuç metni geniş alır. */
 .km-np-aql .km-np-satir { flex-wrap: wrap; }
 .km-np-aql .km-np-satir:first-child, .km-np-aql-ornek { align-items: flex-end; }
-.km-np-aql-alan { display: inline-flex; flex-direction: column; gap: var(--b-1); flex: 1 1 calc(var(--b-6) * 4); min-width: 0; font-size: var(--yazi-s); color: var(--muted); }
+.km-np-aql-alan { display: inline-flex; flex-direction: column; gap: var(--b-1); flex: 1 1 calc(var(--yazi-s) * 10); min-width: 0; font-size: var(--yazi-s); color: var(--muted); }
 .km-np-aql-alan .km-np-secim, .km-np-aql-alan .km-np-n { flex: none; width: 100%; }
 .km-np-aql-ornek .km-np-aql-alan { flex: 0 1 calc(var(--b-6) * 3); }
 .km-np-aql-ornek > span { flex: 2 1 calc(var(--b-6) * 5); color: var(--ink); }
 .km-np-aql-not { display: flex; align-items: flex-start; gap: var(--b-1); margin: 0; }
 .km-np-olculer { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 7)), 1fr)); gap: 0 var(--b-3); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+@media (pointer: coarse) { .km-np-olculer > .tc-isaret { min-block-size: var(--dokunma); } }
 .km-np-olculer > legend { padding: 0; color: var(--muted); font-size: var(--yazi-s); }

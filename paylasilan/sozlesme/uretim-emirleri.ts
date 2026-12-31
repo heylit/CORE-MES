@@ -1161,6 +1161,8 @@ export const adimliEmirAyrintisi = adimliEmirOzeti.extend({
   // 4371 madde 1: kalemin 2+ satırlı teslim takvimi bu emirde dağıtılmadıysa ilk teslim satırı (en erken termin) ve satır sayısı; dağıtılmış,
   // takvimsiz, iptal ya da bitmiş emirde null. İsteğe bağlı; sunucu her ayrıntıda doldurur.
   dagitilmamisTakvim: dagitilmamisTakvimSemasi.nullable().optional(),
+  // 5819: emrin bağlı olduğu müşteri siparişi ve bugünkü durumu; bağsız emirde null. İsteğe bağlı: yalnız emir sayfasının okuması doldurur.
+  bagliSiparis: z.object({ no: z.string(), durum: z.enum(['taslak', 'onayli', 'kapandi', 'iptal']) }).nullable().optional(),
   // İsteğe bağlı; sunucu her ayrıntıda doldurur.
   kilitler: emirKilitleriSemasi.optional(),
 });

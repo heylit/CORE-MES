@@ -74,7 +74,8 @@ export function kusurluSiralari(akis: string, g: Kurulum, onek: string): void {
     });
     test(`hurdalı ve azaltılmış sayımda da çift kalmaz (${akis})`, async () => {
       for (const [olaylar, ara, urun] of [
-        ['10?3 10ret 20+2 30+7 30-3 30-2 30h1 30+7 10+6 20+7', BOS, [6, 0, 3]],
+        ['10?3 10ret 20+2 30+7 30-3 30-2 30h1 30+7 10+6 20+7', [-2, 0, 1, 0], [6, 0, 3]],
+        ['10?3 10ret 20+2 30+7 30-3 30-2 30h1 30+7 10+6 20+7 10+1 20+1', BOS, [6, 0, 3]],
         // Son operasyon öncekinden bir fazla sayılmıştır: eksik gelene kadar dokunulmaz.
         ['10?4 20+2 10+7 10ret 30h1 30+4 20+6 30+2 20+3 30+5', [-3, 0, 2, 0], [8, 0, 3]],
         ['10?4 20+2 10+7 10ret 30h1 30+4 20+6 30+2 20+3 30+5 10+1 20+1', BOS, [8, 0, 3]],

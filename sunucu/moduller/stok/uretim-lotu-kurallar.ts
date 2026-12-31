@@ -3,6 +3,7 @@
 // -D ve -E doğar, -C1 doğmaz; geçmiş soy tablosundadır (T5).
 
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { BASKA_NUMARA } from './artan-kurallar.ts';
 import { bindenMetin, iptalKartIletisi, KALITE_DURUMU_ADI } from './kurallar.ts';
 import type { IptalKart } from './kurallar.ts';
 
@@ -330,7 +331,8 @@ export interface DevredilecekLot {
 export interface DevirAdimi { opNo: number | null; belirsiz: boolean }
 export interface DevirHedefi { acik: boolean; urunMalzemeNo: number | null; rotaRevizyonuId: number | null; mamulRevizyonu: string | null }
 export const LOT_EMRI_ACIK = 'Lotun emri açık; fazla üretim bu yoldan başka emre bağlanmaz.';
-export function lotDevirEngeli(l: DevredilecekLot, sonAdim: DevirAdimi, opNolari: readonly number[]): BirlesmeEngeli | null {
+// sonrasiVar: lotun emrinde son adımından sonra gelen adım var; numara sıra olmadığından çağıran öncüllere bakar.
+export function lotDevirEngeli(l: DevredilecekLot, sonAdim: DevirAdimi, sonrasiVar: boolean): BirlesmeEngeli | null {
   const red = (ileti: string): BirlesmeEngeli => ({ ileti, cakisma: false });
   const cak = (ileti: string): BirlesmeEngeli => ({ ileti, cakisma: true });
   if (l.durum === 'iptal') return red(`${l.lotNo}: malzeme kartı iptal edilmiş.`);
@@ -347,16 +349,19 @@ export function lotDevirEngeli(l: DevredilecekLot, sonAdim: DevirAdimi, opNolari
   if (l.emirAcik === null) return red(`${l.lotNo}: lotun emri bulunamadı.`);
   if (l.emirAcik) return cak(`${l.lotNo}: ${LOT_EMRI_ACIK}`);
   if (sonAdim.belirsiz) return cak(`${l.lotNo}: lotun son adımı belirsiz (birden çok adımda sayılmış); bağlanmaz.`);
-  if (sonAdim.opNo !== null && !opNolari.some((op) => op > sonAdim.opNo!)) return cak(`${l.lotNo}: lot son adımı (OP${String(sonAdim.opNo)}) bitirmiş; mamul stoktan sevk edilir.`);
+  if (sonAdim.opNo !== null && !sonrasiVar) return cak(`${l.lotNo}: lot son adımı (OP${String(sonAdim.opNo)}) bitirmiş; mamul stoktan sevk edilir.`);
   return null;
 }
 const LOT_KALITESI_ADI: Readonly<Record<string, string>> = KALITE_DURUMU_ADI;
-export function hedefDevirEngeli(l: DevredilecekLot, h: DevirHedefi): BirlesmeEngeli | null {
+// hal null: lotun stoğu operasyon hâli taşımıyor; parçanın nereden çıktığı bilinmediğinden iki revizyon aynı olmalıdır.
+export function hedefDevirEngeli(l: DevredilecekLot, h: DevirHedefi, hal: { beklemiyor: string | null; ayniNumara: boolean } | null): BirlesmeEngeli | null {
   if (!h.acik) return { ileti: 'Hedef emir açık değil (bitti ya da iptal); lot bağlanmaz.', cakisma: true };
   if (l.urunMalzemeNo === null || h.urunMalzemeNo === null || l.urunMalzemeNo !== h.urunMalzemeNo) return { ileti: `${l.lotNo}: lot başka ürünün; yalnız aynı ürünün emrine bağlanır.`, cakisma: false };
   // Risk D7d3 koşul 2: bilinmeyen revizyon eşit sayılmaz.
   if (l.rotaRevizyonuId === null || h.rotaRevizyonuId === null) return { ileti: `${l.lotNo}: rota revizyonu bilinmiyor; lot bu emre bağlanmaz.`, cakisma: true };
-  if (l.rotaRevizyonuId !== h.rotaRevizyonuId) return { ileti: `${l.lotNo}: lotun rota revizyonu emrinkinden farklı; lot bu emre bağlanmaz.`, cakisma: true };
+  if (hal !== null && hal.beklemiyor !== null) return { ileti: `${l.lotNo}: ${hal.beklemiyor}`, cakisma: true };
+  if (hal !== null && !hal.ayniNumara) return { ileti: `${l.lotNo}: ${BASKA_NUMARA}`, cakisma: true };
+  if (hal === null && l.rotaRevizyonuId !== h.rotaRevizyonuId) return { ileti: `${l.lotNo}: lotun rota revizyonu emrinkinden farklı; lot bu emre bağlanmaz.`, cakisma: true };
   if (l.mamulRevizyonu === null || h.mamulRevizyonu === null) return { ileti: `${l.lotNo}: mamul revizyonu bilinmiyor; lot bu emre bağlanmaz.`, cakisma: true };
   if (l.mamulRevizyonu !== h.mamulRevizyonu) return { ileti: `${l.lotNo}: lotun mamul revizyonu (${l.mamulRevizyonu}) emrinkinden (${h.mamulRevizyonu}) farklı; lot bu emre bağlanmaz.`, cakisma: true };
   return null;

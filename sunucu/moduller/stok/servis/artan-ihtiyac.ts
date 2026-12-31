@@ -8,7 +8,7 @@ import { adimlariHazirla, adimStatusu } from './uretim.ts';
 // sahipsizUretimLotlari'ndadır. id eksidir: lot kimliğiyle karışmaz.
 export interface ArtanIhtiyacParcasi {
   id: number; lotNo: string; uretimEmriId: number; urunMalzemeNo: number | null; rotaRevizyonuId: number | null; mamulRevizyonu: string | null; sonOpNo: number | null; belirsiz: boolean;
-  adet: number | null; kalite: 'serbest' | 'sartli'; engel: string | null; statulu: true;
+  adet: number | null; kalite: 'serbest' | 'sartli'; engel: string | null; statulu: true; haller: number[];
 }
 export async function artanIhtiyacParcalari(db: Db): Promise<ArtanIhtiyacParcasi[]> {
   const satirlar = (await artanSatirlari(db, null)).filter((x) => x.partiEmriId === null && satirEngeli(x) === null)
@@ -45,7 +45,7 @@ export async function artanIhtiyacParcalari(db: Db): Promise<ArtanIhtiyacParcasi
     sonuc.push({
       id: -1 - sonuc.length, lotNo: `${x.lotNo ?? 'Lotsuz'} (${e.emirNo} artanı)`, uretimEmriId: e.id, urunMalzemeNo: e.malzemeNo, rotaRevizyonuId: e.kaynakRotaRevizyonId,
       mamulRevizyonu: revizyonlar.get(e.id)?.kod ?? null, sonOpNo: oplar.get(e.id)!.get(x.statuId) ?? null, belirsiz: false,
-      adet: birim === null || birim <= 0 ? null : Math.floor(Number(x.miktar) / birim + 1e-6), kalite: x.kaliteDurumu === 'sartli' ? 'sartli' : 'serbest', engel: null, statulu: true,
+      adet: birim === null || birim <= 0 ? null : Math.floor(Number(x.miktar) / birim + 1e-6), kalite: x.kaliteDurumu === 'sartli' ? 'sartli' : 'serbest', engel: null, statulu: true, haller: [x.statuId],
     });
   }
   return sonuc;

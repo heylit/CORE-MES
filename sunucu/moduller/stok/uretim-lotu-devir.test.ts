@@ -368,22 +368,21 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
   });
 
   test('T3-T5 ret: lotun emri açık, başka ürün, rev farkı (rota ve mamul), hedef bitti/iptal; hiçbir tabloya yazım yok', async () => {
-    const x = await kurulum();
-    const once = await satirSayilari();
     const acikLot = await kurulum();
+    const x = await kurulum();
     await o().sahip.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'basladi', iptal = NULL, baslama = COALESCE(baslama, now()) WHERE id = $1", [acikLot.e]);
     await o().sahip.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
-    const once2 = await satirSayilari();
+    const once = await satirSayilari();
     const r1 = await bagla(acikLot.ul.id, acikLot.b);
     assert.deepEqual([r1.durum, r1.govde.mesaj], [409, `${acikLot.ul.lotNo}: Lotun emri açık; fazla üretim bu yoldan başka emre bağlanmaz.`]);
     const baskaUrun = await emirAc(await kart('mamul'), x.hm, x.a.makine, 3);
     const r2 = await bagla(x.ul.id, baskaUrun);
     assert.equal(r2.durum, 400, JSON.stringify(r2.govde));
     assert.match(r2.govde.mesaj, /başka ürünün/);
-    const baskaRev = await emirAc(x.mm, x.hm, x.a.makine, 3, '1', true);
+    const baskaRev = await emirAc(x.mm, x.hm, x.a.makine, 1, '1', true);
     const r3 = await bagla(x.ul.id, baskaRev);
-    assert.deepEqual([r3.durum, /rota revizyonu emrinkinden farklı/.test(r3.govde.mesaj)], [409, true], JSON.stringify(r3.govde));
+    assert.deepEqual([r3.durum, /bu operasyondan çıkan parçayı beklemiyor/.test(r3.govde.mesaj)], [409, true], JSON.stringify(r3.govde));
     await o().sahip.sorgu('ALTER TABLE stok_refakat_partisi DISABLE TRIGGER USER');
     await o().sahip.sorgu("UPDATE stok_refakat_partisi SET mamul_revizyonu = 'ORN-Z' WHERE id = $1", [x.ul.id]);
     const r4 = await bagla(x.ul.id, x.b);
@@ -402,8 +401,15 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     const r5 = await bagla(x.ul.id, 999999);
     assert.equal(r5.durum, 404);
     const sonra = await satirSayilari();
-    assert.deepEqual({ ...sonra, r: sonra.r - (once2.r - once.r) }, { ...once2, r: once2.r - (once2.r - once.r) }, 'ret yollarında yazım yok');
+    assert.deepEqual(sonra, once, 'ret yollarında yazım yok');
     assert.equal(await partiBakiyesi(x.ulParti), '6.000');
+  });
+
+  test('5546: stoğu operasyon hâli taşımayan lot başka rota revizyonundaki işe bağlanmaz, aynı revizyondakine bağlanır', async () => {
+    const x = await kurulum({ sonOp: 0 });
+    const r = await bagla(x.ul.id, await emirAc(x.mm, x.hm, x.a.makine, 3, '1', true));
+    assert.deepEqual([r.durum, /rota revizyonu emrinkinden farklı/.test(r.govde.mesaj)], [409, true], JSON.stringify(r.govde));
+    assert.equal((await bagla(x.ul.id, x.b)).durum, 200);
   });
 
   test('5459: müşterinin gönderdiği malzemeden yapılan lot yalnız o müşterinin işine bağlanır', async () => {
@@ -757,8 +763,13 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     const pRota = await rota(p, [adim(10, [{ malzemeId: x.mm, miktar: 1, fireYuzde: 0 }])]);
     const e = await istek<Hata>('yonetici', 'POST', `/rota/revizyonlar/${String(pRota)}/emre-kopyala`, { projeId, adet: 10, teslim: null });
     assert.equal(e.durum, 200, JSON.stringify(e.govde));
-    // Lot, mm'nin yürürlükteki rotasında doğmuş gibi (fikstürdeki emir rotası elle açılmış iptal revizyondu).
-    await o().sahip.sorgu('UPDATE stok_refakat_partisi SET rota_revizyonu_id = $2 WHERE id = $1', [x.ul.id, mmRota]);
+    // Lotun işi mm'nin yürürlükteki rotasıyla açılmış gibi (fikstürdeki emir rotası elle açılmış iptal revizyondu).
+    const isinRotasi = async (r: number): Promise<void> => {
+      await o().sahip.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+      await o().sahip.sorgu('UPDATE uretim_emri SET kaynak_rota_revizyonu_id = $2 WHERE id = $1', [x.e, r]);
+      await o().sahip.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    };
+    await isinRotasi(mmRota);
     parcaRevizyonuCozucusu(async (_db, idler) => new Map(idler.filter((id) => id === x.mm).map((id) => [id, 'orn-a'] as const)));
     try {
       const oku = async (kim: string) => {
@@ -783,9 +794,9 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
       }
       const s = await oku('mrp_stoksuz');
       assert.deepEqual([s.find((y) => y.malzeme.id === ha)?.brut, s.find((y) => y.malzeme.id === x.mm)?.hazirLotlar.length], [10, 0], 'T2b-9');
-      // Lot yokken eski değer: lot başka revizyonda.
-      await o().sahip.sorgu('UPDATE stok_refakat_partisi SET rota_revizyonu_id = $2 WHERE id = $1', [x.ul.id, revizyonlar.get(x.mm)]);
-      assert.equal((await oku('yonetici')).find((y) => y.malzeme.id === ha)?.brut, 10, 'rota revizyonu farklı lot düşmez');
+      // Lot yokken eski değer: parça başka revizyonun operasyonundan çıkmış.
+      await isinRotasi(revizyonlar.get(x.mm)!);
+      assert.equal((await oku('yonetici')).find((y) => y.malzeme.id === ha)?.brut, 10, 'başka revizyonun parçası düşmez');
     } finally { parcaRevizyonuCozucusu(async () => new Map()); }
   });
 

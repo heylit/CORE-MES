@@ -132,7 +132,7 @@ describe('5417: depocunun malzeme kartı', () => {
     expect((await blok(panel)).textContent).toContain('26 adet');
     expect((await within(panel).findByRole('button', { name: /^Teslim al/ })).textContent).toContain('26 adet');
   });
-  it('kamera yer sorulurken ve "Yeni okut"ta açılır, onayda ve sonuçta açılmaz; her adımın bölümü başa gelir, "Karta dön"de odak sorudadır', async () => {
+  it('kamera açılışta açılmaz; yer sorulurken ve "Yeni okut"ta açılır, onayda ve sonuçta açılmaz; her adımın bölümü başa gelir, "Karta dön"de odak sorudadır', async () => {
     const kamera = vi.fn(() => Promise.reject(new Error('kamera yok')));
     Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: kamera }, configurable: true });
     const basaGelen: string[] = [];
@@ -142,9 +142,9 @@ describe('5417: depocunun malzeme kartı', () => {
       'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim({ no: 'TS-1' }) }),
     });
     const acilan = async (n: number) => { await waitFor(() => expect(kamera).toHaveBeenCalledTimes(n)); kamera.mockClear(); };
-    await acilan(1);
     await okut(panel, 'RP:1');
     const k = await kart(panel);
+    expect(kamera).not.toHaveBeenCalled();
     fireEvent.click(within(within(k).getByRole('region', { name: 'Lotun parçaları' })).getAllByRole('button')[1]!);
     expect(basaGelen).toEqual([]);
     fireEvent.click(within(k).getByRole('button', { name: 'Başka yere koy' }));
@@ -297,14 +297,14 @@ describe('5417: depocunun malzeme kartı', () => {
     await okut(panel, 'LOC:X');
     const birakilacak = async () => within(await screen.findByRole('list', { name: 'Bırakılacaklar' })).getAllByRole('listitem').length;
     expect(await birakilacak()).toBe(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Başka yer okut' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Başka yer seç' }));
     fireEvent.click(within(await kart(panel)).getByRole('button', { name: 'Başka yere koy' }));
     expect(within(await kart(panel)).queryByRole('button', { name: /^Teslim et: / })).toBeNull();
     expect(kameraAcik(await kart(panel))).toBe(true);
     await okut(panel, 'LOC:Y');
     expect(await birakilacak()).toBe(1);
     // Hedeften vazgeçince yer yine bu parça için sorulur, sepetin kalanı karışmaz.
-    fireEvent.click(screen.getByRole('button', { name: 'Başka yer okut' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Başka yer seç' }));
     expect(within(await kart(panel)).getByRole('button', { name: 'Vazgeç' })).toBeTruthy();
     await okut(panel, 'LOC:Z');
     expect(await birakilacak()).toBe(1);

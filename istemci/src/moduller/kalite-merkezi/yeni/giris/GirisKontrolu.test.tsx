@@ -564,7 +564,7 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
 
   it('4892: iadenin formu müşteriyi, nedeni, sevk edildiği lotu ve uygunsuzluğu gösterir; aynı lottan depoda kalan varsa uyarır', async () => {
     const iadeBilgisi = {
-      musteriAdi: 'ORN Müşteri A', neden: 'Hatalı', aciklama: 'çap büyük', sevkZamani: '2026-11-20T10:00:00+03:00', irsaliyeNo: 'ORN-IRS-5', siparisNo: 'ORN-SS-9', emirNo: 'ORN-UE-120',
+      musteriAdi: 'ORN Müşteri A', neden: 'hatali', aciklama: 'çap büyük', sevkZamani: '2026-11-20T10:00:00+03:00', irsaliyeNo: 'ORN-IRS-5', siparisNo: 'ORN-SS-9', emirNo: 'ORN-UE-120',
       asilLot: 'ORN-LT-40', asilLotEldeki: '3', ncrNo: 'ORN-NCR-7',
     };
     const iade = { siparisNo: null, tedarikciAdi: null, iade: true } as const;

@@ -186,6 +186,18 @@ describe('Kalite Merkezi CMM sonuç dönüşü (gerçek PostgreSQL, gerçek giri
     assert.deepEqual([kararli.statusCode, ileti(kararli)], [400, STUDYO_ILETILER.numuneKararli]);
   });
 
+  test('KM-C15 atlanacak sınır dışı ölçü varken yazma reddedilir, eşleşen satır da yazılmaz; önizleme kırmızıyı gösterir', async () => {
+    const metin = 'Karakteristik;Nominal;Ölçülen\nB1;10;10,01\nB3;25;25\nB3;25;25,3\nB3;25;25,01\n';
+    const temel = { uretimEmriId: flansEmri, resimId, metin };
+    const say = async () => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM kalite_merkezi_olcum'))!.n;
+    const onceki = await say();
+    const c = (await yaz(kalite, '/kalite-merkezi/studyo/olcumler/cmm-onizle', temel)).json() as KmCmmOnizlemeCevabi;
+    assert.deepEqual(c.satirlar.map((s) => [s.durum, s.uygun]), [['eslesti', true], ['yinelenen', true], ['yinelenen', false], ['yinelenen', true]]);
+    const r = await yaz(kalite, '/kalite-merkezi/studyo/olcumler/cmm-yaz', { ...temel, resimSurumu: await resimSurumu() });
+    assert.deepEqual([r.statusCode, ileti(r)], [400, CMM_ILETILER.atlananKirmizi]);
+    assert.equal(await say(), onceki);
+  });
+
   test('KM-C13 ölçüm planı raporu: yöntemi CMM olan balonlar; okuma yetkisi yeter, operatör 403', async () => {
     const r = await oku(okur, `/kalite-merkezi/studyo/resimler/${resimId}/cmm-plani`);
     assert.equal(r.statusCode, 200, r.body);

@@ -156,6 +156,9 @@ export const karantinaHareketleri = async (db: Db, ncrKimlik: string): Promise<n
 export const karantinaDefterleri = async (db: Db, ncrKimlikler: readonly string[]): Promise<{ ncrKimlik: string; hareketId: number }[]> => ncrKimlikler.length === 0 ? []
   : (await db.sorgu<{ ncrKimlik: string; hareketId: string | number }>('SELECT ncr_kimlik AS "ncrKimlik", stok_hareketi_id AS "hareketId" FROM kalite_merkezi_karantina WHERE ncr_kimlik = ANY($1::text[])', [[...ncrKimlikler]]))
     .map((k) => ({ ncrKimlik: k.ncrKimlik, hareketId: Number(k.hareketId) }));
+export const karantinaDefteri = async (db: Db): Promise<{ ncrKimlik: string; hareketId: number }[]> =>
+  (await db.sorgu<{ ncrKimlik: string; hareketId: string | number }>('SELECT ncr_kimlik AS "ncrKimlik", stok_hareketi_id AS "hareketId" FROM kalite_merkezi_karantina ORDER BY stok_hareketi_id'))
+    .map((k) => ({ ncrKimlik: k.ncrKimlik, hareketId: Number(k.hareketId) }));
 // 5411: değişiklik emri kararlarından türetilmiş uygunsuzluklar (kimlik `ncr-degisiklik-<karar>` ve sıra eki); silinmişte gövde null.
 export const degisiklikKayitlari = async (db: Db, kararIdler: readonly number[]): Promise<{ kararId: number; kimlik: string; govde: Record<string, unknown> | null; surum: number }[]> =>
   (await db.sorgu<{ karar: string; kimlik: string; govde: Record<string, unknown> | null; surum: number }>(
@@ -519,15 +522,18 @@ export interface OlcumSatiri {
 const OLCUM_SECIMI = `SELECT id::int AS id, balon_id AS "balonId", uretim_emri_id AS "uretimEmriId", numune_id::int AS "numuneId", deger::text AS deger, nitel, uygun,
     kaynak, parca_sayisi AS "parcaSayisi", parca_sirasi AS "parcaSirasi", parti, kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman FROM kalite_merkezi_olcum o WHERE ${SAYILAN('o')}`;
 
+// Kilit altındaki an: işlemin başlangıcı değil. Lot kararı ile ölçüm aynı emri kilitler, hangisinin önce olduğu bu saatten okunur.
+export const kilitliAn = async (db: Db): Promise<string> => (await db.tek<{ an: string }>("SELECT to_json(clock_timestamp()) #>> '{}' AS an"))!.an;
+
 export async function olcumleriEkle(
   db: Db, satirlar: readonly { balonId: number; uretimEmriId: number; numuneId: number | null; deger: string | null; nitel: string | null; uygun: boolean; kaynak: string; parcaSayisi: number | null; parcaSirasi: number | null; parti: number | null; kisiId: number; isEmriId: number | null; makineId: number | null; aletId: number | null }[],
 ): Promise<number[]> {
-  const idler: number[] = [];
+  const idler: number[] = [], zaman = await kilitliAn(db);
   for (const s of satirlar) {
     const r = await db.tek<{ id: number }>(
-      `INSERT INTO kalite_merkezi_olcum (balon_id, uretim_emri_id, numune_id, deger, nitel, uygun, kaynak, parca_sayisi, kisi_id, is_emri_id, makine_id, olcu_aleti_id, parca_sirasi, parti)
-       VALUES ($1, $2, $3, $4::numeric, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id::int AS id`,
-      [s.balonId, s.uretimEmriId, s.numuneId, s.deger, s.nitel, s.uygun, s.kaynak, s.parcaSayisi, s.kisiId, s.isEmriId, s.makineId, s.aletId, s.parcaSirasi, s.parti],
+      `INSERT INTO kalite_merkezi_olcum (balon_id, uretim_emri_id, numune_id, deger, nitel, uygun, kaynak, parca_sayisi, kisi_id, is_emri_id, makine_id, olcu_aleti_id, parca_sirasi, parti, zaman)
+       VALUES ($1, $2, $3, $4::numeric, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id::int AS id`,
+      [s.balonId, s.uretimEmriId, s.numuneId, s.deger, s.nitel, s.uygun, s.kaynak, s.parcaSayisi, s.kisiId, s.isEmriId, s.makineId, s.aletId, s.parcaSirasi, s.parti, zaman],
     );
     idler.push(r!.id);
   }

@@ -599,6 +599,11 @@ async function hataliParcalar(db: Db, idler: readonly number[], an: number): Pro
   }
   return new Map([...firmalar].map(([id, l]) => [id, hataliParcaOrani(l)]));
 }
+// Kalite Merkezi göstergesi ve karnesi firma kartıyla aynı sayıyı okur. Oranı çıkmayan firma listede yoktur, sıfır sayılmaz.
+export async function tedarikciHataliParcalari(db: Db, an: number = Date.now()): Promise<(HataliParca & { firmaId: number })[]> {
+  const idler = (await sorgular.tumFirmalar(db)).filter((f) => tedarikciOlabilirMi(f.tur)).map((f) => f.id);
+  return [...await hataliParcalar(db, idler, an)].flatMap(([firmaId, h]) => (h === null ? [] : [{ firmaId, ...h }]));
+}
 
 export async function firmaKarnesi(db: Db, id: number): Promise<KarneCevabi> {
   await firmaGetir(db, id);

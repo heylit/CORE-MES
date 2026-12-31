@@ -225,11 +225,11 @@ export interface AdimParcasi { malzemeId: number; statuId: number | null; miktar
 // Baştaki malzemesiz operasyonun parçası stokta yoktur, null döner.
 export async function adimParcasiBirimi(db: Db, uretimEmriId: number, isEmriId: number | null): Promise<AdimParcasi | null> {
   const adediKadar = (adet: bigint): bigint => adet;
-  const emir = await uretimEmriOzeti(db, uretimEmriId);
+  const emir = await adimOkumasi.emirOzeti(db, uretimEmriId);
   if (!emir || emir.malzemeNo === null) return null;
   const malzemeNo = emir.malzemeNo;
-  const urun = await malzemeOzeti(db, malzemeNo);
-  if (!urun || (urun.tur !== 'mamul' && urun.tur !== 'yarimamul')) return null;
+  const urunTuru = await adimOkumasi.kartTuru(db, malzemeNo);
+  if (urunTuru !== 'mamul' && urunTuru !== 'yarimamul') return null;
   if (isEmriId === null) return { malzemeId: malzemeNo, statuId: null, miktari: adediKadar };
   const bilgi = await adimBilgisi(db, isEmriId);
   if (bilgi === null) return null;
@@ -242,7 +242,7 @@ export async function adimParcasiBirimi(db: Db, uretimEmriId: number, isEmriId: 
   if (bilgi.sonAdim) return { malzemeId: malzemeNo, statuId: tasinan === null ? statuId : null, miktari: adediKadar };
   const ara = await cikti(bilgi.opNo);
   if (ara !== null) return { malzemeId: ara, statuId: null, miktari: adediKadar };
-  if (tasinan === null || parcasiYok(bilgi) || !stoklanirMi((await malzemeOzeti(db, tasinan.malzemeNo))?.tur ?? '')) return null;
+  if (tasinan === null || parcasiYok(bilgi) || !stoklanirMi(await adimOkumasi.kartTuru(db, tasinan.malzemeNo))) return null;
   return { malzemeId: tasinan.malzemeNo, statuId, miktari: (adet) => adetMiktari(adet, tasinan.miktar, tasinan.bolen) };
 }
 export async function adimParcasi(db: Db, uretimEmriId: number, isEmriId: number | null, adet: bigint): Promise<{ malzemeId: number; statuId: number | null; miktar: bigint } | null> {

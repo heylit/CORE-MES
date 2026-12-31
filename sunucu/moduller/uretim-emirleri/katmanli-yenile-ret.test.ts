@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { ADIMIN_KAYITLARI } from './alt-parca-ekle.ts';
+import { verilmisParcaliAdimlar } from '../stok/disari.ts';
+import { verilmisParcaOkuyucusuKaydet } from './is-emri-servis.ts';
 import { SILINEN_ADIMDA_ENGEL } from './katmanli-yenile.ts';
 import { katmanliYenileOrtami } from './katmanli-yenile-ortak.test.ts';
 
@@ -29,6 +31,12 @@ describe('çok katmanlı emre rota uygulanmayan hâller (gerçek PostgreSQL)', (
     await reddedilir(a.e, new RegExp(`^OP ${String(a.ilk.op)} adımına parça girildiği için rota uygulanmaz\\.$`));
     await sql("INSERT INTO uretim_emirleri_muayene_randevusu (is_emri_id, sira, hal, an, gelecek, kisi_id) VALUES ($1, 1, 'acik', now() + interval '1 day', 'ORN kişi', $2)", [b.ilk.id, kisi]);
     await reddedilir(b.e, new RegExp(`^OP ${String(b.ilk.op)} adımının muayene randevusu ya da kararı olduğu için rota uygulanmaz\\.$`));
+  });
+  test('başka işten artan parça verilmiş adım', async () => {
+    const { e, ilk } = await hazir();
+    verilmisParcaOkuyucusuKaydet((_db, emir) => Promise.resolve(new Map(emir === e ? [[ilk.id, false]] : [])));
+    try { await reddedilir(e, new RegExp(`^OP ${String(ilk.op)} adımına başka işten parça verildiği için rota uygulanmaz\\.$`)); } finally { verilmisParcaOkuyucusuKaydet(verilmisParcaliAdimlar); }
+    assert.equal((await pencere(e)).hal, 'uygulanabilir');
   });
   test('SmartES emri', async () => {
     const { e } = await hazir();

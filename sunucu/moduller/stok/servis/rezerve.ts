@@ -114,6 +114,12 @@ export async function stokHakki(db: Db, malzemeId: number, statuId: number | nul
   const kalan = await kullanilabilirRezervler(db, digerleri.map(([emir, m]) => ({ malzemeId, statuId, uretimEmriId: emir, miktar: bindenMetin(m) })));
   return tek(rezerveSiniri(toplam, kalan.reduce((t, r) => t + binde(r.miktar), 0n), istenen));
 }
+// 5812: işe depodan ham madde gönderilebilecek miktar; gönderimin rezerve denetimiyle aynı ölçü (rezerveyiAsmasin): başka işe ayrılan yoksa sınır yoktur.
+export async function ayrilmamisHam(db: Db, g: { malzemeId: number; uretimEmriId: number; istenen: bigint; sahipli: boolean }): Promise<bigint> {
+  if (![...(await acikRezerveler(db, g.malzemeId, null))].some(([emir, m]) => emir !== g.uretimEmriId && m > 0n)) return g.istenen;
+  const h = await stokHakki(db, g.malzemeId, null, g.uretimEmriId, g.istenen);
+  return g.sahipli ? h.toplam : h.bizden;
+}
 // 5031: sevkiyat alanı statüsüz toplama girmez; işin orada duran parçası ayrılanında kalırsa öteki işlerin hakkından düşerdi.
 async function alandakiniDus(db: Db, malzemeId: number, ayrilanlar: readonly [number, bigint][]): Promise<[number, bigint][]> {
   const alanda = await sorgular.sevkiyatAlanindakiler(db, malzemeId, ayrilanlar.map(([emir]) => emir));

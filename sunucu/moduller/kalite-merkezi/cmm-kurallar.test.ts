@@ -68,13 +68,31 @@ test('KM-C4 satır kararları: eşleşen, nominal farkı, eşleşmeyen, belirsiz
     { id: 3, no: 3, nominal: '7', alt: '7', ust: null }, { id: 4, no: 4, nominal: '7', alt: '7', ust: null }]);
   assert.deepEqual(tek.map((x) => [x.durum, x.uygun]), [['eslesti', true], ['eslesti', false], ['eslesti', false], ['eslesti', true]]);
   // Yazılacaklar: eşleşenler ve onaylanan nominal farkı; onay nominal farkı olmayan satıra verilemez.
-  assert.deepEqual((yazilacakSatirlar(s, []) as { satir: number }[]).map((x) => x.satir), [1]);
+  // Onaysız nominal farkı sınır dışı: atlanmaz, yazma durur; uygun olsaydı yalnız o satır atlanırdı.
+  assert.deepEqual(yazilacakSatirlar(s, []), { ret: 'atlananKirmizi' });
+  assert.deepEqual((yazilacakSatirlar(s.map((x) => (x.satir === 3 ? { ...x, uygun: true } : x)), []) as { satir: number }[]).map((x) => x.satir), [1]);
   assert.deepEqual((yazilacakSatirlar(s, [3]) as { satir: number }[]).map((x) => x.satir), [1, 3]);
   assert.deepEqual(yazilacakSatirlar(s, [1]), { ret: 'onayDisi' });
-  assert.deepEqual(yazilacakSatirlar(s.filter((x) => x.durum !== 'eslesti'), []), { ret: 'yazilacakYok' });
+  assert.deepEqual(yazilacakSatirlar(s.filter((x) => x.durum !== 'eslesti' && x.uygun !== false), []), { ret: 'yazilacakYok' });
   const cok = satirlariDegerlendir(Array.from({ length: 501 }, (_, i) => h(i + 1, String(i + 1), '1')),
     Array.from({ length: 501 }, (_, i) => ({ id: i + 1, no: i + 1, nominal: '1', alt: '0', ust: '2' })));
   assert.deepEqual(yazilacakSatirlar(cok, []), { ret: 'cokOlcum' });
+});
+
+test('KM-C14 aynı balona birden çok değer gelir ve biri sınır dışıysa hiçbir satır yazılmaz; hepsi uygunsa öteki balonlar yazılır', () => {
+  const balonlar = [{ id: 1, no: 1, nominal: 'Ø10', alt: '9.95', ust: '10.05' }, { id: 2, no: 2, nominal: 'Ø6', alt: '5.99', ust: '6.01' }];
+  const oku = (ikinciler: string[]) => satirlariDegerlendir([h(1, 'B1', '10'), ...ikinciler.map((d, i) => h(i + 2, 'B2', d))], balonlar);
+  // Sınır dışı olan ortada: sonuncu değer uygun olsa da örtülmez.
+  assert.deepEqual(yazilacakSatirlar(oku(['6', '6.02', '6']), []), { ret: 'atlananKirmizi' });
+  assert.deepEqual((yazilacakSatirlar(oku(['6', '6.01', '6']), []) as { satir: number }[]).map((x) => x.satir), [1]);
+  // Yazılacak başka satır yokken de neden söylenir; sınır dışı tek satır atlanmaz, yazılır.
+  assert.deepEqual(yazilacakSatirlar(oku(['6.02', '6']).slice(1), []), { ret: 'atlananKirmizi' });
+  assert.deepEqual((yazilacakSatirlar(oku(['6.02']), []) as { uygun: boolean }[]).map((x) => x.uygun), [true, false]);
+  // Çap balonuna konum satırı (nominal 0) düşer: tek başına da, uygun çapın yanında da durdurur; en kötüsü diye konum yazılmaz.
+  const konum = h(9, 'B2', '0.012', '0');
+  assert.deepEqual(satirlariDegerlendir([konum], balonlar).map((x) => [x.durum, x.uygun]), [['nominalFarki', false]]);
+  assert.deepEqual(yazilacakSatirlar(satirlariDegerlendir([h(1, 'B1', '10'), konum], balonlar), []), { ret: 'atlananKirmizi' });
+  assert.deepEqual(yazilacakSatirlar(satirlariDegerlendir([h(2, 'B2', '6', '6'), konum], balonlar), []), { ret: 'atlananKirmizi' });
 });
 
 const QIF = `<?xml version="1.0" encoding="UTF-8"?>

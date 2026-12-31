@@ -62,11 +62,11 @@ const panelAc = async () => {
   fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
   return screen.findByRole('dialog', { name: 'Okut' });
 };
-// Mod düğmesi (4345): seçili mod düğmenin adında; ızgara dokununca açılır, seçince kapanır.
+// Okutma ayarı: seçili mod düğmenin adında; modlar kendi penceresinde açılır, seçince kapanır.
 const modDugmesi = (p: HTMLElement) => within(p).findByRole('button', { name: /^Mod: / });
 const modSec = async (p: HTMLElement, ad: string) => {
   fireEvent.click(await modDugmesi(p));
-  fireEvent.click(await within(p).findByRole('radio', { name: ad }));
+  fireEvent.click(await screen.findByRole('radio', { name: ad }));
 };
 const okut = (p: HTMLElement, kod: string) => {
   const alan = within(p).getAllByLabelText('Kod')[0]!;
@@ -80,7 +80,7 @@ describe('Okut paneli modlari (1912)', () => {
     const p = await panelAc();
     expect((await modDugmesi(p)).getAttribute('aria-label')).toBe('Mod: Otomatik');
     fireEvent.click(await modDugmesi(p));
-    const modlar = within(p).getByRole('radiogroup', { name: 'Mod' });
+    const modlar = screen.getByRole('radiogroup', { name: 'Mod' });
     await waitFor(() => expect(within(modlar).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Otomatik', 'Bilgi', 'Seri', 'Al']));
     expect(within(modlar).getByRole('radio', { name: 'Otomatik' }).getAttribute('aria-checked')).toBe('true');
     expect(await within(p).findByRole('button', { name: /^Bana gelen/ })).toBeTruthy();
@@ -90,9 +90,9 @@ describe('Okut paneli modlari (1912)', () => {
     const istekler = panel(DEPO, { 'GET /stok/teslim-kutusu/kod-coz': () => json(200, MLZ) });
     const p = await panelAc();
     fireEvent.click(await modDugmesi(p));
-    expect(within(p).getByRole('radio', { name: 'Bilgi' }).getAttribute('title')).toMatch(/Hiçbir şey yazılmaz/);
-    fireEvent.click(within(p).getByRole('radio', { name: 'Bilgi' }));
-    expect(within(p).queryByRole('radiogroup', { name: 'Mod' })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Bilgi' }).getAttribute('title')).toMatch(/Hiçbir şey yazılmaz/);
+    fireEvent.click(screen.getByRole('radio', { name: 'Bilgi' }));
+    expect(screen.queryByRole('radiogroup', { name: 'Mod' })).toBeNull();
     okut(p, 'MLZ:901');
     const sonuc = await within(p).findByRole('region', { name: 'Okutma sonucu' });
     expect(within(sonuc).getByText('Eldiven')).toBeTruthy();
@@ -107,20 +107,18 @@ describe('Okut paneli modlari (1912)', () => {
     panel(DEPO);
     const p = await panelAc();
     const dugme = await modDugmesi(p);
-    expect(dugme.getAttribute('aria-expanded')).toBe('false');
-    expect(within(p).queryByRole('radiogroup', { name: 'Mod' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Mod' })).toBeNull();
     fireEvent.click(dugme);
-    expect(dugme.getAttribute('aria-expanded')).toBe('true');
-    expect(within(within(p).getByRole('radiogroup', { name: 'Mod' })).getAllByRole('radio')).toHaveLength(OKUT_MODLARI.length);
-    expect(within(p).getByRole('radio', { name: 'Yerleştir' }).textContent).toContain('Göz · Malzeme / lot · Kaydet');
-    fireEvent.click(within(p).getByRole('radio', { name: 'Say' }));
-    expect(within(p).queryByRole('radiogroup', { name: 'Mod' })).toBeNull();
+    expect(within(screen.getByRole('radiogroup', { name: 'Mod' })).getAllByRole('radio')).toHaveLength(OKUT_MODLARI.length);
+    expect(screen.getByRole('radio', { name: 'Yerleştir' }).textContent).toContain('Rafa diz');
+    fireEvent.click(screen.getByRole('radio', { name: 'Say' }));
+    await waitFor(() => expect(screen.queryByRole('radiogroup', { name: 'Mod' })).toBeNull());
     expect((await modDugmesi(p)).getAttribute('aria-label')).toBe('Mod: Say');
     expect(localStorage.getItem('tmiv2.okut-modu')).toBe('say');
     await waitFor(() => expect(document.activeElement).toBe(within(p).getAllByLabelText('Kod')[0]));
     // Aynı mod yeniden seçilince alan yeniden kurulmaz; odak yine kod alanına döner (el okuyucunun yazısı kaybolmasın).
     fireEvent.click(await modDugmesi(p));
-    const ayni = within(p).getByRole('radio', { name: 'Say' });
+    const ayni = screen.getByRole('radio', { name: 'Say' });
     ayni.focus();
     fireEvent.click(ayni);
     await waitFor(() => expect(document.activeElement).toBe(within(p).getAllByLabelText('Kod')[0]));
@@ -156,7 +154,7 @@ describe('Okut paneli modlari (1912)', () => {
     okut(p, 'CMD:MOD:TASI');
     await waitFor(() => expect(within(p).getByRole('button', { name: /^Mod: / }).getAttribute('aria-label')).toBe('Mod: Taşı'));
     expect(within(p).queryByRole('button', { name: /Sayımı kaydet/ })).toBeNull();
-    expect(within(p).getByText(/sonra bırakacağın yeri/)).toBeTruthy();
+    expect(within(p).getByRole('region', { name: 'Sepetim' })).toBeTruthy();
   });
 
   it('Topla modu tek acik listenin siradaki adimini acar; Miktar ve Kaydet komutlari Toplandi gonderir', async () => {
@@ -252,7 +250,12 @@ describe('Okut paneli Yerlestir ve Al modlari (1916)', () => {
   });
 
   it('Al: malzeme, sonra aldigin istasyon; Miktar ve Kaydet komutlariyla okutarak al gonderilir', async () => {
+    const etiketler = [
+      { tur: 'malzeme', malzeme: { id: 1, kod: 'HM-1', ad: 'Deneme 1', birim: 'adet' }, parti: { id: 7, etiket: 'LT-7' }, yerler: [], baskaSepetler: [] },
+      { tur: 'yer', yer: { konumId: 9, kod: 'IST-F3', ad: 'Freze 3', tur: 'istasyon', istasyonId: 3 }, satirlar: null, baskaSepetler: [] },
+    ];
     const istekler = panel(OPERATOR, {
+      'GET /stok/teslim-kutusu/kod-coz': () => json(200, etiketler.shift()),
       'GET /stok/teslim-kutusu/okutarak-al': () => json(200, {
         malzeme: { id: 1, kod: 'HM-1', ad: 'Deneme 1', birim: 'adet' }, yer: { konumId: 9, istasyonId: 3, kod: 'F3', ad: 'Freze 3' },
         satirlar: [{ partiId: 7, partiEtiketi: 'LT-7', statuId: null, uretimEmriId: null, miktar: '5' }],
@@ -263,10 +266,12 @@ describe('Okut paneli Yerlestir ve Al modlari (1916)', () => {
     await modSec(p, 'Al');
     okut(p, 'LOT:LT-7');
     okut(p, 'LOC:IST-F3');
-    expect(await within(p).findByText(/Freze 3 \(F3\)/)).toBeTruthy();
-    okut(p, 'CMD:MIKTAR:2');
+    expect(await within(p).findByText('Freze 3 istasyonuna haber gider')).toBeTruthy();
+    // İki etiket de okununca kod alanı kalkar; el okuyucu pencerede dinlenir.
+    const elOkuyucu = (kod: string) => { for (const h of [...kod, 'Enter']) fireEvent.keyDown(p, { key: h }); };
+    elOkuyucu('CMD:MIKTAR:2');
     await waitFor(() => expect((within(p).getByLabelText(/Alınan miktar/) as HTMLInputElement).value).toBe('2'));
-    okut(p, 'CMD:KAYDET');
+    elOkuyucu('CMD:KAYDET');
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/teslim-kutusu/okutarak-al')?.govde)
       .toMatchObject({ kod: 'LOT:LT-7', yerKodu: 'LOC:IST-F3', istasyonId: 2, partiId: 7, statuId: null, miktar: '2' }));
   });

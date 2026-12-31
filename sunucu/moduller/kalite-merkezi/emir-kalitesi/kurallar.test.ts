@@ -4,7 +4,7 @@ import type { KmNumuneKurali } from '#paylasilan/sozlesme/kalite-merkezi-studyo.
 import type { KmEmirAdimi } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
 import type { MuayenePlani } from '../kurallar.ts';
 import {
-  adimHali, kaliteIsiVar, kararinPaketi, lotHali, lotNumuneleri, parcaYeriVar, partiHesabi, partiSayimlari, planEksigi, siradakiKaliteIsi, sonLotKararlari, uretimNumuneleri, type KaliteBalonu, type LotKarariOzeti, type PartiGirdisi, type ParcaOlcumu,
+  adimHali, kaliteIsiVar, kararinPaketi, lotHali, lotNumuneleri, lotOlcuSecimi, parcaYeriVar, partiHesabi, partiSayimlari, planEksigi, siradakiKaliteIsi, lotGecmisleri, uretimNumuneleri, type KaliteBalonu, type LotKarariOzeti, type PartiGirdisi, type ParcaOlcumu,
 } from './kurallar.ts';
 
 const balon = (id: number, ek: Partial<KaliteBalonu> = {}): KaliteBalonu => ({ id, no: id, kritik: false, sinif: null, alt: '9.95', ust: '10.05', ...ek });
@@ -27,6 +27,11 @@ describe('5682 emrin kalite sayfası: hangi parçalar ölçülür', () => {
     assert.deepEqual(siralar(uretimNumuneleri([kural('sure', { n: 60 }), kural('vardiya'), kural('aql')], BALONLAR, 10)), []);
     assert.deepEqual(siralar(uretimNumuneleri([kural('her', { n: 20 }), kural('son')], BALONLAR, 1)), [1], 'tek parçalık emir');
     assert.deepEqual(uretimNumuneleri([kural('ilk', { balonlar: [9] })], BALONLAR, 10).numuneler, [], 'ölçüsü olmayan kural parça istemez');
+  });
+  test('kontrol lotunun ölçüleri: kuralın seçimi geçer; sıkılaştırılmışta ve adımda karşılığı kalmamış seçimde bütün ölçüler istenir', () => {
+    const s = (balonlar: KmNumuneKurali['balonlar'] | null, siki: boolean) => { const x = lotOlcuSecimi(balonlar === null ? undefined : { balonlar }, siki, BALONLAR); return [x.balonlar.map((b) => b.id), x.cikarilan]; };
+    assert.deepEqual([s([3], false), s('kritik', false), s([9], false), s(null, true)], [[[3], false], [[1], false], [[1, 2, 3], false], [[1, 2, 3], false]]);
+    assert.deepEqual([s([3], true), s([1, 2, 3], true), s('hepsi', true)], [[[1, 2, 3], true], [[1, 2, 3], false], [[1, 2, 3], false]]);
   });
   test('kontrol lotu: her sınıf kendi adedi kadar parçada; lottan büyük numune lota iner; plansız küçük lotta her parça', () => {
     const n = lotNumuneleri(PLAN, BALONLAR, 100);
@@ -80,6 +85,13 @@ describe('5682 partinin ölçüm sayacı', () => {
     const p = parti({ kalite: true, plan: PLAN, balonlar: new Map(iki.map((b) => [b.id, b])), numuneler: lotNumuneleri(PLAN, iki, 10), olcumler: [olcum(1, 1, '11'), olcum(1, 4, '11'), olcum(2, 2, '11')] });
     assert.deepEqual(p.siniflar?.map((s) => [s.sinif, s.n, s.ac, s.bulunan]), [['Kritik', 5, 0, 1], ['Majör', 3, 1, 1], ['Minör', 2, 1, 0]]);
   });
+  test('lot kuralında hiçbir ölçüsü seçilmeyen sınıf istenmedi sayılır, yine de ölçülüp sınır dışı çıkarsa yazılır; adımda ölçüsü olmayan sınıf sayısını korur', () => {
+    const secilen = [BALONLAR[1]!, BALONLAR[2]!], ek = { kalite: true, plan: PLAN, istenen: secilen, numuneler: lotNumuneleri(PLAN, secilen, 10) };
+    const s = (x: Partial<PartiGirdisi>) => parti({ ...ek, ...x }).siniflar?.map((c) => [c.sinif, c.n, c.bulunan]);
+    assert.deepEqual(s({}), [['Kritik', null, null], ['Majör', 3, 0], ['Minör', 2, 0]]);
+    assert.deepEqual(s({ olcumler: [olcum(1, 1, '11')] })?.[0], ['Kritik', null, 1]);
+    assert.deepEqual(s({ balonlar: new Map(secilen.map((b) => [b.id, b])) })?.[0], ['Kritik', 5, 0], 'gözle bulunan kusur yazılabilsin');
+  });
 });
 
 const hal = (ek: Partial<Parameters<typeof adimHali>[0]> = {}) => adimHali({ tur: 'uretim', balon: 3, planli: true, durduruldu: false, basladi: true, partiler: [parti()], ...ek });
@@ -125,8 +137,8 @@ describe('5682 terminalin lot kararı', () => {
   });
   test('partinin son kararı geçer; öteki partinin kararı karışmaz; bozuk kayıt atlanır', () => {
     const k = (anahtar: string, no: string, sonuc: string, tarih = '2026-12-01') => ({ kaynakAnahtari: anahtar, no, karar: sonuc, tarih, muayeneci: 'ORN' });
-    const m = sonLotKararlari([k('tmi-ie-7-p1:3', 'LOT-26-10', 'Kabul'), k('tmi-ie-7-p1:1', 'LOT-26-9', 'Ret'), k('tmi-ie-7-p2:1', 'LOT-26-11', 'Ret'), k('tmi-ie-7-p2:1', 'LOT-26-12', 'Beklemede'), k('elle', 'LOT-26-13', 'Kabul')]);
+    const m = lotGecmisleri([k('tmi-ie-7-p1:3', 'LOT-26-10', 'Kabul'), k('tmi-ie-7-p1:1', 'LOT-26-9', 'Ret'), k('tmi-ie-7-p2:1', 'LOT-26-11', 'Ret'), k('tmi-ie-7-p2:1', 'LOT-26-12', 'Beklemede'), k('elle', 'LOT-26-13', 'Kabul')]);
     assert.deepEqual([...m.keys()], [7]);
-    assert.deepEqual(m.get(7)!.map((x) => [x.parti, x.no, x.sonuc]).sort(), [[1, 'LOT-26-10', 'Kabul'], [2, 'LOT-26-11', 'Ret']]);
+    assert.deepEqual(m.get(7)!.map(({ karar: x }) => [x.parti, x.no, x.sonuc]).sort(), [[1, 'LOT-26-10', 'Kabul'], [2, 'LOT-26-11', 'Ret']]);
   });
 });

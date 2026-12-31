@@ -1,4 +1,5 @@
 // 5383'ün stok denemelerinin ortak kurulumu: uygunsuzluk açma ve kapatma, kararı beklenen sayım, ilk parça kararı. Veriler uydurmadır (ORN-).
+import assert from 'node:assert/strict';
 import { kmEtkilenenSorusu, type KmKarantinaPartileriCevabi, type KmOnaylaCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { type EtkilenenSecim, type EtkilenenSoru, ilkSatirlar } from './etkilenen-cevap-ortak.test.ts';
@@ -24,10 +25,14 @@ export function uygunsuzlukKarariOrtami(onek: string) {
   };
   // Uygunsuzluğu açar ya da verilen alanlarını değiştirir; ekrana dönen ileti döner. Hangi parça olduğu sorulursa sec cevaplar; verilmezse
   // işlenmemişten başlayarak kırmızı olmayan parça yazılır.
-  const yaz = async (kimlik: string, alanlar: Record<string, unknown>, sec: (s: EtkilenenSoru) => EtkilenenSecim = ilkSatirlar): Promise<Omit<KmOnaylaCevabi, 'surum'>> => {
+  const yaz = async (kimlik: string, alanlar: Record<string, unknown>, sec: (s: EtkilenenSoru) => EtkilenenSecim = ilkSatirlar): Promise<Omit<KmOnaylaCevabi, 'etiketler' | 'surum'>> => {
     let c = await dene(kimlik, alanlar);
     if (c.soru !== null) c = await dene(kimlik, alanlar, sec(c.soru));
-    const { surum: _surum, ...ileti } = await olur(Promise.resolve(c));
+    const { surum: _surum, etiketler, ...ileti } = await olur(Promise.resolve(c));
+    // Kırmızıya parça ayrıldıysa yeni etiketi gelir, stok değişmediyse gelmez; hangi etiket olduğu ncr-karantina testindedir.
+    const soz = ileti.bilgi ?? ileti.uyari ?? '';
+    if (/hiçbir parça ayrılmadı|stok değişmedi/.test(soz)) assert.equal(etiketler, undefined, soz);
+    for (const e of etiketler ?? []) assert.equal(e.tur, 'kalite-durum');
     return ileti;
   };
   // Emir verilirse (lotun emri) açılışın hareketi onu taşır; verilmezse uygunsuzluk yalnız lot numarasıyla açılır.

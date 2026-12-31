@@ -1,7 +1,7 @@
 import type { TeklifFormuAlanAnahtari, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu } from '#paylasilan/sozlesme/siparisler.ts';
 import type { FormBlogu, KalemSatiri, KalemSutunu, Kutu, KutuOgesi, ToplamSatiri } from '#paylasilan/satin-alma-form-pdf.ts';
 import type { BelgeLogosu, FormKagidi } from '../../ortak/pdf/index.ts';
-import { FORM_SOZLERI, type FormVerisi, alanBasilir, alanDegeri, alanEtiketi, alanlariDoldur, formSayisi, formTarihi, hitap } from './teklif-formu.ts';
+import { FORM_SOZLERI, type FormVerisi, alanBasilir, alanDegeri, alanEtiketi, alanlariDoldur, formSayisi, formTarihi, gecerliliksizMetin, hitap } from './teklif-formu.ts';
 
 export interface TeklifPdfGirdisi { dil: TeklifFormuDili; icerik: TeklifFormuIcerigi; kurum: TeklifFormuKurumu; veri: FormVerisi; logo: string | null }
 
@@ -56,7 +56,7 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
   const b = (k: TeklifFormuAlanAnahtari) => alanBasilir(icerik, k);
   const e = (k: TeklifFormuAlanAnahtari) => alanEtiketi(icerik, k, dil);
   const musteriAd = alanDegeri(icerik, 'musteriUnvan', veri.musteri.ad);
-  const doldur = (m: string) => alanlariDoldur(m, {
+  const doldur = (m: string) => alanlariDoldur(veri.gecerlilik === null ? gecerliliksizMetin(m) : m, {
     musteri: musteriAd ?? '', yetkili: hitap(veri.ilgili, musteriAd, dil), teklifNo: veri.no, gecerlilik: formTarihi(veri.gecerlilik, dil),
     teslimGun: veri.teslimGun === null ? '—' : String(veri.teslimGun),
   });

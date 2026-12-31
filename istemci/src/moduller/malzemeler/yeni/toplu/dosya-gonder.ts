@@ -1,6 +1,7 @@
 // Seçilen dosyaların sırayla karta gitmesi. Bir dosyanın reddi ötekileri durdurmaz; oturum, yetki ve bağlantı sorunu sırayı durdurur.
 import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { DosyaHatasi, malzemeBelgeleriOku, malzemeBelgesiYukle, sha256 } from '../../../cizimler/disari.ts';
+import { gonderimSirasi } from '../sihirbaz/cizim-rafi.ts';
 import { gonderilir, type EklenenDosya, type Hedef } from './dosya-esleme.ts';
 
 export interface GonderimOrtami {
@@ -23,7 +24,7 @@ async function gonder(x: EklenenDosya, { no, hedef, yeniKart }: { no: number; he
 }
 
 export async function dosyalariGonder(o: GonderimOrtami): Promise<string | null> {
-  const sira = o.liste().filter(gonderilir).map((x) => x.anahtar);
+  const sira = gonderimSirasi(o.liste().filter(gonderilir)).map((x) => x.anahtar);
   let ustUste = 0;
   for (const anahtar of sira) {
     if (o.durdurulduMu()) return 'Durduruldu.';
