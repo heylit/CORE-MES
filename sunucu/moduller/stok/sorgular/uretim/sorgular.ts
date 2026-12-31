@@ -1543,14 +1543,15 @@ export const geriAlinmamisHurdaCikislari = (db: Db, uretimEmriId: number, isEmri
 // Ailenin geri alınmamış hurdaları: takas false ise hammaddeden düşülenler, true ise kardeşin parçasından düşülmüş olanlar. En yeni önce.
 export const HURDA_TAKASI = ' · kardeş partinin parçasından';
 export interface AileHurdasi extends GeriAlinacakCikis { isEmriId: number; uretimEmriId: number; malzemeId: number; aciklama: string }
-export const ailedenHurdalar = (db: Db, emirler: readonly number[], takas: boolean): Promise<AileHurdasi[]> =>
+// eksiler: lotsuz eksiye yazılmış olanlar da.
+export const ailedenHurdalar = (db: Db, emirler: readonly number[], takas: boolean, eksiler = false): Promise<AileHurdasi[]> =>
   db.sorgu(
     `SELECT h.id, h.is_emri_id AS "isEmriId", h.uretim_emri_id AS "uretimEmriId", h.malzeme_id AS "malzemeId", h.miktar::text AS miktar, h.kaynak_konum_id AS "konumId", h.parti_id AS "partiId",
             h.kaynak_statu_id AS "statuId", COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu", h.onayli_eksi AS "onayliEksi", h.aciklama FROM stok_hareketi h
       WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'fire' AND h.uretim_emri_id = ANY($1::int[]) AND h.is_emri_id IS NOT NULL AND starts_with(h.aciklama, $2)
-        AND CASE WHEN $4 THEN h.kaynak_statu_id IS NOT NULL AND right(h.aciklama, length($3)) = $3 ELSE h.kaynak_statu_id IS NULL END
+        AND CASE WHEN $4 THEN h.kaynak_statu_id IS NOT NULL AND right(h.aciklama, length($3)) = $3 ELSE h.kaynak_statu_id IS NULL OR ($5 AND h.onayli_eksi AND h.parti_id IS NULL) END
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
-      ORDER BY h.id DESC`, [emirler, HURDA_ACIKLAMASI, HURDA_TAKASI, takas]);
+      ORDER BY h.id DESC`, [emirler, HURDA_ACIKLAMASI, HURDA_TAKASI, takas, eksiler]);
 // Payını aşan hurdanın, kardeş partinin artanı beklenirken lotsuz eksiye yazılan çıkışı.
 export const KARDESTEN_BEKLENEN = ' · kardeş partinin artanı bekleniyor';
 // Hatalı parçanın döndüğü adımda sayılan hurdanın çıkışı bu ekle yazılır; eksiz çıkış eski kuralındır, yeri değiştirilmez (5334).
