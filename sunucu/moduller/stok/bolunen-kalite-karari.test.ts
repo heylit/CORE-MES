@@ -8,7 +8,7 @@ import type { Emir } from './karar-eksisi-ortak.test.ts';
 
 // 5795: kol üst işin lotundan saydıktan sonra lotun kararı değişir. Kolun sonraki operasyonu ve ürünü yeni kararı taşır, üst iş yalnız kendi parçasını alır.
 // k kol (30), u üst iş (5): k30 OP 20'yi, k>30 OP 30'u sayar. qR lotun hepsi, yR12 son yerden başlayarak 12'si; B karar bekliyor, R red, o şartlı, S serbest.
-// a: kolda bir parça hatalı ayrılır, hurda olur. İki kollu dizide (M) kol 20, ikinci kol m 10.
+// a: kolda bir parça hatalı ayrılır, hurda olur. u-5 sayımdan 5 düşer. İki kollu dizide (M) kol 20, ikinci kol m 10.
 const KALITE = { B: 'karar_bekliyor', R: 'red', o: 'sartli', S: 'serbest' } as const satisfies Record<string, KaliteDurumu>;
 describe('bölünen işte lotun sonradan değişen kararı', { timeout: 420_000 }, () => {
   const t = bolunenKirmiziOrtami('stok_bolunen_karar');
@@ -50,9 +50,10 @@ describe('bölünen işte lotun sonradan değişen kararı', { timeout: 420_000 
     for (const [ad, e] of Object.entries(isler)) if (ad !== 'u') await t.olur(t.istek('yonetici', 'POST', `/adimli-emirler/${String(e.id)}/birlesme-plani`, { birlesmeOpNo: null, surum: await t.surumu(e.id) }));
     const yer = baska ? await t.istasyon('talasli') : undefined;
     for (const x of adimlar.slice(ikiKollu ? 1 : 0)) {
-      const m = /^([kumqya])(>?)([BRoS]?)(\d*)$/.exec(x)!;
+      const m = /^([kumqya])(>?)([BRoS]?)(-?\d*)$/.exec(x)!;
       if (m[1] === 'a') await ayir(isler['k']!);
       else if (m[1] === 'q' || m[1] === 'y') await cevir(KALITE[m[3] as keyof typeof KALITE], m[1] === 'q' ? 35 : Number(m[4]));
+      else if (m[4]!.startsWith('-')) await t.yurut(isler[m[1]!]!, `${m[2] === '' ? '20' : '30'}${m[4]!}`);
       else await t.say(isler[m[1]!]!, m[2] === '' ? 20 : 30, Number(m[4]), m[2] === '' ? undefined : yer);
     }
     await t.defter();
@@ -71,4 +72,12 @@ describe('bölünen işte lotun sonradan değişen kararı', { timeout: 420_000 
     ['üst işin sayacağı sonradan reddedilir', 'B k30 yR12 yo5 u5 u>5 k>30', 'ürün karar_bekliyor 23, ürün red 7, ürün sartli 5'],
     ['karardan sonra kolda parça ayrılır', 'R k22 yo5 a k7 k>29 u5 u>5', 'ürün red 29, ürün sartli 5'],
   ] as [string, string, string, boolean?][]) test(ad, async () => { assert.equal(await kos(dizi, baska === true), beklenen); });
+  // 5801: üst işin geri alınan parçası istasyonda dururken kol kendi lotundan sayar; kim önce sayarsa saysın sonradan reddedilen lottan serbest ürün çıkmaz.
+  for (const baska of [false, true]) test(`5801: geri alınan sayımdan sonra herkes kendi parçasını sayar${baska ? ' (OP 30 başka istasyonda)' : ''}`, async () => {
+    for (const [dizi, beklenen] of [
+      ['S u5 u-5 k30 u5 k>30 u>5', 'ürün serbest 35'], ['S u5 u-5 k30 u5 qR k>30 u>5', 'ürün red 35'], ['S u5 u-2 k30 u2 qR u>5 k>30', 'ürün red 35'],
+      ['S k30 u5 k-10 k10 qR k>30 u>5', 'ürün red 35'], ['S u5 u-5 k10 u5 k20 qo u>5 k>30', 'ürün sartli 35'], ['S M m10 m-10 k20 m10 u5 qR m>10 k>20 u>5', 'ürün red 35'],
+      ['S M u5 u-5 m10 k20 u5 qR m>10 k>20 u>5', 'ürün red 35'],
+    ] as const) assert.equal(await kos(dizi, baska), beklenen, dizi);
+  });
 });
