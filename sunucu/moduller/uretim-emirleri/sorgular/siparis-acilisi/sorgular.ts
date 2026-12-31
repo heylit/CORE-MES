@@ -121,9 +121,9 @@ export function malzemeyiIsteyenEmirler(db: Db, malzemeNolari: readonly number[]
 }
 
 // 4309 D2: verilen emirleri besleyen, iptal olmayan alt parça emirleri.
-export function besleyenAcikEmirler(db: Db, emirIdleri: readonly number[]): Promise<{ besledigiEmirId: number; no: string; adet: number }[]> {
+export function besleyenAcikEmirler(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; besledigiEmirId: number; no: string; adet: number; malzemeNo: number | null; durum: string }[]> {
   return db.sorgu(
-    `SELECT besledigi_emir_id AS "besledigiEmirId", emir_no AS no, adet FROM uretim_emri
+    `SELECT id, besledigi_emir_id AS "besledigiEmirId", emir_no AS no, adet, malzeme_no AS "malzemeNo", durum FROM uretim_emri
       WHERE besledigi_emir_id = ANY($1::int[]) AND durum <> 'iptal' ORDER BY id`,
     [[...emirIdleri]],
   );

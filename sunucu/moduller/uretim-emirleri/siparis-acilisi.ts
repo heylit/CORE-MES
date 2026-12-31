@@ -47,6 +47,8 @@ export interface SiparisAcilisiCozuculeri {
     serbest: (db: Db, malzemeNolari: readonly number[], g: {
       haricEmirler?: readonly number[]; ekKalemler?: readonly { satirId: number; malzemeNo: number; miktar: number }[];
     }) => Promise<Map<number, { serbest: number; bekleyen: number }>>;
+    // Emrin henüz verilmemiş, kendisine de ayrılmamış ihtiyacı (5688).
+    bekledigi: (db: Db, malzemeNolari: readonly number[], emirIdleri: readonly number[]) => Promise<{ emirId: number; malzemeNo: number; miktar: number }[]>;
   };
 }
 let cozucu: SiparisAcilisiCozuculeri | null = null;
@@ -277,9 +279,9 @@ async function ac(
   }
   for (const id of esle.iptal) await iptalEt(db, kullanici, id);
   const alt = await acilisKararlari(db, esle.ac.map((p) => ({ ...p, secimler: partininSecimleri(altParcaSecimleri, p) })), {
-    kilitle: true, eskiler: esle.bagla.map((b) => ({ emirId: b.emirId, kalemSira: b.parti.kalemSira, malzemeNo: b.parti.malzemeNo, emirTuru: b.parti.emirTuru, rotaId: b.parti.rotaId })),
+    kilitle: true, eskiler: esle.bagla.map((b) => ({ emirId: b.emirId, kalemSira: b.parti.kalemSira })),
   });
-  uyarilar.push(...alt.uyarilar);
+  uyarilar.push(...[...alt.eskiUyarilari.values()].flat());
   // Stok hesabından sonra dağıtılır: hesap yeniden bağlanan emri kendi numarasıyla tanır.
   for (const b of esle.bagla) {
     const [e] = await s.siparisEmirleriKilitle(db, [b.emirId]);
