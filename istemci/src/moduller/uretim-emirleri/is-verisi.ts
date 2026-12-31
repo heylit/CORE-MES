@@ -11,7 +11,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { hazirlikOzeti, tedarikMetni, type Adim } from './adim-tablosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { parcaGruplari } from './dal-gruplari.ts';
+import { kisaIsAdi, parcaGruplari } from './dal-gruplari.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from './gorunum.ts';
 import { MADDE } from './hazirlik-bilgisi.ts';
 import type { maddeGorunumu } from './hazirlik-maddeleri.ts';
@@ -68,7 +68,7 @@ export function oncekiIsler(is: IsEmri | null, isler: readonly IsEmri[], adimlar
   const grup = parcaGruplari(isler)?.find((g) => g.isler.some((i) => i.id === is.id))?.isler ?? isler;
   const ondeki = grup.filter((i) => i.sira < is.sira && i.durum !== 'iptal');
   const verenler = ondeki.filter((i) => i.kismiKatilimOpNo === is.opNo)
-    .map((i): OncekiIs => ({ ad: `OP ${String(i.dal?.kaynakOpNo ?? i.opNo)} ${i.ad}`, a: adimlar.find((x) => x.isEmriId === i.id) ?? null, bitti: i.durum === 'tamam' }));
+    .map((i): OncekiIs => ({ ad: `${i.dal == null ? kisaIsAdi(i) : `OP ${String(i.dal.kaynakOpNo)}`} ${i.ad}`, a: adimlar.find((x) => x.isEmriId === i.id) ?? null, bitti: i.durum === 'tamam' }));
   const bitmeyen = verenler.filter((v) => !v.bitti);
   return { verenler, bitmeyen, belirsiz: bitmeyen.length === 0 && ondeki.some((i) => i.durum !== 'tamam') };
 }
