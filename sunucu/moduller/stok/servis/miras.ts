@@ -288,19 +288,16 @@ export async function elledenGelecek(db: Db, y: UretimYazimi, k: { malzemeId: nu
   const stoktan = parti === undefined || k.miras !== undefined || eksik <= 0n ? null : await stoktanGelecek(db, { kol: y.uretimEmriId, parti, yazilan }, k.malzemeId, k.statuId);
   return stoktan === null ? 0n : sifirdan(eksik - stoktan);
 }
-// Kararla hurda olan parça önceki operasyondan geçmiştir: o operasyondan, parçanın ayrıldığı adıma gerekmeyen adet. Kalanı hammaddeden düşebilir.
+// Kararla hurda olan parça önceki operasyondan geçmiştir: o operasyondan (opNo; dallı rotada parçanın geldiği dalın sonu), parçanın ayrıldığı adıma gerekmeyen adet. Kalanı hammaddeden düşebilir.
 // sayilacak: bunun o operasyonda daha sayılmamış olanı. Hepsi sayılmışsa parça ancak elle çevrildiği hâldedir.
-export async function oncekindenGelecek(db: Db, y: UretimYazimi, oncekiOp?: number): Promise<{ gelecek: bigint; sayilacak: bigint }> {
+export async function oncekindenGelecek(db: Db, y: UretimYazimi, opNo: number | null): Promise<{ gelecek: bigint; sayilacak: bigint }> {
   const yok = { gelecek: 0n, sayilacak: 0n };
   const parca = y.parcaninAdimi;
+  if (opNo === null) return yok;
   if (parca === undefined) {
-    const op = y.isEmriId == null ? undefined : oncekiOp ?? (await adimBilgisi(db, y.isEmriId))?.oncekiOpNolari.at(-1);
-    if (op === undefined) return yok;
-    const { sayilacak } = await oncekiAdimdaki(db, y.uretimEmriId, op);
+    const { sayilacak } = await oncekiAdimdaki(db, y.uretimEmriId, opNo);
     return { gelecek: sayilacak, sayilacak };
   }
-  const opNo = oncekiOp ?? (await adimBilgisi(db, parca.isEmriId))?.oncekiOpNolari.at(-1);
-  if (opNo === undefined) return yok;
   const { toplam, sayilacak, hedefler } = await oncekiAdimdaki(db, parca.uretimEmriId, opNo);
   const gelecek = sifirdan(toplam - BigInt(hedefler.get(parca.isEmriId) ?? 0) * 1000n);
   return { gelecek, sayilacak: enAzi(gelecek, sayilacak) };

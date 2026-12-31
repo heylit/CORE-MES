@@ -57,6 +57,7 @@ import { ondenGelenKusur } from './bas-operasyon.ts';
 import { artanPayiGecir } from './emir-kapanisi.ts';
 import { adimParcasininEmirleri } from './uretim-hazirligi.ts';
 import {
+  adimaGelenParcalar,
   hatalininAdimi,
   type HurdaDuzeltmesi,
   donenHurdasi,
@@ -246,10 +247,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     for (const kart of y.lotsuzDusen!) await ilerleyinceEksiyiKapat(db, g.kisiId, g.uretimEmriId, kart);
     // 5619: sayılmadan fasona giden parça istasyonda lotsuz eksi bırakır; sayım parçayı üretim lotuna yazdığından eksi kendiliğinden kapanmaz.
     if (fark > 0n && statuId !== null) await sayilanlaGidisEksisiniKapat(db, g.kisiId, g.uretimEmriId, { konumId, statuId });
-    // Azaltmada dönen parça önceki operasyonun çıkışıdır.
-    const oncekiOp = fark < 0n ? bilgi?.oncekiOpNolari.at(-1) : undefined;
-    const eksiHali = fark > 0n ? statuId : oncekiOp === undefined || adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: malzemeId, opNo: oncekiOp, uretimEmriId: g.uretimEmriId });
-    if (eksiHali !== null) await hurdaninEksisiniKapat(db, g.kisiId, g.uretimEmriId, eksiHali);
+    // Azaltmada dönen parça bu operasyona gelen hâldedir.
+    const gelenler = fark > 0n ? [statuId] : bilgi === null ? [] : (await adimaGelenParcalar(db, malzemeId, bilgi, g.uretimEmriId, null)).parcalar.map((p) => p.statuler[0] ?? null);
+    for (const eksiHali of new Set(gelenler)) if (eksiHali !== null) await hurdaninEksisiniKapat(db, g.kisiId, g.uretimEmriId, eksiHali);
     if (fark > 0n && statuId !== null) await ayrilanlarinEksisiniKapat(db, g.kisiId, g.uretimEmriId);
     if (fark > 0n) for (const ileti of [...await korumali(() => kusurluGecisiYaz(db, g)), ...await ustIstekiKirmizilar(db)]) y.uyarilar!.add(ileti);
     if (fark > 0n) for (const ileti of await korumali(() => sayilanReddiniYaz(db, g.kisiId, g.uretimEmriId, statuId))) y.uyarilar!.add(ileti);
