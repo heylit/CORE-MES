@@ -267,7 +267,7 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
   const sonra = gecis.yerler(), hesap = (h: Hal): Omit<HalHesabi, 'malzemesiBekleyen'> => ({
     once: once.filter((y) => h.adimlar.includes(y.adim)), sonra: sonra.filter((y) => h.adimlar.includes(y.adim)), stok: stok.get(h)!.pay, ilerideBekleyen: gecis.ilerideBekleyen(h.adimlar),
   });
-  const disaridan = await disaridanGirenler(db, { sahip, isEmriId, haller, gecis });
+  const disaridan = await disaridanGirenler(db, { sahip, isEmriId, haller, gecis, retMi: ret });
   const dagilim = kararDagilimi(haller.map((h, i) => ({ ...hesap(h), malzemesiBekleyen: disaridan.bekleyen[i]! })), { ret, birebir: gecis.birebir(), kalanKarar: disaridan.bekleyenVar ? 'bilinmiyor' : gecis.kalanKarar() });
   // Şartlı malzemeyle yapılmış olabilecek, şartlısı burada ve ilerisinde durmayan parça.
   for (const [i, h] of haller.entries()) {
