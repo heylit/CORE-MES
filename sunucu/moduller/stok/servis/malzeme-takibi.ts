@@ -106,10 +106,14 @@ async function izleriOku(db: Db, g: Gorus, s: { istekler: readonly number[]; tes
     const iptal = uyeler.every((u) => u.durum === 'iptal') && !parcalar.some((p) => p.hal === 'alindi' || p.hal === 'yolda' || p.hal === 'sepette');
     const son = acik.at(-1)?.durum;
     const kapananlar = uyeler.filter((u) => u.durum === 'iptal');
-    const iptalKalan = iptal ? 0n : kapananlar.reduce((n, u) => { const k = binde(u.miktar) - giden(u.id, 'yolda') - giden(u.id, 'teslim'); return k > 0n ? n + k : n; }, 0n);
+    const bekleyen = zincirinBekleyeni(uyeler.map((u) => ({ durum: u.durum, miktar: u.miktar, gonderilen: giden(u.id, 'yolda') + giden(u.id, 'teslim') })), sepette.reduce((n, x) => n + binde(x.miktar), 0n));
+    // Alma geri alınınca ilk istek bütün miktarıyla yeniden bekler, kalanın isteğini sistem kapatır; o iptal kişinin iptali değildir.
+    const karsiliksiz = parcalar.reduce((n, p) => (p.hal === 'alindi' || p.hal === 'yolda' || p.hal === 'sepette' ? n - binde(p.miktar) : n), binde(kok.miktar) - bekleyen);
+    const kapanan = iptal ? 0n : kapananlar.reduce((n, u) => { const k = binde(u.miktar) - giden(u.id, 'yolda') - giden(u.id, 'teslim'); return k > 0n ? n + k : n; }, 0n);
+    const iptalKalan = kapanan < karsiliksiz ? kapanan : karsiliksiz;
     return {
       anahtar: `i${String(kok.id)}`, no, ...malzeme(kok.malzemeId), istenen: metin(kok.miktar),
-      bekleyen: bindenMetin(zincirinBekleyeni(uyeler.map((u) => ({ durum: u.durum, miktar: u.miktar, gonderilen: giden(u.id, 'yolda') + giden(u.id, 'teslim') })), sepette.reduce((n, x) => n + binde(x.miktar), 0n))),
+      bekleyen: bindenMetin(bekleyen),
       stokYok: son === 'stok_yok', hazirlik: son === 'hazirlaniyor' || son === 'hazirlandi' ? son : null, isteyen: kisi(kok.kisiId), acilis: kok.acilis,
       nereden: kok.kaynakIstasyonId === null ? 'Depo' : istasyonlar.get(kok.kaynakIstasyonId) ?? '', nereye: kok.istasyonId === null ? kisiler.get(kok.kisiId) ?? '' : istasyonlar.get(kok.istasyonId) ?? '',
       depodan: kok.kaynakIstasyonId === null, depoya: false, ...isi(kok.uretimEmriId), op: kok.uretimEmriId === null ? null : opMetni(istegiAcanOplar(kok, kok, receteAdimlari(kok.uretimEmriId))),

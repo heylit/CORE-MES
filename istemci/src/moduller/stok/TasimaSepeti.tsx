@@ -190,7 +190,8 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
   });
   // Hedef okutulunca form okuyucunun altında açılır; telefonda ekranın dışında kalıp "bir şey olmadı" sanılıyordu.
   const kok = useRef<HTMLFormElement>(null);
-  useEffect(() => { kok.current?.scrollIntoView?.({ block: 'start' }); }, []);
+  // Reddedilince neden formun başında yazar ve ekrana gelir; uzun sepette aşağıda kalıp görünmüyordu.
+  useEffect(() => { kok.current?.scrollIntoView?.({ block: 'start' }); }, [reddedilen]);
   const okutuldu = useRef(false);
   useEffect(() => {
     if (!okutma) return;
@@ -203,17 +204,30 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
   }, [okutma, satirlar]);
   const cikariliyor = useSepettenCikariliyor();
   const gonderilen = useRef(gonder);
+  const silmeyiBekledi = useRef(false);
   useEffect(() => {
-    if (gonder === gonderilen.current || cikariliyor) return;
+    if (gonder === gonderilen.current) return;
+    if (cikariliyor) { silmeyiBekledi.current = true; return; }
     gonderilen.current = gonder;
+    // Kaydet silmeyi beklediyse ve satır çıkarılamadıysa istenmeyen satır da giderdi; kişi hatayı görür, yeniden basar.
+    const cikmadi = silmeyiBekledi.current && istemci.getMutationCache().findAll({ mutationKey: CIKARMA_ANAHTARI }).at(-1)?.state.status === 'error';
+    silmeyiBekledi.current = false;
+    if (cikmadi) return;
     if (secilen.length > 0 && !birak.isPending && soru === null) birak.mutate(null);
-  }, [gonder, secilen.length, birak, soru, cikariliyor]);
+  }, [gonder, secilen.length, birak, soru, cikariliyor, istemci]);
   const basladi = useRef(false);
   useEffect(() => { if (hemen && !basladi.current) { basladi.current = true; birak.mutate(null); } }, [hemen, birak]);
   const yerAdi = hedefAdi(hedef), cok = satirlar.length > 1;
   const kalan = satirlar.filter((s) => !secim[s.id]?.secili && baskaYere(s, hedef));
   return (
     <form ref={kok} className="tc-okp-birak tc-stok-birakma" aria-label={`Buraya bırak: ${hedefMetni(hedef)}`} onSubmit={(o) => { o.preventDefault(); if (secilen.length > 0 && !cikariliyor) birak.mutate(null); }}>
+      {reddedilen.length > 0 && (
+        <section className="tc-stok-sonuc-karti" data-ton="yapilmadi" role="alert" aria-label="İşlem sonucu">
+          <div className="tc-stok-sonuc-bas"><Simge ad="alert" boyut="b" /><div><span className="tc-stok-sonuc-etiket">Yapılmadı</span><strong>Bırakılamadı, stok yerinde</strong></div></div>
+          <ul className="tc-stok-sonuc-satirlar">{reddedilen.map((h) => <li key={h}>{h}</li>)}</ul>
+          <p className="tc-stok-not">Başka yer okutun ya da miktarı düzeltip yeniden deneyin.</p>
+        </section>
+      )}
       <ul aria-label="Bırakılacaklar">
         {satirlar.map((s) => {
           const x = secim[s.id] ?? { secili: false, miktar: '' }, ad = satirAdi(s);
@@ -226,21 +240,14 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
                   sag={x.secili ? <Adet etiket={`${ad} miktarı`} deger={x.miktar} yaz={(m) => ayar(s.id, { miktar: m })} birim={s.birim} enCok={Number(s.miktar)} /> : <b>{kacMetni(s)}</b>} />
                 {parcali && <small>Kalanı sepette kalır</small>}
                 {x.secili && <KartFazlasi s={s} fazlalar={fazlalar} />}
+                {x.secili && baskaYere(s, hedef) && <Soz simge="alert" ton="uyari">Bu malzemenin gideceği yer {s.hedef!.ad ?? s.hedef!.kod}.</Soz>}
               </div>
             </li>
           );
         })}
       </ul>
-      {!cok && satirlar[0] !== undefined && baskaYere(satirlar[0], hedef) && <Soz simge="alert" ton="uyari">Bu malzemenin gideceği yer {satirlar[0].hedef!.ad ?? satirlar[0].hedef!.kod}.</Soz>}
       {cok && kalan.length > 0 && <Soz simge="pin">İşaretsiz olanın gideceği yer başka; buraya bırakacaksanız işaretleyin.</Soz>}
       {kisiHedefiMi(hedef) && <Soz simge="user">{ELDEN_NOTU(hedef.alici.ad)}</Soz>}
-      {reddedilen.length > 0 && (
-        <section className="tc-stok-sonuc-karti" data-ton="yapilmadi" role="alert" aria-label="İşlem sonucu">
-          <div className="tc-stok-sonuc-bas"><Simge ad="alert" boyut="b" /><div><span className="tc-stok-sonuc-etiket">Yapılmadı</span><strong>Bırakılamadı, stok yerinde</strong></div></div>
-          <ul className="tc-stok-sonuc-satirlar">{reddedilen.map((h) => <li key={h}>{h}</li>)}</ul>
-          <p className="tc-stok-not">Başka yer okutun ya da miktarı düzeltip yeniden deneyin.</p>
-        </section>
-      )}
       <div className="tc-okp-birak-son">
         <Dugme simge="x" aria-label="Başka yer seç" title="Başka yer seç" onClick={vazgec} />
         <Dugme tur="birincil" type="submit" simge="check" yukleniyor={birak.isPending} disabled={secilen.length === 0 || cikariliyor}>{yerAdi}: bırak{cok ? ` (${String(secilen.length)})` : ''}</Dugme>

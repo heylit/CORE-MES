@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OkutCozCevabi, SepetEkleGovdesi, SepetSatiri, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -89,7 +90,7 @@ function ciz(kullanici: Kullanici, yollar: Record<string, (govde: unknown) => Re
   const eylem = ustEylemler.find((e) => e.anahtar === 'malzeme-teslim')!;
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const sepetEylemi = ustEylemler.find((e) => e.anahtar === 'tasima-sepeti')!;
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici>{sepetDugmesi && <sepetEylemi.dugme />}<eylem.dugme /></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><MemoryRouter><BildirimSaglayici>{sepetDugmesi && <sepetEylemi.dugme />}<eylem.dugme /></BildirimSaglayici></MemoryRouter></QueryClientProvider>);
   return istekler;
 }
 async function okut(pencere: HTMLElement, kod: string) {
@@ -778,7 +779,9 @@ describe('Sepetten bırakma (5768)', () => {
     const pencere = await pencereAc();
     fireEvent.click(await within(pencere).findByRole('button', { name: 'ORN Freze: bırak' }));
     expect(await within(pencere).findByText('ORN malzeme 1: Kaynakta yetmez.')).toBeTruthy();
-    expect(within(pencere).getByRole('form', { name: /^Buraya bırak: ORN Freze/ })).toBeTruthy();
+    // Neden listenin üstündedir: uzun sepette bırak satırının arkasında kalıyordu.
+    const form = within(pencere).getByRole('form', { name: /^Buraya bırak: ORN Freze/ });
+    expect(form.firstElementChild).toBe(within(form).getByRole('alert'));
     expect(gonderilen(istekler)).toHaveLength(1);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Başka yer seç' }));
     await sepette(pencere, 1);
@@ -795,6 +798,36 @@ describe('Sepetten bırakma (5768)', () => {
     expect(within(form).getByText('İşaretsiz olanın gideceği yer başka; buraya bırakacaksanız işaretleyin.')).toBeTruthy();
     fireEvent.click(within(form).getByRole('button', { name: 'Torna 2: bırak (1)' }));
     await waitFor(() => expect(gonderilen(istekler)).toEqual([[{ satirId: 2, hedef: { istasyonId: 2 } }]]));
+  });
+
+  it.each([1, 2])('başka yere gidecek kalem bırakılacaksa gideceği yer satırında yazar (sepette %i kalem)', async (kac) => {
+    kur([satir(1, { hedef: FREZE }), satir(2)].slice(0, kac), () => json(200, { teslimler: [], kalanlar: [] }));
+    const pencere = await pencereAc();
+    await sepette(pencere, kac);
+    await okut(pencere, 'T2');
+    const form = await birakmaFormu(pencere), uyari = () => within(form).queryAllByText('Bu malzemenin gideceği yer ORN Freze.').length;
+    if (kac === 2) { expect(uyari()).toBe(0); fireEvent.click(within(form).getByRole('checkbox', { name: 'ORN malzeme 1 bırakılsın' })); }
+    expect(uyari()).toBe(1);
+  });
+
+  it.each([true, false])('silme sürerken okutulan Kaydet bekler; satır çıkınca yalnız kalanı gönderir, çıkmazsa hiçbir şey göndermez (çıktı: %s)', async (ciktiMi) => {
+    let silme: (() => void) | null = null, kalan = [satir(1), satir(2)];
+    const istekler = ciz(OPERATOR, {
+      'GET /stok/sepet': () => json(200, { satirlar: kalan }),
+      'POST /stok/sepet/satirlar/1/sil': () => new Promise<Response>((r) => { silme = () => { if (ciktiMi) kalan = [satir(2)]; r(ciktiMi ? json(200, { satirlar: kalan }) : json(409, { hata: 'ORN silinemedi' })); }; }) as unknown as Response,
+      'POST /stok/sepet/gonder': () => json(200, { teslimler: [{ satirId: 2, teslimNo: 'TS-000002' }], kalanlar: [] }),
+    });
+    const pencere = await pencereAc();
+    await sepette(pencere, 2);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'ORN malzeme 1 sepetten çıkar' }));
+    await waitFor(() => expect(silme).not.toBeNull());
+    await okut(pencere, 'T2');
+    const form = await birakmaFormu(pencere);
+    await okut(pencere, 'CMD:KAYDET');
+    expect(gonderilen(istekler)).toEqual([]);
+    await act(async () => { silme!(); await new Promise((r) => { setTimeout(r, 50); }); });
+    if (ciktiMi) await waitFor(() => expect(gonderilen(istekler)).toEqual([[{ satirId: 2, hedef: { istasyonId: 2 } }]]));
+    else { expect(gonderilen(istekler)).toEqual([]); expect(within(form).getByRole<HTMLButtonElement>('button', { name: /^Torna 2: bırak/ }).disabled).toBe(false); }
   });
 
   it('çarpıyla çıkarılan kalem silinirken bırakılamaz; silinince liste yenilenmesini beklemeden sepetten ve düğmelerden düşer', async () => {

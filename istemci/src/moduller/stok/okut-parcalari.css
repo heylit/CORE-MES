@@ -1,6 +1,6 @@
 /* Okut'un ortak parçaları (5768): simge kutusu, malzeme satırı, artı eksi, tek satır söz. */
 .tc-okp { --mty-soluk: color-mix(in srgb, var(--ink) 72%, var(--panel-solid)); --mty-vurgu: var(--hazard); --mty-acik: color-mix(in srgb, var(--hazard) 12%, var(--panel-solid)); --mty-daire: 1.75rem; display: grid; align-content: start; gap: var(--b-3); min-inline-size: 0; font-size: var(--yazi-s); }
-.tc-okp small { color: var(--mty-soluk); font-size: var(--yazi-xs); }
+.tc-okp small { color: var(--mty-soluk); font-size: var(--yazi-xs); } .tc-okp small > .tc-simge { display: inline-block; vertical-align: text-bottom; }
 .tc-okp .tc-dugme { min-block-size: var(--dokunma); font-size: var(--yazi-s); white-space: nowrap; }
 .tc-okp :is(h3, h4) { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-s); font-weight: 700; }
 .tc-okp h3 > .tc-simge { color: var(--mty-vurgu); }
@@ -18,7 +18,7 @@
 .tc-okp-ne { flex: 1 1 4.5rem; display: grid; justify-items: start; min-inline-size: 0; line-height: 1.25; text-align: start; }
 .tc-okp-ne > :is(strong, button) { font-size: var(--yazi-m); font-weight: 700; overflow-wrap: break-word; }
 .tc-okp-ne > button { position: relative; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; line-height: inherit; text-align: start; cursor: pointer; } .tc-okp-ne > button::after { content: ''; position: absolute; inset: calc(var(--b-3) * -1) 0; } .tc-okp-ne > button > .tc-simge { margin-inline-start: var(--b-1); color: var(--mty-vurgu); }
-.tc-okp-ne > small { overflow-wrap: anywhere; } .tc-okp-ne :is(small, button) > .tc-simge { display: inline-block; vertical-align: text-bottom; }
+.tc-okp-ne > small { overflow-wrap: anywhere; } .tc-okp-ne > button > .tc-simge { display: inline-block; vertical-align: text-bottom; }
 .tc-okp-sag { display: flex; align-items: center; gap: var(--b-2); margin-inline-start: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .tc-okp .tc-okp-sag > .tc-dugme[title]:has(> svg:only-child) { inline-size: var(--dokunma); padding: 0; border-color: transparent; background: none; }
@@ -62,12 +62,17 @@
 .tc-okp-birak > ul > li { min-inline-size: 0; padding-block: var(--b-1); border-block-end: var(--cizgi-ince) solid var(--edge); }
 .tc-okp-birak > ul > li[data-secilir] { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--b-2); }
 .tc-okp-birak > ul > li > div { display: grid; gap: var(--b-1); min-inline-size: 0; }
-.tc-okp-birak input[type='checkbox'] { inline-size: 1.5rem; block-size: 1.5rem; min-block-size: 0; margin: calc((var(--dokunma) - 1.5rem) / 2) 0 0; accent-color: var(--mty-vurgu); }
+.tc-okp-birak input[type='checkbox'] { inline-size: 1.5rem; block-size: var(--dokunma); margin: 0; accent-color: var(--mty-vurgu); }
+/* İşaret, simge ve ad aynı hizada: miktar kutusu yanda da altta da olsa ilk satır dokunma boyundadır. */
+.tc-okp-birak > ul > li[data-secilir] .tc-okp-kalem { align-items: flex-start; }
+.tc-okp-birak > ul > li[data-secilir] .tc-okp-kalem > .tc-mty-tur { margin-block: calc((var(--dokunma) - 2rem) / 2); }
+.tc-okp-birak > ul > li[data-secilir] .tc-okp-kalem > .tc-okp-ne { align-content: center; min-block-size: var(--dokunma); }
+.tc-okp-birak > ul > li[data-secilir] .tc-okp-sag > b { line-height: var(--dokunma); }
 .tc-okp-kart > ul > li[data-yeni] { border-radius: var(--yari-1); background: var(--mty-acik); }
 .tc-okp-kart > ul:has(~ .tc-okp-birakma-yeri > .tc-okp-birak), .tc-okp-birakma-yeri:empty { display: none; }
 .tc-okp-nereye, .tc-okp-birak { display: grid; gap: var(--b-2); min-inline-size: 0; }
 /* Dar satırda miktar kutusu adın altına iner, ad harf harf bölünmez. */
-.tc-okp-birak .tc-okp-ne { flex-basis: 9rem; }
+:is(.tc-okp-birak, .tc-okp-eksik) .tc-okp-ne { flex-basis: 9rem; }
 /* Bırak satırı alt çubuğun üstüne yapışır; uzun sepet arkasında kayar. */
 .tc-okp-birak-son { position: sticky; inset-block-end: calc(var(--dokunma) + var(--b-2) * 2); z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--b-2); padding-block-start: var(--b-2); background: var(--panel-solid); }
 .tc-okp .tc-okp-birak-son > .tc-dugme:last-child, .tc-okp .tc-okp-nereye > .tc-dugme { min-inline-size: 0; white-space: normal; line-height: 1.2; }

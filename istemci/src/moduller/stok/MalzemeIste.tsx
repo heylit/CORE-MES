@@ -56,7 +56,7 @@ function Eksikler({ kutu, istasyonId }: { kutu: TeslimKutusuCevabi; istasyonId: 
   if (l.length === 0) return kontrol.pencere;
   const gorunen = hepsi ? l : l.slice(0, ILK);
   return (
-    <section className="tc-okp-kart" aria-label="İşinizde eksik">
+    <section className="tc-okp-kart tc-okp-eksik" aria-label="İşinizde eksik">
       <h3><Simge ad="alert" />İşinizde eksik<b>{l.length}</b>
         {istenir.length > 1 && gorunen.length === l.length && <Dugme tur="birincil" onClick={() => kontrol.sor()}>Hepsini iste ({istenir.length})</Dugme>}
       </h3>

@@ -269,6 +269,14 @@ describe('stok: malzeme takibi (gerçek PostgreSQL)', { timeout: 240_000 }, () =
     assert.deepEqual([u.iptal, u.iptalKalan], [true, undefined]);
   });
 
+  test('eksik alınan teslimin alması geri alınınca istek bütün miktarıyla yeniden bekler; kimse iptal etmediyse kalan iptal yazmaz', async () => {
+    const k = await kurulum('10'), t = await teslimAl(await gonder(k, k.i.id, '3'), '1');
+    const hareket = (await o().vt.tek<{ h: number }>('SELECT hareket_id::int AS h FROM stok_teslim WHERE id = $1', [t.id]))!.h;
+    tamam(await istek('yonetici', 'POST', `/stok/hareketler/${hareket}/geri-al`, {}));
+    const x = await izi('operator', k.iz);
+    assert.deepEqual([x.iptal, Number(x.bekleyen), x.iptalKalan, x.parcalar.map((p) => p.hal)], [false, 10, undefined, ['geri_alindi']]);
+  });
+
   test('okutarak almada götüren yoktur; itiraz edilince alındı kalır, iadesi yazar', async () => {
     const h = await kart();
     await malKabul(h, '10');
