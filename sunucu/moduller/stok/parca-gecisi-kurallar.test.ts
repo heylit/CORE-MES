@@ -188,6 +188,43 @@ describe('eksiyi kapatan parça serbest kalmaz', () => {
   });
 });
 
+// 5745: işlendiği istasyondan sonrakine taşımayı terminal ve elle dışında yalnız bu iki işlem, dar koşulla yazabilir.
+describe('işlenmiş parça sonraki istasyona geçer', () => {
+  const ayni = { islemKimligi: 'k', akis: 'emir' } as const;
+  const eksi = (id: number, m: number) => hareket(id, u(FREZE, 'serbest', lotsuz), null, { ...terminal, m });
+  const kapat = (id: number, asil: number, m: number) => hareket(id, null, u(FREZE, 'serbest', lotsuz), { ...ayni, m, geriAlinanId: asil });
+  const ilerleyen = (id: number, m: number, g: Yazilan = {}) => hareket(id, u(TORNA), u(FREZE), { ...ayni, m, ...g });
+  test('iş, sonraki istasyonda eksiye saydığı kadarını kapatır; aşan, eksisi olmayan ve başka işlemin eksisine giden listelenir', () => {
+    assert.deepEqual(listelenen([eksi(1, 2), kapat(2, 1, 2), ilerleyen(3, 2)]), []);
+    assert.deepEqual(listelenen([eksi(1, 2), kapat(2, 1, 2), ilerleyen(3, 3)]), [[3, 'emir', 1]]);
+    assert.deepEqual(listelenen([ilerleyen(1, 2)]), [[1, 'emir', 2]]);
+    assert.deepEqual(listelenen([eksi(1, 2), kapat(2, 1, 2), ilerleyen(3, 2, { islemKimligi: 'b' })]), [[3, 'emir', 2]]);
+    assert.deepEqual(listelenen([eksi(1, 2), kapat(2, 1, 2), hareket(3, u(TORNA, 'red'), u(FREZE), { ...ayni, m: 2 })]), [[3, 'emir', 2]], 'kalitesi de değişen');
+  });
+  test('kalite kararı parçayı kalitesine dokunmadan götürür ve geri getirir; tek harekette yerle birlikte kalite değişmez', () => {
+    const karar = (id: number, kaynak: GecisUcu, hedef: GecisUcu) => hareket(id, kaynak, hedef, { akis: 'kalite' });
+    for (const k of KOTULESME as GecisUcu['kalite'][]) assert.deepEqual(listelenen([karar(1, u(TORNA, k), u(FREZE, k)), karar(2, u(FREZE, k), u(TORNA, k))]), []);
+    assert.deepEqual(listelenen([karar(1, u(TORNA, 'karar_bekliyor'), u(FREZE, 'red')), karar(2, u(FREZE, 'karar_bekliyor'), u(TORNA))]), [[1, 'kalite', 1], [2, 'kalite', 1]]);
+    assert.deepEqual(listelenen([karar(1, u(TORNA), u(YOLDA))]), [[1, 'kalite', 1]]);
+  });
+});
+
+// 5745: üretim girişi, lotsuz yazılmış çıkışı geri alıp gelen lotuyla yeniden yazar.
+describe('lotuyla yeniden yazılan çıkış', () => {
+  const cikis = (id: number, kaynak: GecisUcu, g: Yazilan = {}) => hareket(id, kaynak, null, { ...terminal, ...g });
+  const geri = (id: number, asil: number) => hareket(id, null, u(FREZE, 'karar_bekliyor', lotsuz), { islemKimligi: 'k', akis: 'emir', geriAlinanId: asil });
+  const yeni = (id: number, g: Yazilan = {}, kaynak = u(FREZE, 'karar_bekliyor')) => hareket(id, kaynak, null, { islemKimligi: 'k', akis: 'fason', ...g });
+  test('aynı işlem, iş, malzeme, hâl ve miktarda listelenmez; biri ayrılınca listelenir', () => {
+    const dizi = (g: Yazilan = {}, kaynak?: GecisUcu) => [cikis(1, u(FREZE, 'karar_bekliyor', lotsuz)), geri(2, 1), yeni(3, g, kaynak)];
+    assert.deepEqual(listelenen(dizi()), []);
+    for (const [ad, g] of Object.entries({ islem: { islemKimligi: 'b' }, is: { uretimEmriId: 8 }, malzeme: { malzemeId: 101 }, miktar: { m: 2 } })) assert.deepEqual(listelenen(dizi(g)), [[3, 'fason', g.m ?? 1]], ad);
+    assert.deepEqual(listelenen(dizi({}, u(RAF, 'karar_bekliyor'))), [[3, 'fason', 1]], 'başka yerden çıkan');
+  });
+  test('bir geri alma bir çıkışı karşılar', () => {
+    assert.deepEqual(listelenen([cikis(1, u(FREZE, 'karar_bekliyor', lotsuz)), geri(2, 1), yeni(3), yeni(4)]), [[4, 'fason', 1]]);
+  });
+});
+
 describe('hatalıya ayrılan parça ayrıldığı kaliteye döner', () => {
   const ayir = (id: number, kalite: GecisUcu['kalite'], m = 1) => hareket(id, u(FREZE, kalite), u(FREZE, 'karar_bekliyor', hatali), { ...terminal, m });
   const don = (id: number, kalite: GecisUcu['kalite'], m = 1, g: Partial<GecisUcu> = {}, konum = FREZE) => hareket(id, u(konum, 'karar_bekliyor', { ...hatali, ...g }), u(FREZE, kalite), { ...terminal, m });
