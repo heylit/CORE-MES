@@ -88,6 +88,11 @@ test('KM-C14 aynı balona birden çok değer gelir ve biri sınır dışıysa hi
   // Yazılacak başka satır yokken de neden söylenir; sınır dışı tek satır atlanmaz, yazılır.
   assert.deepEqual(yazilacakSatirlar(oku(['6.02', '6']).slice(1), []), { ret: 'atlananKirmizi' });
   assert.deepEqual((yazilacakSatirlar(oku(['6.02']), []) as { uygun: boolean }[]).map((x) => x.uygun), [true, false]);
+  // Çap balonuna konum satırı (nominal 0) düşer: tek başına da, uygun çapın yanında da durdurur; en kötüsü diye konum yazılmaz.
+  const konum = h(9, 'B2', '0.012', '0');
+  assert.deepEqual(satirlariDegerlendir([konum], balonlar).map((x) => [x.durum, x.uygun]), [['nominalFarki', false]]);
+  assert.deepEqual(yazilacakSatirlar(satirlariDegerlendir([h(1, 'B1', '10'), konum], balonlar), []), { ret: 'atlananKirmizi' });
+  assert.deepEqual(yazilacakSatirlar(satirlariDegerlendir([h(2, 'B2', '6', '6'), konum], balonlar), []), { ret: 'atlananKirmizi' });
 });
 
 const QIF = `<?xml version="1.0" encoding="UTF-8"?>

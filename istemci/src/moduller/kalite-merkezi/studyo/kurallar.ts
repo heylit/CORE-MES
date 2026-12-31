@@ -138,7 +138,7 @@ export function cmmAtlananlar(satirlar: readonly KmCmmSatiri[], onay: ReadonlySe
   const atlanan = satirlar.filter((s) => !cmmYazilir(s, onay));
   const kirmizi = atlanan.filter((s) => s.uygun === false);
   return {
-    atlanan: atlanan.length, balonsuz: atlanan.filter((s) => s.balonId === null).length, kirmizi: kirmizi.length,
+    atlanan: atlanan.length, bilinmeyen: atlanan.filter((s) => s.olculen !== null && s.uygun === null).length, kirmizi: kirmizi.length,
     balonlar: [...new Set(kirmizi.map((s) => s.balonNo!))].sort((a, b) => a - b),
     nominal: kirmizi.some((s) => s.durum === 'nominalFarki'), yinelenen: kirmizi.some((s) => s.durum === 'yinelenen'),
   };

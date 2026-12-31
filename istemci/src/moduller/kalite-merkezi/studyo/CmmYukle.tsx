@@ -140,14 +140,14 @@ export function CmmYukle({ acik, kapat, uretimEmriId, emirAdi, resim }: {
         {sonuc && (sonuc.esleme !== null || sonuc.bicim === 'qif') ? (
           <>
             {atlanan.kirmizi > 0 ? (
-              <Bant ton="hata" rol="alert" baslik={`Sınır dışı ${String(atlanan.kirmizi)} ölçü atlanıyor, dosya yazılmaz (balon ${atlanan.balonlar.join(', ')})`}>
-                {[atlanan.nominal ? 'Nominali farklı olanı aşağıda işaretlerseniz yazılır.' : '', atlanan.yinelenen ? 'Aynı balona birden çok değer gelmiş; hangisinin yazılacağı bilinmediği için bu ölçüleri emrin kalite sayfasından elle girin.' : ''].filter(Boolean).join(' ')}
+              <Bant ton="hata" rol="alert" baslik={`Balonun sınırına göre sınır dışı ${String(atlanan.kirmizi)} ölçü atlanıyor, dosya yazılmaz (balon ${atlanan.balonlar.join(', ')})`}>
+                {[atlanan.nominal ? 'Nominali farklı satır aynı ölçüyse aşağıda işaretleyin, yazılır. Konum gibi başka bir özellikse işaretlemeyin, yazılan ölçü silinmez; satırı dosyadan çıkarıp yeniden yükleyin.' : '', atlanan.yinelenen ? 'Aynı balona birden çok değer gelmiş; hangisinin yazılacağı bilinmediği için bu ölçüleri emrin kalite sayfasından elle girin.' : ''].filter(Boolean).join(' ')}
               </Bant>
             ) : null}
             {atlanan.atlanan > 0 ? (
               <p className="km-st-soluk">
                 {`${String(satirlar.length)} satırın ${String(atlanan.atlanan)} tanesi yazılmayacak.`}
-                {atlanan.balonsuz > 0 ? ` ${String(atlanan.balonsuz)} satırın balonu bulunamadı; sınır dışı olup olmadığı bilinmiyor.` : ''}
+                {atlanan.bilinmeyen > 0 ? ` ${String(atlanan.bilinmeyen)} satır bir balonun sınırıyla karşılaştırılamadı; sınır dışı olup olmadığı bilinmiyor.` : ''}
               </p>
             ) : null}
             <Tablo etiket="CMM sonuç satırları" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => s.satir} bosMesaj="Dosyada satır yok." />

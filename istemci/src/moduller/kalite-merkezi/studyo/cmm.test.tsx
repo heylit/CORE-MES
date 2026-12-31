@@ -77,13 +77,15 @@ describe('CMM sonuç dönüşü (1439 a)', () => {
       fireEvent.change(pencere.querySelector('input[type="file"]')!, { target: { files: [dosya] } });
       return within(pencere).findByRole('alert');
     };
-    ac(MUAYENECI, { ...ONIZLEME, satirlar: [satir({}), ...yinelenen, farkli] });
+    // Balonu olmayan ve sınırı olmayan balona yinelenen ölçü bilinmeyendir; ölçüleni olmayan satır sayılmaz.
+    const bilinmeyen = [satir({ satir: 8, balonId: null, balonNo: null, uygun: null, durum: 'eslesmedi' }), satir({ satir: 9, alt: null, ust: null, uygun: null, durum: 'yinelenen' }), satir({ satir: 10, olculen: null, uygun: null, durum: 'degerYok' })];
+    ac(MUAYENECI, { ...ONIZLEME, satirlar: [satir({}), ...yinelenen, farkli, ...bilinmeyen] });
     await kmDaha('CMM sonucu yükle');
     let pencere = await screen.findByRole('dialog', { name: 'CMM sonucu yükle' });
-    expect((await sec(pencere)).textContent).toMatch(/Sınır dışı 2 ölçü atlanıyor.*balon 4, 12.*işaretlerseniz.*elle girin/s);
-    expect(within(pencere).getByText(/4 satırın 3 tanesi yazılmayacak/)).toBeTruthy();
+    expect((await sec(pencere)).textContent).toMatch(/sınır dışı 2 ölçü atlanıyor.*balon 4, 12.*aynı ölçüyse.*silinmez.*elle girin/s);
+    expect(within(pencere).getByText(/7 satırın 6 tanesi yazılmayacak\. 2 satır bir balonun sınırıyla karşılaştırılamadı/)).toBeTruthy();
     fireEvent.click(within(pencere).getByLabelText('Nominal farklı, yine de yaz'));
-    expect(within(pencere).getByRole('alert').textContent).toMatch(/Sınır dışı 1 ölçü.*balon 12\)/s);
+    expect(within(pencere).getByRole('alert').textContent).toMatch(/sınır dışı 1 ölçü.*balon 12\)/s);
     expect(within(pencere).getByRole<HTMLButtonElement>('button', { name: '2 ölçüyü yaz' }).disabled).toBe(true);
     cleanup();
     ac(MUAYENECI, { ...ONIZLEME, satirlar: [satir({}), farkli] });
