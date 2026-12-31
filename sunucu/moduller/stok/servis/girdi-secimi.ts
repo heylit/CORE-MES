@@ -312,18 +312,13 @@ async function onculdekiKendiPayi(db: Db, y: UretimYazimi, malzemeId: number, st
   }
   return adaylar;
 }
-// 5803: bölünen işin kendi lotunda duran sağlam parçası onundur. Kolun lotu kısmen reddedilince kolun ayrılanı ailenin sağlamını tutuyor, iş önündeki
-// kendi parçasını sayamayıp eksiye düşüyordu. Kolun, kendi lotunun karşılamadığı ayrılanı bu lottan beklenir (bölünmeden önce kalan parça).
+// 5803: bölünen işin kendi lotunda duran sağlam parçası, ayrılanı kadar onundur. Kolun lotu kısmen reddedilince kolun ayrılanı ailenin sağlamını tutuyor,
+// iş önündeki kendi parçasını sayamayıp eksiye düşüyordu.
 async function kendiLotundaki(db: Db, y: UretimYazimi, malzemeId: number, statuId: number, satirlar: readonly GirdiKaynagi[]): Promise<bigint> {
-  if (!satirlar.some((k) => k.partiEmriId === y.uretimEmriId && k.kaliteDurumu === 'serbest')) return 0n;
-  const { uyeler } = await emirAilesi(db, [y.uretimEmriId]);
-  if (uyeler.length < 2) return 0n;
-  const lotlar = await sorgular.emirlerinLotundaDuran(db, malzemeId, statuId, uyeler), ayrilan = new Map<number, bigint>();
-  for (const r of await sorgular.rezerveler(db, [malzemeId])) if (r.statuId === statuId && uyeler.includes(r.uretimEmriId)) ayrilan.set(r.uretimEmriId, (ayrilan.get(r.uretimEmriId) ?? 0n) + binde(r.miktar));
-  const lotu = (e: number): { serbest: bigint; toplam: bigint } => { const l = lotlar.find((x) => x.uretimEmriId === e); return { serbest: binde(l?.serbest ?? '0'), toplam: binde(l?.toplam ?? '0') }; };
-  const beklenen = uyeler.reduce((t, e) => (e === y.uretimEmriId ? t : t + enCok((ayrilan.get(e) ?? 0n) - lotu(e).toplam, 0n)), 0n);
-  const kalan = lotu(y.uretimEmriId).serbest - beklenen, payi = ayrilan.get(y.uretimEmriId) ?? 0n;
-  return enCok(kalan < payi ? kalan : payi, 0n);
+  if (!satirlar.some((k) => k.partiEmriId === y.uretimEmriId && k.kaliteDurumu === 'serbest') || (await emirAilesi(db, [y.uretimEmriId])).uyeler.length < 2) return 0n;
+  const serbest = binde(await sorgular.emrinLotundaSerbest(db, malzemeId, statuId, y.uretimEmriId));
+  const ayrilan = (await sorgular.rezerveler(db, [malzemeId])).filter((r) => r.statuId === statuId && r.uretimEmriId === y.uretimEmriId).reduce((t, r) => t + binde(r.miktar), 0n);
+  return enCok(serbest < ayrilan ? serbest : ayrilan, 0n);
 }
 // 4753: emrin önceki istasyonda ya da ara alanda duran kendi parçası, istasyondaki hiçbir emre ait olmayan parçadan önce düşer; yoksa sahipsiz
 // parça emrin yerine harcanır, emrinki geride kalır. Kendi parçası: partisi emrin ya da emir onu oraya bırakmış. Rezerv payına bakılmaz:
