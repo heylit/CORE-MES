@@ -1436,6 +1436,7 @@ const adimKomutUclari = [
     yol: '/adimli-emirler/:id/is-emirleri/:isEmriId/bitisi-geri-al',
     yetki: 'terminal.uret',
     tekrarKorumali: true,
+    kilitlenmedeYinele: true,
     parametre: isEmriParametresi,
     cevap: bitisiGeriAlCevabi,
     isle: ({ db, kullanici, parametre }) => bitisiGeriAl(db, kullanici.id, parametre.id, parametre.isEmriId),

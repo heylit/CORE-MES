@@ -572,6 +572,14 @@ export async function onaylananlaEksiyiKapat(db: Db, kisiId: number, uretimEmriI
   }
   await ayrilanlarinEksisiniKapat(db, kisiId, uretimEmriId);
 }
+// 5764: ayrılmadan yazılan hurda, önceki operasyon daha az sayılmışken onun çıkışından eksiye yazılır; operasyon sayılınca kapanır. Başka
+// eksisi olan hâle dokunulmaz: fazla sayılmış parçanın eksisi teslimi ya da düzeltmeyi bekler.
+export async function hurdaninEksisiniKapat(db: Db, kisiId: number, uretimEmriId: number, statuId: number): Promise<void> {
+  for (const malzemeId of await sorgular.emirlerinEksiMalzemeleri(db, [uretimEmriId])) {
+    const eksiler = await sorgular.emirlerinAcikEksileri(db, { emirler: [uretimEmriId], malzemeId, statuId, teslimId: null });
+    if (eksiler.length > 0 && eksiler.every((e) => e.cikis?.neden === 'fire' && e.aciklama?.startsWith(sorgular.HURDA_ACIKLAMASI) === true)) await ilerleyinceEksiyiKapat(db, kisiId, uretimEmriId, malzemeId);
+  }
+}
 // 5732: operasyon sayılmadan ilerletilip hatalı ayrılan parçanın kararı kolun adına eksi yazar. Parça sonradan ayrıldığı işte sayılır: eksi
 // onun lotuyla kapanır, onun da ayrıldığı işin lotuyla değil: o iş kendi parçasını sayacaktır. Kardeş partinin kolu denenmez.
 export async function ayrilanlarinEksisiniKapat(db: Db, kisiId: number, uretimEmriId: number): Promise<void> {
