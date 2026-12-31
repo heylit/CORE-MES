@@ -52,7 +52,7 @@ export type { DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
 // büyüklüğünden; karar sunucuda hesaplanır. Stok yansıması çağıranındır. Yetkiyi çağıranın ucu denetler.
 export { lotKarariYaz, muayenePlaniOner, topluMuayeneOkumasi } from './servis.ts';
 // Emir sayfasından verilen lot kararının tabanı: o lotta ölçülüp sınır dışı çıkan parçalar (5682).
-export { kontrolLotuKusurlari } from './emir-kalitesi/servis.ts';
+export { adimdaOlcumVarMi, kontrolLotuKusurlari } from './emir-kalitesi/servis.ts';
 // 4367: opun AQL lot kuralı (numune planı); Arkon terminalin lot planını, Plan opun süresini (numune başına) buradan okur. Yetki denetlemez.
 export { aqlKurallari } from './studyo.ts';
 // 4367 (D2): plan süresi kalite adımının lot numunesiyle (yalnız AQL lot kuralı olan op); Plan adım adedini verir. Yetki denetlemez.

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { KmEmirKalitesi, KmEmirKaliteListesi, KmEmirPlani, KmEmirPlaniGovdesi, KmEmirSuzgeci, KmParcaOlcumu } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
-import type { KontrolLotu, KontrolLotuKararCevabi, KontrolLotuKararGovdesi } from '#paylasilan/sozlesme/kontrol-lotu.ts';
+import type { KontrolLotlariCevabi, KontrolLotuBolmeGovdesi, KontrolLotuKararCevabi, KontrolLotuKararGovdesi } from '#paylasilan/sozlesme/kontrol-lotu.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { sayfaDegisirkenTut, sorguMetni, type ListeDurumuSorgusu } from '../../../../ortak/veri/liste-durumu.ts';
@@ -48,8 +48,19 @@ export function useEmirPlaniYaz({ id, malzemeNo }: Pick<KmEmirKalitesi, 'id' | '
 }
 
 const lotYolu = (uretimEmriId: number, isEmriId: number): string => `/arkon/kontrol-lotlari/${String(uretimEmriId)}/${String(isEmriId)}`;
-export function useKontrolLotlari(uretimEmriId: number, isEmriId: number) {
-  return useQuery({ queryKey: [...studyoAnahtari.emirKalitesi, 'lot', isEmriId], queryFn: () => api.get<{ lotlar: KontrolLotu[] }>(lotYolu(uretimEmriId, isEmriId)), staleTime: TAZE });
+export function useKontrolLotlari(uretimEmriId: number, isEmriId: number, acik = true) {
+  return useQuery({ queryKey: [...studyoAnahtari.emirKalitesi, 'lot', isEmriId], queryFn: () => api.get<KontrolLotlariCevabi>(lotYolu(uretimEmriId, isEmriId)), staleTime: TAZE, enabled: acik,
+    // Parça gelince karar açılır: bekleyen kişi sayfayı yenilemek zorunda kalmasın.
+    refetchInterval: (q) => (q.state.data?.lotlar.some((l) => l.gelmeyen > 0) ? 30_000 : false) });
+}
+// Gövdesiz: lotlar birleşir, operasyon tek lot olur.
+export function useLotlariBelirle(uretimEmriId: number, isEmriId: number) {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: (govde: KontrolLotuBolmeGovdesi | null) => tekrarKorumaliGonder((d) => api.post<{ lotSayisi: number }>(`${lotYolu(uretimEmriId, isEmriId)}/${govde === null ? 'birlestir' : 'bol'}`, govde ?? undefined,
+      { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
+    onSettled: () => istemci.invalidateQueries({ queryKey: studyoAnahtari.emirKalitesi }),
+  });
 }
 // Karar reddedilirse de sayfa tazelenir: ret, ekranın eskidiğini söylüyor olabilir. Kalite Merkezi'nin kayıtları değişiklik akışından gelir.
 export function useLotKarariVer(uretimEmriId: number, isEmriId: number) {

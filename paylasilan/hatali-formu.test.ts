@@ -55,6 +55,11 @@ test('4694 kararlı kayıt: son inceleme, lotlar, benzer hatalar, kanıt, karar 
   for (const p of ['eski bulgu', 'CNC-04, Takım kırılması', '"para"']) assert.ok(!m.includes(p), p);
 });
 
+test('5682 kontrol lotundan ayrılan parçanın formunda lotun sırası yazar, bölünmemiş operasyonda satır yoktur', () => {
+  const kagit = (kontrolLotu: { sira: number; toplam: number } | null) => metin(hataliFormuKagidi({ ...ACIK, inceleme: { ...ACIK.inceleme, kayit: { ...ACIK.inceleme.kayit, kontrolLotu } } }, BANT, null));
+  assert.deepEqual([kagit({ sira: 2, toplam: 3 }).includes('["Kontrol lotu","2 / 3"]'), kagit(null).includes('Kontrol lotu')], [true, false]);
+});
+
 test('4694 kâğıt PDF\'e basılır (Türkçe harfler gömülü yazı tipiyle)', async () => {
   const pdf = await satinAlmaFormPdf(hataliFormuKagidi({ ...ACIK, kanit: ['şğıİ.jpg'] }, BANT, null), await formYaziTipleri());
   assert.equal(Buffer.from(pdf.subarray(0, 5)).toString(), '%PDF-');

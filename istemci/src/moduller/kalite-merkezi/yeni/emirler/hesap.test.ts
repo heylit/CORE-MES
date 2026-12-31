@@ -16,6 +16,11 @@ describe('iş emri bağları', () => {
     expect(izlenebilirlik(b).map((r) => r.kol)).toEqual(['ncr', 'lot', 'insp']);
   });
 
+  it('kontrol lotunun kararı kaçıncı lot olduğunu yazar; terminal kartının numarası yazılmaz', () => {
+    const lot = { _id: 'l1', no: 'LOT-1', emir: 'IE-1', karar: 'Kabul', N: 200, emirLotu: { isEmriId: 5, no: 1002, sayi: 3, sira: 2 } };
+    expect(izlenebilirlik(emirBaglari({ lot: [lot, { ...lot, _id: 'l2', emirLotu: undefined }], insp: [], ncr: [] } as unknown as KmVerisi, 'IE-1')).map((r) => r.ayrinti)).toEqual(['Lot 2 / 3, N 200', 'N 200']);
+  });
+
   it('numarasız emirde bağ aramaz', () => {
     const b = emirBaglari(veri, '');
     expect(b.lot.length + b.insp.length + b.ncr.length).toBe(0);

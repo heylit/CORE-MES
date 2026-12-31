@@ -5,6 +5,7 @@ import * as sorgular from '../sorgular.ts';
 import { art, donenHavuzu, donenParcayiAl, enAz } from './donen-parca.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
 import { bakiyeDegistir, hareket } from './ortak.ts';
+import { artanGirisiBagla } from './tutan.ts';
 
 // 5255: dönen parça bitmişken sayılan son adım yeni ürün yazar. Ailede fazla sayım düzeltilince (sağlam ya da hurda azalınca) dönen parça boşa çıkar:
 // yazılmış yeni giriş kalkar, yerine o parça geçer. Aile kilidini çağıran almıştır (donenAilesiniKilitle). Önce işin kendi girişi, sonra hatalı kollarınınki, sonra kardeşlerinki, son yazılan önce.
@@ -42,7 +43,7 @@ export async function fazlaGirisleriKaldir(db: Db, f: FazlaGiris, bosalan: bigin
     await girisiDus(db, f, g, degisen);
     const saglam = havuz!.uyeler.find((u) => u.id === emir)?.saglam ?? 0n;
     await donenParcayiAl(db, f.kisiId, {
-      malzemeId: f.malzemeId, konumId: g.konumId, uretimEmriId: emir, statuId: g.statuId, kalite: g.kaliteDurumu, aciklama: g.aciklama, emirler, onceki: art(saglam - degisen),
+      malzemeId: f.malzemeId, konumId: g.konumId, uretimEmriId: emir, statuId: g.statuId, kalite: g.kaliteDurumu, aciklama: g.aciklama, emirler, isEmriId: null, bekletenKarar: null, onceki: art(saglam - degisen),
     }, degisen, 0n);
     sartli += enAz(degisen, art(sartlisi(await duran()) - sartlisi(onceki)));
     kalan -= degisen;
@@ -59,13 +60,15 @@ export async function fazlaGirisleriKaldir(db: Db, f: FazlaGiris, bosalan: bigin
 async function girisiDus(db: Db, f: FazlaGiris, g: sorgular.SayimGirisi, miktar: bigint): Promise<void> {
   const ortak = { malzemeId: f.malzemeId, kisiId: f.kisiId, partiId: g.partiId, uretimEmriId: g.uretimEmriId, aciklama: g.aciklama };
   const artan = binde(g.miktar) - miktar;
+  let artanId: number | null = null;
   if (artan > 0n) {
-    await sorgular.hareketYaz(db, hareket({
+    artanId = await sorgular.hareketYaz(db, hareket({
       ...ortak, tur: 'giris', miktar: bindenMetin(artan), partiSecimi: 'giris', hedefKonumId: g.konumId, hedefStatuId: g.statuId, hedefKaliteDurumu: g.kaliteDurumu, girisKaynagi: 'uretim',
     }));
   }
-  await sorgular.hareketYaz(db, hareket({
+  const geriAlmaId = await sorgular.hareketYaz(db, hareket({
     ...ortak, tur: 'geri_alma', miktar: g.miktar, partiSecimi: 'kisi', kaynakKonumId: g.konumId, kaynakStatuId: g.statuId, kaynakKaliteDurumu: g.kaliteDurumu, geriAlinanId: g.id,
   }));
   await bakiyeDegistir(db, { malzemeId: f.malzemeId, konumId: g.konumId, partiId: g.partiId, statuId: g.statuId, kaliteDurumu: g.kaliteDurumu, fark: -miktar });
+  if (artanId !== null && g.kaliteDurumu !== 'serbest') await artanGirisiBagla(db, { geriAlmaId, artanId, miktar: artan });
 }

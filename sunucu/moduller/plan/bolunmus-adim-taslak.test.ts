@@ -54,6 +54,12 @@ describe('3681 C: başlamış adımı bölme (taslak kuralı)', () => {
     assert.equal(ileti(elleBolUygula(calisma(), { isId: 'S1.20', paylar: [{ tezgah: 'T1', adet: 15 }, { tezgah: 'T2', adet: 15 }] }, k)), 'Fason adım elle bölünmez.');
   });
 
+  test('5682: kontrol lotlarına bölünmüş kalite adımı planda ayrıca bölünmez; öteki adım bölünür', () => {
+    const c = calisma(), lotlu = (id: string) => ({ ...c, D: { ...c.D, opLotlu: { [id]: 1 } } });
+    assert.equal(ileti(elleBolUygula(lotlu('S1.10'), bol([['T1', 15], ['T2', 15]]), k)), 'Kalite adımı kontrol lotlarına bölünmüş; planda ayrıca bölünmez.');
+    assert.equal(ileti(elleBolUygula(lotlu('S1.30'), bol([['T1', 15], ['T2', 15]]), k)), 'gecti');
+  });
+
   test('rotada olmayan tezgâha verilen pay reddedilir ve neden döner', () => {
     assert.equal(ileti(elleBolUygula(calisma(), bol([['T1', 15], ['T9', 15]]), k)), 'T9 bu adıma uygun değil.');
   });

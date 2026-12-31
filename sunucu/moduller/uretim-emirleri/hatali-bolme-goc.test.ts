@@ -51,7 +51,7 @@ describe('hatalı kaydı bölme göçü dolu tabloda (gerçek PostgreSQL)', () =
     await sahip.sorgu(HURDA, [kararli, kisi]);
     await sahip.sorgu(IPTAL, [iptalli, kisi]);
     const oku = () => sahip.sorgu<{ satir: Record<string, unknown> }>(
-      "SELECT to_jsonb(k) - 'ilk_adet' - 'bolunen_kayit_id' AS satir FROM uretim_emirleri_hatali_kaydi k ORDER BY id");
+      "SELECT to_jsonb(k) - 'ilk_adet' - 'bolunen_kayit_id' - 'kontrol_lotu_no' AS satir FROM uretim_emirleri_hatali_kaydi k ORDER BY id");
     const once = await oku();
     assert.equal(once.length, 4);
 

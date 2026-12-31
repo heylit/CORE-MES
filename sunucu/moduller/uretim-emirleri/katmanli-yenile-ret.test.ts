@@ -100,6 +100,7 @@ describe('çok katmanlı emre rota uygulanmayan hâller (gerçek PostgreSQL)', (
   const EKLE: Record<string, [sql: string, kisi: boolean]> = {
     'elle statü': ["INSERT INTO uretim_emirleri_adim_statusu (is_emri_id, olay, statu, sistem_statusu, kisi_id) VALUES ($1, 'yaz', 'x', 'y', $2)", true],
     'hazırlık onayı': ["INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, kisi_id) VALUES ($1, 'malzeme', 'onay', 'eksik', $2)", true],
+    'kontrol lotları': ['INSERT INTO uretim_emirleri_kontrol_lotu (is_emri_id, lot_no, adet, acan_id) VALUES ($1, 1001, 2, $2)', true],
     'elle açılan dış işlem belgesi': ["INSERT INTO uretim_emirleri_dis_islem_emri (no, is_emri_id, acilis, olusturan_kisi_id) VALUES ('ORN-DIS-' || $1::int, $1, 'elle', $2)", true],
   };
   for (const [ad, [ekle]] of Object.entries(EKLE)) test(`${ad}: silinecek adımda engel, kalan adımda değil ve kayıt durur`, async () => {

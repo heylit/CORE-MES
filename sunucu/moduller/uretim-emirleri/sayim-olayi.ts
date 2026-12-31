@@ -20,6 +20,8 @@ export interface SaglamSayimOlayi {
   fark: string;
   // karar_bekliyor: ilk parça kararı beklenirken sayılan parça; stok onu aynı partiye karar bekliyor diye yazar (131 b).
   kaliteDurumu: 'serbest' | 'karar_bekliyor' | 'sartli';
+  // Parçayı bekleten, sınır dışı ölçüm ayırmasıysa onun kimliği; yoksa adımın ilk parça kararıdır.
+  ayirmaId?: number;
   // Sayılan parçanın refakat partisi (kart #125); kartsız sayımda null. Geçerliliğini dinleyen stok denetler.
   refakatPartisiId: number | null;
   // 5511: partiyi sayan kişi okutmadı; terminal ya da stok istasyonda kendisi buldu.

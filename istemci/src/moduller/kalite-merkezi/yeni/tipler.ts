@@ -59,6 +59,8 @@ export interface Lot extends KmKayit {
   siparis?: string; N?: number | null; yenidenSunum?: boolean; seviye?: string; kr?: string; mj?: string; mn?: string;
   bKr?: number | null; bMj?: number | null; bMn?: number | null; muayeneci?: string; not?: string; anahtar?: string; siddet?: string;
   karar?: string; plan?: Record<string, { kod: string; n: number; ac: number; re: number; aql: string }>;
+  // 5682: kontrol lotlarına bölünmüş işin operasyonu, lot numarası ve karar anındaki lot sayısı.
+  emirLotu?: { isEmriId: number; no: number; sayi: number; sira?: number };
 }
 
 export interface OlcumSerisi extends KmKayit {

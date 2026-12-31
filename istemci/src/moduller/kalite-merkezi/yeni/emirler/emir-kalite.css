@@ -39,6 +39,7 @@
 .km-ek-olcum .km-ek-no { inline-size: calc(var(--dokunma) * .64); min-inline-size: calc(var(--dokunma) * .64); block-size: calc(var(--dokunma) * .64); padding: 0; border: thin solid var(--stop); border-radius: 50%; background: none; color: var(--stop); font: inherit; font-size: var(--yazi-s); font-weight: 600; cursor: pointer; }
 .km-ek-olcum .km-ek-no[aria-pressed='true'] { background: var(--stop); color: var(--panel-solid); }
 .km-ek-girdi { inline-size: calc(var(--dokunma) * 2.6); min-block-size: calc(var(--dokunma) * .82); padding: 0 var(--b-2); border: thin solid var(--edge2); border-radius: var(--yari-1); background: var(--bg2); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.km-ek-girdi[aria-invalid='true'] { border-color: var(--stop); }
 .km-ek-oneri { min-block-size: calc(var(--dokunma) * .64); margin-inline-start: var(--b-1); padding: 0 var(--b-2); border: thin solid var(--edge2); border-radius: var(--yari-1); background: none; color: var(--ink); font: inherit; font-size: var(--yazi-s); cursor: pointer; }
 .km-ek-karar p { margin: 0; }
 .km-ek-karar-alan { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--dokunma) * 5)), 1fr)); gap: var(--b-3); }

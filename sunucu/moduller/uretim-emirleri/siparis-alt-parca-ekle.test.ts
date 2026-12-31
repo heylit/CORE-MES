@@ -78,6 +78,7 @@ describe('5666 Alt parçaları ekle (gerçek PostgreSQL)', () => {
     const durumlar: [ad: string, kur: (emir: number, isEmri: number) => Promise<unknown>, neden: RegExp][] = [
       ['başlamış', (_, i) => sor("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [i]), /başlamış/],
 ['elle statü', (_, i) => sor("INSERT INTO uretim_emirleri_adim_statusu (is_emri_id, olay, statu, sistem_statusu, kisi_id) VALUES ($1, 'yaz', 'x', 'y', $2)", [i, kisi]), /kayıt var/],
+      ['kontrol lotları', (_, i) => sor('INSERT INTO uretim_emirleri_kontrol_lotu (is_emri_id, lot_no, adet, acan_id) VALUES ($1, 1001, 3, $2), ($1, 1002, 4, $2)', [i, kisi]), /^Kalite operasyonu kontrol lotlarına bölünmüş: OP \d+\. Önce emrin kalite sayfasından tek lot yapın\.$/],
       ['hazırlık onayı', (_, i) => sor("INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, kisi_id) VALUES ($1, 'malzeme', 'onay', 'eksik', $2)", [i, kisi]), /kayıt var/],
       ['plan', (_, i) => sor('INSERT INTO plan_yerlesimi (is_emri_id, makine_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, now(), now() + interval \'1 hour\', $3)', [i, t.makine(), kisi]), /kayıt var/],
       ['talep', (e) => sor("INSERT INTO satin_alma_talep (id, no, baslik, talep_eden_kisi_id, acan_kisi_id, uretim_emri_id) VALUES (gen_random_uuid(), 'ORN-T-1', 'Deneme', $2, $2, $1)", [e, kisi]), /kayıt var/],
@@ -113,7 +114,9 @@ describe('5666 Alt parçaları ekle (gerçek PostgreSQL)', () => {
       // Tek seferlik göçün izi, yeni emirde yazılmaz.
       'uretim_emirleri_kontrol_dugumu_izi',
       // Adımla silinmez, emirde kalır ve yeniden kurulan aynı operasyona geçer (5682; aşağıdaki test).
-      'kalite_merkezi_emir_plani'];
+      'kalite_merkezi_emir_plani',
+      // Yalnız açık lot engeldir (5682): yukarıdaki ve aşağıdaki test.
+      'uretim_emirleri_kontrol_lotu'];
     const l = await o().sahip.sorgu<{ ad: string }>("SELECT DISTINCT conrelid::regclass::text AS ad FROM pg_constraint WHERE contype = 'f' AND confrelid = 'uretim_emirleri_is_emri'::regclass AND confdeltype IN ('c', 'n')");
     assert.deepEqual(l.map((x) => x.ad).filter((x) => !rotadan.includes(x) && !ADIMIN_KAYITLARI.includes(x)), []);
   });
@@ -146,6 +149,15 @@ describe('5666 Alt parçaları ekle (gerçek PostgreSQL)', () => {
     const partiler = (await emirler(s.satirlar[0]!)).filter((x) => x.ust === e.id);
     assert.deepEqual(partiler.map((x) => x.adet), [4, 5]);
     for (const p of partiler) assert.deepEqual(await sayilar(p.id), { '0.1': 2, '0.2': 3, 0: 2 });
+  });
+
+  test('birleştirilmiş kontrol lotları eklemeyi durdurmaz', async () => {
+    const { e } = await eski(await montaj());
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_kontrol_lotu (is_emri_id, lot_no, adet, acan_id, kapandi) SELECT min(id), 1001, 7, $2::int, now() FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [e.id, t.yoneticiId()]);
+    const d = (await durum(e.id))!;
+    assert.equal(d.engel, null);
+    assert.equal((await ekle(e.id, d.surum)).statusCode, 200);
+    assert.deepEqual(await sayilar(e.id), { '0.1': 2, '0.2': 3, 0: 2 });
   });
 
   test('emre yazılmış numune planı eklemeyi durdurmaz: emrin aynı operasyonunda kalır, alt parçanın operasyonuna geçmez, partilere de gider', async () => {

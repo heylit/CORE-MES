@@ -27,6 +27,8 @@ export const UYGUNSUZLUK_KAPANDI = ' · uygunsuzluk kapandı';
 export const KARARINI_BEKLER = ' · kararını bekler';
 // Kırmızı parçaya verilen şartlı kabul (5574): parça kırmızı kalır, uygunsuzluk kapanınca şartlı olur. Kararın hareketi sonunda bunu söyler.
 export const SARTLI_KABUL_EDILDI = ' · şartlı kabul edildi';
+// Sayımın kendi kararını bekleyen girişi: beklemede ya da reddedilmiş girdiden kırmızı.
+export const kendiKararini = (g: { kalite: string; aciklama: string | null }): boolean => g.kalite === 'karar_bekliyor' || (g.kalite === 'red' && g.aciklama?.endsWith(KARARINI_BEKLER) === true);
 // Uygunsuzluk sürerken verilen karar parçayı uygunsuzluktan çeker, serbest kalanı geri verir. Bu iki hareket uygunsuzluğun ayırması ya da bırakması
 // değildir.
 export const KARAR_ICIN_ALINDI = `${KALITE_KARARI} için uygunsuzluktan alındı`;

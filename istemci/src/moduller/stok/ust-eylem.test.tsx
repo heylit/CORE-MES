@@ -374,12 +374,12 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Başka yere' }));
     const kutu = screen.getByLabelText(/^Miktar \(adet\)/);
     const form = kutu.closest('form')!;
-    expect(form.textContent).toContain('en çok 100 gönderilir');
-    expect(form.textContent).toContain('10 hatalı: yalnız Torna 1');
+    expect(form.textContent).toContain('en çok 100 adet gönderilir');
+    expect(form.textContent).toContain('10 adet hatalı: yalnız Torna 1');
     await sec('Nereye', 'i:2');
     fireEvent.change(kutu, { target: { value: '1' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Teslim et' }));
-    expect(kontrolSatirlari(await kontrolKutusu())[0]![2]).toBe('1');
+    expect(kontrolSatirlari(await kontrolKutusu())[0]![2]).toBe('1 adet');
     await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ statuId: 7, miktar: '0.018' }));
     // Çubuğun kendisi çubukla sayılır.

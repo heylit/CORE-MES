@@ -73,6 +73,25 @@ describe('Üretim emrine malzeme ver (5768)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 901, partiId: 8, miktar: '7', kaynak: { konumId: 5 }, hedef: { istasyonId: 2 }, uretimEmriId: 70, isEmriId: 702 }));
   });
 
+  it('5835: kilogramla izlenen malzemede sayı her yerde birimiyle yazar; gönderilen miktar değişmez', async () => {
+    const istekler = ac({}, { 'GET /stok/teslim-kutusu/yerdeki-stok?konumId=5': () => json(200, { satirlar: [stok(8, '28.500', { birim: 'kg', hatali: [{ istasyonId: 1, ad: 'ORN Torna', miktar: '1.250' }] })] }) });
+    await emriSec();
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Bu işin malzemesi' })).getByRole('button', { name: /ORN çubuk/ }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Hangi raftan?' })).getByRole('button', { name: /ORN Raf A1/ }));
+    const kutu = await screen.findByLabelText('Miktar (kg)');
+    expect((kutu as HTMLInputElement).value).toBe('7');
+    expect(kutu.closest('label')!.textContent).toBe('kg');
+    const form = kutu.closest('form')!;
+    expect(form.textContent).toContain('en çok 28,5 kg gönderilir');
+    expect(form.textContent).toContain('1,25 kg hatalı: yalnız ORN Torna');
+    expect(screen.getByRole('button', { name: /^Malzeme:/ }).textContent).toContain('28,5 kg');
+    fireEvent.change(kutu, { target: { value: '7,5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    expect(kontrolSatirlari(await kontrolKutusu())[0]![2]).toBe('7,5 kg');
+    await onayla();
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 901, partiId: 8, miktar: '7.5' }));
+  });
+
   it('rafta gerekenden az varsa kutuya raftaki kadarı gelir', async () => {
     ac();
     await emriSec();

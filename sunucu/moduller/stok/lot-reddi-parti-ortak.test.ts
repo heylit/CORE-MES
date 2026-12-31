@@ -192,8 +192,10 @@ export const lotReddiPartiDenemeleri = (rota: Rota, bolum: 'karar' | 'sıra', [k
     const g = await lot(k.id, 30);
     const oku = (e: typeof g): Promise<number> => t.tx(async (db) => {
       let n = 0;
-      const sayan: Db = { ...db, sorgu: (metin, d) => { if (metin.includes('ayrildigiEmirId')) n += 1; return db.sorgu(metin, d); } };
-      await istasyonLotKarari(sayan, { ...e, karar: 'ret', adet: '2' });
+      // Kopya db'de kayıt noktası açılmaz: sayan sorgu, transaction'ın kendi db'sine takılır.
+      const { sorgu } = db;
+      Object.assign(db, { sorgu: ((metin, d) => { if (metin.includes('ayrildigiEmirId')) n += 1; return sorgu(metin, d); }) satisfies Db['sorgu'] });
+      await istasyonLotKarari(db, { ...e, karar: 'ret', adet: '2' });
       return n;
     });
     assert.equal(await oku(g), 0);

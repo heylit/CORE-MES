@@ -11,7 +11,7 @@ export const ornekEmir = (ek: Partial<KmEmirKalitesi> = {}): KmEmirKalitesi => (
   is: { kod: 'uretim', opNo: null, adet: null }, adimlar: [], bostaPlanlar: [], ...ek,
 });
 export const ornekParti = (ek: Partial<KmEmirPartisi> = {}): KmEmirPartisi => ({
-  no: null, adet: 10, sayilan: 5, siniflar: null, kumeler: [[101, 102]], yapilan: 0, sinirDisi: 0, olculecek: 2, karar: null, yeniden: null,
+  no: null, lot: null, adet: 10, sayilan: 5, siniflar: null, kumeler: [[101, 102]], yapilan: 0, sinirDisi: 0, olculecek: 2, karar: null, yeniden: null,
   numuneler: [{ sira: 1, kume: 0, hal: 'bos', eksik: 2 }, { sira: 5, kume: 0, hal: 'bos', eksik: 2 }, { sira: 10, kume: 0, hal: 'bos', eksik: 2 }], ...ek,
 });
 export const ornekAdim = (ek: Partial<KmEmirAdimi> = {}): KmEmirAdimi => ({

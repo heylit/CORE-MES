@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { lotParcasiGelmediIletisi } from '#paylasilan/kontrol-lotu-bolme.ts';
 import type { KmEmirAdimi, KmEmirKalitesi, KmEmirPartisi } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
 import type { KontrolLotu, KontrolLotuKararGovdesi, KontrolLotuKarari } from '#paylasilan/sozlesme/kontrol-lotu.ts';
 import { Bant, CokSatir, DurumKutusu, Dugme, Girdi, OnayPenceresi, Rozet, Tablo, useBildirim } from '../../../../ortak/arayuz/index.ts';
@@ -7,6 +8,7 @@ import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { sayiMetni, trd } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import type { KmYetkisi } from '../yetki.ts';
+import { partiAdi } from './emir-metinleri.ts';
 import { adetOku, asanSiniflar, etkinParti, kabulOnerisi, LOT_ENGELI, retNcrDegerleri, retSonrasiAyrilmadi } from './lot-karari.ts';
 import { useKontrolLotlari, useLotKarariVer } from './emir-veri.ts';
 
@@ -60,7 +62,8 @@ function KararFormu({ emir, adim, parti, lot }: Ortak & { parti: KmEmirPartisi; 
   const ret = asan.length > 0, ayrilmadi = lot.sunum !== null && retSonrasiAyrilmadi(lot.sunum);
   const oneri = kabulOnerisi(sayilacak, bulunan.reduce((t, s) => t + (s.yazilan ?? 0), 0), lot.sunum === null ? lot.ayrilan : 0);
   const kabulAdedi = adetOku(adetMetni, oneri, sayilacak);
-  const engel = !okunmayan && bulunan.every((s) => s.yazilan === null) ? 'En az bir sınıfta bulunan sayısını yazın.'
+  const engel = lot.gelmeyen > 0 ? 'Karar, lotun bütün parçası gelince verilir.'
+    : !okunmayan && bulunan.every((s) => s.yazilan === null) ? 'En az bir sınıfta bulunan sayısını yazın.'
     : okunmayan ? 'Bulunan sayısı lot adedini aşamaz ve tam sayı olmalıdır.'
     : azalan.length > 0 ? `${azalan.map((s) => s.sinif).join(', ')} sınıfında ölçümde bulunandan azı yazılamaz.`
     : ret && not.trim() === '' ? 'Ret için gerekçe yazın.'
@@ -81,6 +84,7 @@ function KararFormu({ emir, adim, parti, lot }: Ortak & { parti: KmEmirPartisi; 
   };
   return (
     <>
+      {lot.gelmeyen > 0 && <Bant ton="uyari" rol="note" baslik="Lotun parçası tamamlanmadı">{lotParcasiGelmediIletisi(lot.gelmeyen)} Gelen parçayı ölçebilirsiniz.</Bant>}
       <div className="km-ek-sinir"><Tablo etiket="Kontrol lotunun kabul sınırı" sabitSira sikisik satirlar={bulunan} satirAnahtari={(s) => s.sinif} sutunlar={[
         { anahtar: 'sinif', baslik: 'Sınıf', hucre: (s) => s.sinif },
         { anahtar: 'n', baslik: 'Ölçülecek', hizala: 'sag', hucre: numuneYazisi },
@@ -94,8 +98,8 @@ function KararFormu({ emir, adim, parti, lot }: Ortak & { parti: KmEmirPartisi; 
         ) },
       ]} /></div>
       <p className="km-ek-soluk">Bulunan, ölçümden gelir. Ölçüde çıkmayan kusur (çizik, çapak) varsa sayıyı artırın.</p>
-      {parti.olculecek > 0 && <Bant ton="uyari" rol="note" baslik={`${sayiMetni(parti.olculecek)} parça daha ölçülmedi`}>Karar ölçülen parçalarla verilir; eksik parçaları ölçerseniz sonuç değişebilir.</Bant>}
-      <dl className="km-ek-etki">{ret ? <div><dt>Reddedilirse</dt><dd>{retYazisi}</dd></div> : <div><dt>Kabul edilirse</dt><dd>{sayilacak > 0 ? kabulYazisi : adim.durum === 'tamam' ? 'Operasyon bitti, parça sayılmaz; yalnız karar yazılır.' : 'Lotun parçası adımda zaten sayılmış; yalnız karar yazılır.'}</dd></div>}</dl>
+      {lot.gelmeyen === 0 && parti.olculecek > 0 && <Bant ton="uyari" rol="note" baslik={`${sayiMetni(parti.olculecek)} parça daha ölçülmedi`}>Karar ölçülen parçalarla verilir; eksik parçaları ölçerseniz sonuç değişebilir.</Bant>}
+      {lot.gelmeyen === 0 && <dl className="km-ek-etki">{ret ? <div><dt>Reddedilirse</dt><dd>{retYazisi}</dd></div> : <div><dt>Kabul edilirse</dt><dd>{sayilacak > 0 ? kabulYazisi : adim.durum === 'tamam' ? 'Operasyon bitti, parça sayılmaz; yalnız karar yazılır.' : 'Lotun parçası adımda zaten sayılmış; yalnız karar yazılır.'}</dd></div>}</dl>}
       <div className="km-ek-karar-alan">
         {!ret && sayilacak > 0 && <Girdi etiket="Kabul edilen parça" type="text" inputMode="numeric" value={adetMetni === '' ? String(oneri) : adetMetni} ipucu={oneri < sayilacak ? 'Bulunan kusurlu düşüldü; kusurluyu terminalde ayırın.' : undefined} onChange={(o) => { adetMetniYaz(o.target.value); hataYaz(null); }} />}
         <CokSatir etiket={ret ? 'Ret gerekçesi' : 'Not'} rows={2} maxLength={500} value={not} required={ret} onChange={(o) => { notYaz(o.target.value); hataYaz(null); }} />
@@ -143,7 +147,7 @@ export function LotKarari({ emir, adim, parti: p, yetki, git }: Ortak & { parti:
     : !izinli ? `Lot kararı için ${[yetki.onayla ? null : 'kalite onayı', terminal ? null : 'terminal kalite yetkisi'].filter(Boolean).join(' ve ')} gerekir; bu hesapta yok.` : null;
   return (
     <section className="km-ek-karar" aria-label="Lot kararı">
-      <h4 className="km-ek-bas">Lot kararı</h4>
+      <h4 className="km-ek-bas">Lot kararı{p.lot !== null && <span className="km-ek-soluk">{`${partiAdi(p)}, ${sayiMetni(parti.adet)} parça`}</span>}</h4>
       {lot === undefined && p.karar !== null && <Bant ton={p.karar.sonuc === 'Kabul' ? 'tamam' : 'hata'} rol="note" baslik={`${p.karar.sonuc === 'Kabul' ? 'Lot kabul edildi' : 'Lot reddedildi'} · ${p.karar.no}`}>{[p.karar.kisi, trd(p.karar.tarih)].filter(Boolean).join(', ')}</Bant>}
       {lot && <VerilenKararlar emir={emir} kararlar={lot.kararlar} parti={p} uygunsuzlukAc={uygunsuzlukAc} />}
       {lot?.sunum && acik && <YenidenSunum sunum={lot.sunum} ac={formAcik || neden !== null ? null : () => { acilanYaz(tur); }} />}

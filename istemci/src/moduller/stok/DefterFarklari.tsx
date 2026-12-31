@@ -15,6 +15,7 @@ import { LotSayilariKarti } from './LotSayilari.tsx';
 import { ElleVerisKarti } from './ElleVeris.tsx';
 import { hataMetni } from './ortak.tsx';
 import { ParcaSahibiFarklari } from './ParcaSahibiFarklari.tsx';
+import { TutanKaydiKarti } from './TutanKaydi.tsx';
 import { SiparissizTeslimler } from './SiparissizTeslimler.tsx';
 import { StokIzgarasi, type StokGorunumleri } from './StokIzgarasi.tsx';
 import './stok.css';
@@ -29,7 +30,7 @@ export function DefterFarklari({ gorunumler }: { gorunumler: StokGorunumleri }) 
   const liste = useQuery({ queryKey: anahtarlar.liste('defter-farklari', {}), queryFn: () => api.get<DefterFarklariCevabi>('/stok/defter-farklari') });
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (liste.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(liste.error)} yenile={() => void liste.refetch()} />;
-  const { kararIzleri, isler, parcaSahibi, karsilastirma, farklar, lotSayilari, lotSayaclari, siparissizTeslimler = [], elleVeris } = liste.data;
+  const { kararIzleri, isler, parcaSahibi, karsilastirma, farklar, lotSayilari, lotSayaclari, tutanKaydi, siparissizTeslimler = [], elleVeris } = liste.data;
   const sutunlar: Sutun<DefterFarki>[] = [
     { anahtar: 'konum', baslik: 'Konum', mono: true, sabit: 'sol', hucre: (f) => <Link to={`/stok/konumlar/${f.konumId}`}>{f.konumKod ?? `Konum ${f.konumId}`}</Link>, csv: (f) => f.konumKod ?? `Konum ${f.konumId}` },
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, hucre: (f) => <Link to={`/stok/malzemeler/${f.malzemeId}`}>{f.malzemeAd ?? `Kart ${f.malzemeId}`}</Link>, csv: (f) => f.malzemeAd ?? `Kart ${f.malzemeId}` },
@@ -56,6 +57,7 @@ export function DefterFarklari({ gorunumler }: { gorunumler: StokGorunumleri }) 
       {parcaSahibi !== null && <ParcaSahibiFarklari kayit={parcaSahibi} />}
       {lotSayilari !== undefined && <LotSayilariKarti sayilar={lotSayilari} />}
       {lotSayaclari !== undefined && <LotSayaclariKarti kayit={lotSayaclari} />}
+      {tutanKaydi !== undefined && <TutanKaydiKarti kayit={tutanKaydi} />}
       {elleVeris !== undefined && <ElleVerisKarti sayilar={elleVeris} />}
     </>
   );

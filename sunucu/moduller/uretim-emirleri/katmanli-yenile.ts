@@ -6,6 +6,7 @@ import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { ADIMIN_KAYITLARI } from './alt-parca-ekle.ts';
 import { acikFasonSiparisleri, adimTaleplerineKilit } from './birlestirme-baglari.ts';
 import { bagliMuayeneler, dogrudanAltPartiler, dugumluAdimlar, elleEzilenler, emirlerinMalzemeIhtiyaci, girdiDenetle, gonderimiKaldi, isEmirleriniYenile, sayiYaz, verilmisParcaliIsler, type DugumEsleri, type IsEmriGirdisi } from './is-emri-servis.ts';
+import { kontrolLotluAdimlar } from './kontrol-lotu.ts';
 import { acikEmirIhlali, fasonMu, katmanliRotayiEmreCevir, otomatikKontrolMu } from './kurallar.ts';
 import { smartesEmriEngeli } from './smartes-kaynagi.ts';
 import * as s from './sorgular.ts';
@@ -80,9 +81,10 @@ export async function katmanliYenilemeEngeli(db: Db, emirId: number, girdi: { is
   if (eksik !== null) return `${eksik} Rota uygulanmaz.`;
   const kalan = new Set(yeni.map((x) => x.opNo));
   const belgeli = new Set(await s.elleAcilanDisIslemEmirleri(db, idler));
+  const lotlu = await kontrolLotluAdimlar(db, idler);
   for (const i of adimlar.filter((x) => x.tur === 'rota' && !kalan.has(x.opNo))) {
     const kayit = await bagliTablolariSay(db, { tablo: 'uretim_emirleri_is_emri', sutun: 'id', deger: i.id, haric: ['emir_adimi'], ayrica: SILINEN_ADIMDA_ENGEL });
-    const yerler = new Set([...kayit.map((x) => yerAdi(x.tablo)), ...(belgeli.has(i.id) ? [yerAdi('uretim_emirleri_dis_islem_emri')] : [])]);
+    const yerler = new Set([...kayit.map((x) => yerAdi(x.tablo)), ...(belgeli.has(i.id) ? [yerAdi('uretim_emirleri_dis_islem_emri')] : []), ...(lotlu.has(i.id) ? ['kontrol lotları'] : [])]);
     if (yerler.size > 0) return uygulanmaz(`${op(i.id)} yeni rotada olmadığı ve üstünde kayıt (${[...yerler].join(', ')}) bulunduğu`);
   }
   return null;

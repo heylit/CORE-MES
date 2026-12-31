@@ -1144,6 +1144,7 @@ test('parça sayım sınırı: sağlam parça adedini aşamaz; düzeltme, hurda 
   assert.equal(parcaSayimReddi({ kind: 'good', delta: 2 }, parca, 10), null, 'tam sınır');
   assert.match(parcaSayimReddi({ kind: 'good', delta: 3 }, parca, 10) ?? '', /Parça 1 adedi 12: bu parçada en çok 2 sağlam/);
   assert.match(parcaSayimReddi({ kind: 'good', delta: 1 }, parca, 14) ?? '', /en çok 0 sağlam/, 'eksi kalan sıfır yazılır');
+  assert.match(parcaSayimReddi({ kind: 'good', delta: 3 }, { no: 1002, adet: 12, lot: { sira: 2, toplam: 3 } }, 10) ?? '', /^Lot 2 \/ 3 adedi 12: bu lotta en çok 2 sağlam/, 'terminal kartının numarası yazılmaz');
   assert.equal(parcaSayimReddi({ kind: 'good', delta: -3 }, parca, 14), null, 'düzeltme');
   assert.equal(parcaSayimReddi({ kind: 'scrap', delta: 50 }, parca, 12), null, 'hurda');
   assert.equal(parcaSayimReddi({ kind: 'good', delta: 1 }, null, 0), PARCA_PLANDA_YOK);

@@ -14,6 +14,7 @@ export * from './sorgular/ikame/sorgular.ts';
 export * from './sorgular/is-emri/sorgular.ts';
 export * from './sorgular/kapanis/sorgular.ts';
 export * from './sorgular/kartsiz-izin/sorgular.ts';
+export * from './sorgular/kontrol-lotu/sorgular.ts';
 export * from './sorgular/kullanim/sorgular.ts';
 export * from './sorgular/kural-gecisi/sorgular.ts';
 export * from './sorgular/lot/sorgular.ts';

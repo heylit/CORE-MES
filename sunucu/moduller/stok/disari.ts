@@ -523,6 +523,7 @@ export type { IstasyonLotKarari } from './servis.ts';
 export const istasyonLotKarari = (db: Db, g: servis.IstasyonLotKarari): Promise<string> => servis.kaliteAkisinda(db, g.kisiId, () => servis.istasyonLotKarari(db, g));
 // Lotun parçası stokta izleniyor mu; redde geçmeyen parçanın söylenmesi için (5293). Yalnız okur.
 export const lotStoktaIzleniyorMu = (db: Db, g: Parameters<typeof servis.lotStoktaIzleniyorMu>[1]): Promise<boolean> => servis.lotStoktaIzleniyorMu(db, g);
+export const lotunDurani = (db: Db, g: Parameters<typeof servis.lotunDurani>[1]): Promise<number | null> => servis.lotunDurani(db, g);
 export const yenidenSunulanLotuKabulEt = (db: Db, g: servis.YenidenKabul): Promise<{ serbest: string; uyari: string | null }> =>
   servis.kaliteAkisinda(db, g.kisiId, () => servis.yenidenSunulanLotuKabulEt(db, g), (s) => ({ uretimEmriId: g.uretimEmriId, kalkan: s.kalkan })).then(({ serbest, uyari }) => ({ serbest, uyari }));
 // 5572: kabul edilmiş ama parçası kırmızı kalmış lotun bugün yeniden kabulle kalkacak parçası. Yalnız okur.
@@ -1027,5 +1028,6 @@ export { parcaSahibiAyariDegisti } from './pay-gece.ts';
 export type { TeslimBekleyenBirakma } from './servis.ts';
 export const teslimBekleyenBirakmalar = (db: Db): Promise<servis.TeslimBekleyenBirakma[]> => servis.teslimBekleyenBirakmalar(db);
 // 5563 (gölge): tutulan parçayı hangi kaydın tuttuğu. Yazımlar stok işlemini düşürmez; hiçbir sonuç bu kaydı okumaz.
+export type { KapanisEnCok } from './tutan-gece-kurallar.ts';
 export { tutmaHareketiniYaz, tutmaKapanisiniYaz, tutmaDonusumunuYaz, dilimleriIsle } from './servis/tutan.ts';
-export type { Hukum as TutanHukmu, TutanTuru } from './tutan-kurallar.ts';
+export type { HareketOlayi as TutmaHareketOlayi, Hukum as TutanHukmu, TutanTuru } from './tutan-kurallar.ts';

@@ -1,4 +1,4 @@
-import type { KontrolLotuEngeli } from '#paylasilan/sozlesme/kontrol-lotu.ts';
+import type { KontrolLotuEngeli, LotBolmeEngeli } from '#paylasilan/sozlesme/kontrol-lotu.ts';
 import type { AdimPayHatalilari } from '../uretim-emirleri/disari.ts';
 import { arkonBelgeAlanlari } from '#paylasilan/sozlesme/arkon.ts';
 import type { ANOMALI_DONEM_ADLARI, ArkonDeposu, ArkonKayitTuru, ArkonRolu, MerkezDurumu, OzetDonemi } from '#paylasilan/sozlesme/arkon.ts';
@@ -363,7 +363,8 @@ export interface IsEmriPaketGirdisi {
   // Depo adımının rota bağlamı (3702): öncülün fason olup olmadığı (`fasonDonusu` ile aynı), ardılın varlığı ve emrin ürünü. Depo olmayan pakette verilmez.
   depoBaglami?: DepoBaglami | undefined;
   // Bölünmüş işin parçası: paket kimliği, hedef adet ve `tmi.parca` parçadandır; istasyon ve makine parçanın kaynağıdır.
-  parca?: { no: number; adet: number; toplam: number } | null | undefined;
+  // lot: parça plandaki pay değil, operasyonun kontrol lotudur; yeri ve sırası operasyonunkidir.
+  parca?: { no: number; adet: number; toplam: number; lot?: { sira: number; toplam: number } } | null | undefined;
   // Bölünmüş işin bütün paketi: operatöre düşmez, parçaları düşer (kayıtlı paketin hazırlığı parçalara şablon olur).
   bolunmus?: boolean | undefined;
 }
@@ -457,7 +458,7 @@ export function isEmrindenTaslakPaket(g: IsEmriPaketGirdisi): Record<string, unk
     ...(depo.otoKaynak === null ? {} : { otoKaynak: { depo: depo.otoKaynak } }),
     status: 'draft', version: 0, dirty: true, createdAt: acilma, updatedAt: acilma, by: emir.acan.ad, from: 'tmi',
     tmi: { emirId: ie.uretimEmriId, isEmriId: ie.id, opNo: ie.opNo, ...(g.operasyonId == null ? {} : { operasyonId: g.operasyonId }), plan: g.plan, ...(g.yer ? { yer: g.yer } : {}), ...adimTuruAlanlari(ie.tur, g.ekAciklama), ...(g.rotaEksik ? { rotaEksik: g.rotaEksik } : {}), ...(g.hazirlik ? { hazirlik: g.hazirlik } : {}), ...(g.ilkParca ? { ilkParca: { karar: g.ilkParca.karar, zaman: g.ilkParca.zaman } } : {}), ...(g.ilkParcaGerekli ? { ilkParcaGerekli: true } : {}), ...(g.aql ? { aql: g.aql } : {}), ...(g.fasonDonusu === undefined ? {} : { fasonDonusu: g.fasonDonusu }), ...(g.oncullu ? { oncullu: true } : {}), ...(g.yayinElle ? { yayinElle: true } : {}), ...(g.gonderme !== undefined && Object.keys(g.gonderme).length > 0 ? { gonderme: g.gonderme } : {}), ...(g.talimatSayisi !== undefined && g.talimatSayisi > 0 ? { talimat: g.talimatSayisi } : {}), ...(g.opTipi && opType === 'kalite' ? { opTipi: g.opTipi } : {}),
-      ...(g.parca ? { parca: { no: g.parca.no, adet: g.parca.adet, toplam: g.parca.toplam } } : {}), ...(g.bolunmus ? { bolunmus: true } : {}),
+      ...(g.parca ? { parca: { no: g.parca.no, adet: g.parca.adet, toplam: g.parca.toplam, ...(g.parca.lot === undefined ? {} : { lot: g.parca.lot }) } } : {}), ...(g.bolunmus ? { bolunmus: true } : {}),
       ...(g.numunePlani?.emreOzel === true ? { emirNumune: { surum: g.numunePlani.surum, kurallar: g.numunePlani.kurallar } } : {}),
       ...(depo.oneri === null ? {} : { depoOnerisi: depo.oneri }) },
   };
@@ -2115,11 +2116,14 @@ function sayimKomutu(satir: Readonly<Record<string, unknown>>): { komut: Yansima
 export const PARCA_PLANDA_YOK = 'Bu parça artık planda yok: plan bölmeyi değiştirdi. Sayımı işin güncel paketinden girin.';
 export const parcaAdediAsildi = (no: number, adet: number, kalan: number): string =>
   `Parça ${no} adedi ${adet}: bu parçada en çok ${Math.max(kalan, 0)} sağlam daha sayılabilir.`;
-export function parcaSayimReddi(satir: Readonly<Record<string, unknown>>, parca: { no: number; adet: number } | null, sayilan: number): string | null {
+export const lotAdediAsildi = (lot: { sira: number; toplam: number }, adet: number, kalan: number): string =>
+  `Lot ${lot.sira} / ${lot.toplam} adedi ${adet}: bu lotta en çok ${Math.max(kalan, 0)} sağlam daha sayılabilir.`;
+export function parcaSayimReddi(satir: Readonly<Record<string, unknown>>, parca: { no: number; adet: number; lot?: { sira: number; toplam: number } | null } | null, sayilan: number): string | null {
   const delta = satir['delta'];
   if (satir['kind'] !== 'good' || typeof delta !== 'number' || delta <= 0) return null;
   if (parca === null) return PARCA_PLANDA_YOK;
-  return sayilan + delta > parca.adet ? parcaAdediAsildi(parca.no, parca.adet, parca.adet - sayilan) : null;
+  if (sayilan + delta <= parca.adet) return null;
+  return parca.lot == null ? parcaAdediAsildi(parca.no, parca.adet, parca.adet - sayilan) : lotAdediAsildi(parca.lot, parca.adet, parca.adet - sayilan);
 }
 
 // Bölünmüş işin payları aynı iş emrinindir ve CORE'da adımın tek durumu vardır; her pay ise kendi makinesinde, kendi kişisiyle çalışır (5438).
@@ -2203,6 +2207,26 @@ export function payYolu(komut: YansimaKomutu['komut'], secilen: number | null, g
   // Kendisine verilen makinesiz payı da çalıştıran kişi çalışmaya devam eder.
   const kisiKalir = calisan.some((no) => g.paylar.some((p) => p.no === no && p.makineId === null && p.kisiId === g.kisiId));
   return { yol: 'birak', makineId: kendi.makineId, kapanis, ...(kisiKalir ? { kisiKalir } : {}) };
+}
+
+// 5682: başlatma ve duruş operasyonundur, lotun değil. Aynı kişi öteki lotta çalışırken bu lotun duruşu operasyonu durdurmaz; öteki lotlar
+// bitmeden gelen bitirme operasyonu bitirmez, çalışan başka lot yoksa duraklatır.
+export interface LotOlayi { durum: string | null; kisiId: number | null; bitti: boolean }
+export const LOT_OTEKI_CALISIYOR = 'Operasyonun öteki kontrol lotunda çalışıyorsunuz: operasyonun CORE durumu değişmez.';
+export const LOT_OTEKILER_BITMEDI = 'Operasyonun öteki kontrol lotları bitmedi: operasyon hepsi bitince biter.';
+export function lotYolu(komut: YansimaKomutu['komut'], g: { adimCalisiyor: boolean; kisiId: number; otekiler: readonly LotOlayi[] }): { yol: 'adim'; duraklat?: true } | { yol: 'degisiklik-yok'; neden: string } {
+  if (komut !== 'bitir' && komut !== 'duraklat' && komut !== 'durdur' && komut !== 'kuyruga-al') return { yol: 'adim' };
+  const bitir = komut === 'bitir', hepsiBitti = g.otekiler.every((l) => l.bitti);
+  if (bitir && hepsiBitti) return { yol: 'adim' };
+  if (g.adimCalisiyor && g.otekiler.some((l) => !l.bitti && l.durum === 'running' && l.kisiId === g.kisiId)) return { yol: 'degisiklik-yok', neden: bitir ? LOT_OTEKILER_BITMEDI : LOT_OTEKI_CALISIYOR };
+  if (!bitir) return { yol: 'adim' };
+  return g.adimCalisiyor ? { yol: 'adim', duraklat: true } : { yol: 'degisiklik-yok', neden: LOT_OTEKILER_BITMEDI };
+}
+// Ret sonrası terminale dönen hâl: lotun kendi son olayı, operasyon çalışmıyorsa çalışıyor görünmez.
+export function lotunHali(durum: string | null, adimHali: ArkonDurumu | null): ArkonDurumu | null {
+  if (durum === 'done') return 'done';
+  if (adimHali === 'running') return durum === 'running' ? 'running' : durum === null ? 'queued' : 'paused';
+  return durum === null && adimHali !== 'done' ? 'queued' : adimHali;
 }
 
 // 5445: kişiye verilen (makinesiz) payda planın kişisi; makineli payda null.
@@ -2978,6 +3002,26 @@ export function kontrolLotuEngeli(g: {
   if (g.adimDurumu === 'bekliyor') return 'baslamadi';
   if (g.reddedildi && g.adimDurumu === 'tamam') return 'bitti';
   return (g.sunum?.adet ?? g.adet) < 2 ? 'tek-parca' : null;
+}
+// 5682: kalite operasyonu, üstünde hiç kayıt yokken kontrol lotlarına bölünür ve lotlar yine o koşulla birleştirilir.
+export const LOT_BOLME_ILETILERI = {
+  kapandi: 'Emir kapatılmış; lotlara bölünmez, lotlar birleştirilmez.',
+  iptal: 'Emir ya da operasyon iptal edilmiş; lotlara bölünmez.',
+  partilerde: 'Emir partilere dağıtılmış; lotlara partinin kendi emrinde bölün.',
+  'planda-bolunmus': 'Operasyon planda bölünmüş; lotlara bölmek için önce planda payları birleştirin.',
+  'kayit-var': 'Operasyonda sayım, ölçüm, hatalı parça, numune isteği ya da lot kararı var; lotlar yalnız kayıt yokken bölünür ve birleştirilir.',
+  bitti: 'Operasyon bitmiş; lotlara bölünmez.',
+  kalite: 'Yalnız kalite istasyonundaki operasyon kontrol lotlarına bölünür.',
+  bolunmemis: 'Operasyon lotlara bölünmemiş; sayfayı yenileyin.',
+  adetDegisti: 'Operasyonun adedi değişti; sayfayı yenileyip lotları yeniden belirleyin.',
+} as const;
+export function lotBolmeEngeli(g: { kapandi: boolean; emirDurumu: string; ustKayit: boolean; adimDurumu: string; plandaBolunmus: boolean; kayitVar: boolean }): LotBolmeEngeli | null {
+  if (g.kapandi) return 'kapandi';
+  if (g.emirDurumu === 'iptal' || g.adimDurumu === 'iptal') return 'iptal';
+  if (g.ustKayit) return 'partilerde';
+  if (g.adimDurumu === 'tamam') return 'bitti';
+  if (g.plandaBolunmus) return 'planda-bolunmus';
+  return g.kayitVar ? 'kayit-var' : null;
 }
 // Ölçümde sınır dışı çıkan parça kusurlu sayısından düşülemez; ölçü dışı kusur (çizik, çapak) üstüne eklenir.
 export const olcumdenAzMi = (bulunan: Readonly<Record<LotSinifi, number | null>>, olculen: Readonly<Record<LotSinifi, number>>): boolean =>

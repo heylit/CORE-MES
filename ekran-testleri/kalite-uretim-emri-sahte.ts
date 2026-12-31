@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect } from './ortak.ts';
 import { kmEmirKalitesi, kmEmirKaliteListesi, kmEmirPlani, kmEmirPlaniGovdesi, kmParcaOlcumleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
 import type { KmEmirKaliteListesi, KmEmirKalitesi, KmEmirPlani } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
-import { kontrolLotlariCevabi, kontrolLotuKararCevabi, kontrolLotuKararGovdesi, type KontrolLotu, type KontrolLotuKarari } from '#paylasilan/sozlesme/kontrol-lotu.ts';
+import { kontrolLotlariCevabi, kontrolLotuBolmeGovdesi, kontrolLotuKararCevabi, kontrolLotuKararGovdesi, type KontrolLotu, type KontrolLotuKarari } from '#paylasilan/sozlesme/kontrol-lotu.ts';
 import { emirKaliteCevabi, ornekAdim, ornekEmir, ornekListe, ornekParti, ornekSatir } from '../istemci/src/moduller/kalite-merkezi/yeni/emirler/emir-ornek.ts';
 
 // Üretim emrinin kalite sayfası (5682) için sahte cevaplar; gerçek uçlar sunucu testindedir (kalite-merkezi/emir-kalitesi). Veri uydurmadır.
@@ -88,6 +88,13 @@ export const SEYREK_EMIR: KmEmirKalitesi = {
       karar: { no: 'LOT-2026-0007', sonuc: 'Ret', kisi: 'Deneme Kaliteci', tarih: '2026-12-04' } }] },
   ],
 };
+// Kaydı olmayan kalite operasyonu: lotlara bölünebilir.
+const kalitePartisi = SON!.partiler[0]!;
+const bosParti = (adet: number) => ({
+  ...kalitePartisi, adet, yapilan: 0, olculecek: adet, numuneler: kalitePartisi.numuneler.slice(0, adet).map((n) => ({ ...n, hal: 'bos' as const, eksik: kalitePartisi.kumeler[n.kume]!.length })),
+  siniflar: kalitePartisi.siniflar!.map((s) => ({ ...s, n: Math.min(s.n ?? 0, adet) })),
+});
+export const OLCULMEMIS_EMIR: KmEmirKalitesi = { ...EMIR_CEVABI, adimlar: EMIR_CEVABI.adimlar.map((a) => (a !== SON ? a : { ...a, hal: 'olculecek', halAdedi: 40, partiler: [bosParti(40)] })) };
 const LISTE: KmEmirKaliteListesi = ornekListe([
   ornekSatir({ id: EMIR.id, emirNo: EMIR.no, parcaNo: EMIR.parcaNo, parcaAdi: EMIR.parcaAdi, adet: 40, termin: '2027-01-08', suAnki: { opNo: 10, ad: 'Tornalama', sayilan: 24 }, olcu: 12, planli: 2, olculen: 3,
     olcum: { yapilan: 41, toplam: 45, sinirDisi: 1 }, lot: { hal: 'verilmedi', kararli: 0, toplam: 1 }, is: { kod: 'olculecek', opNo: 10, adet: 2 } }),
@@ -108,8 +115,9 @@ export async function cizimHazir(page: Page): Promise<void> {
   await expect(page.locator('.km-ek-resim .tc-ay5-mesgul')).toHaveCount(0, { timeout: 15_000 });
 }
 
-// Kontrol lotu ve verilen karar. Süren operasyonda reddedilen lot yeniden sunulur; `ayrilan`, terminalde retten sonra ayrılan parçadır.
-interface LotHali { verilen: KontrolLotuKarari[]; ayrilan: number }
+// Kontrol lotu ve verilen karar. Süren operasyonda reddedilen lot yeniden sunulur; `ayrilan`, terminalde retten sonra ayrılan,
+// `gelmeyen`, bölünmüş operasyonun son lotunda istasyona daha gelmemiş parçadır.
+interface LotHali { verilen: KontrolLotuKarari[]; ayrilan: number; gelmeyen: number; lotlar: number[] | null }
 const reddedildi = (l: LotHali): boolean => l.verilen.at(-1)?.karar === 'Ret';
 // Kararı bekleyen ilk turun yerine boş numunesiyle ikinci tur gelir.
 const kararliEmir = (emir: KmEmirKalitesi, l: LotHali): KmEmirKalitesi => (!reddedildi(l) ? emir : {
@@ -118,6 +126,10 @@ const kararliEmir = (emir: KmEmirKalitesi, l: LotHali): KmEmirKalitesi => (!redd
     yeniden: { onceki: l.verilen.at(-1)!.no, adet: p.adet - l.ayrilan, siniflar: p.siniflar!.map((s) => ({ ...s, n: Math.min(s.n ?? 0, p.adet - l.ayrilan), bulunan: 0 })), kumeler: p.kumeler,
       numuneler: p.numuneler.slice(0, p.adet - l.ayrilan).map((n) => ({ ...n, hal: 'bos' as const, eksik: p.kumeler[n.kume]!.length })), yapilan: 0, sinirDisi: 0, olculecek: p.adet - l.ayrilan },
   })) })),
+});
+const ILK_LOT_NO = 1001;
+const bolunenEmir = (emir: KmEmirKalitesi, l: LotHali): KmEmirKalitesi => (l.lotlar === null ? emir : {
+  ...emir, adimlar: emir.adimlar.map((a) => (a.tur !== 'kalite' ? a : { ...a, partiler: l.lotlar!.map((adet, i) => ({ ...bosParti(adet), no: ILK_LOT_NO + i, lot: { sira: i + 1, toplam: l.lotlar!.length } })) })),
 });
 async function lotSahte(page: Page, emir: KmEmirKalitesi, giden: unknown[], hal: LotHali): Promise<void> {
   const karar = (k: Partial<KontrolLotuKarari>): KontrolLotuKarari => ({ no: 'LOT-2026-0008', karar: 'Kabul', kisi: 'Deneme Kaliteci', bulunan: { Kritik: 0, Majör: 0, Minör: 0 }, not: null, redde: null, serbest: null, uyari: null, ...k });
@@ -130,19 +142,26 @@ async function lotSahte(page: Page, emir: KmEmirKalitesi, giden: unknown[], hal:
       verilen.push(karar({ karar: g.karar === 'ret' ? 'Ret' : 'Kabul', bulunan: g.bulunan, not: g.not, redde: g.karar === 'ret' ? String(g.lotAdedi) : null }));
       return r.fulfill({ json: kontrolLotuKararCevabi.parse({ karar: verilen.at(-1), sayilan: g.kabulAdedi }) });
     }
-    const adim = emir.adimlar.find((a) => pathname.endsWith(`/${String(a.isEmriId)}`));
+    if (pathname.endsWith('/bol') || pathname.endsWith('/birlestir')) {
+      const g = pathname.endsWith('/bol') ? kontrolLotuBolmeGovdesi.parse(r.request().postDataJSON()) : null;
+      giden.push(g);
+      hal.lotlar = g?.adetler ?? null;
+      return r.fulfill({ json: { lotSayisi: hal.lotlar?.length ?? 1 } });
+    }
+    const adim = bolunenEmir(emir, hal).adimlar.find((a) => pathname.endsWith(`/${String(a.isEmriId)}`));
     const lotlar = (adim?.partiler ?? []).map((p): KontrolLotu => {
       const kararlar = [...(p.karar === null ? [] : [karar({ no: p.karar.no, karar: p.karar.sonuc, redde: p.karar.sonuc === 'Ret' ? String(p.adet) : null })]), ...verilen];
-      if (reddedildi(hal)) return { parti: p.no, adet: p.adet, kalan: p.adet - hal.ayrilan, ayrilan: hal.ayrilan, engel: null, sunum: { onceki: verilen.at(-1)!.no, adet: p.adet - hal.ayrilan, retAdedi: p.adet }, kararlar };
-      return { parti: p.no, adet: p.adet, kalan: kararlar.length > 0 ? 0 : p.adet, ayrilan: 0, engel: kararlar.length > 0 ? 'bitti' : null, sunum: null, kararlar };
+      if (reddedildi(hal)) return { parti: p.no, lot: p.lot, adet: p.adet, kalan: p.adet - hal.ayrilan, ayrilan: hal.ayrilan, gelmeyen: 0, engel: null, sunum: { onceki: verilen.at(-1)!.no, adet: p.adet - hal.ayrilan, retAdedi: p.adet }, kararlar };
+      return { parti: p.no, lot: p.lot, adet: p.adet, kalan: kararlar.length > 0 ? 0 : p.adet, ayrilan: 0, gelmeyen: p.lot !== null && p.lot.sira === p.lot.toplam ? hal.gelmeyen : 0, engel: kararlar.length > 0 ? 'bitti' : null, sunum: null, kararlar };
     });
-    return r.fulfill({ json: kontrolLotlariCevabi.parse({ lotlar }) });
+    const bolme = adim?.tur !== 'kalite' ? null : { adet: adim.adet, bolunmus: hal.lotlar !== null, eksik: 0, engel: verilen.length > 0 || adim.partiler.some((p) => p.yapilan > 0) ? 'kayit-var' as const : null };
+    return r.fulfill({ json: kontrolLotlariCevabi.parse({ lotlar, bolme }) });
   });
 }
 
 export async function doluEmirSahte(page: Page, emir: KmEmirKalitesi = EMIR_CEVABI, plan: KmEmirPlani = EMIR_PLANI): Promise<{ giden: unknown[]; lot: LotHali }> {
   const giden: unknown[] = [];
-  const lot: LotHali = { verilen: [], ayrilan: 0 };
+  const lot: LotHali = { verilen: [], ayrilan: 0, gelmeyen: 0, lotlar: null };
   await lotSahte(page, emir, giden, lot);
   await page.route('**/api/kalite-merkezi/parca-kaynaklari*', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: MALZEME_NO, kod: EMIR.parcaNo, ad: EMIR.parcaAdi, aktif: true }] } }));
   await page.route(`**/api/kalite-merkezi/studyo/parcalar/${String(MALZEME_NO)}`, (r) => r.fulfill({ json: PARCA }));
@@ -157,10 +176,10 @@ export async function doluEmirSahte(page: Page, emir: KmEmirKalitesi = EMIR_CEVA
     if (url.pathname.endsWith('/olcumler')) {
       const sira = Number(url.searchParams.get('sira')), is = Number(/adimlar\/(\d+)/.exec(url.pathname)?.[1]);
       const kayit = (balonId: number, deger = '10') => ({ id: balonId, balonId, ...(OLCULER[balonId - 1] === 'M6' ? { deger: null, nitel: 'gecer' } : { deger, nitel: null }), uygun: Number(deger) <= 10.05, kaynak: 'operator', kisi: 'Deneme Operatör', zaman: '2026-12-04T06:40:00.000Z' });
-      const olcumler = url.searchParams.has('yeniden') ? [] : is === 74 ? (sira <= 13 ? HEPSI : [1, 2]).map((no) => kayit(no)) : sira === 1 ? HEPSI.map((no) => kayit(no, no === 1 ? '10.2' : '10')) : sira === 10 ? [kayit(1, '10.01')] : [];
+      const olcumler = url.searchParams.has('yeniden') || emir === OLCULMEMIS_EMIR && is === 74 ? [] : is === 74 && emir.adimlar.some((a) => a.isEmriId === is && a.partiler.some((p) => p.yapilan > 0)) ? (sira <= 13 ? HEPSI : [1, 2]).map((no) => kayit(no)) : sira === 1 ? HEPSI.map((no) => kayit(no, no === 1 ? '10.2' : '10')) : sira === 10 ? [kayit(1, '10.01')] : [];
       return r.fulfill({ json: kmParcaOlcumleriCevabi.parse({ olcumler }) });
     }
-    return r.fulfill({ json: /\/\d+$/.test(url.pathname) ? kmEmirKalitesi.parse(kararliEmir(emir, lot)) : kmEmirKaliteListesi.parse(LISTE) });
+    return r.fulfill({ json: /\/\d+$/.test(url.pathname) ? kmEmirKalitesi.parse(kararliEmir(bolunenEmir(emir, lot), lot)) : kmEmirKaliteListesi.parse(LISTE) });
   });
   return { giden, lot };
 }

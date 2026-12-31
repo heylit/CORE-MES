@@ -4855,13 +4855,20 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   });
 
   test('2454: bütçe kullanımı sunucuda: kalem tutarı birime ve sipariş yılına, kur teklifin sabit kurundan (T1); kalanı kapatılan siparişte gerçekleşen teslim (2462 a); onay kırılımı', async () => {
+    const bugun = tesisGunu(Date.now()), yil = Number(bugun.slice(0, 4)); // saat-serbest: onay kırılımı sunucunun gerçek yılının bütçesidir
     const kurEkle = async (tarih: string, kur: number) => tamam(await istek(c.yonetici, 'POST', '/finans/kur-ciftleri/ekle', { paraBirimi: 'USD', tarih, alis: kur - 0.5, satis: kur }));
     await kurEkle('2025-06-02', 30);
-    const kullanim = async (cerez = c.sa) => tamam<ButceKullanimiCevabi>(await istek(cerez, 'GET', '/satin-alma-butce-kullanimi?yil=2026')).birimler;
+    const kullanim = async (cerez = c.sa) => tamam<ButceKullanimiCevabi>(await istek(cerez, 'GET', `/satin-alma-butce-kullanimi?yil=${String(yil)}`)).birimler;
     const bos = async () => Number((await kullanim()).find((b) => b.birim === null)?.kullanilan ?? '0');
+    // Bu yılda başka sipariş de olsun: kırılımdaki kullanım sıfırla karşılaştırılmasın.
+    const oteki = await bolunmusSiparis('10');
+    await ortam!.sahip.sorgu('UPDATE satin_alma_siparis SET siparis_tarihi = $2 WHERE talep_id = $1', [oteki.s.id, bugun]);
     const once = await bos();
+    assert.ok(once > 0);
     // k1 B'den 10 x 9 TRY; k2 A'dan 4 x 8 USD, teklifin günü kuru 30.
     const { s, a, k2 } = await bolunmusSiparis('8', { paraBirimi: 'USD', teklifTarihi: '2025-06-03' });
+    // Onay kırılımı bu yılın bütçesidir; kurulan sipariş de bu yıldan olsun.
+    await ortam!.sahip.sorgu('UPDATE satin_alma_siparis SET siparis_tarihi = $2 WHERE talep_id = $1', [s.id, bugun]);
     assert.equal(s.teklifler.find((q) => q.id === a)?.kur, '30');
     // Onayda kur kilitlendiyse kararın sabit kuru, yoksa teklifin kuru.
     const kur = Number(s.karar!.sabitKurlar.find((x) => x.paraBirimi === 'USD')?.kur ?? '30');
@@ -4873,7 +4880,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.equal(await bos(), ara);
     // Onay kırılımı: birim, bu talep hariç kullanım ve bu alım.
     const d = tamam<{ butce: { birim: string | null; butce: string | null; yil: number; kullanilan: string; buAlim: string }[] }>(await istek(c.mudur, 'GET', `/satin-alma-talepleri/${s.id}/degerlendirme`)).butce;
-    assert.deepEqual(d.map((x) => [x.birim, x.butce, x.yil, x.buAlim]), [[null, null, 2026, (90 + usd).toFixed(2)]]);
+    assert.deepEqual(d.map((x) => [x.birim, x.butce, x.yil, x.buAlim]), [[null, null, yil, (90 + usd).toFixed(2)]]);
     assert.equal(Math.round(Number(d[0]!.kullanilan) * 100) / 100, Math.round((ara - 90 - usd) * 100) / 100);
     // 2462 a: A siparişine 1 / 4 teslim gelir ve kalanı kapatılır: kullanım gerçekleşen teslim değerine iner (çeyreği kalır; teklifte masraf yok).
     await teslimEt(siparisi(s, a).satirlar.find((x) => x.kalemId === k2)!.id, '1', 9901);
@@ -4883,7 +4890,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     // V3: iptal edilen talep kullanımdan düşer. V4: talep eden ve işlemsiz göremez.
     await ortam!.sahip.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'Deneme iptal' WHERE id = $1", [s.id]);
     assert.equal(Math.round((await bos()) * 100) / 100, Math.round(once * 100) / 100);
-    for (const cerez of [c.talep, c.operator]) assert.equal((await istek(cerez, 'GET', '/satin-alma-butce-kullanimi?yil=2026')).statusCode, 403);
+    for (const cerez of [c.talep, c.operator]) assert.equal((await istek(cerez, 'GET', `/satin-alma-butce-kullanimi?yil=${String(yil)}`)).statusCode, 403);
     assert.equal((await istek(c.mudur, 'GET', '/satin-alma-butce-kullanimi?yil=26')).statusCode, 400);
   });
 

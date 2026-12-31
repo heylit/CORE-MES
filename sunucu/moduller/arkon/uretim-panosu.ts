@@ -17,6 +17,7 @@ import { gunlukHedefleri } from './gunluk-hedef.ts';
 import { gecikecekMi, kalanAdet } from './is-takibi-kurallar.ts';
 import { isYerleri } from './is-takibi.ts';
 import { kmPlaniBagli } from './km-plan-ceviri.ts';
+import { adiminParcalari } from './kontrol-lotlari.ts';
 import { okuyabilirMi, tarihEkle } from './kurallar.ts';
 import { belgeler, ilkParcaIsteyenler, kayitlar, rolGerekli } from './servis.ts';
 import * as sorgular from './sorgular.ts';
@@ -165,10 +166,10 @@ async function hazirlikBolumu(db: Db, isler: readonly AcikIs[], istasyonById: Re
   const uyariyla = new Set(gonderilenler.filter((p) => p.uyari).map((p) => p.isEmriId));
   const eksikle = new Set(gonderilenler.filter((p) => p.eksikle).map((p) => p.isEmriId));
   // Bölmesi kaldırılmış ya da değişmiş işin eski parçası paket sayfasında ve terminalde açılmaz; kaydı da notu da sayılmaz.
-  const parcalar = await canliPaylar(db, idler);
+  const parcalar = await canliPaylar(db, idler), lotlu = await adiminParcalari(db, idler);
   const notlar = new Map<number, number>();
   for (const n of await sorgular.acikResimNotlari(db, idler)) {
-    if (n.parcaNo === null || parcalar.get(n.isEmriId)?.some((p) => p.no === n.parcaNo)) notlar.set(n.isEmriId, (notlar.get(n.isEmriId) ?? 0) + n.adet);
+    if (n.parcaNo === null || lotlu.get(n.isEmriId)?.some((p) => p.no === n.parcaNo)) notlar.set(n.isEmriId, (notlar.get(n.isEmriId) ?? 0) + n.adet);
   }
   const kaliteAdimlari = await kararBekleyenKaliteAdimlari(db, [...emirler.keys()]);
   const isteyen = await ilkParcaIsteyenler(db, isler.map((i) => ({ id: i.id, malzemeNo: i.malzemeNo, opNo: i.opNo, kaynakRotaRevizyonId: i.kaynakRotaRevizyonId, istasyonTipi: (i.istasyonId === null ? undefined : istasyonById.get(i.istasyonId))?.tip ?? null })));

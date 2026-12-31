@@ -363,6 +363,26 @@ export function emirMusteriBaglari(db: Db, idler: readonly number[]): Promise<{ 
   );
 }
 
+// Emrin hangi siparişin işi olduğunu taşıyan en yakın kayıtlar: kendi kalemi ya da onayı geri alınınca yazılan siparişi, yoksa üst işinki
+// (yollar emirMusteriBaglari ile aynı). Proje durdurmaz: alt parça emri projesini taşır, siparişini taşımaz. Bağı olmayan emir gelmez.
+export function emirSiparisSahipleri(db: Db, idler: readonly number[]): Promise<{ emirId: number; siparisSatiriId: number | null; siparisId: number | null }[]> {
+  if (idler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `WITH RECURSIVE yol(emir_id, id, siparis_satiri_id, cozulen_siparis_id, derinlik) AS (
+       SELECT e.id, e.id, e.siparis_satiri_id, e.cozulen_siparis_id, 0 FROM uretim_emri e WHERE e.id = ANY($1::int[])
+       UNION
+       SELECT y.emir_id, u.id, u.siparis_satiri_id, u.cozulen_siparis_id, y.derinlik + 1
+         FROM yol y JOIN uretim_emri e ON e.id = y.id
+              CROSS JOIN LATERAL unnest(ARRAY[e.ust_emir_id, e.besledigi_emir_id, e.parca_emir_id, e.telafi_kaynak_emir_id]) b(ust)
+              JOIN uretim_emri u ON u.id = b.ust
+        WHERE y.siparis_satiri_id IS NULL AND y.cozulen_siparis_id IS NULL AND y.derinlik < 50
+     )
+     SELECT DISTINCT emir_id AS "emirId", siparis_satiri_id AS "siparisSatiriId", CASE WHEN siparis_satiri_id IS NULL THEN cozulen_siparis_id END AS "siparisId"
+       FROM yol WHERE siparis_satiri_id IS NOT NULL OR cozulen_siparis_id IS NOT NULL`,
+    [[...idler]],
+  );
+}
+
 // Ekranın üst kayıt durumu: verilen üst kayıtlardan partilerinden biri başlamış (ya da bitmiş) olanlar.
 export async function partisiBaslamisUstKayitlar(db: Db, idler: readonly number[]): Promise<Set<number>> {
   if (idler.length === 0) return new Set();

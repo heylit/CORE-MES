@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 
-// Siparişe bağlı üretim emirleri (iptal reddi): satırına bağlı olanlar (2103 a) ve siparişten açılan projenin emirleri (2103-2 b).
+// Siparişe bağlı üretim emirleri (iptal reddi): satırına bağlı olanlar (2103 a) ve siparişten açılan projenin emirleri (2103-2 b; başka siparişin işi hariç, 5827).
 // Üretim emirleri ve projeler bu modülü ithal eder; bu modül onları ithal etseydi modüller döngüye girerdi (ADR 0006). Karşılık kablolama.ts'te kaydedilir. Çözücü iptalle aynı işlemde, çağıranın db'siyle okur.
 export interface BagliEmir {
   emirNo: string;

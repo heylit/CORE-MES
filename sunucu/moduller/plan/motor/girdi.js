@@ -635,6 +635,14 @@ function tmiNumuneler(ek, st, D) {
   }
   return y;
 }
+/* 5682: kontrol lotlarına bölünmüş kalite adımı (sunucu ek.lotluAdimlar, "emir no|OP") planda ayrıca bölünmez. Lotlu adım hiç yoksa alan yazılmaz;
+   çalışmada kalmışsa boşaltılır. */
+function tmiLotluAdimlar(ek, st, D, D0) {
+  if (!ek || !Array.isArray(ek.lotluAdimlar)) return undefined;
+  const opOf = ek.lotluAdimlar.length ? tmiIslemler(st, D) : {};
+  const y = Object.fromEntries(ek.lotluAdimlar.filter(k => opOf[k]).map(k => [opOf[k], 1]));
+  return Object.keys(y).length || Object.keys((D0 && D0.opLotlu) || {}).length ? y : undefined;
+}
 /* 3257 a: siparişteki teslim günü o günün sabahı dönüş sayılır (uretim-emirleri FASON_DONUS_SAATI_MS ile aynı saat) */
 const FASON_DONUS_SAATI = '08:00';
 /* 3512: adım ortasından bölünen parti (kol: { n, m }) rotanın yalnız n+1..m-1 yerlerini işler: n'ye kadar olan adımları üst emir partinin
@@ -898,6 +906,7 @@ function tmiCevir(st, kaynak, D0, bugun) {
   if (Array.isArray(firmalar)) D.fasoncular = tmiFasoncular(sk, firmalar, D, D0);
   const adet = tmiAdimAdetleri(k && k.durum, sk, D); if (adet) D.opAdet = adet;
   const numune = tmiNumuneler(k && k.ek, sk, D); if (numune) D.opNumune = numune;
+  const lotlu = tmiLotluAdimlar(k && k.ek, sk, D, D0); if (lotlu) D.opLotlu = lotlu;
   if (k && Array.isArray(k.durum.stations)) tmiOperatorOrani(D.tezgahlar, k.durum.stations);
   const kp = k && k.ek && k.ek.kapasite;
   if (kp && Array.isArray(kp.kisiler)) D.devamsizlik = tmiDevamsizlik(D0 ? D0.devamsizlik : D.devamsizlik, kp.kisiler);
@@ -1064,7 +1073,7 @@ function tmiDevamsizlik(eski, kisiler) {
 
 /* ürünler de: rota adımının tezgâh listesi makinelerden kurulur (rrCevir grupMak), makine gelince adımlar yeniden kurulmalı. Malzeme ve
    sipariş kaynak okumasındaki sunucu kayıtlarındandır (sunucuKaydi). */
-const TMI_KAYNAK_ALANLARI = ['tezgahlar', 'personel', 'vardiyalar', 'calismaGunleri', 'tatiller', 'urunler', 'malzemeler', 'siparisler', 'fasoncular', 'opAdet', 'opNumune', 'devamsizlik', 'satinalma', 'ikincilKaynaklar', 'opKaynak'];
+const TMI_KAYNAK_ALANLARI = ['tezgahlar', 'personel', 'vardiyalar', 'calismaGunleri', 'tatiller', 'urunler', 'malzemeler', 'siparisler', 'fasoncular', 'opAdet', 'opNumune', 'opLotlu', 'devamsizlik', 'satinalma', 'ikincilKaynaklar', 'opKaynak'];
 /* Değeri olmayınca alanı hiç yazılmayan kaynak alanları (4931): kaynak okunduysa eksik alan 'yok' demektir, çalışmadakini siler. */
 const TMI_DONEM_ALANLARI = ['donemler', 'dunkuDuzen'];
 /* Kaynaklar açık çalışmaya (D0) yalnız bu alanlarla girer: kaydın geri kalanı ve kaydedilmemiş plan ayarları olduğu gibi kalır. Dönen: değişen alanlar. */

@@ -113,7 +113,7 @@ describe('5500: bölünen işin lotu sonradan bölünür', { timeout: 280_000 },
     await t.say(x, x.id, 10, 9);
     const { isEmriId } = (await t.s().tek<{ isEmriId: number }>('SELECT id AS "isEmriId" FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 10', [x.id]))!;
     const cevir = (kaynak: 'serbest' | 'karar_bekliyor', hedef: 'serbest' | 'karar_bekliyor'): Promise<unknown> => t.tx((db) => parcaKalitesiniCevir(db, {
-      uretimEmriId: x.id, isEmriId, kisiId: t.yonetici(), kartlar: [{ refakatPartisiId: null, adet: 9 }], enCok: 9, kaynak, hedef, aciklama: 'ORN ölçüm',
+      uretimEmriId: x.id, isEmriId, ayirmaId: 1, kisiId: t.yonetici(), kartlar: [{ refakatPartisiId: null, adet: 9 }], enCok: 9, kaynak, hedef, aciklama: 'ORN ölçüm',
     }));
     await cevir('serbest', 'karar_bekliyor');
     await t.dagit(x, x.id, [5, 4]);

@@ -944,9 +944,14 @@ describe('4850 SmartES emrini CORE\'a devralma (gerçek PostgreSQL, sahte SmartE
     const sorgular: [sql: string, deger: unknown][] = [];
     const adim = c.isEmriIdleri[0]!;
     await o().vt.tx(async (db) => {
-      const izli = new Proxy(db, { get: (h, ad) => { const d = Reflect.get(h, ad) as unknown; return (ad === 'sorgu' || ad === 'tek') && typeof d === 'function' ? (sql: string, ...x: unknown[]) => { sorgular.push([sql, x[0]]); return (d as (...a: unknown[]) => unknown).call(h, sql, ...x); } : d; } });
-      await emirBaslat(izli, t, c.uretimEmriId, [e.adimlar[0]!.makineId], an(), adim);
-      await emirSayim(izli, t, c.uretimEmriId, { tur: 'saglam', adet: 1, makineId: e.adimlar[0]!.makineId }, { isEmriId: adim, an: an() });
+      // Sarılmış db kayıt noktası açamaz: işlemin kendi db'si izlenir.
+      const asil = { sorgu: db.sorgu, tek: db.tek };
+      Object.assign(db, {
+        sorgu: (sql: string, ...x: unknown[]) => { sorgular.push([sql, x[0]]); return Reflect.apply(asil.sorgu, db, [sql, ...x]); },
+        tek: (sql: string, ...x: unknown[]) => { sorgular.push([sql, x[0]]); return Reflect.apply(asil.tek, db, [sql, ...x]); },
+      });
+      await emirBaslat(db, t, c.uretimEmriId, [e.adimlar[0]!.makineId], an(), adim);
+      await emirSayim(db, t, c.uretimEmriId, { tur: 'saglam', adet: 1, makineId: e.adimlar[0]!.makineId }, { isEmriId: adim, an: an() });
     });
     assert.ok(sorgular.length > 5);
     assert.deepEqual(sorgular.filter(([sql, deger]) => /INSERT INTO uretim_emirleri_calisma_devri|smartes_yonetim_kaydi/.test(sql) || (/smartes_esitleme_ani/.test(sql) && (deger as unknown[])[0] === adim)).map(([sql]) => sql.slice(0, 80)), []);

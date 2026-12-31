@@ -60,6 +60,24 @@ describe('plan (gerçek PostgreSQL): bölünmüş adımın payları önizlemedek
     assert.deepEqual(yer(sonra, op10!).parcalar!.map((y) => [y.no, Date.parse(y.baslangic), Date.parse(y.bitis)]), [[1, ...pay1], [2, ...pay2]], 'canlıda da aynı');
   });
 
+  test('5682: taslakta bölündükten sonra kontrol lotlarına bölünen adım canlıya alınmaz; lotlar birleştirilince alınır', async () => {
+    const { c1, c2 } = await kur();
+    const [op] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: c1 } })], 30);
+    const canli = await planOku(), y = canli.yerlesimler.find((x) => x.isEmriId === op) ?? canli.yerlesmemis.find((x) => x.isEmriId === op)!;
+    const T = dakika(Date.now() + 2 * 3600_000);
+    const pay = (no: number, adet: number) => ({ emirNo: y.emirNo, opNo: y.opNo, dondurulmus: false, elle: true, elleKaynak: true, onizleme: { baslangic: iso(T), bitis: iso(T + (30 + 2 * adet) * DK) }, parca: { no, adet } });
+    const p = await yazVeOku([{ kaynak: { tur: 'makine', id: c1 }, baslangic: iso(T), isler: [pay(1, 10)] }, { kaynak: { tur: 'makine', id: c2 }, baslangic: iso(T), isler: [pay(2, 20)] }]);
+    await vt().tx((db) => db.sorgu('INSERT INTO uretim_emirleri_kontrol_lotu (is_emri_id, lot_no, adet, acan_id) VALUES ($1, 1001, 15, $2), ($1, 1002, 15, $2)', [op, durum().yoneticiId]));
+    const surum = await gonder(p.taslak!.id, p.taslak!.surum);
+    const al = () => istek(c.planlama, 'POST', `/plan/senaryolar/${String(p.taslak!.id)}/canliya-al`, { surum, cakismalariKabul: true });
+    const red = await al();
+    assert.equal(red.statusCode, 409, red.body);
+    assert.match(red.json<{ mesaj: string }>().mesaj, /^Kontrol lotlarına bölünmüş kalite adımı planda ayrıca bölünmez: /);
+    await vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_kontrol_lotu SET kapandi = now() WHERE is_emri_id = $1', [op]));
+    const kabul = await al();
+    assert.equal(kabul.statusCode, 200, kabul.body);
+  });
+
   test('geçmişte başlamış 1. pay 2. payı gölgelemez: ardıl son payı bekler, canlıya alma sıra denetiminden geçer', async () => {
     const { c1, c2, d1 } = await kur();
     const [op10, op20] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: c1 } }), yeniAdim({ kaynak: { tur: 'makine', id: d1 } })], 30);
