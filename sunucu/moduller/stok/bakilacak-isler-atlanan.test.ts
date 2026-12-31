@@ -10,24 +10,26 @@ import { urunHesabiOrtami } from './urun-hesabi-ortak.test.ts';
 // 5771: kırmızı parça yola çıkar, teslim alınmadan sonraki operasyonda sayılır; devamı serbest görünür. Veriler uydurmadır (ORN-).
 describe('Bakılacak işler: teslim alınmadan sayılan kırmızı parça', { timeout: 240_000 }, () => {
   const t = urunHesabiOrtami('stok_bakilacak_atlanan');
-  const kur = async (kirmizi: number, sayilan: number): Promise<Emir> => {
+  const kur = async (kirmizi: number, sayilan: number, adet = 5): Promise<Emir> => {
     const e = await t.ac({ lotlu: true, ayri: true }), statuId = t.statu.get(10)!, { id } = await t.kisi('yonetici'), partiId = e.parti;
-    await t.yurut(e, '10+5');
+    await t.yurut(e, `10+${String(adet)}`);
     if (kirmizi > 0) await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId, hedef: 'red', aciklama: 'ORN karar', uretimEmriId: e.id, satirlar: [{ konumId: e.ist.konum, statuId, kaliteDurumu: 'serbest', miktar: String(kirmizi) }] }));
-    for (const [kaliteDurumu, miktar] of [['red', kirmizi], ['serbest', 5 - kirmizi]] as const) if (miktar > 0) await t.olur(t.istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder', {
+    for (const [kaliteDurumu, miktar] of [['red', kirmizi], ['serbest', adet - kirmizi]] as const) if (miktar > 0) await t.olur(t.istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder', {
       malzemeId: t.yer.hm, miktar: String(miktar), statuId, partiId, kaynak: { konumId: e.ist.konum }, hedef: { istasyonId: t.yer.freze.id }, uretimEmriId: e.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID(), kaliteDurumu,
     }));
     if (sayilan > 0) await t.yurut(e, `20+${String(sayilan)}`);
     return e;
   };
   const liste = async (e: Emir): Promise<unknown[]> => (await t.o().vt.okumaTx((db) => bakilacakIsleriHesapla(db))).filter((s) => s.emirId === e.id && s.neden === 'atlanan-kirmizi').map((s) => [s.opNo, Number(s.miktar), s.once]);
-  for (const [ad, kirmizi, sayilan, beklenen] of [
+  for (const [ad, kirmizi, sayilan, beklenen, adet] of [
     ['hepsi kırmızı, hepsi sayılmış', 5, 5, [[20, 5, true]]],
-    ['3 kırmızı, 5 sayılmış: en çok 3', 3, 5, [[20, 3, true]]],
+    ['3 kırmızı ve 2 sağlam yolda, 5 sayılmış: en çok 3', 3, 5, [[20, 3, true]]],
+    ['2 kırmızı ve 8 sağlam yolda, 8 sayılmış: sayılan sağlamdır', 2, 8, [], 10],
+    ['2 kırmızı ve 8 sağlam yolda, 10 sayılmış', 2, 10, [[20, 2, true]], 10],
     ['5 kırmızı, 2 sayılmış: en çok 2', 5, 2, [[20, 2, true]]],
     ['kırmızı var, sayılmamış', 5, 0, []],
     ['kırmızı yok, teslim alınmadan sayılmış', 0, 5, []],
-  ] as const) test(ad, async () => { assert.deepEqual(await liste(await kur(kirmizi, sayilan)), beklenen); });
+  ] as const) test(ad, async () => { assert.deepEqual(await liste(await kur(kirmizi, sayilan, adet)), beklenen); });
 
   test('ürünün lotuna açılan uygunsuzluk ürünü kırmızıya alır', async () => {
     const e = await kur(5, 5);
