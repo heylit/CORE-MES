@@ -560,7 +560,7 @@ export async function teslimAl(db: Db, k: Kullanici, id: number, g: TeslimAlGovd
   await teslimAlaniDenetle(db, k, t);
   if (hataliTeslimiMi(t)) return hataliTeslimAl(db, k, t, g);
   const alinan = bindenMetin(binde(g.alinan));
-  await teslimiKapat(db, k.id, t, alinan, g.surum, 'alinan', { onay: g.fazlaOnayi === true });
+  const { uyari } = await teslimiKapat(db, k.id, t, alinan, g.surum, 'alinan', { onay: g.fazlaOnayi === true });
   const fazla = teslimFazlasi(t.miktar, alinan);
   const o = await malzemeOzeti(db, t.malzemeId);
   const alan = (await kisiAdlari(db, [k.id])).get(k.id) ?? null;
@@ -569,11 +569,12 @@ export async function teslimAl(db: Db, k: Kullanici, id: number, g: TeslimAlGovd
     metin: `${miktarMetni(alinan, o)} alındı${binde(alinan) === binde(t.miktar) ? '' : ` (gönderilen ${bindenMetin(binde(t.miktar))})`}${alan ? `, alan ${alan}` : ''}.${fazla === null ? '' : ` Fazla ${fazla} gönderilen yerden düşüldü.`}`,
     kisiler: [t.gonderenKisiId], haric: k.id, kaynakKimlik: t.no,
   });
-  return teslimOku(db, id);
+  const cevap = await teslimOku(db, id);
+  return uyari === null ? cevap : { ...cevap, uyari };
 }
 // fazla: yalnız Teslim al (4404 k1); öteki kapanışlar gönderilenden fazlasını almaz.
-export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar: string, surum: number, alan: string, fazla?: { onay: boolean }): Promise<void> {
-  const id = t.id;
+export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar: string, surum: number, alan: string, fazla?: { onay: boolean }): Promise<{ uyari: string | null }> {
+  const id = t.id, uyarilar: string[] = [];
   await korumali(async () => {
     const alanlar = await teslimdenAlanKollariKilitle(db, t);
     // 4620 D4 (T4): lotun teslimi lot satırını bakiyeden önce kilitler (Risk D4 koşul B).
@@ -615,7 +616,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
       varMi: () => sorgular.teslimVarMi(db, id), bulunamadiIletisi: 'Teslim bulunamadı.',
     });
     const lotuyla = eksi === null ? new Set<number>() : await lotuylaAlacaklar(db, t);
-    if (eksi !== null) await eksiyiKapat(db, kisiId, t, binde(miktar), eksi.filter((x) => !lotuyla.has(x.birim.id)), kardesler);
+    if (eksi !== null) await eksiyiKapat(db, kisiId, { ...t, uyarilar }, binde(miktar), eksi.filter((x) => !lotuyla.has(x.birim.id)), kardesler);
     // Hedefe yalnız alınan girmiştir; sayılanın fazlası kaynakta işin kendi eksisi kalır, gelecek parçasıyla kapanır.
     if (sayilan > 0n) await alinandanYerineKoy(db, kisiId, t, sayilan < binde(miktar) ? sayilan : binde(miktar));
     if (istek) await istegiTeslimlerleKapat(db, kisiId, istek);
@@ -631,6 +632,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
     await eksiKapandiysaAdetYaz(db, t.uretimEmriId);
   }
   await lotunPaylariniAyir(db, kisiId, [t.partiId]);
+  return { uyari: uyarilar.length === 0 ? null : uyarilar.join(' ') };
 }
 // İstek, teslimlerinin sonuncusu kapanınca alınanların toplamıyla kapanır; kalanı yeni istek olur. Tek teslimde bu o teslimin alınanıdır;
 // bölünen teslimde (1229 a) parçalar ayrı alınır, yolda parça kaldıkça istek açık kalır. Hiçbir parça alınmadıysa istek açık kalır

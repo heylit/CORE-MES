@@ -1165,7 +1165,7 @@ export const emrinKonumdakiNeti = (
 // lot değiştiren hareket iki lotta ayrı ayrı çıkış ve giriştir. grup: aynı alıştan doğan lotlar tek satır gibi
 // okunur; malzemenin bunlar arasında yerinde numara değiştirmesi (lotun doğumu ve bölünmesi) ne giriş ne çıkıştır.
 export const lotSatiriHareketleri = (
-  db: Db, a: { emirler: readonly number[]; konumId: number; malzemeId: number; statuId: number | null; partiId?: number; grup?: readonly number[] },
+  db: Db, a: { emirler: readonly number[]; konumId: number; malzemeId: number; statuId: number | null; partiId?: number; grup?: readonly number[]; kalite?: 'serbest' | 'sartli' },
 ): Promise<{ partiId: number; id: string | null; uretimEmriId: number; miktar: string; geriAlma: boolean; geriAlinan: string | null; karsi: string | null }[]> =>
   db.sorgu(
     `WITH y AS MATERIALIZED (
@@ -1179,20 +1179,20 @@ export const lotSatiriHareketleri = (
      a AS (
        SELECT COALESCE(h.hedef_parti_id, h.parti_id) AS parti_id, h.id, h.id::numeric AS sira, h.uretim_emri_id, h.miktar, h.tur, h.geri_alinan_id,
               CASE WHEN h.kaynak_konum_id = $2 AND h.hedef_parti_id IS NULL THEN concat(h.kaynak_statu_id, ':', COALESCE(h.kaynak_kalite_durumu, 'serbest')) END AS karsi
-         FROM h WHERE h.hedef_konum_id = $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int AND COALESCE(h.hedef_kalite_durumu, 'serbest') = 'serbest'
+         FROM h WHERE h.hedef_konum_id = $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int AND COALESCE(h.hedef_kalite_durumu, 'serbest') = $7::text
        UNION ALL
        SELECT h.parti_id, h.id, COALESCE(y.sira, h.id), h.uretim_emri_id, -h.miktar, h.tur, h.geri_alinan_id,
               CASE WHEN h.hedef_konum_id = $2 AND h.hedef_parti_id IS NULL THEN concat(h.hedef_statu_id, ':', COALESCE(h.hedef_kalite_durumu, 'serbest')) END
-         FROM h LEFT JOIN y ON y.hareket_id = h.id WHERE h.kaynak_konum_id = $2 AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = 'serbest'
+         FROM h LEFT JOIN y ON y.hareket_id = h.id WHERE h.kaynak_konum_id = $2 AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $7::text
        UNION ALL
        SELECT t.parti_id, NULL, COALESCE((SELECT o.id FROM stok_hareketi o WHERE o.zaman <= t.gonderim ORDER BY o.zaman DESC, o.id DESC LIMIT 1), 0) + 0.5, t.uretim_emri_id, -t.miktar, 'transfer', NULL, NULL
          FROM stok_teslim t WHERE t.durum = 'yolda' AND t.uretim_emri_id = ANY($1::int[]) AND t.kaynak_konum_id = $2 AND t.malzeme_id = $3 AND t.statu_id IS NOT DISTINCT FROM $4::int
-          AND t.parti_id IS NOT NULL AND ($5::int IS NULL OR t.parti_id = $5::int) AND t.kalite_durumu = 'serbest'
+          AND t.parti_id IS NOT NULL AND ($5::int IS NULL OR t.parti_id = $5::int) AND t.kalite_durumu = $7::text
        UNION ALL
        SELECT d.parti, NULL, d.id, d.emir, d.m, 'transfer', NULL, NULL FROM ${ARTAN_DEVRI_AKISI_SQL} d
-        WHERE d.emir = ANY($1::int[]) AND d.konum = $2 AND d.malzeme = $3 AND d.statu = $4::int AND d.kalite = 'serbest' AND d.parti IS NOT NULL AND ($5::int IS NULL OR d.parti = $5::int))
+        WHERE d.emir = ANY($1::int[]) AND d.konum = $2 AND d.malzeme = $3 AND d.statu = $4::int AND d.kalite = $7::text AND d.parti IS NOT NULL AND ($5::int IS NULL OR d.parti = $5::int))
      SELECT a.parti_id AS "partiId", a.id::text AS id, a.uretim_emri_id AS "uretimEmriId", a.miktar::text AS miktar, a.tur = 'geri_alma' AS "geriAlma", a.geri_alinan_id::text AS "geriAlinan", a.karsi
-       FROM a WHERE ($5::int IS NULL OR a.parti_id = $5::int) AND ($6::int[] IS NULL OR a.parti_id = ANY($6::int[])) ORDER BY CASE WHEN $6::int[] IS NULL THEN a.parti_id END, a.sira, a.id, a.miktar DESC`, [[...a.emirler], a.konumId, a.malzemeId, a.statuId, a.partiId ?? null, a.grup === undefined ? null : [...a.grup]]);
+       FROM a WHERE ($5::int IS NULL OR a.parti_id = $5::int) AND ($6::int[] IS NULL OR a.parti_id = ANY($6::int[])) ORDER BY CASE WHEN $6::int[] IS NULL THEN a.parti_id END, a.sira, a.id, a.miktar DESC`, [[...a.emirler], a.konumId, a.malzemeId, a.statuId, a.partiId ?? null, a.grup === undefined ? null : [...a.grup], a.kalite ?? 'serbest']);
 // Partinin alış lotundan doğmuş bütün lotlar, alış lotuyla birlikte; emirId numaralı lotun işidir.
 export const ayniAlistanLotlar = (db: Db, malzemeId: number, partiId: number): Promise<{ partiId: number; emirId: number | null }[]> =>
   db.sorgu(
