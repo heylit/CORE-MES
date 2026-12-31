@@ -4860,7 +4860,11 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     await kurEkle('2025-06-02', 30);
     const kullanim = async (cerez = c.sa) => tamam<ButceKullanimiCevabi>(await istek(cerez, 'GET', `/satin-alma-butce-kullanimi?yil=${String(yil)}`)).birimler;
     const bos = async () => Number((await kullanim()).find((b) => b.birim === null)?.kullanilan ?? '0');
+    // Bu yılda başka sipariş de olsun: kırılımdaki kullanım sıfırla karşılaştırılmasın.
+    const oteki = await bolunmusSiparis('10');
+    await ortam!.sahip.sorgu('UPDATE satin_alma_siparis SET siparis_tarihi = $2 WHERE talep_id = $1', [oteki.s.id, bugun]);
     const once = await bos();
+    assert.ok(once > 0);
     // k1 B'den 10 x 9 TRY; k2 A'dan 4 x 8 USD, teklifin günü kuru 30.
     const { s, a, k2 } = await bolunmusSiparis('8', { paraBirimi: 'USD', teklifTarihi: '2025-06-03' });
     // Onay kırılımı bu yılın bütçesidir; kurulan sipariş de bu yıldan olsun.
