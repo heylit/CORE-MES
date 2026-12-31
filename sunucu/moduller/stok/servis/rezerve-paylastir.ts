@@ -1,7 +1,7 @@
 import { type Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI, type BolmeLotGrubu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { cakisma } from '#cekirdek/hata.ts';
-import { bolunmeAileleri, type BolmeLotSecimi, emirMalzemeIhtiyaci, emirNolari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { adimdakiAdet, bolunmeAileleri, type BolmeLotSecimi, emirMalzemeIhtiyaci, emirNolari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, gerekenPaylari, ihtiyacToplami, rezervePaylari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { elleHamPaylastir, tamBolunenler } from './elle-payi.ts';
@@ -36,7 +36,7 @@ async function partilerinGirdisi(db: Db, partiler: DagitildiOlayi['partiler']): 
   const girdiler: { malzemeId: number; statuId: number | null; miktar: bigint }[][] = [];
   for (const p of partiler) {
     const ilk = (await uretimEmriOzeti(db, p.emirId))?.siradakiIsEmriId ?? null;
-    girdiler.push(ilk === null ? [] : await adimGirdiPayi(db, p.emirId, ilk, p.adet) ?? []);
+    girdiler.push(ilk === null ? [] : await adimGirdiPayi(db, p.emirId, ilk, await adimdakiAdet(db, ilk, p.adet)) ?? []);
   }
   return (r) => girdiler.map((l) => l.reduce((t, x) => (x.malzemeId === r.malzemeId && x.statuId === r.statuId ? t + x.miktar : t), 0n));
 }
