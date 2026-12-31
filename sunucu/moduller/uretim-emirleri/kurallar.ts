@@ -1165,7 +1165,7 @@ function kontrolYerleri(adimlar: readonly KontrolAdimi[], tipId: number, tur: Fa
     const sonraki = sirali[n + 1];
     // 4298 (Risk): ardında dış kontrol adımı olan fasona otomatik adım konmaz; araya girse dış kontrolün öncülü fason olmaktan çıkardı.
     if (sonraki !== undefined && (sonraki.operasyonTipiId === tipId || sonraki.durum !== 'bekliyor' || sonraki.kontrolDisi === true)) continue;
-    const op = araOpNolari(a.opNo, sonraki?.opNo ?? null, 1)?.[0];
+    const op = araOpNolari(a.opNo, buyukOpNo(a.opNo, sonraki?.opNo ?? null), 1)?.[0];
     if (op !== undefined) yerler.push({ oncekiOpNo: a.opNo, opNo: op });
   }
   return yerler;
@@ -1444,13 +1444,13 @@ export function isEmriFarki(eski: IsEmriAlanlari, yeni: IsEmriAlanlari): string 
 export const yeniAdimOndeIletisi = (oplar: readonly number[]): string =>
   `${oplar.map((o) => `OP ${String(o)}`).join(', ')} başlamış ya da bitmiş adımların önüne düşüyor; emre eklenmedi. Bu emirde adım ancak başlamamış adımların arasına ya da sona eklenebilir.`;
 
-// Statü rota revizyonunundur: rota emre yeniden uygulanınca parçası girilmiş adım, parçasının durduğu eski revizyonu taşır (ilk yazılan kalır).
+// Statü rota revizyonunundur: rota emre yeniden uygulanınca parçası girilmiş ya da başka işten verilmiş adım, parçasının durduğu eski revizyonu taşır (ilk yazılan kalır).
 // Parçası girilmemiş adım yeni rotanın hâlinden okunur; yeni rotada yeri olmayan başlamış adımın hâli yalnız eski revizyondadır.
 export function statuRevizyonlari(
-  adimlar: readonly { id: number; baslamis: boolean; rotadaVar: boolean; girilen: number; statuRevizyonId: number | null }[], eskiRevizyonId: number,
+  adimlar: readonly { id: number; baslamis: boolean; rotadaVar: boolean; girilen: number; verilmis?: boolean; statuRevizyonId: number | null }[], eskiRevizyonId: number,
 ): { id: number; revizyonId: number | null }[] {
   return adimlar.map((a) => ({
-    id: a.id, revizyonId: a.girilen > 0 || (a.baslamis && !a.rotadaVar) ? a.statuRevizyonId ?? eskiRevizyonId : null,
+    id: a.id, revizyonId: a.girilen > 0 || a.verilmis === true || (a.baslamis && !a.rotadaVar) ? a.statuRevizyonId ?? eskiRevizyonId : null,
   }));
 }
 
@@ -1465,6 +1465,15 @@ export function sonAdimDegisimi(
   if (a.sondu) return `OP ${String(a.opNo)}: ${parca} ürün olarak girdi, sonuna adım eklenemez. Emri bu rotayla bitirin.`;
   const cikanlar = cikan.length === 0 ? 'sonraki adım' : cikan.map((o) => `OP ${String(o)}`).join(', ');
   return `OP ${String(a.opNo)}: ${parca} sonraki adımı bekliyor, ${cikanlar} bu emirden çıkarılamaz. Emri bu rotayla bitirin.`;
+}
+
+// Başka işten bu işe verilmiş parça, adımın çıktısı olarak bekler; adım başlamamıştır ama parça onun hâlindedir. Adım rotadan çıkarsa ya da son adım
+// olursa parçayı bekleyen kalmaz. Numaralı lotla gelen parça geri alınamaz, tek çıkış emri bitirmektir.
+export function verilmisParcaIhlali(adimlar: readonly { opNo: number; cikar: boolean; son: boolean; lotla: boolean }[]): string | null {
+  const a = adimlar.find((x) => x.cikar || x.son);
+  if (a === undefined) return null;
+  const op = `OP ${String(a.opNo)}`;
+  return `${op}: başka işten bu operasyondan çıkmış parça verildi; ${a.cikar ? `${op} bu emirden çıkarılamaz` : `${op} son adım olamaz`}. ${a.lotla ? 'Emri' : 'Önce verilen parçayı geri alın ya da emri'} bu rotayla bitirin.`;
 }
 
 // Katılmış kolun parçası, emrin aynı operasyonundan sonraki adımda beklenir. Yeni rota o adımı değiştirirse ya da araya adım koyarsa kolun parçası
@@ -1934,9 +1943,11 @@ function adimYeriIhlali(isEmirleri: readonly PartiAdimi[], ek: { oncekiOpNo: num
   if (sonraki !== undefined && sonraki.durum !== 'bekliyor') return EK_ADIM_BASLAMIS;
   if (sonraki === undefined && onceki?.durum === 'tamam') return EK_ADIM_BASLAMIS;
   if (sirali.some((i) => i.opNo === ek.opNo)) return EK_ADIM_OP;
-  if ((onceki !== undefined && ek.opNo <= onceki.opNo) || (sonraki !== undefined && ek.opNo >= sonraki.opNo)) return EK_ADIM_OP;
-  // Kolun sonuna giren adım üstteki birleşme adımından önce yapılır.
-  if (sonraki === undefined && birlesmeOpNo !== null && ek.opNo >= birlesmeOpNo) return EK_ADIM_OP;
+  if (onceki !== undefined && ek.opNo <= onceki.opNo) return EK_ADIM_OP;
+  // Kolun sonuna giren adım üstteki birleşme adımından önce yapılır. 5781: alt parçadan üst parçaya geçilen yerde numara yeniden küçükten başlar
+  // (1020, sonra 10); öncekinden küçük numara üst sınır değildir.
+  const ustSinir = sonraki?.opNo ?? birlesmeOpNo;
+  if (ustSinir !== null && ek.opNo >= ustSinir && (onceki === undefined || ustSinir > onceki.opNo)) return EK_ADIM_OP;
   return null;
 }
 
@@ -2410,14 +2421,16 @@ export function fasonBeklemesi(
   return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false });
 }
 // 4366 a: motora giden fason beklemesi. Rota adımının adımdan sonraki beklemesini motor kendisi kurar (bekleme işlemi; bitmiş adımda kalanı
-// emir diliminden, opBekleme): burada sayılmaz, iki kez beklenmez. Ek adımın (rework, tamir, ek) beklemesini motor bilmez, sayılır.
+// emir diliminden, opBekleme): burada sayılmaz, iki kez beklenmez. Ek adımın (rework, tamir, ek) beklemesini motor bilmez, sayılır. Ek adıma
+// bitmiş öncülü gitmez (plandan düşmüştür): bitmiş rota adımının kalanı onun önünde burada sayılır (5792). bitenKalani: gün motorda şimdiden
+// sayılacaksa (önündeki iş bitmiş) rota adımının önünde de sayılır; motor ikisini art arda bilmez (5798).
 export function motorFasonBeklemesi(
   emrinIsEmirleri: readonly BeklemeAdimi[], sira: number,
   tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null = () => null, simdi?: number,
   siparisGelisi: (x: { id?: number; sira: number }) => number | null = () => null,
-  varsayilanGun: number = FASON_VARSAYILAN_GUN,
+  varsayilanGun: number = FASON_VARSAYILAN_GUN, bitenKalani = false,
 ): number {
-  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false, motorda: true });
+  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false, motorda: true, bitenKalani });
 }
 // 4366 a: adımdan sonraki bekleme (gün): bitmemiş adımda tamamı; bitmiş adımda bitişinden bu yana geçen düşülür (0'ın altına inmez),
 // bitişi bilinmeyen bitmiş adım beklemez. simdi verilmezse düşülmez.
@@ -2549,13 +2562,17 @@ type BeklemeAdimi = {
 };
 function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o: {
   tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null; simdi: number | undefined;
-  siparisGelisi: (x: { id?: number; sira: number }) => number | null; varsayilanGun: number; yalnizMuayene: boolean; motorda?: boolean;
+  siparisGelisi: (x: { id?: number; sira: number }) => number | null; varsayilanGun: number; yalnizMuayene: boolean; motorda?: boolean; bitenKalani?: boolean;
 }): number {
   const { tahmin, simdi, siparisGelisi, varsayilanGun } = o;
   // 4366 a: öncülün adımdan sonraki beklemesi onun ardında beklenir. Muayene payında ve motorun kendi kurduğu (rota adımı) beklemede yok.
+  const rotada = (x: BeklemeAdimi | undefined): boolean => x?.tur === undefined || x.tur === 'rota';
+  const hedef = emrinIsEmirleri.find((x) => x.sira === sira);
   const sonra = (x: BeklemeAdimi): number =>
-    o.yalnizMuayene || (o.motorda === true && (x.tur === undefined || x.tur === 'rota')) ? 0 : adimBeklemesiGun(x, simdi);
-  const bekleme = (a: Pick<BeklemeAdimi, 'sira' | 'onculler'>): number => Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => sonra(x) + oncul(x)));
+    o.yalnizMuayene || (o.motorda === true && rotada(x) && (x.durum !== 'tamam' || (rotada(hedef) && o.bitenKalani !== true))) ? 0 : adimBeklemesiGun(x, simdi);
+  // Başlamış fason (yolda) önündeki bitmiş işin kalan beklemesini beklemez.
+  const bekleme = (a: Pick<BeklemeAdimi, 'sira' | 'onculler'>, basladi = false): number =>
+    Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => (basladi && x.durum === 'tamam' ? 0 : sonra(x)) + oncul(x)));
   const oncul = (x: BeklemeAdimi): number => {
     // Otomatik GKK plana girmez (süresiz, kaynaksız): fasonun beklemesi arkasındaki adıma geçer.
     if (x.tur !== undefined && otomatikGkkMi({ tur: x.tur, ekAciklama: x.ekAciklama ?? null })) return bekleme(x);
@@ -2582,12 +2599,12 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
     const gelis = simdi === undefined ? null : siparisGelisi(x);
     // 5186: geçmiş dönüş günü tutamaz, fasonun kendi süresi sayılır. Firmadaki parçada gün ancak bitince geçmiştir.
     const tutar = gelis !== null && (gelis > simdi! || (x.baslama != null && tesisGunu(new Date(simdi!)) <= tesisGunu(new Date(gelis))));
-    if (tutar) return Math.max(0, gelis - simdi!) / GUN_MS + kontrol + bekleme(x);
+    if (tutar) return Math.max(0, gelis - simdi!) / GUN_MS + kontrol + bekleme(x, !!x.baslama);
     const sure = x.terminGun ?? (x.fasonFirmaId === null ? null : tahmin({ sira: x.sira, fasonFirmaId: x.fasonFirmaId })) ?? varsayilanGun;
     const gecen = simdi !== undefined && x.baslama ? Math.max(0, (simdi - Date.parse(x.baslama)) / GUN_MS) : 0;
-    return Math.max(0, sure + kontrol - gecen) + bekleme(x);
+    return Math.max(0, sure + kontrol - gecen) + bekleme(x, !!x.baslama);
   };
-  return bekleme(emrinIsEmirleri.find((x) => x.sira === sira) ?? { sira });
+  return bekleme(hedef ?? { sira });
 }
 
 // Hazırlık durdurucuları (120-122 a, denetim #14). Madde emirde seçiliyse (sahibi modül söyler) ve tamam değilse, muafiyeti yoksa iş emri
@@ -3648,12 +3665,17 @@ export function araOpNolari(alt: number, ust: number | null, n: number): number[
   return Array.from({ length: n }, (_, i) => ilk + i);
 }
 
+// 5783: sonraki adımın numarası küçük olabilir (montajın 10'u son alt parçanın 2020'sinden, "Rotayı güncelle"nin eklediği 40 da 20'den önce gelir);
+// küçük numara arayı daraltmaz.
+const buyukOpNo = (alt: number, ust: number | null): number | null => (ust !== null && ust > alt ? ust : null);
+
 // Bütün parçası hatalı adımın arkasına giren kalite, rework ve tekrar. Tekrar da hatalı çıkabilir: ortaya konunca kalan boşluk ikinci üçlüye
 // yetmiyorsa önceki adımın hemen arkasına konur (OP 20 ile 30 arasında 21-23, 24-26, 27-29). Emrin adımları op numarasıyla da sıralı okunur.
 // dolu: emrin ve üst emrin numaraları; aynı numara stok izinde başka emrin adımıyla eşleşirdi. Çakışan üçlünün yerine aradaki boş numaralar alınır;
 // arada üç boş numara yoksa sondaki adımın arkasında ilk boşlar, ortada bugünkü üçlü. katilma: kolun katılacağı adımın numarası; kol sonra ayrı
 // ilerlerse o adım bunların arkasına gelir.
-export function kokOpNolari(alt: number, ust: number | null, dolu: readonly number[] = [], katilma: number | null = null): number[] | null {
+export function kokOpNolari(alt: number, sonraki: number | null, dolu: readonly number[] = [], katilma: number | null = null): number[] | null {
+  const ust = buyukOpNo(alt, sonraki);
   const orta = araOpNolari(alt, ust, 3);
   const secilen = orta === null || ust === null || ust - orta[2]! > 3 ? orta : [alt + 1, alt + 2, alt + 3];
   if (secilen === null || !secilen.some((n) => dolu.includes(n))) return secilen;

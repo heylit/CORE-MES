@@ -281,8 +281,7 @@ test('4620 D7d3 lota ait devir engeli (T6): ilk tutmayan koşul lot no ile döne
     rotaRevizyonuId: 3, mamulRevizyonu: 'B', stok: [{ malzemeId: 9, satirlar: [satir()] }], ...x,
   });
   const adim = { opNo: 20, belirsiz: false };
-  const op = [10, 20, 30];
-  const e = (l: DevredilecekLot, a: DevirAdimi = adim, o: readonly number[] = op) => lotDevirEngeli(l, a, o);
+  const e = (l: DevredilecekLot, a: DevirAdimi = adim, sonrasiVar = true) => lotDevirEngeli(l, a, sonrasiVar);
   assert.equal(e(lot()), null);
   assert.equal(e(lot(), { opNo: null, belirsiz: false }), null, 'hic adim bitirmemis lot kalan adimlarin hepsinden baslar');
   const tablo: [DevredilecekLot, RegExp, boolean][] = [
@@ -308,8 +307,8 @@ test('4620 D7d3 lota ait devir engeli (T6): ilk tutmayan koşul lot no ile döne
     assert.equal(r.cakisma, cakisma, r.ileti);
   }
   assert.match(e(lot(), { opNo: null, belirsiz: true })?.ileti ?? '', /belirsiz/);
-  assert.match(e(lot(), { opNo: 30, belirsiz: false })?.ileti ?? '', /son adımı \(OP30\) bitirmiş/);
-  assert.equal(e(lot(), { opNo: 20, belirsiz: false }, [10, 20])?.cakisma, true, 'son OP');
+  assert.match(e(lot(), { opNo: 30, belirsiz: false }, false)?.ileti ?? '', /son adımı \(OP30\) bitirmiş/);
+  assert.equal(e(lot(), { opNo: 40, belirsiz: false }), null, 'numarası en büyük operasyonun ardından adım gelebilir');
 });
 
 test('4620 D7d3 hedef devir engeli: açık değil, başka ürün 400, rev null eşit sayılmaz, rev farkı 409 (Risk koşul 2)', () => {
@@ -318,14 +317,20 @@ test('4620 D7d3 hedef devir engeli: açık değil, başka ürün 400, rev null e
     rotaRevizyonuId: 3, mamulRevizyonu: 'B', stok: [],
   };
   const h = { acik: true, urunMalzemeNo: 7, rotaRevizyonuId: 3, mamulRevizyonu: 'B' };
-  assert.equal(hedefDevirEngeli(l, h), null);
-  assert.deepEqual(hedefDevirEngeli(l, { ...h, acik: false }), { ileti: 'Hedef emir açık değil (bitti ya da iptal); lot bağlanmaz.', cakisma: true });
-  assert.equal(hedefDevirEngeli(l, { ...h, urunMalzemeNo: 8 })?.cakisma, false);
-  assert.equal(hedefDevirEngeli({ ...l, urunMalzemeNo: null }, { ...h, urunMalzemeNo: null })?.cakisma, false, 'bilinmeyen ürün eşit değil');
-  assert.match(hedefDevirEngeli({ ...l, rotaRevizyonuId: null }, { ...h, rotaRevizyonuId: null })?.ileti ?? '', /rota revizyonu bilinmiyor/);
-  assert.match(hedefDevirEngeli(l, { ...h, rotaRevizyonuId: 4 })?.ileti ?? '', /rota revizyonu emrinkinden farklı/);
-  assert.match(hedefDevirEngeli({ ...l, mamulRevizyonu: null }, { ...h, mamulRevizyonu: null })?.ileti ?? '', /mamul revizyonu bilinmiyor/);
-  assert.match(hedefDevirEngeli(l, { ...h, mamulRevizyonu: 'C' })?.ileti ?? '', /mamul revizyonu \(B\) emrinkinden \(C\) farklı/);
+  assert.equal(hedefDevirEngeli(l, h, null), null);
+  assert.deepEqual(hedefDevirEngeli(l, { ...h, acik: false }, null), { ileti: 'Hedef emir açık değil (bitti ya da iptal); lot bağlanmaz.', cakisma: true });
+  assert.equal(hedefDevirEngeli(l, { ...h, urunMalzemeNo: 8 }, null)?.cakisma, false);
+  assert.equal(hedefDevirEngeli({ ...l, urunMalzemeNo: null }, { ...h, urunMalzemeNo: null }, null)?.cakisma, false, 'bilinmeyen ürün eşit değil');
+  assert.match(hedefDevirEngeli({ ...l, rotaRevizyonuId: null }, { ...h, rotaRevizyonuId: null }, null)?.ileti ?? '', /rota revizyonu bilinmiyor/);
+  assert.match(hedefDevirEngeli(l, { ...h, rotaRevizyonuId: 4 }, null)?.ileti ?? '', /rota revizyonu emrinkinden farklı/);
+  assert.match(hedefDevirEngeli({ ...l, mamulRevizyonu: null }, { ...h, mamulRevizyonu: null }, null)?.ileti ?? '', /mamul revizyonu bilinmiyor/);
+  assert.match(hedefDevirEngeli(l, { ...h, mamulRevizyonu: 'C' }, null)?.ileti ?? '', /mamul revizyonu \(B\) emrinkinden \(C\) farklı/);
+  const hal = { beklemiyor: null, ayniNumara: true }, farkli = { ...h, rotaRevizyonuId: 4 };
+  assert.equal(hedefDevirEngeli(l, farkli, hal), null, 'hâli bekleyen iş, revizyonu başka da olsa alır');
+  assert.match(hedefDevirEngeli(l, farkli, { ...hal, ayniNumara: false })?.ileti ?? '', /operasyonun numarası bu işte farklı/);
+  assert.match(hedefDevirEngeli(l, h, { ...hal, ayniNumara: false })?.ileti ?? '', /operasyonun numarası bu işte farklı/, 'aynı revizyonda da numara farklı olabilir');
+  assert.match(hedefDevirEngeli(l, h, { beklemiyor: 'beklemiyor.', ayniNumara: true })?.ileti ?? '', /beklemiyor/);
+  assert.match(hedefDevirEngeli(l, { ...farkli, mamulRevizyonu: 'C' }, hal)?.ileti ?? '', /mamul revizyonu/);
 });
 
 test('4620 D7d3 devir uyarısı: fazla adet sayıyla, ayrım kayması her zaman, eksik pay malzeme adıyla', () => {

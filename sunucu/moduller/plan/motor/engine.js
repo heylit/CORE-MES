@@ -252,6 +252,13 @@ function elleYerleri(st,id){const l=new Set(),ekle=(/** @type {any} */m)=>{if(m!
 /* Emirde yeri değişen adım (siparişin adimYeri'ndeki fark, girdi.js rrCevir) ürünün adımının yerine geçer. */
 /** @param {any} j @param {any} adim @returns {any} */
 const emirAdimi=(j,adim)=>j.adimYeri&&j.adimYeri[adim.k]?{...adim,...j.adimYeri[adim.k]}:adim;
+/* 5793: aynı istekte art arda derlemeler (girdi hazırlığı, sonra çözüm girdisi) aynı takvimi okur; pencereler takvim değişmedikçe saklanır.
+   Sayfada ek mesai ve duruş denendikçe büyür; sınırı aşınca baştan başlar. */
+/** @type {any} */
+let PENCERE_BELLEGI=null;
+/** @param {any} D @returns {Map<string,any>} */
+function pencereBellegi(D){const a=JSON.stringify([HDAYS,SL,D.meta,D.vardiyalar,D.calismaGunleri,D.tatiller,D.dunkuDuzen||null,D.donemler||null]);
+  if(!PENCERE_BELLEGI||PENCERE_BELLEGI.a!==a||PENCERE_BELLEGI.l.size>1000)PENCERE_BELLEGI={a,l:new Map()};return PENCERE_BELLEGI.l;}
 /** @param {MotorDurumu} st @returns {Derleme} */
 function compile(st){olcekKur(st.w);
   const D=st.D,A=D.ayarlar;
@@ -270,13 +277,19 @@ function compile(st){olcekKur(st.w);
      aynı saatte açık başka vardiya tezgâhı çalıştırır. Işıksız tezgâh molada da işler (rw). */
   const molalar=(d,sid)=>{const v=vsAt(d)[sid];if(!v||!v.mol.length)return [];return v.mol.map(([x,y])=>{let a=d*24+x;if(a<d*24+v.bas)a+=24;let b=d*24+y;if(b<=a)b+=24;return [a,b];});};
   const ek=st.ekMesai||[];
-  const M={};
+  const M={},pencereler=pencereBellegi(D),duzenler=[...new Set([dun.dn,...days.map(x=>x.dn)])];
   for(const m of D.tezgahlar){
     /* 3601: kişinin el tezgâhı (kisi-) yalnız kendi vardiyasında çalışır; listesi boşsa tesisin bütün vardiyalarına düşmez (sunucu da vardiyasız kişiyi yerleştirmez). Kimlikler metne çevrilip karşılaştırılır (sayı ve metin aynı vardiyadır). */
-    const kendi=new Map(),td=d=>{const dn=gun(d).dn;let y=kendi.get(dn);if(!y){const t=tezgahDuzeni(dn,m);
-      kendi.set(dn,y={hafta:t.hafta,own:t.vardiyalar&&t.vardiyalar.length?new Set(t.vardiyalar.map(String)):String(m.id).startsWith('kisi-')?new Set():null});}return y;};
+    const kendi=new Map(),tdOf=dn=>{let y=kendi.get(dn);if(!y){const t=tezgahDuzeni(dn,m);
+      kendi.set(dn,y={hafta:t.hafta,own:t.vardiyalar&&t.vardiyalar.length?new Set(t.vardiyalar.map(String)):String(m.id).startsWith('kisi-')?new Set():null});}return y;},td=d=>tdOf(gun(d).dn);
     /* 650 a: haftası olan tezgâh kendi iş merkezinin gün vardiyalarıyla çalışır; tatil yine kapalıdır */
     const gunu=d=>{const {hafta,own}=td(d),l=hafta?(gun(d).tatil?[]:(hafta[gun(d).wd]||[])):gun(d).vard;return {l,own};};
+    /* 5793: penceresi aynı tezgâhlar (aynı vardiya düzeni, ek mesai, duruş ve ışıksızlık) bir kez hesaplanır; süre tezgâh sayısıyla değil düzen
+       sayısıyla büyür. Pencereler tezgâha kopyalanır: birini değiştiren ötekini değiştirmez. */
+    const dn=tezgahDuruslari(st,m.id).map(x=>[x.from,x.to]);
+    const imza=JSON.stringify([duzenler.map(x=>{const {hafta,own}=tdOf(x);return [hafta||null,own?[...own].sort():null];}),!!m.isiksiz,ek.filter(e=>e.m===m.id).map(e=>[e.gun,e.vardiya]),dn.map(String)]);
+    let T=pencereler.get(imza);
+    if(!T){
     const acik=[];for(let d=-1;d<HDAYS;d++){const {l,own}=gunu(d);for(const sid of l)if(!own||own.has(String(sid)))acik.push([d,sid]);}
     let sw=[];for(const [d,sid] of acik){const w=inst(d,sid);if(w)sw.push(...subtract([w],molalar(d,sid)));}
     for(const e of ek)if(e.m===m.id){const w=inst(e.gun,e.vardiya);if(w)sw.push(...subtract([w],molalar(e.gun,e.vardiya)));}
@@ -286,16 +299,18 @@ function compile(st){olcekKur(st.w);
     for(const e of ek)if(e.m===m.id){const w=inst(e.gun,e.vardiya);if(w)sb.push(w);}
     let rw=sw;
     if(m.isiksiz){rw=[];for(let d=0;d<HDAYS;d++)if(gunu(d).l.length)rw.push([d*24,d*24+24]);rw=merge(rw.concat(sw));}
-    const dn=tezgahDuruslari(st,m.id).map(x=>[x.from,x.to]);
     sw=subtract(sw,dn);rw=subtract(rw,dn);sb=subtract(merge(sb),dn);
+    pencereler.set(imza,T={sw,rw,sb,smask:mask(sw),rmask:mask(rw)});}
+    const kopya=W=>W.map(w=>w.slice());
     const pay=st.w.tampon?Math.min(.35,(m.arizaGun>0?(+m.onarimSaat||0)/(m.arizaGun*24):0)+(+st.w.acilPay||0)):0;
-    M[m.id]={...m,sw,rw,sblok:sb,smask:mask(sw),rmask:mask(rw),opOran:m.opOran==null?1:+m.opOran,verim:m.verim||1,pay};
+    M[m.id]={...m,sw:kopya(T.sw),rw:kopya(T.rw),sblok:kopya(T.sb),smask:T.smask.slice(),rmask:T.rmask.slice(),opOran:m.opOran==null?1:+m.opOran,verim:m.verim||1,pay};
   }
   /* 4301 (Risk m1): ayarTanim ayarcının vardiya tanımıdır (izin ve eksik düşülmez); "tezgâhta ayarcı hiç yok" kararı bundan verilir,
      izin bitince gelen ayarcı bugünkü yolla (takvim büyür) bulunur. */
   const capTot=new Float32Array(NS),capAyar=new Float32Array(NS),ayarTanim=new Uint8Array(NS),capG={};
   const grups=new Set(D.tezgahlar.map(m=>m.grup));grups.forEach(g=>capG[g]=new Float32Array(NS));
   const devam=new Set((D.devamsizlik||[]).map(x=>x.personel+'@'+Math.floor(parseT(D,x.gun)/24)));
+  const devamGunleri=new Set((D.devamsizlik||[]).map(x=>Math.floor(parseT(D,x.gun)/24)));
   const addW=(arr,w,n)=>{const k0=Math.max(0,Math.ceil(w[0]/SL-1e-9)),k1=Math.min(NS,Math.floor(w[1]/SL+1e-9));for(let k=k0;k<k1;k++)arr[k]+=n;};
   /* Vardiyanın ufuktaki pencereleri [gün, pencere]; aynı vardiyadaki herkes bunu okur. */
   /* 4931: kişinin vardiyası dönemden döneme değişebilir; anahtar bugünkü ve her dönemdeki vardiyasıdır. Eski gecesi ile yeni sabahı örtüşen
@@ -312,7 +327,7 @@ function compile(st){olcekKur(st.w);
   const kumeEkle=(x,w,c)=>{if(!c)return;if(x.gs.length){addW(capTot,w,c);for(const g of x.gs)addW(capG[g],w,c);}if(x.ayar)addW(capAyar,w,c);};
   for(const x of kumeler.values()){const l=vardiyaGunleri(x.p),n=x.kisiler.length;
     if(l.ortusen){if(x.ayar)for(const w of kisiPencereleri(l))addW(ayarTanim,w,n);for(const id of x.kisiler)for(const w of kisiPencereleri(l,id))kumeEkle(x,w,1);continue;}
-    for(const [d,w] of l){if(x.ayar)addW(ayarTanim,w,n);kumeEkle(x,w,devam.size?x.kisiler.filter(id=>!devam.has(id+'@'+d)).length:n);}}
+    for(const [d,w] of l){if(x.ayar)addW(ayarTanim,w,n);kumeEkle(x,w,devamGunleri.has(d)?x.kisiler.filter(id=>!devam.has(id+'@'+d)).length:n);}}
   /* 3282 2a-2 (3282-7 b): operatörlü ek mesai o kişinin vardiya dışı kapasitesidir. Kişi listede yoksa, o gün devamsızsa ya da ek vardiya
      kişinin kendi vardiyasıyla (o gün ya da önceki gün başlayan) kesişiyorsa ek kapasite yoktur (sunucu taslak denetimiyle aynı kural).
      Ayar kapasitesine yalnız ayarcı operatör eklenir; operatörsüz ek mesai bugünkü gibi sanal kişidir (ayara da sayılır). */
@@ -429,7 +444,9 @@ function compile(st){olcekKur(st.w);
       const elleAday=verilen&&!ep?butunu.filter(t=>!adaylar.includes(t)).map(tezgahta):[];
       if(talasHatti)c.push({m:talasHatti,fas:1,opt:1});
       const lr=(st.ogren||{})[u.asil?u.asil+' '+o.asilK:j.urun+' '+o.k];const sig=lr&&lr.n>=3&&lr.v!=null?Math.sqrt(lr.v)/Math.max(.3,lr.f):(+st.w.mcSigma||0);
-      const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t==='o'&&lotKarariBekler(D,j.id+'.'+k)?'b':t]),prK=pr.filter(([p])=>(!bitti[p]&&!kolDisi[p])||bekleme[p]);
+      const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t==='o'&&lotKarariBekler(D,j.id+'.'+k)?'b':t]),gitti=st.fasonGidis&&st.fasonGidis[id]!=null,
+        /* 5800: gönderilmiş fason önündeki bitmiş işin kalan beklemesini beklemez, parça beklemeyi geçmiştir; öteki dal bekler */
+        prK=pr.filter(([p])=>(!bitti[p]&&!kolDisi[p])||(bekleme[p]&&!gitti));
       const ik=D.opKaynak&&Array.isArray(D.opKaynak[id])&&D.opKaynak[id].length?D.opKaynak[id]:null;
       const op={id:pid,job:j.id,k:o.k,ad:o.ad,c,sig,pr:prK,aile:o.aile||'',aparat:o.aparat||null,ik,
         program:o.program!==false,fai:!!o.fai,adet:ad,...(+o.cevrimde>1?{cevrimde:+o.cevrimde}:{}),...(so!=null?{numune:so}:{}),devirAdedi:+o.transfer>0?+o.transfer:null,x,matYok:prK.length<pr.length,ayarsiz:o.ayarci===false,ayarSaat:o.ayarDk!=null&&isFinite(+o.ayarDk)?Math.max(0,+o.ayarDk)/60:null,...(N===1&&gB&&gB.n>0?{sayilan:gB.n}:{}),...(elenen[id]?{elenenPay:elenen[id]}:{}),...(elleAday.length?{elleAday}:{}),...(N>1&&!eb&&p>0?{oncekiPay:p===1?id:id+'~'+p}:{}),...(N>1?{parca:p+1,parcaAdedi:N,asil:id,bolToplam:ad0,...(ep?{elle:1,bolAdet:ep.adet,kalanAdet:ep.kalan,...(ep.basladi?{sayilan:ep.sayilan}:{})}:{})}:{})};

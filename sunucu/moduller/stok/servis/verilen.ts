@@ -1,11 +1,14 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinBirlesmisKollari, emirlerinMalzemeIhtiyaci, hataliAdimlarinAsilOpNosu } from '../../uretim-emirleri/disari.ts';
+import { EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { BITIS_GERI_ALINDI_NEDENI, BOSTA_KALMADI_NEDENI, EMIR_BITTI_NEDENI, binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { devirleGelenler } from './devirle-gelen.ts';
 import { acikAdimIhtiyaci, agactaVerilen, kapananIhtiyac, type AgacUyesi } from '../verilen-kurallar.ts';
 
-type Miktarlar = Omit<AgacUyesi, 'id' | 'ustId' | 'ihtiyac'> & { bitende: bigint; elle: bigint };
-const BOS: Miktarlar = { cekilen: 0n, elde: 0n, birakilan: 0n, bitende: 0n, elle: 0n };
+const ACIK_DURUMLAR: readonly string[] = EMIR_DURUMLARI.filter((d) => d !== 'bitti' && d !== 'iptal');
+type Miktarlar = Omit<AgacUyesi, 'id' | 'ustId' | 'ihtiyac'> & { bitende: bigint; elle: bigint; tasinan: bigint; getirilenBiten: bigint };
+const BOS: Miktarlar = { cekilen: 0n, elde: 0n, birakilan: 0n, bitende: 0n, elle: 0n, tasinan: 0n, getirilenBiten: 0n };
 
 // 5023: emirlere verilmiş malzeme, ihtiyaçla karşılaştırmak için: ham malzemeyi çeken emre yazılır (kural verilen-kurallar.ts). Emrin bütün
 // bölünme ağacı okunur (bitmiş işler dahil); katılmış kol katıldığı emirle bir sayılır. Yalnız istenen emirler döner. Yetki denetlemez.
@@ -111,6 +114,17 @@ async function verilenHesabi(db: Db, emirIdler: readonly number[]): Promise<{ ve
     return bitenOplar.has(`${String(id)}:${String(op ?? ilkOp(id, x.malzemeId))}`);
   }));
 
+  for (const d of await devirleGelenler(db, idler)) {
+    const yaz = (emirId: number, isaret: bigint, alan: keyof Miktarlar, x: { malzemeId: number; miktar: bigint }) => topla(alan, [{ emirId, malzemeId: x.malzemeId, miktar: bindenMetin(isaret * x.miktar) }]);
+    if (idler.includes(d.yeniEmirId)) {
+      for (const x of d.gorunmeyen) { yaz(d.yeniEmirId, 1n, 'cekilen', x); yaz(d.yeniEmirId, 1n, 'elde', x); }
+      for (const x of d.getirilen) if (bitenOplar.has(`${String(kendisi(d.yeniEmirId))}:${String(x.opNo)}`)) yaz(d.yeniEmirId, 1n, 'getirilenBiten', x);
+      for (const x of d.tasinan) yaz(d.yeniEmirId, 1n, 'tasinan', x);
+    }
+    // Yeniden açılan eski iş, verdiği parçayı yeniden yapar.
+    if (idler.includes(d.eskiEmirId) && ACIK_DURUMLAR.includes(durumlar.get(d.eskiEmirId) ?? '')) for (const x of d.gorunmeyen) yaz(d.eskiEmirId, -1n, 'elde', x);
+  }
+
   const agaclar: { malzemeId: number; uyeler: (Omit<AgacUyesi, 'ihtiyac'> & Miktarlar)[] }[] = [];
   for (const [malzemeId, m] of miktarlar) {
     const kokle = new Map<number, (Omit<AgacUyesi, 'ihtiyac'> & Miktarlar)[]>();
@@ -127,14 +141,14 @@ async function verilenHesabi(db: Db, emirIdler: readonly number[]): Promise<{ ve
   const verilenler = agaclar.flatMap(({ malzemeId, uyeler }) => {
     const verilen = agactaVerilen(uyeler.map((u) => ({ ...u, ihtiyac: ihtiyac(u.id, malzemeId, false) })));
     return uyeler.filter((u) => istenen.has(u.id)).flatMap((u) => {
-      const kapanan = kapananIhtiyac(ihtiyac(u.id, malzemeId, true), u.bitende, u.elle);
+      const kapanan = kapananIhtiyac(ihtiyac(u.id, malzemeId, true), u.bitende, u.elle + u.getirilenBiten);
       const miktar = verilen.get(u.id)! + kapanan;
       return miktar === 0n ? [] : [{ emirId: u.id, malzemeId, miktar: bindenMetin(miktar), kapanan: bindenMetin(kapanan) }];
     });
   });
   const acikAdimlarin = (id: number, malzemeId: number): bigint => {
-    const { cekilen: c, bitende, elle } = miktarlar.get(malzemeId)?.get(id) ?? BOS;
-    return acikAdimIhtiyaci({ ihtiyac: ihtiyac(id, malzemeId, false), biten: ihtiyac(id, malzemeId, true), cekilen: c, bitende, elle });
+    const { cekilen: c, bitende, elle, tasinan, getirilenBiten } = miktarlar.get(malzemeId)?.get(id) ?? BOS;
+    return acikAdimIhtiyaci({ ihtiyac: ihtiyac(id, malzemeId, false), biten: ihtiyac(id, malzemeId, true), cekilen: c + tasinan, bitende: bitende + getirilenBiten, elle });
   };
   return { verilenler, acikAdimlarin };
 }

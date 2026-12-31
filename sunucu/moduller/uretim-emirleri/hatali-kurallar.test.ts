@@ -74,6 +74,10 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
     assert.deepEqual(kokOpNolari(20, null), [25, 26, 27]);
     // Partide öteki dalın ve üst emrin numaraları doludur.
     assert.deepEqual(kokOpNolari(25, 30, [10, 20, 25, 27, 30]), [26, 28, 29]);
+    // 5783: sonraki adımın numarası küçükse sondan sonra gibi: montajdan önceki son alt parça, "Rotayı güncelle"nin eklediği adım (10, 40, 20, 30).
+    assert.deepEqual(kokOpNolari(1020, 10, [1010, 1020, 10, 20]), [1025, 1026, 1027]);
+    assert.deepEqual(kokOpNolari(40, 20, [10, 40, 20, 30]), [45, 46, 47]);
+    assert.deepEqual(kokOpNolari(40, 20, [10, 40, 20, 46]), [45, 47, 48]);
     assert.deepEqual(kokOpNolari(25, null, [10, 20, 25, 27, 30], 30), [26, 28, 29], 'katılacağı adımdan önceye sığar');
     assert.deepEqual(kokOpNolari(25, null, [10, 20, 25, 27, 28, 30], 30), [31, 32, 33], 'arası dolu: katılma adımının numarasını almaz');
     assert.deepEqual(kokOpNolari(20, null, [10, 20, 25], null), [26, 27, 28]);

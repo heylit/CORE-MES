@@ -304,7 +304,7 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/statulu-karsilastirma', yetki: OKUMA, cevap: statuluKarsilastirmaCevabi, isle: ({ db, kullanici }) => statuluKarsilastirma(db, kullanici) }),
   // 4985: bitmiş işten artan parça ve onayla başka işe geçişi.
   uc({ yontem: 'GET', yol: '/stok/artan-parcalar', yetki: OKUMA, cevap: artanParcalarCevabi, isle: ({ db }) => s.artanParcalar(db) }),
-  uc({ yontem: 'GET', yol: '/stok/artan-parcalar/hedefler', yetki: 'stok.artan-ver', sorgu: artanHedefleriSorgusu, cevap: artanHedefleriCevabi, isle: ({ db, sorgu }) => s.artanHedefleri(db, sorgu.eskiEmirId) }),
+  uc({ yontem: 'GET', yol: '/stok/artan-parcalar/hedefler', yetki: 'stok.artan-ver', sorgu: artanHedefleriSorgusu, cevap: artanHedefleriCevabi, isle: ({ db, sorgu }) => s.artanHedefleri(db, sorgu) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/artan-parcalar/ver', yetki: 'stok.artan-ver', govde: artanVerGovdesi, cevap: artanVerCevabi, isle: ({ db, kullanici, govde }) => s.artaniVer(db, kullanici.id, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/artan-parcalar/onay-iste', yetki: 'stok.istek', govde: artanOnayiIsteGovdesi, cevap: isMalzemeleriCevabi, isle: ({ db, kullanici, govde }) => s.artanOnayiIste(db, kullanici, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/artan-devirleri/:id/geri-al', yetki: 'stok.artan-ver', parametre: kimlikParametresi, cevap: artanVerCevabi, isle: ({ db, kullanici, parametre }) => s.artanDevriGeriAl(db, kullanici.id, parametre.id) }),

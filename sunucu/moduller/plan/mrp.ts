@@ -5,9 +5,9 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { revizyonParalelOplari, urunAgaci, yururluktekiRevizyonId } from '../rota/disari.ts';
+import { revizyonlarinOperasyonKimlikleri, revizyonParalelOplari, urunAgaci, yururluktekiRevizyonId } from '../rota/disari.ts';
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
-import { artanIhtiyacParcalari, emirlerinSerbestHareketleri, fasonGkkDurumu, girisKontroluBekleyenleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, musteriArzlari, sahipsizUretimLotlari, serbestRevizyonlari, uretimlerinSahipleri, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
+import { type ArtanParca, artanIhtiyacParcalari, artanlarinIsleri, artanlarinYeri, emirlerinSerbestHareketleri, fasonGkkDurumu, girisKontroluBekleyenleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, musteriArzlari, sahipsizLotHalleri, serbestRevizyonlari, uretimlerinSahipleri, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
 import { acikEmirCiktilari, acikEmirlerVeUstler, emirAdimlari, emirlerinMalzemeIhtiyaci, emirlerinMusterileri, isEmriPlanBilgileri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, dagitimCiktisi, emirlerinParalelOplari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type CiktiSatiri, type HazirLot, type LotAdayEmri, type MrpGirdisi, type MrpSatiri, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
@@ -73,22 +73,28 @@ export async function lotluAgaclar(
   return { agaclar: sonuc, agacLotlari };
 }
 
-// 4620 D7d2a (9 a): sahipsiz üretim lotu (kapalı emirden kalan ara lot) aynı ürün, rota revizyonu ve mamul revizyonundaki açık emre
-// atanır; lotun geçtiği adımların hammaddesi o emrin brütünden düşer. Liste stok okumasıdır: stok görmeyene düşüm yok (brüt bugünkü gibi).
-// Risk 3: tek kaynak sahipsizUretimLotlari; bağlı (rezerveli) lot listede yoktur, emrin zincirinde sayılır.
+// 4620 D7d2a (9 a), 5647: sahipsiz üretim lotu (kapalı emirden kalan ara lot) aynı ürün ve mamul revizyonundaki, lotun parçasını bekleyen açık emre
+// atanır (vermenin kuralı: artanlarinIsleri); lotun geçtiği adımların hammaddesi o emrin brütünden düşer. Liste stok okumasıdır: stok görmeyene düşüm yok (brüt bugünkü gibi).
+// Risk 3: tek kaynak sahipsizLotHalleri; bağlı (rezerveli) lot listede yoktur, emrin zincirinde sayılır.
 // 4985: lotsuz ya da satın alma lotundaki artan parça da lot gibi düşer; başka işe geçişi Planlama onayı bekler.
 // Risk 3: sahipsiz lot listesi MRP turunda bir kez okunur; emre atama (D7d2a) ve ağaç (D7d2b) aynı listeyi görür.
-export async function sahipsizLotlariOku(db: Db, stokGorunur: boolean): Promise<SahipsizLot[]> {
+export async function sahipsizLotlariOku(db: Db, stokGorunur: boolean): Promise<(SahipsizLot & { parca: ArtanParca })[]> {
   if (!stokGorunur) return [];
-  const lotlar = [...(await sahipsizUretimLotlari(db)).lotlar, ...await artanIhtiyacParcalari(db)];
+  const lotlar = [...(await sahipsizLotHalleri(db)).map((l) => ({ ...l, numarali: true })), ...(await artanIhtiyacParcalari(db)).map((l) => ({ ...l, numarali: false }))];
   if (lotlar.length === 0) return [];
   // 5151: dallı rotada lotun geçtiği adımlar op numarasından çıkmaz. Rota revizyonuna ve lotun kendi emrine bakılır (kopyası düzenlenmiş olabilir).
-  const rotada = await revizyonParalelOplari(db, lotlar.flatMap((l) => (l.rotaRevizyonuId === null ? [] : [l.rotaRevizyonuId])));
+  // 5647: numara işte ve rotada ayrı olabilir; parçanın rotadaki numarası operasyonun kimliğiyle bulunur.
+  const yerler = await artanlarinYeri(db, lotlar), revizyonIdler = [...new Set([...yerler.values()].map((y) => y.revizyonId))];
+  const rotada = await revizyonParalelOplari(db, revizyonIdler), operasyonlar = await revizyonlarinOperasyonKimlikleri(db, revizyonIdler);
+  const rotadakiOp = (l: (typeof lotlar)[number]): number | null => {
+    const y = yerler.get(l.id);
+    return y === undefined || y.operasyonId === null ? l.sonOpNo : [...operasyonlar.get(y.revizyonId) ?? []].find(([, id]) => id === y.operasyonId)?.[0] ?? null;
+  };
   const sahipler = await uretimlerinSahipleri(db, lotlar.map((l) => l.uretimEmriId));
   const emirde = emirlerinParalelOplari(await emirAdimlari(db, lotlar.map((l) => l.uretimEmriId)));
   return lotlar.map((l) => ({
-    dalda: l.sonOpNo !== null && [l.rotaRevizyonuId === null ? undefined : rotada.get(l.rotaRevizyonuId), emirde.get(l.uretimEmriId)].some((s) => s?.has(l.sonOpNo!) === true),
-    id: l.id, lotNo: l.lotNo, urunMalzemeNo: l.urunMalzemeNo, rotaRevizyonuId: l.rotaRevizyonuId, mamulRevizyonu: l.mamulRevizyonu,
+    dalda: l.sonOpNo !== null && (emirde.get(l.uretimEmriId)?.has(l.sonOpNo) === true || rotada.get(yerler.get(l.id)?.revizyonId ?? -1)?.has(rotadakiOp(l) ?? -1) === true),
+    id: l.id, lotNo: l.lotNo, urunMalzemeNo: l.urunMalzemeNo, rotaRevizyonuId: yerler.get(l.id)?.revizyonId ?? null, rotadakiOpNo: rotadakiOp(l), mamulRevizyonu: l.mamulRevizyonu, parca: l,
     sonOpNo: l.sonOpNo, belirsiz: l.belirsiz, adet: l.adet, kalite: l.kalite, engel: lotMrpEngeli(l.engel, l.statulu),
     ...(sahipler.has(l.uretimEmriId) ? { sahipler: [...sahipler.get(l.uretimEmriId)!] } : {}),
   }));
@@ -100,7 +106,7 @@ const tekMusteriler = async (db: Db, emirIdler: readonly number[]): Promise<Map<
 export async function musteriArziGirdisi(db: Db, arzlar: MusteriArziGirdisi['arzlar'], emirIdler: readonly number[]): Promise<{ musteriArzi?: MusteriArziGirdisi }> {
   return arzlar.length === 0 ? {} : { musteriArzi: { arzlar, musteriler: await tekMusteriler(db, emirIdler) } };
 }
-export async function hazirLotlariOku(db: Db, emirIdler: readonly number[], lotlar: readonly SahipsizLot[]): Promise<HazirLot[]> {
+export async function hazirLotlariOku(db: Db, emirIdler: readonly number[], lotlar: readonly (SahipsizLot & { parca: ArtanParca })[]): Promise<HazirLot[]> {
   if (lotlar.length === 0) return [];
   const urunler = new Set(lotlar.map((l) => l.urunMalzemeNo));
   const adaylar: LotAdayEmri[] = [];
@@ -109,10 +115,10 @@ export async function hazirLotlariOku(db: Db, emirIdler: readonly number[], lotl
     if (e.malzemeNo === null || !urunler.has(e.malzemeNo)) continue;
     adaylar.push({
       id: e.id, no: e.emirNo, malzemeNo: e.malzemeNo, adet: e.adet, teslim: e.teslim,
-      rotaRevizyonuId: e.kaynakRotaRevizyonId, parcaRevizyonu: e.parcaRevizyonKodu, ustKayit: e.ustKayit, musteri: musteriler.get(e.id) ?? null,
+      parcaRevizyonu: e.parcaRevizyonKodu, ustKayit: e.ustKayit, musteri: musteriler.get(e.id) ?? null,
     });
   }
-  return lotAtamalari(lotlar, adaylar);
+  return lotAtamalari(lotlar, adaylar, await artanlarinIsleri(db, lotlar.map((l) => l.parca), adaylar.map((e) => e.id)));
 }
 
 // 4620 D7d1 (8 a, Risk 3): mamul ve yarı mamulün sayılan serbesti ve dışarıdaki malzemesi tek yerde yürürlükteki revizyona göre ayarlanır;
@@ -222,7 +228,7 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
       ...x,
       // Stok yok sayılan hesapta düşen miktar gerçek değildir.
       fasondan: stokGorunur ? x.fasondan : null,
-      hazirLotlar: hazirLotlar.map(({ dugumMalzemeId, ...h }) => ({ ...h, dugum: dugumMalzemeId === null ? null : { id: dugumMalzemeId, kod: kart(dugumMalzemeId)?.kod ?? null } })),
+      hazirLotlar: hazirLotlar.map(({ dugumMalzemeId, gecilen: _gecilen, ...h }) => ({ ...h, dugum: dugumMalzemeId === null ? null : { id: dugumMalzemeId, kod: kart(dugumMalzemeId)?.kod ?? null } })),
       revizyon: revizyonlar.get(malzemeNo) ?? null,
       malzeme: { id: malzemeNo, kod: kart(malzemeNo)?.kod ?? null, ad: kart(malzemeNo)?.ad ?? null, tur: kart(malzemeNo)?.tur ?? null, birim: kart(malzemeNo)?.birim ?? null },
       acilanlar: acilanlar.map((no) => ({ id: no, kod: kart(no)?.kod ?? null })),
