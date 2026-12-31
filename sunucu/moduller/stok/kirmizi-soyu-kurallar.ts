@@ -1,3 +1,4 @@
+import { eksiKapanisiMi, kapananinAciklamasi } from './kurallar.ts';
 import { type BekleyenKaynak, KARARINI_BEKLER, type KaynakBolumu, type RedHareketi, type RedHesabi, redHesabi, type RedPayi, type RedSonucu, type RedYeri, SARTLI_KABUL_EDILDI, type Soy } from './red-paylari-kurallar.ts';
 
 // 5398: uygunsuz malzemeden yapılmış parça hangi uygunsuzluğundur (saf). Sayım, malzemenin kırmızı çıkışını ve ürünün kırmızı girişini aynı işlemde
@@ -30,7 +31,14 @@ const cevirme = (h: RedHareketi): boolean => h.uretimEmriId !== null && h.kaynak
 // Bir işlemde birden çok işin ve adımın sayımı yazılabilir (üretim girişi tablosu). Malzemenin açıklaması girişinkinin aynısı ya da başıdır.
 const ayniSayim = (giren: { islem: string; uretimEmriId: number | null; aciklama: string | null }, cikan: SayimHareketi): boolean =>
   giren.islem === cikan.islem && giren.uretimEmriId !== null && giren.uretimEmriId === cikan.uretimEmriId && giren.aciklama !== null && cikan.aciklama !== null
-  && (giren.aciklama === cikan.aciklama || giren.aciklama.startsWith(`${cikan.aciklama} · `));
+  && (giren.aciklama === cikan.aciklama || giren.aciklama.startsWith(`${cikan.aciklama} · `) || kapananMi(giren.aciklama, cikan.aciklama));
+// 5771: sayılmış sarf, lot gelince kırmızı lottan yeniden yazılır, ürün aynı işlemde kırmızıya döner. İşaret birinde başta, ötekinde sondadır; uzun
+// açıklamanın sonu kesilmiş olabilir.
+const kapananMi = (giren: string, cikan: string): boolean => {
+  if (!eksiKapanisiMi(giren) || !eksiKapanisiMi(cikan)) return false;
+  const [a, b] = [kapananinAciklamasi(giren), kapananinAciklamasi(cikan)];
+  return a.startsWith(b) || b.startsWith(a);
+};
 
 interface Bolum { miktar: bigint; baska: RedPayi | null; soy: readonly Soy[]; onceki: RedPayi['onceki']; bekleyenler: readonly BekleyenKaynak[] }
 export interface SayimKaynagi { malzemeId: number; statuId: number | null; toplam: bigint; giden: readonly (RedPayi & { partiId: number })[]; bilinmeyen: bigint }
@@ -85,7 +93,8 @@ export function sayimBolucusu(kaynaklar: readonly SayimKaynagi[], girenToplam: b
     ({ miktar, baska: null, soy: kaynakSoyu(pay, h.hedef!.statuId, h.zaman ?? 0n), onceki: pay.onceki === 'sartli' ? 'sartli' : 'serbest', bekleyenler: bekleyenleri(pay) });
 
   return (h, alinan) => {
-    const bekler = h.aciklama?.endsWith(KARARINI_BEKLER) === true, sartli = h.aciklama?.endsWith(SARTLI_KABUL_EDILDI) === true;
+    const kapanan = eksiKapanisiMi(h.aciklama) ? h.kaynak?.kalite : undefined;
+    const bekler = kapanan === 'karar_bekliyor' || h.aciklama?.endsWith(KARARINI_BEKLER) === true, sartli = kapanan === 'sartli' || h.aciklama?.endsWith(SARTLI_KABUL_EDILDI) === true;
     const temel: (Bolum & { asil?: RedPayi })[] = [];
     let kalan = h.miktar;
     const ver = (b: Bolum & { asil?: RedPayi }): void => { if (b.miktar > 0n) { temel.push(b); kalan -= b.miktar; } };
@@ -178,7 +187,8 @@ export function soyluRedler(
   const boluculer = new Map<string, ReturnType<typeof sayimBolucusu>>();
   const bolucu = (h: RedHareketi, partiId: number): ReturnType<typeof sayimBolucusu> | null => {
     const kendi = sayimlar.find((s) => s.giren && s.id === h.id);
-    const cikanlar = kendi === undefined ? [] : sayimlar.filter((s) => !s.giren && ayniSayim(h, s));
+    // Kapanışta yeniden yazılan sarfın lotsuz kalanı, kırmızıya dönen ürünün malzemesi değildir.
+    const cikanlar = kendi === undefined ? [] : sayimlar.filter((s) => !s.giren && ayniSayim(h, s) && (s.kirmizi || !eksiKapanisiMi(h.aciklama)));
     if (kendi === undefined || !cikanlar.some((s) => s.kirmizi)) return null;
     const anahtar = `${h.islem}:${String(kendi.cevirme)}:${cikanlar.map((s) => s.id).join()}`;
     let b = boluculer.get(anahtar);

@@ -89,20 +89,37 @@ describe('istasyonda bekleyen lot kabul edilir', { timeout: 600_000 }, () => {
     assert.equal(await t.parcalar(e), 'OP10 lotsuz serbest 10, OP10 serbest 40');
     await t.gecisler();
   });
-  test('uygunsuzluk 2 parçayı bırakarak kapanır: sayılanın bırakılan kadarı serbest, kalanı kırmızıdır', async () => {
+  // Uygunsuzluk açılır, lotun 3 parçası kırmızı gönderilir; kapanış, listedeki her lottan `bırakılan` kadarını (null: hepsini) serbest bırakır.
+  const uygunsuzluk = async (): Promise<{ e: Awaited<ReturnType<typeof t.kos>>['e']; g3: Awaited<ReturnType<typeof t.gonder>>; kapat: (mrb: string, birakilan: string | null) => Promise<void> }> => {
     const { e } = await t.kos('10+3'), kimlik = `orn-bk-${String(e.id)}`;
     const lot = (await t.o().vt.tek<{ no: string }>('SELECT lot_no AS no FROM stok_refakat_partisi WHERE uretim_emri_id = $1 ORDER BY id LIMIT 1', [e.id]))!.no;
     const govde = { no: kimlik.toUpperCase(), durum: 'Açık', lot, emir: '' };
     await t.olur(t.istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde, surum: null }));
-    const g3 = await t.gonder(e, 'red', 3);
+    return { e, g3: await t.gonder(e, 'red', 3), kapat: async (mrb, birakilan) => {
+      const b = (await t.o().vt.tek<{ govde: Record<string, unknown>; surum: number }>("SELECT govde, surum FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = $1", [kimlik]))!;
+      const yol = `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`, g = { govde: { ...b.govde, durum: 'Kapalı', mrb, mrbGerekce: 'ORN' }, surum: b.surum };
+      const soru = await t.istek<{ ayrinti: { karantinaPartileri: { partiId: number; redMiktar: string }[] } }>('yonetici', 'POST', yol, g);
+      await t.olur(t.istek('yonetici', 'POST', yol, { ...g, serbestMiktarlar: soru.govde.ayrinti.karantinaPartileri.map((p) => ({ partiId: p.partiId, miktar: birakilan ?? p.redMiktar })) }));
+    } };
+  };
+  test('uygunsuzluk 2 parçayı bırakarak kapanır: sayılanın bırakılan kadarı serbest, kalanı kırmızıdır', async () => {
+    const { e, g3, kapat } = await uygunsuzluk();
     await t.yurut(e, '20+3');
     await t.al(g3);
-    const b = (await t.o().vt.tek<{ govde: Record<string, unknown>; surum: number }>("SELECT govde, surum FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = $1", [kimlik]))!;
-    const yol = `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`, g = { govde: { ...b.govde, durum: 'Kapalı', mrb: 'Olduğu gibi kullan (müşteri onaylı)', mrbGerekce: 'ORN' }, surum: b.surum };
-    const soru = await t.istek<{ ayrinti: { karantinaPartileri: { partiId: number; redMiktar: string }[] } }>('yonetici', 'POST', yol, g);
-    await t.olur(t.istek('yonetici', 'POST', yol, { ...g, serbestMiktarlar: soru.govde.ayrinti.karantinaPartileri.map((p) => ({ partiId: p.partiId, miktar: '2' })) }));
+    await kapat('Olduğu gibi kullan (müşteri onaylı)', '2');
     assert.equal(await t.parcalar(e), 'OP20 red 1, OP20 serbest 2');
     await t.gecisler();
+  });
+  // 5771: teslim alınınca kırmızıya dönen ürün de uygunsuzluğundur; sayım teslimden sonra yazılsa da sonuç aynıdır.
+  for (const mrb of ['Olduğu gibi kullan (müşteri onaylı)', 'Tamir (müşteri onaylı)', 'Yeniden işle']) for (const once of ['sayım', 'teslim']) test(`uygunsuzluk ürünü de bırakır: ${mrb}, önce ${once}`, async () => {
+    const { e, g3, kapat } = await uygunsuzluk();
+    if (once === 'teslim') await t.al(g3);
+    await t.yurut(e, '20+3 30+2');
+    if (once === 'sayım') await t.al(g3);
+    assert.equal(await t.parcalar(e), 'OP20 red 1, ürün red 2');
+    await kapat(mrb, null);
+    assert.equal(await t.parcalar(e), 'OP20 serbest 1, ürün serbest 2');
+    await t.defter();
   });
 
   // Eksi satırı başka işlemde kilitliyken karar beklemez: eksi açık kalır, dakikalık iş kapatır.
@@ -115,6 +132,18 @@ describe('istasyonda bekleyen lot kabul edilir', { timeout: 600_000 }, () => {
     assert.equal(await t.parcalar(e), 'OP10 lotsuz serbest -1, OP10 sartli 3, OP20 lotsuz serbest 1');
     await t.tx((db) => donenlerinEksisiniKapat(db));
     assert.equal(await t.parcalar(e), 'OP10 sartli 2, OP20 sartli 1');
+    await t.gecisler();
+  });
+
+  test('ret kararında kapanamayan eksiyi dakikalık iş kırmızı lotla kapatır (5771)', async () => {
+    const { e } = await t.kos('10+3 B3 Gb3 20+1 A');
+    await t.o().vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL FOR UPDATE', [t.yer.hm]);
+      await t.cevir(e, 10, 'karar_bekliyor', 'red', 3, 'son');
+    });
+    assert.equal(await t.parcalar(e), 'OP10 lotsuz serbest -1, OP10 red 3, OP20 lotsuz serbest 1');
+    await t.tx((db) => donenlerinEksisiniKapat(db));
+    assert.equal(await t.parcalar(e), 'OP10 red 2, OP20 red 1');
     await t.gecisler();
   });
 

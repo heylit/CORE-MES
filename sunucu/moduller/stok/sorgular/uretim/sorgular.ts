@@ -1195,6 +1195,14 @@ export const istasyonlaraYoldakiler = (db: Db, y: { emirler: readonly number[]; 
   db.sorgu(`SELECT t.miktar::text AS miktar FROM stok_teslim t JOIN stok_konum k ON k.id = t.hedef_konum_id AND k.tur IN ('istasyon', 'ara_alan')
              WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.statu_id IS NOT DISTINCT FROM $2::int AND t.uretim_emri_id = ANY($3::int[]) AND t.parti_id IS NOT NULL
                AND t.kalite_durumu IN ('serbest', 'sartli', 'karar_bekliyor') AND ${HATALI_TESLIMI_DEGIL_SQL('t')}`, [y.malzemeId, y.statuId, y.emirler]);
+// 5771: lotun kırmızı (ya da kararını beklemiş) parçası bu hâle gelmeden, emirlerin lotsuz eksiden saydığı miktar.
+export const kirmizidanOnceSayilan = async (db: Db, a: { emirler: readonly number[]; malzemeId: number; statuId: number; partiId: number }): Promise<string> =>
+  (await db.tek<{ m: string }>(
+    `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.parti_id IS NULL AND h.onayli_eksi AND h.kaynak_statu_id = $3::int
+        AND h.id < (SELECT min(k.id) FROM stok_hareketi k WHERE k.parti_id = $4 AND k.malzeme_id = $2 AND k.hedef_statu_id = $3::int AND k.hedef_kalite_durumu IN ('karar_bekliyor', 'red')
+                       AND NOT (k.kaynak_statu_id IS NOT DISTINCT FROM k.hedef_statu_id AND k.kaynak_kalite_durumu IN ('karar_bekliyor', 'red')))`,
+    [[...a.emirler], a.malzemeId, a.statuId, a.partiId]))!.m;
 // 5218: emirlerin tek yerdeki serbest lot satırlarına giren (artı) ve çıkan (eksi) hareketleri, olduğu sırayla. Teslim çıktığı yerde gönderildiği andadır:
 // yoldayken de alındıktan sonra da aynı sırada okunur; vardığı yerde alındığı andadır. partiId verilmezse bütün lotlar. karsi: aynı yerde hâl ya da kalite değiştiren hareketin öteki satırı;
 // lot değiştiren hareket iki lotta ayrı ayrı çıkış ve giriştir. grup: aynı alıştan doğan lotlar tek satır gibi

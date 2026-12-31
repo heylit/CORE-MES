@@ -6,7 +6,7 @@ import type { SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import type { DevreyeFisiTuru, KaliteDurumu, KonumTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
-import { hareketFisiTuru } from '../../kurallar.ts';
+import { EKSI_KAPANDI, hareketFisiTuru } from '../../kurallar.ts';
 import { KARARINI_BEKLER, KUSURLU_GECIS } from '../../red-paylari-kurallar.ts';
 import { HAREKET_BAGLARI, HAREKET_SECIMI, HATALI_PAYI_DEGIL_SQL, S, TAKIM_YERI_SQL, YAPILAN_IS_SQL, icinde, malzemeFisineBagla } from '../ortak/sorgular.ts';
 import { hareketOncesiPay, hareketSonrasiPay } from '../../servis/pay.ts';
@@ -99,8 +99,8 @@ const GERI_CEVIRME = `(h.tur = 'transfer' AND h.kaynak_kalite_durumu = 'red' AND
               WHERE o.parti_id = h.parti_id AND o.id < h.id AND o.tur = 'transfer' AND o.hedef_konum_id = h.kaynak_konum_id
                 AND ((o.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND o.hedef_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id)
                   OR (o.kaynak_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id AND o.hedef_statu_id IS NOT DISTINCT FROM h.hedef_statu_id))), 0) > 0)`;
-// Sayımın girdiği parça; kırmızı yapıldığı sonradan anlaşılıp kırmızıya alınan da o anda yazılan kırmızı sarftan yapılmıştır.
-const SONRADAN_KIRMIZI = `(h.tur = 'transfer' AND h.hedef_kalite_durumu = 'red' AND h.kaynak_kalite_durumu <> 'red' AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND h.aciklama IS NOT DISTINCT FROM '${KUSURLU_GECIS}')`;
+// Sayımın girdiği parça; kırmızı yapıldığı sonradan anlaşılıp (eksisi kırmızı lotla kapanıp) kırmızıya alınan da o anda yazılan kırmızı sarftan yapılmıştır.
+const SONRADAN_KIRMIZI = `(h.tur = 'transfer' AND h.hedef_kalite_durumu = 'red' AND h.kaynak_kalite_durumu <> 'red' AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND (h.aciklama = '${KUSURLU_GECIS}' OR h.aciklama LIKE '%${EKSI_KAPANDI}%'))`;
 const URETIM_GIRISI = `((h.tur = 'giris' AND h.giris_kaynagi IS NOT DISTINCT FROM 'uretim') OR ${SONRADAN_KIRMIZI})`;
 // 5383: lotların kırmızıya giren ve kırmızıdan çıkan hareketleri, yazıldığı sırayla (redPaylari okur); boş kalite serbesttir. islem: hareketin yazıldığı
 // veritabanı işlemi. Fişi olmayan eski hareket kendi başınadır.
