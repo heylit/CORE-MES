@@ -324,18 +324,20 @@ export const payiAyrilanKayitlar = async (db: Db, kayitIdler: readonly number[])
     `SELECT r.hatali_kaydi_id::int AS id FROM stok_refakat_partisi r
       WHERE r.hatali_kaydi_id = ANY($1::int[]) AND EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = r.id)`, [[...kayitIdler]])).map((x) => x.id);
 // 5717: hatalı kaydının payından serbestten çıkmış olan, malzeme ve hâl başına. ayrildi: pay hatalı parça ayrılırken kendi lotuna bütünüyle geçmiş.
-// kirmizi: reddedilince serbestten kırmızıya alınan. Şimdi duran kırmızıya bakılmaz: parça sonradan çıkmış olabilir.
-export interface AyrilanCikani { kayitId: number; malzemeId: number; statuId: number | null; ayrildi: boolean; kirmizi: string }
+// kirmizi: reddedilince serbestten kırmızıya alınan; lotunda: onun hatalı parçanın kendi lotuna geçeni. Şimdi duran kırmızıya bakılmaz: parça sonradan çıkmış olabilir.
+export interface AyrilanCikani { kayitId: number; malzemeId: number; statuId: number | null; ayrildi: boolean; kirmizi: string; lotunda: string }
 export const ayrilanReddiCikanlari = (db: Db, kayitIdler: readonly number[], malzemeIdler: readonly number[]): Promise<AyrilanCikani[]> =>
   kayitIdler.length === 0 || malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
     `WITH k AS (SELECT * FROM unnest($1::int[], $3::text[]) AS k(id, aciklama)),
       x AS (
-        SELECT k.id, h.malzeme_id, h.kaynak_statu_id AS statu_id, false AS ayrildi, h.miktar FROM k JOIN stok_hareketi h ON h.aciklama = k.aciklama
+        SELECT k.id, h.malzeme_id, h.kaynak_statu_id AS statu_id, false AS ayrildi, h.miktar,
+               EXISTS (SELECT 1 FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE p.id = h.hedef_parti_id AND r.hatali_kaydi_id = k.id) AS lotunda FROM k JOIN stok_hareketi h ON h.aciklama = k.aciklama
          WHERE h.malzeme_id = ANY($2::int[]) AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
         UNION ALL
-        SELECT k.id, h.malzeme_id, h.hedef_statu_id, true, 0 FROM k JOIN stok_refakat_partisi r ON r.hatali_kaydi_id = k.id JOIN stok_parti p ON p.refakat_partisi_id = r.id
+        SELECT k.id, h.malzeme_id, h.hedef_statu_id, true, 0, false FROM k JOIN stok_refakat_partisi r ON r.hatali_kaydi_id = k.id JOIN stok_parti p ON p.refakat_partisi_id = r.id
           JOIN stok_hareketi h ON h.hedef_parti_id = p.id AND h.aciklama <> k.aciklama WHERE p.malzeme_id = ANY($2::int[]))
-     SELECT id AS "kayitId", malzeme_id AS "malzemeId", statu_id AS "statuId", bool_or(ayrildi) AS ayrildi, sum(miktar)::text AS kirmizi FROM x GROUP BY 1, 2, 3`,
+     SELECT id AS "kayitId", malzeme_id AS "malzemeId", statu_id AS "statuId", bool_or(ayrildi) AS ayrildi, sum(miktar)::text AS kirmizi,
+            COALESCE(sum(miktar) FILTER (WHERE lotunda), 0)::text AS lotunda FROM x GROUP BY 1, 2, 3`,
     [[...kayitIdler], [...malzemeIdler], kayitIdler.map(ayrilanReddiAciklamasi)]);
 // 5736: verilenlerden, hatalı parçanın kendi lotunda olanlar.
 export const hatalininPartileri = async (db: Db, partiIdler: readonly number[]): Promise<number[]> => (partiIdler.length === 0 ? [] : (await db.sorgu<{ id: number }>(
