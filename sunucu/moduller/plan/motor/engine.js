@@ -444,7 +444,9 @@ function compile(st){olcekKur(st.w);
       const elleAday=verilen&&!ep?butunu.filter(t=>!adaylar.includes(t)).map(tezgahta):[];
       if(talasHatti)c.push({m:talasHatti,fas:1,opt:1});
       const lr=(st.ogren||{})[u.asil?u.asil+' '+o.asilK:j.urun+' '+o.k];const sig=lr&&lr.n>=3&&lr.v!=null?Math.sqrt(lr.v)/Math.max(.3,lr.f):(+st.w.mcSigma||0);
-      const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t==='o'&&lotKarariBekler(D,j.id+'.'+k)?'b':t]),prK=pr.filter(([p])=>(!bitti[p]&&!kolDisi[p])||bekleme[p]);
+      const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t==='o'&&lotKarariBekler(D,j.id+'.'+k)?'b':t]),gitti=st.fasonGidis&&st.fasonGidis[id]!=null,
+        /* 5800: gönderilmiş fason önündeki bitmiş işin kalan beklemesini beklemez, parça beklemeyi geçmiştir; öteki dal bekler */
+        prK=pr.filter(([p])=>(!bitti[p]&&!kolDisi[p])||(bekleme[p]&&!gitti));
       const ik=D.opKaynak&&Array.isArray(D.opKaynak[id])&&D.opKaynak[id].length?D.opKaynak[id]:null;
       const op={id:pid,job:j.id,k:o.k,ad:o.ad,c,sig,pr:prK,aile:o.aile||'',aparat:o.aparat||null,ik,
         program:o.program!==false,fai:!!o.fai,adet:ad,...(+o.cevrimde>1?{cevrimde:+o.cevrimde}:{}),...(so!=null?{numune:so}:{}),devirAdedi:+o.transfer>0?+o.transfer:null,x,matYok:prK.length<pr.length,ayarsiz:o.ayarci===false,ayarSaat:o.ayarDk!=null&&isFinite(+o.ayarDk)?Math.max(0,+o.ayarDk)/60:null,...(N===1&&gB&&gB.n>0?{sayilan:gB.n}:{}),...(elenen[id]?{elenenPay:elenen[id]}:{}),...(elleAday.length?{elleAday}:{}),...(N>1&&!eb&&p>0?{oncekiPay:p===1?id:id+'~'+p}:{}),...(N>1?{parca:p+1,parcaAdedi:N,asil:id,bolToplam:ad0,...(ep?{elle:1,bolAdet:ep.adet,kalanAdet:ep.kalan,...(ep.basladi?{sayilan:ep.sayilan}:{})}:{})}:{})};

@@ -115,6 +115,16 @@ describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 
     for (const yer of await yerleri()) assert.ok(yer(son!.id).bas < Date.now() + 2 * GUN, new Date(yer(son!.id).bas).toISOString()); // saat-serbest: üst sınır, yalnız 10 günlük beklemenin sayılmadığını ayırır
   });
 
+  test('ortak işin beklemesi sürerken bir dalın rota fasonu yoldaysa birleşen iş fason dönünce başlar, öteki dal bekler (5800)', async () => {
+    const { makineA, makineB } = durum();
+    const emir = await ac([adim(makineA, { beklemeDk: 2 * 24 * 60 }), adim(0, { dal: 'A', ...await fason(), terminGun: 4, ayarSuresiDk: null, birimSureDk: null, bilesenler: [] }), adim(makineB, { dal: 'B', bilesenler: [] }), adim(makineB, { birlesen: ['A', 'B'], bilesenler: [] })]);
+    const [ortak, giden, b, birlesen] = await oku(emir);
+    await o.vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '1 hour', bitis = now() - interval '1 hour', saglam_adet = 5 WHERE id = $1", [ortak!.id]));
+    await o.vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [giden!.id]));
+    const simdi = Date.now() - 60_000;
+    for (const yer of await yerleri()) for (const [id, taban] of [[b!.id, simdi + 47 * 3_600_000], [birlesen!.id, simdi + 4 * GUN]] as const) assert.ok(yer(id).bas >= taban && yer(id).bas < taban + GUN, new Date(yer(id).bas).toISOString());
+  });
+
   test('bir dalı bitmiş, ardında elle 5 gün fason; öteki dalın 1 günlük rota fasonu onun yerine sayılmaz (5797)', async () => {
     const { makineA, makineB } = durum(), f = await fason();
     const emir = await ac([adim(makineA), adim(makineA, { dal: 'A', bilesenler: [] }), adim(makineB, { dal: 'B', bilesenler: [] }), adim(0, { dal: 'B', ...f, terminGun: 1, ayarSuresiDk: null, birimSureDk: null, bilesenler: [] }), adim(makineB, { birlesen: ['A', 'B'], bilesenler: [] })]);
