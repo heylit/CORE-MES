@@ -3,7 +3,8 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
 import { SARTLI_GELDI } from '../../gecen-karar-kurallar.ts';
-import { EKSI_KAPANDI, MALZEME_YERI_TURLERI, RAFA_HEDEF_TURLERI, type AlanGecisi, type FasonKaynakYerleri, type HamOlayi, type SevkBakiyesi } from '../../kurallar.ts';
+import { EKSI_KAPANDI, MALZEME_YERI_TURLERI, RAFA_HEDEF_TURLERI, type AlanGecisi, type EksiOlayi, type FasonKaynakYerleri, type HamOlayi, type SevkBakiyesi } from '../../kurallar.ts';
+import { KUSURLU_GECIS } from '../../red-paylari-kurallar.ts';
 import { FASON_GKK_ACIKLAMASI, FASON_NCR_KALIBI } from '../fason-gkk/sorgular.ts';
 import { AYRILAN_REDDI } from '../../red-paylari-kurallar.ts';
 import { AYRILMIS_SQL, HATALI_PAYI_DEGIL_SQL, HATALI_PAYI_SQL, HATALI_TESLIMI_DEGIL_SQL, KULLANILABILIR_SQL, TAKIM_YERI_SQL, devreyeFisiSql } from '../ortak/sorgular.ts';
@@ -1207,14 +1208,21 @@ export const istasyonlaraYoldakiler = (db: Db, y: { emirler: readonly number[]; 
   db.sorgu(`SELECT t.miktar::text AS miktar FROM stok_teslim t JOIN stok_konum k ON k.id = t.hedef_konum_id AND k.tur IN ('istasyon', 'ara_alan')
              WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.statu_id IS NOT DISTINCT FROM $2::int AND t.uretim_emri_id = ANY($3::int[]) AND t.parti_id IS NOT NULL
                AND t.kalite_durumu IN ('serbest', 'sartli', 'karar_bekliyor') AND ${HATALI_TESLIMI_DEGIL_SQL('t')}`, [y.malzemeId, y.statuId, y.emirler]);
-// 5771: lotun kırmızı (ya da kararını beklemiş) parçası bu hâle gelmeden, emirlerin lotsuz eksiden saydığı miktar.
-export const kirmizidanOnceSayilan = async (db: Db, a: { emirler: readonly number[]; malzemeId: number; statuId: number; partiId: number }): Promise<string> =>
-  (await db.tek<{ m: string }>(
-    `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
-      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.parti_id IS NULL AND h.onayli_eksi AND h.kaynak_statu_id = $3::int
-        AND h.id < (SELECT min(k.id) FROM stok_hareketi k WHERE k.parti_id = $4 AND k.malzeme_id = $2 AND k.hedef_statu_id = $3::int AND k.hedef_kalite_durumu IN ('karar_bekliyor', 'red')
-                       AND NOT (k.kaynak_statu_id IS NOT DISTINCT FROM k.hedef_statu_id AND k.kaynak_kalite_durumu IN ('karar_bekliyor', 'red')))`,
-    [[...a.emirler], a.malzemeId, a.statuId, a.partiId]))!.m;
+// 5771: emirlerin lotsuz eksiye düşen, sayımla geri alınan ve kapanan payları, olduğu sırayla. sonra: lotun kırmızı (ya da kararını beklemiş)
+// parçası doğduktan sonra. Eksiyi kapatan parça lotlu satırından okunur: hangi kaliteyle kapandığı oradadır.
+export const eksininAkisi = (db: Db, a: { emirler: readonly number[]; malzemeId: number; statuId: number; partiId: number }): Promise<{ tur: EksiOlayi; miktar: string; sonra: boolean }[]> =>
+  db.sorgu(
+    `WITH d AS (SELECT min(k.id) AS id FROM stok_hareketi k WHERE k.parti_id = $4 AND k.malzeme_id = $2 AND k.hedef_statu_id = $3::int AND k.hedef_kalite_durumu IN ('karar_bekliyor', 'red')
+                   AND NOT (k.kaynak_statu_id IS NOT DISTINCT FROM k.hedef_statu_id AND k.kaynak_kalite_durumu IN ('karar_bekliyor', 'red'))),
+     h AS (SELECT h.*, COALESCE(h.aciklama LIKE $5, false) AS kapanis FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2)
+     SELECT o.tur, h.miktar::text AS miktar, COALESCE(h.id > d.id, false) AS sonra FROM h CROSS JOIN d CROSS JOIN LATERAL (SELECT CASE
+         WHEN h.parti_id IS NULL AND h.onayli_eksi AND h.kaynak_statu_id = $3::int AND (h.tur = 'cikis' OR h.hedef_statu_id IS DISTINCT FROM h.kaynak_statu_id) THEN 'eksi'
+         WHEN h.parti_id IS NULL AND NOT h.kapanis AND h.hedef_statu_id = $3::int
+              AND (h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id OR EXISTS (SELECT 1 FROM stok_hareketi e WHERE e.id = h.geri_alinan_id AND e.onayli_eksi))
+         THEN CASE WHEN h.aciklama = $6 THEN 'kapanis' ELSE 'geri' END
+         WHEN h.parti_id IS NOT NULL AND h.kapanis AND h.kaynak_statu_id = $3::int AND (h.tur = 'cikis' OR h.hedef_statu_id IS DISTINCT FROM h.kaynak_statu_id)
+         THEN CASE WHEN h.kaynak_kalite_durumu = 'red' THEN 'kirmizi' ELSE 'kapanis' END END AS tur) o
+      WHERE o.tur IS NOT NULL ORDER BY h.id`, [[...a.emirler], a.malzemeId, a.statuId, a.partiId, `%${EKSI_KAPANDI}%`, KUSURLU_GECIS]);
 // 5218: emirlerin tek yerdeki serbest lot satırlarına giren (artı) ve çıkan (eksi) hareketleri, olduğu sırayla. Teslim çıktığı yerde gönderildiği andadır:
 // yoldayken de alındıktan sonra da aynı sırada okunur; vardığı yerde alındığı andadır. partiId verilmezse bütün lotlar. karsi: aynı yerde hâl ya da kalite değiştiren hareketin öteki satırı;
 // lot değiştiren hareket iki lotta ayrı ayrı çıkış ve giriştir. grup: aynı alıştan doğan lotlar tek satır gibi

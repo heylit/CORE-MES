@@ -42,6 +42,19 @@ class Defter {
     const id = this.yaz({ islem, uretimEmriId: is, miktar, aciklama }, [parti, null, kaynak], [parti, ISLENMIS, 'red']);
     this.sayimlar.push({ id, islem, uretimEmriId: is, aciklama, giren: true, cevirme: true, malzemeId: 50, statuId: ISLENMIS, partiId: parti, kirmizi: true, miktar });
   }
+  // Eksi kapanışı: sarf kırmızı lottan yeniden yazılır, ürün olduğu yerde kırmızıya döner. lotsuz: eksisi açık kalan sarf.
+  kapat(islem: string, malzemeler: readonly [parti: number, kirmizi: bigint][], lotsuz: bigint, urunler: readonly { parti: number; miktar: bigint; kalite: KaliteDurumu }[]): void {
+    const isaret = 'Teslim ORN-TS eksiyi kapattı', sayim = 'Üretim sayımı · emir 1 · OP 20', ortak = { islem, uretimEmriId: 1, cevirme: false, statuId: null };
+    for (const [partiId, miktar] of malzemeler) {
+      const aciklama = `${sayim} · ${isaret}`;
+      this.sayimlar.push({ id: this.yaz({ islem, uretimEmriId: 1, tur: 'cikis', miktar, aciklama }, [partiId, null, 'red'], null), ...ortak, aciklama, malzemeId: 10, partiId, miktar, giren: false, kirmizi: true });
+    }
+    if (lotsuz > 0n) this.sayimlar.push({ id: this.yaz({ islem, uretimEmriId: 1, tur: 'cikis', miktar: lotsuz }, null, null), ...ortak, aciklama: `${sayim} · ${isaret}`, malzemeId: 10, partiId: null, miktar: lotsuz, giren: false, kirmizi: false });
+    for (const { parti, miktar, kalite } of urunler) {
+      const aciklama = `${isaret} · ${sayim}`;
+      this.sayimlar.push({ id: this.yaz({ islem, uretimEmriId: 1, miktar, aciklama, uretimGirisi: true }, [parti, null, kalite], [parti, null, 'red']), ...ortak, aciklama, malzemeId: 100, partiId: parti, miktar, giren: true, kirmizi: true });
+    }
+  }
   oku(birakmayan: readonly string[] = [], sayimlar: readonly SayimHareketi[] = this.sayimlar): Map<number, { paylar: RedPayi[]; belirsiz: bigint; gidenler: ReadonlyMap<number, readonly RedPayi[]> }> {
     const partiler = [...new Set(this.hareketler.flatMap((h) => [h.kaynak?.partiId, h.hedef?.partiId]))].filter((p) => p != null);
     const kirmizi = this.hareketler.filter((h) => h.kaynak?.kalite === 'red' || h.hedef?.kalite === 'red');
@@ -70,6 +83,18 @@ describe('5398: kırmızı ürünün uygunsuzluğu', () => {
       konumId: TEZGAH, statuId: null, tur: 'uygunsuzluk', sahip: 'A', onceki: 'serbest', uretimEmriId: 1, neden: null, miktar: 5n, turetilen: [{ sahip: 'A', partiId: 1, statuId: null, zaman: 3n }],
     });
     assert.deepEqual(d.ozet(1), ['15 (A)']);
+  });
+
+  test('5771: eksi kapanışında ürün kırmızı lotun uygunsuzluğunu taşır; açık kalan sarf payı bölmez', () => {
+    assert.deepEqual(deneyle((x) => { x.ayir('A', 1, 3n); x.ayir('B', 2, 1n); x.kapat('k1', [[1, 3n], [2, 1n]], 4n, [{ parti: 11, miktar: 4n, kalite: 'serbest' }]); }).ozet(11), ['1 B', '3 A']);
+  });
+  test('5771: eksi kapanışında kararını bekleyen ürün önce kararını bekleyen malzemeden sayılır', () => {
+    const d = deneyle((x) => {
+      x.ayir('A', 1, 1n);
+      x.ayir('B', 2, 1n, null, 'karar_bekliyor');
+      x.kapat('k1', [[1, 1n], [2, 1n]], 0n, [{ parti: 11, miktar: 1n, kalite: 'karar_bekliyor' }, { parti: 12, miktar: 1n, kalite: 'serbest' }]);
+    });
+    assert.deepEqual([d.ozet(11), d.ozet(12)], [['1 B'], ['1 A']]);
   });
 
   test('başka kararla kırmızı malzeme önce gider; ürünün o kadarı uygunsuzluğun değildir', () => {
