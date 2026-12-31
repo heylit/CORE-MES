@@ -1,6 +1,6 @@
 // 5771: son operasyonun ikinci malzemesi kırmızıyken yapılan ürün, asıl parçanın reddinin yerine geçmez; sonradan gelen kırmızı parçanın ürünü de kırmızı olur.
-// K n: istasyona n sağlam ikinci malzeme gelir ve kırmızıya alınır; Y n: sağlam kalır; R n: önceki operasyonda n parça kırmızıya alınır; G n, Gr n: n sağlam, n kırmızı parça
-// yola çıkar; A: ilk teslim alınır. Veriler uydurmadır (ORN-).
+// K n: istasyona n sağlam ikinci malzeme gelir ve kırmızıya alınır; Y n: sağlam kalır; W n, Z n: üçüncü malzemenin aynısı; R n: önceki operasyonda n parça kırmızıya alınır;
+// G n, Gr n: n sağlam, n kırmızı parça yola çıkar; A: ilk teslim alınır. Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
@@ -36,15 +36,17 @@ describe('5771 iki malzemeli son operasyonda kırmızı ürün (gerçek PostgreS
     ['10+5 G2 A K2 20+2 G3 Y3 20+3 A', [3, 0, 2]],
     ['10+6 G2 A K2 20+2 R3 Gr3 G1 Y4 20+4 A A', [1, 0, 5]],
     ['10+6 G2 A K2 20+2 R2 Gr2 G2 Y4 20+4 A A', [2, 0, 4]],
+    ['10+6 G4 A K2 Z2 20+2 Y2 W2 20+2 R2 Gr2 Y2 Z2 20+2 A', [0, 0, 6]],
+    ['10+6 G3 A K1 Z1 20+1 Y1 W1 20+1 Y1 Z1 20+1 R3 Gr3 Y3 Z3 20+3 A', [1, 0, 5]],
   ] as const) test(olaylar, async () => {
-    const [ilk, ...sonra] = olaylar.split(' '), { e } = await t.kos(ilk!, { adimlar: 2 }), hm2 = await ikinciMalzeme(e.id), yolda: Awaited<ReturnType<typeof t.gonder>>[] = [];
+    const [ilk, ...sonra] = olaylar.split(' '), { e } = await t.kos(ilk!, { adimlar: 2 }), hm2 = await ikinciMalzeme(e.id), hm3 = /[WZ]/.test(olaylar) ? await ikinciMalzeme(e.id) : hm2, yolda: Awaited<ReturnType<typeof t.gonder>>[] = [];
     for (const olay of sonra) {
-      const [, ne, adet] = /^(Gr|[GRAKY])(\d*)$/.exec(olay) ?? [], n = Number(adet);
+      const [, ne, adet] = /^(Gr|[GRAKYWZ])(\d*)$/.exec(olay) ?? [], n = Number(adet);
       if (ne === undefined) await t.yurut(e, olay);
       else if (ne === 'A') await t.al(yolda.shift()!);
       else if (ne === 'R') await t.cevir(e, 10, 'serbest', 'red', n, 'ilk');
       else if (ne === 'G' || ne === 'Gr') yolda.push(await t.gonder(e, ne === 'G' ? 'serbest' : 'red', n));
-      else await getir(e.id, hm2, String(n), ne === 'K');
+      else await getir(e.id, ne === 'W' || ne === 'Z' ? hm3 : hm2, String(n), ne === 'K' || ne === 'W');
     }
     assert.deepEqual(await t.urunu(e), urun);
   });

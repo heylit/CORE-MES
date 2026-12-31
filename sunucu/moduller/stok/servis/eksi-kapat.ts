@@ -462,14 +462,14 @@ const PAY_ARTIGI = 3n;
 // Bir adedin payı yukarı yuvarlanır, küçük kiloda fark adet adet birikir: birim çok adetten okunur.
 const OLCEK = 10_000;
 // İlk parça reddi, parçası henüz gelmemiş ürünü de kırmızıya alır; reddi biliniyorken önden sayılan ürün kırmızı girer. Parça sonra gelince ürünü zaten kırmızıdır, bir ürün daha alınmaz.
-// Kırmızı girişin öteki malzemenin kırmızısından yapılan kadarı bu redde sayılmaz.
+// Kırmızı girişin öteki malzemelerin kırmızısından yapılan kadarı bu redde sayılmaz; malzemeler ayrı ürünlere girmiş sayılır, eksik kırmızı kalmaz.
 type GirdiPayi = { malzemeId: number; statuId: number | null; miktar: bigint };
 async function redliUrunPayi(db: Db, c: { urun: number; emirler: readonly number[]; malzemeId: number; statuId: number | null; partiId: number; isEmriId: number; miktar: bigint; olcekte: bigint }, paylar: readonly GirdiPayi[], istenen: bigint): Promise<bigint> {
   const r = await sorgular.retteKirmizi(db, c), adede = (m: bigint, ek: bigint, olcekte = c.olcekte): bigint => ((m * BigInt(OLCEK) + ek) / olcekte) * 1000n;
   const oburden = (await sorgular.oburKirmiziSarflar(db, c.isEmriId, c)).map((o) => {
     const pay = paylar.find((k) => k.malzemeId === o.malzemeId && k.statuId === o.statuId)?.miktar ?? 0n;
     return pay <= 0n ? 0n : adede(binde(o.miktar), pay - 1n, pay);
-  }).reduce((x, y) => (y > x ? y : x), 0n);
+  }).reduce((x, y) => x + y, 0n);
   const girenler = binde(r.giren), giren = girenler > oburden ? girenler - oburden : 0n;
   const sahipsiz = binde(r.urun) + giren - adede(binde(r.sarf) - c.miktar, c.olcekte - 1n), lotta = adede(binde(r.lotta), c.olcekte / 2n);
   const pay = [sahipsiz, lotta + giren, istenen].reduce((x, y) => (y < x ? y : x));
