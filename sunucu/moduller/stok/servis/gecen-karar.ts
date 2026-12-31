@@ -14,7 +14,7 @@ import { hesabinPayi, kendisiOnce, type PaySahibi, teslimleriyle } from './aile-
 import { adimParcasi } from './dis-akis.ts';
 import { sartliSayilan } from './donen-parca.ts';
 import { ilerleyinceEksiyiKapat, onaylananlaEksiyiKapat } from './eksi-kapat.ts';
-import { malzemesiSerbestDegil, disaridanGirenler, giristekiler, type Hal, halleriKilitle, type HalStogu, isinHalleri, karantinasiz, karantinayiOku, reddedilenAltParca, stoktaOku, type YoldakiBekleyen } from './isin-halleri.ts';
+import { malzemesiSerbestDegil, disaridanGirenler, giristekiler, type Hal, halleriKilitle, type HalStogu, isinHalleri, karantinasiz, karantinayiOku, stoktaOku, type YoldakiBekleyen } from './isin-halleri.ts';
 import { duranPay, HEPSI, serbestteniCevir } from './isin-payi.ts';
 import { kusurluGecisiYaz, sirasizinKalitesiniYaz } from './kusurlu-gecis.ts';
 import { type AyrilabilirParca, parcaKalitesiniCevir, type ParcaKalitesiIstegi } from './olcum-ayirmasi.ts';
@@ -33,6 +33,8 @@ export interface KaliteKarariYansimasi {
   partiler: readonly { refakatPartisiId: number | null; adet: string }[];
   // İşin parçalarının geçtiği adımlar, karar satırları yazılmadan önce. Yoksa karar yalnız adımın kendi parçasınındır.
   gecis?: AdimGecisi | null;
+  // Kararını beklerken üst işlerde işlenmiş miktar (5834): karar ona orada işler, burada bulunamamış sayılmaz.
+  usteGecen?: bigint;
 }
 type Kart = { id: number; partiler: number[] } | undefined;
 interface KartKalani { kart: Kart; kalan: bigint }
@@ -224,7 +226,7 @@ async function adimdakiKarar(db: Db, g: KaliteKarariYansimasi): Promise<string[]
   if (g.karar === 'onay' && parca.malzemeId === urunun?.malzemeNo) {
     await besledigiEmreAyir(db, g.kisiId, urunun.besledigiEmirId, parca.malzemeId, parca.miktar - aranmayan - kalan - isleyici.uygunsuzluktan());
   }
-  const uygunsuzlukta = adedi(isleyici.uygunsuzluktan()), yolda = adedi(yoldaKalan), bulunamayan = adedi(kalan - yoldaKalan);
+  const uygunsuzlukta = adedi(isleyici.uygunsuzluktan()), yolda = adedi(yoldaKalan), bulunamayan = adedi(kalan - yoldaKalan - (g.usteGecen ?? 0n));
   return [
     uygunsuzlukta === null ? [] : uygunsuzluktaKararIletisi(g.karar, uygunsuzlukta), yolda === null ? [] : yoldaKararsizIletisi(yolda), bulunamayan === null ? [] : bulunamayanKararIletisi(bulunamayan),
   ].flat();
@@ -239,6 +241,7 @@ interface GecenKarar {
   isle: () => Promise<void> | void; kendiHaric?: true;
   // Ürün satırları işlendikten sonra: ürünün eksik kalan reddini serbestten alır, aldığı adedi döner (5494). İzlenmeyen işte sorulmaz.
   urunuYetistir?: () => Promise<number>;
+  usteGecen?: bigint;
 }
 async function stogaGirmeyen(db: Db, gecis: AdimGecisi, haller: readonly Hal[]): Promise<number> {
   const adimlar = haller.flatMap((h) => h.adimlar).map((a) => gecis.esleri(a).map((id) => ({ id, sayilan: gecis.sayilanlar(id).reduce((t, x) => t + x.adet, 0) })));
@@ -287,16 +290,7 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
     once: once.filter((y) => h.adimlar.includes(y.adim)), sonra: sonra.filter((y) => h.adimlar.includes(y.adim)), stok: stok.get(h)!.pay, ilerideBekleyen: gecis.ilerideBekleyen(h.adimlar),
   });
   const disaridan = await disaridanGirenler(db, { sahip, isEmriId, haller, gecis, retMi: ret });
-  let reddedilenler: number[] | undefined;
   const dagilim = kararDagilimi(haller.map((h, i) => ({ ...hesap(h), malzemesiBekleyen: disaridan.bekleyen[i]! })), { ret, birebir: gecis.birebir(), kalanKarar: disaridan.bekleyenVar ? 'bilinmiyor' : gecis.kalanKarar() });
-  // Eksinin yerinde bekleyen parça, alındıktan sonra reddedilmiş alt parçayla yapılmış olabilir: kırmızısı burada durmayan o kadarı serbest kalmaz (5834).
-  if (ret) for (const [i, d] of dagilim.haller.entries()) {
-    if (d.serbeste <= 0 || stok.get(haller[i]!)!.pay.acik <= 0) continue;
-    reddedilenler ??= await reddedilenAltParca(db, { emirler: sahip.uyeler, gecis, haller });
-    const kirmizi = Math.min(d.serbeste, Math.max(0, reddedilenler[i]! - haller.slice(0, i + 1).reduce((t, h) => t + stok.get(h)!.pay.red, 0)));
-    d.serbeste -= kirmizi;
-    d.kuskulu += kirmizi;
-  }
   // Şartlı malzemeyle yapılmış olabilecek, şartlısı burada ve ilerisinde durmayan parça.
   for (const [i, h] of haller.entries()) {
     const sonradan = disaridan.sonraSartli[i]!;
@@ -353,6 +347,7 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
   if (sahip.uyeler.length > 1) {
     for (const malzemeId of new Set(haller.map((h) => h.malzemeId))) if (malzemeId !== urunun.malzemeNo) await ilerleyinceEksiyiKapat(db, kisiId, uretimEmriId, malzemeId);
   }
+  if (urunHali !== undefined && g.usteGecen !== undefined) bulunamayan = Math.max(0, bulunamayan - urunHali.olcek.adede(g.usteGecen));
   if (ret) return [...ilerideRedIletisi(ilerideRed), ...iletiler, ...reddiBulunamayanIletisi(bulunamayan)];
   // Bu kararı da bekleyip serbest kalmayan: öteki adımın kararını bekliyor.
   const toplam = (l: typeof once, uyar: (y: (typeof once)[number]) => boolean): number => l.reduce((t, y) => t + (uyar(y) ? y.adet : 0), 0);

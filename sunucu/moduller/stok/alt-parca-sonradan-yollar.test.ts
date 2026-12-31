@@ -44,6 +44,16 @@ describe('alt parçaya sonradan verilen karar, işin öteki biçimleri', { timeo
       assert.deepEqual(await urunu(en.mamul), karar === 'ret' ? [{ kalite: 'red', adet: 5 }, { kalite: 'serbest', adet: 1 }] : [{ kalite: 'serbest', adet: 6 }]);
       await t.defter();
     });
+    test(`K9 onayla serbest kalan ürün en üst işe ayrılır (${ad})`, async () => {
+      const c = await t.kur(lotlu, 1, { ayniYer: true, adet: 6, altTur: 'yarimamul' }), en = await t.ustAc(c.ust.mamul, 6, { yer: c.ust.yer });
+      await t.bagla(c.ust.is, en);
+      const ayrilan = async (): Promise<number> => (await t.sql<{ adet: number }>('SELECT COALESCE(sum(miktar), 0)::float AS adet FROM stok_rezerve WHERE uretim_emri_id = $1 AND malzeme_id = $2', [en.is.id, c.ust.mamul]))[0]!.adet;
+      await say6(c);
+      assert.equal(await ayrilan(), 1);
+      await t.adim(c, `A${karar}`);
+      assert.equal(await ayrilan(), karar === 'ret' ? 1 : 6);
+      await t.defter();
+    });
     test(`K10 partilere dağıtılmış alt iş: yalnız kararı verilen partinin parçası (${ad})`, async () => {
       const c = await t.temelKur(lotlu, { partiler: [3, 3] }), p = c.partileri!;
       await beklet(p[0]!.is, 3);
