@@ -2420,14 +2420,15 @@ export function fasonBeklemesi(
 }
 // 4366 a: motora giden fason beklemesi. Rota adımının adımdan sonraki beklemesini motor kendisi kurar (bekleme işlemi; bitmiş adımda kalanı
 // emir diliminden, opBekleme): burada sayılmaz, iki kez beklenmez. Ek adımın (rework, tamir, ek) beklemesini motor bilmez, sayılır. Ek adıma
-// bitmiş öncülü gitmez (plandan düşmüştür): bitmiş rota adımının kalanı onun önünde burada sayılır (5792).
+// bitmiş öncülü gitmez (plandan düşmüştür): bitmiş rota adımının kalanı onun önünde burada sayılır (5792). bitenKalani: gün motorda şimdiden
+// sayılacaksa (önündeki iş bitmiş) rota adımının önünde de sayılır; motor ikisini art arda bilmez (5798).
 export function motorFasonBeklemesi(
   emrinIsEmirleri: readonly BeklemeAdimi[], sira: number,
   tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null = () => null, simdi?: number,
   siparisGelisi: (x: { id?: number; sira: number }) => number | null = () => null,
-  varsayilanGun: number = FASON_VARSAYILAN_GUN,
+  varsayilanGun: number = FASON_VARSAYILAN_GUN, bitenKalani = false,
 ): number {
-  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false, motorda: true });
+  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false, motorda: true, bitenKalani });
 }
 // 4366 a: adımdan sonraki bekleme (gün): bitmemiş adımda tamamı; bitmiş adımda bitişinden bu yana geçen düşülür (0'ın altına inmez),
 // bitişi bilinmeyen bitmiş adım beklemez. simdi verilmezse düşülmez.
@@ -2559,14 +2560,14 @@ type BeklemeAdimi = {
 };
 function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o: {
   tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null; simdi: number | undefined;
-  siparisGelisi: (x: { id?: number; sira: number }) => number | null; varsayilanGun: number; yalnizMuayene: boolean; motorda?: boolean;
+  siparisGelisi: (x: { id?: number; sira: number }) => number | null; varsayilanGun: number; yalnizMuayene: boolean; motorda?: boolean; bitenKalani?: boolean;
 }): number {
   const { tahmin, simdi, siparisGelisi, varsayilanGun } = o;
   // 4366 a: öncülün adımdan sonraki beklemesi onun ardında beklenir. Muayene payında ve motorun kendi kurduğu (rota adımı) beklemede yok.
   const rotada = (x: BeklemeAdimi | undefined): boolean => x?.tur === undefined || x.tur === 'rota';
   const hedef = emrinIsEmirleri.find((x) => x.sira === sira);
   const sonra = (x: BeklemeAdimi): number =>
-    o.yalnizMuayene || (o.motorda === true && rotada(x) && (x.durum !== 'tamam' || rotada(hedef))) ? 0 : adimBeklemesiGun(x, simdi);
+    o.yalnizMuayene || (o.motorda === true && rotada(x) && (x.durum !== 'tamam' || (rotada(hedef) && o.bitenKalani !== true))) ? 0 : adimBeklemesiGun(x, simdi);
   const bekleme = (a: Pick<BeklemeAdimi, 'sira' | 'onculler'>): number => Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => sonra(x) + oncul(x)));
   const oncul = (x: BeklemeAdimi): number => {
     // Otomatik GKK plana girmez (süresiz, kaynaksız): fasonun beklemesi arkasındaki adıma geçer.

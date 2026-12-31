@@ -4,7 +4,7 @@ import type { MotorYerlesimiCevabi, PlanCevabi } from '#paylasilan/sozlesme/plan
 import { planTestOrtami } from './plan-ortak.test.ts';
 
 // Elle eklenen iş rotada yoktur; motor onu ve arkasındaki beklemeyi yalnız sunucunun gönderdiği bağlardan bilir.
-describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 5792, 5797)', () => {
+describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 5792, 5797, 5798)', () => {
   const o = planTestOrtami();
   const { c, tamam, durum } = o;
   const GUN = 86_400_000;
@@ -64,6 +64,22 @@ describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 
         const son = Math.max(yer(d1!.id).bit, yer(d2!.id).bit);
         assert.ok(yer(birlesen!.id).bas >= son && yer(birlesen!.id).bas < son + GUN, new Date(yer(birlesen!.id).bas).toISOString());
       }
+    });
+  }
+
+  // Bekleme 2 gün, 1 saat önce bitti; fason 5 gün. Üst iş kalanın, fason varsa onun da ardında başlar.
+  for (const [ad, katmanli, fasonlu] of [['alt parçanın', true, false], ['fasonu olan alt parçanın', true, true], ['düz rotanın', false, false], ['fasonu olan düz rotanın', false, true]] as const) {
+    test(`${ad} bitmiş işinin süren beklemesini sıradaki rota işi bir kez bekler (5798)`, async () => {
+      const { makineA, makineB } = durum(), bekleyen = { beklemeDk: 2 * 24 * 60 };
+      const altlar = [await o.kartAc('yarimamul'), await o.kartAc('yarimamul')];
+      if (katmanli) for (const x of altlar) await o.yururlugeAlinmisRota(x, [adim(makineA, bekleyen)]);
+      const emir = await ac(katmanli ? [adim(makineB, { bilesenler: altlar.map((malzemeId) => ({ malzemeId, miktar: 1, fireYuzde: 0 })) })]
+        : [adim(makineA, bekleyen), adim(makineB, { bilesenler: [] })], katmanli);
+      const l = await oku(emir), ust = l.at(-1)!;
+      if (fasonlu) await ekle(emir, l[0]!.n, l[0]!.n + 3, await fason());
+      await o.vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '1 hour', bitis = now() - interval '1 hour', saglam_adet = 5 WHERE id = ANY($1::int[])", [l.slice(0, -1).map((x) => x.id)]));
+      const taban = Date.now() + 47 * 3_600_000 - 60_000 + (fasonlu ? 5 * GUN : 0);
+      for (const yer of await yerleri()) assert.ok(yer(ust.id).bas >= taban && yer(ust.id).bas < taban + GUN, new Date(yer(ust.id).bas).toISOString());
     });
   }
 

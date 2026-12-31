@@ -98,7 +98,7 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   hedefsizAyarsiz(st);
   kuyrukMakineleriniEkle(k, st.D, istek, opOf);
   kuyruktanKisiTezgahiniCikar(st.D, istek, opOf);
-  const fasonBaglari = fasonBeklemeleriniEkle(st, istek, opOf);
+  const fasonBaglari = fasonBeklemeleriniEkle(st.D, istek, opOf);
   /* 690 b: emirler arası öncül (parti kolu, Motor A'nın B7 kuralı); motor öncülü yalnız rotadan, emrin içinde kurar */
   st.ekOncul = [...(istek.baglar || []).map(x => [opOf[x.anahtar], opOf[x.oncul]]), ...fasonBaglari].filter(([a, p]) => a && p && a !== p);
   /* 5185: kuyruğun makinesi planın verdiği yerdir; rotada başka makine seçili olsa da iş orada dizilir */
@@ -320,8 +320,7 @@ function ekAdimlariEkle(k, D, istek, opOf, kisiYeri) {
    çıkan bir fason adımı konur: iş öncülünün bitişinden, öncülü yoksa şimdiden o süre sonra başlar. */
 /* 5782: üst parçanın beklediği alt parça ayrı siparişdir, üst adım onun ardılsız adımlarını bekler (montajUygula). Alt parçanın sonundaki fason
    o siparişin son işine bağlanır; üst adımın önüne konan öncülsüz fason şimdiden sayılırdı. */
-function fasonBeklemeleriniEkle(st, istek, opOf) {
-  const D = st.D, bitti = st.bitti || {};
+function fasonBeklemeleriniEkle(D, istek, opOf) {
   const bekle = istek.fasonBekleme || [], baglar = []; if (!bekle.length) return baglar;
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
@@ -369,7 +368,7 @@ function fasonBeklemeleriniEkle(st, istek, opOf) {
       const fas = bag.find(([q]) => adimi(y.u, q).fason && ardinda(String(q))), gun = fas ? o.muayeneGun : o.gun;
       if (!(gun > 0)) return;
       const once = fas && !o.hepsi ? [fas] : o.a ? [bag.find(([q]) => String(q) === o.a.k) || [o.a.k, 'b']]
-        : bag.length < 2 || o.hepsi ? bag : bag.filter(([q]) => bitti[y.sid + '.' + q]);
+        : o.hepsi ? bag : [];
       const u = emreOzel(y.sid, y.s, y.u), i = u.rota.findIndex(r => String(r.k) === k), fk = 'f' + k + (n ? '_' + n : '');
       fasonKoy(u, i, fk, gun, once.map(b => b.slice()));
       const kalan = (u.rota[i + 1].bag || []).filter(([q]) => !once.some(([p]) => String(p) === String(q)));

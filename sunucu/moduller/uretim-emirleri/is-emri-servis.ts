@@ -4760,11 +4760,13 @@ async function acikAdimlar<R extends number | null>(
     const l = (i.onculler ?? []).filter((x) => x.id === o.adim.id);
     if (l.length === 0) return [];
     const tekli = { ...i, onculler: l }, dal = emrin.map((x) => (x.id === i.id ? tekli : x));
-    const gun = motorFasonBeklemesi(dal, i.sira, (x) => tahminler.get(`${i.uretimEmriId}|${x.sira}`) ?? null, simdi, (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun);
+    const sure = (bitenKalani: boolean) => motorFasonBeklemesi(dal, i.sira, (x) => tahminler.get(`${i.uretimEmriId}|${x.sira}`) ?? null, simdi,
+      (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun, bitenKalani);
+    const gun = sure(false);
     if (gun <= 0) return [];
     const muayeneGun = muayeneBeklemesi(dal, i.sira, simdi, fasonGun);
     const onundeki: (number | null)[] = plandakiOnculler(dal, tekli, plandaki).map((x) => x.isEmriId);
-    return (onundeki.length === 0 ? [null] : onundeki).map((isEmriId) => ({ isEmriId, gun, muayeneGun }));
+    return onundeki.length === 0 ? [{ isEmriId: null as number | null, gun: sure(true), muayeneGun }] : onundeki.map((isEmriId) => ({ isEmriId, gun, muayeneGun }));
   });
   return satirlar.flatMap((i) => {
     const e = i.emir;

@@ -672,7 +672,9 @@ function tmiBitenler(emirler, D, k = null) {
     const biten = s.dugum ? rota.filter(a => (s.dugumBiten || []).includes(a.k)) : rota.filter((a, i) => kolda ? kolda(i + 1) && tamam(a, i) : tamam(a, i));
     const disinda = kolda ? rota.filter((a, i) => !kolda(i + 1)) : [];
     /* 5788: rotası bitmiş emrin rota dışı işi (ek, tamir, yeniden işleme) açıksa sipariş kalır, adımları bitmiş sayılır; iş siparişin rotasına girer */
-    if (biten.length + disinda.length === rota.length && (s.dugum || !(emirler.ekIsli || {})[s.id])) y.siparis[s.id] = 1;
+    /* 5798: alt parçanın bitmiş işinin beklemesi sürüyorsa siparişi kalır; düşerse montajın bağı kopar, üst parça beklemeden başlar */
+    const kalir = s.dugum ? Object.values(s.dugumBekleKalan || {}).some(h => +h > 0) : !!(emirler.ekIsli || {})[s.id];
+    if (biten.length + disinda.length === rota.length && !kalir) y.siparis[s.id] = 1;
     else {
       for (const a of biten) y.adim[`${s.id}.${a.k}`] = 1;
       /* 4375 a: kolda yalnız kolun kendi aralığında biten adım (y.adim) sayılır; anahtar opStatus gibi kolun kaymış sırasıdır. Düğümde kalan
