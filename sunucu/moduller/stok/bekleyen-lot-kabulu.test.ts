@@ -43,6 +43,20 @@ describe('istasyonda bekleyen lot kabul edilir', { timeout: 600_000 }, () => {
     await t.gecisler();
   });
 
+  test('ham maddenin bir bölümü elle verilmişse', async () => {
+    const e = await t.ac({ lotlu: true, ayri: true, birim: '5' });
+    await t.elleVer(e, 2, { konumId: e.ist.konum });
+    await t.yurut(e, '10+1');
+    const duran = await t.parcalar(e);
+    await t.cevir(e, 10, 'serbest', 'karar_bekliyor', 5, 'ilk');
+    const g = await t.gonder(e, 'karar_bekliyor', 5);
+    await t.yurut(e, '20+1');
+    await t.al(g);
+    await t.cevir(e, 10, 'karar_bekliyor', 'sartli', 5, 'son');
+    assert.deepEqual([duran, await t.parcalar(e)], ['OP10 serbest 5', 'OP20 sartli 5']);
+    await t.gecisler();
+  });
+
   test('ürün sevke ayrılmışken şartlı kabul: uyarı kararı verene döner', async () => {
     const { e } = await t.kos('10+3 B3 Gb3 20+3 30+3 A'), y = await t.urunYeri(e), { id } = await t.kisi('yonetici'), p = await partiye(e);
     await t.olur(t.istek('yonetici', 'POST', '/stok/teslimler/gonder', {
