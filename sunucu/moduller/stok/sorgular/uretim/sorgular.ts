@@ -1575,6 +1575,17 @@ export const ailedenHurdalar = (db: Db, emirler: readonly number[], takas: boole
         AND CASE WHEN $4 THEN h.kaynak_statu_id IS NOT NULL AND right(h.aciklama, length($3)) = $3 ELSE h.kaynak_statu_id IS NULL END
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
       ORDER BY h.id DESC`, [emirler, HURDA_ACIKLAMASI, HURDA_TAKASI, takas]);
+// 5737: işlerin bu hâlde reddedilmiş (ya da kararını beklerken sayılmış) parçadan harcadığı, hurdası ayrıca; duzeltme açıklamasıyla geri dönen harcanandan
+// düşülür. Stoktan elle çıkarılan sayımın harcadığı değildir. birakilan: kırmızıdan yerinde serbest bırakılan.
+export const kirmizidanHarcanan = async (db: Db, g: { malzemeId: number; statuId: number | null; emirler: readonly number[]; duzeltme: string }): Promise<{ harcanan: string; hurda: string; birakilan: string }> =>
+  (await db.tek<{ harcanan: string; hurda: string; birakilan: string }>(
+    `SELECT (COALESCE(sum(h.miktar) FILTER (WHERE NOT x.yerinde AND h.kaynak_kalite_durumu IN ('red', 'karar_bekliyor')), 0)
+              - COALESCE(sum(h.miktar) FILTER (WHERE x.yerinde AND h.hedef_kalite_durumu = 'red' AND h.aciklama = $4), 0))::text AS harcanan,
+            COALESCE(sum(h.miktar) FILTER (WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'fire' AND h.kaynak_kalite_durumu = 'red'), 0)::text AS hurda,
+            COALESCE(sum(h.miktar) FILTER (WHERE x.yerinde AND h.kaynak_kalite_durumu = 'red' AND h.hedef_kalite_durumu = 'serbest' AND h.aciklama <> $4), 0)::text AS birakilan
+       FROM stok_hareketi h CROSS JOIN LATERAL (SELECT h.tur = 'transfer' AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AS yerinde) x
+      WHERE h.malzeme_id = $1 AND h.kaynak_statu_id IS NOT DISTINCT FROM $2 AND h.uretim_emri_id = ANY($3::int[]) AND h.tur <> 'geri_alma' AND (h.tur <> 'cikis' OR h.is_emri_id IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [g.malzemeId, g.statuId, g.emirler, g.duzeltme]))!;
 // Payını aşan hurdanın, kardeş partinin artanı beklenirken lotsuz eksiye yazılan çıkışı.
 export const KARDESTEN_BEKLENEN = ' · kardeş partinin artanı bekleniyor';
 // Hatalı parçanın döndüğü adımda sayılan hurdanın çıkışı bu ekle yazılır; eksiz çıkış eski kuralındır, yeri değiştirilmez (5334).
