@@ -1162,6 +1162,8 @@ export const emriUstleriyleKilitle = (db: Db, emirId: number): Promise<void> => 
 export const adimdakiAdet = isEmri.adimdakiAdet;
 export const adimGirenSiniri = isEmri.adimGirenSiniri;
 export const adimdakiPay = isEmri.adimdakiPay;
+export const isinHatalilari = isEmri.isinHatalilari;
+export type { IsinHatalilari } from './is-emri-servis.ts';
 export const adimdakiParcaKollari = isEmri.adimdakiParcaKollari;
 // Toplu sürüm (2431): satın alma kalem bağları gibi listeler iş emri başına sorgu atmasın.
 export const isEmriOzetleri = isEmri.isEmriOzetleri;
