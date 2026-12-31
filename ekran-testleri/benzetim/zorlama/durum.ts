@@ -9,6 +9,10 @@ import type { FinansDurumu } from './finans-durumu.ts';
 export interface Is { id: number; opNo: number; sira: number; durum: string; surum: number; istasyonId: number | null; makineKod: string | null; istasyonKod: string | null; fasonFirmaId: number | null; saglam: number;
   // Sağlam, hurda ve ayrılan hatalı parçanın toplamı.
   islenen: number; giden: number; tur: string; yayinda: boolean;
+  // Duraklatılmış ya da duran iş; durumu yine 'calisiyor'dur, yeniden duraklatılamaz.
+  durakli?: boolean;
+  // Kalite kararıyla kapanan adım; terminalden başlamaz.
+  kaliteBekler?: boolean;
   // Bu adımda hatalı ayrılıp kabul ya da şartlı kabul edilen parça; sağlam sayımda yoktur ama sonraki adıma geçer.
   kabul: number;
   // Hatalı kararının aynı emirde açtığı adım: 'karar' (kontrol, rework) rotanın öncülü değildir, 'tekrar' adımı yeniden yapar.
@@ -106,6 +110,8 @@ export async function durumOku(vt: DenetciVt): Promise<Durum> {
       CASE WHEN EXISTS (SELECT FROM uretim_emirleri_hatali_kaydi h WHERE h.tekrar_is_emri_id = i.id) THEN 'tekrar'
         WHEN EXISTS (SELECT FROM uretim_emirleri_hatali_kaydi h WHERE i.id IN (h.kalite_is_emri_id, h.rework_is_emri_id) AND h.hedef_emir_id = h.uretim_emri_id) THEN 'karar' END AS "hataliRolu",
       EXISTS (SELECT FROM arkon_belge b WHERE b.depo = 'pkgs' AND b.kimlik = 'tmi-ie-' || i.id AND b.govde->>'status' = 'published') AS yayinda,
+      COALESCE((SELECT o.olay IN ('duraklat', 'durdur') FROM uretim_olayi_gecerli o WHERE o.emir_id = i.uretim_emri_id AND o.is_emri_id = i.id AND o.olay <> 'ayar' ORDER BY o.id DESC LIMIT 1), false) AS durakli,
+      EXISTS (SELECT FROM uretim_emirleri_hatali_kaydi h WHERE h.kalite_is_emri_id = i.id AND h.karar IS NULL AND h.iptal_zamani IS NULL) AS "kaliteBekler",
       COALESCE((SELECT sum(CASE f.yon WHEN 'gidis' THEN f.adet ELSE -f.adet END)::int FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id), 0) AS giden
     FROM uretim_emirleri_is_emri i LEFT JOIN makine m ON m.id = i.makine_id LEFT JOIN istasyon s ON s.id = i.istasyon_id
       LEFT JOIN LATERAL (SELECT sum(z.adet) FILTER (WHERE z.tur = 'saglam') AS saglam, sum(z.adet) FILTER (WHERE z.tur <> 'saglam') AS oteki FROM uretim_sayimi z WHERE z.is_emri_id = i.id) y ON true

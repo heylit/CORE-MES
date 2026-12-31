@@ -60,7 +60,7 @@ export async function sinavYap(b: pg.Client): Promise<SinavSonucu[]> {
         });
         if (s.sonuc === 'ihlal') yanan[k.no] = s.bulgular;
         else if (s.sonuc === 'kosmadi') yanan[k.no] = [{ yer: 'sorgu', beklenen: 'koşar', gelen: s.ileti ?? '' }];
-        else if (s.sonuc === 'denenmedi') sessiz.push(k.no);
+        else if (s.sonuc === 'denenmedi' && d.denenmeyen?.includes(k.no) !== true) sessiz.push(k.no);
         const not = d.not?.[k.no];
         if (not !== undefined && s.ileti !== not) notFarki.push(`${k.no} notu: beklenen ${not} | gelen ${s.ileti ?? 'yok'}`);
       }

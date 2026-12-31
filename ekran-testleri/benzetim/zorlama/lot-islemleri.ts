@@ -2,9 +2,11 @@ import type { Hesap } from '../../hesaplar.ts';
 import { LOT_AYARI_YOLU, lotlaKayit, sorulanLot } from '../lot-akisi.ts';
 import { PARCA_BASI } from './dunya.ts';
 import type { Istemci } from './istemci.ts';
-import { arkon, isler, kalan, paket } from './islemler.ts';
+import { arkon, isler, kalan, makineSec, paket, yayinla } from './islemler.ts';
+import type { Durum, Emir, Is } from './durum.ts';
 import type { Istek, Islem } from './islemler.ts';
 import { adetSec, eleman, kat, metin } from './secim.ts';
+import type { Secim } from './secim.ts';
 
 // Üretim lotu akışının işlemleri. Ayrı listededir: yalnız lotlu dizilerde çekilir, üretim tohumlarının dizileri değişmez.
 const YONETICI: Hesap = 'ornek.yonetici';
@@ -12,6 +14,32 @@ const DEPO: Hesap = 'ornek.depo';
 
 // İşin tamamı, iki lota bölünen verişin iki payı, yarısı ve azı.
 export const VERIS_ORANLARI = [1, 0.6, 0.4, 0.5, 0.2] as const;
+
+// Adımı başlatır, sayar, sayılacağı kalmayınca bitirir; makinede başka iş açıksa kişi onu duraklatır.
+function yurut(d: Durum, x: { e: Emir; i: Is }, kartlar: Durum['kartlar'], kimlik: (ad: string) => string, s: Secim): Istek | null {
+  const n = eleman(s, 1);
+  const yaz = (i: Is, state: string, ek: object = {}): Istek => arkon('events', { cid: kimlik('olay'), pkgId: paket(i), state, machine: i.istasyonKod, ...ek });
+  if (x.i.durum === 'calisiyor' && n % 4 !== 0) {
+    const ust = kalan(d, x.e, x.i);
+    if (ust < 1) return x.i.islenen >= x.e.adet ? yaz(x.i, 'done') : null;
+    return arkon('counts', { cid: kimlik('sayim'), pkgId: paket(x.i), kind: 'good', delta: adetSec(ust, n), machine: x.i.istasyonKod });
+  }
+  const tutan = kat(isler(d, (i) => i.durum === 'calisiyor' && i.fasonFirmaId === null && i.id !== x.i.id && i.durakli !== true && i.istasyonKod === x.i.istasyonKod), eleman(s, 2));
+  if (tutan !== null && n % 2 === 0) return yaz(tutan.i, 'paused');
+  const k = kat(kartlar, eleman(s, 2));
+  return yaz(x.i, 'running', k === null ? {} : { refakatPartisiId: k.id });
+}
+
+const siradakiAdim = (e: Emir): Is | undefined => e.isler.find((i) => i.durum !== 'tamam' && i.durum !== 'iptal');
+// Kol, üst işin önceki operasyonları bitmeden başlamaz: onlar bitene kadar üst işin adımı yürütülür. Fasondaki ve kalite kararı bekleyen adım terminalden yürümez.
+function kolunAdimi(d: Durum, kol: Emir): { e: Emir; i: Is } | null {
+  const i = siradakiAdim(kol);
+  if (i === undefined) return null;
+  const ust = i.durum === 'bekliyor' ? d.emirler.find((e) => e.id === kol.ustId && e.durum !== 'iptal') : undefined;
+  const engel = ust === undefined ? undefined : siradakiAdim(ust);
+  if (ust !== undefined && engel !== undefined && engel.opNo < i.opNo) return kolunAdimi(d, ust);
+  return i.fasonFirmaId === null && i.kaliteBekler !== true ? { e: kol, i } : null;
+}
 
 export const LOT_ISLEMLERI: readonly Islem[] = [
   {
@@ -43,16 +71,25 @@ export const LOT_ISLEMLERI: readonly Islem[] = [
       const siradaki = isler(d, (i, e) => i.durum !== 'tamam' && i.yayinda && i.fasonFirmaId === null && e.isler.find((y) => y.durum !== 'tamam')?.id === i.id && lotlu.some((k) => k.emirId === e.id));
       const x = kat(siradaki, eleman(s, 0));
       if (x === null) return null;
-      const n = eleman(s, 1);
-      const yaz = (i: typeof x.i, state: string, ek: object = {}): Istek => arkon('events', { cid: kimlik('olay'), pkgId: paket(i), state, machine: i.istasyonKod, ...ek });
-      const baslat = (): Istek => { const k = kat(lotlu.filter((c) => c.emirId === x.e.id), eleman(s, 2)); return yaz(x.i, 'running', k === null ? {} : { refakatPartisiId: k.id }); };
-      if (x.i.durum === 'calisiyor' && n % 4 !== 0) {
-        const ust = kalan(d, x.e, x.i);
-        if (ust < 1) return x.i.islenen >= x.e.adet ? yaz(x.i, 'done') : null;
-        return arkon('counts', { cid: kimlik('sayim'), pkgId: paket(x.i), kind: 'good', delta: adetSec(ust, n), machine: x.i.istasyonKod });
-      }
-      const tutan = kat(isler(d, (i) => i.durum === 'calisiyor' && i.fasonFirmaId === null && i.id !== x.i.id && i.istasyonKod === x.i.istasyonKod), eleman(s, 2));
-      return tutan !== null && n % 2 === 0 ? yaz(tutan.i, 'paused') : baslat();
+      return yurut(d, x, lotlu.filter((c) => c.emirId === x.e.id), kimlik, s);
+    },
+  },
+  {
+    // Bölünen kolun sıradaki adımı: makinesi seçilir, yayınlanır, başlatılır, sayılır, bitirilir. Kol üst işle iç içe yürür ve ondan önce de bitebilir;
+    // genel işlemler makinesiz doğan kola dizi boyunca hiç ulaşmıyordu.
+    ad: 'kolu-yurut', uc: 'POST /arkon/kayitlar/:tur/ekle', agirlik: 10,
+    istek({ d, kimlik }, s) {
+      // Çoğunlukla en ileri koldan sürülür; her seferinde başka kol seçilseydi hiçbiri bitmezdi.
+      const ilerleme = ({ e, i }: { e: Emir; i: Is }): number => e.isler.filter((y) => y.durum === 'tamam').length * 4 + (i.durum === 'bekliyor' ? 0 : 2) + (i.makineKod === null ? 0 : 1);
+      const kollar = d.emirler.filter((e) => e.ustId !== null && (e.durum === 'planli' || e.durum === 'basladi')).map((e) => kolunAdimi(d, e)).filter((x) => x !== null);
+      const x = kat(kollar.toSorted((a, b) => ilerleme(b) - ilerleme(a)), eleman(s, 0) % 4 === 3 ? Math.floor(eleman(s, 0) / 4) : 0);
+      if (x === null) return null;
+      if (x.i.durum === 'bekliyor' && x.i.makineKod === null) return makineSec(d, x, eleman(s, 1));
+      if (x.i.durum === 'bekliyor' && !x.i.yayinda) return yayinla(x.i);
+      // Kolun kendi kartı yoksa üst işin kartı okutulur; kart okutulmazsa terminal birden çok kart arasında "Hangi lotla?" diye sorar.
+      const kartlar = [x.e.id, x.e.ustId].map((id) => d.kartlar.filter((k) => k.emirId === id)).find((l) => l.length > 0) ?? [];
+      // Sekiz çekilişin beşinde makineyi tutan iş duraklatılır ve eldeki parçanın tamamı sayılır; kol ancak böyle dizi bitmeden biter.
+      return yurut(d, x, kartlar, kimlik, eleman(s, 1) % 8 < 5 ? [eleman(s, 0), 14, eleman(s, 2)] : s);
     },
   },
 ];

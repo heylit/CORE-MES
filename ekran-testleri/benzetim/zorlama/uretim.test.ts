@@ -10,6 +10,7 @@ import { DEPO_ISLEMLERI } from './depo-islemleri.ts';
 import { ISLEMLER, sayilmadanBiten, adimIstegi } from './islemler.ts';
 import { beklenenFark, yeriDegisen } from './karsilik.ts';
 import { kopyaVtAc } from './kopya.ts';
+import { sunucuHatasiMi } from './kosucu.ts';
 import { durumOzeti, ozetFarki } from './ozet.ts';
 import type { KIPLER} from './sinir-degerler.ts';
 import { disarida, govdeKur } from './sinir-degerler.ts';
@@ -89,6 +90,21 @@ describe('Zorlama üreticisi', () => {
     ];
     const govde = say?.istek({ d, kimlik: (x) => x, bugun: '2026-12-23' }, [0, 0, 0, 0])?.govde as { satirlar: { delta: number }[] };
     assert.equal(govde.satirlar[0]?.delta, 6);
+  });
+
+  test('önceki adımı kendisi yapan kolun saydığı, üst işin sayacağından düşmez; o adımı üst işten alan kolunki düşer', () => {
+    const say = ISLEMLER.find((i) => i.ad === 'say-saglam');
+    const ustunSayacagi = (kolIsleri: ReturnType<typeof is>[]): number | undefined => {
+      const d = durum();
+      d.emirler = [
+        { id: 1, no: 'E1', adet: 5, durum: 'basladi', surum: 1, ustId: null, birlestigiId: null, isler: [is(12, 20, { durum: 'tamam', saglam: 5, islenen: 5 }), is(13, 30, { durum: 'calisiyor' })] },
+        { id: 3, no: 'E1/1', adet: 3, durum: 'bitti', surum: 1, ustId: 1, birlestigiId: null, isler: kolIsleri },
+      ];
+      return (say?.istek({ d, kimlik: (x) => x, bugun: '2026-12-31' }, [0, 0, 0, 0])?.govde as { satirlar: { delta: number }[] }).satirlar[0]?.delta;
+    };
+    const biten = { durum: 'tamam', saglam: 3, islenen: 3 };
+    assert.equal(ustunSayacagi([is(32, 20, biten), is(33, 30, biten)]), 5);
+    assert.equal(ustunSayacagi([is(33, 30, biten)]), 2);
   });
 
   test('biten emirde sayılmayan parça emir başına, operasyonların en çoğuyla söylenir; süren emirde söylenmez', () => {
@@ -357,6 +373,32 @@ describe('Üretim lotu akışı açık yürüyen diziler (5506)', () => {
     const biten = kart(1, true);
     biten.emirler[0]!.isler = [is(11, 10, { durum: 'calisiyor', saglam: 10, islenen: 10 }), is(12, 20)];
     assert.deepEqual(satir(biten, 0, 1, 0), ['tmi-ie-11', 'done']);
+  });
+  test('bölünen kol: önce üst işin bekleten operasyonu, sonra makine, yayın, sayım; duraklatılmış iş yeniden duraklatılmaz', () => {
+    const yurut = LOT_ISLEMLERI.find((x) => x.ad === 'kolu-yurut');
+    const kolla = (ust: ReturnType<typeof is>[], kol: ReturnType<typeof is>[], e2: ReturnType<typeof is>[] = [is(21, 10), is(22, 20)]): Durum => {
+      const d = durum();
+      d.emirler = [{ ...d.emirler[0]!, adet: 6, isler: ust }, { ...d.emirler[1]!, isler: e2 }, { ...d.emirler[1]!, id: 3, no: 'E1/1', adet: 4, ustId: 1, isler: kol }];
+      return { ...d, tezgahlar: [{ id: 9, istasyonId: 20 }] as Durum['tezgahlar'] };
+    };
+    const satir = (d: Durum, ...s: number[]): unknown => {
+      const g = yurut?.istek({ d, kimlik: (x) => x, bugun: '2026-12-31' }, s);
+      const x = (g?.govde as { satirlar?: Record<string, unknown>[] } | undefined)?.satirlar?.[0];
+      return g == null ? null : x === undefined ? g.yol : [x['pkgId'], x['state'] ?? x['delta']];
+    };
+    const op10 = is(11, 10, { durum: 'tamam', saglam: 10, islenen: 10 });
+    assert.deepEqual(satir(kolla([is(11, 10), is(12, 20)], [is(31, 20)]), 0, 0, 0), ['tmi-ie-11', 'running'], 'üst işin OP 10 bitmedi');
+    assert.equal(satir(kolla([op10, is(12, 20)], [is(31, 20, { makineKod: null, yayinda: false })]), 0, 0, 0), '/api/adimli-emirler/3/adim-kaynagi');
+    assert.equal(satir(kolla([op10, is(12, 20)], [is(31, 20, { yayinda: false })]), 0, 0, 0), '/api/arkon/belgeler/pkgs/tmi-ie-31/yaz');
+    const sayilan = [is(31, 20, { durum: 'calisiyor' })];
+    assert.deepEqual(satir(kolla([op10, is(12, 20)], sayilan), 0, 0, 0), ['tmi-ie-31', 4]);
+    const tutan = (durakli: boolean): Durum => kolla([op10, is(12, 20)], [is(31, 20)], [is(21, 10), is(22, 20, { durum: 'calisiyor', durakli })]);
+    assert.deepEqual([satir(tutan(false), 0, 0, 0), satir(tutan(true), 0, 0, 0)], [['tmi-ie-22', 'paused'], ['tmi-ie-31', 'running']]);
+    assert.equal(satir(kolla([op10, is(12, 20)], [is(31, 20, { kaliteBekler: true })]), 0, 0, 0), null);
+  });
+  test('veritabanının geri çevirdiği kayıt olağan ret sayılmaz', () => {
+    assert.ok(sunucuHatasiMi({ sonuc: 'ret', ileti: 'Girilen değerler kabul edilmedi. Bilgileri kontrol edip yeniden deneyin.' }));
+    assert.equal(sunucuHatasiMi({ sonuc: 'ret', ileti: 'Bu iş yayınlanmamış.' }), false);
   });
   test('terminal "Hangi lotla?" derse aynı kayıt listedeki bir lotla yeniden gider; başka ret ve listede olmayan lot dokunulmaz', async () => {
     const istemci = { kapat: () => undefined, istek: () => Promise.resolve({ durum: 200, govde: { lotlar: [{ id: 5, lotNo: 'UL-1' }, { id: 6, lotNo: 'UL-2' }, { id: 7, lotNo: 'UL-3' }] } }) };
