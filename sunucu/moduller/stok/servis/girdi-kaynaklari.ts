@@ -17,6 +17,32 @@ export async function uretimGirdiKaynaklari(
   return uretimEmriId === null || statuId === null ? satirlar : ustununLotundakiler(db, satirlar, { malzemeId, statuId, konumId: istasyonKonumId, uretimEmriId, kollar, tumKalite });
 }
 type Kaynak = Awaited<ReturnType<typeof sorgular.uretimGirdiKaynaklari>>[number];
+const anahtar = (x: { partiId: number | null; kaliteDurumu: string }): string => `${String(x.partiId)}|${x.kaliteDurumu}`;
+// Emirlerin konumdaki neti, parti ve kalite başına. Üst işin lotu hatalı ayırmada ikiye ayrılınca duran parça yeni partiye üst işin adıyla geçer; kolun
+// saydığı da onunla gider. Eski partide yeri kalmayan net, geçen kadarıyla yeni partide aranır.
+export async function kolunKonumdakiNeti(
+  db: Db, g: { malzemeId: number; statuId: number | null; konumId: number; emirler: readonly number[]; aile: readonly { emirId: number; birimId: number }[]; ustler: readonly number[] },
+): Promise<Map<string, bigint>> {
+  const oku = async (aile: typeof g.aile): Promise<Map<string, bigint>> =>
+    new Map((await sorgular.emrinKonumdakiNeti(db, g.emirler, aile, g.konumId, g.malzemeId, g.statuId)).map((n) => [anahtar(n), binde(n.miktar)]));
+  const sinirli = await oku(g.aile), gecenler = g.ustler.length === 0 ? [] : await sorgular.lotunaGecenler(db, g);
+  if (gecenler.length === 0) return sinirli;
+  // Ailenin aldığı en sonda düşülür: üst işin partiden partiye geçirdiği, kolun parçasını almış gibi okunur.
+  const kendi = g.aile.length === 0 ? sinirli : await oku([]), netler = new Map(kendi);
+  for (const d of gecenler) {
+    const eski = anahtar({ partiId: d.eskiPartiId, kaliteDurumu: d.kaliteDurumu }), yeni = anahtar({ partiId: d.partiId, kaliteDurumu: d.kaliteDurumu });
+    const eksik = (netler.get(eski) ?? 0n) - binde(d.duran), gecen = eksik < binde(d.miktar) ? eksik : binde(d.miktar);
+    if (gecen <= 0n) continue;
+    netler.set(eski, netler.get(eski)! - gecen);
+    netler.set(yeni, (netler.get(yeni) ?? 0n) + gecen);
+  }
+  for (const [k, m] of netler) {
+    const kalan = m - ((kendi.get(k) ?? 0n) - (sinirli.get(k) ?? 0n));
+    if (kalan > 0n) netler.set(k, kalan);
+    else netler.delete(k);
+  }
+  return netler;
+}
 // 5772: bölünen işin parçası üst işin lotunda kalmış olabilir. Kol onu saydıysa parça o istasyonda kolundur, saydığı kadar; lotu üstün diye görülmezse sonraki
 // operasyon eksiden sayar ve kırmızı parça serbest ilerler. Kolun kendi lotu üstünkünden öncedir.
 async function ustununLotundakiler(
@@ -25,8 +51,7 @@ async function ustununLotundakiler(
   const ustler = (await emirAilesi(db, [g.uretimEmriId])).ustleri(g.uretimEmriId);
   if (ustler.length === 0) return satirlar;
   const kendi = [g.uretimEmriId, ...g.kollar].filter((e) => !ustler.includes(e));
-  const anahtar = (x: { partiId: number | null; kaliteDurumu: string }): string => `${String(x.partiId)}|${x.kaliteDurumu}`;
-  const netler = new Map((await sorgular.emrinKonumdakiNeti(db, kendi, [], g.konumId, g.malzemeId, g.statuId)).map((n) => [anahtar(n), binde(n.miktar)]));
+  const netler = await kolunKonumdakiNeti(db, { ...g, emirler: kendi, aile: [], ustler });
   const gorulen = new Set(satirlar.flatMap((x) => (x.konumId === g.konumId ? [anahtar(x)] : [])));
   const ustunSatirlari = await sorgular.kartPartiKaynaklari(db, g.malzemeId, g.statuId, g.konumId, [...netler.keys()].flatMap((a) => (a.startsWith('null|') ? [] : [Number(a.split('|')[0])])));
   const eklenen = (await reddedilensiz(db, g.malzemeId, g.statuId, ustunSatirlari))
