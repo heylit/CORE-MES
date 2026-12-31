@@ -52,11 +52,11 @@ export function sartliYoldaOrtami(onek: string) {
   const kos = async (olaylar: string, g: BasIsi = {}): Promise<{ e: Emir; son: string; iz: string[]; uyarilar: string[] }> => {
     const e = await t.ac({ lotlu: true, ayri: true, ...g }), yolda: { id: number; surum: number; miktar: string }[] = [], iz: string[] = [], uyarilar: string[] = [];
     for (const olay of olaylar.split(' ')) {
-      const hal = /^([SBR])(\d+)$/.exec(olay), git = /^G([sbr]?)(\d+)$/.exec(olay), gel = /^A(\d*)$/.exec(olay), don = /^([kbs])>([srk])(\d+)$/.exec(olay);
+      const hal = /^([SBR])(\d+)$/.exec(olay), git = /^G([sbr]?)(\d+)$/.exec(olay), gel = /^A(\d*)$/.exec(olay), don = /^([kbsr])>([srk])(\d+)$/.exec(olay);
       if (hal !== null) await cevir(e, 10, 'serbest', KALITE[hal[1]!.toLowerCase() as 's' | 'b' | 'r'], Number(hal[2]), 'ilk');
       else if (git !== null) yolda.push(await gonder(e, git[1] === '' ? 'serbest' : KALITE[git[1] as 's' | 'b' | 'r'], Number(git[2])));
       else if (gel !== null) uyarilar.push((await al(yolda.shift()!, gel[1] === '' ? undefined : gel[1])).uyari ?? '');
-      else if (don !== null) await cevir(e, 10, don[1] === 'k' ? 'serbest' : KALITE[don[1] as 'b' | 's'], don[2] === 'k' ? 'serbest' : KALITE[don[2] as 's' | 'r'], Number(don[3]), 'son');
+      else if (don !== null) await cevir(e, 10, don[1] === 'k' ? 'serbest' : KALITE[don[1] as 'b' | 's' | 'r'], don[2] === 'k' ? 'serbest' : KALITE[don[2] as 's' | 'r'], Number(don[3]), 'son');
       else uyarilar.push(...await t.yurut(e, olay));
       iz.push(`${olay}: ${await parcalar(e)}`);
     }
