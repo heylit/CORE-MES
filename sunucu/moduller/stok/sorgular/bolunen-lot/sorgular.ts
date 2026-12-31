@@ -20,6 +20,17 @@ export const lotlaraGecen = (db: Db, emirler: readonly number[]): Promise<{ malz
           AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id) x
       GROUP BY x.malzeme_id, x.statu_id`, [emirler]);
 
+// 5795: işlerin, lotlarına geçmeden başka işin lotundan işlediği parça (kırmızı ve karar bekleyen), geri alınan düşülmüş; malzeme ve statü başına.
+export const baskaLottanIslenen = (db: Db, emirler: readonly number[]): Promise<{ malzemeId: number; statuId: number; miktar: string }[]> =>
+  db.sorgu(
+    `SELECT h.malzeme_id AS "malzemeId", y.statu AS "statuId", sum(y.m)::text AS miktar
+       FROM stok_hareketi h CROSS JOIN LATERAL (VALUES (h.parti_id, h.kaynak_statu_id, h.miktar, h.tur <> 'geri_alma'),
+              (COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, -h.miktar, h.tur = 'geri_alma')) AS y(parti, statu, m, sayilir)
+       JOIN stok_parti p ON p.id = y.parti JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND y.sayilir AND y.statu IS NOT NULL AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id
+        AND r.lot_no IS NOT NULL AND r.hatali_kaydi_id IS NULL AND r.uretim_emri_id <> ALL($1::int[])
+      GROUP BY 1, 2`, [emirler]);
+
 // Hatalı ayrılan parçaların payı hangi işin lotundan alındı; bölünen hatalı lotta zincirin başındaki ayırma.
 export const ayrilanPayKaynaklari = (db: Db, kayitIdler: readonly number[]): Promise<{ kayitId: number; malzemeId: number; statuId: number | null; emirId: number }[]> =>
   kayitIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
