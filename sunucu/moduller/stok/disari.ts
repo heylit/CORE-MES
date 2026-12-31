@@ -112,6 +112,7 @@ export const uygunsuzluktanBirak = (...g: Parameters<typeof servis.uygunsuzlukta
 // 5629: bu işlemde kırmızıya alınıp üst işin yanında duran ürün, kişiye söylenecek cümleyle.
 export const ustIstekiKirmizilar = (db: Db): Promise<string[]> => servis.ustIstekiKirmizilar(db);
 export const uygunsuzlukAyirmalari = (db: Db, hareketIdler: readonly number[]): Promise<servis.UygunsuzlukAyirmasi[]> => servis.uygunsuzlukAyirmalari(db, hareketIdler);
+export const kirmizisiDuranLotlar = async (db: Db, partiIdler: readonly number[]): Promise<number[]> => [...new Set((await sorgular.partilerinRedBakiyeleri(db, partiIdler)).map((b) => b.partiId))];
 export const lotlardaKalan = (db: Db, partiIdler: readonly number[]): Promise<servis.LottaKalan[]> => servis.lotlardaKalan(db, partiIdler);
 // 5385: uygunsuzluğun etkileyebileceği satırlar; lotlar önce uygunsuzlukLotlariniKilitle ile kilitlenir.
 export type { UygunsuzlukAdayi } from './servis.ts';

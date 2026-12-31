@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { TdListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import { ayEkle, bugun } from '../kurallar.ts';
-import { kayitYazmalari, kmAc, kmAdresi, MUAYENECI, MUHENDIS, OKUYAN, YONETICI } from '../test-ortak.tsx';
+import { kayitYazmalari, kmAc, MUAYENECI, MUHENDIS, OKUYAN, YONETICI } from '../test-ortak.tsx';
 
 // K4 ekranları: görünüm ve yetkiye göre gizleme (229 a, 260 a, 261 a). Veri uydurmadır.
 // jsdom tuval çizmez; grafik kurulmaz, ekranın kendisi sınanır.
@@ -28,28 +29,89 @@ describe('Ölçü aletleri: kaydı görmeyen kişi', () => {
   });
 });
 
-describe('Tedarikçiler', () => {
-  it('yönetici ekler, düzenler ve siler', async () => {
+describe('Tedarikçi karnesi', () => {
+  it('satır herkese pencereyi açar; düzenleme ve silme pencerededir, silme onay ister', async () => {
     const { yazmalar } = kmAc('tedarikciler', YONETICI, { sup: [TED] });
-    expect(await screen.findByText('TED-001')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Tedarikçi ekle/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^Sil$/ }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Sil' }));
+    expect(screen.queryByRole('button', { name: /^(Düzenle|Sil)$/ })).toBeNull();
+    fireEvent.click(await screen.findByText('Deneme Tedarik'));
+    const p = await screen.findByRole('dialog', { name: /Deneme Tedarik/ });
+    expect(within(p).getByRole('button', { name: 'Düzenle' })).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Sil' }));
+    expect(yazmalar).toHaveLength(0);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Kaydı sil' })).getByRole('button', { name: 'Sil' }));
     await waitFor(() => expect(yazmalar.some((y) => y.yol === '/kalite-merkezi/kayitlar/sup/s1/sil')).toBe(true));
   });
 
   it('mühendis yazar ama silemez; muayeneci ve okuyan yalnız görür', async () => {
-    kmAc('tedarikciler', MUHENDIS, { sup: [TED] });
-    expect(await screen.findByRole('button', { name: /Düzenle/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Sil$/ })).toBeNull();
-    cleanup();
-    for (const k of [MUAYENECI, OKUYAN]) {
+    for (const [k, yazar] of [[MUHENDIS, true], [MUAYENECI, false], [OKUYAN, false]] as const) {
       kmAc('tedarikciler', k, { sup: [TED] });
-      await screen.findByText('TED-001');
-      expect(screen.queryByRole('button', { name: /Tedarikçi ekle|Düzenle|^Sil$/ })).toBeNull();
+      fireEvent.click(await screen.findByText('Deneme Tedarik'));
+      const p = await screen.findByRole('dialog', { name: /Deneme Tedarik/ });
+      expect(within(p).queryByRole('button', { name: 'Düzenle' }) !== null).toBe(yazar);
+      expect(within(p).queryByRole('button', { name: 'Sil' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Tedarikçi ekle' }) !== null).toBe(yazar);
       cleanup();
       vi.unstubAllGlobals();
     }
+  });
+
+  it('puanı girilmemiş tedarikçi C görünmez; riski olan üsttedir; arama kategori ve sertifikada da arar', async () => {
+    kmAc('tedarikciler', OKUYAN, { sup: [
+      { _id: 's1', kod: 'ORN-1', ad: 'ORN Puansız', kategori: 'Kaplama' }, { _id: 's2', kod: 'ORN-2', ad: 'ORN Süresi dolan', kaliteSkor: 90, teslimatSkor: 80, sertBitis: ayEkle(BUGUN, -1), serts: ['NADCAP'] },
+    ] });
+    await screen.findByText('ORN Puansız');
+    const satirlar = within(screen.getByRole('table', { name: 'Tedarikçi karnesi' })).getAllByRole('row').slice(1);
+    expect(satirlar.map((x) => /ORN (Puansız|Süresi dolan)/.exec(x.textContent ?? '')?.[1])).toEqual(['Süresi dolan', 'Puansız']);
+    expect(within(satirlar[0]!).getByText('A')).toBeTruthy();
+    expect(within(satirlar[0]!).getByText('Sertifika süresi dolmuş')).toBeTruthy();
+    expect(within(satirlar[1]!).queryByText('C')).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Tedarikçilerde ara' }), { target: { value: 'nadcap' } });
+    await waitFor(() => { expect(screen.queryByText('ORN Puansız')).toBeNull(); });
+    expect(screen.getByText('ORN Süresi dolan')).toBeTruthy();
+  });
+
+  it('bağlantıdaki tedarikçi yazamayana da açılır; silinmişse söylenir', async () => {
+    kmAc('tedarikciler?ac=s1', OKUYAN, { sup: [TED] });
+    expect(await screen.findByRole('dialog', { name: /Deneme Tedarik/ })).toBeTruthy();
+    cleanup();
+    vi.unstubAllGlobals();
+    kmAc('tedarikciler?ac=yok', OKUYAN, { sup: [TED] });
+    expect(await screen.findByText('Bu kayıt artık yok.')).toBeTruthy();
+  });
+
+  it('PPM alınanı olmayan tedarikçide boştur, sıfır yazılmaz', async () => {
+    kmAc('tedarikciler', OKUYAN, { sup: [TED, { _id: 's2', kod: 'ORN-2', ad: 'ORN alınan var' }],
+      insp: [{ _id: 'i1', tur: 'Giriş', tedarikci: 's2', tarih: BUGUN, miktar: 200, sonuc: 'Kabul' }], ncr: [{ _id: 'n1', no: 'NCR-1', tedarikci: 's2', tarih: BUGUN, miktar: 1, durum: 'Açık' }, { _id: 'n2', no: 'NCR-2', tedarikci: 's1', tarih: BUGUN, miktar: 3, durum: 'Açık' }] });
+    const ppm = async (ad: string) => {
+      fireEvent.click(await screen.findByText(ad));
+      const p = within(await screen.findByRole('dialog', { name: new RegExp(ad) }));
+      const metin = p.getByText('PPM (90 gün)').nextElementSibling?.textContent;
+      fireEvent.click(p.getAllByRole('button', { name: 'Kapat' }).at(-1)!);
+      return metin;
+    };
+    expect(await ppm('ORN alınan var')).toBe('5.000');
+    expect(await ppm('Deneme Tedarik')).toBe('—');
+  });
+
+  it('değerlendirme durumu firma bağıyla gelir; bağsız kayıtta boştur', async () => {
+    const firma = { id: 7, kod: null, ad: 'Deneme Tedarik', durum: 'sartli_onayli', kaynak: null, ilkPuan: null, anlikPuan: null, sonrakiDegerlendirme: null, dfBitis: null, belgeBitis: null, uyarilar: [] } satisfies TdListeCevabi['firmalar'][number];
+    kmAc('tedarikciler', OKUYAN, { sup: [{ ...TED, firmaId: 7 }, { _id: 's2', kod: 'ORN-2', ad: 'ORN bağsız', onay: 'Onaylı' }] },
+      { uc: (_y, yol) => (yol === '/kalite-merkezi/tedarikci-degerlendirmeleri' ? new Response(JSON.stringify({ firmalar: [firma] } satisfies TdListeCevabi)) : null) });
+    const satir = (ad: string) => within(screen.getByText(ad).closest('tr')!);
+    await screen.findByText('Deneme Tedarik');
+    expect(await satir('Deneme Tedarik').findByText('Şartlı onaylı')).toBeTruthy();
+    expect(satir('ORN bağsız').queryByText(/onaylı/i)).toBeNull();
+  });
+
+  it('"yeni" bağlantısı yazana formu açar, yazamayana açmaz', async () => {
+    kmAc('tedarikciler?ac=yeni', MUHENDIS, { sup: [TED] });
+    expect(await screen.findByLabelText(/Firma adı/)).toBeTruthy();
+    cleanup();
+    vi.unstubAllGlobals();
+    kmAc('tedarikciler?ac=yeni', OKUYAN, { sup: [TED] });
+    await screen.findByText('Deneme Tedarik');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByLabelText(/Firma adı/)).toBeNull();
   });
 
   it('yeni tedarikçi formu kaydeder', async () => {
@@ -66,12 +128,13 @@ describe('Belgeler', () => {
   it('yazan yükler; okuyan yükleyemez', async () => {
     kmAc('belgeler', MUAYENECI, { belge: [BELGE], sup: [TED] });
     expect((await screen.findAllByText('sertifika.pdf')).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /Belge yükle/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni kayıt' }));
+    expect(await screen.findByRole('menuitem', { name: 'Belge yükle' })).toBeTruthy();
     cleanup();
     vi.unstubAllGlobals();
     kmAc('belgeler', OKUYAN, { belge: [BELGE], sup: [TED] });
     await screen.findAllByText('sertifika.pdf');
-    expect(screen.queryByRole('button', { name: /Belge yükle/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yeni kayıt' })).toBeNull();
   });
 
   it('belge silme mühendiste var, muayenecide yok (260 a)', async () => {
@@ -87,17 +150,50 @@ describe('Belgeler', () => {
 });
 
 describe('Kalite göstergeleri', () => {
-  it('göstergeleri çizer; okuyana kayıt düğmesi çıkmaz', async () => {
-    kmAc('gostergeler', OKUYAN, { ncr: [{ _id: 'n', tarih: BUGUN, durum: 'Açık', ciddiyet: 'Kritik', hataTipi: 'Boyutsal' }] });
-    // Terim işaretlenince başlık metni bölünür; metin bütün olarak aranır.
-    expect(await screen.findByText((_, el) => !!el?.matches('.tc-km4-kpi-baslik') && el.textContent === 'İlk geçiş oranı')).toBeTruthy();
-    expect(screen.getByText('Açık uygunsuzluk')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Muayene kaydet/ })).toBeNull();
+  const NCR = { _id: 'n', no: 'NCR-1', tarih: BUGUN, durum: 'Açık', ciddiyet: 'Kritik', hataTipi: 'Boyutsal' };
+  it('sayı kartı arkasındaki süzülmüş listeyi açar', async () => {
+    for (const [ad, yer] of [['Açık uygunsuzluk', '/kalite-merkezi/uygunsuzluklar'], ['Karar bekleyen', '/kalite-merkezi/uygunsuzluklar?suzgec=karar'], ['Geciken DÖF', '/kalite-merkezi/uygunsuzluklar?suzgec=geciken'], ['Muayene kabul oranı', '/kalite-merkezi/kayitlar?suzgec=muayene']] as const) {
+      kmAc('gostergeler', OKUYAN, { ncr: [NCR] });
+      const kart = await screen.findByRole('link', { name: new RegExp(`^${ad}`) });
+      expect(kart.getAttribute('href')).toBe(yer);
+      cleanup();
+      vi.unstubAllGlobals();
+    }
   });
 
-  it('yazana Muayene kaydet muayene ekranına gider', async () => {
-    kmAc('gostergeler', MUAYENECI, {});
-    fireEvent.click(await screen.findByRole('button', { name: /Muayene kaydet/ }));
-    await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/muayeneler'); });
+  it('dönem adreste durur ve kartların dönemini değiştirir; karne aynı sayfadadır', async () => {
+    kmAc('gostergeler', OKUYAN, { sup: [TED], insp: [{ _id: 'i1', no: 'MUA-1', tur: 'Final', tarih: ayEkle(BUGUN, -2), sonuc: 'Kabul' }] });
+    expect(await screen.findByRole('link', { name: /Muayene kabul oranı.*Son 90 gün, 1 muayene/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Son 30 gün' }));
+    expect(await screen.findByRole('link', { name: /Muayene kabul oranı.*Veri yok.*Son 30 gün, 0 muayene/ })).toBeTruthy();
+    expect(screen.getByText('Deneme Tedarik')).toBeTruthy();
+    expect(screen.getByText('Öteki grafikler')).toBeTruthy();
+  });
+});
+
+describe('Listelerin "…" menüsü', () => {
+  const menuAc = async () => { fireEvent.click(await screen.findByTitle('Tablo seçenekleri')); };
+  it.each(['', 'uygunsuzluklar', 'parcalar', 'kayitlar', 'gostergeler'])('%s: terimler, resim işaretleri ve büyük yazı menüdedir, ayrı düğme yoktur', async (gorunum) => {
+    kmAc(gorunum, OKUYAN, {});
+    await menuAc();
+    expect(screen.queryByRole('button', { name: 'Büyük yazı' })).toBeNull();
+    fireEvent.click(await screen.findByText('Kalite terimleri'));
+    const terimler = await screen.findByRole('dialog', { name: 'Kalite terimleri' });
+    fireEvent.change(within(terimler).getByLabelText('Terim ara'), { target: { value: 'Cpk' } });
+    expect(within(terimler).queryByText('AQL')).toBeNull();
+    fireEvent.click(within(terimler).getAllByRole('button', { name: 'Kapat' }).at(-1)!);
+    await menuAc();
+    fireEvent.click(await screen.findByText('Resim işaretleri ve bayraklar'));
+    expect(within(await screen.findByRole('dialog', { name: 'Resim işaretleri ve bayraklar' })).getByText('Düzlemsellik')).toBeTruthy();
+  });
+
+  it('büyük yazı açılıp kapanır', async () => {
+    kmAc('kayitlar', OKUYAN, {});
+    await menuAc();
+    fireEvent.click(await screen.findByText('Büyük yazı ve düğme'));
+    expect(document.querySelector('.tc-km-atolye')).toBeTruthy();
+    await menuAc();
+    fireEvent.click(await screen.findByText('Büyük yazıyı kapat'));
+    expect(document.querySelector('.tc-km-atolye')).toBeNull();
   });
 });

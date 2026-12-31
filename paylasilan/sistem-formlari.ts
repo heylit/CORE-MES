@@ -7,7 +7,7 @@ import { KAPANAN_KALITE_FORMLARI } from './kapanan-kalite-formlari.ts';
 export interface SistemFormu { anahtar: string; kod: string | null; ad: string; bolum: 'kalite' | 'satin-alma' | 'satis'; yer: string; yol: `/${string}`; islem: Islem }
 
 const GKK = { bolum: 'kalite', yer: 'Kalite Merkezi, Giriş kontrolü', yol: '/kalite-merkezi/giris-kontrolu', islem: 'kalite-merkezi.onayla' } as const;
-const FORMLAR = { bolum: 'kalite', yer: 'Kalite Merkezi, Formlar', yol: '/kalite-merkezi/formlar', islem: 'kalite-merkezi.oku' } as const;
+const FORMLAR = { bolum: 'kalite', yer: 'Kalite Merkezi, Kayıtlar', yol: '/kalite-merkezi/formlar', islem: 'kalite-merkezi.oku' } as const;
 const kalite = (yer: string, yol: `/kalite-merkezi/${string}`) => ({ bolum: 'kalite', yer: `Kalite Merkezi, ${yer}`, yol, islem: 'kalite-merkezi.oku' }) as const;
 const kapanan = (kod: keyof typeof KAPANAN_KALITE_FORMLARI) => { const k = KAPANAN_KALITE_FORMLARI[kod]; return { bolum: 'kalite', yer: k.yer, yol: k.yol, islem: k.islem } as const; };
 
@@ -17,12 +17,12 @@ export const SISTEM_FORMLARI = [
   { anahtar: 'GKK-03', kod: 'GKK-03', ad: 'Mamul ve satın alınan parça giriş kontrolü', ...GKK },
   { anahtar: 'GKK-04', kod: 'GKK-04', ad: 'Sarf ve yardımcı malzeme giriş kontrolü', ...GKK },
   { anahtar: 'KF-01', kod: 'KF-01', ad: 'Uygunsuzluk raporu (NCR)', ...kalite('Uygunsuzluk', '/kalite-merkezi/uygunsuzluklar') },
-  { anahtar: 'KF-02', kod: 'KF-02', ad: '8D düzeltici faaliyet raporu', ...kalite('DÖF / 8D', '/kalite-merkezi/dof') },
-  { anahtar: 'KF-03', kod: 'KF-03', ad: 'Giriş muayene raporu', ...kalite('Muayeneler', '/kalite-merkezi/muayeneler') },
-  { anahtar: 'KF-04', kod: 'KF-04', ad: 'İlk parça muayene raporu (FAI)', ...kalite('Muayeneler', '/kalite-merkezi/muayeneler') },
-  { anahtar: 'KF-05', kod: 'KF-05', ad: 'Proses / final muayene raporu', ...kalite('Muayeneler', '/kalite-merkezi/muayeneler') },
+  { anahtar: 'KF-02', kod: 'KF-02', ad: '8D düzeltici faaliyet raporu', ...kalite('Uygunsuzluk', '/kalite-merkezi/dof') },
+  { anahtar: 'KF-03', kod: 'KF-03', ad: 'Giriş muayene raporu', ...kalite('Kayıtlar', '/kalite-merkezi/biten-muayeneler') },
+  { anahtar: 'KF-04', kod: 'KF-04', ad: 'İlk parça muayene raporu (FAI)', ...kalite('Kayıtlar', '/kalite-merkezi/biten-muayeneler') },
+  { anahtar: 'KF-05', kod: 'KF-05', ad: 'Proses / final muayene raporu', ...kalite('Kayıtlar', '/kalite-merkezi/biten-muayeneler') },
   { anahtar: 'KF-06', kod: 'KF-06', ad: 'Cihaz kayıt ve kalibrasyon kartı', ...kalite('Ölçü aletleri', '/kalite-merkezi/cihazlar') },
-  { anahtar: 'KF-07', kod: 'KF-07', ad: 'Tedarikçi değerlendirme kartı', ...kalite('Tedarikçiler', '/kalite-merkezi/tedarikciler') },
+  { anahtar: 'KF-07', kod: 'KF-07', ad: 'Tedarikçi değerlendirme kartı', ...kalite('Göstergeler', '/kalite-merkezi/tedarikciler') },
   { anahtar: 'KF-08', kod: 'KF-08', ad: 'FOD kontrol listesi', ...FORMLAR },
   { anahtar: 'KF-09', kod: 'KF-09', ad: 'Sahte parça önleme kontrol listesi', ...FORMLAR },
   { anahtar: 'KF-10', kod: 'KF-10', ad: 'Konfigürasyon değişiklik talebi (ECR)', ...kapanan('KF-10') },
@@ -45,6 +45,6 @@ export const SISTEM_FORMU_ANAHTARLARI = SISTEM_FORMLARI.map((f) => f.anahtar) as
 const KODLAR: ReadonlySet<string> = new Set(SISTEM_FORMLARI.flatMap((f) => (f.kod === null ? [] : [numaraAnahtari(f.kod)])));
 export const sistemKoduMu = (numara: string): boolean => KODLAR.has(numaraAnahtari(numara));
 
-// Boş hâli Kalite Merkezi'nin Formlar sayfasında basılır; oraya taşınmış (kapanan) formun ve ticari belgelerin boş hâli yoktur.
+// Boş hâli Kalite Merkezi'nin Kayıtlar sayfasında basılır; oraya taşınmış (kapanan) formun ve ticari belgelerin boş hâli yoktur.
 export const bosFormYolu = (f: SistemFormu): string | null =>
-  (f.bolum !== 'kalite' || f.kod === null || Object.hasOwn(KAPANAN_KALITE_FORMLARI, f.kod) ? null : `/kalite-merkezi/formlar?form-ara=${encodeURIComponent(f.kod)}`);
+  (f.bolum !== 'kalite' || f.kod === null || Object.hasOwn(KAPANAN_KALITE_FORMLARI, f.kod) ? null : `/kalite-merkezi/kayitlar?form-ara=${encodeURIComponent(f.kod)}`);

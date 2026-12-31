@@ -40,7 +40,7 @@ const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde)
 function ac(k: TestKullanicisi, d: PpapDosyaCevabi, paketler: PpapPaketOzeti[], donmus: PpapDosyaCevabi = d) {
   const yazmalar: { yol: string; govde: unknown }[] = [];
   const okunan: string[] = [];
-  kmAc('ppap', k, {}, { uc: (yontem, yol, govde) => {
+  kmAc('parcalar?dosya=7', k, {}, { parcalar: [{ malzemeNo: 40, kod: 'ORN-001', ad: 'ORN- Flanş', aktif: true }], uc: (yontem, yol, govde) => {
     if (!yol.startsWith('/kalite-merkezi/ppap')) return null;
     if (yol === '/kalite-merkezi/ppap/7/paketler') return json({ paketler });
     if (/^\/kalite-merkezi\/ppap\/7\/paketler\/\d+$/.test(yol) && yontem === 'GET') {
@@ -54,7 +54,6 @@ function ac(k: TestKullanicisi, d: PpapDosyaCevabi, paketler: PpapPaketOzeti[], 
   return { yazmalar, okunan };
 }
 const ozet = async () => {
-  fireEvent.click(await screen.findByText('PPAP-7'));
   return screen.findByRole('region', { name: 'Dosya özeti' });
 };
 
@@ -230,14 +229,12 @@ describe('PPAP kapanmış dosya (4206 D5)', () => {
 describe('PPAP paket şeridinde gönderim satırı (4206 D5)', () => {
   test('kararsız gönderim "bekleniyor" der, onay düğmesi yok; kararda rozet, karar veren, not ve imzalı PSW indirmesi (uzantı içerikten)', async () => {
     ac(OKUYAN, dosya('gonderildi'), [paket(GONDERILMIS)]);
-    fireEvent.click(await screen.findByText('PPAP-7'));
     let g = await screen.findByRole('group', { name: 'Gönderim' });
     expect(g.textContent).toContain('P2 gönderildi: Deneme Mühendis · ');
     expect(within(g).getByText('Müşteri kararı bekleniyor')).toBeTruthy();
     expect(screen.queryByText('Onay bekliyor')).toBeNull();
     cleanup(); vi.unstubAllGlobals();
     ac(OKUYAN, { ...dosya('sartli') }, [paket({ ...GONDERILMIS, musteriKarari: 'sartli', musteriKararNotu: 'ORN- 3 numaralı ölçüye sapma', kararVerenAd: 'Deneme Karar', kararZamani: '2026-12-06T15:00:00.000Z', musteriPswVar: true })]);
-    fireEvent.click(await screen.findByText('PPAP-7'));
     g = await screen.findByRole('group', { name: 'Gönderim' });
     expect(within(g).getByText('Şartlı onay')).toBeTruthy();
     expect(g.textContent).toContain('Deneme Karar · ');
@@ -249,7 +246,6 @@ describe('PPAP paket şeridinde gönderim satırı (4206 D5)', () => {
 
   test('imzalı PSW eklenmemiş kararda indirme düğmesi yok', async () => {
     ac(OKUYAN, dosya('onaylandi'), [paket({ ...GONDERILMIS, musteriKarari: 'onaylandi', kararVerenAd: 'Deneme Karar', kararZamani: '2026-12-06T15:00:00.000Z', musteriPswVar: false })]);
-    fireEvent.click(await screen.findByText('PPAP-7'));
     const g = await screen.findByRole('group', { name: 'Gönderim' });
     expect(within(g).getByText('Onaylandı')).toBeTruthy();
     expect(within(g).queryByRole('button', { name: 'İmzalı PSW' })).toBeNull();
@@ -257,7 +253,6 @@ describe('PPAP paket şeridinde gönderim satırı (4206 D5)', () => {
 
   test('gönderilmiş dosyada onaysız kalmış paket "Onaysız" der (bekleyen onay yok); gönderim yoksa satır yok', async () => {
     ac(MUHENDIS, dosya('gonderildi'), [paket({ onaylayanAd: null, onaylandi: null, pdfOzeti: null })]);
-    fireEvent.click(await screen.findByText('PPAP-7'));
     const s = await screen.findByRole('region', { name: 'Gönderim paketleri' });
     expect(await within(s).findByText('Onaysız')).toBeTruthy();
     expect(within(s).queryByText('Onay bekliyor')).toBeNull();

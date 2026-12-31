@@ -102,6 +102,8 @@ const ICERIK: Record<number, unknown> = {
 };
 
 async function sahte(page: Page): Promise<void> {
+  // Dosya parçasının sayfasında açılır; parça malzeme kartından gelir.
+  await page.route('**/api/kalite-merkezi/parca-kaynaklari?*', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 40, kod: 'ORN-001', ad: 'ORN- Flanş', aktif: true }] } }));
   await page.route(/\/api\/kalite-merkezi\/ppap(\?.*)?$/, (r) => r.fulfill({ json: { dosyalar: [DOSYA.dosya] } }));
   await page.route('**/api/kalite-merkezi/ppap/7', (r) => r.fulfill({ json: DOSYA }));
   await page.route(/\/api\/kalite-merkezi\/ppap\/7\/ogeler\/\d+\/icerik$/, (r) => {
@@ -129,8 +131,7 @@ async function paketSahte(page: Page, yazmalar: unknown[], bekle?: Promise<void>
 test.use({ hesap: 'ornek.yonetici' });
 test('PPAP öğe ayrıntısında balon listesi, MSA ve numuneler tablo olarak görünür; taşma yok, yazma yok', async ({ page, ag, ac }, bilgi) => {
   await sahte(page);
-  await ac('/kalite-merkezi/ppap');
-  await page.getByText('PPAP-7').first().click();
+  await ac('/kalite-merkezi/parcalar?dosya=7');
   const nav = page.getByRole('navigation', { name: 'PPAP öğeleri' });
   await expect(nav).toBeVisible();
   const genis = (page.viewportSize()?.width ?? 0) >= 768;
@@ -177,8 +178,7 @@ test('PPAP 7, 9, 11: yayın ve numune seçimi sürümle yazılır, ölçümler v
     secimler.push({ oge: n, govde: r.request().postDataJSON() as unknown });
     return r.fulfill({ json: { icerik: ICERIK[n] } });
   });
-  await ac('/kalite-merkezi/ppap');
-  await page.getByText('PPAP-7').first().click();
+  await ac('/kalite-merkezi/parcalar?dosya=7');
   const nav = page.getByRole('navigation', { name: 'PPAP öğeleri' });
   const genis = (page.viewportSize()?.width ?? 0) >= 768;
   const sec = async (ad: string) => {
@@ -224,8 +224,7 @@ test('PPAP 7 ve 9: gönderilen dosyada seçim düğmesi ve işaret kutusu yok', 
     const n = Number(/ogeler\/(\d+)\//.exec(r.request().url())?.[1]);
     return r.fulfill({ json: { icerik: { ...(ICERIK[n] as object), kapali: true } } });
   });
-  await ac('/kalite-merkezi/ppap');
-  await page.getByText('PPAP-7').first().click();
+  await ac('/kalite-merkezi/parcalar?dosya=7');
   const nav = page.getByRole('navigation', { name: 'PPAP öğeleri' });
   const genis = (page.viewportSize()?.width ?? 0) >= 768;
   const sec = async (ad: string) => {
@@ -244,8 +243,7 @@ test('PPAP 7 ve 9: gönderilen dosyada seçim düğmesi ve işaret kutusu yok', 
 // 4206 D2a: 5 proses akışı, 6 PFMEA, 16 ölçü aletleri ve bağlama; okuma, yazma yok.
 test('PPAP 5, 6, 10, 16: rota adımları, PFMEA zincirleri, malzeme partileri ve ölçü aletleri tablo olarak görünür; taşma yok, yazma yok', async ({ page, ag, ac }, bilgi) => {
   await sahte(page);
-  await ac('/kalite-merkezi/ppap');
-  await page.getByText('PPAP-7').first().click();
+  await ac('/kalite-merkezi/parcalar?dosya=7');
   const nav = page.getByRole('navigation', { name: 'PPAP öğeleri' });
   await expect(nav).toBeVisible();
   const genis = (page.viewportSize()?.width ?? 0) >= 768;
@@ -316,8 +314,7 @@ test('PPAP 5, 6, 10, 16: rota adımları, PFMEA zincirleri, malzeme partileri ve
 // 4206 D2b-2b: öğe 2 değişiklik kayıtları tablo; sınır notu; değişiklik okuyamayana yalnız toplam. Üç genişlikte taşma yok.
 test('PPAP 2 değişiklik kayıtları: tablo, durum adı, sınır notu; okuyamayana yalnız toplam; taşma yok', async ({ page, ac }, bilgi) => {
   await sahte(page);
-  await ac('/kalite-merkezi/ppap');
-  await page.getByText('PPAP-7').first().click();
+  await ac('/kalite-merkezi/parcalar?dosya=7');
   const sec = async () => {
     if (await page.getByRole('button', { name: 'Öğeler' }).isVisible()) await page.getByRole('button', { name: 'Öğeler' }).click();
     await page.getByRole('navigation', { name: 'PPAP öğeleri' }).getByText('ORN- öğe 2', { exact: true }).click();
@@ -347,8 +344,7 @@ test('PPAP 2 değişiklik kayıtları: tablo, durum adı, sınır notu; okuyamay
   expect((await tasmaOlc(page)).belge, 'yatay taşma (değişiklik)').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('ppap-degisiklik.png'), fullPage: true });
   await page.route(/\/api\/kalite-merkezi\/ppap\/7\/ogeler\/2\/icerik$/, (r) => r.fulfill({ json: { icerik: { tur: 'degisiklik', bagli: true, toplam: 51 } } }));
-  await page.reload();
-  await page.getByText('PPAP-7').first().click();
+  await ac('/kalite-merkezi/parcalar?dosya=7');
   await sec();
   await expect(page.getByText('51 değişiklik kaydı; ayrıntıyı değişiklik okuma izni olan görür.')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Değişiklik kayıtları' })).toHaveCount(0);
@@ -359,8 +355,7 @@ test('PPAP 10 sertifika dosyası: stok okuyamayan yalnız belge sayısını gör
   await sahte(page);
   const on = ICERIK[10] as { satirlar: Record<string, unknown>[] };
   await page.route(/\/api\/kalite-merkezi\/ppap\/7\/ogeler\/10\/icerik$/, (r) => r.fulfill({ json: { icerik: { ...on, satirlar: on.satirlar.map(({ belgeler: _b, ...x }) => x) } } }));
-  await ac('/kalite-merkezi/ppap');
-  await page.getByText('PPAP-7').first().click();
+  await ac('/kalite-merkezi/parcalar?dosya=7');
   if (await page.getByRole('button', { name: 'Öğeler' }).isVisible()) await page.getByRole('button', { name: 'Öğeler' }).click();
   await page.getByRole('navigation', { name: 'PPAP öğeleri' }).getByText('Malzeme ve performans test kayıtları', { exact: true }).click();
   const malzeme = page.getByRole('table', { name: 'Malzeme partileri' });
@@ -376,8 +371,7 @@ test.describe('PPAP 16 dar ekran büyük yazı', () => {
   test('kalibrasyon rozeti taşmaz, vade bölünmez', async ({ page, ac }) => {
     await sahte(page);
     await yazi130(page);
-    await ac('/kalite-merkezi/ppap');
-    await page.getByText('PPAP-7').first().click();
+    await ac('/kalite-merkezi/parcalar?dosya=7');
     if (await page.getByRole('button', { name: 'Öğeler' }).isVisible()) await page.getByRole('button', { name: 'Öğeler' }).click();
     await page.getByRole('navigation', { name: 'PPAP öğeleri' }).getByText('Kontrol aparatları', { exact: true }).click();
     const rozet = page.locator('.km-ppap-kalibrasyon .tc-rozet', { hasText: 'Vadesi yaklaşıyor' });
@@ -403,8 +397,7 @@ test('PPAP ek öğesi: ekler, indirme, ekleme ve kaldırma sürümle; gerekmez g
     ekYazmalari.push({ yol, govde: r.request().postDataJSON() as unknown });
     return r.fulfill({ json: { icerik: ICERIK[3] } });
   });
-  await ac('/kalite-merkezi/ppap');
-  await page.getByText('PPAP-7').first().click();
+  await ac('/kalite-merkezi/parcalar?dosya=7');
   const nav = page.getByRole('navigation', { name: 'PPAP öğeleri' });
   const genis = (page.viewportSize()?.width ?? 0) >= 768;
   const sec = async (ad: string) => {
@@ -448,8 +441,7 @@ test('PPAP paket şeridi: son paket, sayı; Paketi hazırla sürümle yazar ve P
   const yazmalar: unknown[] = [];
   let birak = (): void => undefined;
   await paketSahte(page, yazmalar, new Promise<void>((t) => { birak = t; }));
-  await ac('/kalite-merkezi/ppap');
-  await page.getByText('PPAP-7').first().click();
+  await ac('/kalite-merkezi/parcalar?dosya=7');
   const serit = page.getByRole('region', { name: 'Gönderim paketleri' });
   await expect(serit.getByText('P1', { exact: true })).toBeVisible();
   await expect(serit.getByText('hazırlayan: ORN- Deneme Mühendis')).toBeVisible();
@@ -473,8 +465,7 @@ test.describe('PPAP paket şeridi dar ekran büyük yazı', () => {
     await sahte(page);
     await paketSahte(page, []);
     await yazi130(page);
-    await ac('/kalite-merkezi/ppap');
-    await page.getByText('PPAP-7').first().click();
+    await ac('/kalite-merkezi/parcalar?dosya=7');
     const serit = page.getByRole('region', { name: 'Gönderim paketleri' });
     await serit.getByRole('button', { name: 'Paketi hazırla' }).click();
     await expect(serit.getByText('ORN- Uzun Adlı Kalite Planlama Mühendisi')).toBeVisible();
@@ -522,8 +513,7 @@ test('PPAP paket PDF: PDF üret yükler ve son pakete yazar, PDF indir gelir; i�
     paketler[0] = { ...paketler[0]!, pdfOzeti: (r.request().postDataJSON() as { ozet: string }).ozet };
     return r.fulfill({ json: { paketler } });
   });
-  await ac('/kalite-merkezi/ppap');
-  await page.getByText('PPAP-7').first().click();
+  await ac('/kalite-merkezi/parcalar?dosya=7');
   const serit = page.getByRole('region', { name: 'Gönderim paketleri' });
   await expect(serit.getByText('PDF için önce paket onaylanır')).toBeVisible();
   await expect(serit.getByRole('button', { name: 'PDF üret' })).toHaveCount(0);
@@ -584,8 +574,7 @@ test('PPAP PSW bilgileri: müşteri aranıp seçilir, sipariş no ve ağırlık 
   await sahte(page);
   const yazmalar: unknown[] = [];
   await pswSahte(page, yazmalar);
-  await ac('/kalite-merkezi/ppap');
-  await page.getByText('PPAP-7').first().click();
+  await ac('/kalite-merkezi/parcalar?dosya=7');
   const satir = page.getByRole('region', { name: 'PSW bilgileri' });
   await satir.getByRole('button', { name: 'Düzenle' }).click();
   const pencere = page.getByRole('dialog', { name: 'PSW bilgileri' });
@@ -619,8 +608,7 @@ test.describe('PPAP PSW bilgileri dar ekran büyük yazı', () => {
     await sahte(page);
     await pswSahte(page, []);
     await yazi130(page);
-    await ac('/kalite-merkezi/ppap');
-    await page.getByText('PPAP-7').first().click();
+    await ac('/kalite-merkezi/parcalar?dosya=7');
     const satir = page.getByRole('region', { name: 'PSW bilgileri' });
     await satir.getByRole('button', { name: 'Düzenle' }).click();
     const pencere = page.getByRole('dialog', { name: 'PSW bilgileri' });
@@ -673,8 +661,7 @@ async function gonderimAkisi(page: Page, ac: AcFn, cek: (ad: string) => Promise<
     paketler[0] = { ...paketler[0]!, musteriKarari: g.karar, musteriKararNotu: g.not, kararVerenAd: 'ORN- Deneme Onaylayan', kararZamani: '2026-12-08T14:00:00.000Z', musteriPswVar: g.ek !== null };
     return r.fulfill({ json: d });
   });
-  await ac('/kalite-merkezi/ppap');
-  await page.getByText('PPAP-7').first().click();
+  await ac('/kalite-merkezi/parcalar?dosya=7');
   const ozet = page.getByRole('region', { name: 'Dosya özeti' });
   const serit = page.getByRole('region', { name: 'Gönderim paketleri' });
   await expect(ozet.getByLabel('PSW durumu')).toHaveCount(0);

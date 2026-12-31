@@ -1,3 +1,4 @@
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import type { KaliteMerkeziKoleksiyonu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 
 // Kayıt gövdesi uygulamanın JSON nesnesidir ve sunucuda şeması yoktur (Arkon kalıbı, 204 a): alan adları uygulamanındır, hepsi
@@ -10,6 +11,8 @@ export interface KmKayit {
   _surum?: number | undefined;
   // Son yazılışı (sunucunun saati); gövdeye girmez. Bu oturumda yazılan kayıtta akış yenilenene kadar yoktur.
   _degisti?: string | undefined;
+  // Açan ve son düzenleyen; gövdeye girmez.
+  _iz?: KayitIzi | undefined;
   guncelleme?: string;
   // Eski "Arşive al" işlemi; yeni yazan yok, kapalı kayıtta Arşiv süzgeci okur.
   arsiv?: boolean;
@@ -145,8 +148,7 @@ export interface KmKoleksiyonTipleri {
 
 // Görünüm anahtarı ikinci menü yolunun son parçasıdır (paylasilan/sayfalar/kalite-merkezi.ts); Kalite işleri köktür.
 export const KM_GORUNUMLERI = [
-  'bugun', 'parcalar', 'ppap', 'resimler', 'kutuphane', 'muayeneler', 'giris-kontrolu', 'hatali-parcalar', 'bakilacak-isler', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'vir', 'dof',
-  'biten-muayeneler', 'cihazlar', 'alet-turleri', 'tedarikciler', 'belgeler', 'formlar', 'terimler', 'gostergeler',
+  'bugun', 'giris-kontrolu', 'hatali-parcalar', 'bakilacak-isler', 'lot-kabul', 'is-emirleri', 'uygunsuzluklar', 'parcalar', 'resimler', 'cihazlar', 'alet-turleri', 'kayitlar', 'gostergeler',
 ] as const;
 export type KmGorunum = (typeof KM_GORUNUMLERI)[number];
 
@@ -155,5 +157,7 @@ export interface KmGecis {
   ac?: string;
   on?: Record<string, unknown>;
   parca?: string;
+  // Yalnız `parca` ile: parça sayfasının açılacak sekmesi.
+  sekme?: string;
 }
 export const YENI_KAYIT = 'yeni';

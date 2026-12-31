@@ -303,33 +303,36 @@ describe('Emirde iç ve dış üretim', () => {
 describe('İzleme ayrıntısında adım durumu (1787c)', () => {
   it('izlemede her adımın durumu, sağlamı ve karar bekleyeni görünür; alt parça adımı dal etiketi taşır', async () => {
     sunucuKur(OKUYUCU, yollar([
-      adim(1010, { durum: 'tamam', saglamAdet: 8, dal: { ad: 'K1', malzeme: { id: 77, kod: 'DNM-ALT', ad: 'Deneme burç' }, kaynakOpNo: 10 } }),
+      adim(1010, { sira: 1, durum: 'tamam', saglamAdet: 8, dal: { ad: 'K1', malzeme: { id: 77, kod: 'DNM-ALT', ad: 'Deneme burç' }, kaynakOpNo: 10 } }),
       adim(30, { durum: 'calisiyor', saglamAdet: null, kararBekliyor: 3, dal: null }),
       adim(40, { kararBekliyor: 0, dal: null }),
     ]));
     ac(ekran, '/uretim-emirleri/3');
     const tablo = await screen.findByRole('table', { name: 'İş emirleri' });
     const satirlar = (await within(tablo).findAllByRole('row')).slice(1);
+    // 5765: alt parça kendi başlığının altında, rotasındaki OP'siyle; ardından mamulün başlığı ve kendi işlemleri.
     expect(within(satirlar[0]!).getByText('K1')).toBeTruthy();
-    expect(within(satirlar[0]!).getByText('DNM-ALT · rotada OP 10')).toBeTruthy();
-    expect(within(satirlar[0]!).getByText('Bitti')).toBeTruthy();
-    expect(within(satirlar[1]!).getByText('Üretimde')).toBeTruthy();
-    expect(within(satirlar[1]!).getByText('Karar bekleyen 3')).toBeTruthy();
-    expect(within(satirlar[2]!).getByText('Başlayabilir')).toBeTruthy();
-    expect(within(satirlar[2]!).queryByText(/karar bekleyen/)).toBeNull();
+    expect(within(satirlar[0]!).getByText('DNM-ALT')).toBeTruthy();
+    expect(within(satirlar[1]!).getByText('iş 1010')).toBeTruthy();
+    expect(within(satirlar[1]!).getByText('Bitti')).toBeTruthy();
+    expect(within(satirlar[2]!).getByText('Mamul')).toBeTruthy();
+    expect(within(satirlar[3]!).getByText('Üretimde')).toBeTruthy();
+    expect(within(satirlar[3]!).getByText('Karar bekleyen 3')).toBeTruthy();
+    expect(within(satirlar[4]!).getByText('Başlayabilir')).toBeTruthy();
+    expect(within(satirlar[4]!).queryByText(/karar bekleyen/)).toBeNull();
   });
 
   it('K21 a: alt parçası bitmemiş montaj adımı uyarı taşır; eksik yoksa uyarı yok', async () => {
     const alt = { ad: 'K1', malzeme: { id: 77, kod: 'DNM-ALT', ad: 'Deneme burç' } };
     sunucuKur(OKUYUCU, yollar([
-      adim(1020, { dal: { ...alt, kaynakOpNo: 20 }, eksikAltParcalar: [] }),
+      adim(1020, { sira: 1, dal: { ...alt, kaynakOpNo: 20 }, eksikAltParcalar: [] }),
       adim(40, { durum: 'calisiyor', eksikAltParcalar: [alt] }),
     ]));
     ac(ekran, '/uretim-emirleri/3');
     const tablo = await screen.findByRole('table', { name: 'İş emirleri' });
     const satirlar = (await within(tablo).findAllByRole('row')).slice(1);
-    expect(within(satirlar[1]!).getByText('Alt parça bekleniyor: K1 DNM-ALT')).toBeTruthy();
-    expect(within(satirlar[0]!).queryByText(/Alt parça bekleniyor/)).toBeNull();
+    expect(satirlar[3]!.textContent).toContain('Alt parça bekleniyor: K1 DNM-ALT');
+    expect(within(satirlar[1]!).queryByText(/Alt parça bekleniyor/)).toBeNull();
   });
 
   it('emrin evinde (Reçete ve Rota) tablo değişmez: durum ve sağlam sütunu, dal etiketi yok', async () => {

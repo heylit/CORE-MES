@@ -290,8 +290,8 @@ test.describe('M2 katalog', () => {
     expect(olcu.rozetBuyukHarf).toBe('none');
   });
 
-  // 3839 a: satır malzemenin kendi sayfasını açar; sekmeler kendi modülünün ucundan okur, geri bağlantısı aramayı korur.
-  test('malzeme sayfası satırdan açılır, sekmeler ve sayfa taşmaz, geri bağlantısı aramayla kataloga döner', async ({ page, ac }) => {
+  // 3839 a: satır malzemenin kendi sayfasını açar; sekmeler kendi modülünün ucundan okur, geri tuşu aramayı korur.
+  test('malzeme sayfası satırdan açılır, sekmeler ve sayfa taşmaz, geri tuşu aramayla kataloga döner', async ({ page, ac }) => {
     await ac('/malzemeler');
     await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
     await malzemeKartiAc(page, 'ORNEK Yuvarlak çubuk Ø50');
@@ -314,15 +314,7 @@ test.describe('M2 katalog', () => {
     await expect(page).toHaveURL(/[?&]sekme=stok/);
     await expect(sayfa.getByRole('tabpanel', { name: 'Stok ve ihtiyaç' })).toBeVisible();
     await tasmaz(page);
-    // 3854: Satış sekmesi siparis ve teklif listesini kartla süzer; iki tablo da dar ekranda taşmaz.
-    await sayfa.getByRole('tab', { name: 'Satış' }).click();
-    await expect(page).toHaveURL(/[?&]sekme=satis/);
-    const satis = sayfa.getByRole('tabpanel', { name: 'Satış' });
-    await expect(satis.getByRole('heading', { name: 'Satış siparişleri' })).toBeVisible();
-    await expect(satis.getByRole('heading', { name: 'Teklifler' })).toBeVisible();
-    await expect(satis.getByRole('alert')).toHaveCount(0);
-    await tasmaz(page);
-    await sayfa.getByRole('button', { name: 'Malzeme Kataloğu' }).click();
+    await page.goBack();
     await expect(page.getByRole('searchbox', { name: 'Katalogda ara' })).toHaveValue('ORNEK Yuvarlak');
   });
 
@@ -336,16 +328,16 @@ test.describe('M2 katalog', () => {
     await expect(page.getByRole('region', { name: 'Malzeme sayfası' })).toBeVisible();
   });
 
-  // 3855: Üretim sekmesi rotaların altında ürünün üretim emirlerini verir; dar ekranda taşmaz.
-  test('malzeme sayfasının Üretim sekmesi rotaları ve üretim emirlerini hatasız gösterir', async ({ page, ac }) => {
+  // 3854, 3855: üretilen kartta rotalar, üretim emirleri, siparişler ve teklifler aynı sekmededir; dar ekranda taşmaz.
+  test('malzeme sayfasının Üretim ve satış sekmesi rota, emir, sipariş ve teklifi hatasız gösterir', async ({ page, ac }) => {
     await ac('/malzemeler');
-    await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
-    await malzemeKartiAc(page, 'ORNEK Yuvarlak çubuk Ø50');
+    await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Flanş');
+    await malzemeKartiAc(page, 'ORNEK Flanş');
     const sayfa = page.getByRole('region', { name: 'Malzeme sayfası' });
-    await sayfa.getByRole('tab', { name: 'Üretim' }).click();
-    const uretim = sayfa.getByRole('tabpanel', { name: 'Üretim' });
-    await expect(uretim.getByRole('heading', { name: 'Rotalar' })).toBeVisible();
-    await expect(uretim.getByRole('heading', { name: 'Üretim emirleri' })).toBeVisible();
+    await sayfa.getByRole('tab', { name: 'Üretim ve satış' }).click();
+    await expect(page).toHaveURL(/[?&]sekme=islem/);
+    const uretim = sayfa.getByRole('tabpanel', { name: 'Üretim ve satış' });
+    for (const ad of ['Rotalar', 'Üretim emirleri', 'Satış siparişleri', 'Teklifler']) await expect(uretim.getByRole('heading', { name: ad })).toBeVisible();
     await expect(uretim.getByRole('alert')).toHaveCount(0);
     await uretim.getByRole('checkbox', { name: 'Bitenler de' }).check();
     await expect(uretim.getByRole('alert')).toHaveCount(0);

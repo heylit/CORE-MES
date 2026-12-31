@@ -173,7 +173,8 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
   };
   const kataloga = (durum: 'taslak' | 'onayda' | null) => {
     katalogDurumunuSakla({ ara: '', sec: durum === null ? {} : { onay: [durum] }, sayfa: 1, siralama: null, acilan: '' }, []);
-    void yonlendir(`${YENI_KOK}${katalogaDonuluyor()}`);
+    katalogaDonuluyor();
+    void yonlendir(YENI_KOK);
   };
   const kaldir = () => { t.kayitYaz(bosluEkle(satirlar.filter((s) => s.kod === undefined))); };
 

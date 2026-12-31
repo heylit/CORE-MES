@@ -55,7 +55,7 @@ const yerKontrolSayisi = (r: KmResim): number => r.balonlar.filter((b) => b.yerK
 
 export const ResimVeModellerSayaci: KmSayaci = null;
 
-export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEylem }: EkranOzellikleri) {
+export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, atolyeDegistir }: EkranOzellikleri) {
   const [adres, adresYaz] = useSearchParams();
   const malzemeNo = Number(adres.get('parca')) || null;
   const emirKimligi = adres.get('emir');
@@ -319,17 +319,16 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
     }] : []),
     ...(resim ? [{ anahtar: 'cmm-plan', baslik: 'CMM ölçüm planı', simge: 'printer' as const, sec: () => { cmmYaz('plan'); } }] : []),
     { anahtar: 'okuma', baslik: okumaAcik ? 'Okuma ayarlarını kapat' : 'Okuma ayarları', simge: 'gear', sec: () => { okumaAcikYaz((a) => !a); } },
-    ...(ustEylem ? [{ anahtar: 'atolye', baslik: atolye ? 'Büyük yazıyı kapat' : 'Büyük yazı', simge: 'tool' as const, sec: ustEylem.atolyeDegistir }] : []),
+    ...(atolyeDegistir ? [{ anahtar: 'atolye', baslik: atolye ? 'Büyük yazıyı kapat' : 'Büyük yazı', simge: 'tool' as const, sec: atolyeDegistir }] : []),
   ];
-  // Parça seçilmemişken sayfa şeridi yoktur: parça seçimi, yeni kayıt ve "Daha" resmin yerindeki şeritte kalır.
+  // Parça seçilmemişken sayfa şeridi yoktur: parça seçimi ve "Daha" resmin yerindeki şeritte kalır.
   const cubukDugmeleri = (
     <>
       {cekmeceDugmesi('parca', 'box', 'Parça')}
-      {ustEylem?.yeni ? <Menu etiket="Yeni kayıt" simge="plus" ogeler={ustEylem.yeni} /> : null}
       <Menu etiket="Daha fazla" simge="more" ogeler={dahaOgeleri} />
     </>
   );
-  // Sayfa şeridi (4307 c): sayfanın kendi işleri (parça kimliği, resim seçimi, yeni, daha) resmin araçlarından ayrıdır; resim şeridinde yalnız çizim araçları kalır.
+  // Sayfa şeridi (4307 c): sayfanın kendi işleri (parça kimliği, resim seçimi, daha) resmin araçlarından ayrıdır; resim şeridinde yalnız çizim araçları kalır.
   const resimOgeleri: MenuOgesi[] = [
     ...resimler.map((r) => ({
       anahtar: `r${String(r.id)}`, baslik: `${r.id === resim?.id ? '● ' : ''}${r.ad}${r.revizyon ? ` · Rev ${r.revizyon}` : ''}${r.eski ? ' (eski)' : ''}`,
@@ -348,7 +347,6 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
           metin={<span className="km-st-serit-resim"><span className="km-st-serit-ad">{resim.ad}</span>{resim.revizyon ? <span className="km-st-serit-rev">Rev {resim.revizyon}</span> : null}<small>{String(resimler.length)}</small></span>} />
       ) : null}
       <span className="km-st-serit-bosluk" />
-      {ustEylem?.yeni ? <Menu etiket="Yeni kayıt" simge="plus" ogeler={ustEylem.yeni} /> : null}
       <Menu etiket="Daha fazla" simge="more" ogeler={dahaOgeleri} />
     </div>
   );

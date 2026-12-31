@@ -11,12 +11,13 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { ELLE_YAZILIR, STATU, isEmriKomutu } from './adim-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { isAdi } from './dal-gruplari.ts';
 import { SonDurumPenceresi, SonDurumSatiri } from './SonDurum.tsx';
 import './durum-hucreleri.css';
 
 // 5656: emrin ve iş emrinin Durum ile Son durum hücresi. Otomatik durum hep okunur; elle yazılan onun yerine değil, onunla birlikte görünür.
 type MatrisAdimi = AdimMatrisiCevabi['emirler'][number]['adimlar'][number];
-export type StatuAdimi = Pick<MatrisAdimi, 'isEmriId' | 'opNo' | 'ad' | 'sistemStatusu' | 'elle'>;
+export type StatuAdimi = Pick<MatrisAdimi, 'isEmriId' | 'opNo' | 'ad' | 'dal' | 'sistemStatusu' | 'elle'>;
 type Elle = Omit<EmirElle, 'id'>;
 
 export interface StatuHucresiOzellikleri {
@@ -38,7 +39,7 @@ export interface StatuHucresiOzellikleri {
   ayrinti?: ReactNode;
 }
 
-const adimAdi = (emirNo: string, adim: StatuAdimi | null): string => (adim === null ? emirNo : `${emirNo} · OP ${String(adim.opNo)} ${adim.ad}`);
+const adimAdi = (emirNo: string, adim: StatuAdimi | null): string => (adim === null ? emirNo : `${emirNo} · ${isAdi(adim, adim.ad)}`);
 const kimZaman = (e: Elle): string => `${e.kisiAdi ?? 'Kişi'} · ${zamanMetni(e.zaman)}`;
 
 function yazmaDurumu({ emirDurumu, adim, elle, engel }: Pick<StatuHucresiOzellikleri, 'emirDurumu' | 'adim' | 'elle' | 'engel'>): { yaz: string | null; kaldirilir: boolean } {

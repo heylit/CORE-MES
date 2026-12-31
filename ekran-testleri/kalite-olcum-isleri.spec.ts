@@ -40,17 +40,17 @@ for (const buyuk of [false, true]) {
     if (buyuk) await yazi130(page);
     const kararlar = await sahte(page);
     await ac('/kalite-merkezi');
-    const liste = page.getByRole('region', { name: 'Kalite işleri' });
+    const liste = page.getByRole('table', { name: 'Kalite işleri' });
     const satir = (no: string) => liste.getByRole('row').filter({ hasText: no });
     await expect(satir('ORN-UE-0101')).toContainText('5/5 ölçü, 1 sınır dışı');
-    await expect(satir('ORN-UE-0102').getByRole('button', { name: 'Onayla' })).toHaveCount(0);
-    await expect(satir('ORN-UE-0103').getByRole('button', { name: 'Onayla' })).toBeVisible();
+    await expect(satir('ORN-UE-0102')).toContainText('Üretimi durduruyor');
+    await expect(satir('ORN-UE-0103')).toContainText('Üretimi durduruyor');
     expect((await tasmaOlc(page)).belge).toBe(0);
 
-    await satir('ORN-UE-0101').getByRole('button', { name: 'Aç' }).click();
+    await satir('ORN-UE-0101').click();
     const olcum = page.getByRole('dialog', { name: 'Ölçüm · ORN-UE-0101 · Op 20' });
     await expect(olcum.getByText('20,05')).toBeVisible();
-    for (const ad of ['Ölç', 'Reddet', 'Sapmayla onayla']) await expect(olcum.getByRole('button', { name: ad, exact: true })).toBeInViewport({ ratio: 1 });
+    for (const ad of ['Ölç', 'Reddet ve sıradaki', 'Sapmayla onayla ve sıradaki']) await expect(olcum.getByRole('button', { name: ad, exact: true })).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
     await olcum.getByRole('button', { name: 'Reddet' }).click();
     await expect(olcum.getByText('Gerekçe yazın.')).toBeInViewport({ ratio: 1 });
@@ -65,7 +65,7 @@ for (const buyuk of [false, true]) {
     await expect(olcum.getByLabel(/Gerekçe/)).toHaveValue('ORN- delik büyük');
     await olcum.getByRole('button', { name: 'Kapat' }).click();
 
-    await satir('ORN-UE-0102').getByRole('button', { name: /ilk parça ölçülerini aç/ }).click();
+    await satir('ORN-UE-0102').click();
     const ilk = page.getByRole('dialog', { name: 'İlk parça · ORN-UE-0102 · Op 20' });
     await expect(ilk.getByText('Ölçülmedi')).toHaveCount(2);
     // Değer rozeti dar satırda büzülmez: yazı rozetten taşmaz.
@@ -76,7 +76,7 @@ for (const buyuk of [false, true]) {
     await expect(ilk.getByLabel('Ölçülen değer')).toBeInViewport({ ratio: 1 });
     await ilk.getByRole('button', { name: /M8 diş mastarı/ }).click();
     await expect(ilk.getByRole('button', { name: 'Geçmez', exact: true })).toBeInViewport({ ratio: 1 });
-    for (const ad of ['Ölç', 'Reddet', 'Gerekçeyle onayla']) await expect(ilk.getByRole('button', { name: ad, exact: true })).toBeInViewport({ ratio: 1 });
+    for (const ad of ['Ölç', 'Reddet ve sıradaki', 'Gerekçeyle onayla ve sıradaki']) await expect(ilk.getByRole('button', { name: ad, exact: true })).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
   });
 }

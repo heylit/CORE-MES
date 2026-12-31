@@ -3,11 +3,11 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { KmHataliBekleyenCevabi, KmIlkParcaBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { herIstegiDusur } from '../../../../ortak/arayuz/dusen-istek-test-ortak.ts';
 import { ayEkle, bugun, isoGun } from '../kurallar.ts';
-import { OLCU_ALETLERI_YOLU, STUDYO_YOLU } from '../sekmeler.ts';
-import { BOS_LISTELER, kayitYazmalari, kmAc, kmAdresi, MUAYENECI, MUHENDIS, OKUYAN, YONETICI, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
+import { OLCU_ALETLERI_YOLU } from '../sekmeler.ts';
+import { BOS_LISTELER, isAc, isSatiri, kayitYazmalari, kmAc, kmAdresi, MUAYENECI, MUHENDIS, OKUYAN, YONETICI, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
 import type { KmVerisi } from '../veri.ts';
 import { BugunSayaci } from './index.tsx';
-import { bugunGorevleri, gruplara } from './gorevler.ts';
+import { bugunGorevleri } from './gorevler.ts';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
@@ -21,7 +21,7 @@ const veriKur = (ek: Partial<KmVerisi> = {}): KmVerisi => ({
   ayarlar: {}, kisi: 'Deneme Kişi', ...ek,
 });
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
-const AC = 'UE-0007 Op 20 ilk parça ölçülerini aç';
+const ONAYLA = 'Onayla';
 const PANEL = 'İlk parça · UE-0007 · Op 20';
 const BEKLEYEN: KmIlkParcaBekleyenCevabi = { emirler: [{ uretimEmriId: 7, isEmriId: 70, opNo: 20, emirNo: 'UE-0007', parcaNo: 'DNM-01', parcaAd: 'Deneme mili', adet: 20, kararBekleyenAdet: 1 }] };
 
@@ -63,19 +63,19 @@ describe('Bugün görev listesi', () => {
     });
     const g = bugunGorevleri(veri, true);
     expect(g).toHaveLength(1);
-    expect(g[0]).toMatchObject({ oncelik: 0, grup: 'Düzeltici faaliyetler', baslik: 'DOF-001: Çapak', alt: 'Termin 2 gün geçti | Deneme Sorumlu' });
-    expect(g[0]?.eylem).toEqual({ tur: 'gorunum', gorunum: 'dof', gecis: { ac: 'c1' } });
+    expect(g[0]).toMatchObject({ oncelik: 0, grup: 'Düzeltici faaliyetler', konu: 'Çapak', kayit: 'DOF-001', kisi: 'Deneme Sorumlu', termin: gunSonra(-2), olay: 'c1' });
+    expect(g[0]?.eylem).toEqual({ tur: 'gorunum', gorunum: 'uygunsuzluklar', gecis: { ac: 'c1' } });
   });
 
-  it('gruplar en acil görevlerine göre sıralanır; sayaç acil (0-1) işleri sayar', () => {
+  it('görevler aciliyet sırasıyla çıkar; sayaç acil (0-1) işleri sayar', () => {
     const veri = veriKur({
       insp: [{ _id: 'i1', no: 'MU-1', tur: 'Final', parcaNo: 'DNM-01', adimli: true, sonuc: 'Devam ediyor', chars: [{ olcum: '1' }, { olcum: '' }] }],
       cizim: [{ _id: 'r1', parcaNo: 'DNM-02', dosyaAdi: 'resim.pdf', balonlar: [] }],
       frm: [{ _id: 'f1', kod: 'KF-05', ad: 'Deneme formu', durum: 'Onay bekliyor', tarih: bugun() }],
     });
     const g = bugunGorevleri(veri, true);
-    expect(gruplara(g).map((x) => x.grup)).toEqual(['Yarım kalan ölçümler', 'Onay bekleyen formlar', 'Hazırlık']);
-    expect(g[0]).toMatchObject({ alt: expect.stringMatching(/^1\/2 ölçüldü/), eylem: { tur: 'yol', yol: STUDYO_YOLU } });
+    expect(g.map((x) => x.grup)).toEqual(['Yarım kalan ölçümler', 'Onay bekleyen formlar', 'Hazırlık']);
+    expect(g[0]).toMatchObject({ alt: expect.stringMatching(/^1\/2 ölçüldü/), eylem: { tur: 'gorunum', gorunum: 'kayitlar', gecis: { ac: 'i1' } }, muayene: 'i1' });
     expect(BugunSayaci?.(veri)).toEqual({ n: 1, kotu: true });
     expect(BugunSayaci?.(veriKur())).toEqual({ n: 0, kotu: false });
   });
@@ -110,7 +110,7 @@ describe('Bugün görev listesi', () => {
   it('form onayı yalnız onaylayabilene "Onayla" der ve onay penceresini açar; ötekine kaydı görüntületir', () => {
     const veri = veriKur({ frm: [{ _id: 'f1', kod: 'KF-05', ad: 'Form', durum: 'Onay bekliyor' }] });
     expect(bugunGorevleri(veri, true)[0]).toMatchObject({ eylemMetni: 'Onayla', eylem: { tur: 'formOnayi', kayit: { _id: 'f1' } } });
-    expect(bugunGorevleri(veri, false)[0]).toMatchObject({ eylemMetni: 'Görüntüle', eylem: { tur: 'gorunum', gorunum: 'formlar', gecis: { ac: 'f1' } } });
+    expect(bugunGorevleri(veri, false)[0]).toMatchObject({ eylemMetni: 'Görüntüle', eylem: { tur: 'gorunum', gorunum: 'kayitlar', gecis: { ac: 'f1' } } });
   });
 });
 
@@ -129,19 +129,18 @@ describe('Bugün ekranı', () => {
       // Bakılacak işler kendi sekmesidir, bekleyen işlerden değildir; düştüğü bakilacak.test.tsx'te söylenir.
       haric: /^\/(oturum|stok\/bakilacak-isler|kalite-merkezi\/(kimlik|degisiklikler|olcu-aletleri|emir-kaynaklari))$/, yasak: /[Bb]ekleyen iş yok/,
     });
-    expect(adresler).toEqual(expect.arrayContaining([...Object.keys(BOS_LISTELER).filter((a) => a !== '/stok/bakilacak-isler'), '/kalite-merkezi/ilk-parca/bekleyenler']));
+    // Kırmızı kalanları yalnız Uygunsuzluk, karar özetlerini yalnız Kayıtlar sayfası, PPAP dosyalarını yalnız Parçalar okur.
+    expect(adresler).toEqual(expect.arrayContaining([...Object.keys(BOS_LISTELER).filter((a) => !['/stok/bakilacak-isler', '/kalite-merkezi/kirmizi-kalanlar', '/kalite-merkezi/karar-ozetleri', '/kalite-merkezi/ppap'].includes(a)), '/kalite-merkezi/ilk-parca/bekleyenler']));
   });
 
-  it('kararı bekleyen liste gelmeyince özet 0 değil "alınamadı" yazar, gelen satırlar ve kendi sayıları durur (5178)', async () => {
+  it('kararı bekleyen liste gelmeyince süzgeç sayısı yazılmaz, gelen satırlar ve kendi sayıları durur (5178)', async () => {
     const s = ac(MUHENDIS, {}, BEKLEYEN);
     const asil = s.fetch.getMockImplementation()!;
     s.fetch.mockImplementation(async (a: string, i?: RequestInit) => (a.endsWith('/hatali/bekleyenler') ? json(500, { kod: 'SUNUCU', mesaj: 'ORN' }) : asil(a, i)));
     expect((await screen.findByRole('alert')).textContent).toContain('Alınamadı: Hatalı parçalar.');
-    expect(within(screen.getByRole('region', { name: 'Özet' })).getByText('Kalite kararı bekleyen: alınamadı').previousElementSibling?.textContent).toBe('—');
-    expect(await screen.findByRole('button', { name: 'İlk parça 1' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Tümü' })).toBeTruthy();
-    expect(screen.getByText(/bekleyen işlerin bir kısmı alınamadı/)).toBeTruthy();
-    expect(document.querySelector('.tc-km1-bugun')?.hasAttribute('data-eksik'), 'başlık uyarısıyla görünür').toBe(true);
+    await isSatiri('UE-0007');
+    // Hatalı parça "Hatalı parça" süzgecindedir; "Karar" süzgecinin sayısı eksiksizdir.
+    expect(within(screen.getByRole('group', { name: 'İş türü' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Tümü', 'Karar 1']);
   });
 
   it('bekleyen iş yokken boş durumu ve Kalite işleri başlığını gösterir', async () => {
@@ -150,67 +149,63 @@ describe('Bugün ekranı', () => {
     expect(await screen.findByText(/^Bekleyen iş yok/)).toBeTruthy();
   });
 
-  it('görev düğmesi ilgili görünümü açar', async () => {
+  it('DÖF işi kaydın penceresini listenin üstünde açar', async () => {
     ac(MUAYENECI, { capa: [{ _id: 'c1', no: 'DOF-001', baslik: 'Çapak', durum: 'Açık', termin: gunSonra(-1) }] });
-    fireEvent.click(await screen.findByRole('button', { name: 'Aç' }));
-    await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/dof'); });
+    await isAc('Çapak');
+    expect(await screen.findByRole('dialog', { name: /DOF-001/ })).toBeTruthy();
+    expect(kmAdresi()).toBe('/kalite-merkezi');
   });
 
-  it('form "Onayla" onay penceresini açar; karar ve not onaylayan yazılmadan gider', async () => {
+  it('form onayı pencerede verilir; iade notu gider, onaylayan yazılmaz', async () => {
     const s = ac(MUHENDIS, { frm: [{ _id: 'f1', kod: 'KF-05', ad: 'Deneme formu', durum: 'Onay bekliyor', onaylayan: 'Eski' }] });
-    const grup = await screen.findByRole('region', { name: 'Kalite işleri' });
-    fireEvent.click(within(grup).getByRole('button', { name: 'Onayla' }));
-    const pencere = screen.getByRole('dialog', { name: 'KF-05 onayı' });
-    fireEvent.change(within(pencere).getByLabelText('Karar'), { target: { value: 'Düzeltme için iade et' } });
-    fireEvent.change(within(pencere).getByLabelText('Not'), { target: { value: 'Eksik imza' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await isAc('KF-05');
+    const pencere = within(await screen.findByRole('dialog', { name: 'Form onayı · KF-05' }));
+    fireEvent.change(pencere.getByLabelText('Karar'), { target: { value: 'Düzeltme için iade et' } });
+    fireEvent.change(pencere.getByLabelText('Not'), { target: { value: 'Eksik imza' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'İade et' }));
     await waitFor(() => { expect(kayitYazmalari(s.yazmalar, 'frm')).toHaveLength(1); });
     const govde = (kayitYazmalari(s.yazmalar, 'frm')[0]?.govde as { govde: Record<string, unknown> }).govde;
     expect(govde).toMatchObject({ kod: 'KF-05', durum: 'Taslak', onayNot: 'Eksik imza' });
     expect(govde).not.toHaveProperty('onaylayan');
-    expect(await screen.findByText('Form düzeltme için iade edildi')).toBeTruthy();
   });
 
-  it('alet görevi ölçü aletlerine gider', async () => {
+  it('kalibrasyonu geçen aletin penceresi nedenini yazar ve kalibrasyon formuna götürür', async () => {
     ac(MUAYENECI, { dev: [{ _id: 'd1', kod: 'CH-1', ad: 'Kumpas', sonKal: ayEkle(bugun(), -24), periyot: 12 }] });
+    await isAc('CH-1');
     fireEvent.click(await screen.findByRole('button', { name: 'Kalibrasyon kaydet' }));
     await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/cihazlar'); });
   });
 
-  it('kısayollar yazabilene görünür ve yeni kayıt görünümünü açar; yalnız okuyan görmez', async () => {
+  it('"Uygunsuzluk bildir" ve "Yeni" yalnız yazabilende vardır; bildirim listenin üstünde açılır', async () => {
     ac(MUAYENECI);
-    fireEvent.click(await screen.findByRole('button', { name: /Uygunsuzluk bildir/ }));
-    await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/uygunsuzluklar'); });
+    fireEvent.click(await screen.findByRole('button', { name: 'Uygunsuzluk bildir' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(kmAdresi()).toBe('/kalite-merkezi');
     cleanup();
     ac(OKUYAN);
-    await screen.findByRole('heading', { level: 2, name: 'Kalite işleri' });
-    expect(screen.queryByRole('region', { name: 'Hızlı işler' })).toBeNull();
+    await screen.findByText('Bekleyen iş yok.');
+    expect(screen.queryByRole('button', { name: 'Uygunsuzluk bildir' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yeni kayıt' })).toBeNull();
   });
 
-  it('ölçüm kısayolu Resim ve modeller listesine gider (597 a, 799)', async () => {
+  it('"Yeni" menüsü emirsiz ölçümü Kayıtlar\'da boş formla açar', async () => {
     ac(MUAYENECI);
-    fireEvent.click(await screen.findByRole('button', { name: /^Ölçüm yap/ }));
-    expect(await screen.findByRole('heading', { name: 'Resim ve modeller' })).toBeTruthy();
-  });
-
-  it('kabuktaki atölye modu özet şeridini gizler', async () => {
-    ac(MUAYENECI);
-    expect(await screen.findByRole('region', { name: 'Özet' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Büyük yazı' }));
-    expect(screen.queryByRole('region', { name: 'Özet' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni kayıt' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Emirsiz ölçüm' }));
+    await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/kayitlar'); });
   });
 });
 
 describe('İlk parça kararı', () => {
-  it('onaylayabilen görür ve onaylar', async () => {
+  const ilkParcaAc = async () => { await isAc('UE-0007'); return within(await screen.findByRole('dialog', { name: PANEL })); };
+
+  it('onaylayabilen satırda üretimi durdurduğunu görür, pencerede onaylar', async () => {
     const s = ac(MUHENDIS, {}, BEKLEYEN);
-    const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
-    await within(bolum).findAllByText('UE-0007 · Op 20');
-    expect(within(bolum).getByText('UE-0007 · Op 20')).toBeTruthy();
-    expect(within(bolum).getByText('DNM-01 Deneme mili')).toBeTruthy();
-    fireEvent.click(within(bolum).getByRole('button', { name: 'Onayla' }));
-    await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'onay', isEmriId: 70 } }); });
-    expect(await screen.findByText('İlk parça onaylandı: 1 adet')).toBeTruthy();
+    const satir = await isSatiri('UE-0007');
+    expect(satir.textContent).toMatch(/Op 20 ilk parça onayı.*Üretimi durduruyor.*DNM-01.*Deneme mili/);
+    fireEvent.click(await (await ilkParcaAc()).findByRole('button', { name: ONAYLA }));
+    await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: expect.objectContaining({ karar: 'onay', isEmriId: 70 }) }); });
+    expect(await screen.findByText(/İlk parça onaylandı: 1 adet/)).toBeTruthy();
     // Karar tekrar korumalıdır: istek kimliğiyle gider.
     const karar = s.fetch.mock.calls.find(([adres]) => String(adres).endsWith('/ilk-parca/7/karar'));
     expect(new Headers((karar?.[1] as RequestInit | undefined)?.headers).get('istek-kimligi')).toMatch(/^[0-9a-f-]{36}$/);
@@ -218,12 +213,8 @@ describe('İlk parça kararı', () => {
 
   it('ret panelde gerekçeyle gönderilir; kapatmak ve boş gerekçe göndermez', async () => {
     const s = ac(YONETICI, {}, BEKLEYEN);
-    const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
-    await within(bolum).findAllByText('UE-0007 · Op 20');
-    expect(within(bolum).queryByRole('button', { name: 'Reddet' })).toBeNull();
-    const panel = () => { fireEvent.click(within(bolum).getByRole('button', { name: AC })); return within(screen.getByRole('dialog', { name: PANEL })); };
-    fireEvent.click(panel().getByRole('button', { name: 'Kapat' }));
-    const pencere = panel();
+    fireEvent.click((await ilkParcaAc()).getByRole('button', { name: 'Kapat' }));
+    const pencere = await ilkParcaAc();
     expect(await pencere.findByText(/Ret, bekleyen 1 adedi red olarak ayırır; geri alınamaz/)).toBeTruthy();
     fireEvent.click(pencere.getByRole('button', { name: 'Reddet' }));
     expect(await screen.findByText('Gerekçe yazın.')).toBeTruthy();
@@ -237,20 +228,18 @@ describe('İlk parça kararı', () => {
     emirler: [{ ...BEKLEYEN.emirler[0]!, kararBekleyenAdet: 6, olcu: { durum: 'tam', beklenen: 5, girilen: 5, sinirDisi: 0, gerekceGerekli: false, olcen: 'Örnek Kaliteci', ...olcu }, ...ek }],
   });
 
-  it('4901: ölçüsü tam ilk parça tek dokunuşla onaylanır', async () => {
+  it('4901: ölçüsü tam ilk parça gerekçesiz onaylanır', async () => {
     const s = ac(MUHENDIS, {}, olculu({}));
-    expect(await screen.findByText('5/5 ölçü')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
-    await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'onay', isEmriId: 70 } }); });
+    expect((await isSatiri('UE-0007')).textContent).toContain('5/5 ölçü');
+    fireEvent.click(await (await ilkParcaAc()).findByRole('button', { name: ONAYLA }));
+    await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: expect.objectContaining({ karar: 'onay', isEmriId: 70 }) }); });
   });
 
   it('4901: ölçüsü eksikken onay gerekçe ister; sunucu geri çevirirse pencere ve yazı durur, özet yenilenir', async () => {
     const bekleyen = olculu({ durum: 'eksik', girilen: 3, gerekceGerekli: true });
     const s = ac(MUHENDIS, {}, bekleyen, { kayitlar: [] }, () => json(409, { kod: 'CAKISMA', mesaj: 'Ölçü değişti.' }));
-    expect(await screen.findByText('3/5 ölçü')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: AC }));
-    const pencere = within(await screen.findByRole('dialog', { name: PANEL }));
+    expect((await isSatiri('UE-0007')).textContent).toContain('3/5 ölçü');
+    const pencere = await ilkParcaAc();
     expect(await pencere.findByText(/Onayla 6 parça sağlam olur; ölçüler yalnız ilk parçanındır\. İlk parça: 3\/5 ölçü\. Ölçen: Örnek Kaliteci\./)).toBeTruthy();
     fireEvent.click(pencere.getByRole('button', { name: 'Gerekçeyle onayla' }));
     expect(await screen.findByText('Gerekçe yazın.')).toBeTruthy();
@@ -264,47 +253,42 @@ describe('İlk parça kararı', () => {
     expect(yazi.value).toBe('Müşteri onayı var');
   });
 
-  it('4901: periyodik kararı bekleyen satırda düğme yoktur, nedeni yazar; uyarılı onayda uyarı görünür', async () => {
+  it('4901: periyodik kararı bekleyen iş üretimi durduruyor görünmez, penceresinde karar düğmesi yoktur; uyarılı onayda uyarı görünür', async () => {
     ac(MUHENDIS, {}, olculu({}, { bekledigi: 'periyodik' }));
-    expect(await screen.findByText('Periyodik numune kararını bekliyor')).toBeTruthy();
-    expect(screen.getByText(/"Numune ve lot" sekmesinde verilir/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+    const satir = await isSatiri('Periyodik numune kararını bekliyor');
+    expect(satir.textContent).not.toContain('Üretimi durduruyor');
+    const p = await ilkParcaAc();
+    expect(await p.findByText(/"Numune ve lot" sekmesinde verilir/)).toBeTruthy();
+    expect(p.queryByRole('button', { name: /onayla|Reddet/i })).toBeNull();
     cleanup();
     ac(MUHENDIS, {}, olculu({}), { kayitlar: [] }, () => json(200, { adet: 0, uyari: 'Parçalar periyodik kararı bekler.' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
-    expect(await screen.findByText('Parçalar periyodik kararı bekler.')).toBeTruthy();
+    fireEvent.click(await (await ilkParcaAc()).findByRole('button', { name: ONAYLA }));
+    expect(await screen.findByText(/Parçalar periyodik kararı bekler\./)).toBeTruthy();
     expect(screen.queryByText(/İlk parça onaylandı/)).toBeNull();
   });
 
   it('onay yetkisi olmayan kişide liste istenmez ve bölüm çizilmez', async () => {
     const s = ac(MUAYENECI, {}, BEKLEYEN);
     await screen.findByRole('heading', { level: 2, name: 'Kalite işleri' });
-    expect(screen.queryByText('UE-0007 · Op 20')).toBeNull();
+    expect(screen.queryByText('UE-0007')).toBeNull();
     expect(s.fetch.mock.calls.some(([a]) => String(a).includes('ilk-parca'))).toBe(false);
   });
 });
 
 describe('Hatalı parça kararı', () => {
-  it('4019: makinesi bilinmeyen (eski) kayıtta makine "—"', async () => {
-    ac(MUHENDIS, {}, { emirler: [] }, { kayitlar: [{ ...HATALI, makine: null }] });
-    const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
-    await within(bolum).findAllByText('UE-0007 · Op 20');
-    expect(within(bolum).getByText(/Çıktığı makine —/)).toBeTruthy();
-  });
-
   it('4694: hatalı parçanın kendi lotu listede görünür; lotsuz kayıtta lot yazılmaz', async () => {
     ac(MUHENDIS, {}, { emirler: [] }, { kayitlar: [{ ...HATALI, lot: { karantina: 'UL-2600001-H', dogan: null } }, { ...HATALI, id: 6, uretimEmri: { ...HATALI.uretimEmri, emirNo: 'UE-0008' } }] });
-    const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
-    const satir = async (no: string) => (await within(bolum).findAllByText(`${no} · Op 20`))[0]!.closest('tr')!;
-    expect(within(await satir('UE-0007')).getByText('UL-2600001-H')).toBeTruthy();
-    expect(within(await satir('UE-0008')).queryByText(/UL-/)).toBeNull();
+    expect((await isSatiri('UE-0007')).textContent).toMatch(/Op 20: Takım kırılması.*CNC-04.*UL-2600001-H/);
+    const eski = await isSatiri('UE-0008');
+    expect(within(eski).queryByText(/UL-/)).toBeNull();
+    // Bildiren kişi işi bitirecek kişi değildir: "Kimde" boş kalır, ad ipucundadır.
+    expect(within(eski).queryByText('Deneme Operatör')).toBeNull();
+    expect(within(eski).getByTitle(/Bildiren: Deneme Operatör/)).toBeTruthy();
   });
 
-  it('"Karar ver" paneli listede açar; ölçüm ve kök neden kaydın inceleme formundadır', async () => {
+  it('karar penceresi listede açılır; ölçüm ve kök neden kaydın inceleme formundadır', async () => {
     const s = ac(MUHENDIS, {}, { emirler: [] }, { kayitlar: [{ ...HATALI, id: 6, uretimEmri: { ...HATALI.uretimEmri, emirNo: 'UE-0006' } }, HATALI] });
-    const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
-    const satir = (await within(bolum).findAllByText('UE-0007 · Op 20'))[0]!.closest('tr')!;
-    fireEvent.click(within(satir).getByRole('button', { name: 'Karar ver' }));
+    await isAc('UE-0007');
     const panel = await screen.findByRole('dialog', { name: 'Hatalı parça · UE-0007 · Op 20' });
     expect(kmAdresi()).toBe('/kalite-merkezi');
     fireEvent.click(within(panel).getByRole('button', { name: /^Ölçüm, fotoğraf ve kök neden/ }));
@@ -316,7 +300,7 @@ describe('Hatalı parça kararı', () => {
   it('onay yetkisi olmayan kişide liste istenmez ve bölüm çizilmez', async () => {
     const s = ac(MUAYENECI, {}, { emirler: [] }, { kayitlar: [HATALI] });
     await screen.findByRole('heading', { level: 2, name: 'Kalite işleri' });
-    expect(screen.queryByText('UE-0007 · Op 20')).toBeNull();
+    expect(screen.queryByText('UE-0007')).toBeNull();
     expect(s.fetch.mock.calls.some(([a]) => String(a).includes('/hatali/'))).toBe(false);
   });
 });

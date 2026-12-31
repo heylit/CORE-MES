@@ -6,14 +6,16 @@ interface Ozellikler {
   emir: MatrisEmri | undefined;
   // null: emir satırı; kutu emrin bütün adımlarını seçer.
   isEmriId: number | null;
+  // Alt parçanın satırı: kutu yalnız bu işleri seçer.
+  yalniz?: readonly number[] | undefined;
   no: string | null;
   toplu: TopluDurum;
   children: ReactNode;
 }
 // 5656: toplu yazmada emir ve iş emri numarasının önündeki kutu. Shift ile basınca aynı emirde aradaki adımlar da seçilir.
-export function SecimliNo({ emir, isEmriId, no, toplu, children }: Ozellikler) {
+export function SecimliNo({ emir, isEmriId, yalniz, no, toplu, children }: Ozellikler) {
   const kutu = useRef<HTMLInputElement>(null);
-  const kalemler = emir === undefined ? [] : emrinKalemleri(emir).filter((k) => isEmriId === null || k.adim.isEmriId === isEmriId);
+  const kalemler = emir === undefined ? [] : emrinKalemleri(emir).filter((k) => (isEmriId === null ? yalniz?.includes(k.adim.isEmriId) !== false : k.adim.isEmriId === isEmriId));
   const secili = kalemler.filter((k) => toplu.secili.has(k.anahtar)).length;
   const kismi = secili > 0 && secili < kalemler.length;
   useEffect(() => { if (kutu.current) kutu.current.indeterminate = kismi; }, [kismi]);

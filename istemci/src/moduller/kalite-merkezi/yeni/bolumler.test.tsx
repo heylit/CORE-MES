@@ -4,9 +4,9 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import { KALITE_MERKEZI_IKINCI_MENU } from '#paylasilan/sayfalar/kalite-merkezi.ts';
 import { bolumSekmeleri, GORUNUMLER, gorunumYolu } from './sekmeler.ts';
 import { eskiAdresinYeri, tasinanYer } from './tasinan.ts';
-import { MUAYENECI, MUHENDIS, OKUYAN, YONETICI, kmAc, kmAdresi, kmAramasi, kmGeri, kmGit, type SunucuSecenegi, type TestKayitlari, type TestKullanicisi } from './test-ortak.tsx';
+import { MUHENDIS, OKUYAN, YONETICI, kmAc, kmAdresi, kmAramasi, kmGeri, kmGit, type SunucuSecenegi, type TestKayitlari, type TestKullanicisi } from './test-ortak.tsx';
 
-// 4877 D5: 24 sayfa altı bölümde (5682: üretim emirleri kendi bölümünde). H1: eski adreslerin hepsi doğru yeri açar. H2: kişi önce gördüğünü yine görür, yetki sayfasına düşmez.
+// 5365: yirmi dört sayfa sekiz sayfada. H1: eski adreslerin hepsi doğru yeri açar. H2: kişi önce gördüğünü yine görür, yetki sayfasına düşmez.
 // H4: her sayfanın yeri vardır. H5: bildirimdeki eski adres kaydı açar.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
 beforeEach(() => { vi.useFakeTimers({ now: SABIT_AN, toFake: ['Date'] }); });
@@ -25,82 +25,93 @@ const aletUclari: SunucuSecenegi = { uc: (_yontem, yol) => {
   return null;
 } };
 
-const ISLER = ['Kalite işleri', 'Giriş kontrolü (GKK)', 'Hatalı parçalar', 'Lot kabul (AQL)', 'Muayeneler'];
-const PARCA = ['Parçalar', 'Resim ve modeller', 'PPAP dosyaları', 'Teknik kütüphane', 'Ölçüm analizi'];
-const UYGUNSUZLUK = ['Uygunsuzluklar (NCR)', 'DÖF / 8D', 'VIR (müşteri onayı)'];
 const ALET = ['Ölçü aletleri', 'Alet türleri'];
-const KAYITLAR = ['Biten muayeneler', 'Belgeler', 'Formlar', 'Tedarikçiler', 'Kalite göstergeleri'];
 
-// Menünün eski 24 adresi: [görünüm, seçili sekme, bölümün sekmeleri]. `null` seçili: kayıt başka sayfada, adres oraya gider.
-const ADRESLER: readonly (readonly [string, string | null, readonly string[] | string])[] = [
-  ['', 'Kalite işleri', ISLER],
-  ['giris-kontrolu', 'Giriş kontrolü (GKK)', ISLER],
-  ['hatali-parcalar', 'Hatalı parçalar', ISLER],
-  ['lot-kabul', 'Lot kabul (AQL)', ISLER],
-  ['muayeneler', 'Muayeneler', ISLER],
-  ['parcalar', 'Parçalar', PARCA],
-  ['resimler', 'Resim ve modeller', PARCA],
-  ['ppap', 'PPAP dosyaları', PARCA],
-  ['kutuphane', 'Teknik kütüphane', PARCA],
-  ['olcum-analizi', 'Ölçüm analizi', PARCA],
-  ['uygunsuzluklar', 'Uygunsuzluklar (NCR)', UYGUNSUZLUK],
-  ['dof', 'DÖF / 8D', UYGUNSUZLUK],
-  ['vir', 'VIR (müşteri onayı)', UYGUNSUZLUK],
-  ['cihazlar', 'Ölçü aletleri', ALET],
-  ['belgeler', 'Belgeler', KAYITLAR],
-  ['formlar', 'Formlar', KAYITLAR],
-  ['tedarikciler', 'Tedarikçiler', KAYITLAR],
-  ['gostergeler', 'Kalite göstergeleri', KAYITLAR],
-  ['degisiklik-izi', null, '/denetim/kalite-kayitlari'],
-  ['arsiv', null, '/kalite-merkezi'],
-  ['kullanicilar', null, '/personel/sistem-yetkileri'],
-  ['terimler', 'Terimler', [...KAYITLAR, 'Terimler']],
-  ['ayarlar', null, '/ayarlar'],
+// Menünün eski adreslerinin hepsi: [adres, açılan yer]. Kendi adresinde kalan görünümün yeri kendisidir.
+const ADRESLER: readonly (readonly [string, string])[] = [
+  ['', '/kalite-merkezi'],
+  ...['giris-kontrolu', 'hatali-parcalar', 'bakilacak-isler', 'lot-kabul', 'is-emirleri', 'uygunsuzluklar', 'parcalar', 'cihazlar', 'alet-turleri', 'kayitlar', 'gostergeler'].map((g) => [g, `/kalite-merkezi/${g}`] as const),
+  ['muayeneler', '/kalite-merkezi?suzgec=olcum'],
+  ['muayeneler?ara=ORN-1', '/kalite-merkezi?suzgec=olcum&ara=ORN-1'],
+  ['biten-muayeneler', '/kalite-merkezi/kayitlar?suzgec=muayene'],
+  ['belgeler?ara=ORN-B', '/kalite-merkezi/kayitlar?suzgec=belge&ara=ORN-B'],
+  ['formlar', '/kalite-merkezi/kayitlar?suzgec=form'],
+  ['dof', '/kalite-merkezi/uygunsuzluklar?suzgec=dof'],
+  ['vir', '/kalite-merkezi/uygunsuzluklar?suzgec=musteri'],
+  ['resimler', '/kalite-merkezi/parcalar'],
+  ['ppap', '/kalite-merkezi/parcalar?suzgec=ppap'],
+  ['olcum-analizi', '/kalite-merkezi/parcalar'],
+  ['tedarikciler?ara=ORN', '/kalite-merkezi/gostergeler?ara=ORN'],
+  ['kutuphane', '/kalite-merkezi?pencere=isaretler'],
+  ['terimler', '/kalite-merkezi?pencere=terimler'],
+  ['degisiklik-izi', '/denetim/kalite-kayitlari'],
+  ['arsiv', '/kalite-merkezi'],
+  ['kullanicilar', '/personel/sistem-yetkileri'],
+  ['ayarlar', '/ayarlar?bolum=kalite&konu=kalite-ortak-baslik'],
+  ['olmayan', '/kalite-merkezi'],
 ];
 
 const sekmeAdlari = (): (string | null)[] => within(screen.getByRole('tablist', { name: 'Bölümün sayfaları' })).getAllByRole('tab').map((s) => s.textContent);
+const yer = (): string => kmAdresi() + decodeURIComponent(kmAramasi());
 
-describe('H1: eski 24 adres', () => {
-  it.each(ADRESLER)('/kalite-merkezi/%s', async (gorunum, secili, yer) => {
+describe('H1: eski adresler', () => {
+  it.each(ADRESLER)('/kalite-merkezi/%s', async (gorunum, beklenen) => {
     kmAc(gorunum, TAM, {}, aletUclari);
-    if (secili === null) {
-      await waitFor(() => { expect(kmAdresi()).toBe(yer); });
-      return;
+    await waitFor(() => { expect(yer()).toBe(beklenen); });
+  });
+
+  // Kaydı ve yeni kayıt formunu açan eski bağlantılar: bildirim, yer imi, öteki modüllerin bağlantısı.
+  it.each([
+    ['muayeneler', '?ac=m1', '/kalite-merkezi/kayitlar?ac=m1'],
+    ['biten-muayeneler', '?ac=m3', '/kalite-merkezi/kayitlar?ac=m3'],
+    ['muayeneler', '?yeni=1&tur=Giriş&parcaNo=ORN-1', '/kalite-merkezi/kayitlar?yeni=1&tur=muayene&parcaNo=ORN-1&muayeneTuru=Giriş'],
+    ['belgeler', '?ac=b1', '/kalite-merkezi/kayitlar?ac=b1'],
+    ['belgeler', '?yeni=1', '/kalite-merkezi/kayitlar?yeni=1&tur=belge'],
+    ['formlar', '?ac=f1', '/kalite-merkezi/kayitlar?ac=f1'],
+    ['formlar', '?yeni=1&kod=KF-09', '/kalite-merkezi/kayitlar?yeni=1&kod=KF-09'],
+    ['dof', '?ac=c1', '/kalite-merkezi/uygunsuzluklar?ac=c1'],
+    ['dof', '?yeni=1', '/kalite-merkezi/uygunsuzluklar?yeni=1&tur=dof'],
+    ['vir', '?ac=v1', '/kalite-merkezi/uygunsuzluklar?ac=v1'],
+    ['vir', '?yeni=1', '/kalite-merkezi/uygunsuzluklar?suzgec=musteri'],
+    ['ppap', '?ac=12', '/kalite-merkezi/parcalar?dosya=12'],
+    ['ppap', '?yeni=1', '/kalite-merkezi/parcalar?yeni=1&tur=ppap'],
+    ['tedarikciler', '?ac=s1', '/kalite-merkezi/gostergeler?ac=s1'],
+    ['tedarikciler', '?yeni=1', '/kalite-merkezi/gostergeler?yeni=1'],
+  ])('%s%s', (gorunum, sorgu, beklenen) => {
+    expect(decodeURIComponent(eskiAdresinYeri(gorunum, sorgu, () => true))).toBe(beklenen);
+  });
+
+  it('Object.prototype adı da bilinmeyen adrestir', () => {
+    expect(eskiAdresinYeri('constructor', '', () => true)).toBe('/kalite-merkezi');
+  });
+
+  it('terimler ve resim işaretleri pencerede açılır; kapanınca adres temizlenir', async () => {
+    for (const [adres, ad] of [['terimler', 'Kalite terimleri'], ['kutuphane', 'Resim işaretleri ve bayraklar']] as const) {
+      kmAc(adres, OKUYAN);
+      const pencere = await screen.findByRole('dialog', { name: ad });
+      fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' }).at(-1)!);
+      await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+      expect(yer()).toBe('/kalite-merkezi');
+      cleanup();
     }
-    expect((await screen.findByRole('tab', { selected: true, name: secili }))).toBeTruthy();
-    expect(sekmeAdlari()).toEqual(yer);
-    expect(kmAdresi()).toBe(gorunum === '' ? '/kalite-merkezi' : `/kalite-merkezi/${gorunum}`);
   });
 });
 
-describe('altı bölüm', () => {
-  it('5682: üretim emirleri eski iş emirleri adresinde, tek sayfalı bölümdür', async () => {
-    kmAc('is-emirleri', OKUYAN);
-    expect(await screen.findByRole('heading', { name: 'Üretim emirleri' })).toBeTruthy();
-    expect(screen.queryByRole('tablist', { name: 'Bölümün sayfaları' })).toBeNull();
+describe('menü', () => {
+  it('şeritteki sayfalar ve sırası; yaşayan her görünümün maddesi vardır, kalkan sayfa adıyla aranınca bulunur', () => {
+    const maddeler = KALITE_MERKEZI_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.map((m) => ({ baslik: m.baslik, yol: m.yol, gizli: 'gizli' in m })));
+    expect(maddeler.filter((m) => !m.gizli).map((m) => m.baslik)).toEqual(['İşler', 'Üretim emirleri', 'Giriş kontrolü (GKK)', 'Uygunsuzluk', 'Parçalar', 'Ölçü aletleri', 'Kayıtlar', 'Göstergeler']);
+    const yollar = maddeler.map((m) => m.yol);
+    expect(GORUNUMLER.map((g) => gorunumYolu(g.anahtar)).filter((y) => !(yollar as string[]).includes(y))).toEqual([]);
+    const adlar = maddeler.map((m) => m.baslik).join(' ');
+    for (const ad of ['muayene', 'DÖF', '8D', 'VIR', 'PPAP', 'AQL', 'GKK', 'Belgeler', 'Formlar', 'Tedarikçiler', 'Terimler', 'Teknik kütüphane', 'Ölçüm analizi', 'Resim ve modeller']) expect(adlar).toContain(ad);
   });
 
-  it('şeritte bölüm başına tek madde görünür; her görünüm tam bir bölümdedir', () => {
-    const gorunen = KALITE_MERKEZI_IKINCI_MENU.gruplar.map((g) => g.maddeler.filter((m) => !('gizli' in m)).map((m) => m.baslik));
-    expect(gorunen).toEqual([['İşler'], ['Üretim emirleri'], ['Parça ve resim'], ['Uygunsuzluk'], ['Ölçü aletleri'], ['Kayıtlar ve raporlar']]);
-    const menude = KALITE_MERKEZI_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.map((m) => m.yol));
-    expect([...menude].sort()).toEqual(GORUNUMLER.map((g) => gorunumYolu(g.anahtar)).sort());
-  });
-
-  it('H2: kişi menüde göremediği görünümün sekmesini görmez', () => {
-    const adlar = (k: TestKullanicisi, g: Parameters<typeof bolumSekmeleri>[0]) =>
-      bolumSekmeleri(g, (i) => k.kullanici.islemler.includes(i), false).map((s) => s.baslik);
-    expect(adlar(MUHENDIS, 'bugun')).toEqual(ISLER);
-    expect(adlar(MUAYENECI, 'bugun')).toEqual(['Kalite işleri', 'Lot kabul (AQL)', 'Muayeneler']);
-    expect(adlar(OKUYAN, 'biten-muayeneler')).toEqual(KAYITLAR);
-    expect(adlar(YONETICI, 'biten-muayeneler')).toEqual(KAYITLAR);
-  });
-
-  it('sekme sayfayı değiştirir; tek sayfalı bölümde sekme çizilmez', async () => {
-    kmAc('uygunsuzluklar', OKUYAN);
-    fireEvent.click(await screen.findByRole('tab', { name: 'DÖF / 8D' }));
-    await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/dof'); });
-    cleanup();
+  it('sekme yalnız ölçü aletleri ile türleri arasındadır; türü göremeyen kişide çizilmez', async () => {
+    const adlar = (k: TestKullanicisi, g: Parameters<typeof bolumSekmeleri>[0]) => bolumSekmeleri(g, (i) => k.kullanici.islemler.includes(i)).map((s) => s.baslik);
+    expect(adlar(TAM, 'cihazlar')).toEqual(ALET);
+    expect(adlar(OKUYAN, 'cihazlar')).toEqual(['Ölçü aletleri']);
+    expect(GORUNUMLER.filter((g) => !['cihazlar', 'alet-turleri'].includes(g.anahtar)).flatMap((g) => adlar(TAM, g.anahtar))).toEqual([]);
     kmAc('cihazlar', OKUYAN);
     expect(await screen.findByRole('heading', { name: 'Ölçü aletleri' })).toBeTruthy();
     expect(screen.queryByRole('tablist', { name: 'Bölümün sayfaları' })).toBeNull();
@@ -113,7 +124,7 @@ describe('H2: kaydı başka sayfada duran görünümler', () => {
   it('o sayfayı açamayan kişi yönlenmez, salt okunur görünümü kullanır', async () => {
     expect(tasinanYer('cihazlar', { ac: 'kal-12' }, hicbiri)).toBeNull();
     kmAc('kullanicilar', OKUYAN);
-    expect(await screen.findByRole('tab', { selected: true, name: 'Kalite işleri' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Kalite işleri' })).toBeTruthy();
     expect(kmAdresi()).toBe('/kalite-merkezi');
   });
 
@@ -121,7 +132,6 @@ describe('H2: kaydı başka sayfada duran görünümler', () => {
     kmAc('degisiklik-izi?ara=ORN-U%201', OKUYAN);
     await waitFor(() => { expect(kmAdresi()).toBe('/denetim/kalite-kayitlari'); });
     expect(kmAramasi()).toBe('?ara=ORN-U%201');
-    expect(eskiAdresinYeri('olmayan', '', herSey)).toBeUndefined();
   });
 
   it('5364: ayarların eski adresi Sistem Ayarları > Kalite konusunu açar; ayar yazamayan İşler\'e gider', async () => {
@@ -129,7 +139,7 @@ describe('H2: kaydı başka sayfada duran görünümler', () => {
     await waitFor(() => { expect(kmAdresi() + kmAramasi()).toBe('/ayarlar?bolum=kalite&konu=kalite-ortak-baslik'); });
     cleanup();
     kmAc('ayarlar', MUHENDIS);
-    expect(await screen.findByRole('tab', { selected: true, name: 'Kalite işleri' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Kalite işleri' })).toBeTruthy();
     expect(kmAdresi()).toBe('/kalite-merkezi');
   });
 
@@ -207,11 +217,14 @@ describe('muayenenin yeri', () => {
     { _id: 'm4', no: 'MUA-2026-0004', tarih: '2026-03-01', tur: 'Final', parcaNo: 'ORN-4', sonuc: 'Ret' },
   ] };
 
-  it('kararı verilen kayıtlarda, ötekiler işlerde; dördü de görünür', async () => {
+  it('süren ve belgesi eksik olan İşler\'de, kararı verilen Kayıtlar\'da; dördü de görünür', async () => {
     kmAc('muayeneler', YONETICI, KAYITLAR_);
-    expect(await screen.findByText('MUA-2026-0001')).toBeTruthy();
-    expect(screen.getByText('MUA-2026-0002')).toBeTruthy();
-    expect(screen.queryByText('MUA-2026-0003')).toBeNull();
+    expect(await screen.findByText('ORN-1')).toBeTruthy();
+    expect(kmAdresi()).toBe('/kalite-merkezi');
+    // Belgesi eksik olan ürün kararı bekler; Ölçüm süzgecinde değil, listenin bütünündedir.
+    fireEvent.click(screen.getByRole('button', { name: /^Tümü/ }));
+    expect(await screen.findByText('ORN-2')).toBeTruthy();
+    expect(screen.queryByText('ORN-3')).toBeNull();
     cleanup();
     kmAc('biten-muayeneler', YONETICI, KAYITLAR_);
     expect(await screen.findByText('MUA-2026-0003')).toBeTruthy();
@@ -219,18 +232,41 @@ describe('muayenenin yeri', () => {
     expect(screen.queryByText('MUA-2026-0001')).toBeNull();
   });
 
-  it('H5: biten kaydın eski adresi (muayeneler?ac=) kaydı Biten muayeneler sayfasında açar', async () => {
+  it('H5: bağlantı kaydın bugünkü hâlini açar: biten kaydı pencerede, süreni yazanda formda, okuyanda raporda', async () => {
     kmAc('muayeneler?ac=m3', YONETICI, KAYITLAR_);
-    await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/biten-muayeneler'); });
     expect(await screen.findByRole('dialog', { name: /MUA-2026-0003/ })).toBeTruthy();
+    expect(kmAdresi()).toBe('/kalite-merkezi/kayitlar');
+    cleanup();
+    for (const kimlik of ['m1', 'm2']) {
+      kmAc(`muayeneler?ac=${kimlik}`, YONETICI, KAYITLAR_);
+      expect(await screen.findByRole('dialog', { name: `MUA-2026-000${kimlik.slice(1)} düzenle` })).toBeTruthy();
+      cleanup();
+    }
+    kmAc('muayeneler?ac=m1', OKUYAN, KAYITLAR_);
+    expect(await screen.findByRole('dialog', { name: 'MUA-2026-0001 raporu' })).toBeTruthy();
+  });
+
+  it('yanlış açılan süren muayeneyi yalnız yönetici, işin penceresinden siler', async () => {
+    const s = kmAc('muayeneler', YONETICI, KAYITLAR_);
+    fireEvent.click(await screen.findByText('ORN-1'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Sil' }));
+    const onay = await screen.findByRole('dialog', { name: 'Kaydı sil' });
+    fireEvent.click(within(onay).getByRole('button', { name: 'Sil' }));
+    await waitFor(() => { expect(s.fetch.mock.calls.some(([a, i]) => a.includes('/m1') && ['DELETE', 'POST'].includes((i as RequestInit | undefined)?.method ?? ''))).toBe(true); });
+    cleanup();
+    kmAc('muayeneler', MUHENDIS, KAYITLAR_);
+    fireEvent.click(await screen.findByText('ORN-1'));
+    const pencere = await screen.findByRole('dialog');
+    expect(within(pencere).getByRole('button', { name: 'Devam et' })).toBeTruthy();
+    expect(within(pencere).queryByRole('button', { name: 'Sil' })).toBeNull();
   });
 
   it('H3: geri tuşu yönlenmeden önceki sayfaya döner', async () => {
     kmAc('parcalar', TAM, KAYITLAR_);
-    await screen.findByRole('tab', { selected: true, name: 'Parçalar' });
-    for (const [adres, yer] of [['muayeneler?ac=m3', '/kalite-merkezi/biten-muayeneler'], ['kullanicilar', '/personel/sistem-yetkileri']] as const) {
+    await screen.findByRole('table', { name: 'Parçalar' });
+    for (const [adres, hedef] of [['muayeneler?ac=m3', '/kalite-merkezi/kayitlar'], ['kullanicilar', '/personel/sistem-yetkileri']] as const) {
       kmGit(adres);
-      await waitFor(() => { expect(kmAdresi()).toBe(yer); });
+      await waitFor(() => { expect(kmAdresi()).toBe(hedef); });
       kmGeri();
       await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/parcalar'); });
     }

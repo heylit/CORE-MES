@@ -29,6 +29,7 @@ export function surumluSunucu(kayitlar: TestKayitlari = {}, ekle: (kol: string, 
     surum: (kol: string, id: string): number | null => depo.get(`${kol}/${id}`)?.surum ?? null,
     kimlikler: (kol: string): string[] => [...depo.values()].filter((x) => x.kol === kol && x.govde !== null).map((x) => x.id),
     baskasiYazar: (kol: string, id: string, fark: Govde): void => { koy(kol, id, { ...(s.govde(kol, id) ?? {}), ...fark, guncelleme: `baskasi-${String(surum)}` }); },
+    baskasiSiler: (kol: string, id: string): void => { koy(kol, id, null); },
     yazmalar: (kol: string): Istek[] => istekler.filter((x) => x.kol === kol),
     uc: (yontem: string, yol: string, istek: unknown): Response | Promise<Response> | null => {
       if (yontem === 'GET' && yol.startsWith('/kalite-merkezi/degisiklikler')) {

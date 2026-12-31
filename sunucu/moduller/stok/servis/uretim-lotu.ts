@@ -36,7 +36,7 @@ import { kartAdedi, receteDenetimi, receteDisiIzi, refakatPartisiKarti } from '.
 import { serbestDenetle } from './teslim.ts';
 import { lotReddiniKaldir } from './lot-reddi.ts';
 import { birlesmeSahipEngeli, sahibiDevral } from './parti-sahibi.ts';
-import { adimBilgisi, adimGirdiPayi, kullanilabilirStatu, lotTasimasiniKilitle, rezerveDegistir, rezerveyiAsmasin, degismeyenParca, reworktekiParcaPayi } from './uretim.ts';
+import { adimBilgisi, adimGirdiPayi, adimStatusu, kullanilabilirStatu, lotTasimasiniKilitle, rezerveDegistir, rezerveyiAsmasin, degismeyenParca, reworktekiParcaPayi } from './uretim.ts';
 
 // 4620 D1: Stok Merkezi > Üretim lotları listesi. Sayfalama D6'da (birleştirme ve süzgeçle); şimdilik en yeni lotlar sınırla.
 export const URETIM_LOTLARI_SINIRI = 500;
@@ -1015,6 +1015,20 @@ async function islenebilirLotlar(db: Db, g: SayimLotuIstegi & { isEmriId: number
   }
   return sonuc;
 }
+// Lottan ayrılmış ve sayılan adımı bütünüyle geçmiş parça (kararla sonraki adıma giden) o adımın sayımına aday değildir. Ayrı gelmiş malzemenin
+// lotu elenmez, hepsi geçmişse hiçbiri elenmez: sayımın lotunu yine sayan söyler.
+async function islenecekLotlar<L extends { id: number }>(db: Db, g: { uretimEmriId: number; isEmriId: number; konumId: number }, lotlar: L[]): Promise<L[]> {
+  const [adim, emir] = [await adimBilgisi(db, g.isEmriId), await uretimEmriOzeti(db, g.uretimEmriId)];
+  const cikti = adimStatusu === null || adim === null || emir === null || emir.malzemeNo === null ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: adim.opNo, uretimEmriId: g.uretimEmriId });
+  if (cikti === null) return lotlar;
+  const kokler = new Map<number, number>(), gecen = new Set<number>();
+  for (const l of lotlar) {
+    const duran = (await lottaDuran(db, l.id, g.konumId)).filter((b) => b.miktar > 0n);
+    kokler.set(l.id, (await sorgular.lotunKoku(db, l.id)) ?? l.id);
+    if (duran.length > 0 && duran.every((b) => b.statuId === cikti)) gecen.add(l.id);
+  }
+  return lotlar.filter((l) => !gecen.has(l.id) || !lotlar.some((x) => !gecen.has(x.id) && kokler.get(x.id) === kokler.get(l.id)));
+}
 // Konumdaki açık, çalışılan lotlar; emirlerin veriliş sırasıyla, emrin içinde eskiden yeniye.
 async function konumdakiLotlar(db: Db, emirler: readonly number[], konumId: number): Promise<{ id: number; malzemeId: number; lotNo: string; uretimEmriId: number }[]> {
   const lotlar: { id: number; malzemeId: number; lotNo: string; uretimEmriId: number }[] = [];
@@ -1081,7 +1095,8 @@ async function sayimLotuSecimi(db: Db, g: SayimLotuIstegi): Promise<SayimLotu> {
   }
   if (hepsi.length === 0 || (kartId !== null && tasinanlar.length === 0)) return ayni;
   // 4706: yan malzemenin birden çok lotu sayımı durdurmaz; başlatmada seçilen lot önce düşer (baslatmaPartileri).
-  const secilecek = tasinanlar.length > 0 ? tasinanlar : hepsi;
+  const duranlar = tasinanlar.length > 0 ? tasinanlar : hepsi;
+  const secilecek = lotlariSec(duranlar, null).belirsiz.length === 0 || g.artan === undefined ? duranlar : await islenecekLotlar(db, { ...g, isEmriId: g.artan.isEmriId, konumId }, duranlar);
   const { belirsiz } = lotlariSec(secilecek, null);
   if (belirsiz.length === 0) return { refakatPartisiId: secilecek[0]!.id, uyari: null, sistemden: true };
   const adaylar = hepsi.filter((a) => belirsiz.some((b) => b.id === a.id));

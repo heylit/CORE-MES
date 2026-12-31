@@ -14,6 +14,7 @@ import { alanAnahtari, dslCoz, formSonucu, LISTE_YANITLARI, type DslBolumu } fro
 import { eskiDurumEtiketiMi, formdakiLot, formdaYazilan } from './durum-etiketi.ts';
 import { lotuCoz } from './lot-okuma.ts';
 import type { ListedekiForm } from './sablonlar.ts';
+import './formlar.css';
 
 type Ayar = Pick<KmVerisi, 'ayarlar'>;
 

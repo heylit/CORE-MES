@@ -155,6 +155,17 @@ export function hataliKayitlariGetir(db: Db, s: { acik: boolean; emirId: number 
   );
 }
 
+// Kararı verilmiş kayıtların liste satırı, son karar üstte. Sınırı çağıran verir: HATALI_LISTE_SINIRI'na kadar okuyan ayrıntılı listeler değişmez.
+export interface HataliKararListeSatiri {
+  id: number; uretimEmriId: number; emirNo: string; parcaNo: string; parcaAd: string; opNo: number; hurdaNedeniId: number; adet: number; karar: HataliKarari; kararKisiId: number | null; kararZamani: string; ncrKimlik: string | null;
+}
+export const hataliKararSatirlari = (db: Db, sinir: number): Promise<HataliKararListeSatiri[]> => db.sorgu(
+  `SELECT h.id, h.uretim_emri_id AS "uretimEmriId", e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd", i.op_no AS "opNo", h.hurda_nedeni_id AS "hurdaNedeniId", h.adet, h.karar,
+          h.karar_kisi_id AS "kararKisiId", ${ISO('h.karar_zamani')} AS "kararZamani", h.ncr_kimlik AS "ncrKimlik"
+     FROM (SELECT * FROM uretim_emirleri_hatali_kaydi WHERE karar IS NOT NULL AND iptal_zamani IS NULL ORDER BY karar_zamani DESC, id DESC LIMIT $1) h
+     JOIN uretim_emri e ON e.id = h.uretim_emri_id JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+    ORDER BY h.karar_zamani DESC, h.id DESC`, [sinir]);
+
 // 5353: hatalı parça etiketi basılacak kayıtlar, yeniden eskiye: kararsız ile rework, hurda ve red. Kabul edilen parça sağlama döner,
 // hatalı etiketi taşımaz. Kayıt kendi emri ya da onu taşıyan kol `emirler` içindeyse gelir.
 const HATALI_ETIKET_KAYNAGI = `uretim_emirleri_hatali_kaydi h JOIN uretim_emri e ON e.id = h.uretim_emri_id JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
@@ -447,16 +458,21 @@ export const planlamaKollarininUstleri = (db: Db, emirIdleri: readonly number[])
 
 // 5708: emrin bir adımındaki adedini değiştiren planlama bölmeleri ve hatalı ayırmalar, stok hareketleriyle sıralanabilsin diye mikrosaniyeyle.
 // Bölme: kolun açılışı ve (iptal ya da katılmayla) işe dönüşü. Ayırma: kayıt anı ve parça kabul ya da şartlı kabulle döndüyse karar anı; kaydı iptal
-// edilen hiç ayrılmamış sayılır. kolda: parça kendi kolundadır, işin adedinde değildir.
-export interface AdetOlayi { kolEmirId: number | null; adet: number; an: string; donus: string | null; donusZamani: string | null; kolda: boolean }
+// edilen hiç ayrılmamış sayılır. kolda: parça kendi kolundadır, işin adedinde değildir. islemAni: ayırmanın stok hareketleriyle ortak anı (kolu o işlemde
+// açılır); kısım kısım karar verilen kaydın parçalarında ilk ayırmanınki.
+export interface AdetOlayi { kolEmirId: number | null; adet: number; an: string; donus: string | null; donusZamani: string | null; kolda: boolean; islemAni: string | null }
 const MIKRO = (sutun: string): string => `(extract(epoch FROM ${sutun}) * 1000000)::bigint::text`;
 export const adetOlaylari = (db: Db, emirId: number, isEmriIdleri: readonly number[]): Promise<AdetOlayi[]> =>
   db.sorgu(
-    `SELECT k.id AS "kolEmirId", 0 AS adet, ${MIKRO('k.acilma')} AS an, ${MIKRO('k.iptal')} AS donus, k.iptal::text AS "donusZamani", true AS kolda
+    `SELECT k.id AS "kolEmirId", 0 AS adet, ${MIKRO('k.acilma')} AS an, ${MIKRO('k.iptal')} AS donus, k.iptal::text AS "donusZamani", true AS kolda, NULL AS "islemAni"
        FROM uretim_emri k WHERE k.ust_emir_id = $1 AND NOT ${HATALI_KOLU('k')}
      UNION ALL
      SELECT NULL, h.adet, ${MIKRO('h.zaman')}, CASE WHEN h.karar IN ('kabul', 'sartli_kabul') THEN ${MIKRO('h.karar_zamani')} END, NULL,
-            h.hedef_emir_id <> h.uretim_emri_id
+            h.hedef_emir_id <> h.uretim_emri_id,
+            (WITH RECURSIVE z(ust, hedef, emir) AS (
+               SELECT h.bolunen_kayit_id, h.hedef_emir_id, h.uretim_emri_id
+               UNION ALL SELECT u.bolunen_kayit_id, u.hedef_emir_id, u.uretim_emri_id FROM z JOIN uretim_emirleri_hatali_kaydi u ON u.id = z.ust)
+             SELECT ${MIKRO('k.acilma')} FROM z JOIN uretim_emri k ON k.id = z.hedef WHERE z.ust IS NULL AND z.hedef <> z.emir)
        FROM uretim_emirleri_hatali_kaydi h WHERE h.is_emri_id = ANY($2::int[]) AND h.iptal_zamani IS NULL`, [emirId, [...isEmriIdleri]]);
 
 // 4823: verilen kollar ve onlardan ayrılanlar: kolun kolu ya da kolda yine hatalı çıkanın kolu (son adımda kardeş açılır, üstü kol değildir).

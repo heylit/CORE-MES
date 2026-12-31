@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmMerkezBelgesi, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kmAc, kmCekmece, kmDaha, kmDahaMenusu, kmIsSekmesi, kmAramasi, MUAYENECI, MUHENDIS, OKUYAN, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
+import { kmAc, kmAdresi, kmCekmece, kmGit, kmDaha, kmDahaMenusu, kmIsSekmesi, kmAramasi, MUAYENECI, MUHENDIS, OKUYAN, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
 
 // Uydurma deneme verisi: bir malzeme kartı, iki iş emri, bir resim ve bir model.
 const KART = { malzemeNo: 7, kod: 'DNM-07', ad: 'Deneme gövde', aktif: true };
@@ -30,10 +30,11 @@ const SECENEK: SunucuSecenegi = {
 };
 
 describe('Resim ve modeller stüdyosu (597 a)', () => {
-  it('parça seçilmeden liste gelir (799); satır stüdyoyu açar, parça seçici stüdyoda kalır', async () => {
+  it('parça seçilmeden Parçalar gelir (799); parça seçici stüdyoda kalır', async () => {
     kmAc('resimler', OKUYAN, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, ozetler: [{ malzemeNo: 7, resim: 1, model: 1, balon: 0, numunePlani: 1, merkezde: 0 }] } });
-    const tablo = await screen.findByRole('table', { name: 'Resim ve modeller' });
-    fireEvent.click(await within(tablo).findByText('DNM-07'));
+    expect(await within(await screen.findByRole('table', { name: 'Parçalar' })).findByText('DNM-07')).toBeTruthy();
+    expect(kmAdresi()).toBe('/kalite-merkezi/parcalar');
+    kmGit('resimler?parca=7');
     expect(await screen.findByRole('region', { name: 'Teknik resim' })).toBeTruthy();
     const sol = await kmCekmece('Parça');
     expect(await within(sol).findByText('Deneme gövde')).toBeTruthy();
@@ -163,12 +164,12 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
   });
 
   // Resim araç şeridinin içi (yalnız çizim araçları) ekran testindedir: resim dosyası jsdom'da çizilmez.
-  it('4307 c: Yeni kayıt ve Daha fazla yalnız sayfa şeridinde, birer tane', async () => {
+  it('4307 c: Daha fazla yalnız sayfa şeridinde, bir tane; Yeni kayıt stüdyoda yok', async () => {
     kmAc('resimler?parca=7', MUHENDIS, {}, SECENEK);
     const serit = await screen.findByRole('toolbar', { name: 'Parça ve görünüm' });
     await within(serit).findByRole('button', { name: 'Resim ve modeller' });
     expect(screen.getAllByRole('button', { name: 'Daha fazla' })).toEqual([within(serit).getByRole('button', { name: 'Daha fazla' })]);
-    expect(screen.queryAllByRole('button', { name: 'Yeni kayıt' }).every((d) => serit.contains(d))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Yeni kayıt' })).toBeNull();
   });
 
   it('4307 c: resim menüsünden model seçilince görüntüleyici modeli açar, Resim sekmesi seçili kalır; yetkisizde Belge merkezinden al yok', async () => {
@@ -220,7 +221,7 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     expect(screen.queryByText('Bu parçanın iş emri yok.')).toBeNull();
   });
 
-  it('4307 c: boş veri; parça seçilmemişse şerit ve sekme yok, resmi olmayan parçada resim menüsü yok', async () => {
+  it('4307 c: boş veri; resmi olmayan parçada resim menüsü yok', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, parcalar: { 7: { resimler: [], numunePlanlari: [], alinmamis: 0 } } } });
     expect(await screen.findByText('Bu parçaya alınmış resim ya da model yok.')).toBeTruthy();
     const serit = screen.getByRole('toolbar', { name: 'Parça ve görünüm' });
@@ -230,11 +231,6 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     cleanup();
     kmAc('resimler?parca=7', MUHENDIS, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, parcalar: { 7: { resimler: [], numunePlanlari: [], alinmamis: 0 } } } });
     expect(await screen.findByRole('button', { name: 'Belge merkezinden al' })).toBeTruthy();
-    cleanup();
-    kmAc('resimler', OKUYAN, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, ozetler: [] } });
-    await screen.findByRole('heading', { name: 'Resim ve modeller' });
-    expect(screen.queryByRole('toolbar', { name: 'Parça ve görünüm' })).toBeNull();
-    expect(screen.queryByRole('tablist', { name: 'Çalışma alanı' })).toBeNull();
   });
 
   it('4061 d: model seçilince resim sekmeleri düşer; adresteki resim sekmesi modelde geçersizdir, Numune açılır', async () => {
@@ -251,13 +247,6 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     expect(screen.queryByRole('button', { name: /Yan panelleri|Sol paneli/ })).toBeNull();
   });
 
-  it('3907 a: parça seçilmemişse Parça çekmecesi açık gelir', async () => {
-    kmAc('resimler', OKUYAN, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, ozetler: [] } });
-    const tablo = await screen.findByRole('table', { name: 'Resim ve modeller' }).catch(() => null);
-    if (tablo) return;
-    expect(await screen.findByRole('complementary', { name: 'Parça ve resimler' })).toBeTruthy();
-  });
-
   it('3907 a: seyrek işler "Daha fazla" menüsündedir (tablolar 4061 d ile çalışma alanında); Okuma ayarları da (2038 a değişti)', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
     await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme resim/ });
@@ -269,11 +258,10 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     });
   });
 
-  it('3907: üst eylem satırı yok; Büyük yazı Daha menüsünde, Yeni kayıt araç şeridinde', async () => {
+  it('3907: üst eylem satırı yok; Büyük yazı Daha menüsünde', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
     await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme resim/ });
     expect(screen.queryByRole('button', { name: 'Büyük yazı' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Yeni kayıt' })).toBeTruthy();
     await kmDaha('Büyük yazı');
     await waitFor(() => { expect(document.querySelector('.tc-km-atolye')).not.toBeNull(); });
     await kmDaha('Büyük yazıyı kapat');

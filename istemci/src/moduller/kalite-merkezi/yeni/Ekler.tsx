@@ -161,6 +161,7 @@ export function Ekler({ veri, yetki, kol, kimlik, eskiKimlikler = [], no = '', p
             <small>{b.tur === FOTO ? String(b.aciklama ?? trd(b.tarih)) : b.tur}</small>
           </button>
         ))}
+        {!yetki.yaz && L.length === 0 && <span className="tc-km-soluk">{sadeceFoto ? 'Fotoğraf yok.' : 'Belge yok.'}</span>}
         {yetki.yaz && (
           <>
             <Dugme tur="ikincil" simge="camera" onClick={() => foto.current?.click()}>Fotoğraf çek</Dugme>

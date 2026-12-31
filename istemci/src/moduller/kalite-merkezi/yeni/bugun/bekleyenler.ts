@@ -13,12 +13,13 @@ import { api } from '../../../../ortak/veri/api.ts';
 import { HATALI_ANAHTARI, kararBekler } from '../hatali/ortak.ts';
 import { useKurullar } from '../kurul/KurulPaneli.tsx';
 import { KOK_YOL } from '../sekmeler.ts';
+import { acikOlaySayisi, olaylariKur } from '../uygunsuzluk/asama.ts';
 import type { KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import { useAletEtkileri } from './AletEtkisi.tsx';
 import { useAyirmalar } from './AyirmaKarari.tsx';
 import { GIRIS_ANAHTARI } from './GirisKarari.tsx';
-import { bugunGorevleri, bugunOzeti } from './gorevler.ts';
+import { bugunGorevleri } from './gorevler.ts';
 import { useIlkParcaBekleyenler } from './IlkParcaKarari.tsx';
 import { gosterilenOlcumIsleri } from './olcum-kurallari.ts';
 import { useCevapBekleyenler } from './OlcumCevabi.tsx';
@@ -83,8 +84,9 @@ export function MenuSayilari({ veri, yetki }: { veri: KmVerisi; yetki: KmYetkisi
     ayirmalar: ayirmalar.data,
   });
   const isler = gerekli.some((x) => x.data === undefined) ? null
-    : Object.values(kalemler).reduce((t, l) => t + l.length, 0) + bugunGorevleri(veri, yetki.kapat, yetki.yaz).length;
-  const uygunsuzluk = bugunOzeti(veri).acikNcr;
+    : Object.values(kalemler).reduce((t, l) => t + l.length, 0) + bugunGorevleri(veri, yetki.kapat, yetki.yaz, kurullar.data?.kurullar).length;
+  // Listenin Açık çipiyle aynı sayı: uygunsuzluğu kapanıp DÖF'ü ya da müşteri onayı süren satır da sayılır.
+  const uygunsuzluk = acikOlaySayisi(olaylariKur(veri, kurullar.data?.kurullar ?? [])).n;
   useEffect(() => { yaz({ today: isler, ncr: uygunsuzluk }); }, [yaz, isler, uygunsuzluk]);
   return null;
 }

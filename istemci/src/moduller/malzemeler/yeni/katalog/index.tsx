@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ONAY_EYLEMI_PARAMETRESI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import {
@@ -260,11 +260,14 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const { bildir } = useBildirim();
   const telefon = useTelefon();
   const yonlendir = useNavigate();
-  // Malzeme sayfasının geri bağlantısıyla dönülünce liste aynı arama (adreste), süzgeç, sıra ve sayfayla açılır (3839).
+  // Malzeme sayfasından dönülünce liste aynı arama, süzgeç, sıra ve sayfayla açılır (3839).
   const [donus] = useState(katalogDurumunuAl);
   const [birim, birimYaz] = useBirimSistemi();
   const [adres, adresYaz] = useSearchParams();
   const [ara, araYaz] = useAdresAramasi();
+  // Katalog sekmesinin adresi aramayı taşımaz; bırakılan arama ilk çizimde geri yazılır.
+  const aramaBekler = useRef(donus !== null && donus.ara !== '' && ara === '');
+  useLayoutEffect(() => { if (aramaBekler.current && donus) araYaz(donus.ara); }, [donus, araYaz]);
   const [sec, secYaz] = useState<FiltreSecimi>(donus?.sec ?? {});
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(new Set());
   const [sayfa, sayfaYaz] = useState(donus?.sayfa ?? 1);
@@ -322,10 +325,11 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const logo = useKatalogLogoAramasi({ metin: ara, yazabilir: yetki.yaz, kartlar, kartAc: (kimlik) => git.katalog(kimlik), katalogdaVar: liste.length > 0 });
 
   useEffect(() => { seciliYaz((s) => secimiBuda(s, kartlar)); }, [kartlar]);
-  // İlk çizimde sayfa sıfırlanmaz: geri dönüşte saklanan sayfa korunur.
+  // İlk çizimde ve bırakılan arama geri yazılınca sayfa sıfırlanmaz: dönüşte saklanan sayfa korunur.
   const ilkCizim = useRef(true);
   useEffect(() => {
     if (ilkCizim.current) { ilkCizim.current = false; return; }
+    if (aramaBekler.current) { aramaBekler.current = false; return; }
     sayfaYaz(1);
   }, [ara, sec, gruplama, siralama, sutunSuzgeci]);
   // Karttan dönünce liste bırakılan yerde açılır: basılan kartın satırı görünür yere gelir. Düzen genişliğe göre değiştiği için kaydırma
@@ -334,12 +338,12 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const hazir = kartlarSorgusu.isSuccess;
   const donulenArandi = useRef(false);
   useEffect(() => {
-    if (!hazir || donulenArandi.current) return;
+    if (!hazir || aramaBekler.current || donulenArandi.current) return;
     // Bir kez aranır: satır listede yoksa istek düşer, sonradan süzgeçle gelen satıra sayfa kendiliğinden kaymaz.
     donulenArandi.current = true;
     const satir = donulen === undefined ? undefined : [...document.querySelectorAll<HTMLElement>('tr[data-satir]')].find((e) => e.dataset['satir'] === donulen);
     return satir && yerineIn(satir, satir.parentElement, 'center');
-  }, [hazir, donulen]);
+  }, [hazir, donulen, ara]);
   // Üst baştaki "QR okut" katalogu `?qr=1` ile açar; pencere açılınca adres temizlenir.
   const qrIstendi = adres.get('qr') !== null;
   useEffect(() => {

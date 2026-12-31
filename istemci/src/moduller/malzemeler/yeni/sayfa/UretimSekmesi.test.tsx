@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { ParcaSopCevabi } from '#paylasilan/sozlesme/proses-sop.ts';
-import { OKUYAN, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
+import { ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
+import { OKUYAN, json, sunucuKur as ortakSunucu, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
 
 // 3855: Üretim sekmesi ürünün üretim emirlerini emir listesinin ucundan, kart no süzgeciyle okur; emirleri okuyan rotayı okumasa da görür.
 const EMIRCI: Kullanici = { ...OKUYAN, id: 31, islemler: [...OKUYAN.islemler, 'sayfa.uretim-emirleri'] };
@@ -14,6 +15,12 @@ const emir = (id: number, emirNo: string, durum: string) => ({
   kaynakRotaRevizyonId: null, adimSayisi: 4, tamamAdim: 1, siradaki: null, aciklama: null, acilma: '2026-11-20T08:00:00.000Z', surum: 1,
 });
 const ROTA = { rotalar: [], revizyonlar: [] };
+
+// Üretim bölümü yalnız üretilen parçada vardır.
+const sunucuKur = (k: Kullanici, uclar: Record<string, Yanit>) => ortakSunucu(k, {
+  'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [{ kimlik: 'mornek1', no: 1, kayit: ornekKayit('mornek1', 'MM-ORN-1', 'Örnek flanş', 'mamul'), surum: 1 }], toplam: 1 }),
+  'GET /cizimler/kucuk-resimler': () => json(200, { resimler: [] }), ...uclar,
+});
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 

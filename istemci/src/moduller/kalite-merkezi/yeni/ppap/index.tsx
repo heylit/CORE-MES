@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type {
-  PpapDosyaCevabi, PpapDosyaOzeti, PpapPaketOzeti, PpapElleDurumu, PpapMusteriGeregi, PpapMusteriKarari, PpapNedeni, PpapOgesi, PpapPswDurumu,
+  PpapDosyaCevabi, PpapPaketOzeti, PpapElleDurumu, PpapMusteriGeregi, PpapMusteriKarari, PpapNedeni, PpapOgesi, PpapPswDurumu,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import {
-  AramaKutusu, CokSatir, DurumKutusu, Dugme, Girdi, Pencere, Rozet, SayfaBasligi, Secim, Tablo, kayitIziSutunu, onaylayanSutunu, useBildirim, useTelefon, type Sutun, type TabloAraci,
+  AramaKutusu, CokSatir, DurumKutusu, Dugme, Girdi, Pencere, Rozet, SayfaBasligi, Secim, useBildirim, useTelefon,
 } from '../../../../ortak/arayuz/index.ts';
 import { useAcilisParcasi } from '../../../../ortak/veri/acilis-kaydi.ts';
 import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
@@ -13,8 +13,7 @@ import { useKurumLogosu } from '../../../../ortak/veri/kurum-logosu.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { pdfDosyaAdi, pdfIndir } from '../../../../ortak/pdf/index.ts';
 import { trd, zamanKisa } from '../bicim.ts';
-import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
-import { YENI_KAYIT } from '../tipler.ts';
+import type { EkranOzellikleri } from '../sekmeler.ts';
 import {
   DURUM_ADI, GEREK_ADI, KARAR_NOTU_SINIRI, MUSTERI_KARARLARI, NEDEN_ADI, NEDENLER, PSW_ADI, SEVIYE_ACIKLAMASI, SEVIYE_VARSAYILAN, ayracGruplari,
   dosyaBasligi, agirlikGirdisi, agirlikMetni, ekTuru, gonderimEngeli, icerikYazilir, kararNotuGerekir, kisiUnvanMetni, ogeKaynakMetni, ppapPdfIzni,
@@ -22,7 +21,7 @@ import {
 import { eksikOgeSayisi, logoBelgesi, paketDosyasi, ppapPdf, type PpapPaketIcerigi } from './pdf.ts';
 import { EK_OGELERI, ICERIKLI_OGELER, OgeIcerigi } from './OgeIcerigi.tsx';
 import {
-  musteriPswYolu, paketOku, ppapPaketYolu, usePaketHazirla, usePaketOnayla, usePaketPdfYaz, usePpapAdaylari, usePpapDosyasi, usePpapKomutu, usePpapListesi,
+  musteriPswYolu, paketOku, ppapPaketYolu, usePaketHazirla, usePaketOnayla, usePaketPdfYaz, usePpapAdaylari, usePpapDosyasi, usePpapKomutu,
   usePpapMusterileri, usePpapPaketleri, type PpapKomutu,
 } from './veri.ts';
 import { DosyaHatasiKutusu, type ReddedilenDeneme } from './DosyaHatasiKutusu.tsx';
@@ -35,7 +34,7 @@ import './ppap.css';
 const durumRozeti = (o: Pick<PpapOgesi, 'durum' | 'kaynak'>) => (o.durum === null
   ? <Rozet ton="pasif" gorunum="cizgi">{o.kaynak === 'elle' ? 'İşaretsiz' : 'Bilinmiyor'}</Rozet>
   : <Rozet ton={DURUM_ADI[o.durum].ton}>{DURUM_ADI[o.durum].metin}</Rozet>);
-const pswRozeti = (p: PpapPswDurumu) => <Rozet ton={PSW_ADI[p].ton}>{PSW_ADI[p].metin}</Rozet>;
+export const pswRozeti = (p: PpapPswDurumu) => <Rozet ton={PSW_ADI[p].ton}>{PSW_ADI[p].metin}</Rozet>;
 
 function useKomut() {
   const komut = usePpapKomutu();
@@ -56,19 +55,21 @@ function useKomut() {
   return { yap, mesgul: komut.isPending };
 }
 
-function AcPenceresi({ acik, kapat, acildi }: { acik: boolean; kapat: () => void; acildi: (id: number) => void }) {
+export function PpapAcPenceresi({ acik, malzemeNo, kapat, acildi }: { acik: boolean; malzemeNo?: number; kapat: () => void; acildi: (id: number, parcaKodu: string | null) => void }) {
   const adaylar = usePpapAdaylari(acik);
   const { yap, mesgul } = useKomut();
-  const [resimId, resimIdYaz] = useState('');
+  const [secilen, resimIdYaz] = useState('');
   const [seviye, seviyeYaz] = useState(String(SEVIYE_VARSAYILAN));
   const [neden, nedenYaz] = useState<PpapNedeni>('yeni-parca');
   const [aciklama, aciklamaYaz] = useState('');
-  const secenekler = (adaylar.data?.resimler ?? []).filter((r) => r.acikDosyaId === null).map((r) => ({
+  const secenekler = (adaylar.data?.resimler ?? []).filter((r) => r.acikDosyaId === null && (malzemeNo === undefined || r.malzemeNo === malzemeNo)).map((r) => ({
     deger: String(r.resimId), baslik: `${[r.parcaKodu, r.parcaAdi].filter(Boolean).join(' ')}${r.revizyon === null ? '' : `, Rev ${r.revizyon}`}`,
   }));
+  // Parça sayfasında tek uygun resim varsa sorulmaz.
+  const resimId = secilen || (malzemeNo !== undefined && secenekler.length === 1 ? secenekler[0]!.deger : '');
   const ac = async () => {
     const c = await yap({ tur: 'ac', govde: { resimId: Number(resimId), seviye: Number(seviye), neden, aciklama } }, 'PPAP dosyası açıldı');
-    if (c !== null) { kapat(); acildi(c.dosya.id); }
+    if (c !== null) { kapat(); acildi(c.dosya.id, c.dosya.parcaKodu); }
   };
   return (
     <Pencere acik={acik} kapat={kapat} yaziSorusu={false} baslik="PPAP dosyası aç" alt={(
@@ -78,7 +79,7 @@ function AcPenceresi({ acik, kapat, acildi }: { acik: boolean; kapat: () => void
       </>
     )}>
       <div className="km-ppap-form">
-        {adaylar.isPending ? <DurumKutusu durum="yukleniyor" /> : (
+        {adaylar.isPending ? <DurumKutusu durum="yukleniyor" /> : malzemeNo !== undefined && adaylar.isSuccess && secenekler.length === 0 ? <p className="km-ppap-not">Bu parçanın güncel revizyonda, açık PPAP dosyası olmayan teknik resmi yok.</p> : (
           <Secim etiket="Parça ve resim revizyonu" bosSecenek="Seçiniz" secenekler={secenekler} value={resimId}
             ipucu="Yalnız güncel revizyondaki, açık dosyası olmayan teknik resimler." onChange={(e) => resimIdYaz(e.target.value)} />
         )}
@@ -565,7 +566,7 @@ function PswPenceresi({ d, kapat }: { d: PpapDosyaCevabi['dosya']; kapat: () => 
   );
 }
 
-function Klasor({ id, yetki, kapat }: { id: number; yetki: EkranOzellikleri['yetki']; kapat: () => void }) {
+export function PpapKlasoru({ id, yetki, kapat }: { id: number; yetki: EkranOzellikleri['yetki']; kapat: () => void }) {
   const sorgu = usePpapDosyasi(id);
   const telefon = useTelefon();
   const { yap, mesgul } = useKomut();
@@ -636,46 +637,3 @@ function Klasor({ id, yetki, kapat }: { id: number; yetki: EkranOzellikleri['yet
     </div>
   );
 }
-
-const LISTE_ARACI: TabloAraci<PpapDosyaOzeti> = { gorunum: { anahtar: 'kalite-merkezi-ppap' } };
-
-export function PpapDosyalari({ yetki, gecis, gecisTamam }: EkranOzellikleri) {
-  const liste = usePpapListesi();
-  // Telefon kartında onaylayan yoktur; seçenek düğmesi orada yalnız yer kaplardı.
-  const telefon = useTelefon();
-  const [acik, acikYaz] = useState<number | null>(null);
-  const [yeni, yeniYaz] = useState(false);
-  useEffect(() => {
-    if (!gecis?.ac) return;
-    const n = Number(gecis.ac);
-    if (Number.isInteger(n) && n > 0) acikYaz(n);
-    else if (gecis.ac === YENI_KAYIT && yetki.yaz) yeniYaz(true);
-    gecisTamam();
-  // Geçiş bir kez işlenir.
-  }, [gecis]);
-  if (acik !== null) return <Klasor id={acik} yetki={yetki} kapat={() => acikYaz(null)} />;
-  const sutunlar: Sutun<PpapDosyaOzeti>[] = [
-    { anahtar: 'no', baslik: 'Dosya', kirilmaz: true, mono: true, hucre: (d) => `PPAP-${String(d.id)}` },
-    { anahtar: 'parca', baslik: 'Parça', hucre: (d) => [d.parcaKodu, d.parcaAdi].filter(Boolean).join(' ') || '—', kartta: true },
-    { anahtar: 'rev', baslik: 'Revizyon', kirilmaz: true, hucre: (d) => d.revizyon ?? '—', kartta: true },
-    { anahtar: 'seviye', baslik: 'Seviye', kirilmaz: true, hucre: (d) => String(d.seviye), kartta: true },
-    { anahtar: 'neden', baslik: 'Neden', hucre: (d) => NEDEN_ADI[d.neden] },
-    { anahtar: 'durum', baslik: 'PSW', csv: (d) => PSW_ADI[d.pswDurumu].metin, hucre: (d) => pswRozeti(d.pswDurumu) },
-    kayitIziSutunu((d) => d.iz), ...(telefon ? [] : [{ ...onaylayanSutunu<PpapDosyaOzeti>((d) => d.onaylar), ilkGizli: true }]),
-  ];
-  return (
-    <div className="km-ppap">
-      <SayfaBasligi baslik="PPAP dosyaları" simge="file"
-        alt="Parça revizyonu başına müşteri sunum dosyası. Seviye hangi kaydın gönderileceğini belirler; durumlar kaynaklarından okunur."
-        birincil={yetki.yaz ? { etiket: 'PPAP dosyası aç', simge: 'plus', yap: () => yeniYaz(true) } : undefined} />
-      {liste.isError ? <DurumKutusu durum="hata" hata={liste.error} yenile={() => void liste.refetch()} /> : (
-        <Tablo<PpapDosyaOzeti> etiket="PPAP dosyaları" kip="kayit" sutunlar={sutunlar} satirlar={liste.data?.dosyalar ?? []} yukleniyor={liste.isPending}
-          satirAnahtari={(d) => d.id} satirSec={(d) => acikYaz(d.id)} arac={telefon ? undefined : LISTE_ARACI}
-          bosMesaj="Henüz PPAP dosyası yok. Bir parçanın güncel resim revizyonu için dosya açın." />
-      )}
-      <AcPenceresi acik={yeni} kapat={() => yeniYaz(false)} acildi={acikYaz} />
-    </div>
-  );
-}
-
-export const PpapDosyalariSayaci: KmSayaci = null;

@@ -23,6 +23,17 @@ describe('Teknik kütüphane', () => {
     expect(await screen.findByText(/Henüz tanımlı bayrak yok/)).toBeTruthy();
   });
 
+  it('arama bayrakta, işaretin adında ve anlamında arar', async () => {
+    ac(OKUYAN);
+    await satir();
+    fireEvent.change(screen.getByLabelText('İşaretlerde ara'), { target: { value: 'düzlemsellik' } });
+    expect(screen.getByText('Düzlemsellik')).toBeTruthy();
+    expect(screen.queryByText('Doğrusallık')).toBeNull();
+    expect(screen.getByText('Aramaya uyan bayrak yok.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('İşaretlerde ara'), { target: { value: 'dnm1' } });
+    expect(await satir()).toBeTruthy();
+  });
+
   it('silme yöneticide ve mühendiste (260 a: bayrak silme onayla ile de) görünür; muayeneci ve okuyan görmez', async () => {
     for (const [k, gorur] of [[YONETICI, true], [MUHENDIS, true], [MUAYENECI, false], [OKUYAN, false]] as const) {
       ac(k);

@@ -7,6 +7,13 @@
 .tc-km4-panel-baslik { margin: 0; font-size: var(--yazi-m); }
 .tc-km4-panel > .tc-km-soluk { margin: 0; }
 .tc-km4-izgara2, .tc-km4-izgara3 { display: grid; gap: var(--b-4); grid-template-columns: 1fr; }
+.tc-km4-ozet { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); min-width: 0; }
+@media (max-width: 479px) {
+  /* Büyük yazıda iki kart yan yana sığmaz, sözcük ortadan bölünür; o zaman tek sütuna iner. */
+  .tc-km4-ozet .tc-ozet-seridi { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--yazi-m) * 9)), 1fr)); }
+}
+.tc-km4-karne { display: grid; gap: var(--b-4) var(--b-6); }
+.tc-km4-karne .tc-bilgi-satir { grid-template-columns: minmax(min-content, 2fr) minmax(0, 3fr); column-gap: var(--b-4); }
 .tc-km4-satir { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
 .tc-km4-kotu { color: var(--stop); font-weight: 700; }
 .tc-km4-uyari { color: var(--hold); font-weight: 700; }
@@ -45,6 +52,8 @@
 .tc-km4-liste li > span:nth-child(2) { flex: 1 1 auto; }
 .tc-km4-isaret { flex: none; width: var(--b-2); height: var(--b-2); border-radius: var(--yari-tam); }
 .tc-km4-risk { color: var(--stop); font-size: var(--yazi-s); }
+/* Uzun risk yazısı puan sütunlarını ekrandan itmez; bütünü satırın penceresindedir. */
+.tc-km4-risk-hucre { display: -webkit-box; overflow: hidden; width: calc(var(--b-6) * 6.5); white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .tc-km4-eylemler { display: flex; flex-wrap: wrap; gap: var(--b-1); }
 .tc-km4-eylemler .tc-dugme { min-height: var(--dokunma); }
 .tc-km4-form { display: grid; gap: var(--b-3); grid-template-columns: 1fr; }
@@ -54,10 +63,10 @@
   .tc-km4-kpiler { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tc-km4-kapilar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .tc-km4-izgara2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tc-km4-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tc-km4-form, .tc-km4-karne { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 1280px) {
-  .tc-km4-kpiler { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .tc-km4-kpiler { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .tc-km4-izgara3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .tc-km4-sag { text-align: right; }

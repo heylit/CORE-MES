@@ -90,10 +90,10 @@ const ICERIK: Record<number, PpapIcerik> = {
 
 const MUSTERILER = [{ id: 5, ad: 'ORN- Müşteri A', kod: 'ORN-M5' }, { id: 6, ad: 'ORN- Müşteri B', kod: null }];
 
-function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap', paketler: PpapPaketOzeti[] = []) {
+function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'parcalar?dosya=7', paketler: PpapPaketOzeti[] = []) {
   const yazmalar: { yol: string; govde: unknown }[] = [];
   const icerikIstekleri: number[] = [];
-  const s = kmAc(gorunum, k, {}, { uc: (yontem, yol, govde) => {
+  const s = kmAc(gorunum, k, {}, { parcalar: [{ malzemeNo: 40, kod: 'ORN-001', ad: 'ORN- Flanş', aktif: true }], uc: (yontem, yol, govde) => {
     // 4206 D2c: ek içeriği ortak dosya şeridiyle gider; içerik sunucuda var sayılır (eksik yok).
     if (yol === '/dosyalar/eksikler') { yazmalar.push({ yol, govde }); return json({ eksikler: [] }); }
     if (!yol.startsWith('/kalite-merkezi/ppap')) return null;
@@ -122,11 +122,14 @@ function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap'
   } });
   return { ...s, yazmalar, icerikIstekleri };
 }
-const klasoruAc = async () => { fireEvent.click(await screen.findByText('PPAP-7')); return screen.findByRole('navigation', { name: 'PPAP öğeleri' }); };
+const listeyeDon = () => { fireEvent.click(screen.getByRole('button', { name: 'PPAP dosyaları' })); };
+const klasoruAc = async () => { return screen.findByRole('navigation', { name: 'PPAP öğeleri' }); };
 
 describe('PPAP dosyaları', () => {
   test('5047 liste dosyayı açanı ve son düzenleyeni gösterir', async () => {
     ac(MUHENDIS);
+    await klasoruAc();
+    listeyeDon();
     expect(await screen.findByText('Deneme Açan')).toBeTruthy();
     expect(screen.getByText('Deneme Düzenleyen')).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: /Açan \/ düzenleyen/ })).toBeTruthy();
@@ -157,7 +160,7 @@ describe('PPAP dosyaları', () => {
     expect(within(serit).getByText('2 paket')).toBeTruthy();
     cleanup(); vi.unstubAllGlobals();
     const eski: PpapPaketOzeti[] = [{ no: 3, hazirlayanAd: null, hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null, gonderenAd: null, gonderme: null, musteriKarari: null, musteriKararNotu: null, kararVerenAd: null, kararZamani: null, musteriPswVar: false }];
-    ac(MUHENDIS, { ...DOSYA, dosya: { ...DOSYA.dosya, pswDurumu: 'gonderildi' } }, 'ppap', eski);
+    ac(MUHENDIS, { ...DOSYA, dosya: { ...DOSYA.dosya, pswDurumu: 'gonderildi' } }, 'parcalar?dosya=7', eski);
     await klasoruAc();
     const s2 = screen.getByRole('region', { name: 'Gönderim paketleri' });
     expect(await within(s2).findByText('P3')).toBeTruthy();
@@ -172,7 +175,7 @@ describe('PPAP dosyaları', () => {
 
   test('4206 D3a paket hazırlanamazsa sunucunun iletisi bildirilir, paket eklenmez ve düğme yeniden açılır', async () => {
     const yazmalar: string[] = [];
-    kmAc('ppap', MUHENDIS, {}, { uc: (yontem, yol) => {
+    kmAc('parcalar?dosya=7', MUHENDIS, {}, { parcalar: [{ malzemeNo: 40, kod: 'ORN-001', ad: 'ORN- Flanş', aktif: true }], uc: (yontem, yol) => {
       if (yol === '/kalite-merkezi/ppap/7/paketler') {
         if (yontem === 'POST') { yazmalar.push(yol); return new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'ORN- dosya başkası tarafından değişti.' }), { status: 409 }); }
         return json({ paketler: [] });
@@ -191,12 +194,14 @@ describe('PPAP dosyaları', () => {
   });
 
   test('liste dosyayı gösterir; dosya açmak yazma yetkisinde', async () => {
-    ac(OKUYAN);
-    expect(await screen.findByText('PPAP-7')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /PPAP dosyası aç/ })).toBeNull();
-    cleanup(); vi.unstubAllGlobals();
-    ac(MUAYENECI);
-    expect(await screen.findByRole('button', { name: /PPAP dosyası aç/ })).toBeTruthy();
+    for (const [kisi, acar] of [[OKUYAN, false], [MUAYENECI, true]] as const) {
+      ac(kisi);
+      await klasoruAc();
+      listeyeDon();
+      expect(within(await screen.findByRole('table', { name: 'PPAP dosyaları' })).getByText('PPAP-7')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'PPAP dosyası aç' }) !== null).toBe(acar);
+      cleanup(); vi.unstubAllGlobals();
+    }
   });
 
   test('klasör: ayraçlar gereğe göre gruplu, öğe seçilince kanıtı görünür; seviye düğmesi sürümle yazar', async () => {
@@ -265,7 +270,7 @@ describe('PPAP dosyaları', () => {
     expect(await screen.findByRole('dialog', { name: 'PPAP dosyası aç' })).toBeTruthy();
     cleanup(); vi.unstubAllGlobals();
     ac(OKUYAN, DOSYA, 'ppap?yeni=1');
-    expect(await screen.findByText('PPAP-7')).toBeTruthy();
+    expect(await screen.findByRole('table', { name: 'Parçalar' })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'PPAP dosyası aç' })).toBeNull();
   });
 

@@ -52,13 +52,13 @@ for (const buyuk of [false, true]) {
     if (buyuk) await yazi130(page);
     const yazilan = await kurulSahte(page);
     await ac('/kalite-merkezi');
-    await page.getByRole('region', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-UE-0207' }).getByRole('button', { name: 'İmzala' }).click();
+    await page.getByRole('table', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-UE-0207' }).click();
 
     const bir = page.getByRole('dialog', { name: 'Kurul imzası · ORN-UE-0207 · Op 20' });
     await expect(bir.getByText('Üretim olarak imzalarsınız; imza geri alınamaz.')).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
     // Hızlı çift dokunuş sıradaki kurula imza atmaz.
-    await bir.getByRole('button', { name: 'Uygun', exact: true }).dblclick();
+    await bir.getByRole('button', { name: 'Uygun ve sıradaki', exact: true }).dblclick();
 
     const iki = page.getByRole('dialog', { name: 'Kurul imzası · ORN-UE-0211 · Op 20' });
     await expect(iki.getByText('ORN-UE-0207: Üretim imzası kaydedildi')).toBeVisible();
@@ -76,7 +76,7 @@ for (const buyuk of [false, true]) {
     if (buyuk) await yazi130(page);
     const yazilan = await kurulSahte(page);
     await ac('/kalite-merkezi');
-    await page.getByRole('region', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-UE-0207' }).getByRole('button', { name: 'İmzala' }).click();
+    await page.getByRole('table', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-UE-0207' }).click();
     const panel = page.getByRole('dialog', { name: 'Kurul imzası · ORN-UE-0207 · Op 20' });
     await panel.getByRole('button', { name: 'Uygun değil' }).click();
     const alan = panel.getByLabel(/^Gerekçe/);

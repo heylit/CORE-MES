@@ -11,6 +11,7 @@ import { kisileriHatirla, useKmKomutu, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import { alanAnahtari, dslCoz, formEksikleri, formSonucu, sonucTonu, tabloSatirlari, type DslAlani, type DslBolumu, type FormIcerigi } from './dsl.ts';
 import { FormKaydiBelgesi } from './FormBelgesi.tsx';
+import './formlar.css';
 
 export interface DoldurulanSablon {
   kod: string;

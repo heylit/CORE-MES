@@ -6,7 +6,7 @@ import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { trd } from '../bicim.ts';
-import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
+import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, useVeSiradaki, type PanelAkisi } from '../is-akisi.tsx';
 import { olculenMetni, olculenTonu } from './olcum-kurallari.ts';
 
 export const ALET_ETKILERI_ANAHTARI = ['kalite-merkezi', 'alet-etkileri'] as const;
@@ -57,6 +57,7 @@ function Olcumler({ baslik, olcumler }: { baslik: string; olcumler: readonly KmA
 export function AletEtkisiPaneli({ etki: satir, kapatabilir, kapat, bitti }: PanelAkisi & { etki: KmAletEtkisi; kapatabilir: boolean }) {
   const istemci = useQueryClient();
   const kilitli = useAcilisKilidi();
+  const veSiradaki = useVeSiradaki();
   const tek = useTekYazim();
   const [gerekce, gerekceYaz] = useState('');
   const ayrinti = useQuery({
@@ -84,7 +85,7 @@ export function AletEtkisiPaneli({ etki: satir, kapatabilir, kapat, bitti }: Pan
           <>
             <p className="tc-km1-panel-alt-metin" role="status">{gerekce.trim() === '' ? 'Ne yapıldığını yazın.' : 'Ölçümler değişmez, parça ayrılmaz; bu aletle gelen yeni ölçüm işi yeniden açar.'}</p>
             <Dugme tur="birincil" disabled={gerekce.trim() === '' || kilitli} yukleniyor={yaz.isPending}
-              onClick={() => { if (tek.al()) yaz.mutate({ sonOlcumId: e.sonOlcumId, oncekiUygun: e.oncekiUygun, gerekce: gerekce.trim() }); }}>Değerlendirildi</Dugme>
+              onClick={() => { if (tek.al()) yaz.mutate({ sonOlcumId: e.sonOlcumId, oncekiUygun: e.oncekiUygun, gerekce: gerekce.trim() }); }}>{veSiradaki('Değerlendirildi')}</Dugme>
           </>
         )}
       >

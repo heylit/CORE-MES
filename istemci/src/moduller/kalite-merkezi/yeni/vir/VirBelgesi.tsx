@@ -5,6 +5,7 @@ import type { Vir } from '../tipler.ts';
 import type { KmVerisi } from '../veri.ts';
 import { doluOlcumler, enBuyukSapma, olcuMetni, sapma, sapmaMetni, sinirMetni, VIR_KARARLARI } from './vir-kurallari.ts';
 import './vir.css';
+import '../ncr/ncr.css';
 
 // Müşteriye giden VIR (Vendor Information Request): yedi bölüm, müşteri kararı ve imza kutuları boş basılır (4024 M3: müşteri
 // sisteme girmez, imzalı dönüş ek olarak yüklenir).

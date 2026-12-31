@@ -291,15 +291,20 @@ export function Konfigurasyon() {
   );
 }
 
-// Malzeme sayfasının Değişiklikler sekmesi (3839): bu ekranın aynı ucundan açık değişiklikler ve revizyon geçmişi; seri şeridi, iplik ve
+// Malzeme sayfasının Geçmiş sekmesindeki değişiklikler (3839): bu ekranın aynı ucundan açık değişiklikler ve revizyon geçmişi; seri şeridi, iplik ve
 // baseline için tam ekrana bağlantı.
 export function MalzemeDegisiklikleri({ malzemeId }: { malzemeId: number }) {
   const sorgu = useKonfigurasyon(malzemeId);
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (sorgu.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Değişiklikler alınamadı')} yenile={() => { void sorgu.refetch(); }} />;
+  const konfigurasyon = <GitBaglantisi to={konfigurasyonYolu(malzemeId)}>Konfigürasyonu aç</GitBaglantisi>;
+  // İkisi de boşken iki boş kart yerine tek satır.
+  if (sorgu.data.acikDegisiklikler.length === 0 && sorgu.data.revizyonGecmisi.length === 0) {
+    return <Kart baslik="Değişiklik ve revizyon" simge="edit" sag={konfigurasyon}><p className="tc-dy-bos">Açık değişiklik talebi yok, parça hiç revize edilmedi.</p></Kart>;
+  }
   return (
     <div className="tc-dy-malzeme">
-      <Kart baslik="Açık değişiklikler" simge="edit" sag={<GitBaglantisi to={konfigurasyonYolu(malzemeId)}>Konfigürasyonu aç</GitBaglantisi>}>
+      <Kart baslik="Açık değişiklikler" simge="edit" sag={konfigurasyon}>
         <AcikDegisiklikler liste={sorgu.data.acikDegisiklikler} />
       </Kart>
       <Kart baslik="Revizyon geçmişi" simge="clock">

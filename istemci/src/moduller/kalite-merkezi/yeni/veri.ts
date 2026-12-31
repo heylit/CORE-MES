@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import type {
   KmDegisiklikCevabi, KmDosyaCevabi, KmEmirKaynaklariCevabi, KmKimlikCevabi, KmOlcuAletleriCevabi, KmDofKapatGovdesi, KmOnayGeriAlGovdesi,
   KmOnaylaCevabi, KmOnaylaGovdesi, KmOnayReddiAlani, KmSilGovdesi, KmSurumCevabi, KmYazGovdesi,
@@ -30,7 +31,7 @@ export const KM_EMIR_KAYNAGI_ANAHTARI = ['kalite-merkezi', 'emir-kaynaklari'] as
 const EMIR_KAYNAGI_ARALIGI_MS = 60_000;
 
 type Govde = Record<string, unknown>;
-interface Hal { govde: Govde | null; surum: number; degisti?: string }
+interface Hal { govde: Govde | null; surum: number; degisti?: string; iz?: KayitIzi | undefined }
 
 const nesneMi = (x: unknown): x is Govde => typeof x === 'object' && x !== null;
 // Sunucu iç nesnelerin alan sırasını değiştirebilir; karşılaştırma sıraya bakmaz. Tanımsız alan gövdede gitmez, yok sayılır.
@@ -66,11 +67,11 @@ export class KmDeposu {
   hatirla(kol: string, kimlik: string, hal: Hal, akistan = false): void {
     const m = this.kol(kol);
     const eski = m.get(kimlik);
-    if (eski === undefined || eski.surum < hal.surum || (akistan && eski.surum === hal.surum)) m.set(kimlik, hal);
+    if (eski === undefined || eski.surum < hal.surum || (akistan && eski.surum === hal.surum)) m.set(kimlik, { iz: eski?.iz, ...hal });
   }
 
   uygula(c: KmDegisiklikCevabi): void {
-    for (const d of c.degisiklikler) if (d.koleksiyon !== CIHAZ) this.hatirla(d.koleksiyon, d.kimlik, { govde: d.govde, surum: d.surum, degisti: d.degisti }, true);
+    for (const d of c.degisiklikler) if (d.koleksiyon !== CIHAZ) this.hatirla(d.koleksiyon, d.kimlik, { govde: d.govde, surum: d.surum, degisti: d.degisti, iz: d.iz }, true);
     this.surum = Math.max(this.surum, c.surum);
   }
 
@@ -133,7 +134,7 @@ export class KmDeposu {
   goruntu(kisi: string): KmVerisi {
     const liste = (k: string): KmKayit[] => {
       const out: KmKayit[] = [];
-      for (const [kimlik, h] of this.haller.get(k) ?? []) if (h.govde) out.push({ ...h.govde, _id: kimlik, _surum: h.surum, _degisti: h.degisti });
+      for (const [kimlik, h] of this.haller.get(k) ?? []) if (h.govde) out.push({ ...h.govde, _id: kimlik, _surum: h.surum, _degisti: h.degisti, _iz: h.iz });
       return out;
     };
     const ayar = this.hal(AYAR, GENEL);
@@ -296,7 +297,7 @@ export function useKmKomutu(): KmKomutu {
     }
 
     async function govdeYaz(kol: string, id: string, kayit: Govde, secenek: KaydetSecenegi = {}): Promise<KmOnaylaCevabi> {
-      const { _id, _surum, _degisti, ...yazilan } = kayit;
+      const { _id, _surum, _degisti, _iz, ...yazilan } = kayit;
       let govde: Govde = yazilan;
       let surum = d.gorulen(kol, id, _surum);
       if (d.cevapsizMi(kol, id)) await cek(d);

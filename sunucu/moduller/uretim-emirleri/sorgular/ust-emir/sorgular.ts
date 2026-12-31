@@ -1037,6 +1037,8 @@ export function projelerinBagsizTelafileri(
 export function emirNolariGetir(db: Db, idler: readonly number[]): Promise<{ id: number; emirNo: string }[]> {
   return db.sorgu(`SELECT id, emir_no AS "emirNo" FROM uretim_emri WHERE id = ANY($1::int[])`, [[...idler]]);
 }
+export const emirParcalariGetir = (db: Db, idler: readonly number[]): Promise<{ id: number; emirNo: string; parcaNo: string; parcaAd: string }[]> => db.sorgu(
+  'SELECT id, emir_no AS "emirNo", parca_no AS "parcaNo", parca_ad AS "parcaAd" FROM uretim_emri WHERE id = ANY($1::int[])', [[...idler]]);
 
 // Değişiklik etkisi (1644): malzemenin bitmemiş emirleri. Başladı: emir ya da bir iş emri başladı. Fasonda: bir fason iş emrinde
 // gidenden dönmeyen (sağlam + hurda) adet var. Üst kayıt (4282) sayılmaz, partileri sayılır (4391).

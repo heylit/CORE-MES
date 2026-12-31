@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmIlkParcaBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KmIlkParcaOlculeriCevabi, KmIsOlcusu, KmOlcumIsi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
-import { kmAc, MUAYENECI, MUHENDIS, OKUYAN, type TestKullanicisi } from '../test-ortak.tsx';
+import { kmAc, MUAYENECI, MUHENDIS, OKUYAN, type TestKullanicisi, isAc, isSatiri } from '../test-ortak.tsx';
 import { beklemeMetni, gosterilenOlcumIsleri, numuneKararlari, olculenMetni, olcumSatiri, olcuSiniri, sonrakiEksik } from './olcum-kurallari.ts';
 
 // 4877 D1. Saat sabit (4155); kayıtlar ve adlar sentetiktir.
@@ -88,12 +88,9 @@ describe('bekleyen ölçüm satırı', () => {
   it('listede görünür; panel ölçülen değerleri gösterir, onay görülen son ölçüyle gider ve satır düşer', async () => {
     const v: Sunucu = { isler: [IS] };
     const s = ac(MUHENDIS, v);
-    const t = await tablo();
-    const satir = (await within(t).findByText('ORN-UE-0007 · Op 20')).closest('tr')!;
-    expect(within(satir).getByText('Her 20 parça')).toBeTruthy();
-    expect(within(satir).getByText('2/2 ölçü')).toBeTruthy();
-    expect(within(satir).getByText('25 dk bekliyor')).toBeTruthy();
-    fireEvent.click(within(satir).getByRole('button', { name: 'Aç' }));
+    const satir = await isSatiri('ORN-UE-0007');
+    expect(satir.textContent).toMatch(/Op 20: Her 20 parça.*2\/2 ölçü.*25 dk/);
+    fireEvent.click(satir);
     const p = within(await screen.findByRole('dialog', { name: 'Ölçüm · ORN-UE-0007 · Op 20' }));
     expect(await p.findByText('10,01')).toBeTruthy();
     v.karar = () => { s.yazmalar.push({ yol: 'karar', govde: null }); v.isler = []; return json(200, { numune: {} }); };
@@ -101,13 +98,13 @@ describe('bekleyen ölçüm satırı', () => {
     expect(await screen.findByText('ORN-UE-0007 · Op 20: Numune onaylandı. Burada bitirilecek başka iş kalmadı.')).toBeTruthy();
     const istek = s.fetch.mock.calls.find(([a]) => String(a).endsWith('/studyo/numuneler/41/karar'))![1] as RequestInit;
     expect(JSON.parse(String(istek.body))).toEqual({ karar: 'onay', sonOlcumId: 90 });
-    await waitFor(() => { expect(screen.queryByText('ORN-UE-0007 · Op 20')).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByText('ORN-UE-0007')).toBeNull(); });
   });
 
   it('ret gerekçesiz gitmez; başkası bitirdiyse panel "Bu iş bitti" der ve karar sunmaz', async () => {
     const v: Sunucu = { isler: [IS], karar: () => { v.bitti = true; return json(409, { kod: 'CAKISMA', mesaj: 'Bu numunenin kararı verilmiş.' }); } };
     const s = ac(MUHENDIS, v);
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Aç' }));
+    await isAc();
     const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
     fireEvent.click(await p.findByRole('button', { name: 'Reddet' }));
     expect(await p.findByText('Gerekçe yazın.')).toBeTruthy();
@@ -121,14 +118,14 @@ describe('bekleyen ölçüm satırı', () => {
   it('yazan ama onaylamayan ölçer, karar düğmesi görmez; yalnız okuyan "Ölç" görmez', async () => {
     const v: Sunucu = { isler: [{ ...IS, girilen: 1 }], olculer: [olcu(1, '10.2', false), olcu(2, null)] };
     ac(MUAYENECI, v);
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Ölç' }));
+    await isAc();
     const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
     expect(await p.findByRole('button', { name: 'Ölç' })).toBeTruthy();
     expect(p.getByText('Kararı kalite onay yetkisi olan kişi verir.')).toBeTruthy();
     expect(p.queryByRole('button', { name: 'Reddet' })).toBeNull();
     cleanup();
     ac(OKUYAN, v);
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Aç' }));
+    await isAc();
     const q = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
     expect(await q.findByText('Ölçülmedi')).toBeTruthy();
     expect(q.queryByRole('button', { name: 'Ölç' })).toBeNull();
@@ -141,7 +138,7 @@ describe('ölçü satırından giriş', () => {
     const v: Sunucu = { isler: [{ ...IS, girilen: 0 }], olculer: [olcu(1, null), olcu(2, null)] };
     v.yaz = () => { v.isler = [{ ...IS, girilen: 1 }]; v.olculer = [olcu(1, '10.01'), olcu(2, null)]; return json(200, { olcumler: [] }); };
     const s = ac(MUHENDIS, v);
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Ölç' }));
+    await isAc();
     const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
     fireEvent.click(await p.findByRole('button', { name: 'Ölç' }));
     fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,01' } });
@@ -158,7 +155,7 @@ describe('ölçü satırından giriş', () => {
     const v: Sunucu = { isler: [IS], yaz: () => json(409, { kod: 'CAKISMA', mesaj: 'Deneme reddi.' }) };
     const s = ac(MUHENDIS, v);
     const yazilan = () => s.fetch.mock.calls.filter(([a]) => String(a).endsWith('/olcumler/yaz')).length;
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Aç' }));
+    await isAc();
     const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
     fireEvent.click(await p.findByRole('button', { name: /Ø20/ }));
     fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,2' } });
@@ -187,7 +184,7 @@ describe('ölçü satırından giriş: sıra ve kapanış', () => {
     let birak = (): void => undefined;
     v.yaz = () => new Promise<Response>((r) => { birak = () => { r(json(200, { olcumler: [] })); }; });
     ac(MUHENDIS, v);
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Ölç' }));
+    await isAc();
     const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
     const yaz = (deger: string) => { fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: deger } }); fireEvent.click(p.getByRole('button', { name: 'Kaydet' })); };
     fireEvent.click(await p.findByRole('button', { name: 'Ölç' }));
@@ -207,7 +204,7 @@ describe('ölçü satırından giriş: sıra ve kapanış', () => {
     let birak = (): void => undefined;
     v.yaz = () => new Promise<Response>((r) => { birak = () => { v.olculer = [olcu(1, '10.01'), olcu(2, null)]; r(json(200, { olcumler: [] })); }; });
     ac(MUHENDIS, v);
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Ölç' }));
+    await isAc();
     const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
     fireEvent.click(await p.findByRole('button', { name: 'Ölç' }));
     fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,01' } });
@@ -228,7 +225,7 @@ describe('ölçü satırından giriş: sıra ve kapanış', () => {
     let birak = (): void => undefined;
     v.yaz = () => new Promise<Response>((r) => { birak = () => { r(json(409, { kod: 'CAKISMA', mesaj: 'Deneme reddi.' })); }; });
     ac(MUHENDIS, v);
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Ölç' }));
+    await isAc();
     const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
     fireEvent.click(await p.findByRole('button', { name: 'Ölç' }));
     fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,01' } });
@@ -245,7 +242,7 @@ describe('ölçü satırından giriş: sıra ve kapanış', () => {
     basisiAyir();
     const v: Sunucu = { isler: [IS], olculer: [olcu(1, null), olcu(2, null)], yaz: () => new Promise<Response>(() => undefined) };
     const s = ac(MUHENDIS, v);
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Aç' }));
+    await isAc();
     const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
     const yaz = (deger: string) => { fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: deger } }); fireEvent.click(p.getByRole('button', { name: 'Kaydet' })); };
     const acikMi = (ad: RegExp) => p.getByRole('button', { name: ad }).getAttribute('aria-expanded');
@@ -267,7 +264,7 @@ describe('ölçü satırından giriş: sıra ve kapanış', () => {
     basisiAyir();
     const v: Sunucu = { isler: [IS], olculer: [olcu(1, null), olcu(2, null)], yaz: () => json(409, { kod: 'CAKISMA', mesaj: 'Deneme reddi.' }) };
     ac(MUHENDIS, v);
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Aç' }));
+    await isAc();
     const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
     fireEvent.click(await p.findByRole('button', { name: /Ø10/ }));
     fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,2' } });
@@ -282,12 +279,11 @@ describe('ölçü satırından giriş: sıra ve kapanış', () => {
 });
 
 describe('ilk parça paneli', () => {
-  it('numunesi ayrı satır olmaz; satırdan onay ve panelden ret görülen son ölçüyle gider', async () => {
+  it('numunesi ayrı satır olmaz; panelden ret ve onay görülen son ölçüyle gider', async () => {
     const s = ac(MUHENDIS, { isler: [{ ...IS, ilkParca: true, neden: 'İlk parça' }], emirler: [EMIR] });
-    const t = await tablo();
-    await within(t).findByText('ORN-UE-0007 · Op 20');
-    expect(within(t).getAllByText('ORN-UE-0007 · Op 20')).toHaveLength(1);
-    fireEvent.click(within(t).getByRole('button', { name: /ilk parça ölçülerini aç/ }));
+    await isSatiri('ORN-UE-0007');
+    expect(screen.getAllByText('ORN-UE-0007')).toHaveLength(1);
+    await isAc('ORN-UE-0007');
     const p = within(await screen.findByRole('dialog', { name: 'İlk parça · ORN-UE-0007 · Op 20' }));
     expect(await p.findByText('9,98')).toBeTruthy();
     expect(p.getByText(/Onayla 6 parça sağlam olur; ölçüler yalnız ilk parçanındır/)).toBeTruthy();
@@ -296,7 +292,10 @@ describe('ilk parça paneli', () => {
     await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'ret', isEmriId: 70, gerekce: 'Çap büyük', sonOlcumId: 90 } }); });
     cleanup();
     const s2 = ac(MUHENDIS, { emirler: [EMIR] });
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Onayla' }));
+    await isAc('ORN-UE-0007');
+    const p2 = within(await screen.findByRole('dialog', { name: 'İlk parça · ORN-UE-0007 · Op 20' }));
+    await p2.findByText('9,98');
+    fireEvent.click(p2.getByRole('button', { name: 'Onayla' }));
     await waitFor(() => { expect(s2.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'onay', isEmriId: 70, sonOlcumId: 90 } }); });
   });
 
@@ -306,7 +305,7 @@ describe('ilk parça paneli', () => {
       ilk: { malzemeNo: 5, opNo: 20, numuneId: null, olculer: [], sonOlcumId: null, onaydaAyrilacak: 4 },
     });
     const t = await tablo();
-    fireEvent.click(await within(t).findByRole('button', { name: /ilk parça ölçülerini aç/ }));
+    await isAc();
     expect(within(t).queryByRole('button', { name: 'Onayla' })).toBeNull();
     const p = within(await screen.findByRole('dialog', { name: /^İlk parça/ }));
     expect(await p.findByText('Bu parçanın ölçüsü tanımlı değil.')).toBeTruthy();
@@ -324,7 +323,7 @@ describe('ilk parça paneli', () => {
     v.yaz = () => json(200, { olcumler: [] });
     const s = ac(MUHENDIS, v);
     const giden = (son: string) => s.fetch.mock.calls.filter(([a]) => String(a).endsWith(son)).map(([, i]) => JSON.parse(String((i as RequestInit).body)) as unknown);
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: /ilk parça ölçülerini aç/ }));
+    await isAc();
     const p = within(await screen.findByRole('dialog', { name: /^İlk parça/ }));
     fireEvent.click(await p.findByRole('button', { name: 'Ölç' }));
     for (const deger of ['10,01', '10,02']) {
@@ -349,7 +348,7 @@ describe('ilk parça paneli', () => {
     v.yaz = () => json(200, { olcumler: [] });
     const s = ac(MUHENDIS, v);
     const yazilan = () => s.fetch.mock.calls.filter(([a]) => String(a).endsWith('/olcumler/yaz')).map(([, i]) => JSON.parse(String((i as RequestInit).body)) as unknown);
-    fireEvent.click(await within(await tablo()).findByRole('button', { name: /ilk parça ölçülerini aç/ }));
+    await isAc();
     const p = within(await screen.findByRole('dialog', { name: /^İlk parça/ }));
     fireEvent.click(await p.findByRole('button', { name: 'Ölç' }));
     fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,01' } });

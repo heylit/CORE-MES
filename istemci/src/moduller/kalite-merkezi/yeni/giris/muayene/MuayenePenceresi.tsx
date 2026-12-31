@@ -9,7 +9,7 @@ import { useOturum } from '../../../../../ortak/veri/oturum.ts';
 import { KararBelgeleri, useKaynaktaMuayene, useMuayeneKomutu } from '../../../../uretim-emirleri/disari.ts';
 import { GIRIS_ANAHTARI } from '../../bugun/GirisKarari.tsx';
 import { trd } from '../../bicim.ts';
-import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, type PanelAkisi } from '../../is-akisi.tsx';
+import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, useVeSiradaki, type PanelAkisi } from '../../is-akisi.tsx';
 import { kararIhlali, sayiOku } from './kurallar.ts';
 import { bugun, planMetni, randevuMetni, yerMetni, type MuayeneIsi } from './satirlar.tsx';
 
@@ -141,6 +141,7 @@ function Karar({ a, kapat, gec, bitti }: { a: MuayeneAyrintisi; bitti: PanelAkis
   const { bildir } = useBildirim();
   const istemci = useQueryClient();
   const kilitli = useAcilisKilidi();
+  const veSiradaki = useVeSiradaki();
   const tek = useTekYazim();
   const formKimligi = useId();
   const oturumAdi = useOturum().data?.ad ?? '';
@@ -185,7 +186,7 @@ function Karar({ a, kapat, gec, bitti }: { a: MuayeneAyrintisi; bitti: PanelAkis
     <>
       <Pencere acik tur="yan" yaziSorusu={false} kapat={() => { if (!komut.isPending) cikis.kapat(); }} baslik={`${m.bitti ? 'Muayene kararları' : 'Muayene kararı'} · ${adimAdi(m)}`}
         alt={m.bitti ? undefined : <><p id={`${formKimligi}-ozet`} className="tc-km1-panel-alt-metin" role="status">{ozet}</p>
-          <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={komut.isPending || sirada} disabled={ihlal !== null || kilitli} aria-describedby={`${formKimligi}-ozet`}>Kararı yaz</Dugme></>}>
+          <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={komut.isPending || sirada} disabled={ihlal !== null || kilitli} aria-describedby={`${formKimligi}-ozet`}>{veSiradaki('Kararı yaz')}</Dugme></>}>
         <div className="tc-km-gkk-alanlar">
           <SonIs yazildi={yazildi} />
           <Ozet m={m} />

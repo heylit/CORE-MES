@@ -19,13 +19,13 @@ export interface BagliForm {
 
 export const BAGLI_FORMLAR: readonly BagliForm[] = [
   { kod: 'KF-01', ad: 'Uygunsuzluk raporu (NCR)', std: 'AS9100D 8.7', kat: 'Uygunsuzluk ve iyileştirme', ne: 'Uygun olmayan ürün tespit edildiğinde', kol: 'ncr', gorunum: 'uygunsuzluklar' },
-  { kod: 'KF-02', ad: '8D düzeltici faaliyet raporu', std: 'AS9100D 10.2', kat: 'Uygunsuzluk ve iyileştirme', ne: 'Tekrarlayan, kritik veya müşteri kaynaklı uygunsuzlukta', kol: 'capa', gorunum: 'dof' },
-  { kod: 'KF-03', ad: 'Giriş muayene raporu', std: 'AS9100D 8.4.2, 8.6', kat: 'Muayene ve kabul', ne: 'Her satınalma teslimatında', kol: 'insp', gorunum: 'muayeneler', on: { tur: 'Giriş' } },
-  { kod: 'KF-04', ad: 'İlk parça muayene raporu (FAI)', std: 'SAE AS9102', kat: 'Muayene ve kabul', ne: 'Yeni parça, revizyon, proses veya tedarikçi değişikliğinde', kol: 'insp', gorunum: 'muayeneler', on: { tur: 'FAI' } },
-  { kod: 'KF-05', ad: 'Proses / final muayene raporu', std: 'AS9100D 8.5.1, 8.6', kat: 'Muayene ve kabul', ne: 'Kontrol planında tanımlı kapılarda', kol: 'insp', gorunum: 'muayeneler', on: { tur: 'Final' } },
+  { kod: 'KF-02', ad: '8D düzeltici faaliyet raporu', std: 'AS9100D 10.2', kat: 'Uygunsuzluk ve iyileştirme', ne: 'Tekrarlayan, kritik veya müşteri kaynaklı uygunsuzlukta', kol: 'capa', gorunum: 'uygunsuzluklar', on: { tur: 'dof' } },
+  { kod: 'KF-03', ad: 'Giriş muayene raporu', std: 'AS9100D 8.4.2, 8.6', kat: 'Muayene ve kabul', ne: 'Her satınalma teslimatında', kol: 'insp', gorunum: 'kayitlar', on: { tur: 'muayene', muayeneTuru: 'Giriş' } },
+  { kod: 'KF-04', ad: 'İlk parça muayene raporu (FAI)', std: 'SAE AS9102', kat: 'Muayene ve kabul', ne: 'Yeni parça, revizyon, proses veya tedarikçi değişikliğinde', kol: 'insp', gorunum: 'kayitlar', on: { tur: 'muayene', muayeneTuru: 'FAI' } },
+  { kod: 'KF-05', ad: 'Proses / final muayene raporu', std: 'AS9100D 8.5.1, 8.6', kat: 'Muayene ve kabul', ne: 'Kontrol planında tanımlı kapılarda', kol: 'insp', gorunum: 'kayitlar', on: { tur: 'muayene', muayeneTuru: 'Final' } },
   { kod: 'KF-06', ad: 'Cihaz kayıt ve kalibrasyon kartı', std: 'AS9100D 7.1.5', kat: 'Ölçüm ve cihaz', ne: 'Cihaz girişinde ve her kalibrasyonda', kol: 'dev', gorunum: 'cihazlar' },
-  { kod: 'KF-07', ad: 'Tedarikçi değerlendirme kartı', std: 'AS9100D 8.4.1, AQAP-2110', kat: 'Tedarik zinciri', ne: 'Onay ve yıllık değerlendirmede', kol: 'sup', gorunum: 'tedarikciler' },
-  { kod: 'KF-12', ad: 'Numune alma planı ve lot kabul kaydı', std: 'ISO 2859-1 / ANSI-ASQ Z1.4', kat: 'Muayene ve kabul', ne: 'Her parti kabulünde (AQL)', kol: 'lot', gorunum: 'lot-kabul' },
+  { kod: 'KF-07', ad: 'Tedarikçi değerlendirme kartı', std: 'AS9100D 8.4.1, AQAP-2110', kat: 'Tedarik zinciri', ne: 'Onay ve yıllık değerlendirmede', kol: 'sup', gorunum: 'gostergeler' },
+  { kod: 'KF-12', ad: 'Numune alma planı ve lot kabul kaydı', std: 'ISO 2859-1 / ANSI-ASQ Z1.4', kat: 'Muayene ve kabul', ne: 'Her parti kabulünde (AQL)', kol: 'lot', gorunum: 'kayitlar', on: { tur: 'lot' } },
 ];
 
 // Uygulamanın `tpl` koleksiyonundaki kayıt; alanlar uygulamanın adlarıyla.

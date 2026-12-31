@@ -1,6 +1,7 @@
 /* Kalite Merkezi Terimler (K1): terim solda, açıklama sağda; dar ekranda alt alta. */
 .tc-km1-terimler { display: grid; gap: var(--b-4); min-width: 0; }
-.tc-km1-terim-ara { max-width: var(--arama-genis); }
+.tc-km1-terim-ust { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-3); }
+.tc-km1-terim-ara { flex: 1 1 calc(var(--dokunma) * 5); min-width: 0; }
 .tc-km1-sozluk {
   display: grid; margin: 0; overflow: hidden;
   background: var(--panel); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2);

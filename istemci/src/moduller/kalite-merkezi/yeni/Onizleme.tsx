@@ -69,7 +69,7 @@ export function OnizlemeSaglayici({ children }: { children: ReactNode }) {
       {children}
       {istek && (
         <Pencere acik kapat={() => istekYaz(null)} baslik={istek.baslik} tur="yan"
-          alt={<><Dugme tur="ikincil" simge="download" onClick={indir}>HTML indir</Dugme><Dugme simge="printer" onClick={yazdir}>Yazdır</Dugme></>}>
+          alt={<><Dugme tur="ikincil" simge="download" onClick={indir}>HTML indir</Dugme><Dugme tur="birincil" simge="printer" onClick={yazdir}>Yazdır</Dugme></>}>
           {istek.ust}
           <div ref={kutu} className="tc-km-onizleme">{istek.icerik}</div>
         </Pencere>

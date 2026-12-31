@@ -131,7 +131,7 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     ac(ekran, '/uretim-emirleri/5');
     const tablo = await tabloAl();
     expect(await within(tablo).findByText('Karar bekleyen 3')).toBeTruthy();
-    expect(within(tablo).getByText('Alt parça bekleniyor: K1 DNM-ALT')).toBeTruthy();
+    expect(tablo.textContent).toContain('Alt parça bekleniyor: K1 DNM-ALT');
     expect(within(tablo).getByText('Dış üretim: F-01 Deneme kaplama')).toBeTruthy();
   });
 
@@ -262,11 +262,11 @@ describe('Emir sayfasında SmartES rozeti (3346)', () => {
   });
   it('gönderen kişide başlık ve adım rozeti menü açar; adımın penceresi yalnız o adımı gösterir ve gönderir', async () => {
     const gonderen = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'uretim-emirleri.emir-ac' as const] };
-    const satiri = (isEmriId: number, opNo: number, ad: string) => ({ isEmriId, opNo, ad, hal: 'degisti' as const, smartesNo: `UE-0005-${String(opNo)}`, farklar: [{ alan: 'Adet', eski: '30', yeni: '40' }], neden: null });
+    const satiri = (isEmriId: number, opNo: number, ad: string) => ({ isEmriId, opNo, ad, hal: 'degisti' as const, smartesNo: `UE-0005-${String(opNo)}`, farklar: [{ alan: 'Adet', eski: '30', yeni: '40' }], neden: null, parca: null, makineler: null });
     const istekler = sunucuKur(gonderen, {
       ...yollar, 'GET /smartes/emir-durumlari': () => json(200, SMARTES), 'POST /smartes/gonder': () => json(200, { istenen: 1, atlanan: [] }),
       'GET /smartes/gonderim/5': () => json(200, {
-        emirId: 5, emirNo: 'UE-0005', baglantiAcik: true, elle: true, adimlar: [satiri(51, 10, 'Testere kesim'), satiri(52, 20, 'CNC freze')],
+        emirId: 5, emirNo: 'UE-0005', baglantiAcik: true, elle: true, urun: { kod: null, ad: null }, adimlar: [satiri(51, 10, 'Testere kesim'), satiri(52, 20, 'CNC freze')],
       } satisfies SmartesGonderimOnizlemesi),
     });
     ac(ekran, '/uretim-emirleri/5');

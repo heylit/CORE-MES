@@ -1150,6 +1150,7 @@ export const emirIptalEt = isEmri.adimliIptal;
 
 // Stok (UE12-UE14, K-080).
 export const emirNolari = isEmri.emirNolari;
+export const emirParcalari = isEmri.emirParcalari;
 export const isEmriOzeti = isEmri.isEmriOzeti;
 // 5479: çalışan adım şimdi bitirilse sonraki adımın aldığından eksik kalacak parça. Yetki denetlemez.
 export async function bitisEksigi(db: Db, emirId: number, isEmriId: number): Promise<isEmri.SonrakineEksik | null> {
@@ -1770,6 +1771,7 @@ export {
   hataliAdimToplamlari,
   hataliIncelemeKaydi,
   hataliIncelemeyeKilitle,
+  hataliKararOzetleri,
   hataliKarariVer,
   hataliKaydi,
   hataliKayitlari,

@@ -61,8 +61,7 @@ describe('Üretim emirleri ve siparişler (592 B1 c, 5682)', () => {
   });
 
   it('4877 D4a: elle muayenede üretim emri seçilince kaydedilmez, nereden girileceği yazar', async () => {
-    const { yazmalar } = kmAc('muayeneler', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
-    fireEvent.click(await screen.findByRole('button', { name: /Muayene kaydet/ }));
+    const { yazmalar } = kmAc('muayeneler?yeni=1', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
     const uretim = await screen.findByRole('region', { name: 'Üretimden' });
     const alan = within(uretim).getByLabelText<HTMLInputElement>(/İş emri/);
     expect([...(alan.list?.options ?? [])].map((x) => x.value)).toEqual(['SP-3', 'MS-4']);
@@ -76,8 +75,7 @@ describe('Üretim emirleri ve siparişler (592 B1 c, 5682)', () => {
   });
 
   it('4877 D4a: engelli emre geçince önceki siparişten dolan alanlar boşalır', async () => {
-    kmAc('muayeneler', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
-    fireEvent.click(await screen.findByRole('button', { name: /Muayene kaydet/ }));
+    kmAc('muayeneler?yeni=1', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
     const alan = within(await screen.findByRole('region', { name: 'Üretimden' })).getByLabelText<HTMLInputElement>(/İş emri/);
     const parca = screen.getByLabelText<HTMLInputElement>(/^Parça no/);
     fireEvent.change(alan, { target: { value: 'SP-3' } });
@@ -88,11 +86,11 @@ describe('Üretim emirleri ve siparişler (592 B1 c, 5682)', () => {
 
   it('4877 D4a: tek tek sor kipinde engel iş emri sorusunda yazar', async () => {
     localStorage.setItem('kym-me', JSON.stringify({ formMode: 'tek' }));
-    kmAc('muayeneler', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
-    fireEvent.click(await screen.findByRole('button', { name: /Muayene kaydet/ }));
+    kmAc('muayeneler?yeni=1', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
     fireEvent.click(await screen.findByRole('button', { name: 'Özet' }));
-    fireEvent.click(screen.getByRole('button', { name: /^İş emri/ }));
-    const alan = screen.getByLabelText<HTMLInputElement>(/^İş emri/);
+    const form = within(screen.getByRole('dialog'));
+    fireEvent.click(form.getByRole('button', { name: /^İş emri/ }));
+    const alan = form.getByLabelText<HTMLInputElement>(/^İş emri/);
     fireEvent.change(alan, { target: { value: 'UE-1' } });
     expect(alan.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getAllByText(/Üretim emirleri sayfasında emri açıp girin/).length).toBeGreaterThan(0);
@@ -119,11 +117,17 @@ describe('Üretim emirleri ve siparişler (592 B1 c, 5682)', () => {
   });
 
   it('4060: Uygunsuzluk bildir de emri taşır', async () => {
-    kmAc('is-emirleri', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
+    kmAc('is-emirleri', MUAYENECI, { ...KAYITLAR, spc: [{ _id: 'sp1', parcaNo: 'ORN-BASKA' }] }, { emirler: EMIRLER });
     await emriAc();
     await menudenSec(/^UE-1 kalite kontrolü/, 'Uygunsuzluk bildir');
-    const uretim = await screen.findByRole('region', { name: 'Üretimden' });
-    await waitFor(() => { expect((within(uretim).getByLabelText(/İş emri/) as HTMLInputElement).value).toBe('UE-1'); });
+    const form = within(await screen.findByRole('dialog', { name: 'Uygunsuzluk bildir' }));
+    await waitFor(() => { expect(form.getByLabelText<HTMLInputElement>(/^İş emri \/ sipariş/).value).toBe('UE-1'); });
+    // Hazır gelen iş emri elle yazılmış sayılmaz: başka parça seçilince kalmaz.
+    fireEvent.click(form.getByRole('button', { name: 'İş emri, lot ya da parça' }));
+    fireEvent.change(await screen.findByRole('combobox', { name: 'İş emri, lot ya da parça ara' }), { target: { value: 'ORN-BASKA' } });
+    fireEvent.click(await screen.findByRole('option', { name: /ORN-BASKA/ }));
+    expect(form.getByLabelText<HTMLInputElement>(/^Parça no/).value).toBe('ORN-BASKA');
+    expect(form.getByLabelText<HTMLInputElement>(/^İş emri \/ sipariş/).value).toBe('');
   });
 
   it('okuyan emirde kayıt açamaz, raporları görür', async () => {

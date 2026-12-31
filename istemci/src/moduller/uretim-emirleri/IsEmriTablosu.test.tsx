@@ -56,16 +56,16 @@ const Adres = () => { onbellek = useQueryClient(); return <output data-testid="a
 const yenile = () => act(async () => { await onbellek.invalidateQueries({ queryKey: anahtarlar.adimDurumu(5) }); });
 const adres = () => screen.getByTestId('adres').textContent;
 
-const kur = async (o: { ustKayit?: boolean; ekleme?: EklemeYuvasi; satirlar?: TabloSatiri[]; islemler?: string[]; adres?: string; durum?: () => AdimDurumuCevabi; smartes?: SmartesEmirDurumlariCevabi['emirler']; uclar?: Parameters<typeof sunucuKur>[1] } = {}) => {
+const kur = async (o: { ustKayit?: boolean; ekleme?: EklemeYuvasi; satirlar?: TabloSatiri[]; isler?: ReturnType<typeof isEmri>[]; hazir?: RegExp; islemler?: string[]; adres?: string; durum?: () => AdimDurumuCevabi; smartes?: SmartesEmirDurumlariCevabi['emirler']; uclar?: Parameters<typeof sunucuKur>[1] } = {}) => {
   const kisi = { ...OKUYUCU, islemler: o.islemler ?? [...OKUYUCU.islemler, ...HEPSI] } as Kullanici;
   const istekler = sunucuKur(kisi, {
     'GET /adimli-emirler/5/adim-durumu': () => json(200, (o.durum ?? durum)()),
-    'GET /adimli-emirler/5': () => json(200, { emir: { id: 5, emirNo: 'ORN-0005', surum: 4, isEmirleri: ISLER } }),
+    'GET /adimli-emirler/5': () => json(200, { emir: { id: 5, emirNo: 'ORN-0005', surum: 4, isEmirleri: o.isler ?? ISLER } }),
     'GET /smartes/emir-durumlari': () => json(200, { emirler: o.smartes ?? [] } satisfies SmartesEmirDurumlariCevabi), ...o.uclar,
   });
   ac([{ yol: '/', ekran: () => <><Adres /><IsEmriTablosu emirId={5} malzemeNo={501} satirlar={o.satirlar ?? SATIRLAR} ekleme={o.ekleme} ustKayit={o.ustKayit} /></> }], o.adres ?? '/');
   const tablo = await screen.findByRole('table', { name: 'İş emirleri' });
-  if (o.ustKayit !== true) await screen.findByRole('button', { name: /^OP 40 hazırlık: / });
+  if (o.ustKayit !== true) await screen.findByRole('button', { name: o.hazir ?? /^OP 40 hazırlık: / });
   return { tablo, istekler };
 };
 const basliklar = (tablo: HTMLElement) => [...tablo.querySelectorAll('thead th[data-sutun]')].map((h) => h.getAttribute('data-sutun'));
@@ -340,5 +340,47 @@ describe('5661 hazırlık özeti ve neden kuralı', () => {
     expect(isNedenleri(program)).toEqual(['NC program eksik', 'ORN fikstür başka işte']);
     expect(isNedeni(program)).toBe('ORN fikstür başka işte');
     expect([isNedeni(onceki), isNedeni({ ...onceki, elle: null })]).toEqual(['ORN çubuk yolda', null]);
+  });
+});
+
+// 5765: K1 (iki iş) ve K2 (bir iş) mamulden önce biter; ikisinin de ilk işi kendi rotasında OP 10'dur.
+describe('5765 alt parçalı emir: her parça kendi başlığında', () => {
+  const dal = (ad: string, kaynakOpNo: number) => ({ ad, malzeme: { id: 900, kod: `ORN-${ad}`, ad: `Örnek ${ad}` }, kaynakOpNo });
+  const ISLER_PARCALI = [
+    isEmri(10, { sira: 5 }), isEmri(1010, { sira: 1, durum: 'tamam', dal: dal('K1', 10) }), isEmri(1015, { sira: 2, tur: 'ek', ad: 'Örnek ek', eksikAltParcalar: [dal('K1', 10), dal('K1.1', 10)] }),
+    isEmri(1020, { sira: 3, dal: dal('K1', 20) }), isEmri(1030, { sira: 4, dal: dal('K2', 10) }),
+  ];
+  const OPLAR = [1010, 1020, 1030, 10, 1015];
+  const parcali = (ek: Parameters<typeof kur>[0] = {}) => kur({
+    isler: ISLER_PARCALI, hazir: /^K1 OP 10 \(iş 1010\) hazırlık: /, satirlar: OPLAR.map((op) => ({ ...SATIRLAR[0]!, opNo: op, ad: `ham ${String(op)}`, adMetni: op === 1030 ? 'OP 10' : `Örnek iş ${String(op)}` })),
+    durum: () => durum({ adimlar: OPLAR.map((op) => adim(op, { hedef: op === 1030 ? 80 : 40, ...(op === 1010 ? { durum: 'tamam', sistemStatusu: 'bitti' } : {}) })) }), ...ek,
+  });
+  const govde = (tablo: HTMLElement) => [...tablo.querySelectorAll('tbody tr')].map((r) => (r.classList.contains('tc-tablo-grup') ? r.querySelector('.tc-parca-basligi')?.textContent : r.getAttribute('data-satir')));
+
+  it('işler iş sırasıyla, parçasının altında durur; başlık parçayı, adedini ve ilerlemesini yazar; ek adım önündeki işin parçasındadır', async () => {
+    const { tablo } = await parcali();
+    expect(govde(tablo)).toEqual([
+      'K1ORN-K1Örnek K140 adetÜretimde1/3 işlem bitti', '1010', '1015', '1020', 'K2ORN-K2Örnek K280 adetBekliyor0/1 işlem bitti', '1030', 'MamulORN-005Örnek flanş40 adetBekliyor0/1 işlem bitti', '10',
+    ]);
+    expect(['1010', '1015', '1030', '10'].map((op) => hucre(tablo, Number(op), 'op').textContent)).toEqual(['10Örnek iş 1010iş 1010', 'iş 1015ham 1015', '10Örnek iş 1030iş 1030', '10ham 10']);
+    // Ek adım kendi parçasını beklemez; altındaki parçayı bekler.
+    expect(hucre(tablo, 1015, 'durum').textContent?.match(/Alt parça bekleniyor: \S+/g)).toEqual(['Alt parça bekleniyor: K1.1']);
+  });
+
+  it('süzgeç başlıktaki sayıyı değiştirmez, boş kalan parçayı kaldırır; pencere ve CSV parçayı da yazar', async () => {
+    const { tablo } = await parcali();
+    fireEvent.click(screen.getByRole('button', { name: /^Bitti / }));
+    expect(govde(tablo)).toEqual(['K1ORN-K1Örnek K140 adetÜretimde1/3 işlem bitti', '1010']);
+    fireEvent.click(screen.getByRole('button', { name: /^Bitti / }));
+    fireEvent.click(await dugme(/^K2 OP 10 \(iş 1030\) hazırlık: /));
+    expect(await screen.findByRole('dialog', { name: 'K2 OP 10 Örnek iş 1030 (iş 1030): hazırlık' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /CSV/, hidden: true }));
+    const [, , satir] = csvIndir.mock.calls[0] as [string, unknown[], unknown[][]];
+    expect(satir.map((x) => x[0])).toEqual(['ORN-K1 K1 OP 10 Örnek iş 1010 (iş 1010)', 'iş 1015 Örnek iş 1015', 'ORN-K1 K1 OP 20 Örnek iş 1020 (iş 1020)', 'ORN-K2 K2 OP 10 Örnek iş 1030 (iş 1030)', 'OP 10 Örnek iş 10']);
+  });
+
+  it('iş emirlerini okuyamayan kişi düz listeyi görür', async () => {
+    const { tablo } = await parcali({ hazir: /^iş 1010 hazırlık: /, uclar: { 'GET /adimli-emirler/5': () => json(403, { kod: 'YETKI', mesaj: 'ORN' }) } });
+    expect(govde(tablo)).toEqual(OPLAR.map(String));
   });
 });

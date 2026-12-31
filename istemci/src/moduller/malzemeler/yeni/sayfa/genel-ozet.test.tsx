@@ -3,9 +3,9 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import { ORNEK_AYAR, ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
-import { OKUYAN, YAZAN, YONETICI, json, sunucuKur, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
+import { OKUYAN, YAZAN, YONETICI, adreseGit, json, sunucuKur, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
 
-// 5369: kart özetli açılır: üstte sayılar, Genel'de canlı bölümler. Veriler uydurmadır (ORN-).
+// Kart özetli açılır: başlıkta sayılar, Özet'te onların açılımı ve künye. Veriler uydurmadır (ORN-).
 const kisi = (...islemler: Islem[]): Kullanici => ({ ...OKUYAN, id: 41, islemler: [...OKUYAN.islemler, ...islemler] });
 const HEPSI = kisi('sayfa.stok', 'sayfa.malzeme-izi', 'sayfa.recete-rota', 'sayfa.uretim-emirleri', 'siparisler.oku');
 const kartlar = (...l: [string, number, string, string, object?][]): Yanit => () => json(200, {
@@ -40,10 +40,11 @@ const MAMUL = {
 };
 const KART = '/malzemeler/kart/k1';
 const bolum = (ad: string) => screen.findByRole('region', { name: ad });
-// Kutunun adı, değeri ve alt yazısı; ekran okuyucunun okuduğu metin.
-const sayilar = () => [...(screen.queryByRole('group', { name: 'Kısa durum' })?.querySelectorAll('.tc-sayi-karti') ?? [])].map((k) => [
-  k.querySelector('.tc-sayi-baslik')?.textContent, k.querySelector('.tc-sayi-okunan')?.textContent ?? k.querySelector('.tc-sayi-deger')?.textContent, k.querySelector('.tc-sayi-alt')?.textContent, k.getAttribute('href'),
+// Sayının adı, değeri, notları ve götürdüğü yer.
+const sayilar = () => [...(screen.queryByRole('group', { name: 'Kısa durum' })?.querySelectorAll('dl > div') ?? [])].map((k) => [
+  k.querySelector('dt')?.textContent, k.querySelector('dd')?.textContent, [...k.querySelectorAll('.tc-ms-sayi-not > span')].map((n) => n.textContent).join('; '), k.querySelector('a')?.getAttribute('href'),
 ]);
+const satirlar = async (ad: string) => within(await within(await bolum(ad)).findByRole('list')).getAllByRole('listitem').map((x) => x.textContent);
 const okumalar = (l: { yol: string }[]) => l.map((i) => i.yol).filter((y) => /^\/(stok\/malzemeler|malzeme-izi|rota|adimli-emirler|siparisler)/.test(y)).sort();
 
 beforeEach(() => { window.scrollTo = vi.fn(); });
@@ -55,11 +56,13 @@ describe('5369 üstteki sayılar', () => {
     yeniEkranAc(KART);
     await waitFor(() => {
       expect(sayilar()).toEqual([
-        ['Stokta serbest', '132 kg', 'toplam 172', `${KART}?sekme=stok`],
-        ['İşlere ayrılan', '70 kg', '4 iş; ayrılmamış 62', `${KART}?sekme=stok#ayrilan`],
-        ['Gelecek', '30 kg', 'gecikti, 05.01.2020; 1 satır başka birimde', `${KART}?sekme=stok#gelecek`],
+        ['Stokta serbest', '132 kg', 'Serbest sayılmayan 40 kg', `${KART}?sekme=stok`],
+        ['İşlere ayrılan', '70 kg', 'Ayrılmamış 62 kg', `${KART}?sekme=stok#ayrilan`],
+        ['Gelecek', '30 kg', '4 açık sipariş, geciken var; 1 satır başka birimde', `${KART}?sekme=stok#gelecek`],
       ]);
     });
+    // Çubuk aynı üç sayıyı oranlar.
+    expect(screen.getByRole('img', { name: 'Eldekinin 70 kg kadarı ayrılmış, 62 kg kadarı ayrılmamış; 30 kg gelecek' }).querySelectorAll('line')).toHaveLength(3);
   });
 
   test('mamulde serbest, üretimde ve açık sipariş; dağıtılmış ana iş ve taslak toplama girmez', async () => {
@@ -67,12 +70,12 @@ describe('5369 üstteki sayılar', () => {
     yeniEkranAc(KART);
     await waitFor(() => {
       expect(sayilar()).toEqual([
-        ['Stokta serbest', '132 kg', 'toplam 172', `${KART}?sekme=stok`],
-        ['Üretimde', '100 kg', '2 açık iş', `${KART}?sekme=uretim`],
-        ['Açık sipariş', '25 sipariş', 'gecikti, 01.02.2020', `${KART}?sekme=satis`],
+        ['Stokta serbest', '132 kg', 'Serbest sayılmayan 40 kg', `${KART}?sekme=stok`],
+        ['Üretimde', '100 kg', 'Rota Rev B yürürlükte; Rev C taslak', `${KART}?sekme=islem`],
+        ['Satış siparişi', '25 sipariş', 'termini geçen var, 01.02.2020', `${KART}?sekme=islem`],
       ]);
     });
-    // Her bilgi bir kez okunur; mamulün Genel'i beklenen satın almayı istemez.
+    // Her bilgi bir kez okunur; mamulün Özet'i beklenen satın almayı istemez.
     expect(okumalar(istekler)).toEqual([
       '/adimli-emirler?malzemeNo=1', '/rota/urunler/1', '/siparisler?malzemeNo=1&durum=onayli&arsiv=hayir&sirala=termin&yon=artan&sayfaBoyu=3', '/stok/malzemeler/1',
     ]);
@@ -82,7 +85,7 @@ describe('5369 üstteki sayılar', () => {
     const bugun = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(Date.now());
     sunucuKur(kisi('siparisler.oku'), { ...MAMUL, 'GET /siparisler': () => json(200, { satirlar: [SIPARIS(1, bugun)], toplam: 1, sayfa: 1, sayfaBoyu: 3 }) });
     yeniEkranAc(KART);
-    await waitFor(() => { expect(sayilar()[0]?.[2]).toMatch(/^ilk termin /); });
+    await waitFor(() => { expect(sayilar()[0]?.[2]).toMatch(/^ilk termin /i); });
   });
 
   test('yalnız Malzeme 360 okuyanın Gelecek sayısı var olan bir bölümü açar', async () => {
@@ -96,93 +99,140 @@ describe('5369 üstteki sayılar', () => {
   test('hiçbir satır kartın biriminde değilse toplam yerine çizgi', async () => {
     sunucuKur(kisi('sayfa.malzeme-izi'), { ...HAMMADDE, 'GET /malzeme-izi/malzemeler/1': () => json(200, { ...IZ, gelecek: [gelen(1, null, '6', 'boy')] }) });
     yeniEkranAc(KART);
-    await waitFor(() => { expect(sayilar()).toEqual([['Gelecek', '—', 'tarih yok; 1 satır başka birimde', `${KART}?sekme=stok#gelecek`]]); });
+    await waitFor(() => { expect(sayilar()).toEqual([['Gelecek', '— ', '1 açık sipariş; 1 satır başka birimde', `${KART}?sekme=stok#gelecek`]]); });
   });
 
   test.each<[string, Islem[], string[], string[]]>([
     ['yalnız katalog', [], [], []],
     ['stok', ['sayfa.stok'], ['Stokta serbest', 'İşlere ayrılan'], ['/stok/malzemeler/1']],
     ['Malzeme 360', ['sayfa.malzeme-izi'], ['Gelecek'], ['/malzeme-izi/malzemeler/1']],
-    ['satış', ['siparisler.oku'], [], []],
+    ['satış', ['siparisler.oku'], [], ['/siparisler?malzemeNo=1&sayfaBoyu=1']],
   ])('%s okuyan hammaddede yalnız kendi sayılarını görür, ötekine istek atılmaz', async (_ad, islemler, kutular, yollar) => {
     const istekler = sunucuKur(kisi(...islemler), HAMMADDE);
     yeniEkranAc(KART);
     await bolum('Tanım');
     await waitFor(() => { expect(okumalar(istekler)).toEqual(yollar); });
     expect(sayilar().map((s) => s[0])).toEqual(kutular);
-    expect(screen.queryByRole('region', { name: 'Nerede' }) !== null).toBe(kutular.includes('Stokta serbest'));
+    expect(screen.queryByRole('region', { name: 'Nerede duruyor' }) !== null).toBe(kutular.includes('Stokta serbest'));
   });
 
   test('hizmet kartında sayı ve canlı bölüm yoktur', async () => {
     const istekler = sunucuKur(HEPSI, { 'GET /malzeme-katalogu-kartlari': kartlar(['k1', 1, 'HZ-ORN-1', 'hizmet']) });
     yeniEkranAc(KART);
-    await screen.findByRole('tabpanel', { name: 'Genel' });
+    await screen.findByRole('tabpanel', { name: 'Özet' });
     expect(sayilar()).toEqual([]);
-    expect(okumalar(istekler)).toEqual([]);
+    // Satışı olan hizmetin sekmesi kaybolmasın diye tek kayıtlık soru sorulur.
+    expect(okumalar(istekler)).toEqual(['/siparisler?malzemeNo=1&sayfaBoyu=1']);
   });
 });
 
-describe('5369 Genel bölümleri', () => {
-  test('Nerede: serbest yerler çoktan aza üç satır, kalanı ve serbest sayılmayan ayrı yazar', async () => {
+describe('5369 Özet listeleri', () => {
+  test('Nerede duruyor: serbest yerler çoktan aza iki satır, kalanı sayıyla; serbest sayılmayan yer listede yok', async () => {
     sunucuKur(HEPSI, HAMMADDE);
     yeniEkranAc(KART);
-    const b = within(await bolum('Nerede'));
-    const l = within(await b.findByRole('list', { name: 'Bulunduğu yerler' })).getAllByRole('listitem').map((x) => x.textContent);
-    expect(l.map((x) => x?.slice(0, 6))).toEqual(['ORN-A2', 'ORN-A4', 'ORN-A3']);
-    expect(b.getByRole('link', { name: '1 yer daha' })).toBeTruthy();
-    expect(b.getByText(/^Serbest sayılmayan 40 kg\./)).toBeTruthy();
+    expect((await satirlar('Nerede duruyor')).map((x) => x?.slice(0, 6))).toEqual(['ORN-A2', 'ORN-A4']);
+    const b = within(await bolum('Nerede duruyor'));
+    expect(b.getByRole('link', { name: '2 yer daha' }).getAttribute('href')).toBe(`${KART}?sekme=stok`);
     expect(b.queryByText('ORN-KRN')).toBeNull();
-    expect(b.queryByRole('link', { name: 'Yer tanımla' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Depo yeri tanımla' })).toBeNull();
   });
 
-  test('Gelecek ve ayrılan: üçer satır, geciken ve tarihsiz söylenir; ara durumdan ayrılan listede yok', async () => {
-    sunucuKur(HEPSI, HAMMADDE);
+  test('Ne zaman geliyor ve Hangi işe ayrıldı: geciken ve tarihsiz söylenir; ara durumdan ayrılan listede yok', async () => {
+    sunucuKur(HEPSI, { ...HAMMADDE, 'GET /malzeme-izi/malzemeler/1': () => json(200, { ...IZ, gelecek: [IZ.gelecek[0], IZ.gelecek[2], IZ.gelecek[1]] }) });
     yeniEkranAc(KART);
-    const b = within(await bolum('Gelecek ve ayrılan'));
-    const g = await b.findByRole('list', { name: 'Beklenen sipariş' });
-    expect(within(g).getAllByRole('listitem')).toHaveLength(3);
-    expect(g.textContent).toContain('gecikti, 05.01.2020');
-    expect(g.textContent).toContain('tarih yok');
-    expect(b.getByRole('link', { name: '1 satır daha' }).getAttribute('href')).toBe(`${KART}?sekme=stok#gelecek`);
-    const a = await b.findByRole('list', { name: 'İşlere ayrılan' });
-    expect(a.textContent).not.toContain('ORN-UE-12');
-    expect(b.getByRole('link', { name: '1 iş daha' }).getAttribute('href')).toBe(`${KART}?sekme=stok#ayrilan`);
+    const g = await satirlar('Ne zaman geliyor');
+    expect(g).toHaveLength(2);
+    expect(g[0]).toContain('gecikti, 05.01.2020');
+    expect(g[1]).toContain('tarih yok');
+    expect(within(await bolum('Ne zaman geliyor')).getByRole('link', { name: '1 sipariş daha' }).getAttribute('href')).toBe(`${KART}?sekme=stok#gelecek`);
+    expect((await satirlar('Hangi işe ayrıldı')).join()).not.toContain('ORN-UE-12');
+    expect(within(await bolum('Hangi işe ayrıldı')).getByRole('link', { name: '2 iş daha' }).getAttribute('href')).toBe(`${KART}?sekme=stok#ayrilan`);
   });
 
-  test('mamulde rota, açık işler, siparişler ve çizim', async () => {
+  test('mamulde açık işler ve siparişler; çizimi olmayan kartta boş çizim alanı açılmaz', async () => {
     sunucuKur(HEPSI, MAMUL);
     yeniEkranAc(KART);
-    const u = within(await bolum('Üretim'));
-    expect(await u.findByText('Rota Rev B yürürlükte')).toBeTruthy();
-    expect(u.getByText('Rev C taslak')).toBeTruthy();
-    expect(within(await u.findByRole('list', { name: 'Açık işler' })).getAllByRole('link').map((x) => x.textContent)).toEqual(['ORN-UE-21', 'ORN-UE-22']);
-    expect(u.getByText('1 taslak iş sayılmadı.')).toBeTruthy();
-    const s = within(await bolum('Açık siparişler'));
-    expect(within(await s.findByRole('list')).getAllByRole('listitem')).toHaveLength(3);
-    expect(s.getByRole('link', { name: '22 sipariş daha' })).toBeTruthy();
-    expect(within(await bolum('Çizim')).getByText('Yayında çizim yok.')).toBeTruthy();
+    expect((await satirlar('Hangi iş emrinde')).map((x) => x?.slice(0, 9))).toEqual(['ORN-UE-21', 'ORN-UE-22']);
+    expect(within(await bolum('Hangi iş emrinde')).getByText(/1 taslak iş sayılmadı/)).toBeTruthy();
+    expect(await satirlar('Kime söz verildi')).toHaveLength(2);
+    expect(within(await bolum('Kime söz verildi')).getByRole('link', { name: '23 sipariş daha' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Çizimi aç' })).toBeNull();
   });
 
   test('bir okuma düşerse yalnız kendi bölümü söyler; Yenile onu yeniden okur', async () => {
     let bozuk = true;
     sunucuKur(HEPSI, { ...HAMMADDE, 'GET /malzeme-izi/malzemeler/1': () => (bozuk ? json(500, { kod: 'IC_HATA', mesaj: 'ORN okuma hatası' }) : json(200, IZ)) });
     yeniEkranAc(KART);
-    const b = within(await bolum('Gelecek ve ayrılan'));
-    expect(await b.findByText('ORN okuma hatası')).toBeTruthy();
-    expect(await within(await bolum('Nerede')).findByRole('list')).toBeTruthy();
-    expect(sayilar().map((s) => s[1])).toEqual(['132 kg', '70 kg', '—Alınamadı']);
+    const b = within(await bolum('Ne zaman geliyor'));
+    expect(await b.findByText(/^Okunamadı/)).toBeTruthy();
+    expect(await satirlar('Nerede duruyor')).toHaveLength(2);
+    expect(sayilar().map((s) => s[1])).toEqual(['132 kg', '70 kg', 'Okunamadı ']);
+    expect(screen.getByRole('img', { name: /^Eldekinin/ }).getAttribute('aria-label')).toBe('Eldekinin 70 kg kadarı ayrılmış, 62 kg kadarı ayrılmamış');
     bozuk = false;
     fireEvent.click(b.getByRole('button', { name: 'Yenile' }));
-    expect(await b.findByRole('list', { name: 'Beklenen sipariş' })).toBeTruthy();
+    expect(await b.findByRole('list')).toBeTruthy();
   });
 
   test('stoğu ve hareketi olmayan kart bunu söyler, satır uydurmaz', async () => {
     const bos = { ...STOK, satir: { ...STOK.satir, toplam: '0', serbest: '0' }, bakiyeler: [], rezerveler: [], sonHareketler: [] };
     sunucuKur(kisi('sayfa.stok'), { ...HAMMADDE, 'GET /stok/malzemeler/1': () => json(200, bos) });
     yeniEkranAc(KART);
-    expect(await screen.findByText('Stok yok.')).toBeTruthy();
-    expect(screen.getByText('Hiç stok hareketi yok.')).toBeTruthy();
-    expect(screen.getByText('Hiçbir açık işe ayrılmamış.')).toBeTruthy();
+    await waitFor(() => { expect(screen.getByRole('group', { name: 'Kısa durum' }).textContent).toContain('Stokta yok'); });
+    expect(sayilar()).toEqual([]);
+    expect(screen.queryByRole('region', { name: 'Nerede duruyor' })).toBeNull();
+    cleanup();
+    // Stoku okumayan kişiye "Stokta yok" denmez.
+    sunucuKur(kisi('sayfa.malzeme-izi'), { ...HAMMADDE, 'GET /malzeme-izi/malzemeler/1': () => json(200, { ...IZ, gelecek: [] }) });
+    yeniEkranAc(KART);
+    await waitFor(() => { expect(screen.getByRole('group', { name: 'Kısa durum' }).querySelector('dl')).toBeNull(); });
+    expect(screen.queryByText(/Stokta yok/)).toBeNull();
+  });
+
+  const HIC = { ...STOK, satir: { ...STOK.satir, toplam: '0', serbest: '0' }, bakiyeler: [], rezerveler: [], sonHareketler: [] };
+  test('hiç girmemiş kart kritik seviyedeyse boş sayılmaz, uyarısı görünür', async () => {
+    sunucuKur(kisi('sayfa.stok'), { ...HAMMADDE, 'GET /stok/malzemeler/1': () => json(200, { ...HIC, satir: { ...HIC.satir, kritikSeviye: '100', durum: 'kritik' } }) });
+    yeniEkranAc(KART);
+    await waitFor(() => { expect(sayilar()[0]).toEqual(['Stokta serbest', '0 kg', 'Kritik stok, seviye 100', `${KART}?sekme=stok`]); });
+    expect(screen.getByText('Kritik stok, seviye 100').className).toBe('tc-ms-gec');
+  });
+
+  test('eksi bakiye ve şartlı kabul Özet\'te işaretlidir', async () => {
+    sunucuKur(kisi('sayfa.stok'), {
+      ...HAMMADDE,
+      'GET /stok/malzemeler/1': () => json(200, { ...STOK, bakiyeler: [{ ...bakiye(1, 'ORN-A1', '60', true), kaliteDurumu: 'sartli' }, bakiye(2, 'ORN-A2', '20', true), bakiye(3, 'ORN-A3', '-4', true)] }),
+    });
+    yeniEkranAc(KART);
+    await waitFor(() => { expect(sayilar()[0]?.[2]).toBe('1 yerde eksi bakiye'); });
+    const yerler = await satirlar('Nerede duruyor');
+    expect(yerler.map((s) => s?.includes('Şartlı kabul'))).toEqual([true, false]);
+  });
+
+  test('stoğu, işi ve siparişi olmayan mamulde rotanın hâli yine söylenir', async () => {
+    const bosMamul = {
+      ...MAMUL, 'GET /stok/malzemeler/1': () => json(200, HIC), 'GET /adimli-emirler': () => json(200, { emirler: [] }),
+      'GET /siparisler': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 3 }), 'GET /rota/urunler/1': () => json(200, { rotalar: [], revizyonlar: [] }),
+    };
+    const durum = () => screen.getByRole('group', { name: 'Kısa durum' });
+    sunucuKur(HEPSI, bosMamul);
+    yeniEkranAc(KART);
+    await waitFor(() => { expect([...durum().children].map((n) => n.textContent)).toEqual(['Stokta yok', 'Stok hareketi, açık iş ve satış siparişi de yok.', 'Yürürlükte rota yok']); });
+    cleanup();
+    sunucuKur(HEPSI, { ...bosMamul, 'GET /rota/urunler/1': () => json(500, { kod: 'SUNUCU', mesaj: 'Beklenmeyen hata' }) });
+    yeniEkranAc(KART);
+    await waitFor(() => { expect(within(durum()).getByText('Rota okunamadı')).toBeTruthy(); });
+  });
+
+  test('ayrılan serbesti aşınca eksi yazmaz, farkı söyler; oranı yanıltan çubuk çizilmez', async () => {
+    sunucuKur(HEPSI, { ...HAMMADDE, 'GET /stok/malzemeler/1': () => json(200, { ...STOK, satir: { ...STOK.satir, serbest: '50' } }) });
+    yeniEkranAc(KART);
+    await waitFor(() => { expect(sayilar()[1]?.[2]).toBe('Serbestten 20 kg fazla'); });
+    expect(screen.queryByRole('img', { name: /^Eldekinin/ })).toBeNull();
+  });
+
+  test('bir okuma sürerken ötekiler beklemez: sayı yerine … durur, adı bellidir', async () => {
+    sunucuKur(HEPSI, { ...HAMMADDE, 'GET /malzeme-izi/malzemeler/1': () => new Promise<Response>(() => undefined) as unknown as Response });
+    yeniEkranAc(KART);
+    await waitFor(() => { expect(sayilar().map((s) => [s[0], s[1]])).toEqual([['Stokta serbest', '132 kg'], ['İşlere ayrılan', '70 kg'], ['Gelecek', '…Yükleniyor']]); });
   });
 
   test('bölüm adresi okumalar bitince hedefe iner; üstteki tablo sonradan uzarsa yeniden iner', async () => {
@@ -192,7 +242,7 @@ describe('5369 Genel bölümleri', () => {
     vi.stubGlobal('ResizeObserver', class {
       readonly f: () => void;
       constructor(f: () => void) { this.f = f; }
-      observe(e: Element) { if (e.querySelector(':scope > #ayrilan')) izleyenler.push(this.f); }
+      observe(e: Element) { if (e.matches('.tc-ms-govde')) izleyenler.push(this.f); }
       disconnect() { /* yok */ }
     });
     try {
@@ -224,13 +274,15 @@ describe('5369 Genel bölümleri', () => {
     }
   });
 
-  test('Stok sekmesinde Elde: serbestten ve ara durumdakinden ayrılan ayrı yazılır, iki kez sayılmaz', async () => {
+  test('Stok sekmesinde başlıktaki sayı yinelenmez; ara durumdakinden ayrılan ayrı yazılır. Üretilende ayrılan başlıkta yok, buradadır', async () => {
+    const ozet = async () => [...(await screen.findByRole('heading', { name: 'Lotlar ve yerleri' })).closest('.tc-kart')!.querySelectorAll('dl > div')].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]);
     sunucuKur(HEPSI, HAMMADDE);
     yeniEkranAc(`${KART}?sekme=stok`);
-    const elde = (await screen.findByRole('heading', { name: 'Elde' })).closest('.tc-kart')!;
-    expect([...elde.querySelectorAll('dl > div')].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent])).toEqual([
-      ['Stokta serbest', '132 kg'], ['İşlere ayrılan', '70 kg'], ['Ayrılmamış', '62 kg'], ['Toplam', '172 kg'], ['Ara durumda', '80 kg'], ['Ara durumdakinden ayrılan', '70 kg'], ['Durum', 'Kritik seviye yok'],
-    ]);
+    expect(await ozet()).toEqual([['Toplam', '172 kg'], ['Ara durumda', '80 kg'], ['Ara durumdakinden ayrılan', '70 kg']]);
+    cleanup();
+    sunucuKur(HEPSI, MAMUL);
+    yeniEkranAc(`${KART}?sekme=stok`);
+    expect((await ozet()).slice(0, 3)).toEqual([['Toplam', '172 kg'], ['İşlere ayrılan', '70 kg'], ['Ayrılmamış', '62 kg']]);
   });
 });
 
@@ -240,29 +292,36 @@ describe('mamulde önemli alanlar', () => {
       'GET /malzeme-katalogu-ayarlari': () => json(200, { ...ORNEK_AYAR, genel: { ...ORNEK_AYAR.genel, ...genel }, malzeme: { ...ORNEK_AYAR.malzeme, kurallar: { mamul: { zorunlu } } } }) });
     yeniEkranAc(KART);
   };
-  const kimlik = async () => [...(await screen.findByLabelText('Ürün kimliği')).children].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]);
+  const kunye = async () => [...(await screen.findByRole('group', { name: 'Künye' })).querySelectorAll('dl > div')].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]);
 
-  test.each(['mamul', 'yarimamul'])('%s: dört alan Genel\'in başında; yazılmamış olan söylenir, sıfır değerdir', async (tur) => {
+  test.each(['mamul', 'yarimamul'])('%s: yazılı resim bilgisi başlıkta, yazılmamış resim no künyede; yerlilikte sıfır değerdir', async (tur) => {
     ac(tur, { ad: 'ORN', resim: 'ORN-TR-1', yerlilik: 0 });
-    expect(await kimlik()).toEqual([['Teknik resim no', 'ORN-TR-1'], ['Revizyon', 'Yazılmamış'], ['Müşteri parça no', 'Yazılmamış'], ['Yerlilik', '%0']]);
-    expect(within(await bolum('Çizim')).queryByText('ORN-TR-1')).toBeNull();
+    expect([...(await screen.findByLabelText('Teknik resim')).children].map((d) => d.textContent)).toEqual(['Resim noORN-TR-1']);
+    expect(await kunye()).toContainEqual(['Yerlilik', '%0']);
+    expect((await kunye()).map((s) => s[0])).not.toContain('Teknik resim no');
+    expect(screen.getByRole('button', { name: 'Net ağırlık yaz' })).toBeTruthy();
+    cleanup();
+    ac(tur, { ad: 'ORN' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Teknik resim no yaz' }));
+    expect(await screen.findByRole('textbox', { name: /resim no/i })).toBeTruthy();
   });
 
   test('hammaddede yoktur', async () => {
     ac('hammadde', {});
     await bolum('Tanım');
-    expect(screen.queryByLabelText('Ürün kimliği')).toBeNull();
+    expect(screen.queryByLabelText('Teknik resim')).toBeNull();
   });
 
-  test('taslakta onay için gerekenler önce ve ayrı; Tamamla onların bölümünü açar. Aktif kartta tek satırdır', async () => {
+  test('taslakta onay için gerekenler önce ve ayrı, künye onları yinelemez; Tamamla onların bölümünü açar. Aktif kartta yalnız künyede satırı olmayan söylenir', async () => {
     const g = { ad: 'ORN', resim: '' };
     ac('mamul', g, { onay: { durum: 'taslak' } }, { musteri: true, resim: true });
     expect(await screen.findByText('Onay için gerekli: teknik resim no, müşteri parça no. Eksik bilgi: net ağırlık.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Net ağırlık yaz' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Tamamla' }));
     expect(await screen.findByRole('textbox', { name: /^Müşteri parça no/ })).toBeTruthy();
     cleanup();
     ac('mamul', g, {}, { musteri: true });
-    expect(await screen.findByText('Eksik bilgi: müşteri parça no, teknik resim no, net ağırlık.')).toBeTruthy();
+    expect(await screen.findByText('Eksik bilgi: müşteri parça no.')).toBeTruthy();
     cleanup();
     ac('mamul', g, { onay: { durum: 'taslak' } }, { musteri: true }, { onayAkisi: false });
     expect(await screen.findByText(/^Aktifleştirmek için gerekli: müşteri parça no\./)).toBeTruthy();
@@ -270,21 +329,22 @@ describe('mamulde önemli alanlar', () => {
 });
 
 describe('5369 eksik bilgi ve menü', () => {
-  test('Tamamla yazana görünür ve eksik ilk bölümün adımını açar; pasif kartta satır çıkmaz', async () => {
+  test('eksik alanı yazan kişi yerinden açar, okuyan "Yazılmamış" görür; pasif kartta satır çıkmaz', async () => {
     sunucuKur(YONETICI, { 'GET /malzeme-katalogu-kartlari': kartlar(['k1', 1, 'HM-ORN-1', 'hammadde']) });
     yeniEkranAc(KART);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tamamla' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tedarikçi yaz' }));
     expect(await screen.findByRole('heading', { name: 'Ticari ve sertifika' })).toBeTruthy();
     cleanup();
     sunucuKur(OKUYAN, { 'GET /malzeme-katalogu-kartlari': kartlar(['k1', 1, 'HM-ORN-1', 'hammadde']) });
     yeniEkranAc(KART);
-    expect(await screen.findByText('Eksik bilgi: tedarikçi.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Tamamla' })).toBeNull();
+    expect(await screen.findByText('Yazılmamış')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Tedarikçi yaz' })).toBeNull();
     cleanup();
     sunucuKur(YONETICI, { 'GET /malzeme-katalogu-kartlari': kartlar(['k1', 1, 'HM-ORN-1', 'hammadde', { onay: { durum: 'pasif' } }]) });
     yeniEkranAc(KART);
     expect(await screen.findByRole('region', { name: 'Onay durumu' })).toBeTruthy();
-    expect(screen.queryByText(/^Eksik bilgi/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Tedarikçi yaz' })).toBeNull();
+    expect(screen.queryByText(/^(Eksik bilgi|Yazılmamış)/)).toBeNull();
   });
 
   test('Pasife al yalnız onaylayana çıkar', async () => {
@@ -313,7 +373,7 @@ describe('5369 eksik bilgi ve menü', () => {
 describe('5369 önceki ve sonraki kart', () => {
   const UC = { 'GET /malzeme-katalogu-kartlari': kartlar(['k1', 1, 'HM-ORN-1', 'hammadde'], ['k2', 2, 'SF-ORN-2', 'sarf'], ['k3', 3, 'HM-ORN-3', 'hammadde']) };
 
-  test('katalogda görünen sırada gezer, sekme korunur, odak okta kalır, geri kataloğa döner', async () => {
+  test('katalogda görünen sırada gezer, sekme korunur, odak okta kalır, kataloğa dönünce arama durur', async () => {
     sunucuKur(OKUYAN, UC);
     yeniEkranAc('/malzemeler');
     fireEvent.change(await screen.findByRole('searchbox', { name: 'Katalogda ara' }), { target: { value: 'HM-ORN' } });
@@ -329,7 +389,7 @@ describe('5369 önceki ve sonraki kart', () => {
     expect([screen.getByTestId('adres').textContent, screen.getByTestId('arama').textContent]).toEqual([`/malzemeler/kart/${String(sira[1])}`, '?sekme=dosyalar']);
     fireEvent.click(screen.getByRole('button', { name: 'Önceki kart' }));
     expect(await screen.findByText('1 / 2')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Malzeme Kataloğu' }));
+    adreseGit('/malzemeler');
     expect(((await screen.findByRole('searchbox', { name: 'Katalogda ara' })) as HTMLInputElement).value).toBe('HM-ORN');
   });
 
@@ -340,7 +400,8 @@ describe('5369 önceki ve sonraki kart', () => {
       sunucuKur(OKUYAN, UC);
       yeniEkranAc('/malzemeler');
       fireEvent.click(await screen.findByText('HM-ORN-3'));
-      fireEvent.click(await screen.findByRole('button', { name: 'Malzeme Kataloğu' }));
+      await screen.findByRole('region', { name: 'Malzeme sayfası' });
+      adreseGit('/malzemeler');
       const arama = await screen.findByRole('searchbox', { name: 'Katalogda ara' });
       await waitFor(() => { expect(inenler).toEqual(['k3']); });
       for (const metin of ['SF-ORN', '']) {
@@ -365,7 +426,7 @@ describe('5369 önceki ve sonraki kart', () => {
     });
     yeniEkranAc('/malzemeler');
     fireEvent.click(await screen.findByText('HM-ORN-1'));
-    await bolum('Nerede');
+    await screen.findByRole('group', { name: 'Kısa durum' });
     fireEvent.click(screen.getByRole('button', { name: screen.queryByText('1 / 2') ? 'Sonraki kart' : 'Önceki kart' }));
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/kart/k2'); });
     birinci(stok('111'));

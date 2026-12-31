@@ -14,6 +14,8 @@ export const smartesGonderimOnizlemesi = z.object({
   baglantiAcik: z.boolean(),
   // false: gönderim otomatik; değişiklik kendiliğinden gider.
   elle: z.boolean(),
+  // Emrin ürünü: alt parçası olmayan adımların grubu.
+  urun: z.object({ kod: z.string().nullable(), ad: z.string().nullable() }),
   adimlar: z.array(z.object({
     isEmriId: z.number().int(),
     opNo: z.number().int(),
@@ -24,6 +26,10 @@ export const smartesGonderimOnizlemesi = z.object({
     // Yeni işte gidecek ana değerler (eski null), gönderilmiş işte değişen alanlar.
     farklar: z.array(z.object({ alan: z.string(), eski: z.string().nullable(), yeni: z.string().nullable() })),
     neden: z.string().nullable(),
+    // 5766: çok katmanlı emirde adımın alt parçası; emrin kendi ürününün adımında null. rotaOpNo: parçanın kendi rotasındaki OP; elle eklenen adımda null.
+    parca: z.object({ dal: z.string(), kod: z.string().nullable(), ad: z.string().nullable(), rotaOpNo: z.number().int().nullable() }).nullable(),
+    // Seçilen makine başta, adaylar sırayla; smartesKod null: SmartES karşılığı yok, o makine gitmez. Alan null: adım gönderilecek durumda değil.
+    makineler: z.array(z.object({ ad: z.string(), secilen: z.boolean(), smartesKod: z.string().nullable() })).nullable(),
   })),
 });
 export type SmartesGonderimOnizlemesi = z.output<typeof smartesGonderimOnizlemesi>;

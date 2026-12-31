@@ -1,19 +1,17 @@
 import { useState } from 'react';
-import { Girdi, SayfaBasligi, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
-import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
+import type { EkranOzellikleri } from '../sekmeler.ts';
 import { useKmKomutu } from '../veri.ts';
 import { terimAra } from './sozluk.ts';
 import './terimler.css';
 
-export const TerimlerSayaci: KmSayaci = null;
 
 // Ekranlardaki terim açıklamalarını açıp kapatmak firma ayarıdır (settings/genel); ayar yazmak yöneticinin işidir.
-export function Terimler({ veri, yetki }: EkranOzellikleri) {
+export function TerimListesi({ veri, yetki }: Pick<EkranOzellikleri, 'veri' | 'yetki'>) {
   const komut = useKmKomutu();
   const { bildir } = useBildirim();
-  const [sorgu, sorguYaz] = useAdresAramasi();
+  const [sorgu, sorguYaz] = useState('');
   const [yaziyor, yaziyorYaz] = useState(false);
   const kapali = veri.ayarlar.terimKapali === true;
   const liste = terimAra(sorgu);
@@ -32,14 +30,11 @@ export function Terimler({ veri, yetki }: EkranOzellikleri) {
 
   return (
     <div className="tc-km1-terimler">
-      <SayfaBasligi
-        baslik="Terimler" simge="book"
-        alt="Sistemde geçen kalite terimlerinin kısa açıklamaları. Ekranlarda altı noktalı çizgili terimlerin üzerine gelince veya dokununca da görünür."
-        eylemler={yetki.ayar ? [{ anahtar: 'gizle', baslik: kapali ? 'Açıklamaları aç' : 'Ekranlarda gizle', simge: 'eye', pasif: yaziyor, sec: () => { void degistir(); } }] : []}
-      />
-      <div className="tc-km1-terim-ara">
-        <Girdi etiket="Terim ara" type="search" placeholder="Terim ara" value={sorgu} onChange={(o) => { sorguYaz(o.target.value); }} />
+      <div className="tc-km1-terim-ust">
+        <div className="tc-km1-terim-ara"><Girdi etiket="Terim ara" type="search" placeholder="Terim ya da açıklama" value={sorgu} onChange={(o) => { sorguYaz(o.target.value); }} /></div>
+        {yetki.ayar && <Dugme simge="eye" yukleniyor={yaziyor} onClick={() => { void degistir(); }}>{kapali ? 'Ekranlardaki açıklamaları aç' : 'Ekranlardaki açıklamaları gizle'}</Dugme>}
       </div>
+      {liste.length === 0 && <p className="tc-km-soluk">“{sorgu.trim()}” için terim yok.</p>}
       <dl className="tc-km1-sozluk">
         {liste.map(([k, v]) => (
           <div key={k} className="tc-km1-terim">

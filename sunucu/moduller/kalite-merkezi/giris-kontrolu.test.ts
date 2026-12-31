@@ -6,8 +6,8 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { kmGirisBekleyenCevabi, kmGirisCevabi, kmGirisKayitlariCevabi, kmKarantinaSorusu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import type { KmGirisKaydi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { kmGirisBekleyenCevabi, kmGirisCevabi, kmGirisKayitlariCevabi, kmKararOzetleriCevabi, kmKarantinaSorusu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmGirisKaydi, KmGirisOzeti, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { GKK_STANDART_SABLONLARI, gkkIskeleti } from '#paylasilan/gkk-sablonlari.ts';
 import { malKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -19,6 +19,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { GIRIS_KARNE_ANAHTARI, GIRIS_NCR_KAYNAGI } from './kurallar.ts';
 import { girisLotAdetleri } from './disari.ts';
+import { kararOzetleri } from './karar-ozetleri/servis.ts';
 import * as sorgular from './sorgular.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { izleriDenetle } from './izler/iz-tam-ortak.test.ts';
@@ -526,6 +527,37 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     assert.deepEqual([kmGirisCevabi.parse(tek.json()).kayit.durum, kmGirisCevabi.parse(tek.json()).kayit.hataliMiktar], ['karar_bekliyor', '1.000']);
     assert.equal((await istek('operator', 'GET', `/kalite-merkezi/giris/${acik.malKabulSatirId}`)).statusCode, 403);
     assert.equal((await istek('kaliteci', 'GET', '/kalite-merkezi/giris/2147483000')).statusCode, 404);
+  });
+
+  test('5365 karar özetleri: kapanan giriş kontrolü ayrıntılı listeyle aynı sonucu verir, karar bekleyen yoktur; sınırdan fazlası kesilir ve söylenir; yetkisiz 403', async () => {
+    const temiz = await kabulEt(await kart('hammadde'), '2');
+    const redli = await kabulEt(await kart('hammadde'), '3');
+    const acik = await kabulEt(await kart('hammadde'), '2');
+    for (const [k, kabul, hatali] of [[temiz, '2', '0'], [redli, '1', '2'], [acik, '1', '1']] as const) {
+      assert.equal((await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${k.malKabulSatirId}/gkk`, { kabul, hatali })).statusCode, 200);
+    }
+    const karar = await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${redli.malKabulSatirId}/karar`, { karar: 'red', ncrKimlik: 'ncr-5365-1', ncrNo: 'NCR-5365-1', ciddiyet: 'Minör', not: 'deneme', yenisiBeklenir: false });
+    assert.equal(karar.statusCode, 200, karar.body);
+    const r = await istek('kaliteci', 'GET', '/kalite-merkezi/karar-ozetleri');
+    assert.equal(r.statusCode, 200, r.body);
+    const c = kmKararOzetleriCevabi.parse(r.json());
+    assert.deepEqual([c.kesilen, c.girisler.some((k) => k.malKabulSatirId === acik.malKabulSatirId)], [[], false]);
+    assert.ok(c.girisler.findIndex((k) => k.malKabulSatirId === redli.malKabulSatirId) < c.girisler.findIndex((k) => k.malKabulSatirId === temiz.malKabulSatirId), 'en yeni üstte');
+    const ayrintili = kmGirisKayitlariCevabi.parse((await istek('kaliteci', 'GET', '/kalite-merkezi/giris/kayitlar?baslangic=2000-01-01&bitis=2099-12-31')).json()).kayitlar;
+    assert.ok(ayrintili.length > 2);
+    const ozu = (k: Omit<KmGirisOzeti, 'iade' | 'musteriAdi' | 'gkkZaman' | 'iadeKarari'> & { iade?: boolean | undefined; gkkZaman: string | null; iadeKarari?: KmGirisOzeti['iadeKarari'] | undefined }) => [
+      k.malKabulSatirId, k.gkkNo, k.malKabulNo, k.iade, k.malzemeKod, k.malzemeAd, k.birim, k.partiEtiketi, k.tedarikciAdi, k.siparisNo, k.miktar, k.kabulMiktar, k.hataliMiktar, k.gkkKisiAd, k.gkkZaman,
+      k.karar, k.ncrNo, k.kararKisiAd, k.kararZaman, k.iadeKarari?.ozet ?? null, (k.iadeKarari?.satirlar ?? []).map((x) => [x.karar, x.miktar, x.saglam])];
+    assert.deepEqual(c.girisler.map(ozu), ayrintili.map(ozu));
+
+    const kesik = await o().vt.tx((db) => kararOzetleri(db, 2));
+    assert.deepEqual([kesik.kesilen, kesik.girisler.map((k) => k.malKabulSatirId)], [['giris'], [redli.malKabulSatirId]], 'son iki kontrolden biri karar bekliyor');
+    // Kalite Merkezi'ni okuyan ama karar veremeyen kişi de göremez.
+    const okur = (await o().sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('km_okur_5365', 'ORN okur') RETURNING id"))!.id;
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'kalite-merkezi.oku')", [okur]);
+    await kisi('okur5365', 'km_okur_5365');
+    assert.equal((await istek('okur5365', 'GET', '/kalite-merkezi/olcum-isleri')).statusCode, 200);
+    for (const kim of ['operator', 'okur5365']) assert.equal((await istek(kim, 'GET', '/kalite-merkezi/karar-ozetleri')).statusCode, 403, kim);
   });
 
   test('3118: GKK numara alır, şablonlu kontrol listesi ve hatalının kararı tek istekte yazılır; değişen şablon 409, zorunlu alan 400', async () => {

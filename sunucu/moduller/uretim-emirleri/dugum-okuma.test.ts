@@ -4,9 +4,11 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { adimMatrisi } from './adim-durumu.ts';
 import { isEmriDugumleri, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { adimliAyrinti } from './is-emri-servis.ts';
+import { emirlerinIlerlemesi } from './servis.ts';
 
 // 1476-E: rota adımına giden bağ (düğüm malzemesi, rotadaki op numarası, patlatma) dışarıya düğüm başına okunur; tek katmanlı iş emri haritada yoktur.
 describe('uretim-emirleri: iş emri düğümü okuması (gerçek PostgreSQL)', () => {
@@ -88,6 +90,11 @@ describe('uretim-emirleri: iş emri düğümü okuması (gerçek PostgreSQL)', (
     await o().sahip.sorgu("INSERT INTO uretim_emirleri_is_emri_onculu (is_emri_id, oncul_is_emri_id, tur, devir_adedi) VALUES ($1, $2, 'bekleyen', NULL)", [kokAdim, altAdim]);
     const eksikler = async () => (await o().vt.tx((db) => adimliAyrinti(db, cok.uretimEmriId))).isEmirleri.map((i) => [i.opNo, (i.eksikAltParcalar ?? []).map((p) => [p.ad, p.malzeme.id])]);
     assert.deepEqual(await eksikler(), [[1010, []], [10, [['K1', alt]]]]);
+    // Emrin ilerlemesi de dalı ayrıntıyla aynı adla yazar.
+    assert.deepEqual((await o().vt.tx((db) => emirlerinIlerlemesi(db, [{ id: cok.uretimEmriId, adet: 2 }]))).get(cok.uretimEmriId)?.adimlar.map((a) => [a.opNo, a.dal, a.rotaOpNo ?? null]), [[1010, 'K1', 10], [10, null, null]]);
+    // Listenin adım özeti de parçayı ve rotadaki numarasını bilir.
+    const matris = await o().vt.tx(async (db) => adimMatrisi(db, (await kullaniciYukle(db, yoneticiId))!, [cok.uretimEmriId, tek.uretimEmriId]));
+    assert.deepEqual(matris.emirler.flatMap((e) => e.adimlar.map((a) => [a.opNo, a.dal])).sort((a, b) => Number(b[0]) - Number(a[0])), [[1010, { ad: 'K1', kaynakOpNo: 10 }], [10, null], [10, null]]);
     await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 4 WHERE id = $1", [altAdim]);
     assert.deepEqual(await eksikler(), [[1010, []], [10, []]], 'alt parça dalı bitince uyarı kalkar');
     assert.equal((await o().vt.tx((db) => isEmriDugumleri(db, []))).size, 0);

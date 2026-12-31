@@ -1,16 +1,10 @@
 import type { KmEtkilenenSorusu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { KAPALI, MRB_KARAR_BEKLIYOR } from '../sabitler.ts';
+import { KAPALI } from '../sabitler.ts';
 import type { Ncr } from '../tipler.ts';
 
 // Uygunsuzluk (NCR) ekranının saf kuralları; uygulamadaki karşılığı adıyla yazılı.
 
 type NcrAlanlari = Partial<Ncr>;
-
-export interface KayitSorunu {
-  metin: string;
-  // 3: kaydı durdurur; kontrol adımında da gösterilir.
-  agirlik: number;
-}
 
 const MIKTAR = /^\d{1,11}(\.\d{1,3})?$/;
 
@@ -23,40 +17,6 @@ export function etkilenenMiktarHatasi(d: NcrAlanlari, onceki: NcrAlanlari | null
   const degisen = (k: 'miktar' | 'lot' | 'emir' | 'parcaNo'): boolean => onceki === null || metin(d[k]) !== metin(onceki[k]);
   const aranir = d.durum !== KAPALI && (metin(d.lot) !== '' || metin(d.emir) !== '') && (degisen('lot') || degisen('emir') || degisen('parcaNo'));
   return degisen('miktar') || aranir ? 'Miktar 0 ya da daha büyük olmalı, en çok üç ondalıkla yazılır.' : undefined;
-}
-
-// Kontrol adımındaki uyarılar ve kaydı durduran kurallar (uygulamadaki iki ileti).
-export function ncrSorunlari(d: NcrAlanlari): KayitSorunu[] {
-  const sorun: KayitSorunu[] = [];
-  if (d.durum === KAPALI && (d.mrb ?? MRB_KARAR_BEKLIYOR) === MRB_KARAR_BEKLIYOR) sorun.push({ metin: 'MRB kararı verilmeden NCR kapatılamaz', agirlik: 3 });
-  if ((d.mrb ?? '').includes('müşteri onaylı') && !d.mrbGerekce) sorun.push({ metin: 'Müşteri onaylı kararda onay referansı gerekli', agirlik: 3 });
-  return sorun;
-}
-
-// Kapama ve MRB kararı kalite mühendisinindir (sunucu da `onayla` ister). Yetkisi olmayan kişi bu iki değeri değiştiremez;
-// ekran seçenekleri gizler, bu denetim gizlenmiş seçeneğin elle gelmesine karşıdır.
-export function yetkiGereken(d: NcrAlanlari, onceki: NcrAlanlari | null): boolean {
-  const kapaniyor = d.durum === KAPALI && onceki?.durum !== KAPALI;
-  const kararDegisti = !!d.mrb && d.mrb !== MRB_KARAR_BEKLIYOR && onceki?.mrb !== d.mrb;
-  return kapaniyor || kararDegisti;
-}
-
-// navCounts.ncr: kapalı olmayanlar; kritik açık varsa kötü.
-export function ncrSayisi(liste: readonly NcrAlanlari[]): { n: number; kotu: boolean } {
-  const acik = liste.filter((x) => x.durum !== KAPALI);
-  return { n: acik.length, kotu: acik.some((x) => x.ciddiyet === 'Kritik') };
-}
-
-export interface ParetoSatiri { etiket: string; deger: number; kumulatif: number }
-
-// paretoChart: hata tipine göre adet ve kümülatif yüzde; parantezli açıklama etikette kısalır.
-export function hataParetosu(liste: readonly NcrAlanlari[]): ParetoSatiri[] {
-  const sayi = new Map<string, number>();
-  for (const n of liste) { const k = n.hataTipi || 'Diğer'; sayi.set(k, (sayi.get(k) ?? 0) + 1); }
-  const sirali = [...sayi.entries()].sort((a, b) => b[1] - a[1]);
-  const toplam = sirali.reduce((t, a) => t + a[1], 0) || 1;
-  let birikim = 0;
-  return sirali.map(([k, v]) => { birikim += v; return { etiket: k.split(' (')[0] ?? k, deger: v, kumulatif: Math.round((100 * birikim) / toplam) }; });
 }
 
 // Tespit yerine göre adet; müşteride ya da sahada bulunan kötü tonla.

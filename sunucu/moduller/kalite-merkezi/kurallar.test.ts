@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KM_KIMLIK_BICIMI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { onayAlaniDegisiyor as ekranOnayDegisiyor } from '../../../istemci/src/moduller/kalite-merkezi/yeni/kurallar.ts';
-import { ayrilacakMiktar, GIRIS_KARNE_ANAHTARI, HATALI_MRB, KM_DOSYA_SINIRI, girisNcrGovdesi, gkkNoBicimi, arsivDegisiyor, girisKarneKarari, cihazGecerliMi, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, ilkParcaBekleyenleri, izReddi, kapanmisKayitMi, kaynakKoleksiyonuMu, onaylaSilinirMi, icerikReddi, karantinaIstegi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, onayDegeriGecerliMi, onayDegisiklikleri, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, degisiklikleriSuz, yoneticiyeOkunurMu, izFarki, izRolu, izSatiri } from './kurallar.ts';
+import { ayrilacakMiktar, GIRIS_KARNE_ANAHTARI, HATALI_MRB, KM_DOSYA_SINIRI, girisNcrGovdesi, gkkNoBicimi, arsivDegisiyor, girisKarneKarari, cihazGecerliMi, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, ilkParcaBekleyenleri, izReddi, kapanmisKayitMi, kaynakKoleksiyonuMu, onaylaSilinirMi, icerikReddi, karantinaIstegi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, onayDegeriGecerliMi, onayDegisiklikleri, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, degisiklikleriSuz, izGosterilir, kayitIziHami, yoneticiyeOkunurMu, izFarki, izRolu, izSatiri } from './kurallar.ts';
 import { IADE_KARARI_ADI } from './iade-karari-kurallar.ts';
 
 describe('Kalite Merkezi kuralları', () => {
@@ -370,4 +370,13 @@ test('3926 a: kullanıcı kayıtları yalnız yöneticiye okunur; ayar ve öteki
   assert.deepEqual(degisiklikleriSuz(satirlar, false).map((x) => x.koleksiyon), ['ncr', 'settings']);
   assert.deepEqual(degisiklikleriSuz(satirlar, true), satirlar);
   assert.deepEqual([yoneticiyeOkunurMu('kullanici'), yoneticiyeOkunurMu('settings'), yoneticiyeOkunurMu('ncr')], [true, false, false]);
+});
+
+test('5365: listenin izinde ilk hâli yazan açandır; değişmemiş kayıtta düzenleyen yoktur, defterden önceki açan uydurulmaz', () => {
+  const YENI = '2026-12-01T08:00:00Z', SON = '2026-12-02T08:00:00Z', ESKI = '2026-10-15T08:00:00Z';
+  assert.deepEqual(kayitIziHami({ yazanId: 7, degisti: YENI, ilkYazanId: null, ilkYazildi: null }), { acanId: 7, acilis: YENI, duzenleyenId: null, duzenleme: null });
+  assert.deepEqual(kayitIziHami({ yazanId: 8, degisti: SON, ilkYazanId: 7, ilkYazildi: YENI }), { acanId: 7, acilis: YENI, duzenleyenId: 8, duzenleme: SON });
+  assert.deepEqual(kayitIziHami({ yazanId: 8, degisti: SON, ilkYazanId: 7, ilkYazildi: ESKI }), { acanId: null, acilis: null, duzenleyenId: 8, duzenleme: SON });
+  assert.deepEqual(kayitIziHami({ yazanId: 7, degisti: ESKI, ilkYazanId: null, ilkYazildi: null }), { acanId: null, acilis: null, duzenleyenId: 7, duzenleme: ESKI });
+  assert.deepEqual([{ koleksiyon: 'ncr', govde: {} }, { koleksiyon: 'ncr', govde: null }, { koleksiyon: 'settings', govde: {} }].map(izGosterilir), [true, false, false]);
 });

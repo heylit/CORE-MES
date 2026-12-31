@@ -10,7 +10,7 @@ const emir = (adimlar: Adim[]) => ({ emirId: 1, emirNo: 'E', urun: { kod: 'K', a
 
 describe('4626 listede adım durumu özeti', () => {
   it('ilk bitmemiş adım ve statüsü; biten / toplam', () => {
-    expect(adimOzeti(emir([adim(10, 'bitti'), adim(20, 'uretimde'), adim(30, 'onceki')]))).toEqual({ opNo: 20, ad: 'Adım 20', statu: 'uretimde', elle: false, biten: 1, toplam: 3 });
+    expect(adimOzeti(emir([adim(10, 'bitti'), adim(20, 'uretimde'), adim(30, 'onceki')]))).toEqual({ is: expect.objectContaining({ opNo: 20 }), opNo: 20, ad: 'Adım 20', statu: 'uretimde', elle: false, biten: 1, toplam: 3 });
   });
   it('elle yazılan statü sistemin önündedir; iptal adım sayılmaz', () => {
     const e = emir([adim(10, 'iptal'), adim(20, 'baslayabilir', { statu: 'malzeme', not: null, kisiAdi: 'K', zaman: '2026-12-19T10:00:00Z' })]);

@@ -179,30 +179,3 @@ export function Muadiller({ x, kayitlar, b, ac }: { x: KartKaydi; kayitlar: read
     </details>
   );
 }
-
-interface RevizyonGirdisi { t: number; by?: unknown; byAd?: string; yeni?: boolean; ch?: { f: string; a: string; b: string }[]; not?: string }
-
-export function Revizyonlar({ x }: { x: KartKaydi }) {
-  const r = [...((x.rev ?? []) as RevizyonGirdisi[])].reverse();
-  if (!r.length) return null;
-  return (
-    <details className="tc-mk-acilir">
-      <summary>Revizyon geçmişi ({r.length})</summary>
-      <ol className="tc-mk-revler">
-        {r.map((e, i) => (
-          <li key={i}>
-            <span className="tc-mk-soluk">{tarihSaat(e.t)}</span> <span>{e.byAd || (e.by ? 'Bir kullanıcı' : 'Bu tarayıcı')}</span>{' '}
-            <span>{e.yeni ? 'Kaydı oluşturdu' : e.ch?.length ? `${e.ch.length} alanı değiştirdi` : 'Değişiklik olmadan kaydetti'}</span>
-            {e.ch && e.ch.length > 0 && (
-              <ul>
-                {e.ch.slice(0, 12).map((c, j) => <li key={j}><b>{c.f}:</b> <s>{c.a}</s> → {c.b}</li>)}
-                {e.not && <li><i>Not: {e.not}</i></li>}
-                {e.ch.length > 12 && <li>ve {e.ch.length - 12} alan daha</li>}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ol>
-    </details>
-  );
-}

@@ -24,19 +24,17 @@ describe('Terimler', () => {
   it('açıklamaları gizleme ayarı yalnız yöneticide; ayar terimKapali ile yazılır', async () => {
     kmAc('terimler', MUHENDIS);
     await screen.findByLabelText('Terim ara');
-    expect(screen.queryByRole('button', { name: 'Terimler: diğer işlemler' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Ekranlardaki açıklamaları/ })).toBeNull();
     cleanup();
     vi.unstubAllGlobals();
     const s = kmAc('terimler', YONETICI);
-    fireEvent.click(await screen.findByRole('button', { name: 'Terimler: diğer işlemler' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Ekranlarda gizle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ekranlardaki açıklamaları gizle' }));
     await waitFor(() => { expect(s.yazmalar.some((y) => JSON.stringify(y.govde).includes('"terimKapali":true'))).toBe(true); });
     expect(await screen.findByText('Ekranlardaki terim açıklamaları kapatıldı')).toBeTruthy();
   });
 
-  it('kapalıyken menü "Açıklamaları aç" der', async () => {
+  it('kapalıyken düğme açmayı önerir', async () => {
     kmAc('terimler', YONETICI, { settings: [{ _id: 'genel', terimKapali: true }] });
-    fireEvent.click(await screen.findByRole('button', { name: 'Terimler: diğer işlemler' }));
-    expect(await screen.findByRole('menuitem', { name: 'Açıklamaları aç' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Ekranlardaki açıklamaları aç' })).toBeTruthy();
   });
 });

@@ -1,21 +1,4 @@
-/* Formlar: katalog kartları, doldurma penceresi, tasarım alanı ve belge satırları. Yalnız tasarım değişkenleri. */
-.tc-km3-arac { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: flex-end; }
-.tc-km3-arac > .tc-alan { flex: 1 1 var(--orb-3); min-width: 0; }
-.tc-km3-grup { display: grid; gap: var(--b-2); }
-.tc-km3-grup-baslik { margin: 0; font-size: var(--yazi-m); }
-.tc-km3-kartlar { display: grid; grid-template-columns: 1fr; gap: var(--b-3); }
-.tc-km3-kart {
-  display: grid; gap: var(--b-2); align-content: start; padding: var(--b-3);
-  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel); min-width: 0;
-}
-.tc-km3-kart-ust { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
-.tc-km3-kart-sayi { margin-left: auto; color: var(--muted); font-size: var(--yazi-xs); }
-.tc-km3-kart-ad { margin: 0; font-size: var(--yazi-m); }
-.tc-km3-kart-dugme { padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.tc-km3-kart-dugme:hover { text-decoration: underline; }
-.tc-km3-kart-metin { margin: 0; font-size: var(--yazi-s); }
-.tc-km3-kayit-ust { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; margin-top: var(--b-4); }
-
+/* Formlar: doldurma penceresi, tasarım alanı ve belge satırları. Yalnız tasarım değişkenleri. */
 .tc-km3-stokta {
   display: grid; gap: var(--b-2); margin-bottom: var(--b-3); padding: var(--b-3);
   border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel);
@@ -46,11 +29,7 @@
 .pv .tag-st { margin: var(--b-2) 0; padding: var(--b-1); border: var(--cizgi-kalin) double var(--ink); font-size: var(--yazi-3xl); font-weight: 700; text-align: center; }
 
 @media (min-width: 768px) {
-  .tc-km3-kartlar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tc-km3-tasarim { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-}
-@media (min-width: 1100px) {
-  .tc-km3-kartlar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* 3118: GKK şablonunun türleri ve bölümleri. */
