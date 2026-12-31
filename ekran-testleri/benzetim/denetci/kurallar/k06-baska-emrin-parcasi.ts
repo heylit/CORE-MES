@@ -50,15 +50,16 @@ export default kural({
         FROM net n WHERE n.statu_id IS NULL GROUP BY 1, 2, 3
       ),
       ihtiyac AS (
-        SELECT e.id AS ana_id, b.malzeme_no AS malzeme_id, e.adet * sum(b.miktar) AS miktar FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id AND i.tur = 'rota'
-          JOIN uretim_emirleri_is_emri_bileseni b ON b.is_emri_id = i.id GROUP BY e.id, e.adet, b.malzeme_no
+        SELECT f.ana_id, b.malzeme_no AS malzeme_id, sum(e.adet * b.miktar) AS miktar FROM aile f JOIN uretim_emri e ON e.id = f.emir_id AND (e.id = f.ana_id OR e.durum <> 'iptal')
+          JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id AND i.tur = 'rota'
+          JOIN uretim_emirleri_is_emri_bileseni b ON b.is_emri_id = i.id GROUP BY f.ana_id, b.malzeme_no
       ),
-      -- Parçası alınan işin istasyondaki bütün lotlarının kalan ihtiyacını aşan kısmı.
+      -- Parçası alınan işin istasyondaki bütün lotlarının kalan ihtiyacını aşan kısmı. İhtiyaç kollarla birliktedir; ortak lottan harcadığı (eksi net) getirdiğini azaltmaz.
       fazla AS (
-        SELECT x.malzeme_id, x.konum_id, GREATEST(0, sum(x.miktar) + COALESCE((SELECT h.miktar FROM harcama h WHERE h.ana_id = x.ana_id AND h.malzeme_id = x.malzeme_id), 0)
+        SELECT x.malzeme_id, x.konum_id, GREATEST(0, sum(x.miktar) FILTER (WHERE x.miktar > 0) + COALESCE((SELECT h.miktar FROM harcama h WHERE h.ana_id = x.ana_id AND h.malzeme_id = x.malzeme_id), 0)
           - (SELECT i.miktar FROM ihtiyac i WHERE i.ana_id = x.ana_id AND i.malzeme_id = x.malzeme_id)) AS miktar
-        FROM hareket x WHERE x.ana_id IS NOT NULL AND x.statu_id IS NULL AND x.kalite IN ('serbest', 'sartli')
-          AND EXISTS (SELECT FROM net n JOIN acik a ON a.malzeme_id = n.malzeme_id AND a.konum_id = n.konum_id AND a.parti_id IS NOT DISTINCT FROM n.parti_id AND a.miktar < 0
+        FROM (SELECT malzeme_id, konum_id, ana_id, sum(miktar) AS miktar FROM hareket WHERE ana_id IS NOT NULL AND statu_id IS NULL AND kalite IN ('serbest', 'sartli') GROUP BY malzeme_id, konum_id, ana_id, parti_id) x
+        WHERE EXISTS (SELECT FROM net n JOIN acik a ON a.malzeme_id = n.malzeme_id AND a.konum_id = n.konum_id AND a.parti_id IS NOT DISTINCT FROM n.parti_id AND a.miktar < 0
             WHERE n.ana_id = x.ana_id AND n.miktar > 0 AND n.statu_id IS NULL AND n.malzeme_id = x.malzeme_id AND n.konum_id = x.konum_id)
         GROUP BY x.malzeme_id, x.konum_id, x.ana_id
       ),
