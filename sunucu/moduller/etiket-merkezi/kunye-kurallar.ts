@@ -1,4 +1,5 @@
 import type { HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { okunurKod } from '#paylasilan/kod-sozlugu.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import {
   altAlta, anYazisi, birlestir, gkkSonucu, gunAyYil, miktarYazisi, SATIR_BASI, type AlanDegerleri, type MalzemeEtiketiGirdisi, type MalzemeGirisOzeti,
@@ -29,14 +30,21 @@ const kir = (v: string, sigan = SATIRA_SIGAN): string => {
   const i = v.length <= sigan || v.includes(' ') ? -1 : v.lastIndexOf('-', sigan - 1);
   return i < 1 ? v : `${v.slice(0, i + 1)}${SATIR_BASI}${v.slice(i + 1)}`;
 };
-function kunyeAlanlari(k: KunyeGozleri): AlanDegerleri {
-  const boy = k.parca[0]?.length ?? 0;
-  const uzun = boy > UZUN_PARCA, uzunK = boy > UZUN_PARCA_KUCUK;
+// Büyük etiketlerin ortak ilk üç satırı.
+function kimlikAlanlari(k: Pick<KunyeGozleri, 'parca' | 'emir' | 'proje'>): AlanDegerleri {
+  const uzun = (k.parca[0]?.length ?? 0) > UZUN_PARCA;
   const emirUzun = k.emir.includes(SATIR_BASI) && k.emir.length > UZUN_EMIR;
   return {
     kParca: uzun ? null : k.parca[0], kParcaAlt: uzun ? null : k.parca[1], kParcaUzun: uzun ? altAlta(k.parca) : null,
+    kEmir: emirUzun ? null : k.emir.replace(SATIR_BASI, ' '), kEmirUzun: emirUzun ? k.emir : null, kProje: k.proje,
+  };
+}
+function kunyeAlanlari(k: KunyeGozleri): AlanDegerleri {
+  const uzunK = (k.parca[0]?.length ?? 0) > UZUN_PARCA_KUCUK;
+  return {
+    ...kimlikAlanlari(k),
     kParcaK: uzunK ? null : k.parca[0], kParcaAltK: uzunK ? null : k.parca[1], kParcaUzunK: uzunK ? altAlta(k.parca) : null,
-    kEmir: emirUzun ? null : k.emir.replace(SATIR_BASI, ' '), kEmirUzun: emirUzun ? k.emir : null, kEmirK: kir(k.emirKucuk ?? k.emir), kProje: k.proje, ...bol('kCikis', k.cikis), ...bol('kSonuc', k.sonuc), kSimge: beyazKaro(k.simge), kAdet: k.adet,
+    kEmirK: kir(k.emirKucuk ?? k.emir), ...bol('kCikis', k.cikis), ...bol('kSonuc', k.sonuc), kSimge: beyazKaro(k.simge), kAdet: k.adet,
     kStatu: k.statu[0], kStatuAlt: k.statu[1], kStatuK: altAlta(k.statu), kGkk: k.gkk[0], kGkkAlt: k.gkk[1], kGkkK: altAlta(k.gkk),
     kKim: k.kim[0], kKimAlt: k.kim[1], kKimK: altAlta(k.kim), kKaynak: k.kaynak[0], kKaynakAlt: k.kaynak[1], kKaynakK: k.kaynakKucuk ?? altAlta(k.kaynak),
     kSon: k.son[0], kSonAlt: k.son[1], kSonK: k.sonKucuk ?? altAlta(k.son), kSonAdi: k.sonAdi ?? null,
@@ -189,4 +197,49 @@ export function hataliKunyesi(d: AlanDegerleri, h: HataliKaydiOzeti, ek: HataliK
     kim: [h.kisi.ad ?? 'Kayıtta yok', anYazisi(h.zaman)],
     son: h.karar === null ? ['Karar bekliyor', null] : [h.kararKisi?.ad ?? 'Kayıtta yok', altAlta([h.kararZamani && anYazisi(h.kararZamani), h.ncrKimlik])], simge: d['kararSimge'] ?? null,
   });
+}
+
+// ---- Yer, teslim yeri, raf, malzeme kodu ----------------------------------------------------------------------------------------------
+// d: rafDegerleri, istasyonDegerleri ya da malzemeDegerleri'nin alanları.
+export const rafKunyesi = (d: AlanDegerleri): AlanDegerleri => ({
+  ySalon: d['salon'] ?? 'Kayıtta yok', yDepo: d['depo'] ?? 'Kayıtta yok', yAd: d['ad'] ?? 'Koduyla aynı', yBolmeKat: d['bolmeKatKisa'] ?? 'Gözü tanımlı değil',
+});
+export const adliKunye = (d: AlanDegerleri): AlanDegerleri => ({ yAd: d['ad'] ?? 'Adı yazılmamış' });
+
+// ---- Sevk kolisi ----------------------------------------------------------------------------------------------------------------------
+// Koli ürünün etiketidir: ham maddenin GKK'sı ve malzeme ayırması yazılmaz.
+// Bundan uzun belge numarası başlığa yalnız sığar; boşluksuz numara kesilmez, küçülür.
+const BELGE_NO_SATIRI = 14;
+export interface KoliKunyesiEki { is: EtiketIsi | null; belgeNo: string | null; tarih: string | null }
+// d: sevkKoliDegerleri'nin alanları. İşi olmayan kalemin kodu yoktur; kodun yerinde nedeni yazar.
+export function koliKunyesi(d: AlanDegerleri, ek: KoliKunyesiEki): AlanDegerleri {
+  return {
+    ...kimlikAlanlari({ parca: [d['parca'] ?? 'Kayıtta yok', d['revizyon'] == null ? null : `Rev ${d['revizyon']}`], ...isYazilari(ek.is === null ? [] : [ek.is]) }),
+    kBelge: ek.belgeNo === null ? 'Belge yok' : ek.belgeNo.length > BELGE_NO_SATIRI ? ek.belgeNo : `Belge ${ek.belgeNo}`, kMusteri: d['musteri'] ?? 'Kayıtta yok', kKoliAdetAdi: d['adetBaslik'] ?? null, kKoliAdet: d['adetSayi'] == null ? 'Yazılmamış' : `${d['adetSayi']} adet`,
+    kMusteriSiparisNo: d['musteriSiparisNo'] ?? 'Kayıtta yok', kSevkTarihi: ek.tarih === null ? 'Belli değil' : gunAyYil(ek.tarih), kLot: d['lot'] ?? 'Lot bilinmiyor',
+    kKodYok: d['qr'] == null ? 'Karekod yok: kalemin işi yok' : null, kSimge: 'beyaz:koli',
+  };
+}
+
+// ---- Refakat kartı --------------------------------------------------------------------------------------------------------------------
+// İşlem satırına sığmayan yer adı ortasından kısalır: tezgâhı ayırt eden numara sondadır. Fason sözü önce düşer, satırın kamyonu onu söyler.
+const YER_SATIRI = 22;
+export function yerKisalt(yer: string): string {
+  const v = yer.length > YER_SATIRI ? yer.replace(/ · fason$/, '') : yer;
+  const son = v.slice(v.lastIndexOf(' ') + 1);
+  if (v.length <= YER_SATIRI || son.length === v.length) return v;
+  return `${kisalt(v.slice(0, v.length - son.length - 1), Math.max(YER_SATIRI - son.length - 4, 1))}... ${son}`;
+}
+export interface RefakatKunyesiEki { is: EtiketIsi | null; urunKod: string; kod: string; emirAdedi: number; rotaRevizyonu: string | null; kaynak: KaynakGirdisi }
+// d: refakatPartisiDegerleri'nin alanları. Kartın lotu bellidir: altında malzemesi, dökümü ve sertifikası yazar; değilse nedeni.
+export function refakatKunyesi(d: AlanDegerleri, ek: RefakatKunyesiEki): AlanDegerleri {
+  const { kaynak: [lot, lotAlti], gkk } = kaynakGozleri(ek.kaynak);
+  const belge = d['lotEk']?.replace('Sertifika ', 'Sert. ').replace('Tedarikçi partisi ', 'Parti ') ?? null;
+  return {
+    ...kimlikAlanlari({ parca: [birlestir([ek.urunKod, d['urunAd'] ?? null]), d['revizyon'] ?? null], ...isYazilari(ek.is === null ? [] : [ek.is]) }),
+    kAdet: d['adet'] == null ? 'Yazılmamış' : `${d['adet']} adet`, kAdetAlt: `Emir adedi ${ek.emirAdedi}`,
+    kKaynak: d['lotNo'] ?? lot, kKaynakAlt: d['lotNo'] == null ? lotAlti : altAlta([d['lotMalzeme'] ?? null, belge]),
+    ...Object.fromEntries(Object.entries(d).flatMap(([ad, v]) => (/^adim\d+Yer$/.test(ad) && v != null ? [[ad, yerKisalt(v)]] : []))),
+    kTermin: d['termin'] ?? 'Yok', kRota: ek.rotaRevizyonu === null ? 'Kayıtta yok' : `Rev ${ek.rotaRevizyonu}`, kGkk: gkk[0], kKartKodu: okunurKod(ek.kod),
+  };
 }

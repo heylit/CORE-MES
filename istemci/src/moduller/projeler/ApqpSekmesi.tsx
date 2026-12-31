@@ -17,7 +17,7 @@ import { SartSatiri } from './SartSatiri.tsx';
 import { KapiPenceresi, KapiYenidenAc, useApqpKomutu } from './KapiPenceresi.tsx';
 import { atamaMetni, bugun, tarihMetni } from './gosterim.ts';
 import { useIslemVar } from './komut.ts';
-import { GorevFormu, type ApqpSatirOnerisi } from './ProjeGorevleri.tsx';
+import { GorevFormu, type ApqpSatirOnerisi } from './GorevFormu.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 
 export function useApqp(projeId: number, etkin = true) {

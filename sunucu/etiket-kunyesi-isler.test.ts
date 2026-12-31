@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { lotlarinIsleri } from './moduller/stok/disari.ts';
-import { kunyeOrtami, PROJE } from './etiket-kunyesi-ortak.test.ts';
+import { lotlarinIsleri, refakatPartisi } from './moduller/stok/disari.ts';
+import { refakatKarti } from './moduller/uretim-emirleri/disari.ts';
+import { istekBoyutlari } from '#cekirdek/istek-olcumu.ts';
+import { kunyeOrtami, PROJE, sorguSayisi } from './etiket-kunyesi-ortak.test.ts';
 
 // 5702: malzeme etiketinin işi ve ham maddesi, üretim lotu akışı kapalı ve açık. Kapalıyken istasyondaki malzemenin lotu alış lotunun
 // kendisidir, açıkken işin üretim lotudur. Veriler uydurmadır.
@@ -69,6 +71,51 @@ for (const lotlu of [false, true]) describe(`5702 malzeme etiketinin işi, üret
     const donen = await s().sorgu<{ p: number; k: number; m: string; is: number }>('SELECT b.parti_id::int AS p, b.konum_id::int AS k, b.miktar::text AS m, l.uretim_emri_id::int AS is FROM stok_bakiye b JOIN stok_parti l ON l.id = b.parti_id WHERE b.malzeme_id = $1 AND b.miktar > 0', [k.ham]);
     for (const d of donen) await tasi(k.ham, d.p, d.m, d.k, { istasyonId: await istasyon(x) }, x.id, null, lotlu ? d.is : undefined);
     for (const { e } of await durumEtiketleri(k.ham)) assert.equal(e['EMİR NO'], await emirNo(x.id));
+    t.uyarilar.splice(0);
+  });
+
+  test('refakat kartı kendi lotunu, onun GKK hâlini, işini ve projesini yazar; sorgu sayısı kart sayısıyla büyümez', async () => {
+    const kartlar: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const k = await isi(), a = await kabul(k.ham, '25'), b = await kabul(k.ham, '20');
+      await teslim(k, a, '25');
+      await teslim(k, b, '20');
+      // Mal kabulü olmayan (devirden gelmiş) lotun kartı: GKK yazısı işin öteki lotlarından ayrılır.
+      const devir = (await s().tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id) SELECT malzeme_id, $2, acan_kisi_id FROM stok_parti WHERE id = $1 RETURNING id::int AS id', [b, `ORN-DEVIR-${i}`]))!.id;
+      await s().sorgu("UPDATE stok_refakat_partisi SET parti_id = $2 WHERE uretim_emri_id = $3 AND parti_id = $1 AND durum = 'acik'", [b, devir, k.id]);
+      const l = await s().sorgu<{ id: number; lot: number }>("SELECT id::int AS id, parti_id::int AS lot FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND parti_id IS NOT NULL AND durum = 'acik' ORDER BY id", [k.id]);
+      assert.equal(l.length, 2);
+      for (const kart of l) {
+        const e = await etiket('refakat-100x150', 'refakat-partisi', kart.id);
+        assert.deepEqual([e['EMİR NO'], e['PROJE'], e['HAM MADDE GKK NO'], e['HAM MADDE LOTU']!.split(' | ')[0]], [await emirNo(k.id), PROJE, kart.lot === devir ? 'GKK yok' : 'Gerekmez', await lotNo(kart.lot)]);
+        kartlar.push(kart.id);
+      }
+    }
+    const say = async (idler: number[]): Promise<number> => {
+      const sorgu = () => istekBoyutlari().filter((b) => b.yol?.endsWith('/kayit-cikti')).reduce((n, b) => n + b.toplamSorgu, 0), once = sorgu();
+      await tamam(t.istek('yonetici', 'GET', `/etiket-merkezi/sablonlar/refakat-100x150/kayit-cikti?dil=zpl&dpi=203&tur=refakat-partisi&id=${idler.join(',')}`));
+      return sorgu() - once;
+    };
+    // Kartın kendi okuması kart başınadır; künyenin eklediği sayı sabittir.
+    const kartOkumasi = (idler: number[]): Promise<number> => t.tx((db) => sorguSayisi(db, async (o) => { for (const id of idler) await refakatKarti(o, (await refakatPartisi(o, id))!.uretimEmriId); }));
+    const eki = async (idler: number[]): Promise<number> => await say(idler) - await kartOkumasi(idler);
+    assert.equal(await eki(kartlar), await eki(kartlar.slice(0, 1)));
+    t.uyarilar.splice(0);
+  });
+
+  if (lotlu) test('lotsuz malzemeyle doğan refakat kartı işin öteki kartının lotunu yazmaz, sayımdan sonra da', async () => {
+    const k = await isi(), a = await kabul(k.ham, '25'), depo = await t.depoGozu();
+    await teslim(k, a, '25');
+    await s().sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'serbest', 20, now())", [k.ham, depo]);
+    await tasi(k.ham, null, '20', depo, { istasyonId: await istasyon(k) }, k.id);
+    const oku = async () => {
+      const l = await s().sorgu<{ id: number }>("SELECT id::int AS id FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND durum = 'acik' ORDER BY id", [k.id]);
+      return Promise.all(l.map(async ({ id }) => { const e = await etiket('refakat-100x150', 'refakat-partisi', id); return [id === l[0]!.id ? e['HAM MADDE LOTU']!.split(' | ')[0] : e['HAM MADDE LOTU'], e['HAM MADDE GKK NO']]; }));
+    };
+    const beklenen = [[await lotNo(a), 'Gerekmez'], ['Lot bilinmiyor | Malzemenin lotu yazılmamış', 'Bulunamadı']];
+    assert.deepEqual(await oku(), beklenen);
+    await t.say(k.id, 9);
+    assert.deepEqual(await oku(), beklenen);
     t.uyarilar.splice(0);
   });
 

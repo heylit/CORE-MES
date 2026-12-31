@@ -40,7 +40,7 @@ describe('Araclar', () => {
     doldur(pencere, /^Ad/, 'Deneme Kamyonet');
     doldur(pencere, /^Kapasite \(kg\)/, '1200');
     doldur(pencere, /^Kapasite \(palet\)/, '3');
-    doldur(pencere, /^TL\/km/, '14.5');
+    doldur(pencere, /^TL\/km/, '14,5');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazilan).toHaveLength(1));
     expect(yazilan[0]).toEqual({

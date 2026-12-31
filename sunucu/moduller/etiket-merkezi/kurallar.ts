@@ -12,7 +12,7 @@ import { simgeCoz } from '#paylasilan/etiket-piktogramlari.ts';
 import { KALIN_GENIS, NORMAL_GENIS, OLCULEN_HARFLER } from './harf-genislikleri.ts';
 import { YAZICI_AGI_DEGISKENI } from './ag.ts';
 import { FORM_SABLONLARI } from './form-sablonlari.ts';
-import { KUNYE_CIZIMLERI } from './kunye-cizimi.ts';
+import { ORTAK_CIZIMLER, REFAKAT_ADIM_SAYISI } from './tablo-cizimleri.ts';
 import { kodMatrisi } from './kod-matrisi.ts';
 import { SERIT_KOD_BASLIGI, SERIT_KOD_EN_KUCUK, cm1Sigdir, cm1Yaz, kodUstSiniri, seritKodBasligiVar, seritKodYazisi } from './kod-yaz.ts';
 
@@ -238,13 +238,33 @@ export function kodHazirla(tur: SablonTuru, tasarim: { genislik: number; yuksekl
   };
 }
 
+// Etiketin çizimi ortak ızgarayla mı; seçmeli yerleşimler aynı tabandan türer ama eski çizimdir.
+const ortakMi = (s: Sablon): boolean => s.yerlesim === 'serit' && ORTAK_CIZIMLER.has(s.taban ?? s.anahtar);
+// Başlıktaki numara ve adı olmayan büyük kod küçülünce ya da bölününce satırının düşey ortasında kalır.
+type MetinOgesi = Extract<SablonOgesi, { tur: 'metin' }>;
+type MetinYeri = Extract<OnizlemeOgesi, { tur: 'metin' }>;
+function satirinaOrtala(o: MetinOgesi, oge: MetinYeri): OnizlemeOgesi {
+  if (!(o.ters === true && o.saga === true) && o.alan !== 'kod' && o.alan !== 'kKodYok') return oge;
+  return { ...oge, y: yuvarla2(o.y + (o.yaziMm - oge.satirlar.length * oge.yaziMm) * SATIR_ARALIGI / 2) };
+}
+// Tek satıra okunur sığmayan büyük kod kesilmez: bütün satırları göze sığan en büyük boyda ayıracından bölünür.
+function kesilmeyenKod(o: MetinOgesi, oge: MetinYeri, metin: string): MetinYeri {
+  if (o.alan !== 'kod' || oge.satirlar.join('').replaceAll(' ', '') === metin.replaceAll(' ', '')) return oge;
+  for (let y = oge.yaziMm; y >= ORTAK_EN_KUCUK_YAZI - 1e-9; y = Math.round((y - 0.1) * 10) / 10) {
+    const l = bol(metin, o.genislik, y, o.kalin);
+    if (l.length > satirSayisi(o.yukseklik, y)) continue;
+    const satirlar = l.map((x) => x.metin);
+    return { ...oge, yaziMm: y, satirlar, ...metinYeri(o, satirlar, y) };
+  }
+  return oge;
+}
 export function yerlesim(s: Sablon, veri0: AlanDegerleri, sade: boolean, tasarim: { genislik: number; yukseklik: number } = s): OnizlemeOgesi[] {
   const ogeler: OnizlemeOgesi[] = [];
   const veri = kodHazirla(s.tur, tasarim, veri0);
   for (const o of s.ogeler) {
     const oge = ogeYerlesimi(o, veri, sade);
     if (oge === null) continue;
-    if (oge.tur === 'kod') ogeler.push(...qrVeKodu(s, o, oge)); else ogeler.push(oge);
+    if (oge.tur === 'kod') ogeler.push(...qrVeKodu(s, o, oge)); else ogeler.push(oge.tur === 'metin' && o.tur === 'metin' && ortakMi(s) ? satirinaOrtala(o, kesilmeyenKod(o, oge, tekSatir(sade ? sadelestir(veri[o.alan] ?? '') : veri[o.alan] ?? ''))) : oge);
   }
   return ogeler;
 }
@@ -276,9 +296,21 @@ export function kodAltiYeri(s: Sablon, qrOgesi: SablonOgesi): number {
   return Math.max(0, alt - ust - KOD_ALTI_ARALIK);
 }
 // 4602: uzaktan okutulan yer etiketleri (raf, yer, teslim yeri, malzeme kodu) 100x100'de büyük kodludur; kodun altında kimlik
-// şerit kimliği gibi değil büyük kodun yazısıyla basılır. Künye etiketleri de şeritsizdir; kod kendi gözündedir.
-export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set(['raf-100x100', 'konum-100x100', 'istasyon-100x100', 'malzeme-100x100', ...KUNYE_CIZIMLERI.keys(), ...FORM_SABLONLARI.map((s) => s.anahtar)]);
+// şerit kimliği gibi değil büyük kodun yazısıyla basılır. Ortak ızgarayla çizilen etiketlerin hepsi şeritsizdir; kod kendi gözündedir.
+export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set([...ORTAK_CIZIMLER.keys(), ...FORM_SABLONLARI.map((s) => s.anahtar)]);
 type QrYerlesimi = Extract<OnizlemeOgesi, { tur: 'kod' }>;
+// Ortak ızgarada yazı bundan küçük basılmaz; dar etikette kod gözünden bu kadar dardır.
+const ORTAK_EN_KUCUK_YAZI = 1.4;
+const DAR_GOZ_PAYI = 2.5;
+// Tek satıra okunur sığmayan kimlik ayıracından bölünür, yer yetmezse karekod o kadar küçülür: kesik kimlik elle yazılamaz.
+function ikiSatirliKod(o: Extract<SablonOgesi, { tur: 'kod' }>, qr: QrYerlesimi, kod: string, yer: number, genislik: number): OnizlemeOgesi[] {
+  const y = ORTAK_EN_KUCUK_YAZI, satirlar = satirlaraBol(kod, genislik, 1000, y, false);
+  const boyut = yuvarla2(o.boyut - Math.max(0, satirlar.length * y * SATIR_ARALIGI - yer)), orta = o.x + o.boyut / 2;
+  return [{ ...qr, x: yuvarla2(orta - boyut / 2), boyut }, ...satirlar.map((m, i): OnizlemeOgesi => {
+    const w = Math.min(genislik, metinGenisligi(m, y, false));
+    return { tur: 'metin', x: yuvarla2(orta - w / 2), y: yuvarla2(o.y + boyut + KOD_ALTI_ARALIK + i * y * SATIR_ARALIGI), genislik: w, yaziMm: y, kalin: false, satirlar: [m] };
+  })];
+}
 function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   if (o.tur !== 'kod' || qr.veri === '') return [qr];
   const yer = kodAltiYeri(s, o);
@@ -286,7 +318,8 @@ function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   const serit = (s.yerlesim === 'kod-seridi' || (s.yerlesim === 'serit' && !BUYUK_KODLU_TABANLAR.has(s.taban ?? s.anahtar))) && o.alan === 'qr';
   // Çerçeveli etikette kimlik kodun sol kenarından başlar ve şerit içinde biter; ortalanan uzun kimliğin ilk harfini çerçeve örter.
   const cerceveli = s.ogeler.some((c) => c.tur === 'kutu' && c.x === 0 && c.y === 0 && c.genislik === s.genislik && c.yukseklik === s.yukseklik);
-  const seritGenisligi = !serit ? o.boyut : 2 * (o.x + o.boyut / 2) - (cerceveli ? o.x + 1 : SERIT_YAN_PAY);
+  const ortak = ortakMi(s);
+  const seritGenisligi = !serit ? o.boyut + (ortak && s.genislik <= 50 ? DAR_GOZ_PAYI : 0) : 2 * (o.x + o.boyut / 2) - (cerceveli ? o.x + 1 : SERIT_YAN_PAY);
   if (serit) return seritKodu(s, o, qr, yer, seritGenisligi, cerceveli ? o.x : 0);
   const istenen = serit ? (o.boyut >= 20 ? 2 : 1.8) : Math.min(KOD_ALTI_EN_BUYUK_YAZI, Math.max(KOD_ALTI_EN_KUCUK_YAZI, Math.round(o.boyut * KOD_ALTI_YAZI_ORANI * 10) / 10));
   const disari = yer >= KOD_ALTI_EN_KUCUK_YAZI;
@@ -297,6 +330,7 @@ function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   const ozet = cm1Coz(qr.veri);
   const elYazisi = ozet === null ? qr.veri : kimlikKodu(ozet);
   const yaziMm = sigdirilmisYazi(elYazisi, seritGenisligi, yazi, yazi, serit);
+  if (ortak && yaziMm < ORTAK_EN_KUCUK_YAZI) return ikiSatirliKod(o, qr, elYazisi, yer, seritGenisligi);
   // Yazıcının yerleşik yazı tipi ortalama komutu bilmez; ölçülen harf genişliğiyle ortalanır.
   const genislik = Math.min(seritGenisligi, metinGenisligi(elYazisi, yaziMm, serit));
   return [kare, {
@@ -331,6 +365,14 @@ function seritKodu(s: Sablon, o: Extract<SablonOgesi, { tur: 'kod' }>, qr: QrYer
   return ogeler;
 }
 
+// Yazıcının yerleşik yazı tipi ortalama komutu bilmez; ortalanan ve sağa yaslanan yazı en geniş satırın ölçülen genişliğiyle kaydırılır.
+function metinYeri(o: MetinOgesi, satirlar: readonly string[], yaziMm: number): { x: number; genislik: number } {
+  const kaydir = o.ortala ? 0.5 : o.saga ? 1 : 0;
+  if (kaydir === 0) return { x: o.x, genislik: o.genislik };
+  const genislik = Math.min(o.genislik, Math.ceil(Math.max(...satirlar.map((m) => metinGenisligi(m, yaziMm, o.kalin))) * 100) / 100);
+  return { x: yuvarla2(o.x + (o.genislik - genislik) * kaydir), genislik };
+}
+
 // EM-26 (kart 2168): koşullu öğe yalnız koşul alanının değeri varken basılır; tanınmayan simge değeri basılmaz.
 function ogeYerlesimi(o: SablonOgesi, veri: AlanDegerleri, sade: boolean): OnizlemeOgesi | null {
   if (o.tur !== 'kod' && o.kosul !== undefined && alanDegeri(o.kosul, veri) === null) return null;
@@ -343,11 +385,8 @@ function ogeYerlesimi(o: SablonOgesi, veri: AlanDegerleri, sade: boolean): Onizl
   const metin = tekSatir(sade ? sadelestir(ham) : ham);
   const yaziMm = sigdirilmisYazi(metin, o.genislik, o.yukseklik, o.yaziMm, o.kalin);
   const satirlar = satirlaraBol(metin, o.genislik, o.yukseklik, yaziMm, o.kalin);
-  // Yazıcının yerleşik yazı tipi ortalama komutu bilmez; ortalanan ve sağa yaslanan yazı en geniş satırın ölçülen genişliğiyle kaydırılır.
-  const kaydir = o.ortala ? 0.5 : o.saga ? 1 : 0;
-  const genislik = kaydir > 0 ? Math.min(o.genislik, Math.ceil(Math.max(...satirlar.map((m) => metinGenisligi(m, yaziMm, o.kalin))) * 100) / 100) : o.genislik;
   return {
-    tur: 'metin', x: kaydir > 0 ? yuvarla2(o.x + (o.genislik - genislik) * kaydir) : o.x, y: o.y, genislik, yaziMm, kalin: o.kalin, satirlar, ...(o.ters ? { ters: true } : {}), ...(o.mono ? { mono: true } : {}),
+    tur: 'metin', y: o.y, ...metinYeri(o, satirlar, yaziMm), yaziMm, kalin: o.kalin, satirlar, ...(o.ters ? { ters: true } : {}), ...(o.mono ? { mono: true } : {}),
   };
 }
 
@@ -525,7 +564,7 @@ export function rafDegerleri(r: { kod: string; ad: string; depo?: string | null;
   return {
     qr: ozetKod(`${KOD_ONEKI.raf}:${r.kod}`, { AD: r.ad === r.kod ? null : r.ad, YER: [r.salonKodu, r.bolmeSayisi > 0 && `${r.bolmeSayisi}x${r.katSayisi}`].filter(Boolean).join(' ') }, null, basim), kod: r.kod, ad: r.ad === r.kod ? null : r.ad,
     yer: birlestir([r.salonKodu, r.bolmeSayisi > 0 && `${r.bolmeSayisi} bölme × ${r.katSayisi} kat`]),
-    depo: r.depo ?? null, bolmeKatKisa: r.bolmeSayisi > 0 ? `${r.bolmeSayisi}×${r.katSayisi}` : null,
+    salon: r.salonKodu, depo: r.depo ?? null, bolmeKatKisa: r.bolmeSayisi > 0 ? `${r.bolmeSayisi}×${r.katSayisi}` : null,
   };
 }
 
@@ -578,7 +617,7 @@ export function refakatDegerleri(k: RefakatKartiCevabi, basim: Date): AlanDegerl
 // kutusu yoktur, kayıt okutmadır. Kartta REFAKAT_ADIM_SAYISI satır vardır; daha çok işlem varsa son satır kalan işlem sayısını yazar.
 // Fason işlem kamyon, diğerleri tezgâh piktogramıyla (Simge); İşaret yalnız fason işlemde ve son işlemden sonraki çıkış satırındadır.
 // Boş satır kaldıysa son işlemin altına çıkış satırı ("Mamul deposu / sevk") yazılır.
-export const REFAKAT_ADIM_SAYISI = 15;
+export { REFAKAT_ADIM_SAYISI };
 // Satır aralığı (mm): on beş satır işlem başlığı ile alt çizgi (143,4 mm) arasına sığar.
 export const REFAKAT_SATIR_ARALIGI = 5.2;
 // Alt çizgi (mm); işlem satırları ve basım satırı bu çizgiye göre yerleşir.

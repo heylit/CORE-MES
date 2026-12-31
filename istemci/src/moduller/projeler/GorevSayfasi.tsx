@@ -5,14 +5,15 @@ import type {
   AdimEkleGovdesi, AdimIsaretleGovdesi, GeriCevirGovdesi, GeriGonderGovdesi, GorevAyrintisiCevabi, GorevIptalGovdesi, GorevKaniti, GorevKomutuGovdesi, GorevOlayi, KanitBaglaGovdesi,
   NotEkleGovdesi, ProjeYonetimiCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Simge } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle } from '../belge-merkezi/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GOREV_DURUM_TONU, GOREV_ISLEMI, atamaMetni, gorevDurumMetni, projesizKaynak, tarihMetni } from './gosterim.ts';
 import { bosIseNull, useIslemVar, useIstekKimligi } from './komut.ts';
 import { GorevIptalPenceresi } from './GorevIptalPenceresi.tsx';
-import { GorevFormu, Ilerleme } from './ProjeGorevleri.tsx';
+import { GorevFormu } from './GorevFormu.tsx';
+import { Ilerleme } from './ProjeGorevleri.tsx';
 import './projeler.css';
 
 const OLAY_METNI: Record<GorevOlayi['olay'], string> = {
@@ -382,13 +383,29 @@ export function GorevSayfasi() {
       >
         <p>{kaldirilacak?.ad} bu görevden kalkar. Kaldırma denetim kaydına yazılır.</p>
       </OnayPenceresi>
-      {duzenle && proje !== null && yonetim.data !== undefined && (
-        <GorevFormu
-          projeId={proje.id} yonetim={yonetim.data} gorev={yonetim.data.gorevler.find((x) => x.id === g.id) ?? null}
-          kapat={() => { duzenleYaz(false); void a.refetch(); }}
+      {duzenle && proje !== null && (
+        <GorevDuzenle
+          projeId={proje.id} gorevId={g.id} yonetim={yonetim.data} hata={yonetim.isError ? hataIletisi(yonetim.error, 'Görev bilgisi alınamadı') : null}
+          yenile={() => { void yonetim.refetch(); }} kapat={() => { duzenleYaz(false); void a.refetch(); }}
         />
       )}
     </div>
+  );
+}
+
+// Görev projenin listesinde yoksa form boş açılıp yeni görev yazardı; nedeni yazılır. Açık formun görevi listeden düşerse form kalır.
+function GorevDuzenle({ projeId, gorevId, yonetim, hata, yenile, kapat }: {
+  projeId: number; gorevId: number; yonetim: ProjeYonetimiCevabi | undefined; hata: string | null; yenile: () => void; kapat: () => void;
+}) {
+  const bulunan = yonetim?.gorevler.find((x) => x.id === gorevId);
+  const [gorev, gorevYaz] = useState(bulunan);
+  if (bulunan !== undefined && bulunan !== gorev) gorevYaz(bulunan);
+  if (yonetim !== undefined && gorev !== undefined) return <GorevFormu projeId={projeId} yonetim={yonetim} gorev={gorev} kapat={kapat} />;
+  return (
+    <Pencere acik kapat={kapat} baslik="Görevi düzenle">
+      {hata === null && yonetim === undefined ? <DurumKutusu durum="yukleniyor" />
+        : <DurumKutusu durum="hata" mesaj={hata ?? 'Görev projenin listesinde bulunamadı; açılmadı. Listeyi yenileyip yeniden deneyin.'} yenile={yenile} />}
+    </Pencere>
   );
 }
 

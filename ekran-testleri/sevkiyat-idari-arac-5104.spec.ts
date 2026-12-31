@@ -80,6 +80,6 @@ for (const yazi of [100, 130]) {
     const pencere = page.getByRole('dialog', { name: 'Aracı düzenle' });
     await pencere.getByRole('button', { name: 'Plakası aynı: 00 ORN 003 ile bağla' }).click();
     await expect(pencere.getByLabel(/^İdari İşler/)).toHaveValue('43');
-    await temiz(page, 'form', '.tc-sevkiyat-form, .tc-sevkiyat-form > *');
+    await temiz(page, 'form', '[role="dialog"] .tc-ozf-alanlar > *');
   });
 }
