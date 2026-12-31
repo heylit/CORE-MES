@@ -50,7 +50,9 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   /* girdiKur kaynak okumasını kaydın üstüne yeniden koyar (sunucuKaydi): emir süzgeci okumanın kendisine de uygulanır */
   const durum0 = kaynak && kaynak.durum ? kaynak.durum : {};
   const e0 = durum0.emirler;
-  const durum = e0 && Array.isArray(e0.orders) ? Object.assign({}, durum0, { emirler: Object.assign({}, e0, { orders: [...e0.orders, ...sanal].filter(o => nolar.has(o.no)).map(asil) }) }) : durum0;
+  const ekNolari = new Set((istek.ekAdimlar || []).map(e => e.anahtar.slice(0, e.anahtar.lastIndexOf('|'))));
+  const ekIsli = Object.fromEntries(((e0 && Array.isArray(e0.orders) && e0.orders) || []).filter(o => ekNolari.has(o.no)).map(o => [String(o.id), 1]));
+  const durum = e0 && Array.isArray(e0.orders) ? Object.assign({}, durum0, { emirler: Object.assign({}, e0, { orders: [...e0.orders, ...sanal].filter(o => nolar.has(o.no)).map(asil), ekIsli }) }) : durum0;
   const k = sunucuKaydi(kayit, durum, S0.D, bugun);
   k.plan = sunucuPlani(S0.D);
   k.orders = (k.orders || []).filter(o => nolar.has(o.no)).map(asil);
@@ -96,9 +98,9 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   hedefsizAyarsiz(st);
   kuyrukMakineleriniEkle(k, st.D, istek, opOf);
   kuyruktanKisiTezgahiniCikar(st.D, istek, opOf);
-  fasonBeklemeleriniEkle(st.D, istek, opOf);
+  const fasonBaglari = fasonBeklemeleriniEkle(st.D, istek, opOf);
   /* 690 b: emirler arası öncül (parti kolu, Motor A'nın B7 kuralı); motor öncülü yalnız rotadan, emrin içinde kurar */
-  st.ekOncul = (istek.baglar || []).map(x => [opOf[x.anahtar], opOf[x.oncul]]).filter(([a, p]) => a && p && a !== p);
+  st.ekOncul = [...(istek.baglar || []).map(x => [opOf[x.anahtar], opOf[x.oncul]]), ...fasonBaglari].filter(([a, p]) => a && p && a !== p);
   /* 5185: kuyruğun makinesi planın verdiği yerdir; rotada başka makine seçili olsa da iş orada dizilir */
   st.elleYer = Object.fromEntries(istek.kuyruklar.flatMap(q => q.anahtarlar.flatMap(a => (opOf[a] ? [[opOf[a], String(q.makineId)]] : []))));
   const cx = compile(st);
@@ -285,9 +287,14 @@ function ekAdimlariEkle(k, D, istek, opOf, kisiYeri) {
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
   const emirId = new Map(((k && k.orders) || []).map(o => [o.no, String(o.id)]));
-  const kOf = a => { const id = a && opOf[a]; return id ? id.slice(id.lastIndexOf('.') + 1) : null; };
+  const sipOf = a => { const id = a && opOf[a]; return id ? id.slice(0, id.lastIndexOf('.')) : null; };
+  const ekOf = new Map(ekler.map(e => [e.anahtar, e]));
+  const ardilSip = a => { for (let x = a, i = 0; x && i <= ekler.length; i++) { const r = sipOf(x); if (r) return r; x = (ekOf.get(x) || {}).ardil; } return null; };
   for (const e of ekler) {
-    const n = e.anahtar.lastIndexOf('|'), sid = emirId.get(e.anahtar.slice(0, n)), s = sid && sip.get(sid), m = makine[e.anahtar];
+    /* 5780: alt parçanın adımları kendi siparişindedir (1476-D). Ek adım öncülünün, öncülü yoksa ardılının siparişine girer; adım anahtarları
+       siparişler arasında çakışır, öteki siparişin adımına bağ kurulmaz (alt parçanın sonunu bekleyen üst adımı montaj bağı bekletir). */
+    const n = e.anahtar.lastIndexOf('|'), kok = emirId.get(e.anahtar.slice(0, n)), sid = kok && (sipOf(e.oncul) || ardilSip(e.ardil) || kok), s = sid && sip.get(sid), m = makine[e.anahtar];
+    const kOf = a => (sipOf(a) === sid ? opOf[a].slice(sid.length + 1) : null);
     /* B-2482-11: kuyrukta olmayan ek adım, sunucunun verdiği aday tezgâhlarından (operasyon kataloğu) birine yerleşir; aday da yoksa eklenmez */
     const adaylar = m ? null : (Array.isArray(e.adaylar) ? e.adaylar : []).filter(a => a && a.makineId != null && String(a.makineId) !== '')
       .map(a => ({ id: String(a.makineId), ayar: +a.ayarDk || 0, cevrim: +a.birimDk || 0 }));
@@ -311,29 +318,66 @@ function ekAdimlariEkle(k, D, istek, opOf, kisiYeri) {
 /* 1202: Üretim Emirleri fason adımı plana iş olarak vermez; sonraki adım fasonun kalan süresini (gün) taşır. Motor rotadaki ve emirdeki
    fasonu kendisi bilir, ek adımın (rework, tamir, ek) fasonunu bilmez. Öncülü motorda fason olmayan kuyruk işinin önüne o kadar süren, hemen
    çıkan bir fason adımı konur: iş öncülünün bitişinden, öncülü yoksa şimdiden o süre sonra başlar. */
+/* 5782: üst parçanın beklediği alt parça ayrı siparişdir, üst adım onun ardılsız adımlarını bekler (montajUygula). Alt parçanın sonundaki fason
+   o siparişin son işine bağlanır; üst adımın önüne konan öncülsüz fason şimdiden sayılırdı. */
 function fasonBeklemeleriniEkle(D, istek, opOf) {
-  const bekle = istek.fasonBekleme || []; if (!bekle.length) return;
+  const bekle = istek.fasonBekleme || [], baglar = []; if (!bekle.length) return baglar;
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
-  for (const x of bekle) {
-    const id = opOf[x.anahtar]; if (!id || !(+x.gun > 0)) continue;
-    const n = id.lastIndexOf('.'), sid = id.slice(0, n), k = id.slice(n + 1), s = sip.get(sid);
-    let u = s && urun.get(s.urun);
-    const r = u && (u.rota || []).find(y => String(y.k) === k);
-    if (!r || r.fason) continue;
-    const fasonMu = q => !!(u.rota.find(y => String(y.k) === String(q)) || {}).fason;
-    /* 4194 a: öncül rotadaki fasonsa motor onun süresini bilir; yalnız kaynağında muayene payı (muayeneGun) ek bekleme olur */
-    const gun = (r.bag || []).some(([q]) => fasonMu(q)) ? +x.muayeneGun || 0 : +x.gun;
-    if (!(gun > 0)) continue;
-    if (!u.emreOzel) {
-      u = Object.assign({}, u, { id: u.id + '#' + sid, emreOzel: true, rota: u.rota.map(y => Object.assign({}, y)) });
-      D.urunler = [...D.urunler, u]; urun.set(u.id, u); s.urun = u.id;
-    }
-    const i = u.rota.findIndex(y => String(y.k) === k), fk = 'f' + k, fid = '~' + u.id + '.' + fk;
+  const yer = a => {
+    const id = opOf[a]; if (!id) return null;
+    const n = id.lastIndexOf('.'), sid = id.slice(0, n), k = id.slice(n + 1), s = sip.get(sid), u = s && urun.get(s.urun);
+    return u && (u.rota || []).some(y => String(y.k) === k) ? { sid, k, s, u } : null;
+  };
+  const adimi = (u, k) => u.rota.find(y => String(y.k) === String(k)) || {};
+  /* fason adımın önündeki ilk iş: art arda fasonlar geriye doğru geçilir */
+  const fasonZinciri = (u, k) => { const l = [], kuyruk = [String(k)]; while (kuyruk.length) { const q = kuyruk.pop(); if (l.includes(q)) continue; l.push(q); const r = adimi(u, q); if (r.fason) for (const [p] of r.bag || []) kuyruk.push(String(p)); } return l; };
+  const emreOzel = (sid, s, u) => {
+    if (u.emreOzel) return u;
+    const o = Object.assign({}, u, { id: u.id + '#' + sid, emreOzel: true, rota: u.rota.map(y => Object.assign({}, y)) });
+    D.urunler = [...D.urunler, o]; urun.set(o.id, o); s.urun = o.id;
+    return o;
+  };
+  const fasonKoy = (u, i, fk, gun, bag) => {
+    const fid = '~' + u.id + '.' + fk;
     D.fasoncular = [...(D.fasoncular || []), { id: fid, ad: 'fason', hemen: true, sureGun: gun, kapasite: null, cikisGunleri: GUNLER.slice() }];
-    u.rota.splice(i, 0, { k: fk, ad: 'fason', bag: (u.rota[i].bag || []).map(b => b.slice()), aile: '', fason: fid, tezgahlar: [] });
-    u.rota[i + 1] = Object.assign({}, u.rota[i + 1], { bag: [[fk, 'b']] });
+    u.rota.splice(i, 0, { k: fk, ad: 'fason', bag, aile: '', fason: fid, tezgahlar: [] });
+  };
+  for (const x of bekle) {
+    const y = +x.gun > 0 ? yer(x.anahtar) : null;
+    if (!y || adimi(y.u, y.k).fason) continue;
+    const { k } = y, bag = (adimi(y.u, k).bag || []).map(b => b.slice()), onunde = [];
+    for (const o of x.onculler || []) {
+      const a = yer(o.anahtar);
+      if (!a || a.sid === y.sid) { onunde.push({ a, gun: +o.gun || 0, muayeneGun: +o.muayeneGun || 0, gecilen: (o.gecilen || []).map(g => opOf[g]) }); continue; }
+      const fason = a.u.rota.find(r => r.fason && (r.bag || []).some(([q]) => String(q) === a.k));
+      const son = fason ? String(fason.k) : a.k, gun = fason ? +o.muayeneGun || 0 : +o.gun;
+      /* 5789: ek işi başka alt parçanın ilk işi de bekliyorsa (istek.baglar) onu montaj değil bu bağ bekletir; işin değil fasonun bitişi beklenir */
+      const bagli = (istek.baglar || []).some(b => b.anahtar === x.anahtar && b.oncul === o.anahtar);
+      if (bagli) baglar.push([opOf[x.anahtar], a.sid + '.' + (gun > 0 ? 's' : '') + son]);
+      if (!(gun > 0)) continue;
+      const u = emreOzel(a.sid, a.s, a.u);
+      fasonKoy(u, u.rota.findIndex(r => String(r.k) === son) + 1, 's' + son, gun, [[son, 'b']]);
+    }
+    /* Öncülü ayrıca bildirilmeyen bekleme (listesiz düz emir) adımın bütün öncüllerinin ardındadır */
+    if (!(x.onculler || []).length) onunde.push({ a: null, gun: +x.gun, muayeneGun: +x.muayeneGun || 0, hepsi: true });
+    /* 5797: bekleme yalnız kendi öncülünün ardında sürer; birleşen adımın öteki dallarının bitişine eklenmez */
+    onunde.forEach((o, n) => {
+      /* 4194 a: öncül rotadaki fasonsa motor onun süresini bilir; yalnız kaynağında muayene payı (muayeneGun) ek bekleme olur */
+      /* Önündeki iş bitmişse hangi rota fasonunun ardında olduğu geçilen adımlardan bellidir; öteki dalın fasonu alınmaz */
+      const ardinda = q => o.hepsi || (o.a ? fasonZinciri(y.u, q).includes(o.a.k) : o.gecilen.includes(y.sid + '.' + q));
+      const fas = bag.find(([q]) => adimi(y.u, q).fason && ardinda(String(q))), gun = fas ? o.muayeneGun : o.gun;
+      if (!(gun > 0)) return;
+      const once = fas && !o.hepsi ? [fas] : o.a ? [bag.find(([q]) => String(q) === o.a.k) || [o.a.k, 'b']]
+        : o.hepsi ? bag : [];
+      const u = emreOzel(y.sid, y.s, y.u), i = u.rota.findIndex(r => String(r.k) === k), fk = 'f' + k + (n ? '_' + n : '');
+      fasonKoy(u, i, fk, gun, once.map(b => b.slice()));
+      const kalan = (u.rota[i + 1].bag || []).filter(([q]) => !once.some(([p]) => String(p) === String(q)));
+      u.rota[i + 1] = Object.assign({}, u.rota[i + 1], { bag: [...kalan, [fk, 'b']] });
+      y.u = u;
+    });
   }
+  return baglar;
 }
 /* 1888 b: kişiye yerleşen adım (rotada kişi ya da makinesiz istasyon) motorda kişinin "el tezgâhında" dizilir. Her aday kişiye kendi
    vardiyasıyla çalışan bir tezgâh kurulur; kimliği makine kimlikleriyle çakışmasın diye "kisi-" önekini taşır. Personel kısıtı açıksa

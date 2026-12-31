@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { GelecekSepetCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, IstekMalzemeleriCevabi, MalzemeIstegi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { GelecekSepetCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, IstekMalzemeleriCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { isleriAc, json, kartiBul, kartlari, kontrolKutusu, kontrolSatirlari, onayla, sec, secimDegeri, secimDugmesiBekle, secimMetinleri, secimSecenekleri, secimYok, sunucuKur } from './test-ortak.tsx';
 import { MALZEME_TESLIM_AC, useTerminalIstasyonu } from './disari.ts';
@@ -121,19 +121,16 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect([...liste.querySelectorAll('.tc-stok-kart-adet')].map((x) => x.textContent)).toEqual(['5 adet', '3 adet']);
   });
 
-  it('545 T3 ve T5: gonderdiklerim Elimdekiler ekraninda; istasyonuma elden gelen Teslim al da itiraz edilir', async () => {
+  it('545 T3 ve T5: gonderdigim Bana gelen ekraninda is degildir; istasyonuma elden gelen Teslim al da itiraz edilir', async () => {
     const elden: Teslim = { ...GELEN, id: 50, no: 'TS-000050', malzemeAd: 'Deneme burç', durum: 'teslim', okutarak: true, itirazSonu: '2026-10-14T16:00:00+03:00', itiraz: null, aliciAd: 'Deneme Operatör' };
     ciz({}, { ...KUTU, gelenler: [], gonderdiklerim: [{ ...GELEN, id: 60, no: 'TS-000060', malzemeAd: 'Deneme flanş' }], okutarakAlinanlar: [elden], bendenIstenenler: [] });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Bana gelen/ }));
     const liste = await screen.findByRole('list', { name: 'Elden alınanlar' });
     expect(within(liste).getByRole('button', { name: 'İtiraz et' })).toBeTruthy();
-    // 5350: gönderilen burada iş değildir, yalnız alınmayı bekleyenler listesindedir.
-    expect(screen.getAllByText(/Deneme flanş/)).toHaveLength(1);
-    expect(within(screen.getByRole('list', { name: 'Gönderdin, alınmayı bekliyor' })).getByText(/Deneme flanş/)).toBeTruthy();
+    // 5350: gönderilen burada iş değildir; Takip'te izlenir.
+    expect(screen.queryByText(/Deneme flanş/)).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Gönderdiklerim 1' }));
-    expect(kartiBul(await isleriAc('Gönderdiklerim'), 'Deneme flanş')).toBeTruthy();
     expect(screen.queryByRole('list', { name: 'Okutarak alınanlar' })).toBeNull();
   });
 
@@ -143,31 +140,23 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     gelenler: [{ ...GELEN, baskasinin: true }], gonderdiklerim: [GELEN, { ...GELEN, id: 43, no: 'TS-000043', malzemeAd: 'Deneme alınan', durum: 'teslim' }],
   };
   const bos = { 'GET /stok/teslim-kutusu/sepet/gelecek': () => json(200, { satirlar: [] }) };
-  it('5350: başkasına giden teslim Bana gelen, ilk ekran kartı ve Hepsini al dışındadır; gönderen alınmayı beklediğini görür ve geri çeker', async () => {
-    let alindi = false;
-    const istekler = ciz({
-      ...bos, 'GET /stok/teslim-kutusu': () => json(200, alindi ? { ...TORNACI, gelenler: [], gonderdiklerim: [] } : TORNACI),
-      'POST /stok/teslimler/41/iptal-et': () => { alindi = true; return json(409, { kod: 'CAKISMA', mesaj: 'Teslim alınmış; geri çekilemez.' }); },
-    });
+  it('5350: başkasına giden teslim Bana gelen, ilk ekran kartı ve Hepsini al dışındadır', async () => {
+    ciz({ ...bos, 'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, { isler: [] }) }, TORNACI);
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     const sekme = await screen.findByRole('button', { name: 'Bana gelen, 0' });
     expect(screen.queryByRole('group', { name: 'Yoldaki teslimler' })).toBeNull();
     fireEvent.click(sekme);
-    const liste = await screen.findByRole('list', { name: 'Gönderdin, alınmayı bekliyor' });
-    expect(within(liste).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(liste).getAllByText(/Freze 2/).length).toBeGreaterThan(0);
+    expect(await screen.findByText('Teslim almanızı bekleyen malzeme yok')).toBeTruthy();
+    expect(screen.queryByText('Deneme mil')).toBeNull();
     expect(screen.queryByRole('button', { name: /^(Teslim al|Hepsini al)/ })).toBeNull();
-    fireEvent.click(within(liste).getByRole('button', { name: 'Geri çek' }));
-    expect(await screen.findByText('Teslim alınmış; geri çekilemez.')).toBeTruthy();
-    expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ surum: 1 });
-    await waitFor(() => expect(screen.queryByRole('list', { name: 'Gönderdin, alınmayı bekliyor' })).toBeNull());
   });
-  it('5350: kişi konumunu hedef istasyona çevirince o istasyonun teslimini alır; iki istasyona atanan ikisini birden görür; depocuda bekleyenler bölümü yok', async () => {
+  it('5350: kişi konumunu hedef istasyona çevirince o istasyonun teslimini alır; iki istasyona atanan ikisini birden görür', async () => {
     ciz(bos, TORNACI);
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     await screen.findByRole('button', { name: 'Bana gelen, 0' });
     fireEvent.click(await screen.findByRole('button', { name: 'Değiştir' }));
     await sec('Konum', '2');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Neredesiniz?' })).toBeNull());
     fireEvent.click(await screen.findByRole('button', { name: 'Bana gelen, 1' }));
     expect(within(kartiBul(await isleriAc('Bana gelenler'), 'Deneme mil')).getByRole('button', { name: /^Teslim al/ })).toBeTruthy();
     cleanup();
@@ -176,14 +165,12 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     expect(await screen.findByRole('group', { name: 'Yoldaki teslimler' })).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Bana gelen, 1' }));
-    expect(await screen.findByRole('list', { name: 'Gönderdin, alınmayı bekliyor' })).toBeTruthy();
     expect(kartlari(await isleriAc('Bana gelenler'))).toHaveLength(1);
     cleanup();
     ciz(bos, { ...TORNACI, gelenler: [GELEN] }, { ...OPERATOR, islemler: ['stok.istek', 'stok.transfer'] });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Bana gelen, 1' }));
     await isleriAc('Bana gelenler');
-    expect(screen.queryByRole('list', { name: 'Gönderdin, alınmayı bekliyor' })).toBeNull();
   });
 
   it('5350: aynı işin aynı malzemesi başka istasyona yoldaysa buradaki eksik karttan düşmez; buraya yoldaysa düşer', async () => {
@@ -629,8 +616,6 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
   });
 
   // 4489: Elimdekiler sade düzen. Üç başlıklı bölüm, kartta ad, adet, durum ve tek eylem; ayrıntı katlı.
-  const YOLDA: Teslim = { ...GELEN, id: 51, no: 'TS-000051', durum: 'yolda', surum: 3 };
-  const RED: Teslim = { ...GELEN, id: 52, no: 'TS-000052', durum: 'red', redNedeni: 'Ölçü dışı' };
   const elimdekiler = async (yollar: Record<string, (govde: unknown) => Response> = {}, kutu: TeslimKutusuCevabi = KUTU_ISTASYONLU) => {
     const istekler = ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, SEPET), ...yollar }, kutu);
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
@@ -643,8 +628,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     await elimdekiler();
     expect(screen.getByRole('button', { name: 'Gönderilecek 2' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'İşlenecek 0' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Gönderdiklerim 0' })).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'Gönderdiklerim' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Benden istenen/ })).toBeNull();
     expect(katliMi(screen.getByLabelText(/Nereden/))).toBe(true);
   });
 
@@ -655,14 +639,6 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
     await isleriAc('Freze 2 sepeti');
     expect(katliMi(screen.getByLabelText(/Nereden/))).toBe(false);
-  });
-
-  it('4489 T1: Gönderdiklerim süzgeci gönderim sayısıyla görünür', async () => {
-    ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, SEPET) }, { ...KUTU_ISTASYONLU, gonderdiklerim: [YOLDA] });
-    fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
-    await isleriAc('Freze 2 sepeti');
-    expect(screen.getByRole('button', { name: 'Gönderdiklerim 1' })).toBeTruthy();
   });
 
   it('4489 T2 ve T5: kartta ad, adet ve sonraki; statü, lot ve getiren katlı; rota dışı satırda düğme yok, neden yazılı', async () => {
@@ -691,19 +667,6 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(within(liste).getByRole('button', { name: 'Etiket bas ve teslim et' }));
     await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ miktar: '3', hedef: { istasyonId: 1 } }));
-  });
-
-  it('4489 T6 ve T7: gönderilen kartı rozet ve hedef; red nedeni katlanmaz; yoldaki Geri çek bugünkü ucu çağırır', async () => {
-    const { istekler } = await elimdekiler({ 'POST /stok/teslimler/51/iptal-et': () => json(200, { teslim: { ...YOLDA, durum: 'iptal' } }) }, { ...KUTU_ISTASYONLU, gonderdiklerim: [YOLDA, RED] });
-    fireEvent.click(screen.getByRole('button', { name: 'Gönderdiklerim 2' }));
-    // Geri dönen önce gelir: gönderenin yapacağı iş ondadır.
-    const [red, yolda] = kartlari(await isleriAc('Gönderdiklerim'));
-    expect(within(yolda!).getByText('Onay bekliyor')).toBeTruthy();
-    expect(katliMi(within(yolda!).getByText(/TS-000051/))).toBe(true);
-    expect(katliMi(within(red!).getByText('Red: Ölçü dışı'))).toBe(false);
-    expect(within(red!).queryByRole('button', { name: 'Geri çek' })).toBeNull();
-    fireEvent.click(within(yolda!).getByRole('button', { name: 'Geri çek' }));
-    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/51/iptal-et')?.govde).toMatchObject({ surum: 3 }));
   });
 
   it('4489 U1: Depo sepetim süzgeci sayı yazmaz ve istasyon sepetini göstermez', async () => {
@@ -786,15 +749,6 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     await onayla();
     await waitFor(() => expect(gonderimler()).toHaveLength(2));
     expect(new Set(gonderimler()).size).toBe(2);
-  });
-
-  it('4489 T6: Gönderdiklerim kartında durum satırı "→ hedef"', async () => {
-    await elimdekiler({}, { ...KUTU_ISTASYONLU, gonderdiklerim: [YOLDA] });
-    fireEvent.click(screen.getByRole('button', { name: 'Gönderdiklerim 1' }));
-    const kart = kartiBul(await isleriAc('Gönderdiklerim'), 'Deneme mil');
-    const satir = within(kart).getByText('→ Freze 2');
-    expect(katliMi(satir)).toBe(false);
-    expect(satir.closest('.tc-stok-kart-durum')).not.toBeNull();
   });
 
   it('4489 T9 + 4562: konum değiştir yazısız simge; geri düğmesi yerine alt gezinme, seçili görünüm işaretli', async () => {
@@ -1369,7 +1323,8 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
       ciz({ ...yollar, 'GET /stok/teslim-kutusu/sepet?istasyonId=4': () => json(200, { istasyon: { id: 4, kod: 'T4', ad: 'Torna 4' }, emirler: [], satirlar: [] }) }, UC);
       fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
       expect(await screen.findByText('Önce konumu seçin.')).toBeTruthy();
-      fireEvent.click(await secimDugmesiBekle('Konum'));
+      fireEvent.click(screen.getByRole('button', { name: 'Konumu seçin' }));
+      await secimDugmesiBekle('Konum');
       expect(secimSecenekleri('Konum')).toEqual(['3', '4', '2']);
       expect(secimMetinleri('Konum')[0]).toMatch(/^İstasyonlarım/);
       expect(secimMetinleri('Konum')[2]).toMatch(/^Öteki istasyonlar/);
@@ -1509,22 +1464,5 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Deneme boru/ }));
     expect(await screen.findByLabelText(/Miktar/)).toBeTruthy();
     expect(screen.queryByLabelText('Adet')).toBeNull();
-  });
-
-  it('isteklerim: kapanan istek karsilanan / istenen ile gorunur, acik istek istenen miktarla', async () => {
-    const istek = (id: number, durum: MalzemeIstegi['durum'], karsilanan: string | null): MalzemeIstegi => ({
-      id, no: `MI-00000${id}`, kaynakKimligi: `k${id}`, malzemeId: 901, malzemeAd: 'Deneme sac', miktar: '30.000', karsilanan, istasyonId: 2, istasyonAd: 'Freze 2',
-      uretimEmriId: null, aciklama: null, durum, acilis: '2026-10-14T08:00:00+03:00', guncelleme: '2026-10-14T08:00:00+03:00', kisiAd: 'Deneme Operatör', kapatanKisiAd: null, surum: 1,
-      toplamaId: null, toplamaNo: null,
-    });
-    ciz({ 'GET /stok/istek-malzemeleri': () => json(200, { malzemeler: [] }) }, {
-      ...KUTU, isteklerim: [istek(1, 'teslim', '12.000'), istek(2, 'acik', null), { ...istek(3, 'acik', null), yoldaTeslim: { id: 9, no: 'TS-000009' } }],
-    });
-    fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Malzeme iste' }));
-    expect(await screen.findByText('Deneme sac · 12 / 30 teslim')).toBeTruthy();
-    expect(screen.getAllByText('Deneme sac · 30')).toHaveLength(2);
-    expect(screen.getByText('Yolda · TS-000009')).toBeTruthy();
-    expect(screen.getAllByText('Açık')).toHaveLength(1);
   });
 });

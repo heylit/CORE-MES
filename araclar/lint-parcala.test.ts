@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { PARCA_SAYISI, grubu, lintDosyalari, parcaArgumani, parcala, programi } from './lint-parcala.ts';
+import { PARCA_SAYISI, YIGIN_MB, grubu, lintDosyalari, parcaArgumani, parcala, programi } from './lint-parcala.ts';
 
 const KOK = fileURLToPath(new URL('../', import.meta.url));
 
@@ -83,6 +83,6 @@ test('lint-parcala: CI matrisi PARCA_SAYISI kadar parça koşar, hepsi aynı bö
   const is = /\n  lint:\n[\s\S]*?(?=\n  [a-z-]+:\n)/.exec(akis)?.[0] ?? '';
   const matris = /parca: \[([^\]]*)\]/.exec(is)?.[1]?.split(',').map((s) => Number(s.trim()));
   assert.deepEqual(matris, Array.from({ length: PARCA_SAYISI }, (_, i) => i + 1));
-  assert.match(is, new RegExp(`--parca \\$\\{\\{ matrix\\.parca \\}\\}/${String(PARCA_SAYISI)}\\b`));
+  assert.match(is, new RegExp(`--max-old-space-size=${String(YIGIN_MB)} araclar/lint-parcala\\.ts --parca \\$\\{\\{ matrix\\.parca \\}\\}/${String(PARCA_SAYISI)}\\b`));
   assert.match(akis, /needs: \[[^\]]*\blint\b[^\]]*\]/, 'kontrol toplayıcısı lint işini beklemiyor');
 });

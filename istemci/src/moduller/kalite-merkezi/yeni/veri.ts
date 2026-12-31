@@ -225,7 +225,7 @@ export interface KaydetSecenegi {
 
 export interface KmKomutu {
   // Kayıt, taşıdığı sürümle (`_surum`: kişinin gördüğü hâl) yazılır; bu arada değiştiyse sunucu reddeder ve akış hemen yenilenir.
-  kaydet: <K extends KmKoleksiyonu>(kol: K, kayit: Partial<KmKoleksiyonTipleri[K]>, secenek?: KaydetSecenegi) => Promise<{ kimlik: string; surum: number } & Pick<KmOnaylaCevabi, 'uyari' | 'bilgi'>>;
+  kaydet: <K extends KmKoleksiyonu>(kol: K, kayit: Partial<KmKoleksiyonTipleri[K]>, secenek?: KaydetSecenegi) => Promise<{ kimlik: string; surum: number } & Pick<KmOnaylaCevabi, 'uyari' | 'bilgi' | 'etiketler'>>;
   // Listeden tek dokunuşluk değişiklik. Aynı kaydın değişiklikleri sırayla gider; `degisen` sırası gelince kişinin gördüğü kayda ve kendi
   // önceki dokunuşlarına göre hesaplanır, null ise yazılmaz. Önceki reddedildiyse sıradaki de eski sürümle gider ve reddedilir.
   degistir: <K extends KmKoleksiyonu>(kol: K, kayit: KmKoleksiyonTipleri[K], degisen: (guncel: KmKoleksiyonTipleri[K]) => Partial<KmKoleksiyonTipleri[K]> | null) => Promise<void>;
@@ -335,9 +335,9 @@ export function useKmKomutu(): KmKomutu {
     const kaydet: KmKomutu['kaydet'] = async (kol, kayit, secenek = {}) => {
       const id = typeof kayit._id === 'string' && kayit._id !== '' ? kayit._id : yeniKimlik(kol);
       const govde: Govde = { ...kayit, guncelleme: new Date().toISOString() };
-      const { surum, uyari, bilgi } = await govdeYaz(kol, id, govde, secenek);
+      const { surum, uyari, bilgi, etiketler } = await govdeYaz(kol, id, govde, secenek);
       void yenile();
-      return { kimlik: id, surum, ...(uyari === undefined ? {} : { uyari }), ...(bilgi === undefined ? {} : { bilgi }) };
+      return { kimlik: id, surum, ...(uyari === undefined ? {} : { uyari }), ...(bilgi === undefined ? {} : { bilgi }), ...(etiketler === undefined ? {} : { etiketler }) };
     };
 
     return {

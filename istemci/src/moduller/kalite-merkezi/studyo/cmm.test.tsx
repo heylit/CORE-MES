@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmCmmOnizlemeCevabi, KmCmmPlaniCevabi } from '#paylasilan/sozlesme/kalite-merkezi-cmm.ts';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { kmAc, MUAYENECI, OKUYAN, type SunucuSecenegi, kmCekmece, kmDaha, kmDahaMenusu } from '../yeni/test-ortak.tsx';
@@ -31,12 +31,12 @@ const PLAN: KmCmmPlaniCevabi = {
   satirlar: [{ no: 1, tur: null, nominal: 'Ø10', tolerans: null, alt: '9.95', ust: '10.05', kritik: true, ozellik: 'Silindir / delik', uydurma: 'En küçük kareler', enAzNokta: 8, not: null }],
 };
 
-function ac(k = MUAYENECI) {
+function ac(k = MUAYENECI, onizleme = ONIZLEME) {
   const acilan = kmAc('resimler?parca=7', k, {}, SECENEK);
   const asil = acilan.fetch.getMockImplementation()!;
   const cevap = (govde: unknown) => Promise.resolve(new Response(JSON.stringify(govde), { status: 200 }));
   acilan.fetch.mockImplementation((adres: string, istek?: RequestInit) => {
-    if (adres === '/api/kalite-merkezi/studyo/olcumler/cmm-onizle') { void asil(adres, istek); return cevap(ONIZLEME); }
+    if (adres === '/api/kalite-merkezi/studyo/olcumler/cmm-onizle') { void asil(adres, istek); return cevap(onizleme); }
     if (adres === '/api/kalite-merkezi/studyo/olcumler/cmm-yaz') { void asil(adres, istek); return cevap({ olcumler: [], atlanan: 1 }); }
     if (adres === '/api/kalite-merkezi/studyo/resimler/1/cmm-plani') return cevap(PLAN);
     return asil(adres, istek);
@@ -67,6 +67,34 @@ describe('CMM sonuç dönüşü (1439 a)', () => {
     expect(yazmalar.find((y) => y.yol === '/kalite-merkezi/studyo/olcumler/cmm-yaz')?.govde).toEqual({
       uretimEmriId: 6, resimId: 1, metin, resimSurumu: 4, onaylananlar: [3], esleme: { karakteristik: 0, olculen: 2, nominal: 1 },
     });
+  });
+
+  it('sınır dışı ölçü atlanacaksa yazma düğmesi kapalıdır ve hangi balon olduğu yazar; nominali farklı olan işaretlenince açılır', async () => {
+    const yinelenen = [satir({ satir: 5, balonId: 112, balonNo: 12, durum: 'yinelenen' }), satir({ satir: 6, balonId: 112, balonNo: 12, uygun: false, durum: 'yinelenen' })];
+    const farkli = satir({ satir: 7, balonId: 104, balonNo: 4, uygun: false, durum: 'nominalFarki' });
+    const sec = async (pencere: HTMLElement) => {
+      const dosya = Object.assign(new File(['x'], 'sonuc.csv'), { arrayBuffer: () => Promise.resolve(new TextEncoder().encode('x').buffer) });
+      fireEvent.change(pencere.querySelector('input[type="file"]')!, { target: { files: [dosya] } });
+      return within(pencere).findByRole('alert');
+    };
+    // Balonu olmayan ve sınırı olmayan balona yinelenen ölçü bilinmeyendir; ölçüleni olmayan satır sayılmaz.
+    const bilinmeyen = [satir({ satir: 8, balonId: null, balonNo: null, uygun: null, durum: 'eslesmedi' }), satir({ satir: 9, alt: null, ust: null, uygun: null, durum: 'yinelenen' }), satir({ satir: 10, olculen: null, uygun: null, durum: 'degerYok' })];
+    ac(MUAYENECI, { ...ONIZLEME, satirlar: [satir({}), ...yinelenen, farkli, ...bilinmeyen] });
+    await kmDaha('CMM sonucu yükle');
+    let pencere = await screen.findByRole('dialog', { name: 'CMM sonucu yükle' });
+    expect((await sec(pencere)).textContent).toMatch(/sınır dışı 2 ölçü atlanıyor.*balon 4, 12.*aynı ölçüyse.*silinmez.*elle girin/s);
+    expect(within(pencere).getByText(/7 satırın 6 tanesi yazılmayacak\. 2 satır bir balonun sınırıyla karşılaştırılamadı/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByLabelText('Nominal farklı, yine de yaz'));
+    expect(within(pencere).getByRole('alert').textContent).toMatch(/sınır dışı 1 ölçü.*balon 12\)/s);
+    expect(within(pencere).getByRole<HTMLButtonElement>('button', { name: '2 ölçüyü yaz' }).disabled).toBe(true);
+    cleanup();
+    ac(MUAYENECI, { ...ONIZLEME, satirlar: [satir({}), farkli] });
+    await kmDaha('CMM sonucu yükle');
+    pencere = await screen.findByRole('dialog', { name: 'CMM sonucu yükle' });
+    await sec(pencere);
+    expect(within(pencere).getByRole<HTMLButtonElement>('button', { name: '1 ölçüyü yaz' }).disabled).toBe(true);
+    fireEvent.click(within(pencere).getByLabelText('Nominal farklı, yine de yaz'));
+    expect(within(pencere).getByRole<HTMLButtonElement>('button', { name: '2 ölçüyü yaz' }).disabled).toBe(false);
   });
 
   it('yazma yetkisi olmayan yükleme düğmesini görmez, ölçüm planını açar', async () => {

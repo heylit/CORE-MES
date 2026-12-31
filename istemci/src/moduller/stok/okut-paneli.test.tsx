@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { KaliteDurumu, BakiyeSatiri, IstasyonSepetiCevabi, KodCozCevabi, MalzemeIstegi, OkutCozCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { izli } from './takip-ornek.ts';
 import { acEkran, DEPOCU, isleriAc, type Istek, json, kartlari, kontrolKutusu, kontrolSatirlari, onayla, ornekTeslim, sunucuKur } from './test-ortak.tsx';
 import { HizliMalKabul } from './HizliMalKabul.tsx';
 import { OkutYonlendir } from './OkutYonlendir.tsx';
@@ -377,7 +378,7 @@ describe('Okut penceresi: işi açan düğme pencereyi kapatır', () => {
   };
   const modSec = async (panel: HTMLElement, ad: string) => {
     fireEvent.click(await within(panel).findByRole('button', { name: /^Mod: / }));
-    fireEvent.click(within(panel).getByRole('radio', { name: new RegExp(`^${ad}`) }));
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${ad}`) }));
   };
 
   it.each<[string, OkutCozCevabi]>([
@@ -594,7 +595,7 @@ describe('Teslim et: Sevk', () => {
   });
 });
 
-const istek = (ek: Partial<MalzemeIstegi> = {}): MalzemeIstegi => ({
+const istek = (ek: Partial<MalzemeIstegi> = {}) => izli<MalzemeIstegi>({
   id: 3, no: 'MI-000003', kaynakKimligi: 'k3', malzemeId: 901, malzemeAd: 'Eldiven', miktar: '4.000', karsilanan: null, istasyonId: 1, istasyonAd: 'Torna 1',
   uretimEmriId: null, aciklama: null, durum: 'acik', acilis: '2026-10-14T08:00:00+03:00', guncelleme: '2026-10-14T08:00:00+03:00', kisiAd: 'Deneme İsteyen', kapatanKisiAd: null, surum: 2,
   toplamaId: null, toplamaNo: null, kaynakIstasyonId: 2, kaynakIstasyonAd: 'Freze 2', ...ek,
@@ -615,11 +616,16 @@ describe('Benden istenenler: istasyonumdan istenenler ve okutarak alınanlar (so
       'POST /stok/malzeme-istekleri/3/reddet': () => json(200, { istek: istek() }),
     }, { ...KUTU, bendenIstenenler: [istek()] });
     const panel = await panelAc();
-    fireEvent.click(await within(panel).findByRole('button', { name: /^Benden istenenler/ }));
-    const satir = (await isleriAc('Benden istenenler')).querySelector<HTMLElement>('.tc-mi-kartlar .tc-stok-teslim-satir')!;
-    expect(within(satir).getByText(/Freze 2 → Torna 1 · Deneme İsteyen/)).toBeTruthy();
-    fireEvent.change(await within(satir).findByLabelText('Gönderilen miktar'), { target: { value: '3' } });
-    fireEvent.click(within(satir).getByRole('button', { name: 'Kabul et' }));
+    fireEvent.click(await within(panel).findByRole('button', { name: /^Elimdekiler/ }));
+    const kart = (await isleriAc('Benden istenenler')).querySelector<HTMLElement>('.tc-mi-kartlar .tc-mty')!;
+    expect(within(kart).getByText('Deneme İsteyen sizden istedi')).toBeTruthy();
+    expect(within(kart).getByRole('button', { name: 'Gönder' })).toBeTruthy();
+    // Miktarı değiştirme ve reddetme ayrıntıdadır; kartta tek düğme durur.
+    expect(within(kart).queryByRole('button', { name: 'Reddet' })).toBeNull();
+    fireEvent.click(within(kart).getByRole('button', { name: /^Eldiven, .*Ayrıntı$/ }));
+    const satir = await screen.findByRole('dialog', { name: 'Eldiven ayrıntısı' });
+    fireEvent.change(await within(satir).findByLabelText('Gönderilecek miktar'), { target: { value: '3' } });
+    fireEvent.click(within(satir).getByRole('button', { name: 'Gönder' }));
     expect(kontrolSatirlari(await kontrolKutusu())).toEqual([['Eldiven', null, '3', 'Freze 2 → Torna 1']]);
     await onayla('Kabul et ve gönder');
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/malzeme-istekleri/3/kabul-et')?.govde).toMatchObject({ surum: 2, miktar: '3', partiId: 4, statuId: 7 }));
@@ -641,7 +647,7 @@ describe('Benden istenenler: istasyonumdan istenenler ve okutarak alınanlar (so
       ...KUTU, okutarakAlinanlar: [t, { ...t, id: 52, no: 'TS-000052', itiraz: { neden: 'Habersiz', kisiAd: 'Deneme Usta', zaman: '2026-10-14T09:00:00+03:00', iadeTeslimId: 60 } }],
     });
     const panel = await panelAc();
-    fireEvent.click(await within(panel).findByRole('button', { name: /^Benden istenenler/ }));
+    fireEvent.click(await within(panel).findByRole('button', { name: /^Elimdekiler/ }));
     const [acik, itirazli] = within(await within(panel).findByRole('list', { name: 'Okutarak alınanlar' })).getAllByRole('listitem');
     expect(within(itirazli!).getByText(/İtiraz: Habersiz · Deneme Usta · iade teslimi açıldı/)).toBeTruthy();
     expect(within(itirazli!).queryByRole('button', { name: 'İtiraz et' })).toBeNull();
@@ -722,7 +728,7 @@ describe('Okutarak say adresi (2022 b)', () => {
     const p = await screen.findByRole('dialog', { name: 'Okut' });
     await waitFor(() => expect(within(p).getByRole('button', { name: /^Mod: / }).getAttribute('aria-label')).toBe('Mod: Otomatik'));
     fireEvent.click(within(p).getByRole('button', { name: /^Mod: / }));
-    const modlar = within(p).getByRole('radiogroup', { name: 'Mod' });
+    const modlar = screen.getByRole('radiogroup', { name: 'Mod' });
     expect(within(modlar).queryByRole('radio', { name: 'Say' })).toBeNull();
   });
 });

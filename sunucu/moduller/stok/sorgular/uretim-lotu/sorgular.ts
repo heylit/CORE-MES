@@ -335,6 +335,14 @@ export const ayrilanReddiCikanlari = (db: Db, kayitIdler: readonly number[], mal
           JOIN stok_hareketi h ON h.hedef_parti_id = p.id AND h.aciklama <> k.aciklama WHERE p.malzeme_id = ANY($2::int[]))
      SELECT id AS "kayitId", malzeme_id AS "malzemeId", statu_id AS "statuId", bool_or(ayrildi) AS ayrildi, sum(miktar)::text AS kirmizi FROM x GROUP BY 1, 2, 3`,
     [[...kayitIdler], [...malzemeIdler], kayitIdler.map(ayrilanReddiAciklamasi)]);
+// 5736: verilenlerden, hatalı parçanın kendi lotunda olanlar.
+export const hatalininPartileri = async (db: Db, partiIdler: readonly number[]): Promise<number[]> => (partiIdler.length === 0 ? [] : (await db.sorgu<{ id: number }>(
+  'SELECT p.id::int AS id FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE p.id = ANY($1::int[]) AND r.hatali_kaydi_id IS NOT NULL', [[...partiIdler]])).map((x) => x.id));
+// 5736: kayıtların reddiyle, kendi lotuna geçmeden kırmızıya alınan.
+export const ayrilanKirmizisi = async (db: Db, g: { malzemeId: number; statuId: number | null; kayitIdler: readonly number[] }): Promise<string> => (await db.tek<{ miktar: string }>(
+  `SELECT COALESCE(sum(h.miktar), 0)::text AS miktar FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = COALESCE(h.hedef_parti_id, h.parti_id) LEFT JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+    WHERE h.aciklama = ANY($3::text[]) AND h.malzeme_id = $1 AND h.hedef_statu_id IS NOT DISTINCT FROM $2::int AND h.hedef_kalite_durumu = 'red' AND r.hatali_kaydi_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [g.malzemeId, g.statuId, g.kayitIdler.map(ayrilanReddiAciklamasi)]))!.miktar;
 // Konumda, hatalı kaydının reddiyle kırmızıya alınmış ve orada duran miktar (lot başına). Elle çıkan ya da kalitesi değişen düşer.
 export const ayrilanReddiDuran = (db: Db, malzemeId: number, statuId: number | null, konumIdler: readonly number[]): Promise<{ konumId: number; partiId: number | null; miktar: string }[]> => db.sorgu(
   `WITH giren AS (
@@ -438,13 +446,13 @@ export const lotunStokluPartileri = (db: Db, lotId: number): Promise<{ partiId: 
              WHERE p.refakat_partisi_id = $1 AND EXISTS (SELECT 1 FROM stok_bakiye b WHERE b.parti_id = p.id AND b.miktar > 0) ORDER BY p.id`, [lotId]);
 
 // ---- D5c: hatalı parçanın lotu --------------------------------------------------------------------------------------------------
-// Emrin (ya da üst emrin) bu konumda stoğu olan açık numaralı lotları; hatalı parçanın lotu çalışılacak lot değildir. Kartsız hatalıda aday lot.
-export const konumdakiEmirLotlari = async (db: Db, emirler: number[], konumId: number): Promise<number[]> =>
+// Emrin (ya da üst emrin) bu konumda stoğu olan açık numaralı lotları; hatalı parçanın lotu çalışılacak lot değildir. Kartsız hatalıda aday lot. konumId null: her yerde.
+export const konumdakiEmirLotlari = async (db: Db, emirler: number[], konumId: number | null): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(
     `SELECT r.id FROM stok_refakat_partisi r
       WHERE r.uretim_emri_id = ANY($1::int[]) AND r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.hatali_kaydi_id IS NULL
         AND EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id
-                     WHERE p.refakat_partisi_id = r.id AND b.konum_id = $2 AND b.miktar > 0)
+                     WHERE p.refakat_partisi_id = r.id AND ($2::int IS NULL OR b.konum_id = $2) AND b.miktar > 0)
       ORDER BY r.id`, [emirler, konumId])).map((r) => r.id);
 
 // ---- D6: elle birleştirme ------------------------------------------------------------------------------------------------------

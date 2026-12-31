@@ -954,7 +954,7 @@ export type {
 
 // 1248 a, 1245 a: adımın öncülleri tek ortak saf işlevden; plan önizlemesi kendi denediği adımlarla (id yerine op numarası olabilir) çağırır.
 // Gerçek emirde PlanIsEmri.onculler bu işlevle çözülmüş gelir. Rota açılış girdisinde IsEmriGirdisi.dal ve .onculler (op numarasıyla) verir.
-export { DAL_AZAMI, ONCUL_TURLERI, adimOnculleri } from './kurallar.ts';
+export { DAL_AZAMI, ONCUL_TURLERI, adimOnculleri, butunOnculler } from './kurallar.ts';
 export type { AdimOnculu, OnculTuru, OnculluAdim } from './kurallar.ts';
 
 // Rota (UE1): emir, yürürlükteki rotanın kopyasıyla açılır; "emirlere uygula" güvenli kipte yeniler. Liste ve ayrıntı rota ekranı içindir.
@@ -1054,6 +1054,9 @@ export {
 export const ilkGirenCozucusu = (c: isEmri.IlkGirenCozucusu | null): void => { isEmri.ilkGirenCozucusuKaydet(c); };
 // 4298 (Risk n2): stok, istasyonunda parçası olan adımları söyler; o adım dış kontrole çevrilmez.
 export const istasyondaParcaOkuyucusu = (o: isEmri.IstasyondaParcaOkuyucusu | null): void => { isEmri.istasyondaParcaOkuyucusuKaydet(o); };
+// 5546: rota uygulanırken başka işten verilmiş parça hâlini korur, karşılığı kalmayan onay isteği kapanır.
+export const verilmisParcaOkuyucusu = (o: isEmri.VerilmisParcaOkuyucusu | null): void => { isEmri.verilmisParcaOkuyucusuKaydet(o); };
+export const rotaUygulandiDinleyicisi = (d: isEmri.RotaUygulandiDinleyicisi | null): void => { isEmri.rotaUygulandiDinleyicisiKaydet(d); };
 export const adimliEmirListesi = isEmri.adimliListe;
 export const adimliEmirAyrintisi = isEmri.adimliAyrinti;
 // Ekrana dökülen hâli: kalite kararı bekleyen rework ve tekrar adımı yoktur (5453).
@@ -1991,7 +1994,7 @@ export async function dalBasiKalani(db: Db, isEmriId: number): Promise<number | 
 // 4275 D2c (kart "a"): stok, elle girişte istasyonda yetmeyen statüsüz girdiyi eksiye düşmeden önce sorar; bağlam dışında false.
 export { elleEngelleriyle, elleKanalindaMi } from './kural-gecisi.ts';
 // 4390: sayımda istasyonda yetmeyen girdinin geçişi (elle satırı ya da Üretim Terminali satırı); stok sorar.
-export { malzemeYokGec, terminalMalzemeYokGecer, type MalzemeYokIzi } from './malzeme-yok.ts';
+export { malzemeYokGec, malzemeYokkenYazilir, type MalzemeYokIzi } from './malzeme-yok.ts';
 export { teslimsizBaslatmaGec } from './onceki-adim-gecisi.ts';
 export { gorunurUyari, operatorUyarisiAcik } from './operator-uyarilari.ts';
 // 4390 (Risk k2): Üretim Terminali (Arkon) komutunun operatör kaynağı; sayım kanalı terminal sayımını stok testinde de kurar.
@@ -2018,7 +2021,7 @@ export { type AcikEmirArzi, acikEmirCiktilari } from './acik-cikti.ts';
 export { projeyeBagliEmirVarMi } from './sorgular.ts';
 
 // 4620 D7a: üretim lotlarının son biten adımı (sağlam sayımı artıda kalan, rota sırası en büyük adım); stok lot listesi okur.
-export { type LotSonAdimiHam, lotlarinSonAdimi, adimdakiLotSayimlari } from './sorgular.ts';
+export { type LotSonAdimiHam, lotlarinSaglami, lotlarinSonAdimi, adimdakiLotSayimlari } from './sorgular.ts';
 
 // 4658 D2 (Risk): siparişi düzenlemeye açılan fason adımın firması boşalır ("firma bekleniyor"); yetki denetlemez, çağıran (satın alma) korur.
 export const fasonFirmasiniSiparisIptalindeBosalt = isEmri.fasonFirmasiniSiparisIptalindeBosalt;

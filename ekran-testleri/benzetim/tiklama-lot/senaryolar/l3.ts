@@ -60,8 +60,8 @@ export const l3: TiklamaSenaryosu = {
     await s.adim(OKUT, async () => {
       await depo.ac();
       await tikla('Okut', dugme(depo.sayfa, /^Okut(, \d+ gelen teslim)?$/));
-      // Götürülecek işi olan depocunun paneli onlarla açılır; kart okuyucu "Diğer"dedir.
-      await varsaTikla(depo.sayfa.getByRole('dialog', { name: 'Götürülecek' }).getByRole('button', { name: /^Diğer/ }));
+      // Götürülecek işi olan depocunun paneli onlarla açılır; kart okuyucu "Okut"tadır.
+      await varsaTikla(depo.sayfa.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Okut/ }));
       await depo.sayfa.waitForTimeout(500);
       await okuyucuYaz(depo.sayfa, `RP:${String(tekli.id)}`);
       await bekleGorunsun('Okutulan kart', depo.sayfa.getByText(tekli.no), 15_000);

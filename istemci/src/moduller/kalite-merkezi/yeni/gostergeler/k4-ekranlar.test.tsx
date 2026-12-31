@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { KmTedarikciHataliParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { TdListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import { ayEkle, bugun } from '../kurallar.ts';
 import { kayitYazmalari, kmAc, MUAYENECI, MUHENDIS, OKUYAN, YONETICI } from '../test-ortak.tsx';
@@ -80,15 +81,17 @@ describe('Tedarikçi karnesi', () => {
   });
 
   it('PPM alınanı olmayan tedarikçide boştur, sıfır yazılmaz', async () => {
-    kmAc('tedarikciler', OKUYAN, { sup: [TED, { _id: 's2', kod: 'ORN-2', ad: 'ORN alınan var' }],
-      insp: [{ _id: 'i1', tur: 'Giriş', tedarikci: 's2', tarih: BUGUN, miktar: 200, sonuc: 'Kabul' }], ncr: [{ _id: 'n1', no: 'NCR-1', tedarikci: 's2', tarih: BUGUN, miktar: 1, durum: 'Açık' }, { _id: 'n2', no: 'NCR-2', tedarikci: 's1', tarih: BUGUN, miktar: 3, durum: 'Açık' }] });
+    kmAc('tedarikciler', OKUYAN, { sup: [TED, { _id: 's2', kod: 'ORN-2', ad: 'ORN alınan var', firmaId: 8 }], ncr: [{ _id: 'n2', no: 'NCR-2', tedarikci: 's1', tarih: BUGUN, miktar: 3, durum: 'Açık' }] },
+      { uc: (_y, yol) => (yol === '/kalite-merkezi/tedarikci-hatali-parca' ? new Response(JSON.stringify({ firmalar: [{ firmaId: 8, lot: 1, gelen: 200, hatali: 1, milyonda: 5000 }] } satisfies KmTedarikciHataliParcaCevabi)) : null) });
     const ppm = async (ad: string) => {
       fireEvent.click(await screen.findByText(ad));
       const p = within(await screen.findByRole('dialog', { name: new RegExp(ad) }));
-      const metin = p.getByText('PPM (90 gün)').nextElementSibling?.textContent;
+      const metin = p.getByText('PPM (12 ay)').nextElementSibling?.textContent;
       fireEvent.click(p.getAllByRole('button', { name: 'Kapat' }).at(-1)!);
       return metin;
     };
+    // Oran kayıtlardan ayrı bir istekle gelir.
+    await screen.findAllByText('5.000');
     expect(await ppm('ORN alınan var')).toBe('5.000');
     expect(await ppm('Deneme Tedarik')).toBe('—');
   });
@@ -121,6 +124,34 @@ describe('Tedarikçi karnesi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(kayitYazmalari(yazmalar, 'sup')).toHaveLength(1));
     expect(kayitYazmalari(yazmalar, 'sup')[0]?.govde).toMatchObject({ govde: { kod: 'TED-001', ad: 'Deneme Yeni' } });
+  });
+});
+
+describe('Tedarikçi hatalı parça oranı (5682)', () => {
+  const HATALI = { firmalar: [{ firmaId: 7, lot: 2, gelen: 100, hatali: 2, milyonda: 20000 }, { firmaId: 8, lot: 1, gelen: 300, hatali: 0, milyonda: 0 }] };
+  const uc = (govde: unknown, durum = 200) => ({ uc: (_y: string, yol: string) => (yol === '/kalite-merkezi/tedarikci-hatali-parca' ? new Response(JSON.stringify(govde), { status: durum }) : null) });
+  const SUP = [{ ...TED, firmaId: 7 }, { _id: 's2', kod: 'TED-002', ad: 'Deneme Sıfır', firmaId: 8 }, { _id: 's3', kod: 'TED-003', ad: 'Deneme Gelmeyen', firmaId: 9 }, { _id: 's4', kod: 'TED-004', ad: 'Deneme Bağsız' }];
+  const NCR = { _id: 'n', no: 'NCR-1', tarih: BUGUN, durum: 'Açık', ciddiyet: 'Kritik', tedarikci: 's3', miktar: 50 };
+  const sayilar = async () => (await screen.findByLabelText('Öteki sayılar')).textContent;
+
+  it('karne firma başına sunucunun oranını gösterir; geleni olmayan ve firmasız tedarikçide boştur, 0 yazılmaz', async () => {
+    kmAc('tedarikciler', OKUYAN, { sup: SUP, ncr: [NCR] }, uc(HATALI));
+    await screen.findByText('20.000');
+    const sutun = screen.getAllByRole('columnheader').findIndex((h) => (h.textContent ?? '').includes('PPM'));
+    const oran = (ad: string) => within(screen.getByText(ad).closest('tr')!).getAllByRole('cell')[sutun]!.textContent;
+    expect([oran('Deneme Tedarik'), oran('Deneme Sıfır')]).toEqual(['20.000', '0']);
+    expect([oran('Deneme Gelmeyen'), oran('Deneme Bağsız')].some((m) => /\d/.test(m ?? ''))).toBe(false);
+  });
+
+  it('gösterge gelenlerin toplamını yazar; gelen yoksa "veri yok", okunamazsa söyler', async () => {
+    kmAc('gostergeler', OKUYAN, { sup: SUP, ncr: [NCR] }, uc(HATALI));
+    await waitFor(async () => { expect(await sayilar()).toContain('5.000Tedarikçi PPM2 hatalı / 400 gelen, son 12 ay'); });
+    cleanup();
+    kmAc('gostergeler', OKUYAN, { sup: SUP, ncr: [NCR] }, uc({ firmalar: [] }));
+    await waitFor(async () => { expect(await sayilar()).toContain('—Tedarikçi PPMVeri yok, son 12 ay'); });
+    cleanup();
+    kmAc('gostergeler', OKUYAN, { sup: SUP }, uc({ kod: 'SUNUCU', mesaj: 'x' }, 403));
+    await waitFor(async () => { expect(await sayilar()).toContain('—Tedarikçi PPMOkunamadı'); }, { timeout: 5000 });
   });
 });
 

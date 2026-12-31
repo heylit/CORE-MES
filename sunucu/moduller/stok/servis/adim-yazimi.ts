@@ -57,6 +57,7 @@ import { sayaninIsleri, type TeslimsizGirdi, teslimsizGirdi } from './isin-payi.
 import {
   eksikGirdiReddi,
   eksikGirdiyiGec,
+  type EksigiKarsilayan,
   eksiyeDus,
   gorunenMiktar,
   kilitliPayYeter,
@@ -76,6 +77,7 @@ import {
   mirasHali,
   mirasHesabi,
   mirasKabulu,
+  elledenGelecek,
   mirastaKabulEdilen,
   otekiPartiler,
   sifirdan,
@@ -205,7 +207,10 @@ function verilenGirdiler(y: UretimYazimi): (malzemeId: number, statuId: number |
 const planSayilani = (plan: UretimAdimPlani): { akis: 'saglam'; sayilan: bigint } | null =>
   (plan.sayim === undefined ? null : { akis: 'saglam', sayilan: plan.sayim.onceki + plan.sayim.adet });
 interface DusulenGirdi { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint; ortulu?: bigint }
-const duranToplami = (t: TeslimsizGirdi | null): bigint => (t?.duran ?? []).reduce((n, a) => n + a.miktar, 0n);
+const karsilayan = (t: TeslimsizGirdi | null): EksigiKarsilayan => {
+  const topla = (sartli: boolean): bigint => (t?.duran ?? []).reduce((n, a) => ((a.kaliteDurumu === 'sartli') === sartli ? n + a.miktar : n), 0n);
+  return { duran: topla(false), kardesten: topla(true) };
+};
 // Alınan satırlar ile varacakları (çevrildiği hâl, ürünün lotu) yazmadan önce tek kimlik sırasıyla kilitlenir. Karar da işin bütün hâllerini bu sırayla
 // tutar (halleriKilitle); satırlar tek tek kilitlense, aynı parçayı işleyen iki işten birinin kararı ile ötekinin sayımı birbirini beklerdi.
 interface Varis { malzemeId: number; statuId: number | null; partiId: number | null }
@@ -302,10 +307,11 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     // geç'te statüsüz hammadde eksiye düşer (4275 D2c).
     if (dusulen < istenen) {
       const gercek = await yuvarlamaDisi(db, y, { ...s, hedefStatuId: null }, istenen - dusulen, planSayilani(plan));
-      const eksik = gercek - await mirastaKabulEdilen(db, y, { ...s, hedefStatuId: null }, gercek, dusulen);
+      const bulunmayan = gercek - await mirastaKabulEdilen(db, y, { ...s, hedefStatuId: null }, gercek, dusulen);
+      const eksik = bulunmayan - await elledenGelecek(db, y, s, bulunmayan, dusulen);
       if (eksik > 0n) {
         const t = s.tasinan === true ? await teslimsiz(s, eksik, { bekleyen: kusurlu.karar_bekliyor, red: kusurlu.red }) : null;
-        if (!(await eksikGirdiyiGec(db, y, s.malzemeId, s.statuId, eksik, s.statuId === null, 'sayim', duranToplami(t)))) await eksikGirdiReddi(db, y, s.malzemeId, s.statuId, eksik, s.statuId === null);
+        if (!(await eksikGirdiyiGec(db, y, s.malzemeId, s.statuId, eksik, s.statuId === null, 'sayim', karsilayan(t)))) await eksikGirdiReddi(db, y, s.malzemeId, s.statuId, eksik, s.statuId === null);
         for (const a of t?.duran ?? []) await sarfEt(a);
         for (const x of t?.eksi ?? [{ kalite: 'serbest' as const, miktar: eksik }]) {
           await eksiyeDus(db, y, s.malzemeId, s.statuId, x.miktar, 'uretime_sarf');
@@ -366,10 +372,11 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     // Uyarır'da (4390) hammadde ya da önceki adımın parçası, bütün adaylar (öncülün istasyonu dahil) düşüldükten sonra kalan kadar,
     // istasyonda kendi statüsünde partisiz eksiden çevrilir.
     const gercek = await yuvarlamaDisi(db, y, { ...c, statuId: c.kaynakStatuId }, c.miktar - cevrilen, planSayilani(plan));
-    const eksik = gercek - await mirastaKabulEdilen(db, y, { ...c, statuId: c.kaynakStatuId }, gercek, cevrilen);
+    const bulunmayan = gercek - await mirastaKabulEdilen(db, y, { ...c, statuId: c.kaynakStatuId }, gercek, cevrilen);
+    const eksik = bulunmayan - await elledenGelecek(db, y, { ...c, statuId: c.kaynakStatuId }, bulunmayan, cevrilen);
     if (eksik > 0n) {
       const t = c.tasinan === true ? await teslimsiz({ ...c, statuId: c.kaynakStatuId }, eksik, dusulen) : null;
-      if (!(await eksikGirdiyiGec(db, y, c.malzemeId, c.kaynakStatuId, eksik, c.tasinan !== true, 'sayim', duranToplami(t)))) await eksikGirdiReddi(db, y, c.malzemeId, c.kaynakStatuId, eksik, c.tasinan !== true);
+      if (!(await eksikGirdiyiGec(db, y, c.malzemeId, c.kaynakStatuId, eksik, c.tasinan !== true, 'sayim', karsilayan(t)))) await eksikGirdiReddi(db, y, c.malzemeId, c.kaynakStatuId, eksik, c.tasinan !== true);
       for (const a of t?.duran ?? []) await cevir(a, taban);
       // Yerinde bulunamayan ham madde, yanındakilerin beklediği ya da reddedildiği kararı taşır; yanındaki şartlının şartını taşımaz. Sayılmadan ilerletilen
       // parça taşımaz: yalnız reddedilen kırmızıdır (5668), sonradan gelen ret sayılınca ona işlenir.

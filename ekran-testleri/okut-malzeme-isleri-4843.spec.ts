@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import type { MalzemeIstegi } from '#paylasilan/sozlesme/stok.ts';
+import { izli, ornekParca, ornekTakip } from '../istemci/src/moduller/stok/takip-ornek.ts';
 import { expect, kontrolKutusu, kontroluOnayla, test, yazi130, YAZI_130 } from './ortak.ts';
 
 // 4843: Okut'un malzeme ekranları iş sayısı artınca da okunur kalır. Operatörde satır iş, depocuda gideceği ya da geldiği yerdir; büyük kart
@@ -23,14 +25,18 @@ const kutu = (n: number) => ({
   gonderdiklerim: Array.from({ length: Math.min(n, 50) }, (_, i) => teslim(500 + i, { kaynak: uc(FREZE), hedef: uc(i % 2 === 0 ? TORNA : TASLAMA) })), bendenIstenenler: [], okutarakAlinanlar: [],
   istasyonlar: [FREZE], hedefIstasyonlar: [FREZE, TORNA, TASLAMA], depoKonumlari: [{ id: 948400, kod: 'ORN-D1', ad: 'ORN Ana depo' }], araAlanlar: [], buradakiIstasyonId: FREZE.id, harita: null, zemin: null,
 });
+const takip = (n: number) => ({ sinirda: false, satirlar: Array.from({ length: n }, (_, i) => ({ istasyonuma: false, ...ornekTakip({
+  anahtar: `t${String(i)}`, no: null, malzemeAd: `ORN Alüminyum levha 25x35x50 mm ${String(i)}`, istenen: null, bekleyen: '0', isteyen: null, acilis: null, nereden: FREZE.ad, nereye: i % 2 === 0 ? TORNA.ad : TASLAMA.ad,
+  depodan: false, emirNo: emirOf(i).emirNo, urun: emirOf(i).urunAd, op: null, parcalar: [ornekParca({ id: 9_481_500 + i, no: `ORN-TS-${String(500 + i)}`, miktar: '12', nereden: FREZE.ad, goturen: { ad: 'ORN Kişi', ben: true } })],
+}) })) });
 const isler = (n: number) => ({ isler: Array.from({ length: n }, (_, i) => ({ ...emirOf(i), opNo: 20, adimAd: 'Frezeleme', calisiyor: i === 0, kalanAdet: 20, malzemeler: [girdi(i, i % 3 === 1), girdi(1000 + i, false)] })) });
 const sepet = (n: number) => ({ istasyon: FREZE, emirler: [], satirlar: Array.from({ length: n }, (_, i) => ({
   malzemeId: 9_484_000 + i, kod: `ORN-YM-${String(i)}`, ad: `ORN Deneme mil ${String(i)}`, partiId: null, partiEtiketi: `ORN-LT-${String(i)}`, statuId: null, miktar: '12.000', yolda: '0', ...emirOf(i),
   getiren: 'ORN Kişi', gelis: '2026-12-23T11:30:00+03:00', koken: 'uretim', sonraki: { istasyonId: TASLAMA.id, kod: TASLAMA.kod, ad: TASLAMA.ad, opNo: 30 }, sonrakiYok: null,
 })) });
-const istekler = (n: number) => Array.from({ length: n }, (_, i) => ({
+const istekler = (n: number) => Array.from({ length: n }, (_, i) => izli<MalzemeIstegi>({
   id: 9_485_000 + i, no: `ORN-MI-${String(i)}`, malzemeId: 9_486_000 + i, malzemeAd: `ORN Çelik lama 40x10 ${String(i)}`, miktar: '8.000', istasyonId: i % 2 === 0 ? FREZE.id : TORNA.id, istasyonAd: i % 2 === 0 ? FREZE.ad : TORNA.ad,
-  kisiAd: 'ORN Operatör', durum: 'acik', aciklama: null, toplamaId: null, teslimSekli: null, acilis: '2026-12-23T09:00:00+03:00', kapanis: null, surum: 1, ...emirOf(i),
+  kisiAd: 'ORN Operatör', durum: 'acik', aciklama: null, toplamaId: null, toplamaNo: null, kaynakKimligi: `orn:${String(i)}`, karsilanan: null, kapatanKisiAd: null, acilis: '2026-12-23T09:00:00+03:00', guncelleme: '2026-12-23T09:00:00+03:00', surum: 1, ...emirOf(i),
 }));
 
 async function kur(page: Page, n: number) {
@@ -39,6 +45,7 @@ async function kur(page: Page, n: number) {
   await yanit('teslim-kutusu/is-malzemeleri', isler(n));
   await yanit('teslim-kutusu/sepet/gelecek', { satirlar: [] });
   await yanit('teslim-kutusu/sepet', sepet(n));
+  await yanit('teslim-kutusu/takip', takip(n));
   await page.route((u) => u.pathname === '/api/stok/malzeme-istekleri', (r) => {
     const l = new URL(r.request().url()).searchParams.get('durum') === 'acik' ? istekler(n) : [];
     return r.fulfill({ json: { satirlar: l, toplam: l.length, sayfa: 1, sayfaBoyu: 100 } });
@@ -51,7 +58,7 @@ async function okutAc(page: Page, gorunum: RegExp) {
 const govde = (page: Page) => page.locator('.tc-pencere-govde').filter({ has: page.locator('.tc-stok-teslim-panel') });
 const tasma = (page: Page) => govde(page).evaluate((e) => {
   const sag = e.getBoundingClientRect().right;
-  return [e.scrollWidth - e.clientWidth, [...e.querySelectorAll('.tc-mi *')].filter((x) => x.getBoundingClientRect().right > sag + 1).map((x) => x.className)];
+  return [e.scrollWidth - e.clientWidth, [...e.querySelectorAll('.tc-mi *, .tc-mty-takip *')].filter((x) => x.getBoundingClientRect().right > sag + 1).map((x) => x.className)];
 });
 // Kaydırılan boyun ekran yüksekliğine oranı (sınırlar piksel olarak aynıdır): pencerenin üstünde ileti için bırakılan pay (4870) listeyi uzatmaz.
 const ekranBoyu = (page: Page) => govde(page).evaluate((e) => e.scrollHeight / window.innerHeight);
@@ -110,7 +117,7 @@ test.describe('operatör', () => {
   });
 
   for (const buyuk of [false, true]) {
-    test(`4843: Elimde, Gönderdiklerim ve kontrol kutusu taşmaz${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ag, ac }) => {
+    test(`4843: Elimde, Takip ve kontrol kutusu taşmaz${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ag, ac }) => {
       test.skip(buyuk && page.viewportSize()?.width !== 360, 'yazı %130 yalnız telefonda');
       if (buyuk) await yazi130(page);
       await kur(page, 30);
@@ -125,8 +132,10 @@ test.describe('operatör', () => {
       await expect(kutusu.locator('.tc-pencere-alt').getByRole('button').last()).toBeInViewport({ ratio: 1 });
       expect(await kutusu.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
       await kutusu.getByRole('button', { name: 'Vazgeç' }).click();
-      await page.getByRole('button', { name: /^Gönderdiklerim 30$/ }).click();
-      await expect(page.getByRole('region', { name: 'Gönderdiklerim' }).locator('.tc-mi-is')).toHaveCount(2);
+      await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Takip/ }).click();
+      // Yoldaki gönderim başkasının sırasıdır; ilk yirmisi çizilir, kalanı istenince.
+      await expect(page.getByRole('region', { name: 'Başkası bekleniyor' }).locator('.tc-mty')).toHaveCount(20);
+      await expect(page.getByRole('button', { name: '10 tane daha' })).toBeVisible();
       expect(await tasma(page)).toEqual([0, []]);
       expect(ag.yazmalar).toEqual([]);
     });
@@ -146,10 +155,9 @@ test.describe('depocu', () => {
       await okutAc(page, /^Okut$/);
       const konum = page.locator('.tc-stok-konum-satiri');
       await konum.getByRole('button', { name: 'Değiştir' }).click();
-      await konum.getByRole('button', { name: /^Konum:/ }).click();
       await page.locator('[data-deger="0"]').click();
-      // 4868: depocunun alt çubuğunda üç düğme vardır; Benden istenenler "Diğer"dedir.
-      await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Diğer/ }).click();
+      // 5768: depocunun alt çubuğunda dört düğme vardır; Benden istenenler "Okut"tadır.
+      await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Okut/ }).click();
       await page.getByRole('button', { name: 'Benden istenenler' }).click();
       const bolge = page.getByRole('region', { name: 'Benden istenenler' });
       await expect(bolge.locator('.tc-mi-is')).toHaveCount(2);
@@ -157,8 +165,8 @@ test.describe('depocu', () => {
       expect(await tasma(page)).toEqual([0, []]);
       expect(await ekranBoyu(page), 'ekran boyu').toBeLessThan(1.55);
       await bolge.getByRole('button', { name: new RegExp(FREZE.ad) }).click();
-      await expect(bolge.getByText(`${emirOf(0).urunAd} · ${emirOf(0).emirNo} için`)).toBeVisible();
-      const ver = bolge.getByRole('button', { name: 'Lot seç ve gönder' }).first();
+      await expect(bolge.locator('.tc-mty').first()).toContainText('ORN Operatör sizden istedi');
+      const ver = bolge.locator('.tc-mty-eylem .tc-dugme').first();
       expect(await ver.evaluate((e) => e.scrollWidth - e.clientWidth), 'düğme yazısı kesilmez').toBeLessThanOrEqual(0);
       expect(await tasma(page)).toEqual([0, []]);
       const alt = await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button').evaluateAll((l) => l.filter((e) => (e.lastElementChild?.scrollWidth ?? 0) > (e.lastElementChild?.clientWidth ?? 0) + 1).map((e) => e.textContent));

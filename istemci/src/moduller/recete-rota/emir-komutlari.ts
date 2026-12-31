@@ -49,6 +49,17 @@ const adimAdi = (v: unknown): string => {
   if (typeof v !== 'string' || v.trim() === '') throw hata(422, 'Adım adı zorunlu.');
   return v.trim();
 };
+// Eklenen adımın op numarası: alt ile sınır arasının ortası, doluysa en yakın boş; sınır yoksa alt + 10. Boş numara yoksa null.
+function bosOpNo(alt: number, sinir: number | null, dolu: readonly number[]): number | null {
+  const ilk = sinir === null ? alt + 10 : Math.floor((alt + sinir) / 2);
+  if (ilk <= alt) return null;
+  for (let n = ilk; sinir === null || n < sinir; n += 1) if (!dolu.includes(n)) return n;
+  for (let n = ilk - 1; n > alt; n -= 1) if (!dolu.includes(n)) return n;
+  return null;
+}
+// alttan büyük en küçük numara; kolun sonuna giren adım katılma adımından önce yapılır.
+const sonrakiOp = (oplar: readonly number[], katilma: number | null, alt: number): number | null =>
+  [...oplar, ...(katilma === null ? [] : [katilma])].filter((o) => o > alt).sort((a, b) => a - b)[0] ?? null;
 // Kola konan rework, tamir ya da ek adım (185 a, 191 a). Ekran yeri adım sırasıyla verir (sonra: o sıradaki adımdan sonra, null: kolun başı);
 // aynı yere konan ikinci ek öncekinin arkasına girer. Op numarası komşuların arasından önerilir (PartiPaneli onerilenOpNo); arada yer
 // yoksa ekran OP numaralarını açmadığı için burada reddedilir.
@@ -59,8 +70,11 @@ function kolaEkAdimlar(v: unknown, d: AdimliEmirAyrintisi, bolunenSira: number, 
   const sirali = sirala(d.isEmirleri);
   const birlesme = birlesmeOpNo === null ? undefined : sirali.find((a) => a.opNo === birlesmeOpNo);
   const kol = sirali.filter((a) => a.sira >= bolunenSira && (birlesme === undefined || a.sira < birlesme.sira));
-  const taban = sirali.filter((a) => a.sira < bolunenSira).at(-1)?.opNo ?? 0;
+  // Kolun ilk adımı üst parçadaysa (1020, sonra 10) önündeki numara taban olamaz.
+  const oncekiOp = sirali.filter((a) => a.sira < bolunenSira).at(-1)?.opNo ?? 0;
+  const taban = oncekiOp < (kol[0]?.opNo ?? 0) ? oncekiOp : 0;
   const oplar = kol.map((a) => a.opNo);
+  const dolu = sirali.map((a) => a.opNo);
   const sonEk = new Map<number | null, number>();
   return v.map((e: unknown, i) => {
     const g = (typeof e === 'object' && e !== null ? e : {}) as Nesne;
@@ -74,9 +88,10 @@ function kolaEkAdimlar(v: unknown, d: AdimliEmirAyrintisi, bolunenSira: number, 
     }
     const onceki = sonEk.get(yer) ?? yer;
     const alt = onceki ?? taban;
-    const sonraki = oplar.filter((o) => o > alt).sort((a, b) => a - b)[0] ?? birlesmeOpNo ?? alt + 20;
-    const opNo = Math.floor((alt + sonraki) / 2);
-    if (opNo <= alt) throw hata(422, `Ek adım ${String(i + 1)} için OP ${String(alt)} ile OP ${String(sonraki)} arasında boş numara yok.`);
+    const sonraki = sonrakiOp(oplar, birlesmeOpNo, alt);
+    const opNo = bosOpNo(alt, sonraki, dolu);
+    if (opNo === null) throw hata(422, `Ek adım ${String(i + 1)} için OP ${String(alt)} ile OP ${String(sonraki)} arasında boş numara yok.`);
+    dolu.push(opNo);
     sonEk.set(yer, opNo);
     oplar.push(opNo);
     const aciklama = typeof g['aciklama'] === 'string' ? g['aciklama'].trim() : '';
@@ -245,12 +260,16 @@ export const EMIR_KOMUTLARI: Readonly<Record<string, EmirKomutu>> = {
       const tur = girdi['tur'];
       if (typeof tur !== 'string' || !EK_TURLERI.includes(tur)) throw new Error('Geçersiz ek adım türü.');
       const onceki = girdi['oncekiOpNo'] === null || girdi['oncekiOpNo'] === undefined ? null : kimlik(girdi['oncekiOpNo'], 'önceki adım');
-      const oplar = sirala((await emirOku(id)).isEmirleri).map((a) => a.opNo);
+      const d = await emirOku(id);
+      const oplar = sirala(d.isEmirleri).map((a) => a.opNo);
+      // Partide üst emrin numarası da dolu sayılır: aynı numara stok izinde üst emrin adımıyla eşleşirdi.
+      const ustId = d.parti?.ustEmirId ?? null;
+      const ustOplar = ustId === null ? [] : (await emirOku(ustId)).isEmirleri.map((a) => a.opNo);
       if (onceki !== null && !oplar.includes(onceki)) throw hata(422, `OP ${String(onceki)} bu emirde yok; ekranı yenileyin.`);
       const alt = onceki ?? 0;
-      const sonraki = oplar.filter((x) => x > alt).sort((a, b) => a - b)[0];
-      const opNo = sonraki === undefined ? alt + 10 : Math.floor((alt + sonraki) / 2);
-      if (opNo <= alt) throw hata(422, `OP ${String(alt)} ile OP ${String(sonraki ?? alt)} arasında boş numara yok.`);
+      const sonraki = sonrakiOp(oplar, d.parti?.birlesmeOpNo ?? null, alt);
+      const opNo = bosOpNo(alt, sonraki, [...oplar, ...ustOplar]);
+      if (opNo === null) throw hata(422, `OP ${String(alt)} ile OP ${String(sonraki)} arasında boş numara yok.`);
       const aciklama = typeof girdi['aciklama'] === 'string' ? girdi['aciklama'].trim() : '';
       return {
         yol: `/adimli-emirler/${String(id)}/ek-adim`,

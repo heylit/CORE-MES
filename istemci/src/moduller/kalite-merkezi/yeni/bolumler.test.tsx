@@ -30,7 +30,8 @@ const ALET = ['Ölçü aletleri', 'Alet türleri'];
 // Menünün eski adreslerinin hepsi: [adres, açılan yer]. Kendi adresinde kalan görünümün yeri kendisidir.
 const ADRESLER: readonly (readonly [string, string])[] = [
   ['', '/kalite-merkezi'],
-  ...['giris-kontrolu', 'hatali-parcalar', 'bakilacak-isler', 'lot-kabul', 'is-emirleri', 'uygunsuzluklar', 'parcalar', 'cihazlar', 'alet-turleri', 'kayitlar', 'gostergeler'].map((g) => [g, `/kalite-merkezi/${g}`] as const),
+  ...['giris-kontrolu', 'hatali-parcalar', 'bakilacak-isler', 'is-emirleri', 'uygunsuzluklar', 'parcalar', 'cihazlar', 'alet-turleri', 'kayitlar', 'gostergeler'].map((g) => [g, `/kalite-merkezi/${g}`] as const),
+  ['lot-kabul', '/kalite-merkezi/is-emirleri'],
   ['muayeneler', '/kalite-merkezi?suzgec=olcum'],
   ['muayeneler?ara=ORN-1', '/kalite-merkezi?suzgec=olcum&ara=ORN-1'],
   ['biten-muayeneler', '/kalite-merkezi/kayitlar?suzgec=muayene'],
@@ -65,6 +66,8 @@ describe('H1: eski adresler', () => {
     ['muayeneler', '?ac=m1', '/kalite-merkezi/kayitlar?ac=m1'],
     ['biten-muayeneler', '?ac=m3', '/kalite-merkezi/kayitlar?ac=m3'],
     ['muayeneler', '?yeni=1&tur=Giriş&parcaNo=ORN-1', '/kalite-merkezi/kayitlar?yeni=1&tur=muayene&parcaNo=ORN-1&muayeneTuru=Giriş'],
+    ['lot-kabul', '?ac=lot_1', '/kalite-merkezi/kayitlar?ac=lot_1'],
+    ['lot-kabul', '?yeni=1', '/kalite-merkezi/is-emirleri'],
     ['belgeler', '?ac=b1', '/kalite-merkezi/kayitlar?ac=b1'],
     ['belgeler', '?yeni=1', '/kalite-merkezi/kayitlar?yeni=1&tur=belge'],
     ['formlar', '?ac=f1', '/kalite-merkezi/kayitlar?ac=f1'],
@@ -104,7 +107,8 @@ describe('menü', () => {
     const yollar = maddeler.map((m) => m.yol);
     expect(GORUNUMLER.map((g) => gorunumYolu(g.anahtar)).filter((y) => !(yollar as string[]).includes(y))).toEqual([]);
     const adlar = maddeler.map((m) => m.baslik).join(' ');
-    for (const ad of ['muayene', 'DÖF', '8D', 'VIR', 'PPAP', 'AQL', 'GKK', 'Belgeler', 'Formlar', 'Tedarikçiler', 'Terimler', 'Teknik kütüphane', 'Ölçüm analizi', 'Resim ve modeller']) expect(adlar).toContain(ad);
+    for (const ad of ['muayene', 'DÖF', '8D', 'VIR', 'PPAP', 'GKK', 'Belgeler', 'Formlar', 'Tedarikçiler', 'Terimler', 'Teknik kütüphane', 'Ölçüm analizi', 'Resim ve modeller']) expect(adlar).toContain(ad);
+    expect(adlar).not.toMatch(/lot kabul/i);
   });
 
   it('sekme yalnız ölçü aletleri ile türleri arasındadır; türü göremeyen kişide çizilmez', async () => {

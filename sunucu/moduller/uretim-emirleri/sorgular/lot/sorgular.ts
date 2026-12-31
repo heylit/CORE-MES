@@ -13,6 +13,12 @@ export const lotlarinSonAdimi = (db: Db, emirler: readonly number[], refakatIdle
       JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
      ORDER BY s.refakat_partisi_id, i.sira DESC, i.op_no DESC`, [emirler, refakatIdler]);
 
+// Lotların sağlam sayıldığı adımlar.
+export const lotlarinSaglami = (db: Db, emirler: readonly number[], refakatIdler: readonly number[]): Promise<{ refakatPartisiId: number; isEmriId: number; opNo: number; saglam: number }[]> =>
+  db.sorgu(`SELECT s.refakat_partisi_id AS "refakatPartisiId", i.id AS "isEmriId", i.op_no AS "opNo", sum(s.adet)::int AS saglam FROM uretim_sayimi s JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
+     WHERE s.emir_id = ANY($1::int[]) AND s.refakat_partisi_id = ANY($2::int[]) AND s.tur = 'saglam'
+     GROUP BY 1, i.id, i.op_no HAVING sum(s.adet) > 0`, [emirler, refakatIdler]);
+
 // Adımın kart başına net sayımı. kararNakli: kalite kararında bu karta taşınmış bekleyen (lot-siniri.ts).
 export const lotSayimlari = (db: Db, isEmriId: number): Promise<LotSayimi[]> =>
   db.sorgu<LotSayimi>(`SELECT refakat_partisi_id AS "lotId", COALESCE(sum(adet) FILTER (WHERE tur = 'saglam'), 0)::int AS saglam,

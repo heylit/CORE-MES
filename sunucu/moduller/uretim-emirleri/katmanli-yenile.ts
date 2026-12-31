@@ -5,7 +5,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { ADIMIN_KAYITLARI } from './alt-parca-ekle.ts';
 import { acikFasonSiparisleri, adimTaleplerineKilit } from './birlestirme-baglari.ts';
-import { bagliMuayeneler, dogrudanAltPartiler, dugumluAdimlar, elleEzilenler, emirlerinMalzemeIhtiyaci, girdiDenetle, gonderimiKaldi, isEmirleriniYenile, sayiYaz, type DugumEsleri, type IsEmriGirdisi } from './is-emri-servis.ts';
+import { bagliMuayeneler, dogrudanAltPartiler, dugumluAdimlar, elleEzilenler, emirlerinMalzemeIhtiyaci, girdiDenetle, gonderimiKaldi, isEmirleriniYenile, sayiYaz, verilmisParcaliIsler, type DugumEsleri, type IsEmriGirdisi } from './is-emri-servis.ts';
 import { acikEmirIhlali, fasonMu, katmanliRotayiEmreCevir, otomatikKontrolMu } from './kurallar.ts';
 import { smartesEmriEngeli } from './smartes-kaynagi.ts';
 import * as s from './sorgular.ts';
@@ -56,6 +56,9 @@ export async function katmanliYenilemeEngeli(db: Db, emirId: number, girdi: { is
   const idler = adimlar.map((i) => i.id);
   const girilen = (await s.girilmisParcalar(db, idler)).find((x) => x.adet !== 0);
   if (girilen !== undefined) return uygulanmaz(`${op(girilen.isEmriId)} adımına parça girildiği`);
+  // Başka işten verilen artan parça verildiği rotanın hâlindedir; yeni rotada yeri kalmayabilir.
+  const [verilen] = (await verilmisParcaliIsler(db, emirId, adimlar)).keys();
+  if (verilen !== undefined) return uygulanmaz(`${op(verilen)} adımına başka işten parça verildiği`);
   const fasonlar = adimlar.filter(fasonMu).map((i) => i.id);
   if (fasonlar.length > 0) {
     const [siparis] = await acikFasonSiparisleri(db, fasonlar);

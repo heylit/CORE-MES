@@ -15,7 +15,7 @@ import { olcumAletiGecerliMi } from '../kalibrasyon/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzeti } from '../malzemeler/disari.ts';
 import { yururlukteOperasyonlar } from '../rota/disari.ts';
-import { bolunmeAgaclari, emirAdimlari, isEmriOzeti, kapanisSonuclari, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { bolunmeAgaclari, emirAdimlari, emriStoktanOnceKilitle, isEmriOzeti, kapanisSonuclari, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import {
   STUDYO_ILETILER, balonPlaniReddi, grupPlaniReddi, karakteristikPlaniReddi, tepkiPlaniReddi, kapanmisEmirReddi, eskiRevizyonlar, balonYeriReddi, numuneDurumu, numuneIstegiReddi, numuneKarariReddi, numunePlaniReddi, olcumIstegiReddi, plandanIlkParca, olcumSonucu, prosesKarakteristigiReddi, studyoResimTuru, kontrolPlaniIcerigi, icerikMetni,
 } from './kurallar.ts';
@@ -572,8 +572,10 @@ export async function olcumYaz(db: Db, kisiId: number, kaynak: KmOlcumKaynagi, g
   if (g.parcaSirasi !== undefined && g.isEmriId !== undefined && isEmriId === null) throw ret('olcumAdimBaslamadi', 'parcaSirasi');
   if (g.parcaSirasi !== undefined && isEmriId !== null) {
     const yer = { uretimEmriId: (await isEmriOzeti(db, isEmriId))?.uretimEmriId ?? g.uretimEmriId, isEmriId, parti: g.parti ?? null };
+    // Lot kararı emri kilitler: karar verilirken yazılan ölçüm ya karardan önce görülür ya da reddedilir.
+    await emriStoktanOnceKilitle(db, g.uretimEmriId);
     if (!(await olcumYeriVar(db, { ...yer, sira: g.parcaSirasi }))) throw cakisma(STUDYO_ILETILER.olcumYeriYok);
-    if (await lotuKararliMi(db, { ...yer, uretimEmriId: g.uretimEmriId })) throw cakisma(STUDYO_ILETILER.olcumLotKararli);
+    if (await lotuKararliMi(db, { ...yer, uretimEmriId: g.uretimEmriId, sira: g.parcaSirasi })) throw cakisma(STUDYO_ILETILER.olcumLotKararli);
   }
   const balonHaritasi = new Map(balonlar.map((b) => [b.id, b]));
   const satirlar = g.olcumler.map((o) => {

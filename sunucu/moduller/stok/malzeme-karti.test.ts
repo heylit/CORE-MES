@@ -1729,10 +1729,44 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
         assert.equal(Number(await x.hammadde()), 2, '3 hammaddenin 1\'i hatalının');
         await kararVer(x.kayitId, karar);
         assert.equal(Number(await x.hammadde()), 2, karar);
+        await x.op20(1, 'saglam', 0);
+        assert.equal(Number(await x.hammadde()), 2, `${karar}: önceki operasyon sayılınca bir kez daha düşmez`);
       }
+      const iade = await kur();
+      await kararVer(iade.kayitId, 'hurda');
+      const c = await istek<Hata>('depo', 'POST', '/stok/teslimler/gonder', { malzemeId: iade.k.hm, miktar: '2', statuId: null, refakatPartisiId: iade.lot, kaynak: { istasyonId: iade.k.a.id }, hedef: { konumId: kabulYeri }, uretimEmriId: iade.k.e, kaynakKimligi: randomUUID() });
+      assert.equal(c.durum, 200, `hurdadan sonra lotun kalanı gönderilir: ${JSON.stringify(c.govde)}`);
       const y = await kur();
       await y.op20(1, 'saglam', 0);
       assert.equal(Number(await y.hammadde()), 2, 'OP 10 sayıldı: hatalının payı artık OP 10 çıktısıdır, kalan 2 hammadde');
+    });
+
+    test('5739: bölünmüş işte hurda, kartı parçayı ayıran işin lotundan düşer', async () => {
+      const k = await kurulum('8', 3), kisi = await operatorKisi();
+      const adimi = async (e: number, op: number): Promise<number> => (await o().vt.tek<{ id: number }>('SELECT id::int FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [e, op]))!.id;
+      const surumu = async (e: number): Promise<number> => (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [e]))!.surum;
+      await say(k.e, k.lot.id, 8);
+      const op10 = await adimi(k.e, 10);
+      await o().vt.tx((db) => emirBitir(db, kisi, k.e, undefined, undefined, op10));
+      const b = await istek<{ altEmirId: number } & Hata>('yonetici', 'POST', `/adimli-emirler/${String(k.e)}/bol`, { adimSira: 2, adet: 3, birlesmeOpNo: 30, surum: await surumu(k.e) });
+      assert.equal(b.durum, 200, JSON.stringify(b.govde));
+      const kol = b.govde.altEmirId;
+      const plan = await istek<Hata>('yonetici', 'POST', `/adimli-emirler/${String(kol)}/birlesme-plani`, { birlesmeOpNo: null, surum: await surumu(kol) });
+      assert.equal(plan.durum, 200, JSON.stringify(plan.govde));
+      for (const op of [20, 30]) await o().sahip.sorgu("WITH m AS (INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, 'Tezgah', $2) RETURNING id) UPDATE uretim_emirleri_is_emri SET makine_id = (SELECT id FROM m), istasyon_id = $2 WHERE uretim_emri_id = $3 AND op_no = $4", [`KB${String(kol)}-${String(op)}`, k.a.id, kol, op]);
+      await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1', [kol, k.a.id]);
+      const lotu = async (e: number): Promise<number> => (await o().vt.tek<{ id: number }>(
+        "SELECT id::int FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND durum = 'acik' AND birlestigi_refakat_partisi_id IS NULL AND lot_no NOT LIKE '%-H%' ORDER BY id DESC LIMIT 1", [e]))!.id;
+      const kartlar = async () => Promise.all([k.e, kol].map(async (e) => (await ozet(await lotu(e)))?.[0]));
+      assert.deepEqual(await kartlar(), [5, 3]);
+      for (const e of [k.e, kol]) {
+        const [isEmriId, lot] = [await adimi(e, 30), await lotu(e)];
+        await o().vt.tx((db) => emirBaslat(db, kisi, e, undefined, undefined, isEmriId, { refakatPartisiId: lot, gerekce: null }));
+        const h = await istek<HataliCevap & Hata>('operator', 'POST', `/uretim-emirleri/${String(e)}/hatali`, { hurdaNedeniKodu: 'ULK-HN', adet: 1, refakatPartisiId: lot, isEmriId, sayilmayanNedeni: 'ORN sayılmayan parça nedeni' });
+        assert.equal(h.durum, 200, JSON.stringify(h.govde));
+        await kararVer(h.govde.kayitId, 'hurda');
+      }
+      assert.deepEqual(await kartlar(), [4, 2]);
     });
 
     // 5348 U2: önceki adımları sayılmamış hatalı. Lot n parça, OP 10 ve OP 20 verilen kadar sayılmış; hatalı verilen adımda ayrılır.

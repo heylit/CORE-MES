@@ -168,6 +168,9 @@ export function alanlariDoldur(metin: string, d: AlanDegerleri): string {
     .replaceAll('{GECERLILIK}', d.gecerlilik).replaceAll('{TESLIM_GUN}', d.teslimGun);
 }
 
+// Geçerlilik tarihi verilmemiş teklifte tarihi anan cümle basılmaz; boş tarihli cümle müşteriye gitmez (e-posta metnindeki kuralla aynı).
+export const gecerliliksizMetin = (metin: string): string => metin.replace(/[^.!?\n]*\{GECERLILIK\}[^.!?\n]*[.!?]?[ \t]*/g, '').replace(/[ \t]+\n/g, '\n');
+
 // İlgili kişi yazılmadıysa hitap firmaya yapılır (firma kartında ilgili kişi yok).
 export function hitap(ilgili: string, firmaAd: string | null, dil: TeklifFormuDili): string {
   const temiz = ilgili.trim();

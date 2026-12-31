@@ -213,7 +213,7 @@ export function TeklifAyrinti() {
   const onayAsamasi = t.durum === 'onay-bekliyor' || kabulSonrasi;
   const iskontoBekler = surumOnayiBekler(t);
   const iskontoOnaylanir = iskontoOnaylar && !arsivde && onayAsamasi && iskontoBekler;
-  const nedenler = son === null ? [] : onayNedenleri(son, t.paraBirimi);
+  const nedenler = son === null ? [] : onayNedenleri(son, t.paraBirimi, t.surumler.slice(0, -1));
   const nedenMetni = nedenler.length === 0 ? 'nedenini fiyat yetkisi olan görür' : nedenler.join('; ');
   const terminOnaylanir = terminOnaylar && !arsivde && t.durum === 'onay-bekliyor' && bekleyenTaslak !== null;
   const formBasilir = fiyatGorur && gosterilen !== null;

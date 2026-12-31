@@ -634,7 +634,7 @@ export function BilgiOkut({ komut }: { komut?: KomutIsleyici }) {
   const c = okunan?.cevap;
   return (
     <div className="tc-stok-okut-ust">
-      <KodOkuyucu kendiliginden dokunmatikteOdakYok okundu={(kod) => coz.mutate(kod)} bekliyor={coz.isPending} geribildirim={gecmis}
+      <KodOkuyucu sik dokunmatikteOdakYok okundu={(kod) => coz.mutate(kod)} bekliyor={coz.isPending} geribildirim={gecmis}
         ipucu="Herhangi bir etiketi okut; ne olduğu ve nerede durduğu görünür, kayıt yapılmaz." {...(komut ? { komut } : {})} />
       {okunan && c && (c.tur === 'malzeme' || c.tur === 'yer')
         ? <OkutmaSonucu key={okunan.sira} okunan={okunan} salt sec={() => undefined} kapat={() => setOkunan(null)} />

@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { oncullerCikar, paralelOpNolari } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
-import { agacLotAdaylari, agacLotKayitlari, emirlerinParalelOplari, lotAtamalari, lotluAgacYapraklari, mrpSatirlari, type AgacDugumuOzeti, type LotAdayEmri, type SahipsizLot } from './mrp-kurallar.ts';
+import { agacLotAdaylari, agacLotKayitlari, emirlerinParalelOplari, lotAtamalari as lotAtamalariKurali, lotluAgacYapraklari, mrpSatirlari, type AgacDugumuOzeti, type LotAdayEmri as Aday, type SahipsizLot } from './mrp-kurallar.ts';
 import { acilacakUrunler, planIhtiyaclari, type IhtiyacGirdisi } from './plan-ihtiyaci-kurallar.ts';
 
 // 5151: satın almanın plan ihtiyacı bitmiş işten kalan hazır parçayı MRP gibi düşer. Veriler uydurmadır.
 const T0 = Date.UTC(2026, 10, 2, 9);
 const [HAM, HAM2, MAMUL, YARI] = [10, 11, 50, 20];
+// Lot, revizyonu aynı olan işe verilebilir ve numarasına kadar olan operasyonları geçmiştir (gerçek eşleşme stok modülündedir).
+type LotAdayEmri = Aday & { rotaRevizyonuId: number | null };
+const lotAtamalari = (lotlar: readonly SahipsizLot[], emirler: readonly LotAdayEmri[]) => lotAtamalariKurali(lotlar, emirler, new Map(lotlar.map((l) => [l.id,
+  new Map(emirler.filter((e) => e.rotaRevizyonuId === l.rotaRevizyonuId).map((e) => [e.id, { opNo: l.sonOpNo, gecilen: [10, 20, 30, 40].filter((op) => op <= (l.sonOpNo ?? 0)) }]))])));
 const lot = (id: number, ek: Partial<SahipsizLot> = {}): SahipsizLot => ({
-  id, lotNo: `UL-ORN-${String(id)}`, urunMalzemeNo: MAMUL, rotaRevizyonuId: 7, mamulRevizyonu: 'A', sonOpNo: 20, belirsiz: false, adet: 6, kalite: 'serbest', engel: null, ...ek,
+  rotadakiOpNo: ek.sonOpNo ?? 20, id, lotNo: `UL-ORN-${String(id)}`, urunMalzemeNo: MAMUL, rotaRevizyonuId: 7, mamulRevizyonu: 'A', sonOpNo: 20, belirsiz: false, adet: 6, kalite: 'serbest', engel: null, ...ek,
 });
 const aday = (id: number, ek: Partial<LotAdayEmri> = {}): LotAdayEmri => ({
   id, no: `E-${String(id)}`, malzemeNo: MAMUL, adet: 10, teslim: `2026-12-${String(id).padStart(2, '0')}`, rotaRevizyonuId: 7, parcaRevizyonu: 'A', ustKayit: false, ...ek,

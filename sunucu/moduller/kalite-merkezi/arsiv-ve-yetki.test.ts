@@ -55,7 +55,7 @@ describe('Kalite Merkezi arşiv ve yetki (gerçek PostgreSQL, gerçek giriş)', 
     return { id, cerez: String(r.headers['set-cookie']).split(';')[0] ?? '' };
   }
 
-  // Kilitli kayıtlar uygulamanın yoluyla kurulur: kapanış ve form onayı onay ucundan, sonuç ve lot kararı kayıt yazmadan.
+  // Kilitli kayıtlar uygulamanın yoluyla kurulur: kapanış ve form onayı onay ucundan, sonuç kayıt yazmadan.
   async function kilitliKayitlar(on: string): Promise<[string, string, Govde, number][]> {
     const ncrAcik = { no: `${on}-NCR`, durum: 'Açık', mrb: 'Karar bekliyor', guncelleme: '2024-01-01T00:00:00.000Z' };
     const ncr1 = await tamam(c.yon, `ncr/${on}_ncr/yaz`, { govde: ncrAcik, surum: null });
@@ -67,13 +67,16 @@ describe('Kalite Merkezi arşiv ve yetki (gerçek PostgreSQL, gerçek giriş)', 
     const insp = { no: `${on}-MUA`, sonuc: 'Ret', tarih: '2024-01-01', chars: [{ ad: 'Çap', nominal: '10', alt: '0.01', ust: '0.01', olcum: '10.02', sonuc: 'NOK' }] };
     const insp1 = await tamam(c.kal, `insp/${on}_insp/yaz`, { govde: insp, surum: null });
     const lot = { no: `${on}-LOT`, N: 500, seviye: 'II', kr: '0.65', mj: '1.0', mn: '2.5', siddet: 'Normal', bKr: 0, bMj: 0, bMn: 0, karar: 'Kabul', tarih: '2024-01-01' };
-    const lot1 = await tamam(c.kal, `lot/${on}_lot/yaz`, { govde: lot, surum: null });
+    // Lot kaydı istemciden açılmaz (5682): terminalden ya da emir sayfasından yazılmış kayıt yerine geçer.
+    const lot1 = (await vt().tek<{ surum: string }>(
+      "INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) SELECT 'lot', $1, $2, min(id) FROM kisi RETURNING surum", [`${on}_lot`, JSON.stringify(lot)],
+    ))!;
     const frm1 = await tamam(c.kal, `frm/${on}_frm/yaz`, { govde: { kod: 'KF-01', durum: 'Onay bekliyor', cevaplar: { a: 1 } }, surum: null });
     await tamam(c.yon, `frm/${on}_frm/onayla`, { govde: { kod: 'KF-01', durum: 'Onaylandı', cevaplar: { a: 1 } }, surum: frm1.surum });
     const frm = await kayit('frm', `${on}_frm`);
     return [
       ['ncr', `${on}_ncr`, ncr, ncr2.surum], ['capa', `${on}_capa`, capa, capa2.surum], ['insp', `${on}_insp`, insp, insp1.surum],
-      ['lot', `${on}_lot`, lot, lot1.surum], ['frm', `${on}_frm`, frm!.govde, frm!.surum],
+      ['lot', `${on}_lot`, lot, Number(lot1.surum)], ['frm', `${on}_frm`, frm!.govde, frm!.surum],
     ];
   }
 

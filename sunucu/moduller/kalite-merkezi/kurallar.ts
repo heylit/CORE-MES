@@ -93,7 +93,8 @@ export const ILETILER = {
   onayliDegil: 'Form onaylı değil; geri alınacak onay yok.',
   formYok: 'Form bulunamadı.',
   gecersizCihaz: 'Kalibrasyonu geçersiz cihazla ölçüm kaydedilemez.',
-  kapanmisKayit: 'Kapanmış uygunsuzluk, DÖF ve VIR, sonuçlanmış muayene ve lot kabul kaydı değiştirilemez ve silinemez; düzeltme yeni kayıtla yapılır.',
+  kapanmisKayit: 'Kapanmış uygunsuzluk, DÖF ve VIR ile sonuçlanmış muayene değiştirilemez ve silinemez; düzeltme yeni kayıtla yapılır.',
+  kararliLot: 'Lot kararı değiştirilemez ve silinemez; yanlışsa uygunsuzluk bildirin.',
   iadeAdetliKarar: 'Müşteri iadesinin kararı adet adet verilir; Giriş kontrolünde kaydı yeniden açın.',
   iadeKarariBekliyor: 'Bu uygunsuzluğa bağlı müşteri iadesinin giriş kontrolü ve kararı bitmedi; kayıt kapatılamaz ve silinemez. Önce Giriş kontrolünde kararı verin.',
   fasonKontrolYerine: 'Fason işinin giriş kontrolü (GKK) yapılmamıştı; bu karar onun yerine geçer, parça mal kabul alanına serbest çıktı.',
@@ -116,7 +117,9 @@ export const ILETILER = {
   lotBuyuklugu: 'Lot kararı için geçerli bir parti büyüklüğü (en az 2) gerekli.',
   lotAyari: 'Lot planının muayene seviyesi ya da AQL değeri geçersiz.',
   lotSayisi: 'Lot kararı için en az bir sınıfın bulunan uygunsuz sayısı gerekli; sayı 0 ile parti büyüklüğü arasında olmalı.',
-  lotDurduruldu: 'Bu parça için kabul muayenesi durduruldu; Kalite Merkezi\'nde sıkılık geçiş tablosundan yeniden başlatılmalı.',
+  lotDurduruldu: 'Bu parça için kabul muayenesi durduruldu; Kalite Merkezi\'nde İşler sayfasından ya da emrin kalite sayfasından yeniden başlatılmalı.',
+  lotDurdurulmamis: 'Bu parçanın kabul muayenesi durdurulmuş değil; yeniden başlatılacak bir şey yok.',
+  lotElleYazilmaz: 'Lot kararı elle yazılmaz: üretim emrinin kalite sayfasından ya da Üretim Terminali\'nden verilir.',
   lotKarari: 'Lot kararı plan ve bulunan uygunsuz sayılarıyla uyuşmuyor.',
   lotPlani: 'Lot planı parti büyüklüğü, seviye, AQL ve sıkılıkla uyuşmuyor.',
   lotSikiligi: 'Bu parça sıkılaştırılmış muayenede; lot normal sıkılıkla kaydedilemez.',
@@ -778,10 +781,15 @@ export function aqlPlani(Nh: number, seviye: string, aql: string, siddet: string
 // sıkılaştırılmışta 5 ardışık kabul normale döndürür, 5 ret durdurur; `tip: reset` sıkılaştırılmıştan başlatır, yeniden sunum sayılmaz.
 export const lotAnahtari = (parcaNo: unknown, tedarikci: unknown): string =>
   `${(typeof parcaNo === 'string' ? parcaNo : '').trim().toLocaleUpperCase('tr')}|${typeof tedarikci === 'string' && tedarikci !== '' ? tedarikci : 'IC'}`;
+// Aynı gün yeniden başlatılıp yeni lot kararı verilirse karar yeniden başlatmadan sonradır; kayıt o günkü son lot numarasını taşır.
+const lotSirasi = (l: Record<string, unknown>): string => {
+  const no = typeof l['no'] === 'string' ? l['no'] : '';
+  return l['tip'] === 'reset' && typeof l['sonLotNo'] === 'string' ? `${l['sonLotNo']}~` : no;
+};
 export function lotSikiligi(lotlar: readonly Record<string, unknown>[], anahtar: string): AqlSiddeti | typeof AQL_DURDURULDU {
   const alan = (l: Record<string, unknown>, a: string): string => (typeof l[a] === 'string' ? (l[a] as string) : '');
   const L = lotlar.filter((l) => alan(l, 'anahtar') === anahtar)
-    .sort((a, b) => alan(a, 'tarih').localeCompare(alan(b, 'tarih')) || alan(a, 'no').localeCompare(alan(b, 'no')));
+    .sort((a, b) => alan(a, 'tarih').localeCompare(alan(b, 'tarih')) || lotSirasi(a).localeCompare(lotSirasi(b)));
   let st: AqlSiddeti | typeof AQL_DURDURULDU = AQL_NORMAL;
   let pencere: boolean[] = [];
   let sKabul = 0;
@@ -995,7 +1003,7 @@ export const STUDYO_ILETILER = {
   planLotRet: 'Reddedilen lot yeniden sunulmayı bekliyor; numune planı karar verilene kadar değişmez.',
   planLotKararli: 'Bu operasyonun lot kararı verildi; numune planı artık değişmez.',
   planAdimBitti: 'Operasyon bitti; numune planı artık değişmez.',
-  planSikiGevsek: 'Bu parça sıkılaştırılmış muayenede: lot kuralı parçanınkinden az numune isteyemez ve daha çok kusura izin veremez.',
+  planSikiGevsek: 'Bu parça sıkılaştırılmış muayenede: lot kuralı parçanınkinden az numune isteyemez, ölçü çıkaramaz ve daha çok kusura izin veremez.',
   aqlTekrar: 'Bir opta tek AQL lot kuralı olur.',
   opRotadaYok: 'Bu operasyon parçanın yürürlükteki rotasında yok; numune planı rotadaki operasyona yazılır.',
   grupAdTekrar: 'Bu adla grup zaten var (büyük küçük harf farkı sayılmaz).',
@@ -1270,15 +1278,21 @@ export function siradakiLotNo(lotlar: readonly Record<string, unknown>[], yil: n
 }
 
 export function lotGovdesi(
-  i: LotKarariIstegi, d: { no: string; gun: string; emirNo: string | null; muayeneci: string; plan: MuayenePlani; karar: 'Kabul' | 'Ret' },
+  i: LotKarariIstegi, d: { no: string; gun: string; kararAni: string; emirNo: string | null; muayeneci: string; plan: MuayenePlani; karar: 'Kabul' | 'Ret' },
 ): Record<string, unknown> {
   return {
-    no: d.no, tarih: d.gun, parcaNo: metin(i.parcaNo), parcaAdi: metin(i.parcaAdi), tedarikci: '', lotNo: '', emir: d.emirNo ?? '', N: d.plan.N,
+    no: d.no, tarih: d.gun, kararAni: d.kararAni, parcaNo: metin(i.parcaNo), parcaAdi: metin(i.parcaAdi), tedarikci: '', lotNo: '', emir: d.emirNo ?? '', N: d.plan.N,
     seviye: d.plan.ayar.seviye, kr: d.plan.ayar.kr, mj: d.plan.ayar.mj, mn: d.plan.ayar.mn, muayeneci: d.muayeneci, yenidenSunum: i.yenidenSunum === true,
     bKr: i.bulunan.Kritik, bMj: i.bulunan.Majör, bMn: i.bulunan.Minör, not: metin(i.not), anahtar: lotAnahtari(i.parcaNo, ''), siddet: d.plan.siddet,
     plan: Object.fromEntries(d.plan.siniflar.map((s) => [s.sinif, { kod: s.kod, n: s.n, ac: s.ac, re: s.re, aql: s.aql }])),
     karar: d.karar, kaynak: i.kaynak, kaynakAnahtari: i.kaynakAnahtari, uretimEmriId: i.uretimEmriId,
   };
+}
+
+// O gün lotu olmayan parçada son lot numarası boş yazılır: yeniden başlatma, o gün sonradan verilen bütün kararlardan önce sıralanır.
+export function yenidenBaslatmaGovdesi(lotlar: readonly Record<string, unknown>[], d: { parcaNo: string; anahtar: string; gun: string; kisi: string }): Record<string, unknown> {
+  const sonLotNo = lotlar.filter((l) => l['anahtar'] === d.anahtar && l['tarih'] === d.gun && l['tip'] !== 'reset').map((l) => metin(l['no'])).sort().at(-1) ?? '';
+  return { tip: 'reset', anahtar: d.anahtar, parcaNo: metin(d.parcaNo), tedarikci: '', tarih: d.gun, no: `RESET-${d.gun}`, muayeneci: d.kisi, sonLotNo };
 }
 
 /* ---------------- iş emri, sipariş ve parça kaynakları (592, 594 a) ---------------- */
@@ -1697,6 +1711,14 @@ const degisti = (onceki: G | null, g: G, alan: string): boolean => onceki === nu
 const tamSayi = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : null);
 const LOT_SAYI_ALANLARI: Readonly<Record<AqlSinifi, 'bKr' | 'bMj' | 'bMn'>> = { Kritik: 'bKr', Majör: 'bMj', Minör: 'bMn' };
 const LOT_KARARLARI: readonly unknown[] = ['Kabul', 'Ret'];
+
+// 5682: lot kararını yalnız sunucu yazar (terminal ve emir sayfası), yeniden başlatmanın da kendi ucu vardır. İstemciden yalnız arşiv bayrağı ve
+// kararı hiç yazılmamış eski kaydın bitirilmesi geçer: kararsız kayıt sıkılıkta ret sayılır, bitirilemezse numuneyi boşuna büyütür.
+const LOT_KIMLIK_ALANLARI = ['no', 'parcaNo', 'tedarikci', 'anahtar', 'tip', 'kaynak', 'kaynakAnahtari', 'uretimEmriId', 'yenidenSunum'] as const;
+export function istemciLotReddi(koleksiyon: string, onceki: G | null, g: G): boolean {
+  if (koleksiyon !== LOT_KOLEKSIYONU || yalnizArsivDegisiyor(onceki, g)) return false;
+  return onceki === null || onceki.tip === 'reset' || doluMu(onceki.karar) || LOT_KIMLIK_ALANLARI.some((a) => degisti(onceki, g, a));
+}
 
 function lotReddi(g: G): IcerikReddi | null {
   if (g.tip === 'reset') return null;

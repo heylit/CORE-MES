@@ -29,6 +29,7 @@ import { hataliGonderCevabi, hataliTeslimCevabi, hataliTeslimGovdesi, hataliTesl
 import { baslatmaKartiCevabi, baslatmaKartiSorgusu, istegeLotlarlaGonderGovdesi, teslimLotlariCevabi, teslimLotlariSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { seriAdetGovdesi, seriEkleGovdesi, seriIslendiGovdesi, seriListeCevabi, seriListelerCevabi, seriListeParametresi, seriSatirParametresi } from '#paylasilan/sozlesme/stok.ts';
 import { lotBekleyenKartlarCevabi, refakatIziCevabi, teslimZinciriCevabi, refakatKartlariCevabi, refakatKartlariSorgusu, refakatKolAcGovdesi, refakatLotaBaglaCevabi, refakatLotaBaglaGovdesi, refakatPartileriCevabi, refakatPartisiAcGovdesi, refakatPartisiCevabi, refakatPartisiKartiCevabi, refakatKartSatirlariCevabi, kartlaAlGovdesi, sepetTeslimEtGovdesi, sepetTeslimEtCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { malzemeTakibiCevabi } from '#paylasilan/sozlesme/stok-malzeme-takibi.ts';
 import { statulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { akisDuzeltGovdesi, akisDuzeltYerleriCevabi, akisDuzeltYerleriSorgusu } from '#paylasilan/sozlesme/stok-akis-duzelt.ts';
 import { eskiKayitDuzeltCevabi, eskiKayitDuzeltGovdesi, eskiKayitlarCevabi } from '#paylasilan/sozlesme/stok-eski-kayit.ts';
@@ -303,7 +304,7 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/statulu-karsilastirma', yetki: OKUMA, cevap: statuluKarsilastirmaCevabi, isle: ({ db, kullanici }) => statuluKarsilastirma(db, kullanici) }),
   // 4985: bitmiş işten artan parça ve onayla başka işe geçişi.
   uc({ yontem: 'GET', yol: '/stok/artan-parcalar', yetki: OKUMA, cevap: artanParcalarCevabi, isle: ({ db }) => s.artanParcalar(db) }),
-  uc({ yontem: 'GET', yol: '/stok/artan-parcalar/hedefler', yetki: 'stok.artan-ver', sorgu: artanHedefleriSorgusu, cevap: artanHedefleriCevabi, isle: ({ db, sorgu }) => s.artanHedefleri(db, sorgu.eskiEmirId) }),
+  uc({ yontem: 'GET', yol: '/stok/artan-parcalar/hedefler', yetki: 'stok.artan-ver', sorgu: artanHedefleriSorgusu, cevap: artanHedefleriCevabi, isle: ({ db, sorgu }) => s.artanHedefleri(db, sorgu) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/artan-parcalar/ver', yetki: 'stok.artan-ver', govde: artanVerGovdesi, cevap: artanVerCevabi, isle: ({ db, kullanici, govde }) => s.artaniVer(db, kullanici.id, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/artan-parcalar/onay-iste', yetki: 'stok.istek', govde: artanOnayiIsteGovdesi, cevap: isMalzemeleriCevabi, isle: ({ db, kullanici, govde }) => s.artanOnayiIste(db, kullanici, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/artan-devirleri/:id/geri-al', yetki: 'stok.artan-ver', parametre: kimlikParametresi, cevap: artanVerCevabi, isle: ({ db, kullanici, parametre }) => s.artanDevriGeriAl(db, kullanici.id, parametre.id) }),
@@ -362,11 +363,11 @@ export const uclar = [
 
   // Okut ve sepet. Sepet kişinindir; teslim tek işlemde fiş yazar (DEP-40). Konuma teslim taşımadır, stoktan düşme çıkıştır.
   uc({ yontem: 'GET', yol: '/stok/kod-coz', yetki: OKUMA, sorgu: kodCozSorgusu, cevap: kodCozCevabi, isle: ({ db, sorgu }) => s.kodCoz(db, sorgu.kod) }),
-  uc({ yontem: 'GET', yol: '/stok/sepet', yetki: 'stok.istek', cevap: sepetCevabi, isle: ({ db, kullanici }) => s.sepet(db, kullanici.id) }),
+  uc({ yontem: 'GET', yol: '/stok/sepet', yetki: 'stok.istek', cevap: sepetCevabi, isle: async ({ db, kullanici }) => s.sepeteTakipEkle(db, kullanici, await s.sepet(db, kullanici.id)) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/sepet/satir-ekle', yetki: 'stok.istek', govde: sepetEkleGovdesi, cevap: sepetCevabi, isle: ({ db, kullanici, govde }) => s.sepeteEkle(db, kullanici, govde) }),
   // Depocunun arabası (4868): başkasının arabasındaki isteği devralma ve götürülecekler listesi depo işidir.
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/sepet/satirlar/:id/devral', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: sepetDevralGovdesi, cevap: sepetCevabi, isle: ({ db, kullanici, parametre, govde }) => s.arabadanDevral(db, kullanici, parametre.id, Number(govde.kisiId)) }),
-  uc({ yontem: 'GET', yol: '/stok/goturulecekler', yetki: 'stok.transfer', cevap: goturulecekCevabi, isle: ({ db, kullanici }) => s.goturulecekler(db, kullanici) }),
+  uc({ yontem: 'GET', yol: '/stok/goturulecekler', yetki: 'stok.transfer', cevap: goturulecekCevabi, isle: async ({ db, kullanici }) => s.goturulecegeTakipEkle(db, kullanici, await s.goturulecekler(db, kullanici)) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/sepet/satirlar/:id/degistir', yetki: 'stok.istek', parametre: kimlikParametresi, govde: sepetDegistirGovdesi, cevap: sepetCevabi, isle: ({ db, kullanici, parametre, govde }) => s.sepetSatiriDegistir(db, kullanici.id, parametre.id, govde.miktar) }),
   uc({ yontem: 'POST', yol: '/stok/sepet/satirlar/:id/sil', yetki: 'stok.istek', parametre: kimlikParametresi, cevap: sepetCevabi, isle: ({ db, kullanici, parametre }) => s.sepetSatiriSil(db, kullanici.id, parametre.id) }),
   // Seri liste (1915): kişinin taslağı; Okut panelini açabilen herkes. Okuma da kişiye özeldir.
@@ -451,7 +452,7 @@ export const uclar = [
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/toplamalar/:id/adimlar/:adimId/topla', yetki: 'stok.toplama', parametre: toplamaAdimParametresi, govde: adimToplaGovdesi, cevap: toplamaAyrintiCevabi, isle: ({ db, kullanici, parametre, govde }) => { s.eksiOnayiDenetle(kullanici, govde); return s.adimTopla(db, kullanici, parametre.id, parametre.adimId, govde); } }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/toplamalar/:id/kapat', yetki: 'stok.toplama', parametre: kimlikParametresi, govde: toplamaKapatGovdesi, cevap: toplamaAyrintiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.toplamaKapat(db, kullanici, parametre.id, govde) }),
   // Malzeme isteği: üretim (Arkon) stok/disari ile açar; depo hazırlar, teslim eder ya da iptal eder.
-  uc({ yontem: 'GET', yol: '/stok/malzeme-istekleri', yetki: OKUMA, sorgu: malzemeIstekleriSorgusu, cevap: malzemeIstekleriCevabi, isle: ({ db, kullanici, sorgu }) => s.malzemeIstekleriListesi(db, kullanici, sorgu) }),
+  uc({ yontem: 'GET', yol: '/stok/malzeme-istekleri', yetki: OKUMA, sorgu: malzemeIstekleriSorgusu, cevap: malzemeIstekleriCevabi, isle: async ({ db, kullanici, sorgu }) => { const l = await s.malzemeIstekleriListesi(db, kullanici, sorgu); return { ...l, satirlar: await s.isteklereTakipEkle(db, kullanici, l.satirlar) }; } }),
   uc({ yontem: 'GET', yol: '/stok/malzeme-istekleri/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, parametre }) => s.malzemeIstegiGor(db, kullanici, parametre.id) }),
   // 4638 D3: depo emir satırından "Malzeme hazırla" (istek aç + hazırla tek işlemde); stok.istek servis içinde ayrıca denetlenir.
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/uretim-emirleri/:id/malzeme-hazirla', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: emirMalzemeHazirlaGovdesi, cevap: emirMalzemeHazirlaCevabi,
@@ -460,7 +461,8 @@ export const uclar = [
   uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/malzeme-istekleri/:id/teslim-et', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: istekTeslimGovdesi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.istekTeslimEt(db, kullanici, parametre.id, govde) }),
   uc({ yontem: 'POST', yol: '/stok/malzeme-istekleri/:id/iptal-et', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: surumGovdesi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.malzemeIstegiGecir(db, kullanici, parametre.id, 'iptal', govde) }),
   // Malzeme · Teslim (kart #1208): bütün sayfaların üst çubuğundan; okuma yalnız kişinin kendi kutusu ve istek seçicisidir.
-  uc({ yontem: 'GET', yol: '/stok/teslim-kutusu', yetki: 'stok.istek', cevap: teslimKutusuCevabi, isle: ({ db, kullanici }) => s.teslimKutusu(db, kullanici) }),
+  uc({ yontem: 'GET', yol: '/stok/teslim-kutusu', yetki: 'stok.istek', cevap: teslimKutusuCevabi, isle: async ({ db, kullanici }) => s.kutuyaTakipEkle(db, kullanici, await s.teslimKutusu(db, kullanici)) }),
+  uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/takip', yetki: 'stok.istek', cevap: malzemeTakibiCevabi, isle: ({ db, kullanici }) => s.malzemeTakibi(db, kullanici) }),
   // 3085: Okut panelinin "Son yaptıklarım"ı; yalnız kişinin kendi bugünkü teslim ve taşımaları.
   uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/son-islemlerim', yetki: 'stok.istek', cevap: sonIslemlerimCevabi, isle: ({ db, kullanici }) => s.sonIslemlerim(db, kullanici) }),
   uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/sayac', yetki: 'stok.istek', cevap: z.object({ gelen: z.number().int() }), isle: async ({ db, kullanici }) => ({ gelen: await s.gelenTeslimSayisi(db, kullanici) }) }),

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { KmCmmEsleme, KmCmmOnizlemeCevabi, KmCmmSatiri } from '#paylasilan/sozlesme/kalite-merkezi-cmm.ts';
 import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { Dugme, DurumKutusu, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { Bant, Dugme, DurumKutusu, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
-import { balonSinirYazisi, CMM_DURUMU, CMM_ESLEME_ANAHTARI, CMM_METIN_SINIRI, cmmBaslikImzasi, cmmMetniCoz } from './kurallar.ts';
+import { balonSinirYazisi, CMM_DURUMU, CMM_ESLEME_ANAHTARI, CMM_METIN_SINIRI, cmmAtlananlar, cmmBaslikImzasi, cmmMetniCoz, cmmYazilir } from './kurallar.ts';
 import { useCmmOnizle, useCmmYaz } from './veri.ts';
 
 // CMM sonucu yükleme (1439 a): dosya seçilir, sunucu önizler (yazmaz), kullanıcı nominal farkı olan satırları tek tek onaylar ve yazar.
@@ -61,7 +61,8 @@ export function CmmYukle({ acik, kapat, uretimEmriId, emirAdi, resim }: {
   };
 
   const satirlar = sonuc?.satirlar ?? [];
-  const yazilacak = satirlar.filter((s) => s.durum === 'eslesti' || (s.durum === 'nominalFarki' && onay.has(s.satir))).length;
+  const yazilacak = satirlar.filter((s) => cmmYazilir(s, onay)).length;
+  const atlanan = cmmAtlananlar(satirlar, onay);
   const yaz = () => {
     if (!sonuc || metin === null) return;
     yazici.mutate({
@@ -107,7 +108,7 @@ export function CmmYukle({ acik, kapat, uretimEmriId, emirAdi, resim }: {
     <Pencere acik={acik} kapat={kapat} baslik="CMM sonucu yükle" tur="yan" alt={(
       <>
         <Dugme tur="ikincil" simge="x" onClick={kapat}>Vazgeç</Dugme>
-        <Dugme tur="birincil" simge="check" disabled={yazilacak === 0 || yazici.isPending || onizle.isPending} onClick={yaz}>
+        <Dugme tur="birincil" simge="check" disabled={yazilacak === 0 || atlanan.kirmizi > 0 || yazici.isPending || onizle.isPending} onClick={yaz}>
           {`${String(yazilacak)} ölçüyü yaz`}
         </Dugme>
       </>
@@ -137,7 +138,20 @@ export function CmmYukle({ acik, kapat, uretimEmriId, emirAdi, resim }: {
         {sonuc && sonuc.bicim === 'csv' && sonuc.esleme === null
           ? <DurumKutusu durum="bos" mesaj="Sütunlar başlıktan tanınmadı; karakteristik ve ölçülen sütununu seçin." /> : null}
         {sonuc && (sonuc.esleme !== null || sonuc.bicim === 'qif') ? (
-          <Tablo etiket="CMM sonuç satırları" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => s.satir} bosMesaj="Dosyada satır yok." />
+          <>
+            {atlanan.kirmizi > 0 ? (
+              <Bant ton="hata" rol="alert" baslik={`Balonun sınırına göre sınır dışı ${String(atlanan.kirmizi)} ölçü atlanıyor, dosya yazılmaz (balon ${atlanan.balonlar.join(', ')})`}>
+                {[atlanan.nominal ? 'Nominali farklı satır aynı ölçüyse aşağıda işaretleyin, yazılır. Konum gibi başka bir özellikse işaretlemeyin, yazılan ölçü silinmez; satırı dosyadan çıkarıp yeniden yükleyin.' : '', atlanan.yinelenen ? 'Aynı balona birden çok değer gelmiş; hangisinin yazılacağı bilinmediği için bu ölçüleri emrin kalite sayfasından elle girin.' : ''].filter(Boolean).join(' ')}
+              </Bant>
+            ) : null}
+            {atlanan.atlanan > 0 ? (
+              <p className="km-st-soluk">
+                {`${String(satirlar.length)} satırın ${String(atlanan.atlanan)} tanesi yazılmayacak.`}
+                {atlanan.bilinmeyen > 0 ? ` ${String(atlanan.bilinmeyen)} satır bir balonun sınırıyla karşılaştırılamadı; sınır dışı olup olmadığı bilinmiyor.` : ''}
+              </p>
+            ) : null}
+            <Tablo etiket="CMM sonuç satırları" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => s.satir} bosMesaj="Dosyada satır yok." />
+          </>
         ) : null}
       </div>
     </Pencere>

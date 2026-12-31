@@ -45,6 +45,8 @@ import { malzemelerinAyrilanlari, type EtiketAyrilani } from './servis/etiket-ba
 import { akistan, yururluktekiRevizyonlar } from './servis/ortak.ts';
 import { partiPaylariniAyir } from './servis/bolunen-lot.ts';
 import { ailedeEksileriKapat, kardesEksisiniKapat } from './servis/kardes-kapanisi.ts';
+import { partilerinKirmizisiniGeriKoy } from './servis/parti-kirmizisi.ts';
+import { hurdalariYenidenYaz } from './servis/hurda-yansimasi.ts';
 import { cozumKapsamiKaydet, cozumKapsaminda, type CozumKapsami, emirOzetiniTazele } from './servis/adim-okumasi.ts';
 
 // Malzeme başına stok: toplam, kullanılabilir (raf, kabul, depo zemini) ve üretim çıkış alanında bekleyen. Miktarlar numeric metin.
@@ -478,7 +480,11 @@ export async function karantinaKarari(db: Db, g: servis.KarantinaKarariIstegi): 
   };
 }
 // İlk parça kararı (131 b): emrin karar bekleyen parçası serbest ya da red olur.
-export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<{ uyari: string | null }> => servis.kaliteAkisinda(db, g.kisiId, () => servis.kaliteKarariYansit(db, g));
+export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<{ uyari: string | null }> => servis.kaliteAkisinda(db, g.kisiId, async () => {
+  const sonuc = await servis.kaliteKarariYansit(db, g);
+  if (g.karar === 'ret') await partilerinKirmizisiniGeriKoy(db, { uretimEmriId: g.uretimEmriId, isEmriId: null, kisiId: g.kisiId });
+  return sonuc;
+});
 // 4877 D3c: sınır dışı ölçümde emrin ayrılabilir parçası (salt okunur) ve yerinde kalite değişimi; sayımın eşi Kalite Merkezi'nde, aynı işlemdedir.
 export type { AyrilabilirParca } from './servis.ts';
 export const ayrilanBekleyenPartiMi = (db: Db, partiId: number): Promise<boolean> => servis.ayrilanBekleyenPartiMi(db, partiId);
@@ -585,8 +591,13 @@ export const kolAdimlariDegistiYansit = (db: Db, olay: Ilk<typeof servis.kolAdim
 // Ana iş operasyonu bitirdi: o operasyonun çıktısından partilerin payı lotlarına geçer.
 export const adimBittiYansit = (db: Db, olay: { uretimEmriId: number; isEmriId: number; kisiId: number }): Promise<void> => akistan(db, 'emir', async () => {
   await kardesEksisiniKapat(db, olay);
+  await hurdalariYenidenYaz(db, olay, 'bitti');
+  await partilerinKirmizisiniGeriKoy(db, olay);
   await partiPaylariniAyir(db, { uretimEmriId: olay.uretimEmriId, kisiId: olay.kisiId });
 });
+// 5790: bitişi geri alınan operasyon parçasını yeniden sayacaktır.
+export const adimYenidenAcildiYansit = (db: Db, olay: { uretimEmriId: number; isEmriId: number; kisiId: number }): Promise<void> =>
+  akistan(db, 'emir', () => hurdalariYenidenYaz(db, olay, 'acildi'));
 export const emirDagitildiYansit = (db: Db, olay: Ilk<typeof servis.emirDagitildiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirDagitildiYansit(db, olay));
 // 4474: emir adedi azalınca yeni ihtiyacı aşan ayırma çözülür (aynı işlemde).
 export const emirAdediDegistiYansit = (db: Db, olay: Ilk<typeof servis.emirAdediDegistiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirAdediDegistiYansit(db, olay));
@@ -981,11 +992,15 @@ export async function serbestRevizyonlari(db: Db, malzemeIdler: readonly number[
 }
 
 // 4620 D7d3: emri açık olmayan stoklu üretim lotları ve lota ait bağlama engeli (D7d2 MRP okur; hedef emre bağlı koşullar çağıranda).
-export { emrinHazirlananLotuVar, sahipsizUretimLotlari } from './servis/uretim-lotu.ts';
+export { emrinHazirlananLotuVar, sahipsizLotHalleri, sahipsizUretimLotlari } from './servis/uretim-lotu.ts';
 // 4985: bitmiş işten artan, üretim lotunda olmayan parça; onay beklerken ihtiyaçtan düşer. Okuma yetkisini çağıran korur.
 export { artanIhtiyacParcalari } from './servis/artan-ihtiyac.ts';
 // 5459: işin harcadığı müşteri malının sahipleri (emir -> firmalar); müşteri malı harcamamış iş haritada yoktur.
 export { uretimlerinSahipleri } from './servis/parti-sahibi.ts';
+// 5546: rota uygulanırken başka işten verilmiş parçanın adımları ve karşılığı kalmayan onay isteği. Yetki denetlemez.
+export { rotasiUygulananIsinIstekleri } from './servis/artan-istegi.ts';
+export { artanlarinIsleri, artanlarinYeri, verilmisParcaliAdimlar } from './servis/beklenen-hal.ts';
+export type { ArtanParca, UyanIs } from './servis/beklenen-hal.ts';
 
 // 4705: operatörün iş panosu (Arkon). İstasyonların iş malzemeleri, onlara yoldaki teslimler ve emirlerin
 // istasyonlardan çıkanı; sorgu sayısı emirle büyümez (taşınanın statü çözücüsü dışında). Yetki (stok.istek) ve iş merkezi kapsamı denetlenmez, çağıran korur.

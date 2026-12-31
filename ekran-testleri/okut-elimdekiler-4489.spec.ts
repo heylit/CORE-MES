@@ -31,7 +31,6 @@ test('4489 Okut > Elimdekiler: başlıklı bölüm, adet sağda, çipler tek sat
   await page.getByRole('dialog', { name: 'Okut' }).getByRole('button', { name: /^Elimdekiler/ }).click();
   const panel = page.getByRole('dialog', { name: /^Elimdekiler/ });
   await expect(panel.getByRole('heading', { name: /^Biten, gönderilecek 1$/ })).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Gönderdiklerim 2' })).toBeVisible();
   await expect(panel.locator('summary').filter({ hasText: 'Başka yere teslim et' })).toBeVisible();
   const genislik = page.viewportSize()?.width ?? 0;
 

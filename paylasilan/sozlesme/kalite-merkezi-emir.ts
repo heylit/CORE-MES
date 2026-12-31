@@ -17,7 +17,8 @@ export const kmEmirKaliteSorgusu = z.object({
 });
 export const kmEmirKaliteParametresi = z.object({ uretimEmriId: kimlik });
 export const kmParcaOlcumleriParametresi = z.object({ uretimEmriId: kimlik, isEmriId: kimlik });
-export const kmParcaOlcumleriSorgusu = z.object({ sira: kimlik, parti: kimlik.optional() });
+// yeniden: reddedilip ayıklanan lotun yeni turdaki ölçümleri.
+export const kmParcaOlcumleriSorgusu = z.object({ sira: kimlik, parti: kimlik.optional(), yeniden: z.literal('1').optional() });
 
 // uretim: parça sayılırken ölçülür; kalite: istasyonu kalite olan adım, kontrol lotu ve kararı onundur; fason: dönen parça girişte muayene
 // edilir; muayene: emrin kendi dış kontrol adımı.
@@ -48,15 +49,22 @@ export const KM_NUMUNE_HALLERI = ['bos', 'eksik', 'tamam', 'bozuk'] as const;
 // eksik: bu parçada henüz ölçülmemiş ölçü sayısı; sınır dışı parçanın da eksiği olabilir.
 export const kmEmirNumunesi = z.object({ sira: z.number().int().positive(), kume: z.number().int().nonnegative(), hal: z.enum(KM_NUMUNE_HALLERI), eksik: z.number().int().nonnegative() });
 export const KM_AQL_SINIFLARI = ['Kritik', 'Majör', 'Minör'] as const;
+// n boş: sınıfın hiçbir ölçüsü lot kuralında seçilmedi, ölçülmesi istenmez. bulunan boş: istenmeyen sınıfta kusurlu parça da yazılmadı.
+const lotSiniflari = z.array(z.object({ sinif: z.enum(KM_AQL_SINIFLARI), n: z.number().int().nullable(), ac: z.number().int(), bulunan: z.number().int().nullable() })).nullable();
 export const kmEmirPartisi = z.object({
   // Adım makineler arasında bölünmediyse boş; bölündüyse terminaldeki partinin numarası.
   no: z.number().int().nullable(), adet: z.number().int(), sayilan: z.number().int().nullable(),
   // Kalite adımında sınıf başına numune ve izin verilen kusurlu parça; öteki adımlarda boş.
-  siniflar: z.array(z.object({ sinif: z.enum(KM_AQL_SINIFLARI), n: z.number().int(), ac: z.number().int(), bulunan: z.number().int() })).nullable(),
+  siniflar: lotSiniflari,
   // Numunede ölçülecek balonlar; numuneler kümeye sırasıyla bakar (aynı küme yüzlerce parçada yinelenir).
   kumeler: z.array(z.array(z.number().int())), numuneler: z.array(kmEmirNumunesi),
   yapilan: z.number().int(), sinirDisi: z.number().int(), olculecek: z.number().int(),
   karar: z.object({ no: z.string(), sonuc: z.enum(['Kabul', 'Ret']), kisi: z.string().nullable(), tarih: z.string().nullable() }).nullable(),
+  // Reddedilen lot ayıklanınca yeniden karara sunulan adet, planı ve yeni ölçümleri. onceki: ret kaydının numarası.
+  yeniden: z.object({
+    onceki: z.string(), adet: z.number().int(), siniflar: lotSiniflari, kumeler: z.array(z.array(z.number().int())), numuneler: z.array(kmEmirNumunesi),
+    yapilan: z.number().int(), sinirDisi: z.number().int(), olculecek: z.number().int(),
+  }).nullable(),
 });
 export const KM_PLAN_KAYNAKLARI = ['emir', 'parca', 'musteri', 'genel'] as const;
 // Numune planı artık değişmez: ret lotu yeniden sunulmayı bekliyor, bütün lotlar karara bağlandı ya da operasyon bitti.
@@ -67,7 +75,7 @@ export const kmEmirAdimi = z.object({
   // Bu operasyonda ölçülecek balonlar (kimlik); resim ve sınırlar parçanın planından okunur.
   balonlar: z.array(z.number().int()), kritik: z.number().int(),
   // Bu operasyona yazılı numune planı; yoksa boş. kaynak ve aql yalnız kalite adımında anlam taşır.
-  // tabanGecti: parça sıkılaştırılmış muayenede ve emre özel lot kuralı daha gevşek; lotta emir olmasa geçecek kural uygulanır.
+  // tabanGecti: parça sıkılaştırılmış muayenede ve emre özel lot kuralı daha gevşek ya da ölçü çıkarıyor; lotta emir olmasa geçecek sınır uygulanır, bütün ölçüler istenir.
   plan: z.object({
     kaynak: z.enum(KM_PLAN_KAYNAKLARI), kurallar: z.array(kmNumuneKurali), aql: kmAqlAyari.nullable(), siddet: z.string().nullable(), tabanGecti: z.boolean(),
   }).nullable(),
@@ -107,6 +115,9 @@ const surum = z.number().int().positive().max(2147483647).nullable();
 // kurallar null: emre özel plan bırakılır, parçanın planı geçer.
 export const kmEmirPlaniGovdesi = z.object({ hedef: z.enum(KM_PLAN_HEDEFLERI), kurallar: z.array(kmNumuneKurali).max(50).nullable(), emirSurumu: surum, parcaSurumu: surum })
   .refine((g) => g.hedef === 'emir' || g.kurallar !== null, 'Parçaya kural yazılır.');
+// Art arda reddedilen lotlar yüzünden durdurulan parça sıkılaştırılmış muayeneyle yeniden başlar; anahtarı ve tarihi sunucu yazar.
+export const kmLotYenidenBaslatGovdesi = z.object({ parcaNo: z.string().trim().min(1).max(200) });
+export const kmLotYenidenBaslatCevabi = z.object({ siddet: z.string() });
 // Tek parçanın ölçümleri, balon başına yeniden eskiye: ilki geçerli değer, kalanı düzeltilmiş eskileridir.
 export const kmParcaOlcumu = z.object({
   id: z.number().int(), balonId: z.number().int(), deger: z.string().nullable(), nitel: z.enum(KM_NITEL_SONUCLAR).nullable(), uygun: z.boolean(),
@@ -129,4 +140,5 @@ export type KmEmirKilidi = (typeof KM_EMIR_KILITLERI)[number];
 export type KmPlanKilidi = (typeof KM_PLAN_KILITLERI)[number];
 export type KmEmirPlani = z.output<typeof kmEmirPlani>;
 export type KmEmirPlaniGovdesi = z.output<typeof kmEmirPlaniGovdesi>;
+export type KmLotYenidenBaslatCevabi = z.output<typeof kmLotYenidenBaslatCevabi>;
 export type KmParcaOlcumu = z.output<typeof kmParcaOlcumu>;

@@ -1,11 +1,13 @@
 import type { Page } from '@playwright/test';
+import type { MalzemeIstegi } from '#paylasilan/sozlesme/stok.ts';
+import { izli } from '../istemci/src/moduller/stok/takip-ornek.ts';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // Stokta liste açma ve istek teslim pencereleri özetli formdadır (5502): kalabalık formda da kaydet ekrandadır, seçicinin listesi
 // çubuğun altında kalmaz. Veriler uydurmadır, kayıt açılmaz.
 test.use({ hesap: 'ornek.depo' });
 
-const istek = (id: number, ek: object = {}) => ({
+const istek = (id: number, ek: Partial<MalzemeIstegi> = {}) => izli<MalzemeIstegi>({
   id, no: `ORN-MI-${String(id)}`, kaynakKimligi: `k${String(id)}`, malzemeId: 901, malzemeAd: `ORN çok uzun adlı paslanmaz mil malzemesi ${String(id)}`, miktar: '3.000', karsilanan: null,
   istasyonId: 4, istasyonAd: 'ORN Torna', uretimEmriId: null, aciklama: null, durum: 'acik', acilis: '2026-12-01T08:00:00+03:00', guncelleme: '2026-12-01T08:00:00+03:00', kisiAd: 'ORN Kişi',
   kapatanKisiAd: null, surum: 1, toplamaId: null, toplamaNo: null, ...ek,

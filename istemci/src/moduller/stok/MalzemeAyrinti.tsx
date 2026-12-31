@@ -139,11 +139,12 @@ export function CikisFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void })
   const nedenler = kalite === 'red' ? elleNedenler(false).filter((n) => n.deger === 'fire') : elleNedenler(iade);
   const [neden, setNeden] = useState<ElleNeden>(kalite === 'red' ? 'fire' : 'uretime_sarf');
   const [emir, setEmir] = useState('');
+  const [not, setNot] = useState('');
   const { komut, onayPenceresi } = useStokKomutu((g: CikisGovdesi) => korumaliPost<HareketCevabi>('/stok/cikis', g), 'Çıkış yazıldı.', kapat);
   return (
     <Pencere acik kapat={kapat} baslik={`Çıkış: ${b.konumKod}`} tur="yan"
       alt={<Dugme tur="birincil" yukleniyor={komut.isPending} onClick={() => komut.mutate({
-        malzemeId: b.malzemeId, konumId: b.konumId, partiId: b.partiId, miktar: miktarGirdisi(miktar), ...nedenGovdesi(neden), ...(neden === 'uretime_sarf' && emir ? { uretimEmriId: Number(emir) } : {}),
+        malzemeId: b.malzemeId, konumId: b.konumId, partiId: b.partiId, miktar: miktarGirdisi(miktar), ...nedenGovdesi(neden, not.trim()), ...(neden === 'uretime_sarf' && emir ? { uretimEmriId: Number(emir) } : {}),
         ...(kalite === 'serbest' ? {} : { kaliteDurumu: kalite, statuId: b.statuId }),
       })}>Stoktan düş</Dugme>}>
       <div className="tc-stok-form">
@@ -151,6 +152,7 @@ export function CikisFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void })
         <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(e) => setMiktar(e.target.value)} required />
         <Secim etiket="Neden" value={neden} onChange={(e) => setNeden(e.target.value as typeof neden)} secenekler={nedenler} />
         {neden === 'uretime_sarf' && <EmirSecici deger={emir} degistir={setEmir} ipucu="Sarf emre bağlanır; otomatik düşüm üretim kaydı gelince açılır." />}
+        <Girdi etiket="Açıklama" value={not} onChange={(e) => setNot(e.target.value)} maxLength={150} ipucu="İsteğe bağlı; hangi iş için çıktığını yazın. Stok hareketinin Not sütununda görünür." />
       </div>
       {onayPenceresi}
     </Pencere>

@@ -1,10 +1,15 @@
 import { gkkKunyesi } from '#paylasilan/gkk-kunyesi.ts';
 import type { KmGirisCevabi, KmGirisKaydi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { IadeNedeni } from '#paylasilan/sozlesme/stok.ts';
 import { Bant, Rozet } from '../../../../ortak/arayuz/index.ts';
 import { Kopyala } from '../../../../ortak/arayuz/Kopyala.tsx';
 import { YOK, zamanKisa } from '../bicim.ts';
 import { Bilgi, KartBolumu, TalepBolumu } from './KontrolBolumleri.tsx';
 import { DURUM_ADI, DURUM_TONU, GKK_TURU_ADI, miktarMetni } from './ortak.ts';
+
+// Sunucu nedenin kodunu verir; adlar mal kabuldekiyle aynıdır (stok IADE_NEDENI_ADI).
+const IADE_NEDENI: Record<IadeNedeni, string> = { hatali: 'Hatalı', nakliye_hasari: 'Nakliye hasarı', yanlis_fazla: 'Yanlış ya da fazla gönderim', diger: 'Diğer' };
+const iadeNedeniAdi = (kod: string): string => IADE_NEDENI[kod as IadeNedeni] ?? kod;
 
 // 4892: iadenin asıl lotu kontrol edilen lot değildir; aynı lottan depoda duran parça da şüphelidir, kaliteci onu burada görür.
 function IadeBilgisi({ b, birim }: { b: NonNullable<KmGirisKaydi['iadeBilgisi']>; birim: string }) {
@@ -13,7 +18,7 @@ function IadeBilgisi({ b, birim }: { b: NonNullable<KmGirisKaydi['iadeBilgisi']>
     <>
       <dl className="tc-km-gkk-bilgi" aria-label="İade bilgisi">
         <div><dt>İadeyi gönderen</dt><dd>{b.musteriAdi ?? YOK}</dd></div>
-        <div><dt>İade nedeni</dt><dd>{b.neden}</dd></div>
+        <div><dt>İade nedeni</dt><dd>{iadeNedeniAdi(b.neden)}</dd></div>
         <div><dt>Sevk edildiği lot</dt><dd className="tc-km-gkk-mono">{b.asilLot ?? YOK}</dd></div>
         <div><dt>Sevk</dt><dd>{b.sevkZamani === null ? 'Sevk bulunamadı' : zamanKisa(b.sevkZamani)}</dd></div>
         <Bilgi ad="Sevk irsaliyesi" deger={b.irsaliyeNo} mono />

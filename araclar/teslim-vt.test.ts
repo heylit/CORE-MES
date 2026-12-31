@@ -10,7 +10,7 @@ import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
   anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, doluKapilar, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, siralamaDerle, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
   ekranDilimiMi, ekranDilimiTestleri, ekraniOkuyanTestler, okuyanTestAdimi,
-  BULUT_AKISI, BULUT_PARCA, BULUT_TEST_ADIMI, bulutBekle, bulutKaniti, bulutListesi, bulutRetNedeni, dususAciklanir, dusmusDosyalar, type GhCagrisi, githubBulutKaynagi, kosuBasligi, Okunamadi, parcaGunlugu, parcaHatalari, yalinIcerik,
+  BULUT_AKISI, BULUT_IS_SINIRI_DK, BULUT_PARCA, BULUT_TEST_ADIMI, bulutBekle, bulutKaniti, bulutListesi, bulutRetNedeni, dususAciklanir, type GhCagrisi, githubBulutKaynagi, kirmiziKalanlar, kosuBasligi, Okunamadi, parcaGunlugu, parcaHatalari, parcaYaridaMi, yalinIcerik,
   type BulutIsi, type BulutKaynagi, type BulutKosusu,
   ESKI_SONUC_DOSYASI, klondaKalanlariDurdur, sonucuKaydet, SONUC_DOSYASI, sureKarari, yarimSonucu, vtDenemesi,
 } from './teslim-vt.ts';
@@ -620,7 +620,9 @@ const [T1, T2] = ['sunucu/moduller/stok/a.test.ts', 'sunucu/moduller/stok/b.test
 const stokPlani = [{ ad: 'test:modul stok (sunucu)', argv: ['node', '--test', 'sunucu/moduller/stok/**/*.test.ts'] }];
 const gunluk = (planli: readonly string[], biten: readonly string[], ek = ''): string =>
   [...planli.map((d) => `2026-12-30T10:00:00.1234567Z PLAN: ${d}`), ...biten.map((d) => `2026-12-30T10:01:00.1234567Z \u001b[32mbitti: ${d} (12 sn)\u001b[39m`), ek].join('\r\n');
-const is = (planli: readonly string[], biten: readonly string[], yesil = true, ad = 'sunucu (1)'): BulutIsi => ({ ad, basladi: true, yesil, kayit: parcaGunlugu(gunluk(planli, biten)) });
+const is = (planli: readonly string[], biten: readonly string[], yesil = true, ad = 'sunucu (1)'): BulutIsi => ({ ad, basladi: true, yesil, yarida: false, kayit: parcaGunlugu(gunluk(planli, biten)) });
+const IPTAL = '2026-12-30T10:03:00Z ##[error]The operation was canceled.';
+const yarida = (planli: readonly string[], biten: readonly string[], ek = '', son = IPTAL): BulutIsi => ({ ...is(planli, biten, false), yarida: true, kayit: parcaGunlugu(gunluk(planli, biten, `${ek}\n${son}`)) });
 const beklenen = { kart: '5102', dal: 'claude/dilim', taban: 't'.repeat(40), agac: 'agac1', liste: [T1, T2], testKaynaklari: new Map([[T1, "import { x } from './ortak.test-yardimci.ts';"], [T2, '']]) };
 const kosu = (ek: Partial<BulutKosusu> = {}): BulutKosusu => ({ id: 1, url: 'u1', akis: BULUT_AKISI, olay: 'workflow_dispatch', durum: 'completed', sonuc: 'success', deneme: 1, dal: 'claude/dilim', commit: 'c1', agac: 'agac1', baslik: kosuBasligi('5102', 't'.repeat(40)), acilis: '2026-12-30T10:00:00Z', bitis: '2026-12-30T10:20:00Z', ...ek });
 const kaynak = (ek: { kosu?: BulutKosusu; isler?: BulutIsi[]; eski?: BulutKosusu[]; eskiIsler?: BulutIsi[]; degisen?: string[] } = {}): BulutKaynagi => ({
@@ -644,12 +646,12 @@ test('--bulut: yalnız stok sunucu testi koşturan, koşuyu yöneten dosyaya dok
 test('bulutListesi: yalnız sunucu adımlarının dosyaları, bir kez; günlük renk, saat ve satır sonuyla okunur', () => {
   const plan = [...stokPlani, { ad: 'eş', argv: ['node', '--import', './x.ts', '--test', '--test-reporter=tap', T1] }, { ad: 'css', argv: ['node', 'stylelint', 'x.css'] }];
   assert.deepEqual(bulutListesi(plan, (d) => (d.includes('*') ? [T2, T1] : [d])), [T1, T2]);
-  assert.deepEqual(parcaGunlugu(gunluk([T1, T2], [T1], '2026-12-30T10:02:00Z ﹣ ağır (lot) (0.88ms) # SKIP')), { planli: [T1, T2], biten: [T1], atlanan: ['ağır (lot)'] });
+  assert.deepEqual(parcaGunlugu(gunluk([T1, T2], [T1], '2026-12-30T10:02:00Z ﹣ ağır (lot) (0.88ms) # SKIP')), { planli: [T1, T2], biten: [T1], atlanan: ['ağır (lot)'], temizIptal: false });
   assert.deepEqual(parcaGunlugu(`DÜŞTÜ: ${T1} (4 sn)`).biten, []);
 });
 
 test('parcaHatalari: eksik, çift, liste dışı ve atlanan test; boş liste geçmez', () => {
-  const p = (biten: string[], atlanan: string[] = []) => ({ planli: [], biten, atlanan });
+  const p = (biten: string[], atlanan: string[] = []) => ({ planli: [], biten, atlanan, temizIptal: false });
   assert.deepEqual(parcaHatalari([T1, T2], [p([T1]), p([T2])]), []);
   assert.deepEqual(parcaHatalari([T1, T2], [p([T1]), p([T1, 'z.test.ts'], ['ağır'])]), [`bitmedi: ${T2}`, `2 kez koştu: ${T1}`, 'listede yok: z.test.ts', 'atlandı: ağır']);
   assert.deepEqual(parcaHatalari([], []), ['liste boş']);
@@ -678,24 +680,48 @@ test('bulutKaniti: önceki kırmızı, düşen dosyayı açıklayan değişiklik
     assert.deepEqual(kos(degisen).hatalar, []);
     assert.match(kos(degisen).satirlar.join('\n'), /Önce kırmızıydı: sunucu\/moduller\/stok\/a\.test\.ts \(u2\)/);
   }
-  // İptal ve süre dolması da düşmedir; testi hiç başlamayan koşu sayılmaz ama yazılır; süren koşu yazılır.
-  assert.equal(kos([], { sonuc: 'cancelled' }).hatalar.length, 1);
-  const makine = kos([], {}, [{ ad: 'sunucu (1)', basladi: false, yesil: false, kayit: null }]);
+  // Testi hiç başlamayan koşu sayılmaz ama yazılır; süren koşu yazılır.
+  const makine = kos([], {}, [{ ad: 'sunucu (1)', basladi: false, yesil: false, yarida: false, kayit: null }]);
   assert.deepEqual([makine.hatalar, makine.satirlar.at(-1)], [[], 'Testi başlamadan düşen koşu, sayılmadı: u2']);
   assert.match(kos([], { durum: 'queued', sonuc: null }).satirlar.join('\n'), /Süren başka koşu: u2/);
   // Yeniden koşularak yeşile dönen eski koşunun kırmızısı da görünür.
   assert.equal(kos([], { sonuc: 'success', deneme: 2 }).hatalar.length, 1);
-  assert.throws(() => kos([], {}, [{ ad: 'sunucu (1)', basladi: true, yesil: false, kayit: parcaGunlugu('') }]), Okunamadi);
+  assert.throws(() => kos([], {}, [{ ad: 'sunucu (1)', basladi: true, yesil: false, yarida: false, kayit: parcaGunlugu('') }]), Okunamadi);
 });
 
-test('dususAciklanir, dusmusDosyalar, yalinIcerik: yorum değişikliği değişiklik sayılmaz', () => {
+test('bulutKaniti: elle iptal edilen koşuda sonucu yazılmamış dosya düşmüş sayılmaz, adıyla yazılır; kırmızı görülen, süresi dolan ve kırmızı biten koşu düşmedir', () => {
+  const kos = (isler: BulutIsi[], sonuc = 'cancelled') => bulutKaniti(kaynak({ eski: [kosu({ id: 2, url: 'u2', sonuc })], eskiIsler: isler }), 1, beklenen);
+  const bilinmeyen = kos([yarida([T1, T2], [T2])]);
+  assert.deepEqual([bilinmeyen.hatalar, bilinmeyen.satirlar.at(-1)], [[], `İptal edilen koşu, sonucu bilinmeyen 1 dosya (u2): ${T1}`]);
+  assert.doesNotMatch(bilinmeyen.satirlar.join('\n'), /Önce kırmızıydı/);
+  // Düşeni görüp koşuyu iptal etmek: dosya düşmüş olsun, dosyanın içindeki tek deneme düşmüş olsun, silinmez.
+  for (const ek of [`2026-12-30T10:02:00Z \u001b[31mDÜŞTÜ: ${T1} (4 sn)\u001b[39m`, '2026-12-30T10:02:00.1Z   \u001b[31m✖ lot payı (82477.946103ms)\u001b[39m', '2026-12-30T10:02:00Z ##[error]lot payı']) {
+    assert.deepEqual(kos([yarida([T1, T2], [T2], ek)]).hatalar.length, 1, ek);
+  }
+  // İptal satırı yoksa günlük yarıda kesiktir: kırmızısı kesilen yerde olabilir.
+  assert.equal(kos([yarida([T1, T2], [T2], '', '')]).hatalar.length, 1);
+  assert.equal(kos([is([T1, T2], [T2], false)]).hatalar.length, 1);
+  const cok = Array.from({ length: 7 }, (_, n) => `sunucu/moduller/stok/c${String(n)}.test.ts`);
+  assert.match(kos([yarida(cok, [])]).satirlar.at(-1) ?? '', /bilinmeyen 7 dosya \(u2\): \S+c0\.test\.ts, .*c4\.test\.ts …; tamamı koşunun günlüğünde/);
+  assert.equal(kos([yarida([T1, T2], [T2])], 'failure').hatalar.length, 1);
+  // Bir parçanın kırmızısı ötekilerin bilinmeyenini düşmüş yapmaz.
+  assert.deepEqual(kirmiziKalanlar([is([T1], [], false), yarida([T2], [])], true), { dusen: [T1], bilinmeyen: [T2] });
+});
+
+test('parcaYaridaMi: iş sınırına varan, düşen ve süresi okunamayan iş yarıda sayılmaz', () => {
+  const i = (dk: number, ek: object = {}) => parcaYaridaMi({ sonuc: 'cancelled', adimSonucu: 'cancelled', acilis: '2026-12-31T10:00:00Z', bitis: new Date(Date.parse('2026-12-31T10:00:00Z') + dk * 60_000).toISOString(), ...ek });
+  assert.deepEqual([i(7), i(34), i(35), i(40), i(41)], [true, true, false, false, false]);
+  assert.deepEqual([i(7, { sonuc: 'failure' }), i(7, { adimSonucu: 'failure' }), i(7, { adimSonucu: 'success' }), i(7, { bitis: null }), i(7, { acilis: null }), i(-1)], [false, false, false, false, false, false]);
+});
+
+test('dususAciklanir, kirmiziKalanlar, yalinIcerik: yorum değişikliği değişiklik sayılmaz', () => {
   assert.equal(yalinIcerik('a.ts', 'const a = 1; // eski\n/* x */\n'), yalinIcerik('a.ts', '// yeni\nconst  a = 1;'));
   assert.equal(yalinIcerik('g.sql', 'SELECT 1; -- eski'), yalinIcerik('g.sql', 'SELECT 1;'));
   assert.notEqual(yalinIcerik('a.ts', 'const a = 1;'), yalinIcerik('a.ts', 'const a = 2;'));
   assert.equal(dususAciklanir(T1, ['sunucu/moduller/satis/x.test.ts'], beklenen.testKaynaklari), false);
   assert.equal(dususAciklanir(T1, ['sunucu/gocler/0001.sql'], beklenen.testKaynaklari), true);
-  assert.deepEqual(dusmusDosyalar([is([T1], [T1]), is([T2], [], false)]), [T2]);
-  assert.equal(dusmusDosyalar([]), null);
+  assert.deepEqual(kirmiziKalanlar([is([T1], [T1]), is([T2], [], false)], false), { dusen: [T2], bilinmeyen: [] });
+  assert.equal(kirmiziKalanlar([], true), null);
 });
 
 test('yazar-testi.yml: aracın aradığı adlar ve sıra ayarı yerinde', () => {
@@ -709,6 +735,7 @@ test('yazar-testi.yml: aracın aradığı adlar ve sıra ayarı yerinde', () => 
   assert.deepEqual(ikinci, ['1', '3', '5', '7', '9']);
   assert.ok(y.includes(`max-parallel: ${String(BULUT_PARCA)}\n`));
   assert.ok(BULUT_PARCA * 2 <= 16);
+  assert.match(y, new RegExp(`^ {2}sunucu:\\n(?: {4}.*\\n)*? {4}timeout-minutes: ${String(BULUT_IS_SINIRI_DK)}$`, 'm'));
   assert.doesNotMatch(y, /continue-on-error|contents: write/);
   // Ortam kontrol.yml'dekiyle aynı: eksik bir değişken bütün testleri düşürür.
   const ortam = (m: string): string[] => (/^env:\n((?: {2}.*\n|\n)+)/m.exec(m)?.[1] ?? '').split('\n').filter((x) => /^ {2}\w/.test(x));
@@ -823,6 +850,8 @@ test('githubBulutKaynagi: süzgeç, sayfalar, önceki denemelerin işleri, okuna
     { id: 3, name: 'sunucu (2)', conclusion: 'cancelled', steps: adim('skipped') }, { id: 4, name: 'sunucu (3)', conclusion: 'cancelled', steps: [] }, { id: 5, name: 'sunucu (4)', conclusion: 'cancelled', steps: adim(null, 'queued') }] })).isler(7);
   assert.deepEqual(isler.map((i) => [i.ad, i.basladi, i.yesil, i.kayit?.biten.length]), [['sunucu (1)', true, false, 1], ['sunucu (2)', false, false, 0], ['sunucu (3)', false, false, 0], ['sunucu (4)', false, false, 0]]);
   assert.ok(istenen.some((y) => y.startsWith('repos/o/d/actions/runs/7/jobs?filter=all&')));
+  const iptal = (id: number, dk: number) => ({ id, name: `sunucu (${String(id)})`, conclusion: 'cancelled', started_at: '2026-12-31T10:00:00Z', completed_at: `2026-12-31T10:${String(dk)}:00Z`, steps: adim('cancelled') });
+  assert.deepEqual(kur((y) => (y.endsWith('/logs') ? gunluk([T1], []) : { jobs: [iptal(1, 12), iptal(2, 41)] })).isler(8).map((i) => i.yarida), [true, false]);
   assert.throws(() => kur((y) => (y.endsWith('/logs') ? null : { jobs: [{ id: 2, name: 'sunucu (1)', conclusion: 'success', steps: adim('success') }] })).isler(7), Okunamadi);
 
   // Üç deneme sonunda okunamayan cevap ve bozuk metin "okunamadı"dır; arada düzelen cevap geçer.

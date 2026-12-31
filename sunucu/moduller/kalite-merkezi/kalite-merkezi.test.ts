@@ -243,7 +243,7 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('eşzamanlı yazmalar: her yazma ayrı sürüm alır ve akış sürüm sırasıyla gelir', async () => {
     const once = (await akis(c.kal)).surum;
-    const cevaplar = await Promise.all(Array.from({ length: 8 }, (_, i) => yaz(c.kal, 'lot', `l_${i}`, { no: i })));
+    const cevaplar = await Promise.all(Array.from({ length: 8 }, (_, i) => yaz(c.kal, 'capa', `l_${i}`, { no: i })));
     const surumler = cevaplar.map((r) => r.surum);
     assert.equal(new Set(surumler).size, 8);
     const a = await akis(c.kal, once);
@@ -259,7 +259,7 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
     const basla = performance.now();
     const cevaplar = await Promise.all(Array.from({ length: 100 }, async (_, i) => {
       const t0 = performance.now();
-      const r = await yaz(c.kal, 'lot', `yuz_${i}`, { no: `YUZ-${i}`, not: 'x'.repeat(2000) });
+      const r = await yaz(c.kal, 'capa', `yuz_${i}`, { no: `YUZ-${i}`, not: 'x'.repeat(2000) });
       await akis(c.kal, once);
       sureler.push(performance.now() - t0);
       return r.surum;

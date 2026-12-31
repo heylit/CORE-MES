@@ -347,7 +347,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parca: [1, 2, 3, 4, 5, 6, 7]
+        parca: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
       - id: node
@@ -367,7 +367,7 @@ jobs:
           key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
       - if: steps.paketler.outputs.cache-hit != 'true'
         run: npm ci
-      - run: node --max-old-space-size=6144 araclar/lint-parcala.ts --parca ${{ matrix.parca }}/7
+      - run: node --max-old-space-size=8192 araclar/lint-parcala.ts --parca ${{ matrix.parca }}/8
 
   istemci-test:
     needs: kapsam

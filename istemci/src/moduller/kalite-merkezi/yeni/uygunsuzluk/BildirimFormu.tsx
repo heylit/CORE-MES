@@ -9,6 +9,7 @@ import { ilkDegerler, taslakOku, taslakYaz, type FormVerisi, type KmAlan } from 
 import { AcikKayit, type AcikKayitDegeri } from '../AcikKayit.tsx';
 import { Ekler } from '../Ekler.tsx';
 import { useTekYazim } from '../is-akisi.tsx';
+import { useKararEtiketi } from '../karar-etiketi.tsx';
 import { parcaAnahtari, parcaDizini } from '../kurallar.ts';
 import { useKarantinaSorulari } from '../ncr/KarantinaSorulari.tsx';
 import { ncrAlanlari } from '../ncr/NcrFormu.tsx';
@@ -42,6 +43,7 @@ export function BildirimFormu(p: Ozellikler) {
 function BildirimIcerigi({ veri, yetki, on, kapat, acildi, acik }: Ozellikler & { acik: AcikKayitDegeri<Ncr> }) {
   const komut = useKmKomutu();
   const { bildir } = useBildirim();
+  const { bildirimle: etiketle } = useKararEtiketi();
   const sorular = useKarantinaSorulari();
   const tek = useTekYazim();
   const { kimlik } = acik;
@@ -134,6 +136,7 @@ function BildirimIcerigi({ veri, yetki, on, kapat, acildi, acik }: Ozellikler & 
       if (sonuc.uyari) bildir('hata', sonuc.uyari);
       if (sonuc.bilgi) bildir('tamam', `${metin(d.no)} açıldı. ${sonuc.bilgi}`, { sure: AYIRMA_BILGISI_MS });
       else bildir('tamam', `${metin(d.no)} açıldı`);
+      etiketle(sonuc.etiketler);
       acildi(sonuc.kimlik);
     } catch (e) {
       hataYaz(hataIletisi(e, 'Kayıt kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.'));

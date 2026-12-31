@@ -208,6 +208,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('fason gidişi düzeltildi -> kararı verilmiş adım biter', uretimEmirleri.fasonGidisiDuzeltildiDinle, stok.fasonGidisiDuzeltilinceBitir),
     bag('adım bitti -> plan bayat işareti', uretimEmirleri.adimBittiDinle, bayatAdimBittiYansit),
     // 4695: eksik bitirilmiş adım yeniden açıldı.
+    bag('adım yeniden açıldı -> stok, sonraki operasyonun hurdası', uretimEmirleri.adimYenidenAcildiDinle, stok.adimYenidenAcildiYansit),
     bag('adım yeniden açıldı -> arkon sonuç belgesi açılır', uretimEmirleri.adimYenidenAcildiDinle, arkon.adimYenidenAcildiSonucunuAc),
     bag('sayılmış parça hatalıya ayrıldı -> terminal sayımı düşer', uretimEmirleri.sayilmisAyrildiDinle, arkon.sayilmisAyrildiSayimdanDus),
     bag('adım yeniden açıldı -> plan bayat işareti', uretimEmirleri.adimYenidenAcildiDinle, bayatIsEmirleriDegistiYansit),
@@ -259,6 +260,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('malzeme kartı basımı (Etiket Merkezi) -> hazırlık listesi (4711)', uretimEmirleri.emirMalzemeKartiCozucusu, etiketMerkezi.emirlerinMalzemeKartlari),
     bag('fason sipariş tedarikçisi (satın alma) -> Üretim akışı', uretimEmirleri.fasonSiparisCozucusu, fasonSiparisTedarikcileri),
     bag('istasyonda parça (stok) -> rota uygulama, dış kontrol', uretimEmirleri.istasyondaParcaOkuyucusu, stok.istasyondaParcaOlanAdimlar),
+    bag('verilmiş artan parça (stok) -> rota uygulama', uretimEmirleri.verilmisParcaOkuyucusu, stok.verilmisParcaliAdimlar),
+    bag('rota uygulandı -> artan parça onay isteği (stok)', uretimEmirleri.rotaUygulandiDinleyicisi, stok.rotasiUygulananIsinIstekleri),
     bag('ölçü aleti (rota adımı, kalibrasyon) -> hazırlık uyarısı', uretimEmirleri.olcuAletiHazirlikCozucusu, isEmriOlcuAletiHazirliklari),
     bag('girdi stoğu -> hazırlık uyarısı', uretimEmirleri.malzemeHazirlikCozucusu, stok.isEmriMalzemeHazirliklari),
     bag('takım ömrü -> hazırlık uyarısı', uretimEmirleri.takimHazirlikCozucusu, cncKurulum.isEmriTakimHazirliklari),

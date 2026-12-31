@@ -27,7 +27,7 @@ import {
   emrinBirlesmisKollari,
   gorunurUyari,
   isEmriOzeti,
-  terminalMalzemeYokGecer,
+  malzemeYokkenYazilir,
   teslimsizBaslatmaGec,
   uretimEmriOzeti,
   usttenGelenOnculler,
@@ -524,7 +524,7 @@ baslatmaDenetle(async (db, o) => {
   if (eksikler.length === 0) return null;
   const adlar = eksikler.map((e) => `${e.kod ?? e.ad ?? `#${e.malzemeId}`}${e.istek === null ? '' : ` (istek ${e.istek.no})`}`);
   const kapali = (await sistemAyariOku(db, 'uretim-emirleri.terminal-otomatik-malzeme-istegi')) === false;
-  const uyari = await gorunurUyari(db, 'baslatma-malzeme-eksik', baslatmaEksikUyarisi(adlar, kapali && eksikler.some((e) => e.istek === null), await terminalMalzemeYokGecer(db)));
+  const uyari = await gorunurUyari(db, 'baslatma-malzeme-eksik', baslatmaEksikUyarisi(adlar, kapali && eksikler.some((e) => e.istek === null), await malzemeYokkenYazilir(db)));
   return uyari === null ? null : { uyari };
 });
 

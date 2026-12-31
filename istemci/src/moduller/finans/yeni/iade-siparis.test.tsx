@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import type { SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
-import type { OlayTuru } from './akislar.ts';
+import type { AkisDegerleri, OlayTuru } from './akislar.ts';
 import type { FinansHamVerisi } from './donustur.ts';
 import { KayitCekmecesi } from './KayitFormu.tsx';
 import { ornekHamVeri } from './ornek-ham-veri.ts';
@@ -40,9 +40,9 @@ const SEVKLER = { sevkler: [
   { id: null, kalemId: 11, tarih: '2026-10-10', belgeNo: null, durum: 'tamamlandi', adet: '4.0000', malzemeAd: 'ORN Flanş', birim: 'kg' },
 ] };
 
-function ac(ham: FinansHamVerisi, tur: OlayTuru, party = '', faturaKalani: FaturaKalani = null) {
+function ac(ham: FinansHamVerisi, tur: OlayTuru, party = '', faturaKalani: FaturaKalani = null, ek: { liste?: SatisSiparisleriCevabi; ilk?: Partial<AkisDegerleri> } = {}) {
   const istekler = sunucuKur(YAZAN, {
-    'GET /finans/satis-siparisleri': () => json(200, siparisler(faturaKalani)),
+    'GET /finans/satis-siparisleri': () => json(200, ek.liste ?? siparisler(faturaKalani)),
     'GET /finans/satis-sevkleri': () => json(200, SEVKLER),
     'POST /finans/belgeler/ekle': () => json(200, { belge: {} }),
   }, ham);
@@ -50,7 +50,7 @@ function ac(ham: FinansHamVerisi, tur: OlayTuru, party = '', faturaKalani: Fatur
   render(
     <QueryClientProvider client={istemci}>
       <BildirimSaglayici>
-        <KayitCekmecesi acik tur={tur} ilk={party ? { party } : undefined} finans={finansiKur(ham, '2026-10-15')} kapat={() => {}} sec={() => {}} />
+        <KayitCekmecesi acik tur={tur} ilk={party ? { party, ...ek.ilk } : undefined} finans={finansiKur(ham, '2026-10-15')} kapat={() => {}} sec={() => {}} />
       </BildirimSaglayici>
     </QueryClientProvider>,
   );
@@ -161,6 +161,7 @@ describe('iade ve sipariş seçimi (260 a)', () => {
     it('kalana eşit fatura, başka para birimi ve kalanı bilinmeyen siparişte uyarı yok', async () => {
       for (const [kalan, tutar] of [[KALAN, '102'], [{ ...KALAN, paraBirimi: 'EUR' }, '500'], [null, '500']] as const) {
         const { p } = await doldur(kalan, tutar);
+        fireEvent.change(within(p).getByLabelText('Para birimi'), { target: { value: 'TRY' } });
         await waitFor(() => expect(within(p).getByText(/KDV hariç .*KDV dahil/)).toBeTruthy());
         expect(within(p).queryByText('Siparişi aşıyor'), tutar).toBeNull();
         cleanup();
@@ -181,6 +182,58 @@ describe('iade ve sipariş seçimi (260 a)', () => {
         await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
         cleanup();
       }
+    });
+  });
+
+  describe('5822: dövizli siparişin faturası', () => {
+    const satir = (id: number, paraBirimi: string | null) => ({
+      id, no: `SS-2026-00${id}`, durum: 'onayli' as const, siparisTarihi: '2026-09-20', musteriSiparisNo: null, faturaKalani: paraBirimi === null ? null : { paraBirimi, kalan: '1000.00' },
+    });
+    const liste = { siparisler: [satir(3, 'EUR'), satir(4, 'TRY'), satir(5, null), satir(6, 'CHF')] };
+    const kurlu = () => hamVeri((h) => { h.kurlar = [{ ...h.kurlar[0]!, paraBirimi: 'EUR', kur: '48.500000' }]; });
+    async function formAc(ilk: Partial<AkisDegerleri> = {}) {
+      const r = ac(kurlu(), 'satis', FIRMA, null, { liste, ilk });
+      const siparis = within(r.p).getByLabelText(/Sipariş/) as HTMLSelectElement;
+      await waitFor(() => expect(siparis.textContent).toContain('SS-2026-003'));
+      const sec = (id: string) => fireEvent.change(siparis, { target: { value: id } });
+      const pb = () => (within(r.p).getByLabelText('Para birimi') as HTMLSelectElement).value;
+      const kur = () => (within(r.p).queryByLabelText(/^Kur \(/) as HTMLInputElement | null)?.value ?? null;
+      return { ...r, sec, pb, kur, uyari: () => within(r.p).queryByText('Para birimi farklı')?.closest('p')?.textContent ?? null };
+    }
+    it('sipariş seçilince para birimi ve kur siparişe uyar; TRY siparişe geçince geri döner; gövdeye siparişinki girer', async () => {
+      const { istekler, p, sec, pb, kur, uyari } = await formAc();
+      sec('3');
+      expect([pb(), kur(), uyari()]).toEqual(['EUR', '48,5', null]);
+      sec('4');
+      expect([pb(), kur(), uyari()]).toEqual(['TRY', null, null]);
+      sec('3');
+      sec('5');
+      expect([pb(), uyari()], 'para birimi bilinmeyen sipariş formu değiştirmez').toEqual(['EUR', null]);
+      sec('3');
+      fireEvent.change(within(p).getByLabelText(/^Tutar/), { target: { value: '100' } });
+      fireEvent.click(within(p).getByRole('button', { name: /Satışı kaydet/ }));
+      await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+      expect(yazmalar(istekler)[0]!.govde).toMatchObject({ siparisId: 3, paraBirimi: 'EUR', kur: 48.5, tutar: 100 });
+    });
+    it('finansta hesabı ve kuru olmayan para birimi kutuda görünür, kuru elle istenir', async () => {
+      const { sec, pb, kur, uyari } = await formAc();
+      sec('6');
+      expect([pb(), kur(), uyari()]).toEqual(['CHF', '', null]);
+    });
+    it('kişi para birimini sonradan değiştirirse uyarı çıkar, kayıt durmaz', async () => {
+      const { istekler, p, sec, uyari } = await formAc();
+      sec('3');
+      fireEvent.change(within(p).getByLabelText('Para birimi'), { target: { value: 'TRY' } });
+      expect(uyari()).toBe('Para birimi farklı Sipariş EUR, fatura TRY. Alacak TRY olarak yazılır.');
+      fireEvent.change(within(p).getByLabelText(/^Tutar/), { target: { value: '100' } });
+      fireEvent.click(within(p).getByRole('button', { name: /Satışı kaydet/ }));
+      await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+      expect(yazmalar(istekler)[0]!.govde).toMatchObject({ siparisId: 3, paraBirimi: 'TRY' });
+    });
+    it("Logo'dan gelen formda para birimi Logo'nundur; fark yalnız söylenir", async () => {
+      const { sec, pb, uyari } = await formAc({ pb: 'TRY', logo: { toplam: '120.00' } });
+      sec('3');
+      expect([pb(), uyari()]).toEqual(['TRY', 'Para birimi farklı Sipariş EUR, fatura TRY. Alacak TRY olarak yazılır.']);
     });
   });
 

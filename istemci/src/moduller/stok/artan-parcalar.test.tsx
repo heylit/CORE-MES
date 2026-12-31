@@ -56,6 +56,15 @@ describe('Bitmiş işten artan parça (4985)', () => {
     expect(yazmalar(istekler)).toEqual([['/stok/artan-parcalar/ver', { malzemeId: 901, konumId: 40, partiId: 3, statuId: 7, kaliteDurumu: 'serbest', eskiEmirId: 11, uretimEmriId: 12, miktar: '2' }]]);
   });
 
+  it('hedef listesi satırın hâliyle ve lotuyla sorulur; lotsuz satırda lot gitmez (5546)', async () => {
+    for (const [partiId, sorgu] of [[3, 'eskiEmirId=11&statuId=7&partiId=3'], [null, 'eskiEmirId=11&statuId=7']] as const) {
+      const istekler = kur({ satirlar: [{ ...ARTAN, partiId }] });
+      await pencereAc();
+      expect(istekler.map((x) => x.yol).filter((y) => y.includes('/hedefler'))).toEqual([`/stok/artan-parcalar/hedefler?${sorgu}`]);
+      cleanup();
+    }
+  });
+
   it('eksi açık kalırsa pencere ne zaman kapanacağını yazar', async () => {
     kur({ satirlar: [ARTAN] }, PLANCI, true);
     const p = await pencereAc();

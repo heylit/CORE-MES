@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { TerminalEtkiAyari } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
-import { elleKanalindaMi, elleMalzemeYokGec } from './kural-gecisi.ts';
+import { elleKanalindaMi, elleMalzemeYokGec, elleMalzemeYokGecer } from './kural-gecisi.ts';
 import { operatorTerminalSayimiMi } from './servis.ts';
 import { type KuralGecisiEylemi, kuralGecisiEkle } from './sorgular.ts';
 
@@ -13,6 +13,9 @@ const TERMINAL_MALZEME_YOK = 'uretim-emirleri.terminal-malzeme-yok' satisfies Te
 // Yalnız Uyarır geçer. Satır yoksa kurulum varsayılanı Uyarır'dır (kullanıcı 11.12); tanıma uymayan saklı değer ('sor' gibi) okunamaz,
 // sayım yazılmaz (ayar ilkesi).
 export const terminalMalzemeYokGecer = async (db: Db): Promise<boolean> => (await sistemAyariOku(db, TERMINAL_MALZEME_YOK)) === 'gec';
+
+// Uyarı metni için: sayım, malzeme istasyonda yokken bu kanalda yazılır mı? Elle girişte elle satırı, öteki yolda terminal satırı söyler.
+export const malzemeYokkenYazilir = async (db: Db): Promise<boolean> => (elleKanalindaMi(db) ? elleMalzemeYokGecer(db) : terminalMalzemeYokGecer(db));
 
 export interface MalzemeYokIzi { uretimEmriId: number; isEmriId: number | null; kisiId: number; eylem: Extract<KuralGecisiEylemi, 'sayim' | 'hurda'> }
 

@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
-import type { ArtanHedefleriCevabi, ArtanParcalarCevabi, ArtanVerCevabi, ArtanVerKomutu } from '#paylasilan/sozlesme/stok.ts';
+import type { ArtanHedefleriCevabi, ArtanHedefleriIstegi, ArtanParcalarCevabi, ArtanVerCevabi, ArtanVerKomutu } from '#paylasilan/sozlesme/stok.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
@@ -9,10 +9,10 @@ import {
 import { artanDevirEngeli, devirdeAyrilacak } from '../artan-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { artanIstekleriniUzlastir, devirIsleri, satirEngeli } from './artan-istegi.ts';
+import { artanIstekleriniUzlastir, devirIsleri, satirEngeli, lotHali } from './artan-istegi.ts';
 import { artanDokumuOku, dokumunEksileri } from './artan-defteri.ts';
 import { verilecekArtanlar } from './artan-kapisi.ts';
-import { rotasindaMi } from './beklenen-hal.ts';
+import { beklenenHaller, haldeAyniNumara, rotasindaMi } from './beklenen-hal.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { paylaraBol } from './kol-emri.ts';
 import { artaniSahibininIsineVer } from './musteri-mali.ts';
@@ -42,7 +42,7 @@ export async function artanParcalar(db: Db): Promise<ArtanParcalarCevabi> {
     })),
   };
 }
-export async function artanHedefleri(db: Db, eskiEmirId: number): Promise<ArtanHedefleriCevabi> {
+export async function artanHedefleri(db: Db, { eskiEmirId, statuId, partiId }: ArtanHedefleriIstegi): Promise<ArtanHedefleriCevabi> {
   const eski = (await uretimEmriOzetleri(db, [eskiEmirId])).get(eskiEmirId);
   if (eski === undefined) throw bulunamadi('Üretim emri bulunamadı.');
   if (eski.malzemeNo === null) return { isler: [] };
@@ -50,7 +50,9 @@ export async function artanHedefleri(db: Db, eskiEmirId: number): Promise<ArtanH
   if (adaylar.length === 0) return { isler: [] };
   const isler = await devirIsleri(db, [eskiEmirId, ...adaylar]);
   const ozetler = await uretimEmriOzetleri(db, adaylar);
-  return { isler: adaylar.map((id) => ({ uretimEmriId: id, emirNo: ozetler.get(id)!.emirNo, adet: ozetler.get(id)!.adet, engel: artanDevirEngeli(isler.get(eskiEmirId)!, isler.get(id)!) })) };
+  const haller = statuId === undefined ? null : await beklenenHaller(db, [eskiEmirId, ...adaylar]);
+  const lot = statuId === undefined || partiId === undefined ? null : await sorgular.partininLotu(db, partiId);
+  return { isler: adaylar.map((id) => ({ uretimEmriId: id, emirNo: ozetler.get(id)!.emirNo, adet: ozetler.get(id)!.adet, engel: artanDevirEngeli(isler.get(eskiEmirId)!, isler.get(id)!, haller === null ? null : { bekliyor: haller.get(id)!.has(statuId!), ...lotHali(lot, () => haldeAyniNumara(haller, eskiEmirId, id, statuId!)) }) })) };
 }
 
 const ayrilani = async (db: Db, y: { malzemeId: number; statuId: number }, emir: number): Promise<bigint> =>
@@ -88,10 +90,9 @@ export async function artaniVer(db: Db, kisiId: number, g: ArtanVerKomutu): Prom
     const isler = await devirIsleri(db, [eskiEmirId, uretimEmriId]);
     const [eski, yeni] = [isler.get(eskiEmirId), isler.get(uretimEmriId)];
     if (eski === undefined || yeni === undefined) throw bulunamadi('Üretim emri bulunamadı.');
-    const engel = artanDevirEngeli(eski, yeni);
+    const engel = artanDevirEngeli(eski, yeni, { bekliyor: await rotasindaMi(db, uretimEmriId, yer.statuId) });
     if (engel !== null) throw cakisma(engel);
     const uyari = await artaniSahibininIsineVer(db, eskiEmirId, uretimEmriId);
-    if (!await rotasindaMi(db, uretimEmriId, yeni.malzemeNo!, yer.statuId)) throw cakisma(`${yeni.emirNo} bu operasyondan çıkan parçayı beklemiyor.`);
     await siraliKilitle(db, yer);
     await sorgular.rezerveKilidi(db, yer.malzemeId);
     artani(await satir());

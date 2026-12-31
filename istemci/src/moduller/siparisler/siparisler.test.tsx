@@ -31,8 +31,11 @@ import type { KagitVerisi } from './siparis-pdf.ts';
 import { kayittanKagit } from './pdf-sutunu.tsx';
 
 // Sipariş PDF'i ortak belge parçasıyla basılır; ekran testi yalnız formdaki değerlerin indirmeye gittiğini ölçer (belge siparis-pdf.test.ts).
-const pdf = vi.hoisted(() => ({ indir: vi.fn<(v: KagitVerisi) => Promise<void>>(() => Promise.resolve()) }));
-vi.mock('./siparis-pdf.ts', async (asil) => ({ ...await asil<object>(), siparisPdfIndir: pdf.indir }));
+const pdf = vi.hoisted(() => ({ indir: vi.fn<(v: KagitVerisi) => Promise<void>>(() => Promise.resolve()), klasore: vi.fn<(v: KagitVerisi) => void>() }));
+vi.mock('./siparis-pdf.ts', async (asil) => {
+  const gercek = await asil<{ siparisPdf: (v: KagitVerisi, id?: number | null) => Promise<Uint8Array> }>();
+  return { ...gercek, siparisPdfIndir: pdf.indir, siparisPdf: (v: KagitVerisi, id?: number | null) => { pdf.klasore(v); return gercek.siparisPdf(v, id); } };
+});
 // 4457: sipariş onayı Carlito ile basılır (yerleşik yazı tipinde Türkçe harf yok); dosya depodan okunur.
 vi.mock('../../ortak/pdf/yazi-tipi.ts', async () => {
   const { testFormYaziTipleri } = await import('./test-yazi-tipi.ts');
@@ -1698,8 +1701,9 @@ describe('Yeni satış siparişi', () => {
 
   it('4026 kayıttan sonra formun PDF\'i siparişin klasörüne kişinin hakkıyla eklenir; fiyatı görmeyende eklenmez', async () => {
     const DOSYACI: Kullanici = { ...FIYATCI, islemler: [...FIYATCI.islemler, 'sayfa.ortak-dosyalar'] };
+    pdf.klasore.mockClear();
     const istekler = sunucuKur(DOSYACI, (yontem, yol) => {
-      if (yontem === 'POST' && yol === '/siparisler/ekle') return json(200, AYRINTI_TASLAK);
+      if (yontem === 'POST' && yol === '/siparisler/ekle') return json(200, { ...AYRINTI_TASLAK, onaylayan: 'ORN Onaylayan' });
       if (yol === `/ortak-dosyalar/kayit/siparis/${String(AYRINTI_TASLAK.id)}`) return json(200, { klasorId: 11 });
       if (yol === `/ortak-dosyalar/kayit/siparis/${String(AYRINTI_TASLAK.id)}/fiyatli-formlar-ac`) return json(200, { klasorId: 12 });
       if (yol === '/dosyalar/eksikler') return json(200, { eksikler: [] });
@@ -1715,6 +1719,8 @@ describe('Yeni satış siparişi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/ortak-dosyalar/klasorler/12/yukle')).toBe(true), { timeout: 5000 });
     expect(istekler.find((i) => i.yol === '/ortak-dosyalar/klasorler/12/yukle')?.govde).toMatchObject({ ad: `Satış siparişi ${AYRINTI_TASLAK.no}.pdf` });
+    // 5820: klasördeki PDF'in "Onaylayan"ı kaydın cevabındandır.
+    expect(pdf.klasore.mock.calls.map(([v]) => v.onaylayan)).toEqual(['ORN Onaylayan']);
     expect(await screen.findByText("Sipariş formunun PDF'i sipariş klasöründe Fiyatlı formlar'a eklendi.")).toBeTruthy();
 
     cleanup();
@@ -2633,7 +2639,7 @@ describe('Teklifler', () => {
     const istekler = kur(mudur, bekleyen);
     ac('/siparisler/teklifler/21');
     fireEvent.click(await screen.findByRole('button', { name: 'Teklifi onayla' }));
-    const NEDEN = /fiyat önceki sürüme göre %12,5 düşük, sınır %10; iskontosuz toplam \D*120\.000,00\D*, sınır \D*100\.000,00/;
+    const NEDEN = /fiyat, önce verilen en yüksek fiyatın %12,5 altında, sınır %10; iskontosuz toplam \D*120\.000,00\D*, sınır \D*100\.000,00/;
     const pencere = await screen.findByRole('dialog', { name: 'Teklifi onayla' });
     expect(within(pencere).getByText(NEDEN)).toBeTruthy();
     expect(screen.getAllByText(NEDEN)).toHaveLength(2);

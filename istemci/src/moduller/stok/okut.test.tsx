@@ -453,7 +453,7 @@ describe('Malzeme penceresinin okuyucusu (372 a)', () => {
     fireEvent.click(within(nav).getByRole('button', { name: /Malzeme iste/ }));
     expect((await within(pencere).findByRole('searchbox', { name: 'Malzeme ara' }) as HTMLInputElement).value).toBe('');
     expect(within(pencere).queryByRole('region', { name: 'Sepetim' })).toBeNull();
-    fireEvent.click(within(nav).getByRole('button', { name: 'Okut' }));
+    fireEvent.click(within(nav).getByRole('button', { name: 'Okut · sepette, 1' }));
     expect(await within(pencere).findByRole('region', { name: 'Sepetim' })).toBeTruthy();
   });
 

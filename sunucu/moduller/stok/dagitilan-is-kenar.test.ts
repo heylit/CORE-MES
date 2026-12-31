@@ -201,4 +201,14 @@ describe('5476 dağıtılan işin kararı, kenar durumlar (gerçek PostgreSQL)',
       if (lotlu) await t.ayarla('stok.uretim-lotu-akisi', null);
     }
   });
+  // Doğrusu 26 serbest ürün ve OP 10'da 9 kırmızıdır: 19 sayan parti, kardeşinin saymadığı 3 sağlamı değil kırmızıyı alır.
+  test('bilinen sınır 5737: payından fazla sayan parti, kardeşin sağlamı dururken kırmızıyı sayar', async () => {
+    for (const lotlu of [true, false]) {
+      const { e, p } = await kur([10, 16], lotlu ? { lotlu: true } : {});
+      await yurut(e, '10ret');
+      for (const op of [20, 30]) for (const [i, n] of [[0, 7], [1, 19]] as const) await say(p[i]!, op, n);
+      assert.deepEqual([await urunleri(p), await halde(10), await halde(20)], [[[7, 0, 0], [16, 0, 3]], [3, 0, 6, 0], BOS], `lotlu ${String(lotlu)}`);
+      if (lotlu) await t.ayarla('stok.uretim-lotu-akisi', null);
+    }
+  });
 });

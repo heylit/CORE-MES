@@ -6,7 +6,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { kuraliKos } from '../../../ekran-testleri/benzetim/denetci/kural.ts';
 import k23, { gecisleriOku } from '../../../ekran-testleri/benzetim/denetci/kurallar/k23-parca-gecisi.ts';
-import { emirBaslat, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, hataliKarariVer, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
 import {
   cncTakimCikisi, devreyeStokYaz, girisKontroluUygula, istasyonLotKarari, kopmaAraParcaCikar, parcaKalitesiniCevir, partiKaliteDurumuYap, smartesFasonOnuYaz, uretimSayimiYansit,
   urunSevkiYansit,
@@ -17,12 +17,15 @@ import type { Dizi } from './elle-payi-ortak.test.ts';
 import { gecenKararOrtami } from './gecen-karar-ortak.test.ts';
 import { hataliLotOrtami, kaliteOrtami } from './hatali-lot-ortak.test.ts';
 import { PARCA_GECISLERI, type GecisIslemi } from './parca-gecisi-kurallar.ts';
+import { basOperasyonOrtami } from './bas-operasyon-ortak.test.ts';
 import { uygunsuzlukKarariOrtami } from './uygunsuzluk-karari-ortak.test.ts';
 
 // ADR 0036 madde 4: tablonun her kutusu burada gerçek kapıdan yazılır. Denemeler sonucu kendileri ölçmez; dosyanın sonunda yazılan geçişler tabloyla iki yönde
 // karşılaştırılır. Kapısı olmayan kutu tabloda kalamaz, tabloda olmayan geçiş yazılamaz.
 type Kutu = `${GecisIslemi} ${'kalite' | 'yer'}: ${string} iken ${string}`;
 const yazilan = new Map<Kutu, string>();
+// Kutusu olmayan, dar bir kuralla izinli geçişler; hepsi aşağıda adıyla yazılıdır.
+const kuralla = new Set<Kutu>();
 // sonra: denemenin hazırlığında kapısız yazılan hareketler okunmaz.
 const gecisleriTopla = async (vt: TestVeritabani['vt'], sonra = 0): Promise<void> => {
   const gecisler = (await gecisleriOku(vt)).filter((g) => g.hareket.id > sonra);
@@ -30,7 +33,9 @@ const gecisleriTopla = async (vt: TestVeritabani['vt'], sonra = 0): Promise<void
     // Geri alma ve geri çevirme asıl geçişin tersidir, kutu yazmaz; hatalıdan dönen ayrılmanın kutusuyla okunur.
     if (g.ters && g.islem !== 'hatali') continue;
     for (const [eksen, [eski, yeni]] of [['kalite', g.kalite], ['yer', g.yer]] as const) {
-      if (eski !== yeni) yazilan.set(`${g.islem} ${eksen}: ${eski} iken ${yeni}`, `hareket ${String(g.hareket.id)} (${g.hareket.tur})`);
+      if (eski === yeni) continue;
+      if (g.kuralla) kuralla.add(`${g.islem} ${eksen}: ${eski} iken ${yeni}`);
+      else yazilan.set(`${g.islem} ${eksen}: ${eski} iken ${yeni}`, `hareket ${String(g.hareket.id)} (${g.hareket.tur})`);
     }
   }
   assert.deepEqual(gecisler.filter((g) => g.fazla > 0n).map((g) => [g.hareket.id, g.islem, g.kalite, g.yer]), [], 'izinsiz geçiş');
@@ -628,10 +633,52 @@ describe('parça geçişleri: kararını beklerken ilerlemiş parça', { timeout
   });
 });
 
+// 5745: parça önceki operasyonun istasyonunda dururken sonraki operasyonda ayrılır; kararı ve geri alması onu işin saydığı istasyona götürür.
+describe('parça geçişleri: önceki istasyonda ayrılan parça', { timeout: 120_000 }, () => {
+  const t = basOperasyonOrtami('stok_gecis_ayri_istasyon'), { adimaBasla, adimaSay, ekle, istek, o, olur, statu, yer } = t;
+  // 35 parça OP 20'de sayılır, 3'ü OP 30'un istasyonuna gider, 5'i OP 30'da ayrılır.
+  const kur = async (sayilan: number): Promise<{ e: number; kayit: number; bitir: () => Promise<void> }> => {
+    const e = await t.ac({ es: true, lotlu: true, baslat: 10 }), ist = await t.istasyon('talasli'), hal = statu.get(20)!;
+    if ((await o().sahip.tek('SELECT 1 FROM recete_rota_statu WHERE id = $1 AND operasyon_id IS NULL', [hal])) !== null) {
+      const op = await ekle('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) SELECT malzeme_id, 20, min(id) FROM rota_revizyonu WHERE malzeme_id = (SELECT malzeme_no FROM uretim_emri WHERE id = $1) GROUP BY 1 RETURNING id', [e.id]);
+      await o().sahip.sorgu('UPDATE recete_rota_statu SET operasyon_id = $1 WHERE id = $2', [op, hal]);
+    }
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET operasyon_id = (SELECT operasyon_id FROM recete_rota_statu WHERE id = $2) WHERE uretim_emri_id = $1 AND op_no = 20', [e.id, hal]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = $2, makine_id = $3 WHERE uretim_emri_id = $1 AND op_no = 30', [e.id, ist.id, ist.makine]);
+    const bitir = async (op: number): Promise<void> => t.bitir(e.id, await t.isEmriNo(e.id, op));
+    await adimaSay(e, 10, 35);
+    await bitir(10);
+    await adimaBasla(e, 20);
+    await adimaSay(e, 20, 35);
+    await bitir(20);
+    const { teslim } = await olur(istek<{ teslim: { id: number; surum: number } }>('yonetici', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: yer.hm, miktar: '3', statuId: hal, partiId: e.parti, kaynak: { konumId: yer.freze.konum }, hedef: { istasyonId: ist.id }, uretimEmriId: e.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID() }));
+    await olur(istek('alan', 'POST', `/stok/teslimler/${String(teslim.id)}/teslim-al`, { surum: teslim.surum, alinan: '3' }));
+    await adimaBasla(e, 30);
+    const { kayitId } = await olur(istek<{ kayitId: number }>('operator', 'POST', `/uretim-emirleri/${String(e.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: 5, isEmriId: await t.isEmriNo(e.id, 30) }));
+    if (sayilan > 0) await adimaSay(e, 30, sayilan);
+    return { e: e.id, kayit: kayitId, bitir: () => bitir(30) };
+  };
+  const yerDegisen = async (e: number): Promise<string[]> => (await gecisleriOku(o().vt)).filter((g) => g.kuralla && (g.hareket.uretimEmriId === e)).map((g) => `${g.islem} ${g.kalite.join('>')} ${g.yer.join('>')}`);
+  test('eksiye sayılmış parçanın ayrılması geri alınır, iş biter: parça eksinin yerine geçer', async () => {
+    const { e, kayit, bitir } = await kur(35);
+    await olur(istek('operator', 'POST', `/uretim-emirleri/${String(e)}/hatali-kayitlari/${String(kayit)}/iptal`, { gerekce: 'ORN yanlış girildi' }));
+    await bitir();
+    assert.deepEqual(await yerDegisen(e), ['emir serbest>serbest islenmis>sirada']);
+  });
+  for (const karar of ['kabul', 'sartli_kabul'] as const) test(`ayrılan parça ${karar}: kendi hâliyle işin istasyonuna gider, kalitesi orada değişir`, async () => {
+    const { e, kayit } = await kur(0), kisi = await t.kisi('yonetici');
+    await o().vt.tx((db) => hataliKarariVer(db, kisi, kayit, { karar, not: 'ORN not', ncrKimlik: null }));
+    assert.ok((await yerDegisen(e)).includes('kalite karar_bekliyor>karar_bekliyor islenmis>sirada'));
+  });
+  test('buraya kadar izinsiz geçiş yok', async () => { await gecisleriTopla(o().vt); });
+});
+
 test('tablo, gerçek kapılardan yazılan geçişlerdir: fazlası da eksiği de yok', () => {
   const tablo = new Set(tablodaki());
   assert.deepEqual({
     'yazıldı, tabloda yok (geçiş doğruysa kutusu eklenir)': [...yazilan].filter(([k]) => !tablo.has(k)).map(([k, h]) => `${k}, ${h}`),
     'tabloda var, hiçbir kapı yazmadı (denemesi eklenir ya da kutusu silinir)': [...tablo].filter((k) => !yazilan.has(k)),
   }, { 'yazıldı, tabloda yok (geçiş doğruysa kutusu eklenir)': [], 'tabloda var, hiçbir kapı yazmadı (denemesi eklenir ya da kutusu silinir)': [] });
+  assert.deepEqual([...kuralla].sort(), ['emir yer: islenmis iken sirada', 'kalite yer: islenmis iken sirada', 'kalite yer: sirada iken islenmis'], 'dar kuralla izinli geçişler');
 });

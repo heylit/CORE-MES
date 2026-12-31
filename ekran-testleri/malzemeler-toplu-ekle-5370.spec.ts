@@ -221,11 +221,11 @@ test('açılan kartlara PDF ve STEP adındaki resim no ile bağlanır, "Yükle" 
   await expect(page.getByText('2 malzeme taslağa düştü.')).toBeVisible();
   const l = await kartlar(page, iz);
   try {
-    await page.getByRole('button', { name: 'STEP ve PDF ekle' }).click();
-    const pencere = page.getByRole('dialog', { name: 'STEP ve PDF ekle' });
+    await page.getByRole('button', { name: '3B model ve PDF ekle' }).click();
+    const pencere = page.getByRole('dialog', { name: '3B model ve PDF ekle' });
     const dosya = (name: string, metin: string) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(metin) });
     const step = `ISO-10303-21;\nHEADER;\nFILE_NAME('${iz}');\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n`;
-    await pencere.getByLabel('PDF ve STEP dosyalarını seç').setInputFiles([dosya(`${iz}-10_B.pdf`, `%PDF-1.4\n%${iz}\n%%EOF\n`), dosya(`${iz}-100.step`, step), dosya(`${iz}-1000.pdf`, `%PDF-1.4\n%${iz}x\n%%EOF\n`)]);
+    await pencere.getByLabel('PDF, STEP ve IGES dosyalarını seç').setInputFiles([dosya(`${iz}-10_B.pdf`, `%PDF-1.4\n%${iz}\n%%EOF\n`), dosya(`${iz}-100.step`, step), dosya(`${iz}-1000.pdf`, `%PDF-1.4\n%${iz}x\n%%EOF\n`)]);
     await expect(pencere.getByText('2 dosya hazır, 1 dosya kart bekliyor.')).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     await pencere.getByRole('button', { name: 'Yükle (2)' }).click();

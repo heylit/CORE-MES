@@ -260,7 +260,13 @@ const takvimleriOku = (db: Db, simdi: number, istekler: readonly TakvimKaynagi[]
 function takvimleriCevir(okunan: Awaited<ReturnType<typeof takvimleriOku>>, simdi: number) {
   const takvimler = new Map<string, Aralik[] | null>();
   const takvimsizKapali = new Map<string, Aralik[]>();
-  const dakikasi = (iso: string) => (Date.parse(iso) - simdi) / DK;
+  // Aynı düzendeki kaynakların anları aynıdır: her an bir kez çözülür.
+  const dakikalar = new Map<string, number>();
+  const dakikasi = (iso: string): number => {
+    let x = dakikalar.get(iso);
+    if (x === undefined) dakikalar.set(iso, x = (Date.parse(iso) - simdi) / DK);
+    return x;
+  };
   for (const [anahtar, t] of okunan) {
     const tanimsiz = vardiyasiTanimsiz(t);
     takvimler.set(anahtar, tanimsiz || t === null ? null : t.araliklar.map((a) => ({ baslangic: dakikasi(a.baslangic), bitis: dakikasi(a.bitis) })));
@@ -521,7 +527,8 @@ export interface PlanMotoruIstegi extends PlanBenzetimi {
   // B-2482-11: kuyrukta olmayan ek adımın aday tezgâhları (yalnız 'yeni' kip); motor birini seçer, süre adımın kendi süresidir.
   ekAdimlar?: { anahtar: string; ad: string; oncul: string | null; ardil: string | null; ayarDk: number; birimDk: number; adet: number; adaylar?: { makineId: string; ayarDk: number; birimDk: number }[] }[];
   // 1202: kuyruk işinin önündeki bitmemiş fasonun kalan süresi (gün); motor rota ve emir fasonunu kendisi bilir, ek adımın fasonunu bilmez.
-  fasonBekleme?: { anahtar: string; gun: number; muayeneGun?: number }[];
+  // onculler: beklemenin ardında olduğu işler; alt parçanınki kendi siparişinin sonunda bekletilir (5782).
+  fasonBekleme?: { anahtar: string; gun: number; muayeneGun?: number; onculler?: { anahtar: string | null; gun: number; muayeneGun: number; gecilen: string[] }[] }[];
   // 1888 b: kişi kuyrukları yalnız 'yeni' kipte (motor önerisi) gider; kişinin el tezgâhında dizilir (motor/emirler.betik).
   kisiKuyruklari?: { kisiId: number; anahtarlar: string[] }[];
   kisiAdaylari?: { anahtar: string; kisiIdler: number[] }[];
@@ -1038,20 +1045,25 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
   const kisiSabitleri = sabitParcalar.flatMap(({ kaynak, ...x }) => (kaynak.tur === 'kisi' ? [{ ...x, kisiId: kaynak.id }] : []));
   // 690 b: parti kolu bağı motora öncül olarak gider.
   const isler = [...b.isler.values()];
-  const baglar = [...partiBaglari(isler)].flatMap(([id, onculler]) => onculler.flatMap((o) => {
+  const baglar: { anahtar: string; oncul: string }[] = [...partiBaglari(isler)].flatMap(([id, onculler]) => onculler.flatMap((o) => {
     const a = anahtarOf(id), oncul = anahtarOf(o);
     return a === null || oncul === null ? [] : [{ anahtar: a, oncul }];
   }));
   // Sabit duran ek adım da gider: motor onu rotadan bilmez, bilmezse ardılı onun bitişini beklemez (4880).
   const emirleri = new Set([...hepsi, ...adayli.keys()].map((id) => b.isler.get(id)!.uretimEmriId));
   const sabitEkler = [...new Set(sabitParcalar.map((x) => isOf.get(x.anahtar)))].flatMap((i) => (i !== undefined && !motorunAdimi(b, i) && emirleri.has(i.uretimEmriId) ? [i.id] : []));
-  const ekAdimlar = ekAdimlari(b, [...hepsi, ...adayli.keys(), ...sabitEkler], anahtarOf, adayli);
+  const ekler0 = [...hepsi, ...adayli.keys(), ...sabitEkler];
+  const ekAdimlar = ekAdimlari(b, ekler0, anahtarOf, adayli);
+  baglar.push(...digerArdillar(b, ekler0, anahtarOf));
   // 1202: fason dönüşünü bekleyen adım (bağımsız değilse; motorsuz yoldaki enErken gibi).
   const fasonBekleme = hepsi.flatMap((id) => {
     const i = b.isler.get(id)!;
     const muayeneGun = i.muayeneBekleGun ?? 0;
-    return i.bagimlilik !== 'bagimsiz' && (i.fasonBekleGun ?? 0) > 0
-      ? [{ id, anahtar: anahtarOf(id)!, gun: i.motorBekleGun ?? i.fasonBekleGun!, ...(muayeneGun > 0 ? { muayeneGun } : {}) }] : [];
+    const gun = i.motorBekleGun ?? (i.bagimlilik === 'bagimsiz' ? 0 : i.fasonBekleGun ?? 0);
+    return gun > 0
+      ? [{ id, anahtar: anahtarOf(id)!, gun, ...(muayeneGun > 0 ? { muayeneGun } : {}),
+          onculler: (i.fasonOnculleri ?? []).map((o) => ({ anahtar: o.isEmriId !== null && b.isler.has(o.isEmriId) ? anahtarOf(o.isEmriId) : null, gun: o.gun, muayeneGun: o.muayeneGun,
+            gecilen: o.gecilen.map((n) => `${i.emirNo}|${String(n)}`) })) }] : [];
   });
   // 4730: motor hedefi 0 olan adıma sıfır süreli yer verir (ardılı onu beklemez); o yer yazılmaz, adım nedeniyle yerleşmemiş kalır.
   const hedefsizYer = (id: number): boolean => {
@@ -1280,6 +1292,14 @@ function ekAdimlari(
         ...(aday.length > 0 ? { adaylar: aday.map((m) => ({ makineId: String(m), ayarDk, birimDk })) } : {}),
       }];
     });
+}
+// 5789: ek adımı bekleyen adım birden çoksa (iki alt parçanın önüne konan iş) ilki ekAdimlari'nda ardıldır, ötekiler ayrı bağla bekler.
+function digerArdillar(b: Baglam, idler: readonly number[], anahtarOf: (id: number) => string | null): { anahtar: string; oncul: string }[] {
+  return idler.map((id) => b.isler.get(id)!).filter((i) => !motorunAdimi(b, i)).flatMap((i) => {
+    const oncul = anahtarOf(i.id);
+    const ardillar = [...b.isler.values()].filter((x) => x.uretimEmriId === i.uretimEmriId && x.sira > i.sira && icOnculler(b.isler, x).some((o) => o.is.id === i.id));
+    return oncul === null ? [] : ardillar.sort((x, y) => x.sira - y.sira).slice(1).flatMap((x) => { const anahtar = anahtarOf(x.id); return anahtar === null ? [] : [{ anahtar, oncul }]; });
+  });
 }
 // 4869, 4880: vardiyası tanımsız tezgâhta ya da vardiyası seçilmemiş kişide süren işin bitişi bilinmez; yeri verilmez, sonraki adımı bekler.
 const surenKaynagi = (b: Baglam, i: Is): Kaynak | null => b.fiili.get(i.id) ?? i.kaynak;

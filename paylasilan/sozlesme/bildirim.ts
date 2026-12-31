@@ -286,7 +286,7 @@ const ELLE_TANIMLI_TURLER = {
   },
   // 4868: arabasındaki isteği başka depocu alınca eski sahibine.
   'stok.araba-devralindi': {
-    baslik: 'Arabandaki malzemeyi başkası aldı', onem: 'uyari', alanIslemler: [], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Sepetindeki malzemeyi başkası aldı', onem: 'uyari', alanIslemler: [], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
   },
   // 3596: gerçekleşen iş olayları (varsayılan kapalı, 3478-2 a). Mal kabul belge başına bir kez satın almaya; yapan kendisi almaz.
   'stok.mal-kabul-yapildi': {

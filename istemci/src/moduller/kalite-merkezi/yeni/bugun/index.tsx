@@ -43,6 +43,7 @@ import { olculenMetni, olcuOzeti, olcuSiniri } from './olcum-kurallari.ts';
 import '../dof/dof.css';
 import '../ncr/ncr.css';
 import '../uygunsuzluk/uygunsuzluk.css';
+import { YenidenBaslatPenceresi } from '../emirler/YenidenBaslat.tsx';
 import './bugun.css';
 
 // Sıradaki işe geçmeden liste yenilenir ki başkasının bitirdiği iş açılmasın; cevap gelmezse eldeki listeyle geçilir.
@@ -180,6 +181,7 @@ export function Bugun({ veri, yetki, git }: EkranOzellikleri) {
         ...BOS, anahtar: `g:${g.kimlik}`, kategori: g.kategori, konu: g.konu, alt: g.olay === undefined ? null : bos(g.kayit), ayrinti: bos(`${g.kayit ?? ''} ${g.alt}`), parcaNo: bos(g.parca), parcaAd: bos(g.parcaAd), lot: bos(g.lot), miktar: bos(g.miktar), kimde: bos(g.kisi),
         termin: g.termin ?? null, beklemeMs: g.bekleyenGun === undefined ? null : g.bekleyenGun * GUN_MS, yalnizGun: true,
         ...(e.tur === 'formOnayi' ? { panel: (a) => <FormOnayi kayit={e.kayit} formuAc={() => { git('kayitlar', { ac: e.kayit._id }); }} {...a} /> }
+          : e.tur === 'yenidenBaslat' ? { yerinde: (kapat) => <YenidenBaslatPenceresi parcaNo={e.parcaNo} kapat={kapat} /> }
           : { yerinde: (kapat) => (g.olay === undefined ? <GorevPaneli gorev={g} yap={() => { uygula(e); }} sil={muayeneSil(g.muayene, kapat)} kapat={kapat} /> : olayPenceresi(g.olay, kapat)) }),
       };
     }),
@@ -245,7 +247,6 @@ export function Bugun({ veri, yetki, git }: EkranOzellikleri) {
   const yeni = (tur: string) => () => { git('kayitlar', { ac: YENI_KAYIT, on: { tur } }); };
   const yeniler: MenuOgesi[] = [
     { anahtar: 'olcum', baslik: 'Emirsiz ölçüm', simge: 'ruler', sec: yeni('muayene') },
-    { anahtar: 'lot', baslik: 'Lot kabul', simge: 'scan', sec: yeni('lot') },
     { anahtar: 'belge', baslik: 'Belge yükle', simge: 'upload', sec: yeni('belge') },
     { anahtar: 'form', baslik: 'Form doldur', simge: 'edit', sec: yeni('form-sec') },
     { anahtar: 'resim', baslik: 'Resim ya da model yükle', simge: 'cube', sec: () => { git('parcalar', { ac: YENI_KAYIT, on: { tur: 'resim' } }); } },

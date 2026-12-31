@@ -1,5 +1,6 @@
 // 5476 ve 5720'nin ortak kurulumu: OP 10'u bitmiş, bir bölümü kararını bekleyen iş partilere dağıtılır; partiler OP 20 ve OP 30'u kendileri yapar.
 // Veriler uydurmadır (ORN-).
+import assert from 'node:assert/strict';
 import { before } from 'node:test';
 import { emirBitir, operatorTerminaliyle } from '../uretim-emirleri/disari.ts';
 import type { BasIsi } from './bas-operasyon-ortak.test.ts';
@@ -60,5 +61,19 @@ export function dagitilanIsOrtami(onek: string) {
     const s = await t.o().vt.sorgu<{ e: number; m: number }>('SELECT uretim_emri_id::int AS e, sum(miktar)::float AS m FROM stok_rezerve WHERE malzeme_id = $1 AND statu_id = $2 GROUP BY 1', [t.yer.hm, t.statu.get(op)!]);
     return l.map((p) => s.find((x) => x.e === p.id)?.m ?? 0);
   };
-  return { ...t, ayrilanlar, bitirBekleyerek, bol, dagit, kur, partisi, say, sayilan, urunleri, yap };
+  // Partilerin ürünü toplam: [serbest, şartlı, bekleyen, red].
+  const urunToplami = async (p: readonly Emir[]): Promise<number[]> => {
+    const s = await t.o().vt.sorgu<{ q: string; m: number }>(
+      `SELECT b.kalite_durumu AS q, sum(b.miktar)::float AS m FROM stok_bakiye b JOIN stok_parti x ON x.id = b.parti_id
+        WHERE x.uretim_emri_id = ANY($1::int[]) AND b.malzeme_id <> $2 GROUP BY 1`, [p.map((x) => x.id), t.yer.hm]);
+    return ['serbest', 'sartli', 'karar_bekliyor', 'red'].map((q) => s.find((x) => x.q === q)?.m ?? 0);
+  };
+  // Partiler dağıtıldıktan sonra 9 parça reddedilir, OP 10'dayken bir bölümü şartlı, bir bölümü şartsız kabul edilir.
+  const kabulluKur = async (adetler: readonly number[], g: BasIsi & { sartli: number; serbest?: number }): Promise<{ e: Emir; p: Emir[] }> => {
+    const { sartli, serbest = 0, ...is } = g, k = await kur(adetler, is);
+    await t.yurut(k.e, '10ret');
+    for (const [hedef, adet] of [['serbest', serbest], ['sartli', sartli]] as const) if (adet > 0) assert.equal(await t.araCevir(k.e, 10, hedef, adet, 'red'), adet);
+    return k;
+  };
+  return { ...t, ayrilanlar, bitirBekleyerek, bol, dagit, kabulluKur, kur, partisi, say, sayilan, urunleri, urunToplami, yap };
 }

@@ -25,7 +25,7 @@ import { aileSiniri, emrinDuranEksisi, emrinSatirPayi, emrinStatuPayi } from './
 import { hesapKapsaminda } from './adim-okumasi.ts';
 import type { ParcaHali } from './isin-payi.ts';
 import { adimGirdiPayi, adimStatusu } from './adim-plani.ts';
-import { type MirasKabulu, adimHedefi, adimSayilanlari, kabulYok } from './miras.ts';
+import { type MirasKabulu, adimHedefi, adimSayilanlari, kabulYok, kararlarinEksisi } from './miras.ts';
 import { musteriyeGore } from './parti-sahibi.ts';
 import { emrinHakki, rezerveDegistir, stokHakki } from './rezerve.ts';
 import {
@@ -156,7 +156,26 @@ async function gorunmeyenPay(db: Db, y: UretimYazimi, yer: { malzemeId: number; 
   const ortulu = (await ortuluParcalar(db, [yer.malzemeId]))(yer, emirler, gorunen);
   if (ortulu >= eksik) return eksik;
   const kalan = eksik - ortulu - await mirastan();
-  return kalan <= 0n ? ortulu : ortulu + await hesapKapsaminda(db, () => fazlaninOrttugu(db, y, yer, kalan, gorunen + ortulu));
+  if (kalan <= 0n) return ortulu;
+  return ortulu + await hesapKapsaminda(db, async () => {
+    const karardan = await kararinOrttugu(db, y, yer, kalan, gorunen + ortulu);
+    return karardan + (karardan >= kalan ? 0n : await fazlaninOrttugu(db, y, yer, kalan - karardan, gorunen + ortulu + karardan));
+  });
+}
+// 5739: kardeşin ayırdığı parçanın kararı, önceki operasyonu sayılmadan verilince eksi bırakır; kardeş sayınca kapanır. O arada işin kendi parçası
+// satırda eksik görünür: işin (ayırdıklarıyla) bıraktığı, o eksinin örttüğü kadar alınır.
+async function kararinOrttugu(db: Db, y: UretimYazimi, yer: { malzemeId: number; konumId: number; statuId: number | null }, eksik: bigint, alinan: bigint): Promise<bigint> {
+  if (yer.statuId === null || y.parcaninAdimi !== undefined) return 0n;
+  const eksiler = await kararlarinEksisi(db, y.uretimEmriId, yer.malzemeId, yer.statuId);
+  if (eksiler.oteki <= 0n) return 0n;
+  const { uyeler } = await emirAilesi(db, [y.uretimEmriId]), kendi = [y.uretimEmriId, ...await emrinBirlesmisKollari(db, y.uretimEmriId), ...eksiler.kendiKollari];
+  let duran = 0n, isin = 0n;
+  for (const n of await sorgular.satirdakiOtekiNetler(db, { ...yer, partiId: null, statuId: yer.statuId, emirler: [] })) {
+    if (uyeler.includes(n.uretimEmriId)) duran += binde(n.net);
+    if (kendi.includes(n.uretimEmriId)) isin += binde(n.net);
+  }
+  const acilan = [duran + eksiler.oteki, isin].reduce((a, b) => (b < a ? b : a)) - alinan;
+  return acilan <= 0n ? 0n : [acilan, eksiler.oteki, eksik].reduce((a, b) => (b < a ? b : a));
 }
 async function fazlaninOrttugu(db: Db, y: UretimYazimi, yer: { malzemeId: number; konumId: number; statuId: number | null }, eksik: bigint, alinan: bigint): Promise<bigint> {
   const { malzemeId, konumId, statuId } = yer;
@@ -391,18 +410,21 @@ async function baskaEmrinPayiKarsilar(db: Db, y: UretimYazimi, malzemeId: number
   return await topla(true) - await topla(false) >= eksik;
 }
 // Elle girişte engel listeye girer; terminalde iz aynı işlemde yazılır ve operatöre sayım cevabında uyarı döner (sayım durmaz).
-// duran (5401): eksiğin, teslim alınmadan durduğu yerden düşülecek kadarı.
+// duran (5401): eksiğin, teslim alınmadan durduğu yerden düşülecek kadarı. kardesten (5729): kardeş partinin şartlı kabul edilmiş parçasından alınacak kadarı.
+export interface EksigiKarsilayan { duran: bigint; kardesten: bigint }
 export async function eksikGirdiyiGec(
-  db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, ilkAdim: boolean, eylem: 'sayim' | 'hurda', duran = 0n,
+  db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, ilkAdim: boolean, eylem: 'sayim' | 'hurda', { duran, kardesten }: EksigiKarsilayan = { duran: 0n, kardesten: 0n },
 ): Promise<boolean> {
   const kart = await malzemeOzeti(db, malzemeId);
   const girdi = `${ilkAdim ? 'Hammadde' : 'Önceki adımın parçası'} (${kart?.kod ?? kart?.ad ?? `#${String(malzemeId)}`}) istasyonda ${bindenMetin(eksik)} eksik`;
-  const nasil = (eksiye: string, durandan: string): string =>
-    (duran === 0n ? eksiye : duran === eksik ? `teslim alınmamış, ${durandan}` : `${bindenMetin(duran)} teslim alınmamış, ${durandan}; ${bindenMetin(eksik - duran)} ${eksiye}`);
-  const gecis = await malzemeYokGec(db, `${girdi}; ${nasil('istasyonda eksiye düşer', 'durduğu yerden düşülür')}.`, { uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, kisiId: y.kisiId, eylem },
+  // Tek neden bütün eksiği karşılıyorsa miktarı yeniden yazılmaz.
+  const nasil = (eksiye: string, durandan: string, alinir: string): string =>
+    ([[duran, `teslim alınmamış, ${durandan}`], [kardesten, `işin öteki partisindeki şartlı kabul edilmiş parçadan ${alinir}`], [eksik - duran - kardesten, eksiye]] as const)
+      .filter(([miktar]) => miktar > 0n).map(([miktar, metin]) => (miktar === eksik ? metin : `${bindenMetin(miktar)} ${metin}`)).join('; ');
+  const gecis = await malzemeYokGec(db, `${girdi}; ${nasil('istasyonda eksiye düşer', 'durduğu yerden düşülür', 'alınır')}.`, { uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, kisiId: y.kisiId, eylem },
     { kaliteKarari: y.parcaninAdimi !== undefined, baskaEmrinParcasi: () => baskaEmrinPayiKarsilar(db, y, malzemeId, statuId, eksik, !ilkAdim) });
   if (gecis === 'terminal') {
-    y.uyarilar?.add(`${girdi}; ${nasil('eksiye düştü, stok düzeltecek', 'durduğu yerden düşüldü')}.${await buradakiArtanNotu(db, { malzemeId, statuId, konumId: y.konumId }, y.uretimEmriId)}`);
+    y.uyarilar?.add(`${girdi}; ${nasil('eksiye düştü, stok düzeltecek', 'durduğu yerden düşüldü', 'alındı')}.${await buradakiArtanNotu(db, { malzemeId, statuId, konumId: y.konumId }, y.uretimEmriId)}`);
   }
   return gecis !== null;
 }

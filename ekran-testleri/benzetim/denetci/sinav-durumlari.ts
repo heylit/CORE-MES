@@ -6,7 +6,8 @@ import type { OrnekCevaplar, OrnekSatir, OrnekVeri } from './ornek-veri.ts';
 // o zaman hepsi yazılır. Boş liste, kurala uyan ama uymuyor sanılabilecek durumdur: yanlış alarm sınavı.
 // not: kuralın ihlal saymadan söylemesi gereken satır.
 // cevap: sunucunun örnek cevabını değiştirir; yazılı olduğu durumda sunucuyu okuyan kurallar da koşar.
-export interface SinavDurumu { ad: string; boz: (v: OrnekVeri) => void; cevap?: (c: OrnekCevaplar) => void; yanan: Record<string, Bulgu[]>; not?: Record<string, string> }
+// denenmeyen: bozulan veride bakacak kayıt bulmaması beklenen kurallar.
+export interface SinavDurumu { ad: string; boz: (v: OrnekVeri) => void; cevap?: (c: OrnekCevaplar) => void; yanan: Record<string, Bulgu[]>; not?: Record<string, string>; denenmeyen?: readonly string[] }
 
 const satirlari = (v: OrnekVeri, tablo: string): OrnekSatir[] => {
   const t = v[tablo];
@@ -64,9 +65,15 @@ function kartliRota(v: OrnekVeri, revizyonId: number, ...operasyonlar: number[])
     ekle(v, 'rota_adim_ciktisi', { adim_id: i + 1, cikti_malzeme_id: 3 });
   }
 }
-// Biten emrin 1 adetlik kolu birleşmeden iptal edildi; taşlamada duran parça sayısı verilir.
-function iptalKolunParcasi(v: OrnekVeri, duran: number): void {
-  ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-1/3', malzeme_no: 2, adet: 1, durum: 'iptal', ust_emir_id: 1 });
+// Biten emrin OP 10'u 9 adet sayıldı; OP 20'de ayrılan hurdanın hammaddesi tornadan, statüsüz çıktı.
+function hamdanHurda(v: OrnekVeri): void {
+  yaz(v, 'uretim_sayimi', 1, { adet: 9 });
+  for (const id of [5, 6]) yaz(v, 'stok_hareketi', id, { miktar: 22.5 });
+  yaz(v, 'stok_hareketi', 8, { kaynak_konum_id: 3, kaynak_statu_id: null });
+}
+// Biten emrin 1 adetlik kolu birleşmeden iptal edildi ya da sürüyor; taşlamada duran parça sayısı verilir.
+function iptalKolunParcasi(v: OrnekVeri, duran: number, durum = 'iptal'): void {
+  ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-1/3', malzeme_no: 2, adet: 1, durum, ust_emir_id: 1 });
   yaz(v, 'stok_hareketi', 11, { miktar: 22.5 - duran * 2.5 });
   ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 5, parti_id: 1, statu_id: 2, kalite_durumu: S, miktar: duran * 2.5 });
 }
@@ -132,6 +139,15 @@ function tornadaIkinciLot(v: OrnekVeri, miktar: number, emir: number | null, kon
   ekle(v, 'stok_parti', { id: 3, malzeme_id: 1, lot_no: 'L3' });
   ekle(v, 'stok_hareketi', { id: 105, tur: 'giris', giris_kaynagi: 'sayim', malzeme_id: 1, parti_id: 3, hedef_konum_id: konum, hedef_kalite_durumu: S, miktar, onayli_eksi: false, uretim_emri_id: emir, zaman: '2026-01-07T07:00:00Z' });
   ekle(v, 'stok_bakiye', { id: 12, malzeme_id: 1, konum_id: konum, parti_id: 3, statu_id: null, kalite_durumu: S, miktar });
+}
+// BNZ-3 bir parçasını kimsenin olmayan L4 lotundan işledi; parça tornada, OP 10'dan çıkmış duruyor.
+function ortakLottanIslenen(v: OrnekVeri): void {
+  const satir = { malzeme_id: 1, parti_id: 4, miktar: 2.5, onayli_eksi: false, hedef_konum_id: 3, hedef_kalite_durumu: S };
+  ekle(v, 'stok_parti', { id: 4, malzeme_id: 1, lot_no: 'L4' });
+  ekle(v, 'stok_hareketi', { ...satir, id: 106, tur: 'giris', giris_kaynagi: 'sayim', zaman: '2026-01-07T06:00:00Z' },
+    { ...satir, id: 107, tur: 'transfer', kaynak_konum_id: 3, kaynak_kalite_durumu: S, hedef_statu_id: 3, uretim_emri_id: 5, zaman: '2026-01-07T06:30:00Z' });
+  ekle(v, 'uretim_sayimi', { id: 101, emir_id: 5, is_emri_id: 51, tur: 'saglam', adet: 1, duzeltme: false, kaynak: 'terminal', istasyon_id: 3, zaman: '2026-01-07T06:30:00Z' });
+  ekle(v, 'stok_bakiye', { id: 13, malzeme_id: 1, konum_id: 3, parti_id: 4, statu_id: 3, kalite_durumu: S, miktar: 2.5 });
 }
 // Lotsuz sarf malzemesinin 6 sı BNZ-2 için raftan yola çıkmıştı; yoldayken 2 si aynı raftan sayıldı.
 function yoldaykenSayilan(v: OrnekVeri, emir: number, zaman: string, hareket: OrnekSatir = {}): void {
@@ -486,6 +502,27 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K4: [b('emir BNZ-1, OP 10, BNZ-HAM', '25 (10 adet x 2.5)', '30')] },
   },
   {
+    ad: 'K3: OP 10 9 adetle bitirildi, OP 20 parçası hurda oldu ve hammaddeden harcandı (5739); harcama K4 değildir',
+    boz(v) { hamdanHurda(v); },
+    yanan: { K3: [b('emir BNZ-1, OP 20', 'en çok giren 9', '10 (sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)')] },
+  },
+  {
+    ad: 'K3, K4: OP 10 8 adetle bitirildi, OP 20 bir hurda bir de fazla sağlam saydı; hammadde beklentisine yalnız hurda girer (5739)',
+    boz(v) { hamdanHurda(v); yaz(v, 'uretim_sayimi', 1, { adet: 8 }); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 20', 'en çok giren 8', '10 (sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)')],
+      K4: [b('emir BNZ-1, OP 10, BNZ-HAM', '22.5 (9 adet x 2.5)', '25')],
+    },
+  },
+  {
+    ad: 'K3, K4: aynı işte OP 10 sürüyor; sayılacak parça varken hurda hammaddeden düştü',
+    boz(v) { hamdanHurda(v); yaz(v, 'uretim_emirleri_is_emri', 11, { durum: 'calisiyor' }); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 20', 'en çok giren 9', '10 (sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)')],
+      K4: [b('emir BNZ-1, OP 10, BNZ-HAM', '22.5 (9 adet x 2.5)', '25')],
+    },
+  },
+  {
     ad: 'K4: emre elle verilen fazla malzeme ihlal değildir (K-1 a)',
     boz(v) {
       ekle(v, 'stok_hareketi', { id: 101, tur: 'cikis', cikis_nedeni: 'uretime_sarf', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 2, kaynak_kalite_durumu: S, miktar: 5, onayli_eksi: false, uretim_emri_id: 1 });
@@ -789,6 +826,44 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: {},
   },
   {
+    ad: 'iş önce ortak lottan harcadı, sonra ihtiyacından fazlasını getirdi; fazlası başka işe harcandı, ihlal değildir (5786)',
+    boz(v) { tornadaHarcanan(v); hammaddeIsteyen(v, 2); ortakLottanIslenen(v); tornadaIkinciLot(v, 2.5, 5); },
+    yanan: {},
+  },
+  {
+    ad: 'K6: iş ortak lottan harcadı ama getirdiğinin hepsine ihtiyacı var (5786)',
+    boz(v) { tornadaHarcanan(v); hammaddeIsteyen(v, 3); ortakLottanIslenen(v); tornadaIkinciLot(v, 2.5, 5); },
+    yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 25.000 (kendi parçası) + 0.000 (emirsiz)', '27.500')] },
+  },
+  {
+    ad: 'K6: getirilen fazla görünür ama işin kolu onu bekliyor (5786)',
+    boz(v) {
+      tornadaHarcanan(v); hammaddeIsteyen(v); tornadaIkinciLot(v, 2.5, 5);
+      ekle(v, 'uretim_emri', { id: 6, emir_no: 'BNZ-3/1', malzeme_no: 2, adet: 1, durum: 'planli', ust_emir_id: 5 });
+      ekle(v, 'uretim_emirleri_is_emri', { id: 61, uretim_emri_id: 6, sira: 1, op_no: 10, operasyon_id: 201, tur: 'rota', durum: 'bekliyor', fason_firmasiz: false, kontrol_disi: false });
+      ekle(v, 'uretim_emirleri_is_emri_bileseni', { id: 4, is_emri_id: 61, malzeme_no: 1, miktar: 2.5 });
+    },
+    yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 25.000 (kendi parçası) + 0.000 (emirsiz)', '27.500')] },
+  },
+  {
+    ad: 'K6: iş ihtiyacından fazla harcamış; fazla harcadığı, başka işten aldığını karşılamaz (5786)',
+    boz(v) { tornadaHarcanan(v); hammaddeIsteyen(v, 2); tornadaIkinciLot(v, 2.5, 4);
+      ekle(v, 'stok_hareketi', { id: 108, tur: 'cikis', cikis_nedeni: 'uretime_sarf', malzeme_id: 1, parti_id: 3, kaynak_konum_id: 3, kaynak_kalite_durumu: S, miktar: 2.5, onayli_eksi: false, uretim_emri_id: 5, zaman: '2026-01-07T10:00:00Z' });
+      sil(v, 'stok_bakiye', 12);
+    },
+    yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 25.000 (kendi parçası) + 0.000 (emirsiz)', '27.500'), b('BNZ-HAM, TORNA, lot L3, emir BNZ-3', 'en çok 0 (kendi parçası) + 0 (emirsiz)', '2.500')] },
+  },
+  {
+    ad: 'birleşen kolun ihtiyacı üst işindir, ikinci kez sayılmaz; işin fazlası başka işe harcandı, ihlal değildir (5786)',
+    boz(v) {
+      tornadaHarcanan(v); hammaddeIsteyen(v); tornadaIkinciLot(v, 2.5, 5);
+      ekle(v, 'uretim_emri', { id: 6, emir_no: 'BNZ-3/1', malzeme_no: 2, adet: 1, durum: 'iptal', ust_emir_id: 5, birlestigi_emir_id: 5 });
+      ekle(v, 'uretim_emirleri_is_emri', { id: 61, uretim_emri_id: 6, sira: 1, op_no: 10, operasyon_id: 201, tur: 'rota', durum: 'tamam', fason_firmasiz: false, kontrol_disi: false });
+      ekle(v, 'uretim_emirleri_is_emri_bileseni', { id: 4, is_emri_id: 61, malzeme_no: 1, miktar: 2.5 });
+    },
+    yanan: {},
+  },
+  {
     ad: 'K6: işin fazlası başka istasyonda durur; buradaki parçasını karşılamaz (4866)',
     boz(v) { tornadaHarcanan(v); hammaddeIsteyen(v); tornadaIkinciLot(v, 5, 5, 4); },
     yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 25.000 (kendi parçası) + 0.000 (emirsiz)', '27.500')] },
@@ -853,12 +928,30 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 9, parti_id: 1, statu_id: 2, kalite_durumu: S, miktar: 2.5 });
     },
     yanan: {},
-    not: { K5: 'emir BNZ-1, BNZ-HAM, YOLDA, lot L1, statü 2: 2.5 açıklandı (ret, iptal edilen kol ya da kapanmış işin artığı)' },
+    not: { K5: 'emir BNZ-1, BNZ-HAM, YOLDA, lot L1, statü 2: 2.5 açıklandı (ret, iptal edilen ya da süren kol, kapanmış işin artığı)' },
   },
   {
     ad: 'K3: 1 adetlik kol iptal edildi, parçası biten emrin istasyonunda; açıklanan parça K5 değildir',
     boz(v) { iptalKolunParcasi(v, 1); },
     yanan: { K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 1')] },
+  },
+  {
+    ad: 'K3, K5: üst iş de 1 adetlik kolu da bitti, taşlamada 1 parça duruyor; biten kol parçayı açıklamaz',
+    boz(v) { iptalKolunParcasi(v, 1, 'bitti'); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 1')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2', '0', '2.5')],
+    },
+    denenmeyen: ['K24'],
+  },
+  {
+    ad: 'K3, K5: üst iş bitti, 1 adetlik kolu sürüyor, taşlamada 2 parça duruyor; yalnız kolun parçası açıklanır',
+    boz(v) { iptalKolunParcasi(v, 2, 'planli'); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 2')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2', '0', '2.5')],
+    },
+    denenmeyen: ['K24'],
   },
   {
     ad: 'K3, K5: 10 parçalık işin OP 10\'u 11 sayıldı, frezede 1 ve taşlamada 1 parça duruyor; fazla sayılan parça yalnız bir satırı açıklar',

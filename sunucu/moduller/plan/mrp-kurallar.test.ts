@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, arzliAgacYapraklari, dagitimCiktisi, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari as satirlariHesapla, revizyonluSerbest, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
+import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, arzliAgacYapraklari, dagitimCiktisi, hazirLotDusumu, lotAtamalari as lotAtamalariKurali, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari as satirlariHesapla, revizyonluSerbest, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
 
 // 1472 M1: malzeme ihtiyacı (brüt, net) kuralı. Veriler uydurmadır.
 
@@ -408,11 +408,15 @@ describe('plan: MRP serbest stoğun revizyon ayrımı (4620 D7d1)', () => {
 // 4620 D7d2a (9 a; Risk 1-3, Test A1-A9): sahipsiz ara lot aynı ürün ve revizyondaki açık emrin OP <= son OP ihtiyacından düşer.
 describe('plan: MRP sahipsiz üretim lotu düşümü (4620 D7d2a)', () => {
   const URUN = 50;
-  const lot = (id: number, ek: Partial<Parameters<typeof lotAtamalari>[0][number]> = {}) => ({
-    id, lotNo: `UL-ORN-${String(id)}`, urunMalzemeNo: URUN, rotaRevizyonuId: 7, mamulRevizyonu: 'C', sonOpNo: 20, belirsiz: false, adet: 4, kalite: 'serbest', engel: null, ...ek,
+  type Lot = Parameters<typeof lotAtamalariKurali>[0][number];
+  type Emir = Parameters<typeof lotAtamalariKurali>[1][number] & { uygun: boolean };
+  const lotAtamalari = (lotlar: readonly Lot[], emirler: readonly Emir[]) => lotAtamalariKurali(lotlar, emirler, new Map(lotlar.map((l) => [l.id,
+    new Map(emirler.filter((e) => e.uygun).map((e) => [e.id, { opNo: l.sonOpNo, gecilen: [10, 20] }]))])));
+  const lot = (id: number, ek: Partial<Lot> = {}): Lot => ({
+    rotadakiOpNo: 20, id, lotNo: `UL-ORN-${String(id)}`, urunMalzemeNo: URUN, rotaRevizyonuId: 7, mamulRevizyonu: 'C', sonOpNo: 20, belirsiz: false, adet: 4, kalite: 'serbest', engel: null, ...ek,
   });
-  const emir = (id: number, ek: Partial<Parameters<typeof lotAtamalari>[1][number]> = {}) => ({
-    id, no: `E-${String(id)}`, malzemeNo: URUN, adet: 10, teslim: '2026-11-10', rotaRevizyonuId: 7, parcaRevizyonu: 'c ', ustKayit: false, ...ek,
+  const emir = (id: number, ek: Partial<Emir> = {}): Emir => ({
+    id, no: `E-${String(id)}`, malzemeNo: URUN, adet: 10, teslim: '2026-11-10', uygun: true, parcaRevizyonu: 'c ', ustKayit: false, ...ek,
   });
 
   test('A1/A3 tek kullanım: lot en erken teslimli emre, eşitte düşük emir id; kalan başka emre geçmez (Test c)', () => {
@@ -423,12 +427,12 @@ describe('plan: MRP sahipsiz üretim lotu düşümü (4620 D7d2a)', () => {
     const l = lotAtamalari([lot(2, { adet: 7 }), lot(1, { adet: 6 })], [emir(1), emir(2, { teslim: null })]);
     assert.deepEqual(l.map((x) => [x.lotNo, x.emirNo, x.dusulen]), [['UL-ORN-1', 'E-1', 6], ['UL-ORN-2', 'E-1', 4]]);
   });
-  test('eşleşme: ürün, rota rev ve MM rev (boşluk ve harf büyüklüğü gözetilmez); null eşit sayılmaz; üst kayıt aday değil', () => {
+  test('eşleşme: ürün, lotu alabilen iş ve MM rev (boşluk ve harf büyüklüğü gözetilmez); null eşit sayılmaz; üst kayıt aday değil', () => {
     for (const [ad, l, e] of [
-      ['başka ürün', lot(1), emir(1, { malzemeNo: 99 })], ['rota rev', lot(1), emir(1, { rotaRevizyonuId: 8 })], ['MM rev', lot(1), emir(1, { parcaRevizyonu: 'B' })],
-      ['lot rota null', lot(1, { rotaRevizyonuId: null }), emir(1)], ['lot MM null', lot(1, { mamulRevizyonu: null }), emir(1)],
+      ['başka ürün', lot(1), emir(1, { malzemeNo: 99 })], ['lotu alamayan iş', lot(1), emir(1, { uygun: false })], ['MM rev', lot(1), emir(1, { parcaRevizyonu: 'B' })],
+      ['lot MM null', lot(1, { mamulRevizyonu: null }), emir(1)],
       ['emir MM null', lot(1), emir(1, { parcaRevizyonu: null })], ['üst kayıt', lot(1), emir(1, { ustKayit: true })],
-      ['iki MM null', lot(1, { mamulRevizyonu: null }), emir(1, { parcaRevizyonu: null })], ['iki rota null', lot(1, { rotaRevizyonuId: null }), emir(1, { rotaRevizyonuId: null })],
+      ['iki MM null', lot(1, { mamulRevizyonu: null }), emir(1, { parcaRevizyonu: null })],
     ] as const) assert.deepEqual(lotAtamalari([l], [e]), [], ad);
   });
   test('Risk 1: engelli lot (son adım bitmiş, statüsüz) düşmez ve görünmez; karar bekleyen ve red yok', () => {
@@ -438,12 +442,21 @@ describe('plan: MRP sahipsiz üretim lotu düşümü (4620 D7d2a)', () => {
     const l = lotAtamalari([lot(1, { kalite: 'sartli' }), lot(2, { belirsiz: true }), lot(3, { adet: 10 })], [emir(1)]);
     assert.deepEqual(l.map((x) => [x.lotNo, x.dusulen, x.neden, x.opNo]), [['UL-ORN-1', 0, 'sartli', 20], ['UL-ORN-2', 0, 'belirsiz', null], ['UL-ORN-3', 10, null, 20]]);
   });
+  test('5647: emirde geçilen operasyon numarayla değil listeyle bilinir; araya giren büyük numaralı operasyondan çıkan lot sonrakileri düşürmez', () => {
+    const atanan = lotAtamalariKurali([lot(1, { sonOpNo: 40 })], [emir(1)], new Map([[1, new Map([[1, { opNo: 40, gecilen: [10, 40] }]])]]));
+    assert.deepEqual(atanan.map((x) => [x.opNo, x.dusulen]), [[40, 4]]);
+    const satirlar = [[HAM, 10], [YARI, 40], [HAM2, 20], [HAM2, 30]].map(([malzemeNo, opNo]) => ({ malzemeNo: malzemeNo!, opNo: opNo!, brut: '10' }));
+    assert.deepEqual([...hazirLotDusumu(satirlar, atanan)], [[HAM, 4], [YARI, 4]]);
+  });
+  test('5647: ağaçta lotun kendi işindeki değil rotadaki numarası geçerlidir; rotada bulunmayan operasyonun lotu ağaca girmez', () => {
+    assert.deepEqual(agacLotAdaylari([lot(1, { sonOpNo: 40, rotadakiOpNo: 20 }), lot(2, { rotadakiOpNo: null })], []).map((x) => [x.id, x.sonOpNo]), [[1, 20]]);
+  });
 
   const girdi = (hazirLotlar: MrpGirdisi['hazirLotlar'], sarflar: MrpGirdisi['sarflar'] = []): MrpGirdisi => ({
     ...temel, emirler: [{ id: 1, no: 'E-1', baslama: null }], ihtiyaclar: new Map([[1, [{ malzemeNo: HAM, opNo: 10, brut: '6' }, { malzemeNo: HAM, opNo: 20, brut: '2' }, { malzemeNo: HAM2, opNo: 30, brut: '3' }]]]),
     serbest: new Map(), sarflar, hazirLotlar,
   });
-  const h = (dusulen: number, opNo: number | null = 20, neden: 'sartli' | 'belirsiz' | null = null) => ({ lotNo: 'UL-ORN-1', emirId: 1, emirNo: 'E-1', emirAdet: 10, opNo, adet: 4, dusulen, neden, dugumMalzemeId: null });
+  const h = (dusulen: number, opNo: number | null = 20, neden: 'sartli' | 'belirsiz' | null = null) => ({ lotNo: 'UL-ORN-1', emirId: 1, emirNo: 'E-1', emirAdet: 10, opNo, adet: 4, dusulen, neden, dugumMalzemeId: null, gecilen: opNo === null ? [] : [10, 20] });
   test('A4 düşüm emrin OP <= son OP satırlarından, oranla; OP > son OP değişmez; satırda hazır lot', () => {
     const l = mrpSatirlari(girdi([h(4)]));
     assert.deepEqual([satir(l, HAM)!.brut, satir(l, HAM2)!.brut], [4.8, 3], 'HAM (6 + 2) x 6/10; HAM2 OP30 aynen');
@@ -514,8 +527,8 @@ describe('plan: MRP sahipsiz lot ağaçta (4620 D7d2b)', () => {
     assert.equal(Math.round(k.yapraklar.get(H1)! * 10_000) / 10_000, 0.6667, '1 - 0.3333 (0.33333 aşağı; satır dört haneye yuvarlar)');
   });
   test('T2b-4 D7d2a\'da emre atanan (düşülen, şartlı, belirsiz) lot ağaca girmez', () => {
-    const l = (lotNo: string, ek = {}) => ({ id: 1, lotNo, urunMalzemeNo: R, rotaRevizyonuId: 7, mamulRevizyonu: 'C', sonOpNo: 20, belirsiz: false, adet: 6, kalite: 'serbest', engel: null, ...ek });
-    const atanan = { lotNo: 'UL-A', emirId: 1, emirNo: 'E-1', emirAdet: 10, opNo: 20, adet: 6, dusulen: 0, neden: 'sartli' as const, dugumMalzemeId: null };
+    const l = (lotNo: string, ek = {}) => ({ id: 1, lotNo, urunMalzemeNo: R, rotaRevizyonuId: 7, mamulRevizyonu: 'C', sonOpNo: 20, rotadakiOpNo: 20, belirsiz: false, adet: 6, kalite: 'serbest', engel: null, ...ek });
+    const atanan = { lotNo: 'UL-A', emirId: 1, emirNo: 'E-1', emirAdet: 10, opNo: 20, adet: 6, dusulen: 0, neden: 'sartli' as const, dugumMalzemeId: null, gecilen: [10, 20] };
     assert.deepEqual(agacLotAdaylari([l('UL-A'), l('UL-B')], [atanan]).map((x) => x.lotNo), ['UL-B']);
   });
   test('T2b-5 revizyon: rota farklı, MM farklı, iki MM null, iki rota null düşmez (her biri ayrı)', () => {
@@ -541,13 +554,13 @@ describe('plan: MRP sahipsiz lot ağaçta (4620 D7d2b)', () => {
     assert.deepEqual([[...r.yapraklar], r.kullanimlar.length, g.lotKalan.get(1)], [[[H1, 0], [H2, 0], [H3, 5]], 0, 6]);
   });
   test('T2b-8 şartlı, belirsiz, engelli, son OP bilinmeyen ve adetsiz lot aday değil', () => {
-    const l = (id: number, ek = {}) => ({ id, lotNo: `UL-${String(id)}`, urunMalzemeNo: R, rotaRevizyonuId: 7, mamulRevizyonu: 'C', sonOpNo: 20, belirsiz: false, adet: 6, kalite: 'serbest', engel: null, ...ek });
+    const l = (id: number, ek = {}) => ({ id, lotNo: `UL-${String(id)}`, urunMalzemeNo: R, rotaRevizyonuId: 7, mamulRevizyonu: 'C', sonOpNo: 20, rotadakiOpNo: 20, belirsiz: false, adet: 6, kalite: 'serbest', engel: null, ...ek });
     assert.deepEqual(agacLotAdaylari([l(1, { kalite: 'sartli' }), l(2, { belirsiz: true }), l(3, { engel: 'Son OP' }), l(4, { sonOpNo: null }), l(5, { adet: null }), l(6)], []).map((x) => x.id), [6]);
   });
   test('T2b-10 satırlar: açılan ürün satırında emirsiz kayıt, yaprak satırında azalttığı lot; arzliAgacYapraklari lotsuz aynı', () => {
     const r = yap(ara, girdi([lotu({ urunMalzemeNo: Y, rotaRevizyonuId: 8, mamulRevizyonu: 'B' })]));
     const k = agacLotKayitlari(r.kullanimlar);
-    const beklenen = { lotNo: 'UL-ORN-1', emirId: null, emirNo: null, emirAdet: null, opNo: 20, adet: 6, dusulen: 6, neden: null, dugumMalzemeId: Y };
+    const beklenen = { lotNo: 'UL-ORN-1', emirId: null, emirNo: null, emirAdet: null, opNo: 20, adet: 6, dusulen: 6, neden: null, dugumMalzemeId: Y, gecilen: [] };
     assert.deepEqual([k.kok, [...k.yaprak]], [[beklenen], [[H1, [beklenen]]]]);
     assert.deepEqual([...arzliAgacYapraklari(ara, new Map())], [[H1, 10], [H2, 20], [H3, 5]]);
   });

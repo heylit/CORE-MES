@@ -3,7 +3,9 @@ import { emirAdimlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bolunenLotAdedi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
-import { adimParcasi } from './dis-akis.ts';
+import { topluOkumaKapsaminda } from './adim-okumasi.ts';
+import { adimlariHazirla } from './adim-plani.ts';
+import { adimParcasi, adimParcasiBirimi } from './dis-akis.ts';
 import { emirBrutu } from './refakat.ts';
 
 // 4736: bölünen üretim lotunun adedi. Parça hangi adımdan çıktıysa miktarı o adımın parçasıyla, işlenmemiş malzemede reçeteyle adede çevrilir.
@@ -25,3 +27,16 @@ export async function ayrilanAdet(db: Db, ust: RefakatPartisiHam, s: { malzemeId
   const adetBasina = brut !== null ? brut / e.adet : (await adimParcalari(db, ust.uretimEmriId)).find((p) => p.malzemeId === s.malzemeId && p.statuId === s.statuId)?.adetBasina ?? null;
   return bolunenLotAdedi({ ustKalan: (await sorgular.lotKalanAdetleri(db, [ust.id])).get(ust.id) ?? null, miktar: s.miktar, adetBasina });
 }
+
+// Emirlerin adımlarından çıkan parçaların hâli ve adet başına miktarı, emir emir; adımlar tek seferde okunur.
+export const cikanParcaBirimleri = (db: Db, emirler: readonly number[]): Promise<Map<number, AdimParcasi[]>> => topluOkumaKapsaminda(db, async () => {
+  const adimlar = await emirAdimlari(db, emirler), sonuc = new Map<number, AdimParcasi[]>();
+  await adimlariHazirla(db, adimlar.map((a) => a.isEmriId));
+  for (const a of adimlar) {
+    const p = await adimParcasiBirimi(db, a.uretimEmriId, a.isEmriId);
+    // Bin adetten okunur: adet başına küçük miktar yuvarlanınca birim kayar.
+    const adetBasina = p === null ? 0 : Number(p.miktari(binde('1000'))) / 1_000_000;
+    if (p !== null && adetBasina > 0) sonuc.set(a.uretimEmriId, [...sonuc.get(a.uretimEmriId) ?? [], { malzemeId: p.malzemeId, statuId: p.statuId, adetBasina }]);
+  }
+  return sonuc;
+});

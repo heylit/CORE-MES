@@ -12,6 +12,8 @@ export const istasyonKonumlari = (db: Db, istasyonIdler: readonly number[]): Pro
   db.sorgu('SELECT istasyon_id AS "istasyonId", id AS "konumId", kod FROM stok_konum WHERE istasyon_id = ANY($1::int[])', [[...istasyonIdler]]);
 export const istasyonKonumu = async (db: Db, istasyonId: number): Promise<number | null> =>
   (await db.tek<{ id: number }>('SELECT id FROM stok_konum WHERE istasyon_id = $1', [istasyonId]))?.id ?? null;
+export const konumunIstasyonu = async (db: Db, konumId: number): Promise<number | null> =>
+  (await db.tek<{ istasyonId: number | null }>('SELECT istasyon_id AS "istasyonId" FROM stok_konum WHERE id = $1', [konumId]))?.istasyonId ?? null;
 // Konuma son giren hareket (malzeme, parti, statü ekseninde): kişi ve zaman. Geri alma giriş sayılmaz.
 // Köken (soru 89, sepet süzgeci): giriş ve statü dönüşümü üretimdir (4728: sayım parçayı önceki istasyondan tek hareketle dönüştürerek
 // çeker); başka yerden statüsüyle gelen transfer teslim alınandır. Yerini ve statüsünü değiştirmeyen hareket (lot numarası ya da kalite

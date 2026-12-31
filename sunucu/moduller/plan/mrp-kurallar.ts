@@ -41,7 +41,7 @@ export interface MrpGirdisi {
   esdegerler?: ReadonlyMap<number, readonly number[]>;
   // 4498 D1: açık üretim emirlerinin kalan çıktısı (uretimArzlari); satın alma gelişiyle aynı gün kuralıyla düşer.
   uretimArzlari?: ReadonlyMap<number, readonly UretimArzi[]>;
-  // 4620 D7d2: sahipsiz üretim lotlarının açık emirlere ataması (lotAtamalari); dusulen > 0 olanlar emrin OP <= opNo satırlarından düşer.
+  // 4620 D7d2: sahipsiz üretim lotlarının açık emirlere ataması (lotAtamalari); dusulen > 0 olanlar emrin geçilen operasyonlarının satırlarından düşer.
   hazirLotlar?: readonly HazirLot[];
   // 4620 D7d2b: ağaçta düşen sahipsiz lotlar (lotluAgacYapraklari): açılan ürün -> kendi satırındaki lotlar ve yaprak -> o yaprağı azaltan lotlar.
   agacLotlari?: ReadonlyMap<number, AgacLotlari>;
@@ -50,12 +50,13 @@ export interface MrpGirdisi {
 }
 export interface AgacLotlari { kok: readonly HazirLot[]; yaprak: ReadonlyMap<number, readonly HazirLot[]> }
 
-// 4620 D7d2 (madde 9 a): emri kapanmış ya da iptal olmuş, ara adımda duran üretim lotu aynı ürün, rota revizyonu ve MM revizyonundaki
-// açık emrin ihtiyacından düşer. Tek kullanım: lot id sırasıyla, kalanı olan ilk emre (teslim günü, boş en son; sonra emir id); lot
+// 4620 D7d2 (madde 9 a): emri kapanmış ya da iptal olmuş, ara adımda duran üretim lotu aynı ürün ve MM revizyonundaki, lotun
+// parçasını bekleyen açık emrin ihtiyacından düşer (5647: kural lotu işe bağlamanınkidir, isler ile gelir). Tek kullanım: lot id sırasıyla, kalanı olan ilk emre (teslim günü, boş en son; sonra emir id); lot
 // kalanı başka emre geçmez. Şartlı kalite, son adımı belirsiz ve dal içinde duran lot düşmez, emirde görünür. Revizyonu boş olan eşit sayılmaz.
+// rotaRevizyonuId ve rotadakiOpNo: parçayı çıkaran operasyonun revizyonu ve o revizyondaki numarası; yalnız ağaçta aranır. sonOpNo lotun kendi emrindedir.
 export interface SahipsizLot {
   id: number; lotNo: string; urunMalzemeNo: number | null; rotaRevizyonuId: number | null; mamulRevizyonu: string | null;
-  sonOpNo: number | null; belirsiz: boolean; adet: number | null; kalite: string | null;
+  sonOpNo: number | null; rotadakiOpNo: number | null; belirsiz: boolean; adet: number | null; kalite: string | null;
   // D7d3 devirEngeli'nin lota ait sonucu: null bağlanabilir; dolu (son adım, statüsüz vb.) düşmez.
   engel: string | null;
   // 5459: lotun yapıldığı müşteri malının sahipleri; lot yalnız o müşterinin işine düşer, ağaçta hiç düşmez.
@@ -65,7 +66,7 @@ export interface SahipsizLot {
 }
 export interface LotAdayEmri {
   id: number; no: string; malzemeNo: number | null; adet: number; teslim: string | null;
-  rotaRevizyonuId: number | null; parcaRevizyonu: string | null; ustKayit: boolean;
+  parcaRevizyonu: string | null; ustKayit: boolean;
   musteri?: number | null;
 }
 export type HazirLotNedeni = 'sartli' | 'belirsiz' | 'dalda';
@@ -73,6 +74,8 @@ export interface HazirLot {
   lotNo: string; emirId: number | null; emirNo: string | null; emirAdet: number | null; opNo: number | null; adet: number; dusulen: number; neden: HazirLotNedeni | null;
   // D7d2b: emirsiz (ağaçta düşen) lotun ürünü: açılan ürün ya da ara YM düğümü. Emre atanmış lotta null.
   dugumMalzemeId: number | null;
+  // Emrin lotun geçtiği operasyonları (numara sıra değildir). Ağaçta boş.
+  gecilen: readonly number[];
 }
 // Risk 1: D7d3'ün lota ait devir engeli aynen; statüsüz (son adımı geçmiş, serbest stokta) lot D7d3'te bağlanabilir ama D7d1 serbestinde
 // sayıldığı için MRP düşümüne girmez.
@@ -89,14 +92,16 @@ export function emirlerinParalelOplari(
   return new Map([...emirler].map(([id, l]) => [id, paralelOpNolari(l)]));
 }
 const tekdir = (a: string | null, b: string | null): boolean => a !== null && b !== null && a.trim().toLocaleUpperCase('tr-TR') === b.trim().toLocaleUpperCase('tr-TR');
-export function lotAtamalari(lotlar: readonly SahipsizLot[], emirler: readonly LotAdayEmri[]): HazirLot[] {
+// isler: lot id -> lotu alabilecek emir -> parçayı çıkaran operasyonun o emirdeki numarası ve geçilen operasyonlar.
+export type LotIsleri = ReadonlyMap<number, ReadonlyMap<number, { opNo: number | null; gecilen: readonly number[] }>>;
+export function lotAtamalari(lotlar: readonly SahipsizLot[], emirler: readonly LotAdayEmri[], isler: LotIsleri): HazirLot[] {
   const sirali = [...emirler].filter((e) => !e.ustKayit && e.adet > 0 && e.malzemeNo !== null)
     .sort((a, b) => (a.teslim ?? '9999-12-31').localeCompare(b.teslim ?? '9999-12-31') || a.id - b.id);
   const kalan = new Map(sirali.map((e) => [e.id, e.adet]));
   const sonuc: HazirLot[] = [];
   for (const l of [...lotlar].sort((a, b) => a.id - b.id)) {
     if (l.adet === null || !(l.adet > 0)) continue;
-    const uyan = sirali.filter((e) => e.malzemeNo === l.urunMalzemeNo && l.rotaRevizyonuId !== null && e.rotaRevizyonuId === l.rotaRevizyonuId
+    const uyan = sirali.filter((e) => e.malzemeNo === l.urunMalzemeNo && isler.get(l.id)?.has(e.id) === true
       && tekdir(e.parcaRevizyonu, l.mamulRevizyonu) && (l.sahipler ?? []).every((x) => x === e.musteri));
     if (uyan.length === 0) continue;
     // Risk 1: son adımı bitmiş ya da statüsüz lot (D7d3 devirEngeli'nin lota ait kısmı) D7d1 serbestinde sayılır; düşüme girmez.
@@ -107,7 +112,8 @@ export function lotAtamalari(lotlar: readonly SahipsizLot[], emirler: readonly L
     if (e === undefined) continue;
     const dusulen = neden === null ? Math.min(l.adet, kalan.get(e.id) ?? 0) : 0;
     if (dusulen > 0) kalan.set(e.id, (kalan.get(e.id) ?? 0) - dusulen);
-    sonuc.push({ lotNo: l.lotNo, emirId: e.id, emirNo: e.no, emirAdet: e.adet, opNo: neden === 'belirsiz' ? null : l.sonOpNo, adet: l.adet, dusulen, neden, dugumMalzemeId: null });
+    const { opNo, gecilen } = isler.get(l.id)!.get(e.id)!;
+    sonuc.push({ lotNo: l.lotNo, emirId: e.id, emirNo: e.no, emirAdet: e.adet, opNo: neden === 'belirsiz' ? null : opNo ?? l.sonOpNo, adet: l.adet, dusulen, neden, dugumMalzemeId: null, gecilen });
   }
   return sonuc;
 }
@@ -191,9 +197,9 @@ export interface AgacLotGirdisi {
 // ne düşer ne görünür; emri olmadığı için bağlanacağı satır yok).
 export function agacLotAdaylari(lotlar: readonly SahipsizLot[], atananlar: readonly HazirLot[]): AgacLotu[] {
   const atanan = new Set(atananlar.map((h) => h.lotNo));
-  return lotlar.flatMap((l) => (l.engel === null && l.kalite === 'serbest' && !l.belirsiz && l.dalda !== true && l.sonOpNo !== null && l.adet !== null && l.adet > 0 && (l.sahipler ?? []).length === 0
+  return lotlar.flatMap((l) => (l.engel === null && l.kalite === 'serbest' && !l.belirsiz && l.dalda !== true && l.sonOpNo !== null && l.rotadakiOpNo !== null && l.adet !== null && l.adet > 0 && (l.sahipler ?? []).length === 0
     && !atanan.has(l.lotNo)
-    ? [{ id: l.id, lotNo: l.lotNo, urunMalzemeNo: l.urunMalzemeNo, rotaRevizyonuId: l.rotaRevizyonuId, mamulRevizyonu: l.mamulRevizyonu, sonOpNo: l.sonOpNo, adet: l.adet }]
+    ? [{ id: l.id, lotNo: l.lotNo, urunMalzemeNo: l.urunMalzemeNo, rotaRevizyonuId: l.rotaRevizyonuId, mamulRevizyonu: l.mamulRevizyonu, sonOpNo: l.rotadakiOpNo, adet: l.adet }]
     : []));
 }
 export interface AgacLotKullanimi { lot: AgacLotu; dugumMalzemeId: number; adet: number; yapraklar: number[] }
@@ -261,7 +267,7 @@ export const arzliAgacYapraklari = (dugumler: readonly AgacDugumuOzeti[], arzKal
 export function agacLotKayitlari(kullanimlar: readonly AgacLotKullanimi[]): AgacLotlari {
   const kayit = (x: AgacLotKullanimi): HazirLot => ({
     lotNo: x.lot.lotNo, emirId: null, emirNo: null, emirAdet: null, opNo: x.lot.sonOpNo, adet: x.lot.adet,
-    dusulen: Math.floor(x.adet * 10_000 + ESIK) / 10_000, neden: null, dugumMalzemeId: x.dugumMalzemeId,
+    dusulen: Math.floor(x.adet * 10_000 + ESIK) / 10_000, neden: null, dugumMalzemeId: x.dugumMalzemeId, gecilen: [],
   });
   const yaprak = new Map<number, HazirLot[]>();
   for (const x of kullanimlar) for (const y of x.yapraklar) yaprak.set(y, [...yaprak.get(y) ?? [], kayit(x)]);
@@ -333,13 +339,13 @@ export function revizyonluSerbest(
   };
 }
 
-// 4620 D7d2: emre atanan hazır lotların malzeme başına düştüğü pay: emrin OP <= lotun son OP'si satırlarından brüt x düşülen / emir adedi.
+// 4620 D7d2: emre atanan hazır lotların malzeme başına düştüğü pay: emrin lotun geçtiği operasyonlarının satırlarından brüt x düşülen / emir adedi.
 // Risk 2: düşüm aşağı yuvarlanır (ihtiyaç yukarı). MRP raporu ve satın almanın plan ihtiyacı aynı düşümü kullanır (5151).
 export function hazirLotDusumu(satirlar: readonly { malzemeNo: number; opNo: number; brut: string }[], lotlar: readonly HazirLot[]): Map<number, number> {
   const dusum = new Map<number, number>();
   for (const h of lotlar) {
     if (h.dusulen <= 0 || h.opNo === null) continue;
-    for (const s of satirlar) if (s.opNo <= h.opNo) dusum.set(s.malzemeNo, (dusum.get(s.malzemeNo) ?? 0) + sayi(s.brut) * h.dusulen / (h.emirAdet ?? 1));
+    for (const s of satirlar) if (h.gecilen.includes(s.opNo)) dusum.set(s.malzemeNo, (dusum.get(s.malzemeNo) ?? 0) + sayi(s.brut) * h.dusulen / (h.emirAdet ?? 1));
   }
   return new Map([...dusum].map(([no, m]) => [no, Math.floor(m * 10_000 + ESIK) / 10_000]));
 }
@@ -379,7 +385,7 @@ function brutTalepler(g: MrpGirdisi): Talep[] {
     for (const [no, m] of malzeme) {
       const verilen = g.sarflar.filter((x) => x.emirId === e.id && x.malzemeId === no).reduce((t, x) => t + sayi(x.miktar), 0);
       const kalan = m.brut - verilen - (dusum.get(no) ?? 0);
-      const dokunan = lotlar.filter((h) => h.opNo === null || satirlar.some((s) => s.malzemeNo === no && s.opNo <= h.opNo!));
+      const dokunan = lotlar.filter((h) => h.opNo === null || satirlar.some((s) => s.malzemeNo === no && h.gecilen.includes(s.opNo)));
       if (kalan > ESIK) l.push({ malzemeNo: no, miktar: kalan, zaman: m.zaman, emirId: e.id, emirNo: e.no, acilan: null, lotlar: dokunan });
       else if (dokunan.length > 0) l.push({ malzemeNo: no, miktar: 0, zaman: m.zaman, emirId: e.id, emirNo: e.no, acilan: null, lotlar: dokunan });
     }

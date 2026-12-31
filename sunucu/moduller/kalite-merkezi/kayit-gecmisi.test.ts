@@ -110,7 +110,7 @@ describe('Kalite Merkezi kayıt geçmişi ve kilit (gerçek PostgreSQL)', () => 
     assert.deepEqual(await gecmis('insp_k1'), [{ surum: mua.surum, govde: bekleyen, yazan: birinci.id, degistiren: birinci.id }]);
   });
 
-  test('B16 kilit: kapalı DÖF ve kararı verilmiş lot kabul kaydı yazılamaz, onaylanamaz ve silinemez (409); açık DÖF ve yeniden başlatma yazılır', async () => {
+  test('B16 kilit: kapalı DÖF ve kararı verilmiş lot kabul kaydı yazılamaz, onaylanamaz ve silinemez (409); açık DÖF yazılır', async () => {
     const dof = await yaz(birinci, 'capa', 'capa_k1', { no: 'DOF-K1', durum: 'Açık', adim: 3 });
     const dofKapanisi = { no: 'DOF-K1', adim: 8, kokNeden: 'Bağlama', etkinlik: 'Etkin' };
     const ilerledi = await yaz(birinci, 'capa', 'capa_k1', { ...dofKapanisi, durum: 'Açık' }, dof.surum);
@@ -120,12 +120,10 @@ describe('Kalite Merkezi kayıt geçmişi ve kilit (gerçek PostgreSQL)', () => 
     await reddedilir(o().vt.tx((db) => servis.sil(db, birinci, 'capa', 'capa_k1', kapali.surum)), 'CAKISMA');
 
     const plan = { N: 500, seviye: 'II', kr: '0.65', mj: '1.0', mn: '2.5', siddet: 'Normal', bKr: 0, bMn: 0 };
-    const lot = await yaz(birinci, 'lot', 'lot_k1', { no: 'LOT-K1', ...plan, bMj: 2, karar: 'Ret' });
-    await reddedilir(yaz(birinci, 'lot', 'lot_k1', { no: 'LOT-K1', ...plan, bMj: 0, karar: 'Kabul' }, lot.surum), 'CAKISMA');
-    await reddedilir(o().vt.tx((db) => servis.sil(db, birinci, 'lot', 'lot_k1', lot.surum)), 'CAKISMA');
-    await yaz(birinci, 'lot', 'lot_k2', { no: 'LOT-K2', ...plan, bMj: 0, karar: 'Kabul', yenidenSunum: true });
-    const reset = await yaz(birinci, 'lot', 'lot_r1', { no: 'RESET-1', tip: 'reset', anahtar: 'a' });
-    await yaz(birinci, 'lot', 'lot_r1', { no: 'RESET-1', tip: 'reset', anahtar: 'b' }, reset.surum);
+    const lot = (await o().sahip.tek<{ surum: string }>("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('lot', 'lot_k1', $1, $2) RETURNING surum",
+      [JSON.stringify({ no: 'LOT-K1', ...plan, bMj: 2, karar: 'Ret' }), birinci.id]))!, lotSurumu = Number(lot.surum);
+    await reddedilir(yaz(birinci, 'lot', 'lot_k1', { no: 'LOT-K1', ...plan, bMj: 0, karar: 'Kabul' }, lotSurumu), 'CAKISMA');
+    await reddedilir(o().vt.tx((db) => servis.sil(db, birinci, 'lot', 'lot_k1', lotSurumu)), 'CAKISMA');
   });
 
   // 326 a: geçmiş ekranı bu uçtan okunur; salt okunur, yeniden eskiye, kişi adlarıyla.
