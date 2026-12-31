@@ -68,7 +68,7 @@ import { refakatKartlariniBirlestir } from './refakat.ts';
 import { isinArtanIstekleriniKapat } from './artan-istegi.ts';
 import { hurdayiKardestenDus, kardesinHurdasiniGeriVer, takasiKilitle } from './hurda-takasi.ts';
 import { adimBilgileri, adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
-import { adimdaKalanlar, artanAyrilan } from './miras.ts';
+import { adimdaKalanlar, artanAyrilan, stoktanGelecek } from './miras.ts';
 import { bitisGeriAlinincaPay, isKapanincaPay, isPayiniDevret } from './pay.ts';
 import { acikRezerveler, ayrilabilirHam, kullanilabilirStatu } from './rezerve.ts';
 import { bosLotuKapat } from './uretim-lotu.ts';
@@ -420,6 +420,19 @@ export async function ayrilaniDevret(
   if (d.payNedeni !== undefined) await isPayiniDevret(db, { ...anahtar, kaynakId: d.kaynakId, hedefId: d.hedefId, miktar: binde(alinan), neden: d.payNedeni, kisiId: d.kisiId });
   return binde(alinan);
 }
+// 5739: öncülü yazılmamış rotada kararı verilen parçanın stoktan gelecek kadarı, ayıran işin ayrılanından geçer; elle verilenin payı işte kalır (5091).
+async function elleliPayiGecir(db: Db, g: { uretimEmriId: number; parti: number; kisiId: number }, kalemler: readonly { malzemeId: number; statuId: number | null; miktar: bigint }[]): Promise<void> {
+  await ustPayiKilidi(db, g.uretimEmriId, [g.parti]);
+  const nolar = await emirNolari(db, [g.uretimEmriId, g.parti]);
+  for (const k of [...kalemler].sort((a, b) => a.malzemeId - b.malzemeId)) {
+    const stoktan = await stoktanGelecek(db, { kol: g.uretimEmriId, parti: g.parti }, k.malzemeId, k.statuId);
+    if (stoktan === null) continue;
+    const miktar = (stoktan < k.miktar ? stoktan : k.miktar) - ((await acikRezerveler(db, k.malzemeId, k.statuId)).get(g.uretimEmriId) ?? 0n);
+    if (miktar <= 0n) continue;
+    const neden = `Kola ayrıldı: ${nolar.get(g.parti) ?? g.parti} -> ${nolar.get(g.uretimEmriId) ?? g.uretimEmriId}`;
+    await ayrilaniDevret(db, { ...k, miktar, kaynakId: g.parti, hedefId: g.uretimEmriId, neden, payNedeni: 'ustten', kisiId: g.kisiId });
+  }
+}
 export async function ustPayiKilidi(db: Db, uretimEmriId: number, ustEmirler: readonly number[]): Promise<void> {
   for (const id of [...new Set(ustEmirler)].sort((x, y) => x - y)) if (id !== uretimEmriId) await islemKilidiAl(db, 'stok.ust-payi', id);
 }
@@ -440,7 +453,10 @@ export async function ustPayiniGecir(
   const katildigi = [...(await emirlerinKatildigi(db, (await parcayiBirakanEmirler(db, g.uretimEmriId)).filter((id) => id !== g.uretimEmriId))).values()].map((k) => k.emirId);
   const partininUstleri = [...new Set([...ustEmirler, ...katildigi])].filter((id) => id !== parti && id !== g.uretimEmriId);
   // Öncülü yazılmamış rotada elle verilenin payını kolun eksiği gösterir: ayrılan partiden geçseydi pay partide kalır, kalan sayımı eksiye yazılırdı (5091).
-  if (partininUstleri.length === 0 && (parti === g.uretimEmriId || (await adimBilgisi(db, g.isEmriId))?.onculOpNolari == null)) return;
+  if (partininUstleri.length === 0 && (parti === g.uretimEmriId || (await adimBilgisi(db, g.isEmriId))?.onculOpNolari == null)) {
+    if (parti !== g.uretimEmriId) await elleliPayiGecir(db, { ...g, parti }, kalemler);
+    return;
+  }
   const ustler = parti === g.uretimEmriId ? partininUstleri : [parti, ...partininUstleri];
   const kol = await uretimEmriOzeti(db, g.uretimEmriId);
   if (kol === null) return;

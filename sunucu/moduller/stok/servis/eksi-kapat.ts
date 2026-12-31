@@ -589,12 +589,19 @@ export async function kolDonunceEksiyiKapat(db: Db, kisiId: number, uretimEmriId
   const aile = await emrinAilesi(db, uretimEmriId);
   for (const malzemeId of await sorgular.emirlerinEksiMalzemeleri(db, emrinBirimi(aile, uretimEmriId).uyeler)) await ilerleyinceEksiyiKapat(db, kisiId, uretimEmriId, malzemeId);
 }
+// 5739: karar, parçayı ayıran bölüm saymadan verilmişse eksi üst işin parçasıyla kapanmaz; bölüm sayınca kendi parçasıyla kapanır (5732).
+async function kararinSecenegi(db: Db, emirId: number): Promise<KapanisSecenegi> {
+  if ((await hataliKolKararlari(db, [emirId])).length === 0) return {};
+  const x = (await bolunmeAileleri(db, [emirId], true)).find((y) => y.id === emirId), veren = x?.ayrildigiEmirId ?? x?.ustId ?? null;
+  const acik = veren !== null && (ACIK_EMIR_DURUMLARI as readonly string[]).includes((await emirDurumlari(db, [veren])).get(veren) ?? '');
+  return acik ? { veren, kararin: true } : { kararin: true };
+}
 // 5219: biten işin artan parçası, ailenin onu beklediği eksileri kapatır. Biten işin kendi eksisi de denenir: parçayı isteyen son parti odur.
 export async function isBitinceAileninEksisiniKapat(db: Db, kisiId: number, uretimEmriId: number): Promise<void> {
   const aile = await bolunmeAilesi(db, uretimEmriId);
   if (aile.length === 1) return;
   for (const { emirId } of aile) for (const malzemeId of await sorgular.emirlerinEksiMalzemeleri(db, [emirId])) {
-    await ilerleyinceEksiyiKapat(db, kisiId, emirId, malzemeId, (await hataliKolKararlari(db, [emirId])).length === 0 ? {} : { kararin: true });
+    await ilerleyinceEksiyiKapat(db, kisiId, emirId, malzemeId, await kararinSecenegi(db, emirId));
   }
 }
 async function duranlaKapat(

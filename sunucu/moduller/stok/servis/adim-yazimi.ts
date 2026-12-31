@@ -76,6 +76,7 @@ import {
   mirasHali,
   mirasHesabi,
   mirasKabulu,
+  elledenGelecek,
   mirastaKabulEdilen,
   otekiPartiler,
   sifirdan,
@@ -302,7 +303,8 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     // geç'te statüsüz hammadde eksiye düşer (4275 D2c).
     if (dusulen < istenen) {
       const gercek = await yuvarlamaDisi(db, y, { ...s, hedefStatuId: null }, istenen - dusulen, planSayilani(plan));
-      const eksik = gercek - await mirastaKabulEdilen(db, y, { ...s, hedefStatuId: null }, gercek, dusulen);
+      const bulunmayan = gercek - await mirastaKabulEdilen(db, y, { ...s, hedefStatuId: null }, gercek, dusulen);
+      const eksik = bulunmayan - await elledenGelecek(db, y, s, bulunmayan);
       if (eksik > 0n) {
         const t = s.tasinan === true ? await teslimsiz(s, eksik, { bekleyen: kusurlu.karar_bekliyor, red: kusurlu.red }) : null;
         if (!(await eksikGirdiyiGec(db, y, s.malzemeId, s.statuId, eksik, s.statuId === null, 'sayim', duranToplami(t)))) await eksikGirdiReddi(db, y, s.malzemeId, s.statuId, eksik, s.statuId === null);
@@ -366,7 +368,8 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     // Uyarır'da (4390) hammadde ya da önceki adımın parçası, bütün adaylar (öncülün istasyonu dahil) düşüldükten sonra kalan kadar,
     // istasyonda kendi statüsünde partisiz eksiden çevrilir.
     const gercek = await yuvarlamaDisi(db, y, { ...c, statuId: c.kaynakStatuId }, c.miktar - cevrilen, planSayilani(plan));
-    const eksik = gercek - await mirastaKabulEdilen(db, y, { ...c, statuId: c.kaynakStatuId }, gercek, cevrilen);
+    const bulunmayan = gercek - await mirastaKabulEdilen(db, y, { ...c, statuId: c.kaynakStatuId }, gercek, cevrilen);
+    const eksik = bulunmayan - await elledenGelecek(db, y, { ...c, statuId: c.kaynakStatuId }, bulunmayan);
     if (eksik > 0n) {
       const t = c.tasinan === true ? await teslimsiz({ ...c, statuId: c.kaynakStatuId }, eksik, dusulen) : null;
       if (!(await eksikGirdiyiGec(db, y, c.malzemeId, c.kaynakStatuId, eksik, c.tasinan !== true, 'sayim', duranToplami(t)))) await eksikGirdiReddi(db, y, c.malzemeId, c.kaynakStatuId, eksik, c.tasinan !== true);

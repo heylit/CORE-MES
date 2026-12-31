@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { adimKararSayaclari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirlerinIsEmriIdleri, stogaYansiyanlari } from '../../uretim-emirleri/disari.ts';
 import { binde, birikimliMiktar, havuzAkisi, havuzGeriPayi, havuzPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { birimi, elleSarfi, kirmizidakiPay, sayimIhtiyaci } from './elle-payi.ts';
+import { ayrilanlarinCektigi, birimi, elleSarfi, kirmizidakiPay, sayimIhtiyaci } from './elle-payi.ts';
 import { acikRezerveler, type AdimBilgisi, adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu, reworktekiParcaninAdimi } from './uretim.ts';
 
 // 5029: zincir hesabının (elle-payi.ts, yalnız doğrusal rotanın taşınanı) dışında kalan sayımda elle verilenin mahsubu: dallı rota ve taşınan
@@ -92,7 +92,7 @@ function havuzHaliOku(db: Db, uretimEmriId: number, urunNo: number, bu: BuSayim 
     const havuzda = havuzAkisi(akis, statuId, statuId === null ? undefined : h.besleyen), { giren } = havuzda, cekilen = havuzda.cekilen + kirmizi;
     // Hâle girenin bölünen işe ayrılanını emir kullanmaz: stoktan alacağı, çektiği ve kendisine ayrılı kalandır (havuzDurumu'ndaki gibi).
     const kota = statuId === null ? sifirdan(ihtiyac - elle) : await boluneniVar(db, uretimEmriId)
-      ? enAzi(giren, cekilen + ((await acikRezerveler(db, malzemeId, statuId)).get(uretimEmriId) ?? 0n)) : giren;
+      ? enAzi(enAzi(giren, cekilen + ((await acikRezerveler(db, malzemeId, statuId)).get(uretimEmriId) ?? 0n)), sifirdan(giren - await ayrilanlarinCektigi(db, birim, malzemeId, statuId))) : giren;
     // Elle giriş önceki adım sayılmadan gelebilir (4275 D2c): elle verilenin hepsi bu hâle geçmiş sayılır.
     const elleGecen = statuId === null || elleKanalindaMi(db) ? elle : enAzi(elle, sifirdan(h.giren - giren));
     return { kota, cekilen, elleGecen, cikan: h.cikan + kirmizi };
