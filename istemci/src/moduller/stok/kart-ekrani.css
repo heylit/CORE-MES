@@ -1,11 +1,7 @@
 /* 4704: okutulan malzeme kartı. Dar: tek sütun, ana düğme altta sabit; geniş: solda adım ve düğme, sağda malzeme ve rota.
    Kart açıkken okuyucu, mod ve öteki listeler yer kaplamaz; yeni kod "Yeni okut" ya da el okuyucuyla gelir. */
-.tc-stok-teslim-panel:has(.tc-ke) :is(.tc-stok-mod, .tc-stok-ses, .tc-stok-okut-yan, .tc-stok-okut-alt) { display: none; }
+.tc-stok-teslim-panel:has(.tc-ke) :is(.tc-stok-okut-yan, .tc-stok-okut-alt) { display: none; }
 .tc-stok-teslim-panel:has(.tc-ke:not([data-kamera])) :is(.tc-stok-okuyucu-kutusu, .tc-stok-okut-isik-yeri) { display: none; }
-.tc-stok-teslim-panel:has(.tc-ke) .tc-stok-terminal-ust { flex-wrap: nowrap; padding-block: var(--b-1); }
-.tc-stok-teslim-panel:has(.tc-ke) .tc-stok-terminal-ust > .tc-stok-konum-satiri { min-block-size: var(--dokunma); flex: 1 1 0; }
-.tc-stok-teslim-panel:has(.tc-ke) .tc-stok-terminal-ust > .tc-stok-konum-satiri strong { white-space: normal; line-height: 1.15; }
-.tc-stok-teslim-panel .tc-ke-yeni { flex: none; min-block-size: var(--dokunma); border: 0; background: color-mix(in srgb, var(--on-hazard) 16%, transparent); color: var(--on-hazard); }
 .tc-stok-teslim-panel:has(.tc-ke) .tc-stok-okut-duzen { display: block; }
 .tc-stok-teslim-panel:has(.tc-ke) .tc-stok-okut-ust { padding: 0; border: 0; }
 .tc-ke { container: tc-ke / inline-size; display: grid; gap: var(--b-3); min-inline-size: 0; }

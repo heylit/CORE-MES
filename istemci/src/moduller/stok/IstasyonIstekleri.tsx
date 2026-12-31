@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import type { IstasyonSepetiCevabi, IstekKabulGovdesi, IstekReddetGovdesi, ItirazGovdesi, MalzemeIstegi, MalzemeIstegiCevabi, MalzemeIstekleriCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Dugme, Girdi, Rozet, Secim } from '../../ortak/arayuz/index.ts';
+import type { IstasyonSepetiCevabi, IstekKabulGovdesi, IstekReddetGovdesi, ItirazGovdesi, IzliIstek, MalzemeIstegiCevabi, MalzemeIstekleriCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
+import { DurumKutusu, Dugme, Girdi, Secim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { istekDurumu, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
+import { miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { hataMetni, useStokKomutu } from './ortak.tsx';
 import { IstekTeslimi } from './Hazirlik.tsx';
 import { istekVerilir, yereGore } from './malzeme-isleri.ts';
@@ -14,13 +14,15 @@ import { useKontrol } from './kontrol.tsx';
 import { useStatuAdi } from './statu.ts';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
+import { takipDurumu } from './malzeme-takibi.ts';
+import { kisaBilgi, MalzemeSatiri } from './MalzemeSatiri.tsx';
 
 // Benden istenenler (soru 96; 4843): istasyonumdan istenenler kabul edilip teslim gönderilir ya da nedeniyle reddedilir; depocuda depodan
 // istenenler de buradadır. Satır malzemenin gideceği yerdir. Okutarak alınanlara süre bitene kadar itiraz edilir; itiraz geri almaz: malzeme
 // alanın istasyonunda serbestse iade teslimi açılır.
 const DEPO_DURUMLARI = ['acik', 'stok_yok', 'hazirlaniyor'] as const;
 const SAYFA = 100;
-function useDepoIstekleri(acik: boolean): { istekler: MalzemeIstegi[]; gizli: number; bekliyor: boolean; hata: unknown; yenile: () => void } {
+function useDepoIstekleri(acik: boolean): { istekler: IzliIstek[]; gizli: number; bekliyor: boolean; hata: unknown; yenile: () => void } {
   const l = useQueries({ queries: DEPO_DURUMLARI.map((durum) => ({
     queryKey: anahtarlar.liste('malzeme-istekleri', { durum, sayfa: 1, sayfaBoyu: SAYFA, sirala: 'acilis', yon: 'artan' }),
     queryFn: () => api.get<MalzemeIstekleriCevabi>(`/stok/malzeme-istekleri?${new URLSearchParams({ durum, sayfa: '1', sayfaBoyu: String(SAYFA), sirala: 'acilis', yon: 'artan' })}`),
@@ -32,12 +34,12 @@ function useDepoIstekleri(acik: boolean): { istekler: MalzemeIstegi[]; gizli: nu
     bekliyor: acik && l.some((x) => x.isPending), hata: l.find((x) => x.isError)?.error ?? null, yenile: () => { for (const x of l) if (x.isError) void x.refetch(); },
   };
 }
-export function IstasyonIstekleri({ istenenler, alinanlar, depo = false }: { istenenler: MalzemeIstegi[]; alinanlar: Teslim[]; depo?: boolean }) {
+export function IstasyonIstekleri({ istenenler, alinanlar, depo = false }: { istenenler: IzliIstek[]; alinanlar: Teslim[]; depo?: boolean }) {
   const depodan = useDepoIstekleri(depo);
-  const [verilen, setVerilen] = useState<MalzemeIstegi | null>(null);
-  const kart = (i: MalzemeIstegi, ciz: () => ReactNode): MalzemeKartiCizimi => ({
+  const [verilen, setVerilen] = useState<IzliIstek | null>(null);
+  const kart = (i: IzliIstek, ciz: () => ReactNode): MalzemeKartiCizimi => ({
     anahtar: `i${i.id}`, isId: i.uretimEmriId, isAd: i.urunAd ?? null, isNo: i.emirNo ?? null, yer: i.istasyonAd ?? `${i.kisiAd ?? 'İstasyonsuz'} (kişiye)`, ad: i.malzemeAd ?? `Malzeme #${i.malzemeId}`,
-    miktar: miktarMetni(i.yoldaKismi?.kalan ?? i.miktar), durum: istekDurumu(i).etiket, ton: istekDurumu(i).ton, eylem: null, isi: null, ciz,
+    miktar: miktarMetni(i.yoldaKismi?.kalan ?? i.miktar), durum: takipDurumu(i.takip.t).etiket, ton: takipDurumu(i.takip.t).ton, bilgi: kisaBilgi(i.takip), eylem: null, isi: null, ciz,
   });
   const kartlar = [
     ...istenenler.map((i) => kart(i, () => <IstenenSatir i={i} />)),
@@ -64,22 +66,11 @@ export function IstasyonIstekleri({ istenenler, alinanlar, depo = false }: { ist
 }
 
 // Lot ve kaynak bugünkü teslim penceresinde seçilir; o pencere kontrol adımıdır.
-function DepoIstegi({ i, ver }: { i: MalzemeIstegi; ver: () => void }) {
-  const d = istekDurumu(i);
-  return (
-    <li className="tc-stok-kart">
-      <span className="tc-stok-kart-ust">
-        <strong className="tc-stok-kart-ad">{i.malzemeAd ?? `Malzeme #${i.malzemeId}`}</strong>
-        <span className="tc-stok-kart-adet">{miktarMetni(i.yoldaKismi?.kalan ?? i.miktar)}</span>
-      </span>
-      <span className="tc-stok-kart-durum"><Rozet ton={d.ton}>{d.etiket}</Rozet><span>→ {i.istasyonAd ?? i.kisiAd ?? 'istasyonsuz'}</span><span className="tc-stok-mono">{i.no} · {zamanMetni(i.acilis)}</span></span>
-      {i.aciklama && <span className="tc-stok-kart-alt">{i.aciklama}</span>}
-      <div className="tc-stok-kart-eylem"><Dugme tur="birincil" simge="truck" onClick={ver}>Lot seç ve gönder</Dugme></div>
-    </li>
-  );
+function DepoIstegi({ i, ver }: { i: IzliIstek; ver: () => void }) {
+  return <MalzemeSatiri ek={i.takip}><Dugme tur="birincil" aria-label="Lot seç ve gönder" onClick={ver}>Gönder</Dugme></MalzemeSatiri>;
 }
 
-function IstenenSatir({ i }: { i: MalzemeIstegi }) {
+function IstenenSatir({ i }: { i: IzliIstek }) {
   const statuAdi = useStatuAdi();
   const kaynakId = i.kaynakIstasyonId ?? null;
   const [miktar, setMiktar] = useState(() => miktarMetni(i.miktar).replace(/\./g, ''));
@@ -103,36 +94,31 @@ function IstenenSatir({ i }: { i: MalzemeIstegi }) {
     yaz: (kaynakKimligi) => kabul.komut.mutateAsync({ surum: i.surum, miktar: miktarGirdisi(miktar), partiId: secili.partiId, statuId: secili.statuId, kaynakKimligi }),
   }] });
   return (
-    <li className="tc-stok-is tc-stok-teslim-satir">
-      <div>
-        <strong>{i.malzemeAd ?? `Malzeme #${i.malzemeId}`} · {miktarMetni(i.miktar)}</strong>
-        <span>{i.kaynakIstasyonAd ?? 'İstasyon'} → {i.istasyonAd ?? 'istasyonsuz'} · {i.kisiAd ?? '—'}</span>
-        <span className="tc-stok-mono">{i.no} · {zamanMetni(i.acilis)}</span>
-        {i.aciklama && <span>{i.aciklama}</span>}
-        {satirlar.length === 0 ? <span className="tc-stok-not">{sepet.isPending ? 'Sepet okunuyor…' : 'Bu istasyonda serbest yok; reddedin ya da gelince kabul edin.'}</span> : (
-          <div className="tc-stok-dugmeler">
-            {satirlar.length > 1 && (
-              <Secim etiket="Parti" value={satir} onChange={(o) => setSatir(o.target.value)}
-                secenekler={satirlar.map((x, n) => ({ deger: String(n), baslik: `${x.partiEtiketi ?? 'Partisiz'} · ${statuAdi(x.statuId)} · ${miktarMetni(x.miktar)}` }))} />
+    <>
+      <MalzemeSatiri ek={i.takip} alti={satirlar.length > 0 && !i.aciklama ? undefined : <>{i.aciklama && <small>{i.aciklama}</small>}{satirlar.length === 0 && <small>{sepet.isPending ? 'Sepet okunuyor…' : 'Bu istasyonda serbest yok; reddedin ya da gelince gönderin.'}</small>}</>}
+        icerik={(
+          <>
+            <div className="tc-stok-dugmeler">
+              {satirlar.length > 1 && (
+                <Secim etiket="Parti" value={satir} onChange={(o) => setSatir(o.target.value)}
+                  secenekler={satirlar.map((x, n) => ({ deger: String(n), baslik: `${x.partiEtiketi ?? 'Partisiz'} · ${statuAdi(x.statuId)} · ${miktarMetni(x.miktar)}` }))} />
+              )}
+              <Girdi etiket="Gönderilecek miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} />
+              <Dugme simge="x" onClick={() => setRedAcik((a) => !a)} aria-expanded={redAcik}>Reddet</Dugme>
+            </div>
+            {redAcik && (
+              <div className="tc-stok-dugmeler">
+                <Girdi etiket="Red nedeni" maxLength={200} value={neden} onChange={(o) => setNeden(o.target.value)} />
+                <Dugme tur="tehlike" yukleniyor={red.komut.isPending} disabled={neden.trim() === ''} onClick={() => red.komut.mutate({ surum: i.surum, neden })}>Reddi gönder</Dugme>
+              </div>
             )}
-            <Girdi etiket="Gönderilen miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} />
-            <Dugme tur="birincil" simge="check" yukleniyor={kabul.komut.isPending} disabled={!secili || miktar.trim() === ''} onClick={() => kontrol.sor()}>Kabul et</Dugme>
-          </div>
-        )}
-        <div className="tc-stok-dugmeler">
-          <Dugme simge="x" onClick={() => setRedAcik((a) => !a)} aria-expanded={redAcik}>Reddet</Dugme>
-        </div>
-        {redAcik && (
-          <div className="tc-stok-dugmeler">
-            <Girdi etiket="Red nedeni" maxLength={200} value={neden} onChange={(o) => setNeden(o.target.value)} />
-            <Dugme tur="tehlike" yukleniyor={red.komut.isPending} disabled={neden.trim() === ''} onClick={() => red.komut.mutate({ surum: i.surum, neden })}>Reddi gönder</Dugme>
-          </div>
-        )}
-      </div>
-      <Rozet ton="uyari">Bekliyor</Rozet>
+          </>
+        )}>
+        {satirlar.length > 0 && <Dugme tur="birincil" yukleniyor={kabul.komut.isPending} disabled={!secili || miktar.trim() === ''} onClick={() => kontrol.sor()}>Gönder</Dugme>}
+      </MalzemeSatiri>
       {kontrol.pencere}
       {kabul.onayPenceresi}
-    </li>
+    </>
   );
 }
 

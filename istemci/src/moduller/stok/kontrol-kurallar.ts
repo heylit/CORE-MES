@@ -9,7 +9,7 @@ export interface KontrolSatiri { anahtar: string; ad: string; is: string | null;
 // `yaz` satırın kendi komutudur; kimlik kutu açılırken satıra verilir ve yeniden denemede değişmez, cevabı yitirilen yazı ikinci kez işlenmez.
 // ek: kutunun kendisinde seçilen, yalnız `hatali` satıra verilir.
 export type AlmaEki = Pick<TeslimAlGovdesi, 'karantinaKonumId'>;
-export interface KontrolIsi extends KontrolSatiri { yaz: (kimlik: string, ek: AlmaEki) => Promise<unknown> }
+export interface KontrolIsi extends KontrolSatiri { ekBilgi?: string | null; yaz: (kimlik: string, ek: AlmaEki) => Promise<unknown> }
 export type KontrolFarki = { tur: 'yok' | 'degisti'; metin: string };
 
 export function kontrolFarki(gosterilen: KontrolSatiri, guncel: readonly KontrolSatiri[]): KontrolFarki | null {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GelecekSepetCevabi, IsMalzemeleriCevabi, MalzemeIstegi } from '#paylasilan/sozlesme/stok.ts';
 import { kontrolFarki, type KontrolIsi, type KontrolSatiri } from './kontrol-kurallar.ts';
 import {
-  BURADA, durumSayilari, EKSIK, GELDI, gelenBolumleri, girdiHali, iseGore, isleriSuz, ISSIZ, ISTENDI, istekVerilir, satirdaYazilan, topluEylem, yereGore, YOLDA, type KartEylemi, type MalzemeKarti,
+  BURADA, durumSayilari, EKSIK, gelenBolumleri, girdiHali, iseGore, isleriSuz, ISSIZ, ISTENDI, istekVerilir, satirdaYazilan, topluEylem, yereGore, YOLDA, type KartEylemi, type MalzemeKarti,
 } from './malzeme-isleri.ts';
 import { ornekTeslim } from './test-ortak.tsx';
 
@@ -12,7 +12,7 @@ const kart = (isId: number | null, eylem: KartEylemi | null, ek: Partial<Malzeme
   const anahtar = `k${String((sira += 1))}`;
   return {
     anahtar, isId, isAd: isId === null ? null : `Parça ${String(isId)}`, isNo: isId === null ? null : `UE-${String(isId)}`, yer: 'Depo', ad: `Malzeme ${anahtar}`, miktar: '1 adet',
-    durum: eylem === 'al' ? GELDI : eylem === 'iste' ? EKSIK : BURADA, ton: 'bilgi', eylem, isi: eylem === null ? null : isi(anahtar), ciz: null, ...ek,
+    durum: eylem === 'al' ? YOLDA : eylem === 'iste' ? EKSIK : BURADA, ton: 'bilgi', eylem, isi: eylem === null ? null : isi(anahtar), ciz: null, ...ek,
   };
 };
 

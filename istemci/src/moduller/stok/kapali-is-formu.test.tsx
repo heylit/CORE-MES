@@ -57,7 +57,6 @@ describe('5000 bitmiş işin eksiğini kapatan parça', () => {
     expect(kartlari(liste)).toHaveLength(2);
     const kart = within(liste).getByText('Bu iş iptal edildi ama eksiği kaldı; bu parça onu kapatır.').closest('li')!;
     expect(liste.textContent).toContain('UE-000060');
-    expect(within(liste).getAllByText(/iptal edildi, eksiği var/)).toHaveLength(1);
     fireEvent.click(within(kart).getByRole('button', { name: 'Etiket bas ve teslim et' }));
     await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ uretimEmriId: 60, miktar: '1.000', hedef: { istasyonId: 2 }, partiId: 8 }));

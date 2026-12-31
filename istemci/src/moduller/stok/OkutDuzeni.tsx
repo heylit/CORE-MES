@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { KonumlarCevabi, SonIslem, SonIslemlerimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { AcilirBolum, AramaKutusu, DurumKutusu, Dugme, Girdi, Rozet, Simge, useOkutmaGecmisi, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, AramaKutusu, DurumKutusu, Dugme, Girdi, Pencere, Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { okutmaSesiAcik } from '../../ortak/arayuz/okutma-geribildirimi.ts';
 import { api } from '../../ortak/veri/api.ts';
@@ -186,8 +186,7 @@ function SonListe({ sorgu }: { sorgu: ReturnType<typeof useSonIslemlerim> }) {
   );
 }
 
-// Konum satırı (B7, Kurgu 4): kutucukların hemen üstünde tek satır "Konum: X · Değiştir". Depocuda seçilmemiş konum "Depo"dur
-// (Arayüz K3); istasyonda çalışan seçmemişse seçim kutusu açık durur ve kutucuklar önce konumu ister.
+// Başlıkta kişinin bulunduğu istasyon (B7); kalem ya da "Konumu seçin" listeyi kendi penceresinde açar. Depocuda seçilmemiş konum "Depo"dur.
 export function KonumSatiri({ kutu, istasyonId, sec, depocu }: { kutu: TeslimKutusuCevabi; istasyonId: number | null; sec: (id: number | null) => void; depocu: boolean }) {
   const [acik, setAcik] = useState(false);
   const i = istasyonId === null ? undefined : kutu.istasyonlar.find((x) => x.id === istasyonId);
@@ -195,14 +194,6 @@ export function KonumSatiri({ kutu, istasyonId, sec, depocu }: { kutu: TeslimKut
   const ad = i?.ad ?? (depocu || kutu.istasyonlar.length > 1 ? null : kutu.istasyonlar[0]!.ad);
   const metin = ad ?? (depocu ? 'Depo' : null);
   if (kutu.istasyonlar.length === 1 && !depocu) return <p className="tc-stok-konum-satiri"><Simge ad="pin" /> Konum: <strong>{metin}</strong></p>;
-  if (metin !== null && !acik) {
-    return (
-      <p className="tc-stok-konum-satiri">
-        <Simge ad="pin" /> <span>Konum: <strong>{metin}</strong></span>
-        <Dugme tur="ikincil" simge="edit" aria-label="Değiştir" onClick={() => setAcik(true)} />
-      </p>
-    );
-  }
   // 4653: birden çok istasyona atanmış kişide önce kendi istasyonları, sonra kapsamındaki ötekiler.
   const kendi = new Set(kutu.atananIstasyonIdler ?? []);
   const istasyonlar = [...kutu.istasyonlar.filter((x) => kendi.has(x.id)), ...kutu.istasyonlar.filter((x) => !kendi.has(x.id))];
@@ -211,8 +202,13 @@ export function KonumSatiri({ kutu, istasyonId, sec, depocu }: { kutu: TeslimKut
   }))];
   return (
     <div className="tc-stok-konum-satiri">
-      <OkutSecici etiket="Konum" bos="Konumu seçin" secenekler={secenekler} deger={String(istasyonId ?? (depocu && metin !== null ? 0 : ''))}
-        sec={(v) => { const n = Number(v); sec(n > 0 ? n : null); setAcik(false); }} />
+      <Simge ad="pin" />
+      {metin === null ? <Dugme tur="ikincil" onClick={() => setAcik(true)}>Konumu seçin</Dugme>
+        : <><span>Konum: <strong>{metin}</strong></span><Dugme tur="ikincil" simge="edit" aria-label="Değiştir" onClick={() => setAcik(true)} /></>}
+      <Pencere acik={acik} kapat={() => setAcik(false)} baslik="Neredesiniz?">
+        <OkutSecici ilkAcik etiket="Konum" bos="Konumu seçin" secenekler={secenekler} deger={String(istasyonId ?? (depocu && metin !== null ? 0 : ''))}
+          sec={(v) => { const n = Number(v); sec(n > 0 ? n : null); setAcik(false); }} />
+      </Pencere>
     </div>
   );
 }
@@ -270,10 +266,4 @@ function RafAra({ sec }: { sec: (h: OkutHedefi) => void }) {
         ))}
     </div>
   );
-}
-
-// 4562: okutma sesi terminal üst satırında tek simge; ses ayarı cihazda tutulur (ortak okuyucu şeridiyle aynı ayar).
-export function SesDugmesi() {
-  const g = useOkutmaGecmisi();
-  return <Dugme className="tc-stok-ses" simge="bell" aria-pressed={g.sesAcik} aria-label={g.sesAcik ? 'Ses açık' : 'Ses kapalı'} title={g.sesAcik ? 'Ses açık' : 'Ses kapalı'} onClick={g.sesDegistir} />;
 }

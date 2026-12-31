@@ -19,11 +19,11 @@ const ARAMA_ESIGI = 6;
 
 // 4593: Okut panelindeki seçimler terminal dilinde. Tarayıcının açılır listesi telefonda uzun, aramasız, gruplamasız ve tek satırlıydı.
 // Burada seçim kutusu büyük bir düğmedir; dokununca panelin içinde gruplu, iki satırlı, gerekirse aranabilir liste açılır.
-export function OkutSecici({ etiket, bos, secenekler, deger, sec, ipucu }: {
-  etiket: string; bos: string; secenekler: readonly OkutSecenegi[]; deger: string; sec: (deger: string) => void; ipucu?: string | null;
+export function OkutSecici({ etiket, bos, secenekler, deger, sec, ipucu, ilkAcik = false }: {
+  etiket: string; bos: string; secenekler: readonly OkutSecenegi[]; deger: string; sec: (deger: string) => void; ipucu?: string | null; ilkAcik?: boolean;
 }) {
   const kimlik = useId();
-  const [acik, setAcik] = useState(false);
+  const [acik, setAcik] = useState(ilkAcik);
   const [ara, setAra] = useState('');
   const secili = secenekler.find((s) => s.deger === deger && s.deger !== '');
   const m = kucuk(ara.trim());

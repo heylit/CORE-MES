@@ -193,6 +193,7 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, yarida, ust, 
               <span className="tc-stok-kontrol-ne"><strong>{x.bolunmez ? <><span className="tc-stok-kontrol-lot">{x.bolunmez}</span>{x.ad.slice(x.bolunmez.length)}</> : x.ad}</strong>{x.is && <small>{x.is}</small>}</span>
               {ek?.sayi ?? <b className="tc-stok-kontrol-kac">{x.miktar}</b>}
               <span className="tc-stok-kontrol-yer">{x.nereden} <Simge ad="chev-right" boyut="k" /><span className="tc-gizli-etiket">, gideceği yer </span>{x.nereye}</span>
+              {x.ekBilgi && <span className="tc-stok-kontrol-not">{x.ekBilgi}</span>}
               {x.not && <span className={`tc-stok-kontrol-not${x.uyari ? ' tc-stok-bilgi-uyari' : ''}`}>{x.not}</span>}
               {!f && x.engel && s?.durum !== 'yazildi' && <span className="tc-stok-kontrol-not tc-stok-bilgi-uyari" role="status">{x.engel}</span>}
               {s?.durum === 'yazildi' && gosterilen.length > 1 && <Rozet ton="tamam">Tamam</Rozet>}

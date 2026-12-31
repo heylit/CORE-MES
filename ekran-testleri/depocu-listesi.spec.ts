@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test';
 import type { GoturulecekIstek, SepetSatiri, Teslim } from '#paylasilan/sozlesme/stok.ts';
+import { izli } from '../istemci/src/moduller/stok/takip-ornek.ts';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // 5544: depocunun Götürülecek ve Gelecek satırlarında düğme yazının üstüne binmez. Listeler tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 test.use({ hesap: 'ornek.depo' });
 
-const istek = (id: number, ad: string, ek: Partial<GoturulecekIstek> = {}): GoturulecekIstek => ({
+const istek = (id: number, ad: string, ek: Partial<Omit<GoturulecekIstek, 'takip'>> = {}): GoturulecekIstek => izli({
   id, no: `MI-${String(id)}`, kaynakKimligi: `orn:${String(id)}`, malzemeId: 900 + id, malzemeAd: ad, miktar: '40', karsilanan: null, istasyonId: 4, istasyonAd: 'ORN Torna', uretimEmriId: null, aciklama: 'ORN vardiya başı',
   durum: 'acik', acilis: '2026-12-24T08:00:00Z', guncelleme: '2026-12-24T08:00:00Z', kisiAd: 'ORN Operatör', kapatanKisiAd: null, surum: 1, toplamaId: null, toplamaNo: null, kalan: '40', arabadakiler: [], oneriler: [], neden: null, red: null, ...ek,
 });
@@ -30,17 +31,24 @@ async function listeleriKur(page: Page): Promise<void> {
   await page.route('**/api/stok/sepet', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { satirlar: SEPET } }) : r.abort()));
   await page.route('**/api/stok/teslim-kutusu', async (r) => { const c = await r.fetch(); await r.fulfill({ response: c, json: { ...(await c.json() as object), gelenler: [GELEN] } }); });
 }
-// Satırdaki düğme ya da bağın yazıya bindiği, satırdan taştığı ya da yazının okunmayacak kadar daraldığı yerler.
-const bozukSatirlar = (page: Page) => page.locator('.tc-isim-satir').filter({ visible: true }).evaluateAll((l) => l.flatMap((li) => {
-  const ad = (li.textContent ?? '').trim().slice(0, 60), dis = li.getBoundingClientRect(), ne = li.querySelector('.tc-isim-ne')!, y = ne.getBoundingClientRect();
-  const eylem = li.querySelector(':scope > :is(button, a)')?.getBoundingClientRect();
-  const yazi = document.createRange(); yazi.selectNodeContents(ne);
-  const t = yazi.getBoundingClientRect();
-  return [
-    ...(eylem && Math.min(t.right, eylem.right) - Math.max(t.left, eylem.left) > 0 && Math.min(t.bottom, eylem.bottom) - Math.max(t.top, eylem.top) > 0 ? [`${ad}: düğme yazıya biniyor`] : []),
-    ...(t.right > dis.right + 1 || (eylem && eylem.right > dis.right + 1) ? [`${ad}: taşıyor`] : []),
-    ...(y.width < 120 ? [`${ad}: yazıya ${String(Math.round(y.width))} kaldı`] : []),
-  ];
+// Satırdaki düğme ya da bağın yazıya bindiği, yazının satırdan taştığı ya da malzeme adının okunmayacak kadar daraldığı yerler.
+const bozukSatirlar = (page: Page) => page.locator('.tc-isim-satir, .tc-mty').filter({ visible: true }).evaluateAll((l) => l.flatMap((li) => {
+  const ad = (li.textContent ?? '').trim().slice(0, 60), dis = li.getBoundingClientRect(), eylemler = [...li.querySelectorAll('button, a')].map((e) => e.getBoundingClientRect());
+  const yuruyen = document.createTreeWalker(li, NodeFilter.SHOW_TEXT), sorun = new Set<string>();
+  while (yuruyen.nextNode()) {
+    const n = yuruyen.currentNode as Text;
+    if (n.data.trim() === '' || !n.parentElement!.checkVisibility() || n.parentElement!.closest('button, a')) continue;
+    const yazi = document.createRange(); yazi.selectNodeContents(n);
+    for (const t of yazi.getClientRects()) {
+      if (t.right > dis.right + 1) sorun.add(`${ad}: taşıyor`);
+      if (eylemler.some((e) => Math.min(t.right, e.right) - Math.max(t.left, e.left) > 1 && Math.min(t.bottom, e.bottom) - Math.max(t.top, e.top) > 1)) sorun.add(`${ad}: düğme yazıya biniyor (${n.data.trim()})`);
+    }
+  }
+  const y = li.querySelector('.tc-isim-ne')?.getBoundingClientRect(), baslik = li.querySelector('.tc-mty-ad');
+  if (y && y.width < 120) sorun.add(`${ad}: yazıya ${String(Math.round(y.width))} kaldı`);
+  if (baslik && baslik.scrollWidth > baslik.clientWidth + 1) sorun.add(`${ad}: ad kesiliyor`);
+  if (eylemler.some((e) => e.right > dis.right + 1)) sorun.add(`${ad}: düğme taşıyor`);
+  return [...sorun];
 }));
 
 for (const buyuk of [false, true]) {
@@ -50,11 +58,11 @@ for (const buyuk of [false, true]) {
     await ac('/stok');
     await page.getByRole('button', { name: /^Okut(,|$)/ }).filter({ visible: true }).first().click();
     const panel = page.getByRole('dialog');
-    await expect(panel.getByRole('button', { name: /^Arabaya al: ORN Yuvarlak/ })).toHaveCount(2);
+    await expect(panel.getByRole('button', { name: /^Sepete al: ORN Yuvarlak/ })).toHaveCount(2);
     for (const ad of [/^Değiştir: ORN Flanş/, /^Ben götüreyim: ORN Flanş/, /^Teslim et: ORN Eldiven/]) await expect(panel.getByRole('button', { name: ad })).toHaveCount(1);
     expect(await bozukSatirlar(page)).toEqual([]);
     await panel.locator('summary').filter({ hasText: 'İsteği kapandı' }).click();
-    await expect(panel.getByRole('button', { name: /^Arabadan çıkar/ })).toBeVisible();
+    await expect(panel.getByRole('button', { name: /^Sepetten çıkar/ })).toBeVisible();
     expect(await bozukSatirlar(page)).toEqual([]);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await panel.getByRole('button', { name: /^Gelecek/ }).click();

@@ -62,11 +62,11 @@ const panelAc = async () => {
   fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
   return screen.findByRole('dialog', { name: 'Okut' });
 };
-// Mod düğmesi (4345): seçili mod düğmenin adında; ızgara dokununca açılır, seçince kapanır.
+// Okutma ayarı: seçili mod düğmenin adında; modlar kendi penceresinde açılır, seçince kapanır.
 const modDugmesi = (p: HTMLElement) => within(p).findByRole('button', { name: /^Mod: / });
 const modSec = async (p: HTMLElement, ad: string) => {
   fireEvent.click(await modDugmesi(p));
-  fireEvent.click(await within(p).findByRole('radio', { name: ad }));
+  fireEvent.click(await screen.findByRole('radio', { name: ad }));
 };
 const okut = (p: HTMLElement, kod: string) => {
   const alan = within(p).getAllByLabelText('Kod')[0]!;
@@ -80,7 +80,7 @@ describe('Okut paneli modlari (1912)', () => {
     const p = await panelAc();
     expect((await modDugmesi(p)).getAttribute('aria-label')).toBe('Mod: Otomatik');
     fireEvent.click(await modDugmesi(p));
-    const modlar = within(p).getByRole('radiogroup', { name: 'Mod' });
+    const modlar = screen.getByRole('radiogroup', { name: 'Mod' });
     await waitFor(() => expect(within(modlar).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Otomatik', 'Bilgi', 'Seri', 'Al']));
     expect(within(modlar).getByRole('radio', { name: 'Otomatik' }).getAttribute('aria-checked')).toBe('true');
     expect(await within(p).findByRole('button', { name: /^Bana gelen/ })).toBeTruthy();
@@ -90,9 +90,9 @@ describe('Okut paneli modlari (1912)', () => {
     const istekler = panel(DEPO, { 'GET /stok/teslim-kutusu/kod-coz': () => json(200, MLZ) });
     const p = await panelAc();
     fireEvent.click(await modDugmesi(p));
-    expect(within(p).getByRole('radio', { name: 'Bilgi' }).getAttribute('title')).toMatch(/Hiçbir şey yazılmaz/);
-    fireEvent.click(within(p).getByRole('radio', { name: 'Bilgi' }));
-    expect(within(p).queryByRole('radiogroup', { name: 'Mod' })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Bilgi' }).getAttribute('title')).toMatch(/Hiçbir şey yazılmaz/);
+    fireEvent.click(screen.getByRole('radio', { name: 'Bilgi' }));
+    expect(screen.queryByRole('radiogroup', { name: 'Mod' })).toBeNull();
     okut(p, 'MLZ:901');
     const sonuc = await within(p).findByRole('region', { name: 'Okutma sonucu' });
     expect(within(sonuc).getByText('Eldiven')).toBeTruthy();
@@ -107,20 +107,18 @@ describe('Okut paneli modlari (1912)', () => {
     panel(DEPO);
     const p = await panelAc();
     const dugme = await modDugmesi(p);
-    expect(dugme.getAttribute('aria-expanded')).toBe('false');
-    expect(within(p).queryByRole('radiogroup', { name: 'Mod' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Mod' })).toBeNull();
     fireEvent.click(dugme);
-    expect(dugme.getAttribute('aria-expanded')).toBe('true');
-    expect(within(within(p).getByRole('radiogroup', { name: 'Mod' })).getAllByRole('radio')).toHaveLength(OKUT_MODLARI.length);
-    expect(within(p).getByRole('radio', { name: 'Yerleştir' }).textContent).toContain('Göz · Malzeme / lot · Kaydet');
-    fireEvent.click(within(p).getByRole('radio', { name: 'Say' }));
-    expect(within(p).queryByRole('radiogroup', { name: 'Mod' })).toBeNull();
+    expect(within(screen.getByRole('radiogroup', { name: 'Mod' })).getAllByRole('radio')).toHaveLength(OKUT_MODLARI.length);
+    expect(screen.getByRole('radio', { name: 'Yerleştir' }).textContent).toContain('Rafa diz');
+    fireEvent.click(screen.getByRole('radio', { name: 'Say' }));
+    await waitFor(() => expect(screen.queryByRole('radiogroup', { name: 'Mod' })).toBeNull());
     expect((await modDugmesi(p)).getAttribute('aria-label')).toBe('Mod: Say');
     expect(localStorage.getItem('tmiv2.okut-modu')).toBe('say');
     await waitFor(() => expect(document.activeElement).toBe(within(p).getAllByLabelText('Kod')[0]));
     // Aynı mod yeniden seçilince alan yeniden kurulmaz; odak yine kod alanına döner (el okuyucunun yazısı kaybolmasın).
     fireEvent.click(await modDugmesi(p));
-    const ayni = within(p).getByRole('radio', { name: 'Say' });
+    const ayni = screen.getByRole('radio', { name: 'Say' });
     ayni.focus();
     fireEvent.click(ayni);
     await waitFor(() => expect(document.activeElement).toBe(within(p).getAllByLabelText('Kod')[0]));

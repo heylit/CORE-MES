@@ -70,11 +70,11 @@ export function okutulanIstek(c: Extract<OkutCozCevabi, { tur: 'malzeme' | 'yer'
   const ad = malzeme.ad ?? malzeme.kod ?? `Malzeme #${String(malzeme.id)}`;
   const isteyen = istekler.filter((i) => i.malzemeId === malzeme.id);
   const fason = fasonaGidecekIletisi(ad, c);
-  if (isteyen.length === 0) return { tur: 'yok', ton: 'uyari', ileti: fason ?? `${ad}: bu malzemeyi isteyen yok. İsteksiz götürmek için Diğer'de okut.` };
+  if (isteyen.length === 0) return { tur: 'yok', ton: 'uyari', ileti: fason ?? `${ad}: bu malzemeyi isteyen yok. İsteksiz götürmek için Okut'ta okut.` };
   const alinir = isteyen.filter((i) => Number(i.kalan) > 0 && !['listede', 'hazir', 'kisiye'].includes(istekHali(i)));
   if (alinir.length === 0) {
     const bende = isteyen.some((i) => i.arabadakiler.some((a) => a.benim));
-    return { tur: 'yok', ton: 'uyari', ileti: bende ? `${ad} zaten arabanda; sayısı değişmedi.` : `${ad}: ${istekNedeni(isteyen[0]!)}` };
+    return { tur: 'yok', ton: 'uyari', ileti: bende ? `${ad} zaten sepetinde; sayısı değişmedi.` : `${ad}: ${istekNedeni(isteyen[0]!)}` };
   }
   const gozler = c.yerler.filter((y) => y.istasyonId === null && y.statuId === null && (y.kaliteDurumu ?? 'serbest') === 'serbest' && Number(y.miktar) > 0 && (parti === null || y.partiId === parti.id));
   if (gozler.length === 0 && fason !== null) return { tur: 'yok', ton: 'uyari', ileti: fason };
@@ -87,18 +87,18 @@ export function okutulanIstek(c: Extract<OkutCozCevabi, { tur: 'malzeme' | 'yer'
 export function istekNedeni(i: GoturulecekIstek): string {
   switch (istekHali(i)) {
     case 'listede': return `${i.toplamaNo ?? 'Toplama'} listesinde; listeden toplanır.`;
-    case 'hazir': return "Lotu hazır. Götürmek için Diğer'de lotu okut.";
-    case 'kisiye': return 'Kişiye verilir, arabaya alınmaz.';
+    case 'hazir': return "Lotu hazır. Götürmek için Okut'ta lotu okut.";
+    case 'kisiye': return 'Kişiye verilir, sepete alınmaz.';
     case 'stok-yok': return 'Stokta yok.';
-    case 'ayrilmis': return 'Stoktakinin tamamı yolda, arabada ya da başka emre ayrılı.';
-    case 'arabada': return `${[...new Set(i.arabadakiler.map((a) => (a.benim ? 'Senin' : a.kisiAd ?? 'Başka depocu')))].join(', ')} arabasında.`;
+    case 'ayrilmis': return 'Stoktakinin tamamı yolda, sepette ya da başka emre ayrılı.';
+    case 'arabada': return `Sepette: ${[...new Set(i.arabadakiler.map((a) => (a.benim ? 'sen' : a.kisiAd ?? 'başka depocu')))].join(', ')}.`;
     case 'al': return '';
   }
 }
 
 // Arabadaki sayı artırılabilir (gözde varsa); fazlasını sunucu denetler. Bırakırken arabadakinden fazlası yazılamaz.
 export function arabaSayisi(girdi: string, x: Sayilan): { miktar: string; engel: string | null } {
-  const s = tasinanSayi(girdi, x, 'Arabada');
+  const s = tasinanSayi(girdi, x, 'Sepette');
   return s.engel !== null && Number(s.miktar) > Number(x.miktar) ? { ...s, engel: null } : s;
 }
 
