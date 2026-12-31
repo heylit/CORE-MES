@@ -18,7 +18,7 @@ export function kararDizisiOrtami(ad: string, lotlu: boolean) {
   const ilkler = new Set<number>();
   // Sıradan sapan işte operasyonlar aynı anda açıktır: her birine ayrı makine verilir.
   const ac = async (e: number, op: number): Promise<number> => {
-    for (const y of await sql<{ id: number; istasyon: number | null }>("SELECT id, istasyon_id AS istasyon FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'bekliyor'", [e])) {
+    for (const y of await sql<{ id: number; istasyon: number | null }>("SELECT id, istasyon_id AS istasyon FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'bekliyor' AND fason_firma_id IS NULL", [e])) {
       const m = (await sql<{ id: number }>("INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, 'ORN', $2) RETURNING id", [`ORN-KD${String(makine += 1)}`, y.istasyon ?? t.istasyon()]))[0]!.id;
       await sql('UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = COALESCE(istasyon_id, $3) WHERE id = $1', [y.id, m, t.istasyon()]);
     }
