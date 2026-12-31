@@ -51,7 +51,8 @@
 .tc-okp-ara .tc-alan-etiket { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .tc-okp-sonuc { border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel); overflow: hidden; }
 .tc-okp-sonuc > li + li { border-block-start: var(--cizgi-ince) solid var(--edge); }
-.tc-okp-sonuc > li > button { display: flex; align-items: center; gap: var(--b-2); inline-size: 100%; min-block-size: calc(var(--dokunma) + var(--b-2)); padding: var(--b-1) var(--b-3); border: 0; background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.tc-okp-sonuc > li > :is(button, div) { display: flex; align-items: center; gap: var(--b-2); inline-size: 100%; min-block-size: calc(var(--dokunma) + var(--b-2)); padding: var(--b-1) var(--b-3); border: 0; background: none; color: var(--ink); font: inherit; text-align: start; }
+.tc-okp-sonuc > li > button { cursor: pointer; }
 .tc-okp-sonuc b { white-space: nowrap; } .tc-okp-sonuc b[data-yok] { color: var(--stop); }
 
 .tc-okp .tc-mty-yol > li:last-child { flex-grow: 1; } .tc-okp .tc-mty-yol > li:last-child::before { inset-inline-start: calc(-50% + var(--mty-daire) / 2); }
@@ -103,6 +104,9 @@
 .tc-stok-tsec[data-ince] .tc-stok-tsec-liste :is(ul, section) { gap: 0; } .tc-okp .tc-stok-tsec[data-ince] .tc-stok-tsec-grup { padding-block: var(--b-1); font-family: inherit; font-size: var(--yazi-xs); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--mty-soluk); }
 .tc-stok-tsec[data-ince] .tc-stok-tsec-satir { gap: var(--b-2); min-block-size: calc(var(--dokunma) + var(--b-1)); padding: var(--b-1) var(--b-2); border: 0; border-block-start: var(--cizgi-ince) solid var(--edge); border-radius: 0; }
 .tc-okp-ver .tc-kod-okuyucu-satir :is(input, .tc-dugme) { min-block-size: var(--dokunma); block-size: var(--dokunma); }
+/* Miktar ve gönderme düğmesi kaydırılınca da görünür; Okut'ta görünüm çubuğunun üstünde, pencerede en altta durur. */
+.tc-okp-ver .tc-okp-son { position: sticky; inset-block-end: calc(var(--b-4) * -1); z-index: 1; padding-block: var(--b-2); background: var(--panel-solid); }
+.tc-stok-teslim-panel[data-terminal] .tc-okp-ver .tc-okp-son { inset-block-end: calc(var(--dokunma) + var(--b-2) * 2); }
 .tc-okp-uyari { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--b-2); } .tc-okp-uyari > .tc-okp-soz { flex: 1 1 11rem; }
 
 @media (max-width: 340px) { .tc-okp-izgara:not([data-sutun]) { gap: var(--b-1); } .tc-okp-izgara:not([data-sutun]) > .tc-okp-kutu { padding-inline: 0; } .tc-okp-kart { padding: var(--b-2); } }

@@ -11,7 +11,7 @@ export const isinGirdileri = (c: IsMalzemeleriCevabi | undefined, emirId: number
 export const verilecek = (m: IsGirdisi): number => Math.max(0, Math.round((Number(m.gereken) - eldekiMalzeme(m) - Number(m.yolda ?? '0')) * 1000) / 1000);
 
 export interface Raf { konumId: number; ad: string; miktar: string }
-export interface Aranan { ad: string; malzemeId: number; partiId?: number | null }
+export interface Aranan { ad: string; malzemeId: number; partiId?: number | null; birim?: string | null }
 const topla = (l: readonly Raf[]): Raf[] => {
   const m = new Map<number, Raf>();
   for (const r of l) m.set(r.konumId, { ...r, miktar: String(Math.round((Number(m.get(r.konumId)?.miktar ?? '0') + Number(r.miktar)) * 1000) / 1000) });

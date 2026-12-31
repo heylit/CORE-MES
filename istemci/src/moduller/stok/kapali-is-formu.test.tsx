@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { isleriAc, json, kartlari, onayla, ornekTeslim, sec, secimDegeri, secimMetinleri, secimSecenekleri, secimYok, sunucuKur } from './test-ortak.tsx';
+import { isleriAc, json, kartlari, onayla, ornekTeslim, sec, secimDegeri, secimMetinleri, secimSecenekleri, secimYok, sonDurak, sunucuKur } from './test-ortak.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
 // 5000: bitmiş işin eksiğini kapatacak parçası sepette işiyle durur, "Başka yere teslim et" formunda işiyle seçilir. Veriler uydurmadır.
@@ -88,7 +88,7 @@ describe('5000 bitmiş işin eksiğini kapatan parça', () => {
     expect(secimSecenekleri('Üretim emri')).toEqual(['60', '70']);
     expect(secimMetinleri('Üretim emri')[0]).toContain('bitti, eksiği var');
     await sec('Üretim emri', '60');
-    expect([secimDegeri('Malzeme'), secimDegeri('Nereye')]).toEqual(['1', 'i:2']);
+    await waitFor(() => expect([secimDegeri('Malzeme'), sonDurak()]).toEqual(['1', 'Freze 2']));
     await sec('Üretim emri', '70');
     expect(secimDegeri('Malzeme')).toBe('');
   });

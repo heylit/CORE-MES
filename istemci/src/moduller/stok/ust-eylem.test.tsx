@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { GelecekSepetCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, IstekMalzemeleriCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { isleriAc, json, kartiBul, kartlari, kontrolKutusu, kontrolSatirlari, onayla, sec, secimDegeri, secimDugmesiBekle, secimMetinleri, secimSecenekleri, secimYok, sunucuKur } from './test-ortak.tsx';
+import { isleriAc, json, kartiBul, kartlari, kontrolKutusu, kontrolSatirlari, onayla, sec, secimDegeri, secimDugmesiBekle, secimMetinleri, secimSecenekleri, secimYok, sonDurak, sunucuKur } from './test-ortak.tsx';
 import { MALZEME_TESLIM_AC, useTerminalIstasyonu } from './disari.ts';
 import { ornekParca, ornekTakip } from './takip-ornek.ts';
 import { rotadaGidenler } from './sepet-satirlari.tsx';
@@ -346,7 +346,8 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     // Bitmemiş ilk operasyon önerilir ve kendiliğinden seçilir; listeden değişir.
     await waitFor(() => expect(secimDegeri('Operasyon')).toBe('702'));
     expect(secimMetinleri('Operasyon')).toEqual(['OP 10 Torna · Torna 1 · Bitti', 'OP 20 Freze · Freze 2 · Önerilen · Bekliyor']);
-    expect(secimDegeri('Nereye')).toBe('i:2');
+    expect(sonDurak()).toBe('Freze 2');
+    expect(secimYok('Nereye')).toBeNull();
     const ozet = screen.getByLabelText('Basılacak etiket');
     expect(ozet.textContent).toContain('SONRAKİ →OP 20 · Freze 2');
     expect(ozet.textContent).toContain('UE-000070');
@@ -428,7 +429,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     await waitFor(() => expect(secimSecenekleri('Üretim emri')).toContain('70'));
     await sec('Üretim emri', '70');
     await waitFor(() => expect(secimDegeri('Operasyon')).toBe('702'));
-    expect(secimDegeri('Nereye')).toBe('i:2');
+    expect(sonDurak()).toBe('Freze 2');
     fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
     await onayla();
     await waitFor(() => expect(ikinci.find((i) => i.yontem === 'POST')?.govde).toMatchObject({
