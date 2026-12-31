@@ -36,10 +36,10 @@ const DENEMELER: readonly (readonly [string, string, string, BasIsi?])[] = [
   ['bekleyen lot sonradan reddedilir', '10+3 B3 Gb3 20+3 30+3 A b>r3', 'ürün red 3'],
   ['bekleyenin biri reddedilir, ikisi kabul', '10+3 B3 Gb3 20+3 30+3 A b>r1 b>k2', 'ürün red 1, ürün serbest 2'],
   ['kesirli birim', '10+3 R3 Gr3 20+3 30+3 A', 'ürün red 3', { birim: '1.3333' }],
-  // Kırmızı daha yokken sayılan, önceki istasyonda duran sağlamı bekler; kırmızıdan sonra sayılan, gönderilen kırmızıdır.
-  ['önce sayılır, sonra reddedilir', '10+5 20+3 R3 Gr3 A', 'OP10 lotsuz serbest -2, OP10 red 2, OP10 serbest 2, OP20 lotsuz serbest 2, OP20 red 1'],
-  ['önce sayılır, sonra reddedilir, sağlam gelir', '10+5 20+3 R3 Gr3 A G2 A', 'OP10 red 2, OP20 red 1, OP20 serbest 2'],
-  ['sağlam gönderilmemiş, sayım retten sonra', '10+5 R3 Gr3 20+3 A', 'OP10 serbest 2, OP20 red 3'],
+  // Önceki operasyondan önce sayılan üç parçanın ikisi, orada duran iki sağlamı bekler.
+  ['sırasız sayılır, sonra reddedilir', '20+3 10+5 R3 Gr3 A', 'OP10 lotsuz serbest -2, OP10 red 2, OP10 serbest 2, OP20 lotsuz serbest 2, OP20 red 1'],
+  ['sırasız sayılır, sonra reddedilir, sağlam gelir', '20+3 10+5 R3 Gr3 A G2 A', 'OP10 red 2, OP20 red 1, OP20 serbest 2'],
+  ['sağlam gönderilmemiş: sayım onu yerinden alır', '10+5 R3 Gr3 20+3 A', 'OP10 red 2, OP20 red 1, OP20 serbest 2'],
 ];
 // Bütün teslimler ve kararlar sayımdan önce olsaydı aynı sonuç çıkardı.
 const SIRASIZ: readonly (readonly [string, string])[] = [
