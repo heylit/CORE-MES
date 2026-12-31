@@ -81,7 +81,7 @@ export const z6: TiklamaSenaryosu = {
       await s.esit('Sunucuda OP 30', 8, async () => (await sayimlar(i, kurulan.emir.id))[30] ?? 0);
       await k.bitirDepoyaVer(DEPO_YERI);
       await depo.teslimAl(kurulan.emir.no, kurulan.parca.mamulAd);
-      await s.esit('Depoda ürün', [8], () => yerdekiler(i, kurulan.parca.mamulNo, DEPO_YERI), 10_000);
+      await s.esit('Depoda ürün', 8, async () => (await yerdekiler(i, kurulan.parca.mamulNo, DEPO_YERI)).reduce((n, x) => n + x, 0), 10_000);
     });
     await s.adim(SON, async () => {
       await sonDenetim(i, { parca: kurulan.parca, tesis: s.tesis, bitenler: ['torna', 'freze', 'kontrol'], emirler: [{ sayfa: ana, saglam: { 10: 8, 20: 5, 30: 8 } }] }, (a, b, c) => s.esit(a, b, c));

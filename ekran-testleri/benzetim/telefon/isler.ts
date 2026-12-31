@@ -30,7 +30,8 @@ export const ISLER: readonly TelefonIsi[] = [
     async kos(sayfa, durak) {
       await sayfaAc(sayfa, '/stok');
       await tikla('Mal kabul', dugme(sayfa, 'Mal kabul'));
-      await bekleGorunsun('Kabul et', sayfa.getByRole('dialog').getByRole('button', { name: 'Kabul et', exact: true }));
+      // Boş formda eksik sayısı düğmenin adına eklenir: "Kabul et (3 eksik)".
+      await bekleGorunsun('Kabul et', sayfa.getByRole('dialog').getByRole('button', { name: /^Kabul et( \(|$)/ }));
       await durak('form');
     },
   },
