@@ -146,7 +146,7 @@ const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govd
 const hata = (durum: number, govde: HataGovdesi) => json(durum, govde);
 
 interface Istek { yontem: string; yol: string; govde: unknown; baslik: Record<string, string> }
-type Ozel = (yontem: string, yol: string, govde: unknown) => Response | undefined;
+type Ozel = (yontem: string, yol: string, govde: unknown) => Response | Promise<Response> | undefined;
 
 function sunucuKur(kullanici: Kullanici, ozel: Ozel = () => undefined) {
   const istekler: Istek[] = [];
@@ -1132,6 +1132,100 @@ describe('Siparişin akışı ve kapatma kapısı (3429-1 a)', () => {
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ govde: { surum: 3 } });
     expect((yazmalar(istekler)[0]?.govde as { neden?: string }).neden).toBeUndefined();
+  });
+
+  describe('5819: kapatma penceresindeki üretim emirleri', () => {
+    const TAMAM = { ...AKIS, asama: 'faturalandi', fatura: 'tam', faturaSayisi: 1, kapanisEksikleri: [] } satisfies SiparisAkisiCevabi;
+    const olacak = (emirId: number, nedenler: ('talep' | 'hazirlik')[] = []) => ({ emirId, emirNo: `ORN-E${String(emirId)}`, malzemeAdi: 'Deneme Braket', nedenler });
+    let gonderilen: unknown;
+    const kutusu = (p: HTMLElement) => within(p).queryByRole('checkbox', { name: 'Taslak emirleri de iptal et' }) as HTMLInputElement | null;
+    const kapatVeOku = async (p: HTMLElement) => {
+      fireEvent.click(within(p).getByRole('button', { name: 'Tamamlandı olarak kapat' }));
+      await waitFor(() => { expect(gonderilen).toBeDefined(); });
+      return (gonderilen as { emirleriIptalEt: boolean }).emirleriIptalEt;
+    };
+    const ac5819 = async (akis: SiparisAkisiCevabi, kapanis: SiparisAcilisiCevabi['kapanis'] | null | 'bekler', iptalEdilenEmirler?: string[]) => {
+      gonderilen = undefined;
+      sunucuKur(YONETICI, (yontem, yol, govde) => (yontem === 'POST' ? (gonderilen = govde, json(200, { ...AYRINTI_ONAYLI, durum: 'kapandi', ...(iptalEdilenEmirler && { iptalEdilenEmirler }) }))
+        : yol === '/siparisler/6' ? json(200, AYRINTI_ONAYLI)
+          : yol === '/akis/siparisler/6' ? json(200, akis)
+            : yol === '/uretim-emirleri/siparis-acilisi/5' || yol === '/uretim-emirleri/siparis-acilisi/6' ? (kapanis === null ? json(500, {}) : kapanis === 'bekler' ? new Promise<Response>(() => undefined) : json(200, { ...ACILIS, kapanis })) : undefined));
+      ac('/siparisler/6');
+      fireEvent.click(await screen.findByRole('button', { name: 'Tamamlandı olarak kapat' }));
+      return screen.findByRole('dialog', { name: 'Siparişi tamamlandı olarak kapat' });
+    };
+
+    it('iptal olacak ve açık kalacak emirleri nedeniyle yazar; talep cümlesi bir kez, emir yeni sekmede, gerekçe listelerin altında', async () => {
+      const pencere = await ac5819(AKIS, {
+        iptalOlacak: [olacak(70, ['talep']), olacak(71, ['talep', 'hazirlik'])],
+        acikKalacak: [
+          { emirId: 80, emirNo: 'ORN-E80', malzemeAdi: 'Deneme Mil', durum: 'basladi', neden: null },
+          { emirId: 81, emirNo: 'ORN-E81', malzemeAdi: null, durum: 'taslak', neden: 'istasyon' },
+        ],
+      });
+      const iptal = await within(pencere).findByRole('group', { name: 'Bu emirler iptal olur' });
+      expect(within(iptal).getAllByRole('listitem').map((x) => x.textContent)).toEqual([
+        'ORN-E70 · Deneme Braket · malzeme talebi var', 'ORN-E71 · Deneme Braket · malzeme talebi var, hazırlık maddesi tamamlanmış',
+      ]);
+      expect(within(iptal).getAllByText(/satın almada açık kalır/)).toHaveLength(1);
+      const kalan = within(pencere).getByRole('group', { name: 'Bu emirler açık kalır' });
+      expect(within(kalan).getAllByRole('listitem').map((x) => x.textContent)).toEqual([
+        'ORN-E80 · Deneme Mil · Başladı', 'ORN-E81 · Taslak, malzemesi istasyona gönderildi',
+      ]);
+      const bag = within(kalan).getByRole('link', { name: 'ORN-E80' });
+      expect([bag.getAttribute('href'), bag.getAttribute('target')]).toEqual(['/uretim-emirleri/80', '_blank']);
+      const gerekce = within(pencere).getByRole('textbox', { name: /Kapanış gerekçesi/ });
+      expect(kalan.compareDocumentPosition(gerekce) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('beşten uzun listede ilk beşi ve kalan sayıyı yazar; iletide sunucunun iptal ettiği sayı görünür', async () => {
+      const pencere = await ac5819(TAMAM, { iptalOlacak: [1, 2, 3, 4, 5, 6, 7].map((n) => olacak(n)), acikKalacak: [] }, ['ORN-E1', 'ORN-E2']);
+      const iptal = await within(pencere).findByRole('group', { name: 'Bu emirler iptal olur' });
+      expect(within(iptal).getByText('+2 emir')).toBeTruthy();
+      expect(within(pencere).queryByText(/satın almada açık kalır/)).toBeNull();
+      expect(within(pencere).queryByRole('group', { name: 'Bu emirler açık kalır' })).toBeNull();
+      expect(within(pencere).getByText('Teslimat ve fatura tamam')).toBeTruthy();
+      expect(within(pencere).queryByText(/Sipariş doğrudan kapanır/)).toBeNull();
+      expect(await kapatVeOku(pencere)).toBe(true);
+      expect(await screen.findByText('Sipariş tamamlandı olarak kapandı. 2 üretim emri iptal oldu.')).toBeTruthy();
+    });
+
+    it('iptal olacak emir yoksa pencere ve ileti bugünkü gibidir; emirler okunamazsa bunu yazar, kapatma durmaz', async () => {
+      const bos = await ac5819(TAMAM, { iptalOlacak: [], acikKalacak: [] });
+      expect(await within(bos).findByText(/Sipariş doğrudan kapanır/)).toBeTruthy();
+      expect(within(bos).queryByRole('group')).toBeNull();
+      expect(kutusu(bos)).toBeNull();
+      expect(await kapatVeOku(bos)).toBe(false);
+      expect(await screen.findByText('Sipariş tamamlandı olarak kapandı.')).toBeTruthy();
+      cleanup();
+      const bekleyen = await ac5819(TAMAM, 'bekler');
+      expect(within(bekleyen).getByText('Üretim emirleri okunuyor…')).toBeTruthy();
+      expect(kutusu(bekleyen)?.checked).toBe(true);
+      cleanup();
+      const okunamayan = await ac5819(TAMAM, null);
+      expect(await within(okunamayan).findByText('Üretim emirleri okunamadı. Kutu işaretliyse başlamamış olanlar iptal olur.')).toBeTruthy();
+      expect(within(okunamayan).queryByText(/Sipariş doğrudan kapanır/)).toBeNull();
+      expect((within(okunamayan).getByRole('button', { name: 'Tamamlandı olarak kapat' }) as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(kutusu(okunamayan)!);
+      expect(await kapatVeOku(okunamayan)).toBe(false);
+    });
+
+    it('kutu işaretli gelir; kaldırılınca başlık değişir, talep cümlesi kalkar, iptal istenmez; vazgeçip açınca yine işaretlidir', async () => {
+      const pencere = await ac5819(TAMAM, { iptalOlacak: [olacak(70, ['talep'])], acikKalacak: [] });
+      await within(pencere).findByRole('group', { name: 'Bu emirler iptal olur' });
+      expect(kutusu(pencere)!.checked).toBe(true);
+      fireEvent.click(kutusu(pencere)!);
+      const kalan = within(pencere).getByRole('group', { name: 'Bu taslak emirler açık kalır' });
+      expect(within(kalan).getByRole('listitem').textContent).toContain('ORN-E70');
+      expect(within(pencere).queryByText(/satın almada açık kalır/)).toBeNull();
+      fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Tamamlandı olarak kapat' }));
+      const yeniden = await screen.findByRole('dialog', { name: 'Siparişi tamamlandı olarak kapat' });
+      expect(kutusu(yeniden)!.checked).toBe(true);
+      fireEvent.click(kutusu(yeniden)!);
+      expect(await kapatVeOku(yeniden)).toBe(false);
+      expect(await screen.findByText('Sipariş tamamlandı olarak kapandı.')).toBeTruthy();
+    });
   });
 
   it('4899: teslimat ve fatura tamamsa sayfa kapatmayı önerir; biri eksikse önermez; onaylayamayana kimin kapatacağını yazar', async () => {
