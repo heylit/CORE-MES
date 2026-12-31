@@ -4,6 +4,7 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { ayniSatir, payBolustur, payKalemleri, type GirdiPayi, type PayKalemi } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { ayrilaniBirak } from './ayrilan-birak.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { partiRevizyonu, siraliKilitle } from './ortak.ts';
 import { adimGirdiPayi, degismeyenParca, reworktekiParcaPayi } from './uretim.ts';
@@ -73,7 +74,10 @@ export async function payAyir(
 ): Promise<string | null> {
   const konumId = await sorgular.istasyonKonumu(db, g.istasyonId);
   if (konumId === null) return null;
-  const pay = await girdiPayi(db, { kaynakId: kaynak.id, uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, adet: g.adet, konumId });
+  const payi = () => girdiPayi(db, { kaynakId: kaynak.id, uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, adet: g.adet, konumId });
+  let pay = await payi();
+  // Paysız doğmuş -H payını sonradan alıyor: ayrılırken yerinde bekletilen parça bırakılmazsa lotun sağlamı da -H'ye geçer.
+  if (pay !== null && 'kalemler' in pay && g.hataliKaydiId !== null && await ayrilaniBirak(db, { ...g, kayitId: g.hataliKaydiId })) pay = await payi();
   if (pay === null) return null;
   if ('kalemler' in pay) {
     // Ayrılan parça artık hatalının işinindir (5247).

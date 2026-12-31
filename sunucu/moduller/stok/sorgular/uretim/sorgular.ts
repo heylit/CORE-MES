@@ -1206,6 +1206,26 @@ export const lotSatirininEmirleri = async (db: Db, a: { konumId: number; malzeme
   (await db.sorgu<{ id: number }>(
     `SELECT h.uretim_emri_id AS id FROM stok_hareketi h WHERE (h.parti_id = ANY($3::int[]) OR h.hedef_parti_id = ANY($3::int[])) AND h.malzeme_id = $2 AND h.uretim_emri_id IS NOT NULL AND (h.kaynak_konum_id = $1 OR h.hedef_konum_id = $1)
      UNION SELECT d.emir FROM ${ARTAN_DEVRI_AKISI_SQL} d WHERE d.konum = $1 AND d.malzeme = $2 AND d.parti = ANY($3::int[]) ORDER BY id`, [a.konumId, a.malzemeId, [...a.partiler]])).map((x) => x.id);
+// Bu işlemde ölçüm ayırmasından önceki adıma dönen parça (ek), satır satır.
+export const simdiDonenAyrilan = (db: Db, uretimEmriId: number, ek: string): Promise<{ malzemeId: number; statuId: number | null; konumId: number; partiId: number | null; miktar: string }[]> =>
+  db.sorgu(
+    `SELECT h.malzeme_id::int AS "malzemeId", h.hedef_statu_id::int AS "statuId", h.hedef_konum_id::int AS "konumId", h.parti_id::int AS "partiId", sum(h.miktar)::text AS miktar FROM stok_hareketi h
+      WHERE h.uretim_emri_id = $1 AND h.tur = 'transfer' AND h.zaman = now() AND right(h.aciklama, length($2)) = $2 GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`, [uretimEmriId, ek]);
+// Hatalı kaydının adıyla bekletilen, bırakılmamış parça.
+export const kayitlaBekleyenler = (db: Db, a: { uretimEmriId: number; malzemeId: number; statuId: number | null; bekler: string; birakildi: string }): Promise<{ konumId: number; partiId: number | null; miktar: string }[]> =>
+  db.sorgu(
+    `SELECT h.hedef_konum_id::int AS "konumId", h.parti_id::int AS "partiId", sum(CASE WHEN starts_with(h.aciklama, $4) THEN h.miktar ELSE -h.miktar END)::text AS miktar FROM stok_hareketi h
+      WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int AND h.tur = 'transfer' AND (starts_with(h.aciklama, $4) OR starts_with(h.aciklama, $5))
+      GROUP BY 1, 2 HAVING sum(CASE WHEN starts_with(h.aciklama, $4) THEN h.miktar ELSE -h.miktar END) > 0 ORDER BY 2, 1`, [a.uretimEmriId, a.malzemeId, a.statuId, a.bekler, a.birakildi]);
+// Lotun numarası değişince parçası yeni partiye geçer: partinin bu yer ve kalitede bugün duran karşılıkları.
+export const partininBugunkuleri = async (db: Db, a: { malzemeId: number; statuId: number | null; konumId: number; partiId: number | null; kalite: KaliteDurumu }): Promise<{ partiId: number | null; miktar: string }[]> => {
+  const duran = await db.sorgu<{ partiId: number | null; miktar: string }>(
+    `SELECT parti_id::int AS "partiId", miktar::text AS miktar FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NOT DISTINCT FROM $2::int AND konum_id = $3 AND kalite_durumu = $4 AND miktar > 0 ORDER BY parti_id`,
+    [a.malzemeId, a.statuId, a.konumId, a.kalite]);
+  const sonuc: { partiId: number | null; miktar: string }[] = [];
+  for (const b of duran) if (b.partiId === a.partiId || (b.partiId !== null && a.partiId !== null && (await eskiPartileriyle(db, b.partiId)).includes(a.partiId))) sonuc.push(b);
+  return sonuc;
+};
 // Sayım düşünce geri çevrilecek parçanın eski kalitesi (1214 O-1): emrin bu istasyonda kaynak statüden adım statüsüne çevirdiği hareketler
 // (en yenisi önce) ve o kaliteden geri çevrilen toplam. Geri çevirme en yenisinden düştüğü için önceki geri çevirmeler en yenilerden düşülür.
 export async function emrinStatuCevirmeleri(
