@@ -84,6 +84,20 @@ describe('5728: hatalı parça ayrılmış işte yuvarlama', { timeout: 280_000 
     assert.deepEqual([s, duran], [{ uyari: [], eksi: 0 }, [{ k: 'karar_bekliyor', n: 3 }]]);
   });
 
+  // 5735: reddedilen parça stoktan çıksa da payı bu işten ayrılmıştır.
+  test('kırmızı parça stoktan çıktıktan sonra kalan sayılır', async () => {
+    for (const az of [0, 1]) {
+      t.kanalSec('ret');
+      const x = await t.kur({ birAdet: '1.3333', adet: 9, stok: ((12_000 - az) / 1000).toFixed(3) });
+      await uygula(x.id, x.ham, [{ ayir: 1 }, { ayir: 1 }, { karar: 'red', kacinci: 0 }]);
+      const s = (await t.o().sahip.tek<{ konum: number; parti: number; miktar: string }>("SELECT konum_id AS konum, parti_id::int AS parti, miktar FROM stok_bakiye WHERE malzeme_id = $1 AND kalite_durumu = 'red' AND miktar > 0", [x.ham]))!;
+      const c = await t.istek('yonetici', 'POST', '/stok/cikis', { malzemeId: x.ham, konumId: s.konum, partiId: s.parti, kaliteDurumu: 'red', miktar: s.miktar, cikisNedeni: 'fire', aciklama: 'ORN' });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      await t.sayimYaz(x.id, 6);
+      assert.equal(eksikler().length, az, `${String(az)} binde az`);
+    }
+  });
+
   let z = 5728;
   const zar = (n: number): number => { z = (Math.imul(z, 1664525) + 1013904223) >>> 0; return Math.floor((z / 2 ** 32) * n); };
   for (let n = 0; n < 20; n += 1) {
