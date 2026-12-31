@@ -115,6 +115,10 @@ for (const yazi of [100, 130]) {
     await expect(karar.getByText("40 parça OP 40'da sağlam sayılır, stoğa ve sevke açılır.")).toBeVisible();
     await expect(karar.getByRole('button', { name: 'Lotu kabul et' })).toBeEnabled();
     await bak(page, bilgi, '6-lot-karari', yazi);
+    // 5794: sağa dayalı sütunun sıralanmayan başlığı da değerlerin hizasındadır (tablo kart kipine geçmediyse).
+    const kacik = await karar.getByRole('table', { name: 'Kontrol lotunun kabul sınırı' }).locator('th.tc-tablo-sag > .tc-tablo-baslik-yazi').evaluateAll((l) => l.filter((x) => x.closest('[data-kip]') === null)
+      .map((x) => { const h = x.parentElement!; return h.getBoundingClientRect().right - parseFloat(getComputedStyle(h).paddingInlineEnd) - x.getBoundingClientRect().right; }).filter((n) => Math.abs(n) > 1));
+    expect(kacik).toEqual([]);
     await karar.getByLabel('Majör sınıfında bulunan kusurlu parça').fill('2');
     await expect(karar.getByText(/40 parça stokta kırmızı olur/)).toBeVisible();
     const reddet = karar.getByRole('button', { name: 'Lotu reddet' });
