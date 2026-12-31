@@ -91,4 +91,12 @@ describe('bölünen işte lotun sonradan değişen kararı', { timeout: 420_000 
       ['S X u10 ua2K u23 u>35', 'ürün serbest 35'], ['S X u10 ua2K u23 qR u>35', 'ürün red 35'],
     ] as const) assert.equal(await kos(dizi, baska), beklenen, dizi);
   });
+  // 5803, 5805: lotun bir kısmı reddedilince ya da beklemeye alınınca iş kendi lotundaki sağlam parçasını saymayı sürdürür; kırmızı ne kadarsa ürün de o kadar kırmızıdır.
+  for (const baska of [false, true]) test(`5803: lotun bir kısmının kararı öteki işin sağlam parçasını tutmaz${baska ? ' (OP 30 başka istasyonda)' : ''}`, async () => {
+    for (const [dizi, beklenen] of [
+      ['S yR25 u5', 'OP10 red 25, OP10 serbest 5, OP20 serbest 5'], ['S k10 yR25 u5 k13 yo12 k7 yS14 k>30 u>5', 'ürün red 21, ürün serbest 14'],
+      ['S M m10 yR25 u5 k20 yS14 m>10 k>20 u>5', 'ürün red 11, ürün serbest 24'], ['S yR25 yo12 yS14 u5 k30 k>30 u>5', 'ürün red 11, ürün serbest 24'],
+      ['S k30 yB5 u5 u>5 k>30', 'ürün karar_bekliyor 5, ürün serbest 30'], ['B yS12 k12 u5', 'OP10 karar_bekliyor 18, OP20 karar_bekliyor 5, OP20 serbest 12'],
+    ] as const) assert.equal(await kos(dizi, baska), beklenen, dizi);
+  });
 });

@@ -317,17 +317,32 @@ export async function hurdaninParcasiOnce(db: Db, y: UretimYazimi, malzemeId: nu
 // 5076: öncülün istasyonunda duran parçanın emre ayrılmış kısmı kendi payıdır; başka işin eksisi yalnız kalanın hakkını azaltır (girdiSec). hak:
 // emrin statüdeki payından başka yerlerde kendi payı sayılmamış olanı; emrin eksiye düşerek saydığı parça hâlâ burada durur ama bir daha sayılmaz.
 async function onculdekiKendiPayi(db: Db, y: UretimYazimi, malzemeId: number, statuId: number, satirlar: readonly GirdiKaynagi[], hak: bigint): Promise<DusumAdayi[]> {
-  const adaylar: DusumAdayi[] = [];
-  let kalan = hak;
+  const adaylar: DusumAdayi[] = [], lotunda = await kendiLotundaki(db, y, malzemeId, statuId, satirlar);
+  let kalan = enCok(hak, lotunda), lottan = lotunda;
   for (const k of satirlar) {
-    const miktar = binde(k.serbest);
-    const pay = kalan <= 0n || k.kaliteDurumu !== 'serbest' ? 0n : await emrinSatirPayi(db, malzemeId, statuId, y.uretimEmriId, { konumId: k.konumId, partiId: k.partiId, kalite: k.kaliteDurumu });
+    const miktar = binde(k.serbest), kendiLotu = k.partiEmriId === y.uretimEmriId && k.kaliteDurumu === 'serbest';
+    const satirPayi = kalan <= 0n || k.kaliteDurumu !== 'serbest' ? 0n : await emrinSatirPayi(db, malzemeId, statuId, y.uretimEmriId, { konumId: k.konumId, partiId: k.partiId, kalite: k.kaliteDurumu });
+    const pay = kendiLotu ? enCok(satirPayi, lottan) : satirPayi;
     const kendi = [pay, kalan, miktar].reduce((a, b) => (b < a ? b : a));
     if (kendi > 0n) adaylar.push({ ...k, serbest: bindenMetin(kendi), kendi: true });
     if (miktar > kendi) adaylar.push({ ...k, serbest: bindenMetin(miktar - kendi) });
     kalan -= kendi;
+    if (kendiLotu) lottan -= kendi;
   }
   return adaylar;
+}
+// 5803: bölünen işin kendi lotunda duran sağlam parçası onundur. Kolun lotu kısmen reddedilince kolun ayrılanı ailenin sağlamını tutuyor, iş önündeki
+// kendi parçasını sayamayıp eksiye düşüyordu. Kolun, kendi lotunun karşılamadığı ayrılanı bu lottan beklenir (bölünmeden önce kalan parça).
+async function kendiLotundaki(db: Db, y: UretimYazimi, malzemeId: number, statuId: number, satirlar: readonly GirdiKaynagi[]): Promise<bigint> {
+  if (!satirlar.some((k) => k.partiEmriId === y.uretimEmriId && k.kaliteDurumu === 'serbest')) return 0n;
+  const { uyeler } = await emirAilesi(db, [y.uretimEmriId]);
+  if (uyeler.length < 2) return 0n;
+  const lotlar = await sorgular.emirlerinLotundaDuran(db, malzemeId, statuId, uyeler), ayrilan = new Map<number, bigint>();
+  for (const r of await sorgular.rezerveler(db, [malzemeId])) if (r.statuId === statuId && uyeler.includes(r.uretimEmriId)) ayrilan.set(r.uretimEmriId, (ayrilan.get(r.uretimEmriId) ?? 0n) + binde(r.miktar));
+  const lotu = (e: number): { serbest: bigint; toplam: bigint } => { const l = lotlar.find((x) => x.uretimEmriId === e); return { serbest: binde(l?.serbest ?? '0'), toplam: binde(l?.toplam ?? '0') }; };
+  const beklenen = uyeler.reduce((t, e) => (e === y.uretimEmriId ? t : t + enCok((ayrilan.get(e) ?? 0n) - lotu(e).toplam, 0n)), 0n);
+  const kalan = lotu(y.uretimEmriId).serbest - beklenen, payi = ayrilan.get(y.uretimEmriId) ?? 0n;
+  return enCok(kalan < payi ? kalan : payi, 0n);
 }
 // 4753: emrin önceki istasyonda ya da ara alanda duran kendi parçası, istasyondaki hiçbir emre ait olmayan parçadan önce düşer; yoksa sahipsiz
 // parça emrin yerine harcanır, emrinki geride kalır. Kendi parçası: partisi emrin ya da emir onu oraya bırakmış. Rezerv payına bakılmaz:
