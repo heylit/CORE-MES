@@ -93,6 +93,17 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
     expect(screen.queryByRole('button', { name: 'Önerilmesin' })).toBeNull();
   });
 
+  test('kabul sınırları okunamazsa bunu söyler, "kalite yok" demez; Yenile yeniden okur', async () => {
+    let dustu = true;
+    sunucuKur(YONETICI, yollar({ 'GET /malzeme-alternatifleri/zarf/1': () => (dustu ? json(500, { kod: 'SUNUCU', mesaj: '' }) : json(200, ZARF)) }));
+    ac({ ...YETKISIZ, oku: true });
+    const kutu = await screen.findByText('Kabul sınırları okunamadı');
+    expect(screen.queryByText(/Kartta kalite yok/)).toBeNull();
+    dustu = false;
+    fireEvent.click(within(kutu.closest<HTMLElement>('[role="alert"]')!).getByRole('button'));
+    expect(await screen.findByText('42CrMo4')).toBeTruthy();
+  });
+
   test('K4 sırası: set ve elle kart kullanıcının sırasıyla, kuraldan gelen sete uyanı ve elle ekleneni tekrar etmez, önerilmeyen ve eşdeğer altta', async () => {
     sunucuKur(YONETICI, yollar({ 'GET /malzeme-alternatifleri/kart/1': () => json(200, DOLU) }));
     ac({ ...YETKISIZ, oku: true });

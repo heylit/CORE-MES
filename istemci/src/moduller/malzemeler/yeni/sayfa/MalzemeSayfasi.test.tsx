@@ -178,6 +178,18 @@ describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
     expect(sekmeAdlari()).not.toContain('Stok ve ihtiyaç');
   });
 
+  test('birleşen sekmenin görülmeyen yarısı istenirse öteki yarı açılmaz, nedeni yazılır', async () => {
+    const mamul = tekKart('m1', 'MM-ORN-1', 'mamul');
+    const rotaci: Kullanici = { ...OKUYAN, id: 25, islemler: [...OKUYAN.islemler, 'sayfa.recete-rota'] };
+    for (const [k, sekme] of [[SATISCI, 'uretim'], [rotaci, 'satis']] as const) {
+      sunucuKur(k, mamul);
+      yeniEkranAc(`/malzemeler/kart/m1?sekme=${sekme}`);
+      expect(await screen.findByText('Bu sekmeyi görme yetkin yok; Özet açıldı.')).toBeTruthy();
+      expect(screen.getByRole('tabpanel', { name: 'Özet' })).toBeTruthy();
+      cleanup();
+    }
+  });
+
   test('görmediği sekmenin adresi Özet açar ve nedenini yazar; olmayan sekme de', async () => {
     sunucuKur(OKUYAN);
     yeniEkranAc('/malzemeler/kart/mornek1?sekme=stok');

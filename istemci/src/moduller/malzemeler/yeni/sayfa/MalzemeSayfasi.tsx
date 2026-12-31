@@ -171,7 +171,9 @@ function Sayfa({ kart, kartlar, b, yetki, git }: Pick<EkranOzellikleri, 'yetki' 
   const istenenAdi = eski?.ad ?? istenenSekme?.baslik ?? '';
   // Üretilmeyen kartta eski Üretim adresi Satış'a düşmez.
   const kartta = istenen === 'uretim' && !uretilen ? false : istenenSekme && 'kartta' in istenenSekme ? istenenSekme.kartta : true;
-  const secili = (kartta && gorunen.find((s) => s === istenenSekme)) || gorunen[0]!;
+  // Birleşen sekmenin görülmeyen yarısı istenirse öteki yarı nedensiz açılmaz.
+  const yarisiKapali = (istenen === 'uretim' && !uretimGorur) || (istenen === 'satis' && !satisOkur);
+  const secili = (kartta && !yarisiKapali && gorunen.find((s) => s === istenenSekme)) || gorunen[0]!;
   // Görmediği ya da olmayan sekmenin adresi Özet'e döner ve nedenini tek satırda söyler; kaydı henüz okunan sekme için söylemez.
   const yonlenmeNedeni = istenen === null || secili === istenenSekme || kartta === undefined ? null
     : istenenSekme === undefined ? 'Böyle bir sekme yok; Özet açıldı.'

@@ -31,6 +31,7 @@ export function DurumSayilari({ d, sonAlis, birim }: { d: KartDurumu; sonAlis: F
     return (
       <div className="tc-ms-durum-bos" role="group" aria-label="Kısa durum">
         <b>{d.bosBaslik}</b>{d.bosMetin && <span>{d.bosMetin}</span>}
+        {d.bosNotlar.filter(Boolean).map((n, i) => <span key={i}>{n}</span>)}
         {sonAlis && <span>{`Son alış ${sonAlis.deger} ${sonAlis.birim}, ${sonAlis.not}`}</span>}
         {d.yerTanimla}
       </div>

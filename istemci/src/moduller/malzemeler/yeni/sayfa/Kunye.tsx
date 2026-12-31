@@ -109,7 +109,8 @@ function useGruplar({ x, b, g, kgFiyati, fiyatKilitli, eksikYaz, sonAlisUstte }:
   const p = g.alisGorur ? alis.data?.para ?? null : null;
   if (p) fiyat.push(...alisSatirlari(p, g, { kgYazili: kg !== undefined, sonAlisUstte }));
   if (fiyatKilitli && x.tur === 'hammadde') fiyat.unshift({ ad: 'Birim fiyat', deger: <KilitliDeger yetki={YETKI_ADI.satinAlmaFiyati} /> });
-  if (fiyat.length === 0 && !g.uretilen && !sonAlisUstte && (p !== null || kgFiyati !== undefined) && x.tur !== 'hizmet') fiyat.push({ ad: 'Alış', deger: <span className="tc-ms-not">Kayıt yok</span> });
+  // "Kayıt yok" yalnız alış okunup boş gelince söylenir; okunmayan ya da görülmeyen alış yok sayılmaz.
+  if (fiyat.length === 0 && !g.uretilen && !sonAlisUstte && p !== null && x.tur !== 'hizmet') fiyat.push({ ad: 'Alış', deger: <span className="tc-ms-not">Kayıt yok</span> });
   if (fiyat.length > 0) grup('Fiyat').satirlar.push(...fiyat);
   return gruplar.filter((y) => y.satirlar.length > 0);
 }

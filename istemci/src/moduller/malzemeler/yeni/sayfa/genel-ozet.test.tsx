@@ -188,6 +188,40 @@ describe('5369 Özet listeleri', () => {
     expect(screen.queryByText(/Stokta yok/)).toBeNull();
   });
 
+  const HIC = { ...STOK, satir: { ...STOK.satir, toplam: '0', serbest: '0' }, bakiyeler: [], rezerveler: [], sonHareketler: [] };
+  test('hiç girmemiş kart kritik seviyedeyse boş sayılmaz, uyarısı görünür', async () => {
+    sunucuKur(kisi('sayfa.stok'), { ...HAMMADDE, 'GET /stok/malzemeler/1': () => json(200, { ...HIC, satir: { ...HIC.satir, kritikSeviye: '100', durum: 'kritik' } }) });
+    yeniEkranAc(KART);
+    await waitFor(() => { expect(sayilar()[0]).toEqual(['Stokta serbest', '0 kg', 'Kritik stok, seviye 100', `${KART}?sekme=stok`]); });
+    expect(screen.getByText('Kritik stok, seviye 100').className).toBe('tc-ms-gec');
+  });
+
+  test('eksi bakiye ve şartlı kabul Özet\'te işaretlidir', async () => {
+    sunucuKur(kisi('sayfa.stok'), {
+      ...HAMMADDE,
+      'GET /stok/malzemeler/1': () => json(200, { ...STOK, bakiyeler: [{ ...bakiye(1, 'ORN-A1', '60', true), kaliteDurumu: 'sartli' }, bakiye(2, 'ORN-A2', '20', true), bakiye(3, 'ORN-A3', '-4', true)] }),
+    });
+    yeniEkranAc(KART);
+    await waitFor(() => { expect(sayilar()[0]?.[2]).toBe('1 yerde eksi bakiye'); });
+    const yerler = await satirlar('Nerede duruyor');
+    expect(yerler.map((s) => s?.includes('Şartlı kabul'))).toEqual([true, false]);
+  });
+
+  test('stoğu, işi ve siparişi olmayan mamulde rotanın hâli yine söylenir', async () => {
+    const bosMamul = {
+      ...MAMUL, 'GET /stok/malzemeler/1': () => json(200, HIC), 'GET /adimli-emirler': () => json(200, { emirler: [] }),
+      'GET /siparisler': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 3 }), 'GET /rota/urunler/1': () => json(200, { rotalar: [], revizyonlar: [] }),
+    };
+    const durum = () => screen.getByRole('group', { name: 'Kısa durum' });
+    sunucuKur(HEPSI, bosMamul);
+    yeniEkranAc(KART);
+    await waitFor(() => { expect([...durum().children].map((n) => n.textContent)).toEqual(['Stokta yok', 'Stok hareketi, açık iş ve satış siparişi de yok.', 'Yürürlükte rota yok']); });
+    cleanup();
+    sunucuKur(HEPSI, { ...bosMamul, 'GET /rota/urunler/1': () => json(500, { kod: 'SUNUCU', mesaj: 'Beklenmeyen hata' }) });
+    yeniEkranAc(KART);
+    await waitFor(() => { expect(within(durum()).getByText('Rota okunamadı')).toBeTruthy(); });
+  });
+
   test('ayrılan serbesti aşınca eksi yazmaz, farkı söyler; oranı yanıltan çubuk çizilmez', async () => {
     sunucuKur(HEPSI, { ...HAMMADDE, 'GET /stok/malzemeler/1': () => json(200, { ...STOK, satir: { ...STOK.satir, serbest: '50' } }) });
     yeniEkranAc(KART);

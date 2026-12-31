@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { GidecekCevabi, Malzeme360Cevabi } from '#paylasilan/sozlesme/malzeme-izi.ts';
 import { ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
-import { OKUYAN, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
+import { OKUYAN, json, sunucuKur, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
 
 // Malzeme 360'ın (kart 1296, 5314) içeriği malzeme kartındadır (5369): gelecek, gidecek, toplamın hâli ve partiler Stok ve ihtiyaç
 // sekmesinde; son alış başlıkta, öteki alış fiyatları künyenin Fiyat bölümünde.
@@ -38,16 +38,18 @@ const STOK = {
   ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null }, sonHareketler: [],
 };
 
-function kur(v: Malzeme360Cevabi = V360, islemler: Islem[] = [], gidecek: GidecekCevabi | number = GIDECEK, tur = 'hammadde') {
+function kur(v: Malzeme360Cevabi = V360, islemler: Islem[] = [], gidecek: GidecekCevabi | number = GIDECEK, tur = 'hammadde', izi: Yanit = () => json(200, v)) {
   const k = ornekKayit('hm/9', 'HM-000009', 'Deneme çubuk', tur) as { com: object };
   return sunucuKur({ ...OKUYAN, id: 61, islemler: [...OKUYAN.islemler, 'sayfa.malzeme-izi', ...islemler] }, {
     'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, toplam: 1, satirlar: [{ kimlik: 'hm/9', no: 9, surum: 1, kayit: { ...k, com: { ...k.com, birim: 'kg' } } }] }),
-    'GET /malzeme-izi/malzemeler/9': () => json(200, v),
+    'GET /malzeme-izi/malzemeler/9': izi,
     'GET /malzeme-izi/malzemeler/9/gidecek': () => (typeof gidecek === 'number' ? json(gidecek, { kod: 'SUNUCU', mesaj: 'Beklenmeyen hata' }) : json(200, gidecek)),
     'GET /stok/malzemeler/9': () => json(200, STOK),
+    'GET /satin-alma-kg-fiyatlari/malzemeler': () => json(200, { malzemeler: [] }),
   });
 }
 const KART = '/malzemeler/kart/hm%2F9';
+const ac = <T,>(istekler: T): T => { yeniEkranAc(KART); return istekler; };
 const stokAc = () => { yeniEkranAc(`${KART}?sekme=stok`); };
 
 beforeEach(() => { window.scrollTo = vi.fn(); });
@@ -74,6 +76,8 @@ describe('Stok ve ihtiyaç sekmesi (1296, 5369)', () => {
     expect(within(hal).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Depoda 820 kg', 'Kalite bekleyen / red 60 kg']);
     expect(screen.getAllByRole('heading', { name: 'Lotlar ve yerleri' })).toHaveLength(1);
     expect(screen.getByText('Bakiye satırı yok.')).toBeTruthy();
+    // Kapalı duran lotların açık NCR'si başlığında sayıyla görünür.
+    expect(screen.getByText(/^Stokta kalmayan lotlar/).textContent).toBe('Stokta kalmayan lotlar (2) 1 açık NCR');
   });
 
   it('termini bugün olan sipariş gecikmiş yazılmaz, dünkü yazılır', async () => {
@@ -287,6 +291,34 @@ describe('Alış fiyatları (1296, 5369)', () => {
     yeniEkranAc(KART);
     await screen.findByRole('region', { name: 'Ne zaman geliyor' });
     expect(screen.queryByText(/^(Son alış|Ortalama alış|Alış)$/)).toBeNull();
+  });
+
+  it('alış kaydını göremeyene ve okuma sürerken "Kayıt yok" yazılmaz', async () => {
+    const alimsiz = { ...V360, para: { ortalamaAlis: { tryBirimFiyat: null, teslimSayisi: 0 }, sonAlis: null, kg: null } };
+    // Kartın kg fiyatı okunmuş ve boş olsa da alış için söz söylenmez.
+    const kgOkundu = async (l: { yol: string }[]) => {
+      await waitFor(() => { expect(l.some((i) => i.yol.startsWith('/satin-alma-kg-fiyatlari'))).toBe(true); });
+      await new Promise((r) => { setTimeout(r, 50); });
+      await screen.findByRole('group', { name: 'Künye' });
+    };
+    await kgOkundu(ac(kur(alimsiz, ['satin-alma.fiyat-oku'])));
+    expect(screen.queryByText('Kayıt yok')).toBeNull();
+    cleanup();
+    let cevapla: (r: Response) => void = () => undefined;
+    await kgOkundu(ac(kur(alimsiz, ['finans.oku', 'satin-alma.fiyat-oku'], GIDECEK, 'hammadde', () => new Promise<Response>((r) => { cevapla = r; }) as unknown as Response)));
+    expect(screen.queryByText('Kayıt yok')).toBeNull();
+    cevapla(json(200, alimsiz));
+    expect(await screen.findByText('Kayıt yok')).toBeTruthy();
+  });
+
+  it('alış okuması düşerse künye bunu söyler; Yenile yeniden okur', async () => {
+    let dustu = true;
+    kur(V360, ['finans.oku', 'satin-alma.fiyat-oku'], GIDECEK, 'hammadde', () => (dustu ? json(500, { kod: 'SUNUCU', mesaj: 'Beklenmeyen hata' }) : json(200, V360)));
+    yeniEkranAc(KART);
+    await waitFor(async () => { expect(await satirlar()).toEqual([['Alış', 'Okunamadı ', null]]); });
+    dustu = false;
+    fireEvent.click(within(screen.getByRole('region', { name: 'Fiyat' })).getByRole('button', { name: 'Yenile' }));
+    await waitFor(async () => { expect(await satirlar()).toEqual([['Ortalama alış', '41,50 TL/kg', '3 teslimden']]); });
   });
 
   it('mamulde de görünür', async () => {

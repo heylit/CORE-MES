@@ -35,11 +35,14 @@ export interface KartDurumu {
   cubuk: DurumCubugu | null;
   bosBaslik: string;
   bosMetin: string;
+  // Boş kartta da söylenmesi gereken: rotasının hâli.
+  bosNotlar: ReactNode[];
   yerTanimla: ReactNode;
 }
 
 const EN_COK = 2;
 const gunu = (z: string): string => tarihMetni(z.slice(0, 10));
+// Sayının altındaki uyarı yazıdır: rozet dar sütunda yandaki sayıya taşar.
 const Gec = ({ children }: { children: ReactNode }) => <span className="tc-ms-gec">{children}</span>;
 const emirBagi = (id: number, no: string | null) => <GitBaglantisi to={`/uretim-emirleri/${String(id)}`}>{no ?? `#${String(id)}`}</GitBaglantisi>;
 const buyukBas = (s: string): string => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1);
@@ -70,15 +73,18 @@ export function useKartDurumu(g: KartGorunumu): KartDurumu {
   const siparisler = useAcikSiparisOkumasi(no, siparisVar);
 
   const sutunlar: DurumSutunu[] = [];
+  let bosNotlar: ReactNode[] = [];
   if (g.stokGorur) {
     sutunlar.push(sutun('stok', stok, yol('stok'), (v) => {
       const { yerler, serbestDisi, eksi } = neredeOzeti(v.bakiyeler);
-      const { kritikSeviye: kritik, durum } = v.satir;
+      const kritik = v.satir.kritikSeviye;
+      const kritikte = v.satir.durum === 'kritik' || v.satir.durum === 'eksi';
       return {
-        deger: sayi(v.satir.serbest), birim, bos: Number(v.satir.toplam) === 0 && v.bakiyeler.every((b) => Number(b.miktar) === 0),
+        // Hiç girmemiş kartta da kritik uyarısı görünür: uyarısı olan stok boş sayılmaz.
+        deger: sayi(v.satir.serbest), birim, bos: !kritikte && Number(v.satir.toplam) === 0 && v.bakiyeler.every((b) => Number(b.miktar) === 0),
         notlar: [
-          eksi > 0 && <Rozet ton="hata">{`${String(eksi)} yerde eksi bakiye`}</Rozet>,
-          kritik !== null && (durum === 'kritik' || durum === 'eksi' ? <Rozet ton="uyari">{`Kritik seviye ${sayi(kritik)}, altında`}</Rozet> : `Kritik seviye ${sayi(kritik)}`),
+          eksi > 0 && <Gec>{`${String(eksi)} yerde eksi bakiye`}</Gec>,
+          kritik !== null && (kritikte ? <Gec>{`Kritik stok, seviye ${sayi(kritik)}`}</Gec> : `Kritik seviye ${sayi(kritik)}`),
           serbestDisi > 0 && `Serbest sayılmayan ${birimli(serbestDisi, birim)}`,
         ],
         satirlar: yerler.slice(0, EN_COK).map((b) => ({
@@ -125,9 +131,10 @@ export function useKartDurumu(g: KartGorunumu): KartDurumu {
     const t = rota.data?.revizyonlar.find((r) => r.durum === 'taslak' || r.durum === 'onay_bekliyor');
     const rotaNotu = [
       rota.isError && 'Rota okunamadı',
-      rota.data && (y ? `Rota Rev ${y.harf} yürürlükte` : <Rozet ton="uyari">Yürürlükte rota yok</Rozet>),
+      rota.data && (y ? `Rota Rev ${y.harf} yürürlükte` : <Gec>Yürürlükte rota yok</Gec>),
       t && `Rev ${t.harf} ${t.durum === 'taslak' ? 'taslak' : 'onay bekliyor'}`,
     ];
+    bosNotlar = rotaNotu;
     if (!emirVar) sutunlar.push(sutun('uretim', rota, yol('islem'), () => ({ sayida: false, bosMetin: '', dip: rotaNotu.filter(Boolean).map((n, i) => <p key={i}>{n}</p>) })));
     else {
       sutunlar.push(sutun('uretim', emirler, yol('islem'), (v) => {
@@ -163,7 +170,7 @@ export function useKartDurumu(g: KartGorunumu): KartDurumu {
     }));
   }
 
-  const okunanlar = [[g.stokGorur, stok], [gelecekVar, iz], [emirVar, emirler], [rotaVar && !emirVar, rota], [siparisVar && uretilen, siparisler]] as const;
+  const okunanlar = [[g.stokGorur, stok], [gelecekVar, iz], [emirVar, emirler], [rotaVar, rota], [siparisVar && uretilen, siparisler]] as const;
   const hareketler = stok.data?.sonHareketler ?? [];
   const v = stok.data;
   const yeriYok = v !== undefined && (v.ayar.varsayilanKonum?.kod ?? v.satir.varsayilanKonum ?? null) === null;
@@ -171,8 +178,8 @@ export function useKartDurumu(g: KartGorunumu): KartDurumu {
     g.stokGorur && 'stok hareketi', gelecekVar && 'gelecek sipariş', g.stokGorur && !uretilen && 'ayrılan iş', emirVar && 'açık iş', siparisVar && uretilen && 'satış siparişi',
   ].filter((x): x is string => x !== false);
   const ortak = {
-    sutunlar, cubuk: null, yerTanimla: yeriYok && g.yerYazar ? <GitBaglantisi to={`/stok/malzemeler/${String(no)}`}>Depo yeri tanımla</GitBaglantisi> : null,
-    bosBaslik: g.stokGorur ? 'Stokta yok' : `${siralaMetni(olmayan)} yok`, bosMetin: g.stokGorur ? `${siralaMetni(olmayan)} da yok.` : '',
+    sutunlar, cubuk: null, bosNotlar, yerTanimla: yeriYok && g.yerYazar ? <GitBaglantisi to={`/stok/malzemeler/${String(no)}`}>Depo yeri tanımla</GitBaglantisi> : null,
+    bosBaslik: g.stokGorur ? 'Stokta yok' : `${siralaMetni(olmayan)} yok`, bosMetin: g.stokGorur ? `${siralaMetni(olmayan)} de yok.` : '',
   };
   if (!okunanlar.some(([gorur]) => gorur)) return { ...ortak, hal: 'gizli' };
   const dolu = hareketler.length > 0 || sutunlar.some((s) => s.hal === 'hata' || (s.hal === 'hazir' && !s.bos));
