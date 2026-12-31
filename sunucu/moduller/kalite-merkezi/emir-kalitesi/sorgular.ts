@@ -53,4 +53,4 @@ export function resimKunyeleri(db: Db, resimIdleri: readonly number[]): Promise<
 }
 
 export const adimdaOlcumVarMi = async (db: Db, isEmriId: number): Promise<boolean> =>
-  (await db.tek<{ var: boolean }>('SELECT EXISTS (SELECT 1 FROM kalite_merkezi_olcum WHERE is_emri_id = $1) AS var', [isEmriId]))?.var === true;
+  (await db.tek<{ var: boolean }>(`SELECT EXISTS (SELECT 1 FROM kalite_merkezi_olcum o WHERE o.is_emri_id = $1 AND ${SAYILAN('o')}) AS var`, [isEmriId]))?.var === true;
