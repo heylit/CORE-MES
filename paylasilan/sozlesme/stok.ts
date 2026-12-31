@@ -13,6 +13,7 @@ import { dosyaOzeti } from './dosya.ts';
 import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
 import { fazlaSevkOnayi, IS_DURUMU, KALEM_KAYNAGI, SON_YAZAN_YERI, TASIMA } from './sevkiyat.ts';
 import { kontrolDoldurma, kontrolMaddesiSemasi } from './sevkiyat-kontrol.ts';
+import { takipEki } from './stok-malzeme-takibi.ts';
 import { hataliSonrakiYeri, hataliYeri } from './hatali-yeri.ts';
 import { bolmeLotGrubu, emirDurumu, HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
 
@@ -1497,6 +1498,7 @@ export const sepetSatiri = z.object({
   istekId: z.number().int().nullable().optional(),
   // 4703: yalnız kartla depodan alınan satırda; sepetteki miktar kalanı aşınca ekran uyarır, Teslim et geçer.
   kartKalani: kartKalani.optional(),
+  takip: takipEki.optional(),
 });
 export type SepetSatiri = z.output<typeof sepetSatiri>;
 export const sepetCevabi = z.object({ satirlar: z.array(sepetSatiri) });
@@ -1872,12 +1874,14 @@ export const malzemeIstegi = z.object({
   emirNo: z.string().optional(), urunAd: z.string().optional(),
 });
 export type MalzemeIstegi = z.output<typeof malzemeIstegi>;
+export const izliIstek = malzemeIstegi.extend({ takip: takipEki });
+export type IzliIstek = z.output<typeof izliIstek>;
 export const malzemeIstekleriSorgusu = z.object({ ...listeSorguAlanlari(['no', 'durum', 'kim', 'acilis']), durum: z.enum(MALZEME_ISTEGI_DURUMLARI).optional() });
 export type MalzemeIstekleriSorgusu = z.input<typeof malzemeIstekleriSorgusu>;
 export type MalzemeIstekleriListesi = z.output<typeof malzemeIstekleriSorgusu>;
 // 4868 Götürülecek: açık isteklerin tamamı tek okumayla. `kalan` arabada olmayan ve yola çıkmamış miktardır. Öneri yoksa `neden` söyler:
 // stokta hiç yok ya da olanın tamamı yolda ve arabalarda.
-export const goturulecekIstek = malzemeIstegi.extend({
+export const goturulecekIstek = izliIstek.extend({
   kalan: ondalikMetinSemasi,
   arabadakiler: z.array(z.object({
     satirId: z.number().int(), kisiId: z.number().int(), kisiAd: z.string().nullable(), benim: z.boolean(), miktar: ondalikMetinSemasi, eklenme: zamanSemasi,
@@ -1890,7 +1894,8 @@ export const goturulecekIstek = malzemeIstegi.extend({
 export type GoturulecekIstek = z.output<typeof goturulecekIstek>;
 export const goturulecekCevabi = z.object({ istekler: z.array(goturulecekIstek), yolda: z.number().int(), gizli: z.number().int() });
 export type GoturulecekCevabi = z.output<typeof goturulecekCevabi>;
-export const malzemeIstekleriCevabi = listeCevapSemasi(malzemeIstegi);
+// Listeyi stok sayfasını gören herkes açar; iz yalnız isteği Okut'ta da görebilene gelir.
+export const malzemeIstekleriCevabi = listeCevapSemasi(izliIstek.partial({ takip: true }));
 export type MalzemeIstekleriCevabi = z.output<typeof malzemeIstekleriCevabi>;
 // Depo isteği teslim ederken emre giden malzemenin kartı açıldıysa `acilanKartlar` taşır.
 export const malzemeIstegiCevabi = z.object({ istek: malzemeIstegi, acilanKartlar: z.array(acilanKart).optional() });
@@ -2057,6 +2062,7 @@ export const teslim = z.object({
   baskasinin: z.literal(true).optional(),
   // 5349: kaliteye giden hatalı parçanın kaydı ve lotu (kalite elindeki etiketi satırla bununla eşler); başka teslimde gelmez.
   hataliKaydiId: z.number().int().optional(), hataliLotNo: z.string().optional(),
+  takip: takipEki.optional(),
 });
 export type Teslim = z.output<typeof teslim>;
 // 1229 a: parti seçilmeden gönderilen miktar aynı statüdeki partilere en eskiden bölünürse ilk kayıt `teslim`, kalanlar `ekTeslimler`'dedir.
@@ -2173,9 +2179,9 @@ export type IstegeLotlarlaGonderGovdesi = z.input<typeof istegeLotlarlaGonderGov
 export const teslimKutusuCevabi = z.object({
   gelenler: z.array(teslim),
   gonderdiklerim: z.array(teslim),
-  isteklerim: z.array(malzemeIstegi),
+  isteklerim: z.array(izliIstek),
   // Soru 96: kapsamımdaki istasyonlardan istenenler (kabul ya da red bekler) ve okutarak alınan, itiraz süresi süren teslimler.
-  bendenIstenenler: z.array(malzemeIstegi).optional(),
+  bendenIstenenler: z.array(izliIstek).optional(),
   okutarakAlinanlar: z.array(teslim).optional(),
   // Kaynak olarak seçilebilen istasyonlar (kişinin kapsamı); hedef olarak bütün aktif istasyonlar ve depo konumları.
   istasyonlar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string() })),

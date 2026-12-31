@@ -139,7 +139,7 @@ export function arabayaAlmaEngeli(kalan: bigint, digerleri: readonly { kisiAd: s
   const kisiler = new Map<string, bigint>();
   for (const x of digerleri) kisiler.set(x.kisiAd ?? 'Başka depocu', (kisiler.get(x.kisiAd ?? 'Başka depocu') ?? 0n) + binde(x.miktar));
   const alinabilir = kalan - digeri;
-  return `Arabada: ${[...kisiler].map(([ad, m]) => `${ad} ${bindenMetin(m)}`).join(', ')}. ${alinabilir > 0n ? `En çok ${bindenMetin(alinabilir)} alabilirsiniz.` : 'Götürülecek kalmadı.'}`;
+  return `Sepette: ${[...kisiler].map(([ad, m]) => `${ad} ${bindenMetin(m)}`).join(', ')}. ${alinabilir > 0n ? `En çok ${bindenMetin(alinabilir)} alabilirsiniz.` : 'Götürülecek kalmadı.'}`;
 }
 // Bırakma: istek arabadayken başkası aynı isteğe gönderdiyse kalandan fazlası gitmez, aynı bırakmada önce giden satırlar da sayılır; kendi
 // fazlası yukarıdaki kuralla geçer.
@@ -155,7 +155,7 @@ export function devralinacakMiktar(istenen: bigint, kalan: bigint, satir: bigint
   const pay = kalan - digerArabalar;
   return pay <= 0n ? 0n : satir < pay ? satir : pay;
 }
-export const ISTEK_KAPANDI_ARABADA = 'İstek kapandı; malzemeyi depoya bırakıp satırı arabadan çıkarın.';
+export const ISTEK_KAPANDI_ARABADA = 'İstek kapandı; malzemeyi depoya bırakıp satırı sepetten çıkarın.';
 export const SATIR_BASKASINDA = 'Satır başkasına geçti; liste yenilendi.';
 // Yoldaki teslim kaynağında ayrılmıştır (kart #1410): gönderilen ya da kullanılan miktar bakiyeden yoldakiler düşülünce kalanı aşamaz;
 // yoksa aynı parça iki kez gönderilir ve hata ancak alan teslim alırken çıkar.

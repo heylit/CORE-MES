@@ -55,10 +55,10 @@ async function panelAc(page: Page, ac: (yol: string) => Promise<void>) {
   return panel;
 }
 
-// 4868: depocunun paneli Götürülecek ile açılır; okuyucu ve modlar "Diğer"dedir.
+// 4868: depocunun paneli Götürülecek ile açılır; okuyucu ve modlar "Okut"tadır.
 async function depocuPaneliAc(page: Page, ac: (yol: string) => Promise<void>) {
   await okutaBas(page, ac);
-  await page.getByRole('dialog', { name: 'Götürülecek' }).getByRole('button', { name: /^Diğer/ }).click();
+  await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Okut/ }).click();
   const panel = page.getByRole('dialog', { name: 'Okut' });
   await expect(panel).toBeVisible();
   return panel;
@@ -131,14 +131,15 @@ test.describe('depocu', () => {
         await expect(panel.locator('.tc-kod-okuyucu-serit'), 'telefonda boş "Son okutmalar" gizli').toBeHidden();
         const ana = await dokunmaAna(page);
         expect(ana).toBeGreaterThanOrEqual(56);
-        for (const [ad, l] of [
-          ['Rafa koy', teslim],
-          ['Kod alanı', panel.getByRole('textbox', { name: /Kod/ }).first()],
-          ['Kamerayı kapat', panel.getByRole('button', { name: 'Kamerayı kapat' })],
-          ['Mod düğmesi', panel.getByRole('button', { name: /^Mod: / })],
+        // 5768: okuyucu tek sıraya indi; asıl iş düğmesi büyük kalır, okuyucunun parçaları dokunma boyundadır.
+        for (const [ad, l, enAz] of [
+          ['Rafa koy', teslim, ana - 1],
+          ['Kod alanı', panel.getByRole('textbox', { name: /Kod/ }).first(), 44],
+          ['Kamerayı kapat', panel.getByRole('button', { name: 'Kamerayı kapat' }), 44],
+          ['Mod düğmesi', panel.getByRole('button', { name: /^Mod: / }), 44],
         ] as const) {
           const k = await l.boundingBox();
-          expect(k === null ? 0 : k.height, `${ad} yüksekliği`).toBeGreaterThanOrEqual(ana - 1);
+          expect(k === null ? 0 : k.height, `${ad} yüksekliği`).toBeGreaterThanOrEqual(enAz);
         }
       }
       // Büyüt tam boy yapar, sonraki okutma şeride döndürür.

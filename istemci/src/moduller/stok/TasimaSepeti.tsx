@@ -13,6 +13,8 @@ import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import type { IslemSonucu } from './OkutDuzeni.tsx';
 import './stok.css';
+import { parcasi } from './malzeme-takibi.ts';
+import { TakipBilgisi } from './MalzemeSatiri.tsx';
 
 // Taşıma sepeti (1338 a): kişinin sunucudaki sepetidir (Soru 133); depo sepetiyle aynı satırlar, aynı önbellek. Art arda okutulan
 // malzeme buraya düşer; sepet doluyken okutulan yer bırakma hedefi olur. Sepet stok ayırmaz (1342 a): bırakırken sunucu yeniden denetler.
@@ -68,7 +70,8 @@ export function SepetBolmesi({ satirlar: gelen, acik, degistir, birakmaYeri }: {
             {satirlar.map((s) => (
               <li key={s.id} {...(s.id === yeniId ? { 'data-yeni': '' } : {})}>
                 <span><strong>{satirAdi(s)}</strong> <span className="tc-stok-mono">{kaynakMetni(s)}</span>
-                  {s.hedef && <Rozet ton="bilgi" gorunum="cizgi">→ {s.hedef.ad ?? s.hedef.kod}</Rozet>}
+                  {s.takip && <TakipBilgisi t={s.takip.t} parca={parcasi(s.takip)} />}
+                  {!s.takip && s.hedef && <Rozet ton="bilgi" gorunum="cizgi">→ {s.hedef.ad ?? s.hedef.kod}</Rozet>}
                   {s.id === yeniId && <Rozet ton="tamam">Az önce eklendi</Rozet>}
                   <KartFazlasi s={s} fazlalar={fazlalar} /></span>
                 <strong>{miktarMetni(s.miktar)}</strong>

@@ -38,6 +38,7 @@ import {
 import type { IstekGecisi } from '../kurallar.ts';
 import { baskaIsAyrintisi } from '#paylasilan/sozlesme/stok.ts';
 import { hurdaLotuMu, islenmisLotMetni, kaliteLotu, kaliteLotuEngeli, KURUL_SECENEGI, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
+import type { IzsizKutu } from './malzeme-takibi.ts';
 import { elleCikisDenetle, sahibininIsineVer } from './musteri-mali.ts';
 import { oneriIsaretleri } from './parti-sahibi.ts';
 import { baskaIsiSorarak, baskaIstenEksilen, sarftaEksilen, sorulaninAyrilaniDus, type BaskaIsSorusu } from './baska-is-payi.ts';
@@ -51,6 +52,7 @@ import { kartSiradakileri, lotunSiradakisi } from './kart-siradaki.ts';
 import { verilenIsLotu } from './kendi-lotu.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
+import { KAYNAK_ONAYI_YOK, SURE_DOLDU } from '../malzeme-takibi-kurallar.ts';
 import type { HataliEylem } from '../hatali-koruma-kurallar.ts';
 import { hataliTeslimininKaydi } from '../hatali-pay-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -267,7 +269,7 @@ export async function sepetGonder(db: Db, k: Kullanici, g: SepetTeslimEtKomutu):
     // Satırlar ayrı lotlardır: aynı isteğe giden önceki teslim yolda olsa da bu satır gider (lotlarla gönderimdeki bölünen parça gibi).
     const bagli = x.istekId === null ? undefined : istekler.get(x.istekId);
     // İstekler kilitlenirken arabaya giren satırın isteği kilitli değildir; bağsız gönderilmez.
-    if (x.istekId !== null && bagli === undefined) { kalanlar.push({ satirId, neden: 'Araba bu sırada değişti; yeniden bırakın.' }); continue; }
+    if (x.istekId !== null && bagli === undefined) { kalanlar.push({ satirId, neden: 'Sepet bu sırada değişti; yeniden bırakın.' }); continue; }
     const istek = bagli?.istek ?? null;
     if (bagli && 'istasyonId' in hedef && Number(hedef.istasyonId) === bagli.istek.istasyonId) {
       const engel = !ISTEK_GECIS_KAYNAKLARI.teslim.includes(bagli.istek.durum) ? ISTEK_KAPANDI_ARABADA
@@ -1120,7 +1122,7 @@ async function sonAdiminYerleri(db: Db, depolar: readonly sorgular.TeslimDepoKon
   const giris = await sorgular.ilkKabulKonumu(db);
   return sonAdimYerleri({ sevkiyat: await sevkiyatAlanlari(db), depoGirisi: depolar.find((d) => d.id === giris) ?? null, zemin: depolar.filter((d) => d.tur === 'depo_zemini'), araAlanlar });
 }
-export async function teslimKutusu(db: Db, k: Kullanici): Promise<TeslimKutusuCevabi> {
+export async function teslimKutusu(db: Db, k: Kullanici): Promise<IzsizKutu> {
   const kapsam = await kapsamOku(db, k.id);
   const istasyonlar = await kapsamdakiIstasyonlar(db, kapsam);
   // Kapsamı sınırsız kişi bütün istasyonlara geleni görür (iş merkezi olmayan istasyon dahil).
@@ -2032,7 +2034,7 @@ async function okutulaniAl(db: Db, k: Kullanici, g: OkutarakAlGovdesi, soru: Bas
     else ({ partiId, kart: acilan } = await verisPartisi(db, k.id, hazir, veris));
     return teslimYaz(db, {
       no: await belgeNo(db, 'stok.teslim-no', 'stok_teslim'), kaynakKimligi, malzemeId: m.malzemeId, miktar, partiId, statuId, kaliteDurumu: 'serbest', kaynakKonumId: yer.konumId, hedefKonumId: hedef,
-      uretimEmriId, istekId: null, aciklama: notuBasa(baskasinin, 'Okutarak alındı, kaynak onayı yok'), gonderenKisiId: k.id, itirazSonu: sure,
+      uretimEmriId, istekId: null, aciklama: notuBasa(baskasinin, `Okutarak alındı, ${KAYNAK_ONAYI_YOK}`), gonderenKisiId: k.id, itirazSonu: sure,
     });
   });
   if (id === null) return teslimOku(db, (await sorgular.teslimKaynaktan(db, kaynakKimligi))!.id);
@@ -2111,7 +2113,7 @@ export async function kartlaAl(db: Db, k: Kullanici, id: number, g: KartlaAlGovd
     if (numarasizLotluKart(r) && partiId === r.partiId) await kartPayiniDenetle(db, r, { konumId: satir.konumId, statuId, kaliteDurumu: 'serbest' }, binde(miktar));
     return teslimYaz(db, {
       no: await belgeNo(db, 'stok.teslim-no', 'stok_teslim'), kaynakKimligi, malzemeId: satir.malzemeId, miktar, partiId, statuId, kaliteDurumu: 'serbest', kaynakKonumId: satir.konumId, hedefKonumId: hedef,
-      uretimEmriId: r.uretimEmriId, istekId: null, aciklama: 'Kartla alındı (Serbest Al), kaynak onayı yok', gonderenKisiId: k.id, itirazSonu: sure,
+      uretimEmriId: r.uretimEmriId, istekId: null, aciklama: `Kartla alındı (Serbest Al), ${KAYNAK_ONAYI_YOK}`, gonderenKisiId: k.id, itirazSonu: sure,
     });
   });
   if (tid === null) return teslimOku(db, (await sorgular.teslimKaynaktan(db, kaynakKimligi))!.id);
@@ -2136,7 +2138,7 @@ export async function suresiDolanTeslimleriIptal(db: Db): Promise<number> {
   for (const t of await sorgular.suresiDolanTeslimler(db, dk)) {
     const kapandi = await sorgular.teslimKapat(db, t.id, t.surum, { durum: 'iptal', alinan: null, redNedeni: null, hareketId: null, kisiId: t.gonderenKisiId });
     if (!kapandi) continue;
-    await sorgular.teslimeNotYaz(db, t.id, 'Süre doldu');
+    await sorgular.teslimeNotYaz(db, t.id, SURE_DOLDU);
     await istegiYenidenDene(db, t.gonderenKisiId, t.istekId);
     await yoldaGoreviniKapat(db, t);
     n++;

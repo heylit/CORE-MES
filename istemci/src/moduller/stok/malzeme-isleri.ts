@@ -11,7 +11,7 @@ export interface MalzemeKarti<C = unknown> {
   isId: number | null; isAd: string | null; isNo: string | null;
   yer: string;
   ad: string; miktar: string;
-  durum: string; ton: RozetTonu;
+  durum: string; ton: RozetTonu; bilgi?: string;
   eylem: KartEylemi | null;
   // Toplu düğmenin yazacağı satır; büyük kartın düğmesi kendi komutunu kurar.
   isi: KontrolIsi | null;
@@ -73,7 +73,7 @@ export function durumSayilari(g: IsGrubu): { durum: string; ton: RozetTonu; sayi
   return l.length > 1 ? l.filter((x) => x.durum !== BURADA) : l;
 }
 
-export const BURADA = 'Burada', EKSIK = 'Eksik', ISTENDI = 'İstendi', GELDI = 'Geldi', HAZIR = 'Hazır', YOLDA = 'Yolda';
+export const BURADA = 'Burada', EKSIK = 'Eksik', ISTENDI = 'İstendi', HAZIR = 'Hazır', YOLDA = 'Yolda';
 export function gelenBolumleri<C>(gruplar: readonly IsGrubu<C>[]): IsBolumu<C>[] {
   const geldi = (g: IsGrubu) => g.kartlar.some((k) => k.eylem === 'al');
   const eksik = (g: IsGrubu) => g.kartlar.some((k) => k.durum === EKSIK || k.durum === ISTENDI || k.durum === YOLDA);

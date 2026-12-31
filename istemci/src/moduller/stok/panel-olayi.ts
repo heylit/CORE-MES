@@ -3,7 +3,7 @@
 // İstek bir kez bekletilir: panel düğmesi sayfayla aynı anda kuruluyorsa olayı kaçırmaz, kurulunca alır.
 import type { OkutModu } from './okutma-modlari.ts';
 
-export type PanelSekmesi = 'okut' | 'al' | 'sepet' | 'et' | 'iste';
+export type PanelSekmesi = 'okut' | 'al' | 'sepet' | 'et' | 'iste' | 'takip';
 // `mod` paneli o okutma modunda açar (2022 b: okutarak yapılan iş yalnız paneldedir; eski sayfa adresi panele döner).
 // `teslim` (4475 D3b): malzeme sayfasındaki bakiye satırından gelir; Elimdekiler'in teslim formu o yer ve satırla açılır.
 export interface PanelTeslimi { konumId: number; malzemeId: number; partiId: number | null; statuId: number | null }

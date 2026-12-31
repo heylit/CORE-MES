@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { AramaKutusu, Dugme, DurumKutusu, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { durumSayilari, isleriSuz, kartUyar, satirdaYazilan, topluEylem, type IsBolumu, type IsGrubu, type KartEylemi, type MalzemeKarti } from './malzeme-isleri.ts';
+import { IsBasliginda } from './MalzemeSatiri.tsx';
 import { useKontrol } from './kontrol.tsx';
 
 type Kart = MalzemeKarti<() => ReactNode>;
@@ -17,8 +18,8 @@ const ILK = 6;
 
 // `kur` aranan metinle süzülmüş kartlardan bölümleri kurar; arama kutusu listeyle birlikte durur.
 // `bitti` toplu yazma bitince (etiket basımı) çağrılır.
-export function MalzemeIsleri({ ad, satir, kartlar, kur, bos, bitti }: {
-  ad: string; satir: 'is' | 'yer'; kartlar: readonly Kart[]; kur: (kartlar: readonly Kart[]) => Bolum[]; bos: string; bitti?: (eylem: KartEylemi, sayi: number) => void;
+export function MalzemeIsleri({ yan, ad, satir, kartlar, kur, bos, bitti }: {
+  yan?: ReactNode; ad: string; satir: 'is' | 'yer'; kartlar: readonly Kart[]; kur: (kartlar: readonly Kart[]) => Bolum[]; bos: string; bitti?: (eylem: KartEylemi, sayi: number) => void;
 }) {
   const isli = satir === 'yer';
   const [ara, setAra] = useState('');
@@ -39,7 +40,7 @@ export function MalzemeIsleri({ ad, satir, kartlar, kur, bos, bitti }: {
   const acikMi = (g: Grup): boolean => acik[g.anahtar] ?? (grupSayisi === 1 || (g.simdi && g.kartlar.some((k) => k.eylem !== null)));
   return (
     <div className="tc-mi" role="region" aria-label={ad}>
-      {(toplam > 1 || ara !== '') && <AramaKutusu className="tc-mi-ara" etiket="Ara" yerTutucu={isli ? 'Malzeme, iş ya da istasyon' : 'İş, parça ya da malzeme'} deger={ara} degistir={setAra} />}
+      {(toplam > 1 || ara !== '') && <div className="tc-mi-ustsira">{yan}<AramaKutusu className="tc-mi-ara" etiket="Ara" yerTutucu={yan ? 'Ara' : isli ? 'Malzeme, iş ya da istasyon' : 'İş, parça ya da malzeme'} deger={ara} degistir={setAra} /></div>}
       {grupSayisi === 0 && <DurumKutusu durum="bos" mesaj={ara === '' ? bos : `"${ara.trim()}" bulunamadı`} />}
       {bolumler.map((b) => (
         <BolumCiz key={b.anahtar} b={b} arama={ara.trim() !== ''} ciz={(g) => (
@@ -86,11 +87,12 @@ function IsSatiri({ g, isli, acik, ac, toplu, bekliyor }: { g: Grup; isli: boole
               {!acik && satirdaYazilan(g).map((k) => (
                 <span key={k.anahtar} className="tc-mi-ne">
                   <span>{k.ad}</span> <b>{k.isi?.miktar ?? k.miktar}</b>
-                  {isli && (k.isAd ?? k.isNo) !== null && <small className="tc-mi-ne-is">{k.isAd ?? k.isNo}</small>}
+                  {k.bilgi !== undefined && <small className="tc-mi-kisa">{isli ? [k.isNo, k.bilgi].filter(Boolean).join(' · ') : k.bilgi}</small>}
+                  {k.bilgi === undefined && isli && (k.isAd ?? k.isNo) !== null && <small className="tc-mi-ne-is">{k.isAd ?? k.isNo}</small>}
                 </span>
               ))}
             </span>
-            <span className="tc-mi-durum">{durumSayilari(g).map((d) => <Rozet key={d.durum} ton={d.ton}>{d.sayi > 1 ? `${d.sayi} ${d.durum}` : d.durum}</Rozet>)}</span>
+            <span className="tc-mi-durum">{(acik ? [] : durumSayilari(g).filter((d) => d.durum !== 'İşlenecek')).map((d) => <Rozet key={d.durum} ton={d.ton}>{d.sayi > 1 ? `${d.sayi} ${d.durum}` : d.durum}</Rozet>)}</span>
           </span>
           <Simge ad={acik ? 'up' : 'down'} boyut="k" />
         </button>
@@ -102,7 +104,7 @@ function IsSatiri({ g, isli, acik, ac, toplu, bekliyor }: { g: Grup; isli: boole
       </div>
       {acik && (
         <ul className="tc-mi-kartlar tc-stok-teslim-liste" aria-label={`${g.baslik} malzemeleri`}>
-          {(hepsi ? g.kartlar : g.kartlar.slice(0, ILK)).map((k) => <KartYeri key={k.anahtar} k={k} isli={isli} />)}
+          <IsBasliginda.Provider value={!isli && g.alt !== null}>{(hepsi ? g.kartlar : g.kartlar.slice(0, ILK)).map((k) => <KartYeri key={k.anahtar} k={k} isli={isli} />)}</IsBasliginda.Provider>
         </ul>
       )}
       {acik && !hepsi && g.kartlar.length > ILK && <Dugme tur="ikincil" simge="down" onClick={() => setHepsi(true)}>{g.kartlar.length - ILK} malzeme daha</Dugme>}
@@ -114,7 +116,7 @@ function KartYeri({ k, isli }: { k: Kart; isli: boolean }) {
   const is = [k.isAd, k.isNo].filter(Boolean).join(' · ');
   return (
     <>
-      {isli && is !== '' && <li className="tc-mi-kart-is">{is} için</li>}
+      {isli && is !== '' && k.bilgi === undefined && <li className="tc-mi-kart-is">{is} için</li>}
       {k.ciz()}
     </>
   );

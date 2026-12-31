@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { GoturulecekIstek, OkutCozCevabi, SepetSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { fasonIsi } from './depo-karti-ornek.ts';
 import { arabaSayisi, bosaKalanlar, istekHali, istekUyar, KISIYE, okutulanIstek, sirayiKoru, yerlereAyir } from './depocu-kurallar.ts';
+import { izli } from './takip-ornek.ts';
 
 // 4868 depocunun Götürülecek listesi. Veriler uydurmadır (ORN-).
-export const istek = (ek: Partial<GoturulecekIstek> = {}): GoturulecekIstek => ({
+export const istek = (ek: Partial<Omit<GoturulecekIstek, 'takip'>> = {}): GoturulecekIstek => izli({
   id: 1, no: 'MI-000001', kaynakKimligi: 'orn:1', malzemeId: 901, malzemeAd: 'ORN sac', miktar: '40', karsilanan: null, istasyonId: 4, istasyonAd: 'ORN Torna 1', uretimEmriId: null, aciklama: null,
   durum: 'acik', acilis: '2026-12-24T08:00:00Z', guncelleme: '2026-12-24T08:00:00Z', kisiAd: 'ORN Operatör', kapatanKisiAd: null, surum: 1, toplamaId: null, toplamaNo: null,
   kalan: '40', arabadakiler: [], oneriler: [{ konumId: 3, konumKod: 'A-01-02', partiId: 7, partiEtiketi: 'LT-7', miktar: '40' }], neden: null, red: null, ...ek,
@@ -53,17 +54,17 @@ describe('Götürülecek kuralları', () => {
     expect(c.tur === 'sec' && c.secenekler.map((x) => x.istek.id)).toEqual([1, 2]);
     expect(okutulanIstek(lot([goz(), goz({ konumId: 8, kod: 'B-1' })]), [istek()])).toMatchObject({ tur: 'sec', baslik: 'ORN sac: hangi gözden?' });
   });
-  it('alınamayan okutma nedenini söyler: istenmiyor, zaten arabanda, başkasında, serbest yok', () => {
+  it('alınamayan okutma nedenini söyler: istenmiyor, zaten sepetinde, başkasında, serbest yok', () => {
     const ileti = (c: Malzeme, l: GoturulecekIstek[]) => { const o = okutulanIstek(c, l); return o.tur === 'yok' ? o.ileti : o.tur; };
     expect(ileti(lot([goz()]), [istek({ malzemeId: 5 })])).toContain('isteyen yok');
     // 5415 D10: fasona gidecek parçada "isteyen yok" yerine işi yazar; hammaddeyi isteyen olsa da işlenmiş parça arabaya alınmaz.
     const fasona = { fasonIsleri: [fasonIsi({ miktar: '7', nereden: 'ORN sevkiyat alanı', neden: 'Araç onayı bekleniyor.' })] };
-    const beklenen = "ORN sac: 7 adet, ORN sevkiyat alanı. OP 20 için fasona gidecek: ORN Kaplama. Araç onayı bekleniyor. İşi yapmak için Diğer'de okut.";
+    const beklenen = "ORN sac: 7 adet, ORN sevkiyat alanı. OP 20 için fasona gidecek: ORN Kaplama. Araç onayı bekleniyor. İşi yapmak için Okut'ta okut.";
     expect(ileti(lot([goz({ statuId: 3 })], fasona), [])).toBe(beklenen);
     expect(ileti(lot([goz({ statuId: 3 })], fasona), [istek()])).toBe(beklenen);
     expect(ileti(lot([goz()], fasona), [istek()])).toBe('al');
-    expect(ileti(lot([goz()]), [istek({ kalan: '0', arabadakiler: [araba()] })])).toBe('ORN sac zaten arabanda; sayısı değişmedi.');
-    expect(ileti(lot([goz()]), [istek({ kalan: '0', arabadakiler: [araba({ benim: false })] })])).toBe('ORN sac: ORN Depocu arabasında.');
+    expect(ileti(lot([goz()]), [istek({ kalan: '0', arabadakiler: [araba()] })])).toBe('ORN sac zaten sepetinde; sayısı değişmedi.');
+    expect(ileti(lot([goz()]), [istek({ kalan: '0', arabadakiler: [araba({ benim: false })] })])).toBe('ORN sac: Sepette: ORN Depocu.');
     expect(ileti(lot([goz()]), [istek({ toplamaId: 9, toplamaNo: 'TL-9' })])).toBe('ORN sac: TL-9 listesinde; listeden toplanır.');
     expect(ileti(lot([goz({ kaliteDurumu: 'red' }), goz({ istasyonId: 4 }), goz({ partiId: 8 })]), [istek()])).toContain('serbest miktar yok');
   });

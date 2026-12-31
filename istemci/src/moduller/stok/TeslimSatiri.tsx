@@ -6,6 +6,7 @@ import { adetMetni } from './parca-adedi.ts';
 import { hataliAdi, KaliteRozeti } from './ortak.tsx';
 import { useAraStok } from './statu.ts';
 import { AraStokRozeti, StatuGosterimi } from './ara-stok.tsx';
+import { MalzemeSatiri } from './MalzemeSatiri.tsx';
 
 export const ucMetni = (u: Teslim['kaynak']): string => (u.ad ? `${u.ad} (${u.kod})` : u.kod);
 
@@ -22,6 +23,7 @@ export function teslimRozeti(t: Teslim, simdi = Date.now()): { etiket: string; t
 export function TeslimSatiri({ t, children, sade = false, gelen = false }: { t: Teslim; children?: ReactNode; sade?: boolean; gelen?: boolean }) {
   const a = useAraStok()(t.statuId);
   const d = teslimRozeti(t);
+  if (t.takip) return <MalzemeSatiri ek={t.takip} ad={hataliAdi(t) ?? undefined} miktar={adetMetni(t.miktar, t)} ustu={<KaliteRozeti durum={t.kaliteDurumu} />}>{children}</MalzemeSatiri>;
   if (!sade && !gelen) {
     return (
       <li className="tc-stok-is tc-stok-teslim-satir">

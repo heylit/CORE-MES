@@ -58,18 +58,18 @@ describe('Malzeme · Teslim kamera önce (809)', () => {
     expect(within(panel).queryByRole('button', { name: /^Benden istenenler/ })).toBeNull();
   });
 
-  it('4562: terminal düzeni; konum, mod ve ses üst satırda, okuyucu tek satır ve ipucu yazısız, Sepet karosu var, Son yaptıklarım kapalı', async () => {
+  it('4562: terminal düzeni; konum ve okutma ayarı başlıkta, okuyucu tek satır ve ipucu yazısız, altta beş düğme, Son yaptıklarım kapalı', async () => {
     ciz({ 'GET /stok/teslim-kutusu/sepet/gelecek': () => json(200, { satirlar: [] }) });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     const panel = await screen.findByRole('dialog', { name: 'Okut' });
     await within(panel).findByRole('button', { name: 'Bana gelen, 1' });
-    const ust = panel.querySelector('.tc-stok-terminal-ust');
+    const ust = panel.querySelector('.tc-okb-ust');
     expect(ust?.querySelector('.tc-stok-konum-satiri')).not.toBeNull();
     expect(within(ust as HTMLElement).getByRole('button', { name: /^Mod: / })).toBeTruthy();
-    expect(within(ust as HTMLElement).getByRole('button', { name: /^Ses (açık|kapalı)$/ })).toBeTruthy();
     expect(panel.querySelector('.tc-kod-okuyucu-sik')).not.toBeNull();
     expect(within(panel).queryByText(/kameraya tut ya da el okuyucuyla okut/)).toBeNull();
-    expect(await within(panel).findByRole('button', { name: /^Sepet/ })).toBeTruthy();
+    const cubuk = within(panel).getByRole('navigation', { name: 'Okut görünümleri' });
+    expect(within(cubuk).getAllByRole('button').map((b) => b.textContent!.replace(/^\d+/, ''))).toEqual(['Okut', 'Gelen', 'Elimde', 'İste', 'Takip']);
     const son = within(panel).getByRole('region', { name: 'Son yaptıklarım' });
     expect(son.querySelector('details')?.open).toBe(false);
   });
