@@ -549,19 +549,19 @@ async function islenmeyeBaslanan(db: Db, aile: readonly number[], adim: AdimBilg
   if (giris.size !== 1 || opNo === undefined) return null;
   return [...(await adimSayilanlari(db, aile, opNo)).values()].reduce((t, s) => t + s.saglam + s.hurda, 0n);
 }
-// 5728: ailenin bu adımda hatalı ayrılmış, payı -H lotunda duran parçaları. Lota sonradan giren fazla (sayım fazlası, elle düzeltme) işe yetmez:
+// 5728: ailenin bu adımda hatalı ayrılmış, payı -H lotuna geçmiş bekleyen ve reddedilen parçaları. Lota sonradan giren fazla (sayım fazlası, elle düzeltme) işe yetmez:
 // kaydın payı kendi adedinin ihtiyacını aşmaz. red: reddedilen parçanın işi kapanmıştır, ailenin yapacağı adette değildir.
 interface HatalidaDuran { adet: bigint; miktar: bigint; red: boolean }
 async function hatalidaDuran(db: Db, aile: readonly number[], opNo: number, birim: string, k: YuvarlananKalem): Promise<HatalidaDuran[]> {
-  const duran = new Map((await sorgular.hatalidaDuranlar(db, aile, k.malzemeId, k.statuId)).map((d) => [d.kayitId, d]));
-  if (duran.size === 0) return [];
-  const kayitlar = await hataliGirdileri(db, [...duran.keys()]);
+  const paylar = new Map((await sorgular.ayrilanPaylar(db, aile, k.malzemeId, k.statuId)).map((d) => [d.kayitId, binde(d.miktar)]));
+  if (paylar.size === 0) return [];
+  const kayitlar = (await hataliGirdileri(db, [...paylar.keys()])).filter((h) => h.karar === null || h.karar === 'red');
   const adimlar = await adimBilgileri(db, [...new Set(kayitlar.map((h) => h.isEmriId))]), yeri = await reworkYerleri(db, aile);
   return kayitlar.flatMap((h) => {
     const b = adimlar.get(h.isEmriId), adet = BigInt(h.adet) * 1000n;
     if (b === undefined || (b.yerineOpNo ?? (b.zincirDisi ? yeri(h.isEmriId, b) : null) ?? b.opNo) !== opNo) return [];
-    const d = duran.get(h.id)!, miktar = binde(d.miktar), enCok = tekSeferdekiMiktar(birim, adet);
-    return [{ adet, miktar: miktar < enCok ? miktar : enCok, red: d.red }];
+    const miktar = paylar.get(h.id)!, enCok = tekSeferdekiMiktar(birim, adet);
+    return [{ adet, miktar: miktar < enCok ? miktar : enCok, red: h.karar === 'red' }];
   });
 }
 // tasinan: önceki adımlardan gelen parça; statüsü olmayabilir.
