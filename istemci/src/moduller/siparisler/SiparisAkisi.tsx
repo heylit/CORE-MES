@@ -9,6 +9,7 @@ import { FazlaRozeti, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ort
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { KARSILAMA_YOLU_ADLARI, SIPARIS_ASAMASI, terminMetni, zamanMetni } from './gorunum.ts';
+import { hedefMetni, iadeSayisi, sevkiTamam } from './iade.tsx';
 
 // 3429-1 a (A): onaydan kapanışa siparişin akışı. Akış modülü emir, plan, sevk ve faturadan okur; ekran yalnız gösterir.
 // Taslakta akış yoktur; okuma siparişi okuyan işlemle açıktır (sunucu denetler).
@@ -88,7 +89,7 @@ const SUTUNLAR: Sutun<SiparisAkisKalemi>[] = [
   { anahtar: 'uretilen', baslik: 'Üretilen', hizala: 'sag', kirilmaz: true, hucre: (k) => sayi(k.uretilen) },
   {
     anahtar: 'sevk', baslik: 'Teslim edilen', hizala: 'sag', kirilmaz: true,
-    hucre: (k) => (sevkiIzlenir(k) ? <span className="tc-sp-akis-teslim"><span>{`${sayi(k.sevkEdilen)} / ${sayi(k.miktar)}`}</span>{k.yolda > 0 && <span className="tc-sp-soluk">{`${sayi(k.yolda)} yolda`}</span>}</span> : '—'),
+    hucre: (k) => (sevkiIzlenir(k) ? <span className="tc-sp-akis-teslim"><span>{`${sayi(k.sevkEdilen)} / ${(k.iade?.ek ?? 0) > 0 ? hedefMetni(k.miktar, k.iade) : sayi(k.miktar)}`}</span>{k.yolda > 0 && <span className="tc-sp-soluk">{`${sayi(k.yolda)} yolda`}</span>}{iadeSayisi(k.iade) !== null && <span className="tc-sp-soluk">{iadeSayisi(k.iade)}</span>}</span> : '—'),
     csv: (k) => (sevkiIzlenir(k) ? k.sevkEdilen : ''),
   },
 ];
@@ -100,7 +101,7 @@ export function adimlar(a: SiparisAkisiCevabi): Adim[] {
   const planli = uretilen.filter((k) => k.planBitis !== null || k.emirler.some((e) => e.durum !== 'taslak' && e.durum !== 'iptal')).length;
   const bitmis = uretilen.filter((k) => k.uretilen !== null && k.uretilen >= k.miktar).length;
   const izlenen = a.kalemler.filter(sevkiIzlenir);
-  const teslim = izlenen.filter((k) => k.sevkEdilen >= k.miktar).length;
+  const teslim = izlenen.filter((k) => sevkiTamam(k.miktar, k.sevkEdilen, k.iade)).length;
   // Sayı tamamlanan kalemdir; başlamış ama bitmemiş kalem de adımı "kısmi" gösterir (aşama rozetiyle çelişmesin).
   const hal = (n: number, toplam: number, kismi = false): Adim['hal'] => (toplam === 0 || (n === 0 && !kismi) ? 'bos' : n >= toplam ? 'tam' : 'kismi');
   const t = uretilen.length;

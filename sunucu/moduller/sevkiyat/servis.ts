@@ -668,7 +668,11 @@ export async function siparisDegistiYansit(db: Db, olay: { siparisId: number; ku
   if (satirlar.length === 0) return;
   // Satır kilidi (Risk N1): aynı anda bırakılan kalem eski durumu görüp açılmasın.
   for (const id of satirlar.map((x) => x.id).sort((a, b) => a - b)) await sorgu.siparisKalemiKilidi(db, id);
-  const gecerli = new Set((await sevkEdilecekKalemler(db, satirlar.map((s) => s.id))).map((k) => k.siparisSatiriId));
+  const kalemler = await sevkEdilecekKalemler(db, satirlar.map((s) => s.id));
+  // 5818: iadenin yerine bırakılmış ama işe girmemiş adet, karar ya da iade azalınca kalkar; kalanı yeniden aday olur.
+  const acik = new Map<number, number>();
+  for (const x of await sorgu.siparisTakvimAdetleri(db, kalemler.flatMap((k) => (k.karsilama === 'uret' ? [k.siparisSatiriId] : [])))) acik.set(x.satirId, (acik.get(x.satirId) ?? 0) + Number(x.adet));
+  const gecerli = new Set(kalemler.filter((k) => k.karsilama !== 'uret' || (acik.get(k.siparisSatiriId) ?? 0) <= Number(k.miktar) + 1e-9).map((k) => k.siparisSatiriId));
   await sorgu.siparisKalemleriniKaldir(db, satirlar.map((s) => s.id).filter((id) => !gecerli.has(id)), olay.kullanici.id);
 }
 

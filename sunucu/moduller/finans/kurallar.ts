@@ -133,15 +133,18 @@ export function sevkBagiHatasi(fatura: { firmaId: number | null; siparisId: numb
 
 // 302 a: satış formundaki sevk seçimi. Sevkiyat işi ürün satırı başına verir; iş bir kez, geldiği sırayla gösterilir, iptal edilen gösterilmez.
 // 4720: firmanın depodan aldığı kalem işsizdir; kendi kimliği ve adediyle ayrı satırdır.
-export interface SatisSevkiSatiri { isId: number | null; kalemId: number; tarih: string; belgeNo: string | null; durum: string; adet: string | null; malzemeAd?: string | null; birim?: string | null; iptal: boolean; bizimArac?: boolean }
+// iadeYerine: satırdaki adedin, müşteriden dönenin yerine giden kısmı; onun ikinci satış faturası kesilmez.
+export interface SatisSevkiSatiri { isId: number | null; kalemId: number; tarih: string; belgeNo: string | null; durum: string; adet: string | null; malzemeAd?: string | null; birim?: string | null; iptal: boolean; bizimArac?: boolean; iadeYerine?: number | null }
 export function satisSevkleri(satirlar: readonly SatisSevkiSatiri[]):
-  { id: number | null; kalemId: number | null; tarih: string; belgeNo: string | null; durum: string; adet: string | null; malzemeAd: string | null; birim: string | null; bizimArac?: boolean }[] {
+  { id: number | null; kalemId: number | null; tarih: string; belgeNo: string | null; durum: string; adet: string | null; malzemeAd: string | null; birim: string | null; bizimArac?: boolean; iadeYerine?: number }[] {
   const gorulen = new Set<number>();
   const sonuc = [];
+  // İşte birden çok kalem varsa yerine giden adet işin bütün kalemlerinden toplanır; satırda yalnız ilk kalem görünür.
+  const yerine = (s: SatisSevkiSatiri): number => (s.isId === null ? [s] : satirlar.filter((x) => x.isId === s.isId && !x.iptal)).reduce((t, x) => t + (x.iadeYerine ?? 0), 0);
   for (const s of satirlar) {
     if (s.iptal || (s.isId !== null && gorulen.has(s.isId))) continue;
     if (s.isId !== null) gorulen.add(s.isId);
-    sonuc.push({ id: s.isId, kalemId: s.isId === null ? s.kalemId : null, tarih: s.tarih, belgeNo: s.belgeNo, durum: s.durum, adet: s.adet, malzemeAd: s.malzemeAd ?? null, birim: s.birim ?? null, ...(s.bizimArac === true ? { bizimArac: true } : {}) });
+    sonuc.push({ id: s.isId, kalemId: s.isId === null ? s.kalemId : null, tarih: s.tarih, belgeNo: s.belgeNo, durum: s.durum, adet: s.adet, malzemeAd: s.malzemeAd ?? null, birim: s.birim ?? null, ...(s.bizimArac === true ? { bizimArac: true } : {}), ...(yerine(s) > 0 ? { iadeYerine: yerine(s) } : {}) });
   }
   return sonuc;
 }

@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { siparisDepoCikislari } from '../../sevkiyat/disari.ts';
-import { sevkEdilecekKalemler, uretilecekKalemler } from '../../siparisler/disari.ts';
+import { satirIadeleri, sevkEdilecekKalemler, uretilecekKalemler } from '../../siparisler/disari.ts';
 import { malzemeyiIsteyenEmirler, siparisSatirlarininGelirEmirleri, siparisSatirlarininGelirTelafileri } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import { otekiSonAdimlarinSaglami } from './donen-parca.ts';
@@ -69,14 +69,18 @@ async function sevkBekleyenUretim(db: Db, nolar: readonly number[]): Promise<[nu
     const id = c.satisSiparisSatiriId ?? satiri.get(c.uretimEmriId ?? 0);
     if (id !== undefined) cikan.set(id, (cikan.get(id) ?? 0n) + binde(Number(c.adet).toFixed(3)));
   }
+  const iadeler = await satirIadeleri(db, satirlar);
   const sonuc: [number, bigint][] = [];
   for (const k of kalemler) {
     let uretilen = 0n;
     for (const e of [...(emirler.get(k.siparisSatiriId) ?? []), ...(telafiler.get(k.siparisSatiriId) ?? [])]) {
       uretilen += e.durum === 'bitti' ? binde(String(e.saglam ?? 0)) : await otekiSonAdimlarinSaglami(db, e.emirId, 0);
     }
-    const istenen = binde(k.miktar.toFixed(3));
-    sonuc.push([k.malzemeNo, (uretilen < istenen ? uretilen : istenen) - (cikan.get(k.siparisSatiriId) ?? 0n)]);
+    const giden = cikan.get(k.siparisSatiriId) ?? 0n, iade = iadeler.get(k.siparisSatiriId);
+    const kalan = binde((k.miktar + (iade?.ek ?? 0)).toFixed(3)) - giden;
+    // 5818: iadenin yerine gidecek adet yeni emir açılmadan raftan karşılanır; üretilmiş olması beklenmez, gidince beklenmez.
+    const raftan = uretilen + binde((iade?.gonderilecek ?? 0).toFixed(3)) - giden;
+    if (raftan > 0n) sonuc.push([k.malzemeNo, raftan < kalan ? raftan : kalan]);
   }
   return sonuc;
 }

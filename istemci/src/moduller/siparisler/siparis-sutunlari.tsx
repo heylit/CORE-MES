@@ -7,6 +7,7 @@ import { LogoRozetHucresi, Rozet, kayitIziSutunu, kaynakSutunu, onaylayanSutunu,
 import { api } from '../../ortak/veri/api.ts';
 import { BEKLEYEN_HALI, EksikDugmesi, eksikHucreMetni, eksikOzeti, logoPenceresiIpucu } from '../logo/disari.ts';
 import { SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, terminMetni, zamanMetni } from './gorunum.ts';
+import { IadeRozetleri, hedefMetni, iadeSayisi, sevkKalani, sevkiTamam } from './iade.tsx';
 import { kalemSayisiHucresi, projeAdi, projeHucresi } from './liste-hucreleri.tsx';
 import { logoCsv, logoHucresi, logoKalemSatirlari, logoSatiri, type LogoSatiri } from './logo-satiri.tsx';
 import { AsamaRozeti, KalemFazlasi, SiparisFazlasi, fazlaKalemMetni, type FazlaKalem } from './SiparisAkisi.tsx';
@@ -61,7 +62,7 @@ const kalemMiktari = (k: SiparisListeKalemi): string => (k.siparisBirimi === nul
 const kalemFiyati = (k: SiparisListeKalemi, pb: string): string | null => (k.siparisBirimi?.birimFiyat != null
   ? `${fiyatMetni(k.siparisBirimi.birimFiyat, pb)} / ${k.siparisBirimi.ad}` : k.birimFiyat === null ? null : fiyatMetni(k.birimFiyat, pb));
 const birimli = (n: number, k: SiparisListeKalemi): string => `${sayiMetni(n)}${k.birim ? ` ${k.birim}` : ''}`;
-const sevkTamam = (k: SiparisListeKalemi, v: KalemSevki): boolean => v.sevkEdilen !== null && v.sevkEdilen >= Number(k.miktar);
+const sevkTamam = (k: SiparisListeKalemi, v: KalemSevki): boolean => v.sevkEdilen !== null && sevkiTamam(Number(k.miktar), v.sevkEdilen, v.iade);
 
 const SUTUNLAR: Sutun<Siparis>[] = [
   {
@@ -142,14 +143,15 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, fazlad
     if (v === null || v.sevkEdilen === null) return null;
     return (
       <span className="tc-sp-ad">
-        <span>{`${sayiMetni(v.sevkEdilen)} / ${birimli(Number(k.miktar), k)}`}</span>
+        <span>{`${sayiMetni(v.sevkEdilen)} / ${(v.iade?.ek ?? 0) > 0 ? hedefMetni(Number(k.miktar), v.iade) : birimli(Number(k.miktar), k)}`}</span>
         {v.yolda > 0 && <span className="tc-sp-soluk">{`${sayiMetni(v.yolda)} yolda`}</span>}
+        {iadeSayisi(v.iade) !== null && <span className="tc-sp-soluk">{iadeSayisi(v.iade)}</span>}
       </span>
     );
   };
   const kalanHucresi = (s: Siparis, k: SiparisListeKalemi): string | null => {
     const v = kalemSevki(s, k);
-    return v === null || v.sevkEdilen === null ? null : birimli(Math.max(0, Number(k.miktar) - v.sevkEdilen), k);
+    return v === null || v.sevkEdilen === null ? null : birimli(sevkKalani(Number(k.miktar), v.sevkEdilen, v.iade), k);
   };
   // Çok kalemli siparişin üst satırı kalem sayısıyla yazar: sevk edilen tamamlanan kalem, kalan bitmemiş kalemdir (ölçülen kalemler).
   const olculenler = (s: Siparis) => (s.kalemler ?? []).flatMap((k) => { const v = kalemSevki(s, k); return v === null ? [] : [{ k, v }]; });
@@ -205,7 +207,8 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, fazlad
     durum: (k, s) => {
       const v = kalemSevki(s, k);
       if (v === null) return null;
-      return sevkTamam(k, v) ? <Rozet ton="tamam">Sevk edildi</Rozet> : (v.sevkEdilen ?? 0) > 0 ? <Rozet ton="bilgi">Kısmi sevk</Rozet> : v.yolda > 0 ? <Rozet ton="bilgi" gorunum="cizgi">Yolda</Rozet> : null;
+      const hal = sevkTamam(k, v) ? <Rozet ton="tamam">Sevk edildi</Rozet> : (v.sevkEdilen ?? 0) > 0 ? <Rozet ton="bilgi">Kısmi sevk</Rozet> : v.yolda > 0 ? <Rozet ton="bilgi" gorunum="cizgi">Yolda</Rozet> : null;
+      return v.iade === undefined ? hal : <span className="tc-sp-parti-cipleri">{hal}<IadeRozetleri iadeler={[v.iade]} /></span>;
     },
   };
   const durumSutunu: Sutun<Siparis> = {
@@ -214,6 +217,7 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, fazlad
       <span className="tc-sp-parti-cipleri">
         <Rozet ton={SIPARIS_DURUMU[s.durum].ton}>{SIPARIS_DURUMU[s.durum].etiket}</Rozet>
         {s.durum === 'onayli' && <AsamaRozeti asama={asama.get(s.id)?.asama} terminRiski={asama.get(s.id)?.terminRiski} />}
+        {s.durum === 'onayli' && <IadeRozetleri iadeler={(asama.get(s.id)?.kalemler ?? []).map((k) => k.iade)} />}
       </span>
     ),
     csv: (s) => SIPARIS_DURUMU[s.durum].etiket,

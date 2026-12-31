@@ -6,7 +6,8 @@ import * as sorgu from './sorgular.ts';
 import { emirSiparisleri } from './urun-musterisi.ts';
 
 export interface SevkIziIstegi { anahtar: number; kalemId: number | null; isId: number | null; uretimEmriId: number | null }
-export interface SevkIzi { firmaIdler: number[]; belgeNo: string | null; siparisNo: string | null }
+// satisTakvimId yalnız sipariş kaleminde bilinir; emirle giden sevkin teslim satırı emrindir (emirId).
+export interface SevkIzi { firmaIdler: number[]; belgeNo: string | null; siparisNo: string | null; satisSatirId: number | null; satisTakvimId: number | null; emirId: number | null }
 // Kalemi ve işi olmayan istek (kişi eliyle yazılmış sevk) haritada yoktur: müşterisi kayıtta bilinmez.
 export async function sevkIzleri(db: Db, istekler: readonly SevkIziIstegi[]): Promise<Map<number, SevkIzi>> {
   const kalemIdler = [...new Set(istekler.flatMap((x) => (x.kalemId === null ? [] : [x.kalemId])))];
@@ -22,6 +23,9 @@ export async function sevkIzleri(db: Db, istekler: readonly SevkIziIstegi[]): Pr
   return new Map(bulunan.map(({ anahtar, iz, emirId }) => {
     const siparis = iz.satisSatirId !== null ? satirlar.get(iz.satisSatirId) : emirId === null ? undefined : emirSiparisi.get(emirId);
     const firmaIdler = [iz.kalemFirmaId, siparis?.firmaId ?? null, iz.noktaFirmaId].filter((f): f is number => f !== null);
-    return [anahtar, { firmaIdler: [...new Set(firmaIdler)], belgeNo: iz.belgeNo, siparisNo: siparis?.siparisNo ?? null }];
+    return [anahtar, {
+      firmaIdler: [...new Set(firmaIdler)], belgeNo: iz.belgeNo, siparisNo: siparis?.siparisNo ?? null,
+      satisSatirId: iz.satisSatirId ?? (emirId === null ? null : emirSiparisi.get(emirId)?.satirId ?? null), satisTakvimId: iz.satisTakvimId, emirId: iz.satisSatirId === null ? emirId : null,
+    }];
   }));
 }

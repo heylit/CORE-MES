@@ -250,7 +250,7 @@ async function adaylar(db: Db, bitis: string, fasonlar: readonly FasonIsEmri[]):
 
   for (const { k, a } of await siparisKalanlari(db, await sevkEdilecekKalemler(db))) {
     if (!adayListede(a.termin, bitis)) continue;
-    const yol = k.karsilama === 'stok' ? 'Stoktan karşılanır' : 'Satın alınır';
+    const yol = { stok: 'Stoktan karşılanır', 'satin-al': 'Satın alınır', uret: 'İadenin yerine' }[k.karsilama];
     sonuc.push(bosSatir({
       anahtar: a.takvimId === null ? `siparis:${String(k.siparisSatiriId)}` : `takvim:${String(a.takvimId)}`, kaynak: 'siparis', yon: 'gidis', asama: 'hazir',
       hazirTarihi: a.termin, istenenTarih: a.termin, siparisNo: k.siparisNo, malzemeNo: k.malzemeNo, adet: String(a.kalan), firmaId: k.firmaId,

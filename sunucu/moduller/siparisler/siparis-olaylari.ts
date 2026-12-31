@@ -50,6 +50,9 @@ function olay<O>(): { dinle: (d: Dinleyici<O>) => () => void; bildir: (db: Db, o
   };
 }
 
+// Kişinin yalnız kimliği taşınır: iade kararını değiştiren stok hareketi kişinin yetkilerini bilmez.
+export type SiparisDegistiOlayi = Omit<SiparisDurumOlayi, 'kullanici'> & { kullanici: Pick<Kullanici, 'id'> };
+
 const onaylandi = olay<SiparisOnaylandiOlayi>();
 const onayiGeriAlindi = olay<SiparisDurumOlayi>();
 const iptalEdildi = olay<SiparisDurumOlayi>();
@@ -66,7 +69,7 @@ export const siparisKapandiBildir = kapandi.bildir;
 
 // Sipariş değişti (2067, kart 3288-2): açılış, düzenleme ve her durum geçişi aynı işlemde verilir; Ortak Dosyalar siparişin klasörünü
 // açar, adını ve arşiv durumunu eşitler. Dinleyici güncel kaydı kendisi okur.
-const degisti = olay<SiparisDurumOlayi>();
+const degisti = olay<SiparisDegistiOlayi>();
 export const siparisDegistiDinle = degisti.dinle;
 export const siparisDegistiBildir = degisti.bildir;
 

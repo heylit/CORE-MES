@@ -8,7 +8,7 @@ import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import {
   musteriProjesiOkuyucuKaydet, satisProjesiAciciKaydet, satisProjesiAdYaziciKaydet, satisProjesiOkuyucuKaydet, silinenTeklifArsivleyiciKaydet, siparisProjeBaglayiciKaydet,
 } from '../moduller/siparisler/disari.ts';
-import { acikSevkIsleri, ayirmaNotu, talepNotu, adetEtkisiCozucusu, type AdetEtkisiCozucusu, bagliSevkCozucusu, bagliTalepCozucusu, fazlaliSiparisCozucusu, bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisKapandiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu, teslimSevkiCozucusu, type TeslimSevki } from '../moduller/siparisler/disari.ts';
+import { acikSevkIsleri, ayirmaNotu, talepNotu, adetEtkisiCozucusu, type AdetEtkisiCozucusu, bagliSevkCozucusu, bagliTalepCozucusu, fazlaliSiparisCozucusu, iadeEkli, satirIadeleri, siparisIadeCozucusu, bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisKapandiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu, teslimSevkiCozucusu, type TeslimSevki } from '../moduller/siparisler/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import { rfqToplantilari as toplantiRfqToplantilari } from '../moduller/toplantilar/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
@@ -28,7 +28,7 @@ const teslimSevkleri = sevkiyat.siparisDepoCikislari && uretimEmirleri.siparisSa
     const emir = c.uretimEmriId === null ? undefined : emirler.get(c.uretimEmriId);
     const satirId = emir?.satirId ?? c.satisSiparisSatiriId;
     if (satirId === null) return [];
-    return [{ satirId, takvimId: emir === undefined ? c.satisTakvimId : emir.takvimId, adet: c.adet, gun: tesisGunu(Date.parse(c.depoZamani)) }];
+    return [{ kalemId: c.kalemId, satirId, takvimId: emir === undefined ? c.satisTakvimId : emir.takvimId, adet: c.adet, gun: tesisGunu(Date.parse(c.depoZamani)), zaman: c.depoZamani, emirden: emir !== undefined }];
   });
 });
 // 3429-3 F2: stok ile siparişler birbirini ithal etmez; sipariş kalemleri stoka buradan verilir.
@@ -36,10 +36,12 @@ const siparisStokAyirmasi = siparisAyrintisi && teslimSevkleri && stok.siparisAy
   const sp = await siparisAyrintisi(db, olay.siparisId);
   const cikan = new Map<number, number>();
   for (const s of await teslimSevkleri(db, sp.satirlar.map((k) => k.id))) cikan.set(s.satirId, (cikan.get(s.satirId) ?? 0) + Number(s.adet));
+  // 5818: ayırma, iadenin yerine gidecek adedi de kapsar.
+  const iadeler = await satirIadeleri(db, sp.satirlar.map((k) => k.id));
   await stok.siparisAyirmalariniEsitle(db, olay.kullanici.id, {
     siparisId: sp.id, siparisNo: sp.no, firmaId: sp.firmaId, onayli: sp.durum === 'onayli',
     kalemler: sp.satirlar.map((k) => ({
-      id: k.id, malzemeNo: k.malzemeNo, ad: k.malzemeAdi ?? k.malzemeKodu ?? `Kart ${String(k.malzemeNo)}`, miktar: k.miktar, birim: k.birim, stoktan: k.karsilama === 'stok', cikan: cikan.get(k.id) ?? 0,
+      id: k.id, malzemeNo: k.malzemeNo, ad: k.malzemeAdi ?? k.malzemeKodu ?? `Kart ${String(k.malzemeNo)}`, miktar: iadeEkli({ miktar: k.miktar, takvim: [] }, iadeler.get(k.id)).miktar, birim: k.birim, stoktan: k.karsilama === 'stok', cikan: cikan.get(k.id) ?? 0,
       artti: olay.adediArtanlar?.includes(k.id) === true,
     })),
   });
@@ -129,6 +131,7 @@ export function siparislerBaglari(): Bag[] {
     bag('sipariş adedi -> emirler ve sevkler', adetEtkisiCozucusu, siparisAdedi),
     bag('sipariş akışı eksikleri -> sipariş kapatma', kapanisEksigiCozucusu, akis.siparisKapanisEksikleri),
     bag('teslim performansı -> depo çıkışları (sevkiyat, emir takvim bağı)', teslimSevkiCozucusu, teslimSevkleri),
+    bag('müşteri iadeleri -> siparişin kalanı ve iade kararı (5818)', siparisIadeCozucusu, stok.siparisIadeleri),
     bag('sipariş listesinin fazla süzgeci -> sevkiyat', fazlaliSiparisCozucusu, sevkiyat.fazlaliSiparisler),
     bag('teklif denemesi -> siparişler (planlama motoru)', teklifDenemeCozucusu, teklifDene),
     bag('RFQ toplantıları -> siparişler (4001-7)', rfqToplantiCozucusu, toplantiRfqToplantilari),

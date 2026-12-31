@@ -8,7 +8,8 @@ import { siparisFaturalanani } from '../finans/disari.ts';
 import {
   acikSevkNotu, takvimSevkAltReddi, BASKA_PARA_BIRIMI, faturaAltReddi, genelToplamKurus, sevkAltReddi, TEKLIF_ADET_DEGISTIRMEZ, type DegisenKalem,
 } from './siparis-adedi-kurallar.ts';
-import { teslimSevkleriniOku } from './teslim-performansi.ts';
+import { satirIadeleri } from './iade/okuma.ts';
+import { teslimSevkleriniOku } from './teslim-sevkleri.ts';
 
 // 4895: onaylı siparişin adedi değişince bağlı emirler ve sevkler. Üretim emirleri ve sevkiyat bu modülü ithal eder; karşılık
 // kablolama.ts'te kaydedilir, kayıtsızken değişiklik sessizce geçmez.
@@ -40,6 +41,12 @@ export type AdetEtkisiCozucusu = (db: Db, kullanici: Kullanici, siparisId: numbe
 let cozucu: AdetEtkisiCozucusu | null = null;
 export function adetEtkisiCozucusuKaydet(c: AdetEtkisiCozucusu | null): void { cozucu = c; }
 
+// İade kararı da adet değişikliği gibi emirleri, sonra satış satırlarını kilitler; sipariş çağıranda kilitlidir.
+export async function siparisSatirlariniKilitle(db: Db, kullanici: Kullanici, siparisId: number, satirIdleri: readonly number[]): Promise<void> {
+  if (cozucu === null) throw new Error('Sipariş kilidi için emir ve sevk çözücüsü kayıtlı değil (kablolama.ts).');
+  await cozucu(db, kullanici, siparisId).kilitle(satirIdleri);
+}
+
 export const ADET_ONAYI_GEREKLI = 'Siparişin adedi değişiyor. Üretim emirlerine etkisini görüp onaylayın.';
 
 // Adet onayı: kilitle, hesapla, sınırları denetle; kişi bu kararı görüp onaylamadıysa hiçbir şey yazmadan etkiyle reddet.
@@ -59,6 +66,11 @@ export async function adetDegisimiOnayi(db: Db, kullanici: Kullanici, g: {
   for (const s of await teslimSevkleriniOku(db, satirIdleri)) {
     cikan.set(s.satirId, (cikan.get(s.satirId) ?? 0) + Number(s.adet));
     if (s.takvimId !== null) takvimCikan.set(s.takvimId, (takvimCikan.get(s.takvimId) ?? 0) + Number(s.adet));
+  }
+  // İadenin yerine giden adet siparişin kendi adedi değildir; alt sınır onsuz okunur (K17).
+  for (const [satirId, i] of await satirIadeleri(db, satirIdleri)) {
+    cikan.set(satirId, (cikan.get(satirId) ?? 0) - i.yerineGiden);
+    for (const [j, s] of i.sevkler.entries()) if (s.takvimId !== null) takvimCikan.set(s.takvimId, (takvimCikan.get(s.takvimId) ?? 0) - i.yerinePaylari[j]!);
   }
   for (const d of degisenler) {
     const ret = sevkAltReddi(d, cikan.get(d.satirId) ?? 0, siparis.satirlar[d.i]?.siparisBirimi ?? null) ?? takvimSevkAltReddi(d, takvimCikan);

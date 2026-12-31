@@ -17,6 +17,8 @@ import type {
 } from '#paylasilan/sozlesme/siparisler.ts';
 import { denemeIsaretliKimlikler, firmaKoduSecimi, numaraAl } from '../ayarlar/disari.ts';
 import { bildirimGonder, bildirimKapat, kalanGun, kararMetni } from '../bildirim/disari.ts';
+import { iadeEkli } from './iade/kurallar.ts';
+import { kalemIadeleri, yerineAdaylari } from './iade/okuma.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { logoTaslakKartAra, logoTaslakKartDurumlari, malzemeAra, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, revizyonBilgileri, satisBirimleri, type RevizyonBilgisi } from '../malzemeler/disari.ts';
 import { beklenenTahsilatKaldir, beklenenTahsilatYaz } from '../finans/disari.ts';
@@ -822,16 +824,26 @@ export async function satinAlinacakKalemler(db: Db): Promise<SatinAlinacakKalem[
 }
 // 3429-3 F4: sevkiyatın emirsiz kalem adayları ("Stoktan" ve "Satın al"); emri olmadığı için sevk siparişe kalemden bağlanır.
 // 4323 D4a: takvimli kalemin teslim satırları sırasıyla (takvimsizde boş); sevkiyat adayı satır başınadır.
+// 5818: miktar, siparişin göndereceği adettir (sipariş + iadenin yerine gidecek). Üretilen kalem yalnız iadenin yerine gidecek adediyle gelir:
+// kalanını emrinin ürünü taşır, bu adet emrin sayacına yazılmaz.
 export interface SevkEdilecekKalem extends SatinAlinacakKalem {
-  karsilama: 'stok' | 'satin-al';
+  karsilama: KarsilamaYolu;
   takvim: { id: number; adet: string; termin: string }[];
 }
 export async function sevkEdilecekKalemler(db: Db, idler: readonly number[] | null = null): Promise<SevkEdilecekKalem[]> {
-  const kalemler = await sorgular.emirsizKalemler(db, ['stok', 'satin-al'], idler);
+  const hepsi = await sorgular.emirsizKalemler(db, ['stok', 'satin-al', 'uret'], idler);
+  const kimlikli = hepsi.map((k) => ({ id: k.id, malzemeNo: k.malzeme_no, miktar: Number(k.miktar) }));
+  const adaylar = await yerineAdaylari(db, kimlikli.filter((_, i) => hepsi[i]!.karsilama === 'uret'));
+  const iadeler = await kalemIadeleri(db, kimlikli.filter((_, i) => hepsi[i]!.karsilama !== 'uret'));
+  const kalemler = hepsi.filter((k) => k.karsilama !== 'uret' || adaylar.has(k.id));
   const takvimler = await kalemTakvimleri(db, kalemler.map((k) => k.id));
-  return kalemler.map((k) => ({
-    ...emirsizKalem(k), karsilama: k.karsilama, takvim: (takvimler.get(k.id) ?? []).map((t) => ({ id: t.id, adet: t.adet, termin: t.termin })),
-  }));
+  return kalemler.map((k) => {
+    const takvim = (takvimler.get(k.id) ?? []).map((t) => ({ id: t.id, adet: t.adet, termin: t.termin }));
+    const aday = adaylar.get(k.id);
+    const { miktar, takvim: teslimler } = aday === undefined ? iadeEkli({ miktar: k.miktar, takvim }, iadeler.get(k.id))
+      : { ...iadeEkli({ miktar: '0', takvim: takvim.map((t) => ({ ...t, adet: '0' })) }, aday.iade), miktar: String(aday.miktar) };
+    return { ...emirsizKalem(k), miktar, karsilama: k.karsilama, takvim: teslimler };
+  });
 }
 // 5548: ürün kapasite planının sipariş talebi: üretilecek kalemler ve teslim takvimleri. Emir ve sevk düşülmez, çağıran düşer. Yetki denetlemez.
 export interface UretilecekKalem {

@@ -16,6 +16,8 @@ import {
   rfqListesiSorgusu, rfqSurumGovdesi, rfqToplantilariCevabi, rfqYenidenDegerlendirGovdesi,
 } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { AdetDenemesiCevabi, AtolyeTaslagi, PlanTaslagi, SiparisAyrintisi, TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
+import { siparisIadeKarariGovdesi, siparisIadeleriCevabi } from '#paylasilan/sozlesme/siparis-iadesi.ts';
+import { iadeKarariVer, siparisIadeleri } from './iade/servis.ts';
 import { FIYAT_YETKISI_YOK, denemeSuzgeci, siparisAyrintisiFiyatsiz, siparisListeSatiriFiyatsiz, teklifFiyatsiz } from './kurallar.ts';
 import * as servis from './servis.ts';
 import { kokNedenYazIsle, teslimPerformansi } from './teslim-performansi.ts';
@@ -207,6 +209,27 @@ export const uclar = [
     parametre: idParametresi,
     cevap: siparisAyrintiSemasi,
     isle: ({ db, kullanici, parametre }) => siparisCevabi(kullanici)(servis.siparisAyrintisi(db, parametre.id)),
+  }),
+  // 5818: müşteriden dönen parça ve yerine yenisinin gönderilip gönderilmeyeceği.
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/:id/iadeler',
+    yetki: 'siparisler.oku',
+    parametre: idParametresi,
+    cevap: siparisIadeleriCevabi,
+    isle: ({ db, parametre }) => siparisIadeleri(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/:id/iade-karari',
+    yetki: 'siparisler.yaz',
+    tekrarKorumali: true,
+    // Karar emir, satış satırı ve stok ayırması kilitlerini birlikte alır.
+    kilitlenmedeYinele: true,
+    parametre: idParametresi,
+    govde: siparisIadeKarariGovdesi,
+    cevap: siparisIadeleriCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => iadeKarariVer(db, kullanici, parametre.id, govde),
   }),
   // 3455-3: Excel'den toplu satış siparişi; yalnız yönetici (3455-S2 a). Denetle yazmaz; yükle hepsini ya da hiçbirini taslak açar.
   uc({

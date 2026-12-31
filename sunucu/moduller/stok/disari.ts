@@ -139,6 +139,8 @@ export type { GirisKontroluSatiri, GirisKontroluSonucu } from './servis.ts';
 export { yenidenGirisMetinleri } from './servis/yeniden-giris.ts';
 // 4892: müşteri iadesinin müşterisi, nedeni ve geldiği sevk (giriş kontrolü gösterir); kabul ve düzeltme olayını Kalite Merkezi dinler.
 export const iadeSatirlari = (db: Db, satirIdler: readonly number[]) => servis.iadeSatirlari(db, satirIdler);
+// 5818: verilen kartların müşteri iadeleri, geldikleri sevkin sipariş kalemiyle; yetkiyi çağıran korur.
+export { siparisIadeleri } from './servis/iade-siparisi.ts';
 export const musteriIadesiDinle = (d: servis.MusteriIadesiDinleyicisi | null): void => servis.musteriIadesiDinleyicisiKaydet(d);
 export const partilerinIadeSatirlari = (db: Db, partiIdler: readonly number[]) => servis.partilerinIadeSatirlari(db, partiIdler);
 // Kararı bitmemiş iade lotları; karantinadan elle çıkış onları almaz.

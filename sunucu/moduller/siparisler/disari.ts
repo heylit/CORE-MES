@@ -35,7 +35,11 @@ export { takvimEmirCozucusuKaydet as takvimEmirCozucusu } from './bagli-emirler.
 // 4763 S2: eksiği yüzünden henüz sipariş olmamış Logo belgelerini sipariş listesine logo verir (kablolama).
 export { bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, type BekleyenLogoBelgeleriOkuyucu } from './servis.ts';
 // 4324 D1: teslim performansının depo çıkışları (sevkiyat, emir satırı ve takvim bağıyla; kablolama.ts).
-export { teslimSevkiCozucusuKaydet as teslimSevkiCozucusu, type TeslimSevki } from './teslim-performansi.ts';
+export { teslimSevkiCozucusuKaydet as teslimSevkiCozucusu, type TeslimSevki } from './teslim-sevkleri.ts';
+// 5818: müşteriden dönen parça. Stok iadeyi siparişe bağlar ve haber verir; okuyucular kalanı ve sevk adayını aynı sonuçtan alır.
+export { iadeDuzeltildi, iadeGeriGonderildi, iadeKabulEdildi } from './iade/servis.ts';
+export { satirIadeleri, yerineGidenKalemler, siparisIadeCozucusuKaydet as siparisIadeCozucusu, type SiparisIadesi } from './iade/okuma.ts';
+export { iadeEkli } from './iade/kurallar.ts';
 // 4827: sipariş listesinin fazla süzgeci; hesabı sevkiyat verir (kablolama).
 export { fazlaliSiparisCozucusu } from './servis.ts';
 // 4001-7: RFQ'nun toplantıları toplantı modülünden; kablolama.ts kaydeder.
