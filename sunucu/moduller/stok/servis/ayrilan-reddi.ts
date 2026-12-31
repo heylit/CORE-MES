@@ -14,9 +14,9 @@ import { reworktekiParcaPayi } from './hurda-yansimasi.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { korumali, siraliKilitle } from './ortak.ts';
 import { aileSiniri } from './rezerv-emri.ts';
-import { rezerveDegistir, stokHakki } from './rezerve.ts';
+import { acikRezerveler, rezerveDegistir, stokHakki } from './rezerve.ts';
 import { ustPayiniGecir } from './emir-kapanisi.ts';
-import { ayrilaninKirmizisi } from './lot-reddi.ts';
+import { ayrilaninLotReddi } from './lot-reddi.ts';
 import { elleVerilenleriOku } from './uretim-hazirligi.ts';
 import { kilitliYeter, sayimKarti, type UretimYazimi } from './yazim-tipleri.ts';
 
@@ -46,7 +46,7 @@ async function acikPayOkuyucu(db: Db, konumId: number | null, kayitlar: readonly
       return istenen > 0n ? [{ malzemeId, statuId, konumId, istenen }] : [];
     });
     // Ayrılmadan önce lotuyla reddedilmiş pay zaten kırmızıdır; serbestten alınsaydı lotun kabul edilen parçası da kırmızı olurdu.
-    const lotla = acik.length === 0 ? null : await ayrilaninKirmizisi(db, { ...g, konumId, kayitId: g.hataliKaydiId });
+    const lotla = acik.length === 0 ? null : await ayrilaninLotReddi(db, { ...g, konumId, kayitId: g.hataliKaydiId });
     if (lotla === null) return acik;
     return acik.flatMap((p) => {
       const n = lotla.yerler.findIndex((y) => y.malzemeId === p.malzemeId && (y.statuler === null || y.statuler.includes(p.statuId))), istenen = p.istenen - (lotla.red[n] ?? 0n);
@@ -59,13 +59,30 @@ async function acikPayOkuyucu(db: Db, konumId: number | null, kayitlar: readonly
 export async function ayrilaniReddet(db: Db, g: AyrilanRedIstegi): Promise<string | null> {
   const bulunamayan: string[] = [];
   await bekleyeniReddet(db, g);
-  const oku = await acikPayOkuyucu(db, await sorgular.istasyonKonumu(db, g.istasyonId), [g]);
+  const konumId = await sorgular.istasyonKonumu(db, g.istasyonId);
+  if (konumId !== null) await lotlaKizaraniBirak(db, g, konumId);
+  const oku = await acikPayOkuyucu(db, konumId, [g]);
   for (const p of await oku(g)) {
     const { karsilanan, numarali } = await payiKirmiziyaAl(db, g, p), eksik = p.istenen - karsilanan;
     if (eksik > 0n) bulunamayan.push(ayrilanRedBulunamadi(bindenMetin(eksik), await malzemeOzeti(db, p.malzemeId)));
     if (numarali > 0n) bulunamayan.push(ayrilanRedLotuBelirsiz(bindenMetin(numarali), await malzemeOzeti(db, p.malzemeId)));
   }
   return bulunamayan.length === 0 ? null : bulunamayan.join(' ');
+}
+
+// Lotuyla kızarmış pay da reddedilince işin ayrılanından çıkar (135); kalsaydı kısım kısım kararda kardeşinin hakkını tutardı.
+async function lotlaKizaraniBirak(db: Db, g: AyrilanRedIstegi, konumId: number): Promise<void> {
+  const lotla = await ayrilaninLotReddi(db, { ...g, konumId, kayitId: g.hataliKaydiId });
+  for (const [n, y] of (lotla?.yerler ?? []).entries()) {
+    // Dallı adımın girdisi birkaç hâlde olabilir; pay hepsinden bir kez düşer.
+    let kalan = lotla!.red[n]!;
+    for (const statuId of (y.statuler ?? []).filter((x) => x !== null)) {
+      const ayrili = (await acikRezerveler(db, y.malzemeId, statuId)).get(sahibi(g)) ?? 0n, dusen = kalan < ayrili ? kalan : ayrili;
+      if (dusen <= 0n) continue;
+      kalan -= dusen;
+      await rezerveDegistir(db, { malzemeId: y.malzemeId, statuId, uretimEmriId: sahibi(g), fark: -dusen });
+    }
+  }
 }
 
 // Karar anında bulunamayan pay, işe malzeme gelince kırmızıya alınır. Gelenden önce, emirler kilitliyken sorulur: istasyonda açık paya yeten serbest

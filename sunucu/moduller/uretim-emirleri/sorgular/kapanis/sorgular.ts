@@ -472,14 +472,14 @@ export const planlamaKollarininUstleri = (db: Db, emirIdleri: readonly number[])
 // Bölme: kolun açılışı ve (iptal ya da katılmayla) işe dönüşü. Ayırma: kayıt anı ve parça kabul ya da şartlı kabulle döndüyse karar anı; kaydı iptal
 // edilen hiç ayrılmamış sayılır. kolda: parça kendi kolundadır, işin adedinde değildir. islemAni: ayırmanın stok hareketleriyle ortak anı (kolu o işlemde
 // açılır); kısım kısım karar verilen kaydın parçalarında ilk ayırmanınki.
-export interface AdetOlayi { kolEmirId: number | null; adet: number; an: string; donus: string | null; donusZamani: string | null; kolda: boolean; islemAni: string | null }
+export interface AdetOlayi { kolEmirId: number | null; kayitId: number | null; adet: number; an: string; donus: string | null; donusZamani: string | null; kolda: boolean; islemAni: string | null }
 const MIKRO = (sutun: string): string => `(extract(epoch FROM ${sutun}) * 1000000)::bigint::text`;
 export const adetOlaylari = (db: Db, emirId: number, isEmriIdleri: readonly number[]): Promise<AdetOlayi[]> =>
   db.sorgu(
-    `SELECT k.id AS "kolEmirId", 0 AS adet, ${MIKRO('k.acilma')} AS an, ${MIKRO('k.iptal')} AS donus, k.iptal::text AS "donusZamani", true AS kolda, NULL AS "islemAni"
+    `SELECT k.id AS "kolEmirId", NULL::int AS "kayitId", 0 AS adet, ${MIKRO('k.acilma')} AS an, ${MIKRO('k.iptal')} AS donus, k.iptal::text AS "donusZamani", true AS kolda, NULL AS "islemAni"
        FROM uretim_emri k WHERE k.ust_emir_id = $1 AND NOT ${HATALI_KOLU('k')}
      UNION ALL
-     SELECT NULL, h.adet, ${MIKRO('h.zaman')}, CASE WHEN h.karar IN ('kabul', 'sartli_kabul') THEN ${MIKRO('h.karar_zamani')} END, NULL,
+     SELECT NULL, h.id::int, h.adet, ${MIKRO('h.zaman')}, CASE WHEN h.karar IN ('kabul', 'sartli_kabul') THEN ${MIKRO('h.karar_zamani')} END, NULL,
             h.hedef_emir_id <> h.uretim_emri_id,
             (WITH RECURSIVE z(ust, hedef, emir) AS (
                SELECT h.bolunen_kayit_id, h.hedef_emir_id, h.uretim_emri_id
