@@ -14,12 +14,12 @@ import {
 } from '../../uretim-emirleri/disari.ts';
 import { type AileHakki, binde, bindenMetin, eksikGirdiEngeli, girdiSec, satirBasinaTek } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
+import { altIsleri, uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import { emirAilesi } from './kol-emri.ts';
 import { ortuluParcalar } from './lotsuz-eksi.ts';
 import { eksiYerleriniKilitle } from './eksi-kapat.ts';
 import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
-import { kullanilabilirMi, kullanilabilirOnce } from '../alis-sirasi-kurallar.ts';
+import { altParcaSona, kullanilabilirMi, kullanilabilirOnce } from '../alis-sirasi-kurallar.ts';
 import { buradakiArtanNotu } from './artan-kapisi.ts';
 import { aileSiniri, emrinDuranEksisi, emrinSatirPayi, emrinStatuPayi } from './rezerv-emri.ts';
 import { hesapKapsaminda } from './adim-okumasi.ts';
@@ -286,10 +286,13 @@ export async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, 
   const alinis = await kararinParcasiOnce(db, y, malzemeId, statuId, kartOnce(sirali, y.kart, undefined, (a) => kendisi && a.ortak === true));
   // Hatalı ayrılmış parçanın kararında üstün lotundan alınan, kararı verilen parçanın kendisidir.
   if (y.kart?.ustLotu === true || alinis.every((a) => kullanilabilirMi(a.kaliteDurumu))) return alinis;
-  return kullanilabilirOnce(alinis, {
+  const soylenen = soylenenPartiler(y.kart), altIsler = statuId === null ? await altIsleri(db, [y.uretimEmriId, ...kollar], malzemeId) : [];
+  // Alt işin kararsız ya da reddedilmiş parçası, okutulmadıysa en sondadır: işe ayrılmamış sağlam da ondan önce alınır (5830).
+  const { once, sona } = altParcaSona(alinis, { altIsler, soylenen: [...soylenen.okutulan, ...soylenen.baslatilan] });
+  return [...kullanilabilirOnce(once, {
     uretimEmriId: y.uretimEmriId, katilanlar: await emrinBirlesmisKollari(db, y.uretimEmriId), hamMadde: statuId === null,
-    ...soylenenPartiler(y.kart), isinNeti: (k) => ek.yalnizEmrinBiraktigi.has(k),
-  });
+    ...soylenen, isinNeti: (k) => ek.yalnizEmrinBiraktigi.has(k),
+  }), ...sona];
 }
 // 5630: hatalı parçanın kararında pay az önce işin lotuna döndü; sayım ve hurda onu alır, yanında duran reddedileni değil. Uygunsuzluk yüzünden kırmızı
 // dönen öne alınmaz: o, yeni uygunsuzlukla çıkar.
@@ -409,10 +412,10 @@ export async function elleEksiyeDus(
   return true;
 }
 // Geçişi alınmış eksik.
-export async function eksiyeDus(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, cikisNedeni: 'uretime_sarf' | 'fire'): Promise<void> {
+export async function eksiyeDus(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, cikisNedeni: 'uretime_sarf' | 'fire', ek = ''): Promise<void> {
   await sorgular.hareketYaz(db, hareket({
     tur: 'cikis', malzemeId, miktar: bindenMetin(eksik), kisiId: y.kisiId, partiId: null, partiSecimi: null, kaynakKonumId: y.konumId, kaynakStatuId: statuId,
-    kaynakKaliteDurumu: 'serbest', onayliEksi: true, cikisNedeni, uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, aciklama: y.aciklama,
+    kaynakKaliteDurumu: 'serbest', onayliEksi: true, cikisNedeni, uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, aciklama: `${y.aciklama}${ek}`,
   }));
   await bakiyeDegistir(db, { malzemeId, konumId: y.konumId, partiId: null, statuId, kaliteDurumu: 'serbest', fark: -eksik });
   await rezerveDegistir(db, { malzemeId, statuId, uretimEmriId: y.uretimEmriId, fark: -eksik });

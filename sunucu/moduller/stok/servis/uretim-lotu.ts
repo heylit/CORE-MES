@@ -14,7 +14,7 @@ import { binde, bindenMetin, iptalKartIletisi, istekListeEngeli, lotlariSec, pla
 import { UYGUNSUZLUK_KAPANDI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { ayrilaniBeklet, ayrilaniBirak } from './ayrilan-birak.ts';
-import { besleyeninPartisiMi, uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
+import { altIsleri, besleyeninPartisiMi, uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
   artikLotlar, BIRLESMIS_LOT, hataliLotAdaylari, parcaninMalzemeleri, type HataliLotAdayi, hataliLotuMu, type KokSayaclari, numaraDegismedi, numaraDegismezNedeni, numaraDegisti, birlesmeEngeli, devirUyarisi, type DevredilecekLot, hedefDevirEngeli, lotDevirEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, lotBolmeSatiri, lotDogmazNedeni, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
@@ -229,7 +229,9 @@ async function ilkSayimdaDogar(db: Db, g: SayimLotuIstegi, konumId: number): Pro
   if ((await sorgular.emirlerinAcikLotlari(db, [g.uretimEmriId])).length > 0) return null;
   // Her sayım, geri alınan ve 0'a indirilen de, malzemeye hareket yazar.
   if (!(await sorgular.isinMalzemesiHareketsiz(db, g.uretimEmriId, malzemeId))) return null;
-  if ((await uretimGirdiKaynaklari(db, malzemeId, null, konumId, g.uretimEmriId)).some((k) => k.konumId === konumId && binde(k.serbest) > 0n)) return null;
+  // Kararını bekleyen ya da reddedilmiş alt parça da gelmiş malzemedir (5830).
+  const altIsler = await altIsleri(db, [g.uretimEmriId], malzemeId);
+  if ((await uretimGirdiKaynaklari(db, malzemeId, null, konumId, g.uretimEmriId, false, true)).some((k) => k.konumId === konumId && binde(k.serbest) > 0n && (k.kaliteDurumu === 'serbest' || (k.partiEmriId !== null && altIsler.includes(k.partiEmriId))))) return null;
   return await emirAkisiniBaslat(db, g.kisiId, g.uretimEmriId) ? malzemeId : null;
 }
 // Malzemesi hiç gelmemiş, sayımı da kalmamış işin boş kartı iş bitince kapanır.

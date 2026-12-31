@@ -10,6 +10,8 @@ type Besleyen = Awaited<ReturnType<typeof besleyenIsler>>[number];
 const urunuOlanlar = (l: readonly Besleyen[], emirler: readonly number[], malzemeId: number): number[] =>
   [...new Set(l.filter((x) => x.malzemeId === malzemeId && emirler.includes(x.emirId)).map((x) => x.id))];
 
+// İşi (ve ailesini) bu malzemeyle besleyen alt işler.
+export const altIsleri = async (db: Db, emirler: readonly number[], malzemeId: number): Promise<number[]> => urunuOlanlar(await besleyenIsler(db, emirler), emirler, malzemeId);
 export async function uretimGirdiKaynaklari(
   db: Db, malzemeId: number, statuId: number | null, istasyonKonumId: number, uretimEmriId: number | null, digerIstasyonlar = false, tumKalite = false, kollar: readonly number[] = [],
 ): ReturnType<typeof sorgular.uretimGirdiKaynaklari> {
@@ -110,7 +112,7 @@ async function ustununLotundakiler(
   return [...satirlar.filter((x) => !ustun(x)), ...eklenen, ...satirlar.filter(ustun)];
 }
 // 5717: hatalı ayrılıp reddedilen parça hiçbir işin sayımının ve hurdasının girdisi olmaz; aynı satırda uygunsuzluktan kırmızı duran olur.
-async function reddedilensiz<T extends { konumId: number; partiId: number | null; kaliteDurumu: string; serbest: string }>(db: Db, malzemeId: number, statuId: number | null, satirlar: T[]): Promise<T[]> {
+export async function reddedilensiz<T extends { konumId: number; partiId: number | null; kaliteDurumu: string; serbest: string }>(db: Db, malzemeId: number, statuId: number | null, satirlar: T[]): Promise<T[]> {
   const konumlar = [...new Set(satirlar.filter((k) => k.kaliteDurumu === 'red').map((k) => k.konumId))];
   if (konumlar.length === 0) return satirlar;
   const duran = await sorgular.ayrilanReddiDuran(db, malzemeId, statuId, konumlar);

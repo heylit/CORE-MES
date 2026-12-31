@@ -34,13 +34,14 @@ import {
   parcaninHammaddesi,
   sayimAzalisPlani,
 } from '../kurallar.ts';
-import { beklerDonenler, type DonenKalite, donenMiktari, kirmiziDonenler, kusurluAdet, ONCEKI_KARARI_BEKLER, sartliDonen, serbestiAyir, urunGirisleri } from '../gecen-karar-kurallar.ts';
+import { beklerDonenler, type DonenKalite, donenMiktari, kirmiziDonenler, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, ONCEKI_KARARI_BEKLER, sartliDonen, serbestiAyir, urunGirisleri } from '../gecen-karar-kurallar.ts';
 import { kullanilabilirMi } from '../alis-sirasi-kurallar.ts';
 import type { OndekiKarar } from '../bas-operasyon-kurallar.ts';
 import { KARARINI_BEKLER, SARTLI_KABUL_EDILDI } from '../red-paylari-kurallar.ts';
 import { AYRILAN_DONDU } from '../olcum-ayirmasi-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { altParcayiLotaGecir } from './alt-parca.ts';
+import { altParcaSayimi, teslimsizAltParca } from './alt-parca-karari.ts';
 import { uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import { paylaraBol } from './kol-emri.ts';
 import { lotsuzAcik } from './eksi-kapat.ts';
@@ -252,6 +253,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     if (kendi < a.miktar) kalite = enKotuKalite(kalite, a.kaliteDurumu);
     return birakilan - kendi;
   };
+  const altParca = altParcaSayimi(db, y.uretimEmriId);
   // Reddedilmediği hâlde kırmızı ham maddeden sayılan adet.
   let kirmizidan = 0n;
   // Kişinin söylemediği sağlam lottan düşülen ham maddeler.
@@ -287,6 +289,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       else birakilan = kaliteyeIsle(a, birakilan);
       pay(hedefPay, a.partiId, a.miktar);
       dusulen += a.miktar;
+      if (s.statuId === null) await altParca.isle(s.malzemeId, a);
     };
     const urun = s.tasinan !== true || plan.giris === null ? null : { malzemeId: plan.giris.malzemeId ?? y.malzemeId, statuId: plan.giris.statuId ?? null };
     const secilen = verilen(s.malzemeId, s.statuId, istenen)
@@ -313,11 +316,14 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
         const t = s.tasinan === true ? await teslimsiz(s, eksik, { bekleyen: kusurlu.karar_bekliyor, red: kusurlu.red }) : null;
         if (!(await eksikGirdiyiGec(db, y, s.malzemeId, s.statuId, eksik, s.statuId === null, 'sayim', karsilayan(t)))) await eksikGirdiReddi(db, y, s.malzemeId, s.statuId, eksik, s.statuId === null);
         for (const a of t?.duran ?? []) await sarfEt(a);
-        for (const x of t?.eksi ?? [{ kalite: 'serbest' as const, miktar: eksik }]) {
-          await eksiyeDus(db, y, s.malzemeId, s.statuId, x.miktar, 'uretime_sarf');
+        const alt = t === null ? await teslimsizAltParca(db, { ...s, uretimEmriId: y.uretimEmriId, konumId: y.konumId }, eksik) : null;
+        altParca.eksiden(alt ?? []);
+        for (const x of t?.eksi ?? alt ?? [{ kalite: 'serbest' as const, miktar: eksik }]) {
+          await eksiyeDus(db, y, s.malzemeId, s.statuId, x.miktar, 'uretime_sarf', alt !== null && x.kalite === 'karar_bekliyor' ? MALZEMENIN_KARARINI_BEKLER : '');
           pay(hedefPay, null, x.miktar);
           if (x.kalite === 'serbest') continue;
-          if (plan.giris === null) kalite = enKotuKalite(kalite, x.kalite);
+          // Alt parçanın reddi yalnız kendi ürününü kırmızı yapar; beklemesi ve şartı, istasyondaki bekleyen malzeme gibi sayımın bütününündür.
+          if (plan.giris === null || (alt !== null && x.kalite !== 'red')) kalite = enKotuKalite(kalite, x.kalite);
           else kusurlu[x.kalite] += x.miktar;
         }
       }
@@ -348,6 +354,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       if (a.partiId === null && c.kaynakStatuId !== null) y.lotsuzDusen?.add(c.malzemeId);
       pay(cevirmePayi, a.partiId, a.miktar);
       cevrilen += a.miktar;
+      if (c.kaynakStatuId === null) await altParca.isle(c.malzemeId, a);
       if (a.kaliteDurumu === 'karar_bekliyor') dusulen.bekleyen += a.miktar;
       else if (a.kaliteDurumu === 'red') dusulen.red += a.miktar;
       else if (c.tasinan !== true) taban = enKotuKalite(taban, a.kaliteDurumu);
@@ -380,12 +387,16 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       for (const a of t?.duran ?? []) await cevir(a, taban);
       // Yerinde bulunamayan ham madde, yanındakilerin beklediği ya da reddedildiği kararı taşır; yanındaki şartlının şartını taşımaz. Sayılmadan ilerletilen
       // parça taşımaz: yalnız reddedilen kırmızıdır (5668), sonradan gelen ret sayılınca ona işlenir.
-      const eksigin = c.tasinan !== true && dusulen.bekleyen + dusulen.red > 0n ? kalite : taban;
-      const eksiler: readonly { kalite: KaliteDurumu; miktar: bigint; karar?: OndekiKarar | null }[] = t?.eksi ?? ayir({ miktar: eksik }).map((x) => ({ ...x, kalite: enKotuKalite(eksigin, x.karar ?? 'serbest') }));
+      // Alt parçanınki, alt işte duran parçadan bilinir (5830).
+      const alt = t === null ? await teslimsizAltParca(db, { uretimEmriId: y.uretimEmriId, konumId: y.konumId, malzemeId: c.malzemeId, statuId: c.kaynakStatuId }, eksik) : null;
+      altParca.eksiden(alt ?? []);
+      const eksigin = alt === null && c.tasinan !== true && dusulen.bekleyen + dusulen.red > 0n ? kalite : taban;
+      const eksiler: readonly { kalite: KaliteDurumu; miktar: bigint; karar?: OndekiKarar | null; altta?: KaliteDurumu }[] = t?.eksi
+        ?? (alt ?? [{ kalite: 'serbest' as const, miktar: eksik }]).flatMap((p) => ayir({ miktar: p.miktar }).map((x) => ({ ...x, altta: p.kalite, kalite: enKotuKalite(enKotuKalite(eksigin, p.kalite), x.karar ?? 'serbest') })));
       for (const x of eksiler) {
         giren = await statuTasi(db, y.kisiId, {
           malzemeId: c.malzemeId, partiId: null, kaynakKonumId: y.konumId, hedefKonumId: y.konumId, kaynakStatuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId,
-          kaynakKalite: 'serbest', hedefKalite: enKotuKalite(eksigin, x.kalite), miktar: x.miktar, aciklama: t === null && x.karar == null ? y.aciklama : cevirmeNotu(x.karar ?? x.kalite, true), uretimEmriId: y.uretimEmriId, eksiden: true,
+          kaynakKalite: 'serbest', hedefKalite: enKotuKalite(eksigin, x.kalite), miktar: x.miktar, aciklama: x.altta === 'karar_bekliyor' ? `${y.aciklama}${MALZEMENIN_KARARINI_BEKLER}` : t === null && x.karar == null && x.altta !== 'red' ? y.aciklama : cevirmeNotu(x.karar ?? x.kalite, true), uretimEmriId: y.uretimEmriId, eksiden: true,
         });
         pay(cevirmePayi, null, x.miktar);
         if (x.kalite !== 'serbest' && t !== null) dusulen[x.kalite === 'red' ? 'red' : 'bekleyen'] += x.miktar;
@@ -421,7 +432,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
   if (y.uyarilar !== undefined) {
     const uyarilar = await oncekiKararUyarilari(db, plan.giris?.miktar ?? plan.sayim?.adet ?? 0n, kusur, kirmizidan);
     const lottan = await uygunsuzMalzemeUyarilari(db, { uretimEmriId: y.uretimEmriId, konumId: y.konumId, malzemeler: soylenmeden, parcaninMalzemesi: parcaninHammaddesi(plan)?.malzemeId ?? null });
-    for (const u of [...uyarilar, ...lottan]) y.uyarilar.add(u);
+    for (const u of [...await altParca.uyarilar(), ...uyarilar, ...lottan]) y.uyarilar.add(u);
   }
   return giren;
 }

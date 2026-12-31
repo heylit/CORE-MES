@@ -103,6 +103,7 @@ import {
   tekLotIzi,
 } from './refakat.ts';
 import { yoldaykenSayilanBekleyeniKapat } from './isin-payi.ts';
+import { altParcaVerilir } from './alt-parca-karari.ts';
 import { kapaliIsFazlaAlmaz, kapaliIseHamGider } from './kapali-is.ts';
 import {
   emirSecimiIste,
@@ -321,6 +322,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     else emirSecimiIste(c);
   }
   const akis = g.akis === undefined ? null : await akisTeslimiDenetle(db, { isEmriId: Number(g.akis.isEmriId), gerekce: g.akis.gerekce ?? null }, { uretimEmriId, malzemeId, statuId, hedef, istenenHedef });
+  await altParcaVerilir(db, { uretimEmriId, malzemeId, partiId, statuId, kalite, hedefKonumId: hedef });
   // 3337 (4595 a): emre giden lotlu hammadde kartsız gitmez; kart kişiye sorulmaz, teslimle aynı işlemde açılır (emreKartiSagla).
   // Kart açılamıyorsa (emir kapalı, lot bir emrin çıktısı, takım) teslim yazılmaz.
   // 5060: kapanmış işin istasyondaki eksisini kapatan hammadde de kartla gider; kart, iş açıkken açılacağı gibi açılır.
