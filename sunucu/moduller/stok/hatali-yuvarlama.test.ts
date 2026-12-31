@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { istasyonLotKarari } from './disari.ts';
 import { type Ayrilan, hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 
 // 5728: her hatalı ayırma payını ayrı yukarı yuvarlar. Verilen malzeme bütün işin tek seferdeki ihtiyacına yetiyorsa kalanın sayımı durmaz, uyarmaz
@@ -82,6 +83,24 @@ describe('5728: hatalı parça ayrılmış işte yuvarlama', { timeout: 280_000 
     const s = await uygula(x.id, x.ikinci, [{ ayir: 1 }, { ayir: 1 }, { say: 9 }, { ayir: 1 }]);
     const duran = await t.o().sahip.sorgu<{ k: string; n: number }>('SELECT kalite_durumu AS k, count(*)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND miktar <> 0 GROUP BY 1', [x.ikinci]);
     assert.deepEqual([s, duran], [{ uyari: [], eksi: 0 }, [{ k: 'karar_bekliyor', n: 3 }]]);
+  });
+
+  // Lotu reddedilip bölünen işte hatalı parça kırmızıdan ayrılır (5625): kalan da kırmızıda aranır, 5,333 kg kalan dört parçanın 5,334 kg'ını karşılar.
+  test('reddedilip bölünen işte en son ayrılan, kırmızıda kalanı alır', async () => {
+    t.kanalSec('ret');
+    const x = await t.kur({ birAdet: '1.3333', adet: 9, stok: '12.000' });
+    await t.basla(x.id);
+    await t.sayimYaz(x.id, 8);
+    await t.bitir(x.id);
+    const a = (await t.o().sahip.tek<{ id: number; sira: number; surum: number; ist: number }>(
+      `SELECT a.id, a.sira, e.surum, k.istasyon_id AS ist FROM uretim_emri e JOIN uretim_emirleri_is_emri a ON a.uretim_emri_id = e.id AND a.op_no = 20, stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+        WHERE e.id = $1 AND b.malzeme_id = $2 AND b.miktar > 0`, [x.id, x.ham]))!;
+    await t.tx((db) => istasyonLotKarari(db, { uretimEmriId: x.id, isEmriId: a.id, istasyonId: a.ist, kisiId: t.yonetici(), adet: '9', karar: 'ret', lotNo: 'ORN-RET', redler: [] }));
+    const c = await t.istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${String(x.id)}/bol`, { adimSira: a.sira, adet: 4, surum: a.surum, birlesmeOpNo: 30 });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    await t.hataliylaKolsuz(x.id, 5);
+    await t.hataliylaKolsuz(c.govde.altEmirId, 4);
+    assert.deepEqual(await t.o().sahip.sorgu("SELECT kalite_durumu AS k, miktar::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND miktar <> 0 ORDER BY id", [x.ham]), [{ k: 'karar_bekliyor', m: '6.667' }, { k: 'karar_bekliyor', m: '5.333' }]);
   });
 
   // 5735: reddedilen parça stoktan çıksa da payı bu işten ayrılmıştır.
