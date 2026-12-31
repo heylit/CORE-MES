@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { SmartesGonderCevabi, SmartesGonderGovdesi, SmartesGonderimHali, SmartesGonderimOnizlemesi } from '#paylasilan/sozlesme/smartes-elle-gonderim.ts';
 import type { SmartesRozetDurumu } from '#paylasilan/sozlesme/smartes.ts';
@@ -25,13 +25,39 @@ const HAL: Record<SmartesGonderimHali, { ad: string; ton: RozetTonu }> = {
   yeni: { ad: 'Yeni açılacak', ton: 'bilgi' }, degisti: { ad: 'Güncellenecek', ton: 'uyari' }, 'kucuk-degisim': { ad: 'Küçük değişiklik', ton: 'pasif' },
   guncel: { ad: 'Güncel', ton: 'tamam' }, pasif: { ad: 'Pasif; seçilirse açılır', ton: 'pasif' }, sirada: { ad: 'Sırada', ton: 'pasif' }, gitmez: { ad: 'Gitmez', ton: 'pasif' },
 };
-const adimAdi = (a: { opNo: number; ad: string }) => `OP ${String(a.opNo)} ${a.ad}`;
+// 5766: alt parçanın adımı kendi rotasındaki OP ile okunur; emir içi iş numarası (iş emri kartındaki ve SmartES numarasındaki) yanında yazar.
+const adimAdi = (a: Adim): string => (a.parca === null ? `OP ${String(a.opNo)} ${a.ad}`
+  : a.parca.rotaOpNo === null ? `${a.ad} (ek adım, iş ${String(a.opNo)})` : `OP ${String(a.parca.rotaOpNo)} ${a.ad} (iş ${String(a.opNo)})`);
 const YOK = '—';
 const secilebilir = (a: Adim): boolean => a.hal !== 'gitmez' && a.hal !== 'guncel';
 // Kişinin gönderme nedeni olan adım seçili gelir; tarih gibi küçük değişiklik, pasif iş ve zaten sırada olan adım istenirse seçilir.
 const seciliGelir = (a: Adim): boolean => a.hal === 'yeni' || a.hal === 'degisti';
-const farkMetni = (a: Adim): string => a.farklar.map((f) => (f.eski === null && a.smartesNo === null ? `${f.alan} ${f.yeni ?? YOK}` : `${f.alan} ${f.eski ?? YOK} → ${f.yeni ?? YOK}`)).join(', ');
+const farkMetni = (a: Adim, f: Adim['farklar'][number]): string => (f.eski === null && a.smartesNo === null ? `${f.alan} ${f.yeni ?? YOK}` : `${f.alan} ${f.eski ?? YOK} → ${f.yeni ?? YOK}`);
+// Stok kodu ve operasyon kodu satır sonunda tireden bölünmesin; uzun değer sarar.
+const BOLUNMEYEN_EN_COK = 24;
+function gidecekHucresi(a: Adim): ReactNode {
+  const parcalar = [...a.farklar.map((f) => farkMetni(a, f)), a.neden ?? ''].filter((x) => x !== '');
+  return parcalar.length === 0 ? YOK : parcalar.map((m, k) => (
+    <Fragment key={m}>{k === 0 ? null : m === a.neden ? '. ' : ', '}<span className={m.length <= BOLUNMEYEN_EN_COK ? 'tc-smartes-deger' : undefined}>{m}</span></Fragment>
+  ));
+}
 
+// 5766: işin hangi makinede görüneceği gönderilmeden bilinir. SmartES karşılığı olmayan makine gitmez.
+function makineHucresi(a: Adim): ReactNode {
+  if (a.makineler === null) return YOK;
+  const adi = (m: { ad: string; smartesKod: string | null }) => (m.smartesKod === null || m.smartesKod === m.ad ? m.ad : `${m.ad} (${m.smartesKod})`);
+  const secilen = a.makineler.find((m) => m.secilen);
+  const adaylar = a.makineler.filter((m) => !m.secilen && m.smartesKod !== null);
+  const gider = a.makineler.some((m) => m.smartesKod !== null);
+  return (
+    <span className="tc-smartes-makine">
+      <span>{secilen === undefined ? 'Makine seçilmedi' : adi(secilen)}</span>
+      {secilen?.smartesKod === null && <Rozet ton="uyari" gorunum="cizgi">SmartES kodu yok, {gider ? 'yalnız aday gider' : 'makinesiz gider'}</Rozet>}
+      {adaylar.length > 0 && <small>Aday: {adaylar.map(adi).join(', ')}</small>}
+      {!gider && <small>Makineyi SmartES'te operatör seçer</small>}
+    </span>
+  );
+}
 const say = (b: Pick<SmartesEmirBilgisi, 'adimlar'>, d: SmartesRozetDurumu): number => b.adimlar.filter((a) => a.durum === d).length;
 const ozetle = (b: Pick<SmartesEmirBilgisi, 'adimlar'>, durumlar: readonly (readonly [SmartesRozetDurumu, string])[]): string =>
   durumlar.map(([d, m]) => [say(b, d), m] as const).filter(([n]) => n > 0).map(([n, m]) => `${String(n)} adım ${m}`).join(', ');
@@ -148,13 +174,22 @@ function GonderPenceresi({ emirId, opNo, kapat }: { emirId: number; opNo: number
   const adimlar = (sorgu.data?.adimlar ?? []).filter((a) => opNo === undefined || a.opNo === opNo);
   // Tek adımın penceresini açan kişi o adımı göndermek istiyordur.
   const secili = new Set(adimlar.filter((a) => secilebilir(a) && (seciliGelir(a) || opNo !== undefined) !== cevrilen.has(a.isEmriId)).map((a) => a.isEmriId));
-  const sirali = [...adimlar.filter(secilebilir), ...adimlar.filter((a) => !secilebilir(a))];
+  // Alt parçalı emirde sıra iş sırasıdır, her parça kendi başlığında; ötekinde gönderilecek adım önde.
+  const parcali = adimlar.some((a) => a.parca !== null);
+  const sirali = parcali ? adimlar : [...adimlar.filter(secilebilir), ...adimlar.filter((a) => !secilebilir(a))];
+  const urun = sorgu.data?.urun;
+  const parcaBasligi = (dal: string | undefined): ReactNode => {
+    const p = dal === '' ? null : adimlar.find((a) => a.parca?.dal === dal)?.parca ?? null;
+    const { kod, ad } = p ?? { kod: urun?.kod, ad: urun?.ad };
+    return <span className="tc-smartes-parca">{p !== null && <Rozet ton="bilgi">{p.dal}</Rozet>}<b className="tc-emir-kod">{kod ?? YOK}</b><span>{ad}</span></span>;
+  };
   const kapali = sorgu.data?.baglantiAcik === false;
   const sutunlar: Sutun<Adim>[] = [
     { anahtar: 'adim', baslik: 'Adım', sabit: 'sol', hucre: (a) => (secilebilir(a)
       ? <IsaretKutusu etiket={adimAdi(a)} checked={secili.has(a.isEmriId)} onChange={() => { cevrilenYaz((s) => degistir(s, a.isEmriId)); }} /> : <span className="tc-smartes-not">{adimAdi(a)}</span>) },
+    { anahtar: 'makine', baslik: 'Makine', kartTamSatir: true, hucre: makineHucresi },
     { anahtar: 'hal', baslik: 'Ne olacak', hucre: (a) => <Rozet ton={HAL[a.hal].ton}>{HAL[a.hal].ad}</Rozet> },
-    { anahtar: 'fark', baslik: 'Gidecek bilgi', kartTamSatir: true, hucre: (a) => [farkMetni(a), a.neden].filter((x) => x !== null && x !== '').join('. ') || YOK },
+    { anahtar: 'fark', baslik: 'Gidecek bilgi', kartTamSatir: true, hucre: gidecekHucresi },
     { anahtar: 'no', baslik: 'SmartES no', mono: true, kirilmaz: true, hucre: (a) => a.smartesNo ?? YOK },
   ];
   return (
@@ -172,7 +207,8 @@ function GonderPenceresi({ emirId, opNo, kapat }: { emirId: number; opNo: number
             <div className="tc-smartes-ic">
               {kapali && <Bant ton="uyari" rol="note">SmartES bağlantısı kapalı; açılmadan gönderilemez.</Bant>}
               {!sorgu.data.elle && <Bant ton="bilgi" rol="note">Gönderim otomatik: değişiklik kendiliğinden gider. Buradan gönderince sıra beklenmez.</Bant>}
-              <Tablo etiket="Gönderilecek adımlar" sutunlar={sutunlar} satirlar={sirali} satirAnahtari={(a) => a.isEmriId} />
+              <Tablo etiket="Gönderilecek adımlar" sutunlar={sutunlar} satirlar={sirali} satirAnahtari={(a) => a.isEmriId}
+                {...(parcali ? { grup: { yol: (a: Adim) => [a.parca?.dal ?? ''], baslik: (yol: readonly string[]) => parcaBasligi(yol[0]) } } : {})} />
             </div>
           )}
     </Pencere>
