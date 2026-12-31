@@ -5,6 +5,7 @@ import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
 import { SARTLI_GELDI } from '../../gecen-karar-kurallar.ts';
 import { EKSI_KAPANDI, MALZEME_YERI_TURLERI, RAFA_HEDEF_TURLERI, type AlanGecisi, type FasonKaynakYerleri, type HamOlayi, type SevkBakiyesi } from '../../kurallar.ts';
 import { FASON_GKK_ACIKLAMASI, FASON_NCR_KALIBI } from '../fason-gkk/sorgular.ts';
+import { AYRILAN_REDDI } from '../../red-paylari-kurallar.ts';
 import { AYRILMIS_SQL, HATALI_PAYI_DEGIL_SQL, HATALI_PAYI_SQL, HATALI_TESLIMI_DEGIL_SQL, KULLANILABILIR_SQL, TAKIM_YERI_SQL, devreyeFisiSql } from '../ortak/sorgular.ts';
 
 // ---- Üretim sayımının stoğa yansıması (kart #1289) ----------------------------------------------------------------------------
@@ -1501,6 +1502,18 @@ export const emrinHavuzAkisi = (db: Db, emirIdler: readonly number[], malzemeId:
         AND ((h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id)
           OR (h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)))
       GROUP BY 1, 2, 3, 4`, [[...emirIdler], malzemeId]);
+// 5758: emirlerin bu hâlde ayrılıp reddedilmiş kırmızısından stoktan elle çıkarılan (havuz akışında çekilen olarak zaten vardır). Orada başka
+// nedenle kırmızı parça da durmuşsa çıkış önce ondan sayılır.
+export const kirmizidanElleCikan = async (db: Db, emirIdler: readonly number[], malzemeId: number, statuId: number | null): Promise<string> =>
+  (await db.tek<{ miktar: string }>(
+    `WITH h AS (
+       SELECT h.*, h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND h.is_emri_id IS NULL AS elle FROM stok_hareketi h
+        WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.tur <> 'geri_alma' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)),
+     t AS (
+       SELECT COALESCE(sum(miktar) FILTER (WHERE elle AND kaynak_kalite_durumu = 'red' AND kaynak_statu_id IS NOT DISTINCT FROM $3::int), 0) AS elle,
+              COALESCE(sum(miktar) FILTER (WHERE hedef_kalite_durumu = 'red' AND hedef_statu_id IS NOT DISTINCT FROM $3::int AND hedef_konum_id IS NOT NULL AND NOT starts_with(COALESCE(aciklama, ''), $4::text)), 0)
+              - COALESCE(sum(miktar) FILTER (WHERE NOT elle AND kaynak_kalite_durumu = 'red' AND kaynak_statu_id IS NOT DISTINCT FROM $3::int AND kaynak_konum_id IS NOT NULL), 0) AS baska FROM h)
+     SELECT GREATEST(elle - GREATEST(baska, 0), 0)::text AS miktar FROM t`, [[...emirIdler], malzemeId, statuId, AYRILAN_REDDI]))!.miktar;
 // 5443: adımların, bir hâldeki sayılmış parçadan aldığı hurda (4866: hammaddesi yetmeyen hurda sayılmış parçadan gider).
 export const adimlarinHaldenHurdasi = async (db: Db, isEmriIdler: readonly number[], malzemeId: number, statuId: number): Promise<string> =>
   (await db.tek<{ miktar: string }>(

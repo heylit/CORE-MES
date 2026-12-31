@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { bolunenKararOrtami } from './bolunen-karar-ortak.test.ts';
+import { istasyonLotKarari } from './disari.ts';
 import { DUZ, ONCULLU } from './gec-karar-ortak.test.ts';
 import type { Ayrilan } from './hatali-parca-elle-ortak.test.ts';
 import type { Is, Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
@@ -82,10 +83,47 @@ describe('5758 elle verilmiş işte ayrılan parçanın reddi (gerçek PostgreSQ
     assert.deepEqual(await t.parcalar(x), { [`${once} red`]: kirmizi, 'ürün serbest': 6 });
     assert.deepEqual(t.uyarilar.splice(0), []);
   });
+  test('bölünmüş işte kırmızı fire yazılıp çıkarılır: pay iki kez düşülmez, önceki operasyonda parça artmaz', async () => {
+    const x = await t.isAc(DUZ, 'ret');
+    await t.verildi(x, '5');
+    await t.say(x.id, 10, 9);
+    const kol = await t.kolAyir(x.id, 2, 5, 40);
+    await t.basla(kol, 20);
+    await t.sayimYaz(kol, 2);
+    await t.kararVer(await olcupAyir(kol, 20), 'red');
+    const s = (await t.o().sahip.tek<{ konum: number; parti: number | null; statu: number }>(
+      "SELECT konum_id::int AS konum, parti_id::int AS parti, statu_id::int AS statu FROM stok_bakiye WHERE malzeme_id = $1 AND kalite_durumu = 'red' AND miktar > 0", [x.ham]))!;
+    const c = await t.istek('yonetici', 'POST', '/stok/cikis', {
+      malzemeId: x.ham, konumId: s.konum, partiId: s.parti, statuId: s.statu, kaliteDurumu: 'red', miktar: '15', cikisNedeni: 'fire', uretimEmriId: kol, aciklama: 'ORN fire',
+    });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    await t.sayimYaz(kol, 2);
+    await t.bitir(kol);
+    await t.kalaniSay(kol, 2);
+    for (const op of [20, 30]) await t.say(x.id, op, 4);
+    await t.kalaniSay(x.id, 6);
+    assert.deepEqual(await t.parcalar(x), { 'ürün serbest': 6 });
+  });
   test('gerçek eksik gizlenmez: altı sağlam varken yedinci sayılırsa eksik bir parçadır', async () => {
     const x = await reddedilmis(DUZ, 20, 5);
     await assert.rejects(t.sayimYaz(x.id, 7), /yetmiyor; 5 eksik/u);
     await t.sayimYaz(x.id, 6);
     assert.deepEqual(await t.parcalar(x), { 'OP10 red': 3, 'OP20 serbest': 5 });
+  });
+  // Lotun reddiyle kırmızı duran başka parça fire yazılırsa ayrılıp reddedilenler yerinde kalır, sayım onları almaz.
+  for (const [ad, lottan, fire, kalan, red] of [['lotla reddedilen bir parça', 1, 1, 5, 3], ['ayrılan üç parçanın hepsi', 0, 3, 6, 0]] as const) test(`${ad} fire yazılır: kalan ${String(kalan)} sağlam ürün olur`, async () => {
+    const x = await reddedilmis(DUZ, 20, 10);
+    const { id: isEmriId, ist } = (await t.o().sahip.tek<{ id: number; ist: number }>('SELECT id::int AS id, istasyon_id::int AS ist FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [x.id]))!;
+    if (lottan > 0) await t.o().vt.tx((db) => istasyonLotKarari(db, { uretimEmriId: x.id, isEmriId, istasyonId: ist, kisiId: t.kim('yonetici').id, adet: String(lottan), karar: 'ret', lotNo: `ORN-R-${String(x.id)}` }));
+    const s = (await t.o().sahip.tek<{ konum: number; parti: number | null; statu: number }>(
+      "SELECT konum_id::int AS konum, parti_id::int AS parti, statu_id::int AS statu FROM stok_bakiye WHERE malzeme_id = $1 AND kalite_durumu = 'red' AND miktar > 0", [x.ham]))!;
+    const c = await t.istek('yonetici', 'POST', '/stok/cikis', {
+      malzemeId: x.ham, konumId: s.konum, partiId: s.parti, statuId: s.statu, kaliteDurumu: 'red', miktar: String(fire * 5), cikisNedeni: 'fire', uretimEmriId: x.id, aciklama: 'ORN fire',
+    });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    await t.sayimYaz(x.id, kalan);
+    await t.bitir(x.id);
+    await t.kalaniSay(x.id, kalan);
+    assert.deepEqual(await t.parcalar(x), dur({ 'OP10 red': red, 'ürün serbest': kalan }));
   });
 });
