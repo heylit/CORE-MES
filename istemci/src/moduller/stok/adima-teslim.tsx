@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { AdimliEmirCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { DurumKutusu, Rozet, Simge } from '../../ortak/arayuz/index.ts';
+import { Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { miktarMetni } from './gorunum.ts';
 
@@ -30,15 +30,10 @@ export function useEmrinAdimlari(emirId: number | null) {
   });
 }
 
-// Adım seçici: kart listesi; her adımda OP, ad, istasyon ve durum; önerilen adım işaretli.
-export function AdimSecici({ emirId, deger, degistir, sonrakiOpNo = null }: { emirId: number; deger: number | null; degistir: (a: Adim) => void; sonrakiOpNo?: number | null }) {
-  const q = useEmrinAdimlari(emirId);
-  if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
-  if (q.isError) return <DurumKutusu durum="hata" mesaj="Emrin adımları alınamadı." />;
-  const adimlar = q.data.adimlar;
-  if (adimlar.length === 0) return <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">Emrin rotası yok; teslim yerini aşağıdan seçin.</p>;
-  return <AdimListesi ad={`adim-${String(emirId)}`} adimlar={adimlar} deger={deger} degistir={degistir} oneri={onerilenAdim(adimlar, sonrakiOpNo)} />;
-}
+// Adım seçeneği (OkutSecici): OP ve ad, altında istasyon, sağda durum; önerilen yazılıdır.
+export const adimSecenegi = (a: Adim, oneri: Adim | null) => ({
+  deger: String(a.isEmriId), baslik: `OP ${String(a.opNo)} ${a.ad}`, alt: [a.istasyonAd ?? 'İstasyon yok', a === oneri ? 'Önerilen' : null].filter(Boolean).join(' · '), sag: DURUM[a.durum].etiket,
+});
 
 function AdimListesi({ ad, adimlar, deger, degistir, oneri = varsayilanAdim(adimlar) }: { ad: string; adimlar: readonly Adim[]; deger: number | null; degistir: (a: Adim) => void; oneri?: Adim | null }) {
   return (

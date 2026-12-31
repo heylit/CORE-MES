@@ -14,7 +14,7 @@ export const reworkIsi = (p: ReworkParcasi): Omit<KontrolIsi, 'yaz'> & { yaz: ()
 
 // 5349: rework istasyonu belli olan parçayı bulunduğu listeden yollar.
 export function ReworkeGonder({ parca, gonderildi }: { parca: ReworkParcasi; gonderildi: () => void }) {
-  const kontrol = useKontrol({ baslik: 'Gönderiyor musun?', dugme: 'Gönder', isler: [reworkIsi(parca)], bitti: (yazilan) => { if (yazilan > 0) gonderildi(); } });
+  const kontrol = useKontrol({ baslik: 'Gönderiyor musunuz?', dugme: 'Gönder', isler: [reworkIsi(parca)], bitti: (yazilan) => { if (yazilan > 0) gonderildi(); } });
   const metin = gonderMetni(parca.sonraki?.hedef ?? null);
   // Satır da dokunulur: düğmenin ve kutunun dokunuşu satırı açmaz.
   return (

@@ -110,7 +110,7 @@ describe('iş akışı ekranda (5114)', () => {
       '/stok/teslim-kutusu/istasyon-sepetleri': { istasyon: YERI, gelen: { bekleyen: [], yolda: gelenler }, cikan: [], edilen: [] } } });
     await waitFor(() => { expect(yazilar()[0]).toBe(`${String(n * 5)} geldi`); }, uzun);
     await bas('al');
-    await waitFor(() => { expect([screen.queryByText('Teslim alıyor musun?') !== null, document.querySelector('.tc-ay1-malzeme') !== null]).toEqual([onay, !onay]); }, uzun);
+    await waitFor(() => { expect([screen.queryByText('Teslim alıyor musunuz?') !== null, document.querySelector('.tc-ay1-malzeme') !== null]).toEqual([onay, !onay]); }, uzun);
     expect(istekler.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/stok/'))).toEqual([]);
   }, 40000);
 
@@ -206,7 +206,7 @@ describe('iş akışı ekranda (5114)', () => {
     expect(adim('al')?.dataset['hal'] === 'simdi').toBe(alinir);
     await bas('al');
     // "geldi" diyen şerit alınacak tek parçanın onayını sorar; demeyen yalnız malzeme listesini açar.
-    await waitFor(() => { expect([screen.queryByText('Teslim alıyor musun?') !== null, document.querySelector('.tc-ay1-malzeme') !== null]).toEqual([alinir, !alinir]); }, uzun);
+    await waitFor(() => { expect([screen.queryByText('Teslim alıyor musunuz?') !== null, document.querySelector('.tc-ay1-malzeme') !== null]).toEqual([alinir, !alinir]); }, uzun);
     expect(istekler.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/stok/'))).toEqual([]);
   }, 40000);
 

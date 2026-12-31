@@ -1,10 +1,10 @@
 import { createContext, useState, type ReactNode } from 'react';
 import type { TakipEki } from '#paylasilan/sozlesme/stok-malzeme-takibi.ts';
 import { Simge } from '../../ortak/arayuz/index.ts';
-import { kisaZaman, kisiMetni, parcasi, type Takip, type TakipParcasi } from './malzeme-takibi.ts';
+import { kisiMetni, parcasi } from './malzeme-takibi.ts';
 import { PartiIziPenceresi } from './PartiIzi.tsx';
 import { useIslem } from './ortak.tsx';
-import { Ayrinti, SikSatir } from './SikSatir.tsx';
+import { SikSatir } from './SikSatir.tsx';
 
 // Grup başlığında emir ve ürün zaten yazar; kartta yalnız operasyon kalır.
 export const IsBasliginda = createContext(false);
@@ -20,21 +20,6 @@ export function LotBagi({ lot, partiId }: { lot: string | null; partiId: number 
       <button type="button" className="tc-mty-lot" onClick={() => setAcik(true)} aria-label={`${lot} lotunun izi`}>{lot}<Simge ad="chev-right" boyut="k" /></button>
       {acik && <PartiIziPenceresi partiId={partiId} lotNo={lot} kapat={() => setAcik(false)} />}
     </>
-  );
-}
-
-const kisaIs = (t: Takip): string => [t.op, t.emirNo].filter(Boolean).join(' · ') || 'Emirsiz';
-// Kendi kartını çizen listelerde (sepet) malzemenin altındaki tek bilgi sırası; tamamı düğmeyle yerinde açılır.
-export function TakipBilgisi({ t, parca }: { t: Takip; parca?: TakipParcasi | undefined }) {
-  const [acik, setAcik] = useState(false);
-  return (
-    <div className="tc-mty-ek">
-      <span>{kisaIs(t)}{t.nereye !== '' && `, ${t.nereye} için`}</span>
-      {t.isteyen !== null && <span>isteyen {kisiMetni(t.isteyen)}{t.acilis !== null && ` ${kisaZaman(t.acilis)}`}</span>}
-      {parca && <span>lot <LotBagi lot={parca.lot} partiId={parca.partiId} /></span>}
-      <button type="button" aria-haspopup="dialog" aria-label={`${t.malzemeAd} ayrıntısı`} onClick={() => setAcik(true)}>Ayrıntı<Simge ad="chev-right" boyut="k" /></button>
-      {acik && <Ayrinti t={t} parca={parca} kapat={() => setAcik(false)} />}
-    </div>
   );
 }
 

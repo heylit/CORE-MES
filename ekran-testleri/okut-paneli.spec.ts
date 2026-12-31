@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test, yazi130 } from './ortak.ts';
 
-// 4345: Okut paneli telefonda ve eldivenle. Okuttuktan sonra kamera ince şerittir; okutulanın kartı ve ana düğmesi ilk ekranda
-// (dar ekranda alttaki Sepetim çubuğunun üstünde) görünür; telefonda düğmeler 56 px; mod tek düğmede, ızgarada bütün izinli modlar
+// 4345: Okut paneli telefonda ve eldivenle. Okuttuktan sonra kamera ince şerittir; sepete düşen satır ve bırakılacak yer
+// düğmeleri ilk ekranda görünür; telefonda düğmeler 56 px; mod tek düğmede, ızgarada bütün izinli modlar
 // kaydırmadan görünür. Kod çözümü ve taşıma sepeti tarayıcıda uydurulur (ORN- sentetik); sunucuya yazma gitmez.
-// Kamera: tuvalden akış (izin penceresi ve gerçek aygıt gerekmez); izin yoksa düşen yol ayrı testte.
+// 5768: kamera kendiliğinden açılmaz, "Kamerayı aç" ile açılır. Kamera: tuvalden akış (izin penceresi ve gerçek aygıt gerekmez); izin yoksa düşen yol ayrı testte.
 
 const MALZEME = { id: 943450, kod: 'ORN-MLZ-4345', ad: 'ORN deneme mili', birim: 'adet' };
 const COZUM: Record<string, unknown> = {
@@ -98,13 +98,15 @@ test.describe('depocu', () => {
   test.use({ hesap: 'ornek.depo' });
 
   for (const buyuk of [false, true]) {
-    test(`Okut paneli 4345: lot okutunca kamera şerit, kart ve Teslim et ilk ekranda; telefonda 56 px${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
+    test(`Okut paneli 4345: lot okutunca kamera şerit, sepet satırı ve bırakılacak yer ilk ekranda; telefonda 56 px${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
       const genislik = page.viewportSize()?.width ?? 0;
       test.skip(buyuk && genislik !== 360, 'yazı %130 yalnız telefonda');
       if (buyuk) await yazi130(page);
       await hazirla(page, 'var');
       const panel = await depocuPaneliAc(page, ac);
       const kutusu = panel.locator('.tc-stok-okuyucu-kutusu');
+      await expect(panel.locator('.tc-kod-okuyucu-kamera')).toBeHidden();
+      await panel.getByRole('button', { name: 'Kamerayı aç' }).click();
       await expect(panel.locator('.tc-kod-okuyucu-kamera[data-acik]')).toBeVisible();
       await okut(page, 'LOT:ORN-4345');
       // Okutma ışığı (D2): 1,5 sn yeşil, kaydırılsa da pencerenin üstünde görünür. Sönmeden yetişsin diye yazısı ve yeri tek seferde okunur.
@@ -115,25 +117,26 @@ test.describe('depocu', () => {
       expect(isik.yazi).toBe('Sepete eklendi');
       expect(isik.height, 'okutma ışığı görünür').toBeGreaterThan(0);
       await ilkEkranda(page, 'okutma ışığı', isik);
-      await expect(panel.getByText(/^Sepette · /)).toBeVisible();
+      const satir = panel.getByRole('list', { name: 'Sepetteki kalemler' }).getByRole('listitem');
+      await expect(satir).toHaveCount(1);
       await expect(kutusu).toHaveAttribute('data-okuttu', '');
       const kamera = panel.locator('.tc-kod-okuyucu-kamera[data-acik]');
       await expect(kamera).toBeVisible();
       const serit = await kamera.boundingBox();
       expect(serit === null ? Infinity : serit.height, 'kamera şerit').toBeLessThanOrEqual((page.viewportSize()?.height ?? 0) / 3);
-      // 4593: sepet doluyken üç hedef karosu (Rafa koy, İstasyona ver, Kişiye ver); ilki ilk ekranda olmalı.
-      const teslim = panel.getByRole('group', { name: 'Nereye' }).getByRole('button', { name: /Rafa koy/ });
-      await expect(teslim).toBeVisible();
-      // Kart sonu kendiliğinden görünür alana kaydırılır (3339); kaydırma bitene kadar beklenir.
-      await expect(async () => { await ilkEkranda(page, 'Rafa koy', await teslim.boundingBox()); }).toPass({ timeout: 5_000 });
-      await ilkEkranda(page, '"Sepette" satırı', await panel.locator('.tc-stok-sepette').first().boundingBox());
+      // 4593: sepet doluyken üç hedef (Depoya, İstasyona, Kişiye); ilki ilk ekranda olmalı.
+      const depoya = panel.getByRole('group', { name: 'Nereye' }).getByRole('button', { name: 'Depoya' });
+      await expect(depoya).toBeVisible();
+      // Yeni satır kendiliğinden görünür alana kaydırılır; kaydırma bitene kadar beklenir.
+      await expect(async () => { await ilkEkranda(page, 'Depoya', await depoya.boundingBox()); }).toPass({ timeout: 5_000 });
+      await ilkEkranda(page, 'sepet satırı', await satir.boundingBox());
       if (genislik < 768) {
         await expect(panel.locator('.tc-kod-okuyucu-serit'), 'telefonda boş "Son okutmalar" gizli').toBeHidden();
         const ana = await dokunmaAna(page);
         expect(ana).toBeGreaterThanOrEqual(56);
         // 5768: okuyucu tek sıraya indi; asıl iş düğmesi büyük kalır, okuyucunun parçaları dokunma boyundadır.
         for (const [ad, l, enAz] of [
-          ['Rafa koy', teslim, ana - 1],
+          ['Depoya', depoya, ana - 1],
           ['Kod alanı', panel.getByRole('textbox', { name: /Kod/ }).first(), 44],
           ['Kamerayı kapat', panel.getByRole('button', { name: 'Kamerayı kapat' }), 44],
           ['Mod düğmesi', panel.getByRole('button', { name: /^Mod: / }), 44],
@@ -173,9 +176,10 @@ test.describe('depocu', () => {
   test('Okut paneli 4345: kamera izni yoksa ileti görünür, şerit ve Büyüt çıkmaz, elle okutma çalışır', async ({ page, ac }) => {
     await hazirla(page, 'izinYok');
     const panel = await depocuPaneliAc(page, ac);
+    await panel.getByRole('button', { name: 'Kamerayı aç' }).click();
     await expect(panel.getByText(/Kamera açılamadı/)).toBeVisible();
     await okut(page, 'LOT:ORN-4345');
-    await expect(panel.getByText(/^Sepette · /)).toBeVisible();
+    await expect(panel.getByRole('list', { name: 'Sepetteki kalemler' }).getByRole('listitem')).toHaveCount(1);
     await expect(panel.locator('.tc-kod-okuyucu-kamera')).toBeHidden();
     await expect(panel.getByRole('button', { name: 'Kamerayı büyüt' })).toBeHidden();
   });

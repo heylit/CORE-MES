@@ -162,7 +162,7 @@ export const hareketUyarisi = (cevap: unknown): { metin: string; sure: number } 
 export function KabulUyarilari({ uyarilar }: { uyarilar: readonly string[] }) {
   return uyarilar.map((u) => <p key={u} className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{u}</p>);
 }
-export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<unknown>, basarili: string | null, sonra?: () => void, sessiz?: (hata?: unknown) => boolean, uyariEkranda = () => false) {
+export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<unknown>, basarili: string | null, sonra?: () => void, sessiz?: (hata?: unknown) => boolean, uyariEkranda = () => false, anahtar?: readonly unknown[]) {
   const istemci = useQueryClient();
   const { bildir, kaldir } = useBildirim();
   const hataBildirimi = useRef<number | null>(null);
@@ -182,6 +182,7 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
   const [baskaIs, setBaskaIs] = useState<{ govde: G; soru: BaskaIsSorusu } | null>(null);
   const [goturulen, setGoturulen] = useState<{ govde: G; soru: string } | null>(null);
   const komut = useMutation({
+    ...(anahtar ? { mutationKey: anahtar } : {}),
     onMutate: eskiHatayiKapat,
     mutationFn: (govde: G) => (belirsizMiktarVar(govde) ? Promise.reject(new BelirsizMiktarHatasi()) : gonder(govde)),
     onSuccess: async (cevap) => {

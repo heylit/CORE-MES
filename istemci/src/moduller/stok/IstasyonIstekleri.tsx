@@ -88,7 +88,7 @@ function IstenenSatir({ i }: { i: IzliIstek }) {
   const kartiSoyle = useAcilanKartBildirimi('gidiyor');
   const kabul = useStokKomutu((g: IstekKabulGovdesi) => api.post<MalzemeIstegiCevabi>(`/stok/malzeme-istekleri/${i.id}/kabul-et`, g).then((c) => { kartiSoyle(c.acilanKartlar); return c; }), `${i.no} kabul edildi; teslim gönderildi.`);
   const red = useStokKomutu((g: IstekReddetGovdesi) => api.post(`/stok/malzeme-istekleri/${i.id}/reddet`, g), `${i.no} reddedildi.`);
-  const kontrol = useKontrol({ baslik: 'Gönderiyor musun?', dugme: 'Kabul et ve gönder', isler: !secili || miktar.trim() === '' ? [] : [{
+  const kontrol = useKontrol({ baslik: 'Gönderiyor musunuz?', dugme: 'Kabul et ve gönder', isler: !secili || miktar.trim() === '' ? [] : [{
     anahtar: `b${i.id}`, ad: i.malzemeAd ?? `Malzeme #${i.malzemeId}`, is: isMetni(i), miktar: miktarMetni(miktarGirdisi(miktar)), nereden: i.kaynakIstasyonAd ?? 'İstasyon', nereye: i.istasyonAd ?? i.kisiAd ?? 'istasyonsuz',
     not: secili.partiEtiketi, imza: `${i.miktar}|${secili.miktar}`,
     yaz: (kaynakKimligi) => kabul.komut.mutateAsync({ surum: i.surum, miktar: miktarGirdisi(miktar), partiId: secili.partiId, statuId: secili.statuId, kaynakKimligi }),

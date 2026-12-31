@@ -23,7 +23,7 @@ import { IptalEngeli } from './IptalEngeli.tsx';
 import { SiparisSurumleri, useSiparisSurumleri } from './SiparisSurumleri.tsx';
 import { SiparisFormuPenceresi } from './SiparisFormuPenceresi.tsx';
 import { SiparisTerminOnerileri } from './SiparisTerminOnerileri.tsx';
-import { GeriAlmaUyarisi, SiparisOnayPenceresi } from './SiparisAcilisi.tsx';
+import { GeriAlmaUyarisi, KapanisEmirleri, SiparisOnayPenceresi, emirIptaliSorulurMu, useSiparisAcilisi } from './SiparisAcilisi.tsx';
 import { KalemMetni } from './MalzemeSecici.tsx';
 import { surumCakismasiMi, useFiyatGorur, useOnaylayabilir, useYazabilir, yazmaIletisi } from './yazma.ts';
 import { useOnayOdagi } from './onay-odagi.ts';
@@ -66,12 +66,16 @@ const ONAY_GERI_YETKISIZ = 'Onayı geri almak için sipariş onay yetkisi gereki
 const GEREKCELI: ReadonlySet<Komut> = new Set(['iptal', 'onay-geri-al']);
 
 // SIP-41: eksik listesi ve gerekçe. Eksikler okunamadıysa gerekçe alanı yine açıktır; kapatmada sunucu denetler.
-function KapanisEksikleri({ akis, neden, nedenYaz }: { akis: ReturnType<typeof useSiparisAkisi>; neden: string; nedenYaz: (n: string) => void }) {
+function KapanisEksikleri({ siparisId, akis, neden, nedenYaz, iptalEt, iptalEtYaz }: { siparisId: number; iptalEt: boolean; iptalEtYaz: (v: boolean) => void; akis: ReturnType<typeof useSiparisAkisi>; neden: string; nedenYaz: (n: string) => void }) {
   const eksik = akis.data?.kapanisEksikleri;
+  const acilis = useSiparisAcilisi(siparisId);
+  const emirler = <KapanisEmirleri acilis={acilis} iptalEt={iptalEt} iptalEtYaz={iptalEtYaz} />;
   if (akis.data !== undefined && akis.data.kapanisEksikleri.length === 0) {
-    return teslimatBiliniyor(akis.data)
-      ? <p className="tc-sp-bildirim tc-sp-bildirim-tamam" role="status"><strong>Teslimat ve fatura tamam</strong> Sipariş doğrudan kapanır.</p>
+    const emirIptalOlmaz = acilis.isSuccess && (acilis.data.kapanis?.iptalOlacak ?? []).length === 0;
+    const ozet = teslimatBiliniyor(akis.data)
+      ? <p className="tc-sp-bildirim tc-sp-bildirim-tamam" role="status"><strong>Teslimat ve fatura tamam</strong>{emirIptalOlmaz && ' Sipariş doğrudan kapanır.'}</p>
       : <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status"><strong>Fatura tamam</strong> {SEVKI_BILINMEYEN}</p>;
+    return <>{ozet}{emirler}</>;
   }
   return (
     <>
@@ -83,6 +87,7 @@ function KapanisEksikleri({ akis, neden, nedenYaz }: { akis: ReturnType<typeof u
           <ul className="tc-sp-kapanis-eksik">{eksik.map((e) => <li key={e}>{e}</li>)}</ul>
         </div>
       )}
+      {emirler}
       <CokSatir etiket="Kapanış gerekçesi" required={eksik !== undefined} value={neden} onChange={(o) => nedenYaz(o.target.value)} maxLength={500} />
     </>
   );
@@ -98,6 +103,7 @@ export function SiparisAyrinti() {
   const fiyatGorur = useFiyatGorur();
   const [komut, komutYaz] = useState<Komut | null>(null);
   const [neden, nedenYaz] = useState('');
+  const [emirIptal, emirIptalYaz] = useState(true);
   const [hata, hataYaz] = useState<string | null>(null);
   const [bolum, bolumYaz] = useState<Bolum>('kalemler');
   const [formAcik, formAcikYaz] = useState(false);
@@ -113,11 +119,14 @@ export function SiparisAyrinti() {
   const kapanisEksikleri = akis.data?.kapanisEksikleri ?? [];
   const gerekceli = (k: Komut): boolean => GEREKCELI.has(k) || (k === 'kapat' && neden.trim() !== '');
 
-  const kapat = () => { komutYaz(null); nedenYaz(''); hataYaz(null); };
+  const kapat = () => { komutYaz(null); nedenYaz(''); emirIptalYaz(true); hataYaz(null); };
   const gonder = useMutation({
     mutationFn: ({ k, surum }: { k: Komut; surum: number }) =>
-      api.post<SiparisAyrintisi>(`/siparisler/${id}/${k}`, gerekceli(k) ? { surum, neden: neden.trim() } : { surum }),
-    onSuccess: (cevap, { k }) => {
+      api.post<SiparisAyrintisi & { iptalEdilenEmirler?: string[] }>(`/siparisler/${id}/${k}`, {
+        surum, ...(gerekceli(k) && { neden: neden.trim() }),
+        ...(k === 'kapat' && { emirleriIptalEt: emirIptal && emirIptaliSorulurMu(istemci.getQueryData(anahtarlar.siparisAcilisi(id))) }),
+      }),
+    onSuccess: ({ iptalEdilenEmirler = [], ...cevap }, { k }) => {
       istemci.setQueryData(anahtarlar.siparis(id), cevap);
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisAkisi(id) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisListeleri });
@@ -127,7 +136,8 @@ export function SiparisAyrinti() {
         void gezin('/siparisler');
         return;
       }
-      bildir('tamam', KOMUT_METNI[k].basari);
+      void istemci.invalidateQueries({ queryKey: anahtarlar.siparisAcilisi(id) });
+      bildir('tamam', `${KOMUT_METNI[k].basari}${iptalEdilenEmirler.length === 0 ? '' : ` ${String(iptalEdilenEmirler.length)} üretim emri iptal oldu.`}`);
       kapat();
     },
     onError: (h) => {
@@ -472,7 +482,7 @@ export function SiparisAyrinti() {
             {GEREKCELI.has(komut) && (
               <CokSatir etiket={komut === 'iptal' ? 'İptal nedeni' : 'Geri alma nedeni'} required value={neden} onChange={(o) => nedenYaz(o.target.value)} maxLength={500} />
             )}
-            {komut === 'kapat' && <KapanisEksikleri akis={akis} neden={neden} nedenYaz={nedenYaz} />}
+            {komut === 'kapat' && <KapanisEksikleri siparisId={id} akis={akis} neden={neden} nedenYaz={nedenYaz} iptalEt={emirIptal} iptalEtYaz={emirIptalYaz} />}
             {hata !== null && <p className="tc-sp-hata" role="alert">{hata}</p>}
           </div>
         </OnayPenceresi>

@@ -154,7 +154,7 @@ describe('Okut paneli modlari (1912)', () => {
     okut(p, 'CMD:MOD:TASI');
     await waitFor(() => expect(within(p).getByRole('button', { name: /^Mod: / }).getAttribute('aria-label')).toBe('Mod: Taşı'));
     expect(within(p).queryByRole('button', { name: /Sayımı kaydet/ })).toBeNull();
-    expect(within(p).getByText(/sonra bırakacağın yeri/)).toBeTruthy();
+    expect(within(p).getByRole('region', { name: 'Sepetim' })).toBeTruthy();
   });
 
   it('Topla modu tek acik listenin siradaki adimini acar; Miktar ve Kaydet komutlari Toplandi gonderir', async () => {
@@ -250,7 +250,12 @@ describe('Okut paneli Yerlestir ve Al modlari (1916)', () => {
   });
 
   it('Al: malzeme, sonra aldigin istasyon; Miktar ve Kaydet komutlariyla okutarak al gonderilir', async () => {
+    const etiketler = [
+      { tur: 'malzeme', malzeme: { id: 1, kod: 'HM-1', ad: 'Deneme 1', birim: 'adet' }, parti: { id: 7, etiket: 'LT-7' }, yerler: [], baskaSepetler: [] },
+      { tur: 'yer', yer: { konumId: 9, kod: 'IST-F3', ad: 'Freze 3', tur: 'istasyon', istasyonId: 3 }, satirlar: null, baskaSepetler: [] },
+    ];
     const istekler = panel(OPERATOR, {
+      'GET /stok/teslim-kutusu/kod-coz': () => json(200, etiketler.shift()),
       'GET /stok/teslim-kutusu/okutarak-al': () => json(200, {
         malzeme: { id: 1, kod: 'HM-1', ad: 'Deneme 1', birim: 'adet' }, yer: { konumId: 9, istasyonId: 3, kod: 'F3', ad: 'Freze 3' },
         satirlar: [{ partiId: 7, partiEtiketi: 'LT-7', statuId: null, uretimEmriId: null, miktar: '5' }],
@@ -261,10 +266,12 @@ describe('Okut paneli Yerlestir ve Al modlari (1916)', () => {
     await modSec(p, 'Al');
     okut(p, 'LOT:LT-7');
     okut(p, 'LOC:IST-F3');
-    expect(await within(p).findByText(/Freze 3 \(F3\)/)).toBeTruthy();
-    okut(p, 'CMD:MIKTAR:2');
+    expect(await within(p).findByText('Freze 3 istasyonuna haber gider')).toBeTruthy();
+    // İki etiket de okununca kod alanı kalkar; el okuyucu pencerede dinlenir.
+    const elOkuyucu = (kod: string) => { for (const h of [...kod, 'Enter']) fireEvent.keyDown(p, { key: h }); };
+    elOkuyucu('CMD:MIKTAR:2');
     await waitFor(() => expect((within(p).getByLabelText(/Alınan miktar/) as HTMLInputElement).value).toBe('2'));
-    okut(p, 'CMD:KAYDET');
+    elOkuyucu('CMD:KAYDET');
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/teslim-kutusu/okutarak-al')?.govde)
       .toMatchObject({ kod: 'LOT:LT-7', yerKodu: 'LOC:IST-F3', istasyonId: 2, partiId: 7, statuId: null, miktar: '2' }));
   });

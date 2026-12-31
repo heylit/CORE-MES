@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BakiyeSatiri, KodCozCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { alOkutmasi, YERLESTIR_BASI, yerlestirArtir, yerlestirGeriAl, yerlestirGovdeleri, yerlestirOkut, type YerlestirDurumu } from './yerlestir-al.ts';
+import { YERLESTIR_BASI, yerlestirArtir, yerlestirGeriAl, yerlestirGovdeleri, yerlestirOkut, type YerlestirDurumu } from './yerlestir-al.ts';
 
 // Yerleştir ve Al (1916): sentetik kayıtlar.
 const bakiye = (malzemeId: number, partiId: number | null, konumId: number, konumKod: string, miktar = '10.000'): BakiyeSatiri => ({
@@ -53,14 +53,5 @@ describe('Yerlestir raf', () => {
     const r = yerlestirOkut(d, 'RAF:A12', { tur: 'bilinmiyor', kod: 'RAF:A12' });
     expect(r.sonuc).toMatchObject({ ton: 'uyari', baslik: 'Raf A12' });
     expect(r.durum).toBe(d);
-  });
-});
-
-describe('Al', () => {
-  it('malzeme ya da lot etiketi ne, baska etiket nereden; yeni malzeme yeri korur', () => {
-    let k = alOkutmasi({ kod: '', yerKodu: '' }, 'LOT:LT-7');
-    k = alOkutmasi(k, 'LOC:IST-F2');
-    expect(k).toEqual({ kod: 'LOT:LT-7', yerKodu: 'LOC:IST-F2' });
-    expect(alOkutmasi(k, 'MLZ:5')).toEqual({ kod: 'MLZ:5', yerKodu: 'LOC:IST-F2' });
   });
 });

@@ -62,7 +62,7 @@ export function useHataliGonderimi(hatalilar: readonly IstasyonHataliParcasi[]) 
     };
   };
   const kontrol = useKontrol({
-    baslik: gidis === 'kalite' ? 'Kaliteye teslim ediyor musun?' : 'Gönderiyor musun?', dugme: gidis === 'kalite' ? 'Teslim et' : 'Gönder',
+    baslik: gidis === 'kalite' ? 'Kaliteye teslim ediyor musunuz?' : 'Gönderiyor musunuz?', dugme: gidis === 'kalite' ? 'Teslim et' : 'Gönder',
     isler: hatalilar.filter((h) => kutudakiGidisi(h) !== null).map((h) => isi(h, soru)), kapandi: () => setSoru(null),
     ust: soru === null ? null : (
       <div className="tc-stok-onay-ust"><GrupluSecim etiket={soru.soru} secili={soru.secilen} sec={(secilen) => {

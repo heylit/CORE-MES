@@ -27,6 +27,7 @@ export type OkutHedefi = OkutYeri | KisiHedefi;
 // Kişi kodu okutulmuş teslim gönderilince kapanır (537 a); alıcı taraf vardiya sonuna kadar itiraz eder.
 export const ELDEN_NOTU = (ad: string | null): string => `Alıcı: ${ad ?? 'okutulan kişi'}. Teslim edince hemen kapanır; alıcı vardiya sonuna kadar itiraz edebilir.`;
 export const kisiHedefiMi = (h: OkutHedefi): h is KisiHedefi => 'alici' in h;
+export const hedefAdi = (h: OkutHedefi): string => (kisiHedefiMi(h) ? h.alici.ad ?? h.istasyon.ad : h.ad ?? h.kod);
 export type OkutDurumu =
   | { adim: 'ne'; ileti: string | null }
   | { adim: 'kaynak-sec'; secenekler: OkutKaynagi[]; ileti: string | null }

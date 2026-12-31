@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { SiparisAcilisiCevabi, SiparisAcilisiGovdesi, SiparisAcilisiSatiri, SiparisAcilisiSonucu, SiparisAcilisiUyarisi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
+import { Link } from 'react-router-dom';
+import type { KapanistaKalmaNedeni, SiparisAcilisiCevabi, SiparisAcilisiGovdesi, SiparisAcilisiSatiri, SiparisAcilisiSonucu, SiparisAcilisiUyarisi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
-import { Bant, Dugme, DurumKutusu, Girdi, Pencere, Secim, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Bant, Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Secim, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { logodaKalanSatir, useSiparisinLogoEksigi } from '../logo/disari.ts';
@@ -316,6 +317,7 @@ export function EksikEmirPenceresi({ siparisId, siparisNo, metin, kapat }: { sip
 
 // 3272-2 (Atölye şartı): onay geri alma ve iptal dokunulmamış emri kilitlemez; talebi ya da tamamlanmış hazırlığı olan emir sessiz geçmez.
 const UYARI_METNI: Record<SiparisAcilisiUyarisi, string> = { talep: 'malzeme talebi var', hazirlik: 'hazırlık maddesi tamamlanmış' };
+const TALEP_ACIK_KALIR = 'Malzeme talebi satın almada açık kalır; gerekmiyorsa satın almadan kapatın.';
 export function GeriAlmaUyarisi({ siparisId, iptal }: { siparisId: number; iptal: boolean }) {
   const acilis = useSiparisAcilisi(siparisId);
   if (acilis.isError) return <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">Bağlı talep ve hazırlık denetlenemedi.</p>;
@@ -326,12 +328,64 @@ export function GeriAlmaUyarisi({ siparisId, iptal }: { siparisId: number; iptal
   const hazirlikVar = uyarilar.some((u) => u.nedenler.includes('hazirlik'));
   const duran = [talepVar ? 'talep' : null, hazirlikVar ? 'hazırlık' : null].filter(Boolean).join(' ve ');
   const ek = iptal
-    ? (talepVar ? ' Malzeme talebi satın almada açık kalır; gerekmiyorsa satın almadan kapatın.' : '')
+    ? (talepVar ? ` ${TALEP_ACIK_KALIR}` : '')
     : ` Emir taslak kalır; ${duran} emirde durur, yeniden onayda emir kaleme döner.${talepVar ? ' Adet değişirse talebi kontrol edin.' : ''}`;
   return (
     <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">
       <strong>{iptal ? 'Bu emirler iptal olur' : 'Bu emirler kalemden çözülür'}</strong>
       {`${emirler}.${ek}`}
     </p>
+  );
+}
+
+// 5819: kapatmada iptal edilebilecek ve açık kalacak emirler. Emir sayfası yeni sekmede açılır; pencerede yazılan gerekçe kaybolmaz.
+const KALMA_METNI: Record<KapanistaKalmaNedeni, string> = {
+  ayri: 'elle açıldı', parti: 'partilere bölündü', tedarik: 'malzeme siparişi var', malzeme: 'malzemesi kullanıldı', istasyon: 'malzemesi istasyona gönderildi',
+};
+const GORUNEN_EMIR = 5;
+interface KapanisEmri { emirId: number; emirNo: string; malzemeAdi: string | null; not: string | null }
+function KapanisListesi({ baslik, emirler, bilgi = false, children }: { baslik: string; emirler: readonly KapanisEmri[]; bilgi?: boolean; children?: ReactNode }) {
+  if (emirler.length === 0) return null;
+  const satir = (e: KapanisEmri) => (
+    <li key={e.emirId}>
+      <Link to={`/uretim-emirleri/${String(e.emirId)}`} target="_blank" rel="noopener noreferrer" title="Emir sayfası yeni sekmede açılır">{e.emirNo}</Link>
+      {[e.malzemeAdi, e.not].filter(Boolean).map((m) => ` · ${m!}`).join('')}
+    </li>
+  );
+  const kalan = emirler.slice(GORUNEN_EMIR);
+  return (
+    <div className={`tc-sp-bildirim ${bilgi ? 'tc-sp-bildirim-bilgi' : 'tc-sp-bildirim-uyari'}`} role="group" aria-label={baslik}>
+      <strong>{baslik}</strong>
+      <ul className="tc-sp-kapanis-eksik">{emirler.slice(0, GORUNEN_EMIR).map(satir)}</ul>
+      {kalan.length > 0 && <details><summary>{`+${String(kalan.length)} emir`}</summary><ul className="tc-sp-kapanis-eksik">{kalan.map(satir)}</ul></details>}
+      {children}
+    </div>
+  );
+}
+// Kutu, iptal olacak emir olmadığı bilinmedikçe görünür; görünmeyen kutu adına sunucudan iptal istenmez.
+export const emirIptaliSorulurMu = (a: SiparisAcilisiCevabi | undefined): boolean => a === undefined || (a.kapanis?.iptalOlacak ?? []).length > 0;
+export function KapanisEmirleri({ acilis, iptalEt, iptalEtYaz }: { acilis: ReturnType<typeof useSiparisAcilisi>; iptalEt: boolean; iptalEtYaz: (v: boolean) => void }) {
+  const kutu = emirIptaliSorulurMu(acilis.data) && <IsaretKutusu etiket="Taslak emirleri de iptal et" checked={iptalEt} onChange={(o) => { iptalEtYaz(o.target.checked); }} />;
+  if (acilis.data === undefined) return (
+    <>
+      {acilis.isError
+        ? <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">Üretim emirleri okunamadı. Kutu işaretliyse başlamamış olanlar iptal olur.</p>
+        : <p className="tc-sp-ipucu">Üretim emirleri okunuyor…</p>}
+      {kutu}
+    </>
+  );
+  const { iptalOlacak = [], acikKalacak = [] } = acilis.data.kapanis ?? {};
+  return (
+    <>
+      <KapanisListesi baslik={iptalEt ? 'Bu emirler iptal olur' : 'Bu taslak emirler açık kalır'} bilgi={!iptalEt} emirler={iptalOlacak.map((e) => ({ ...e, not: e.nedenler.map((n) => UYARI_METNI[n]).join(', ') }))}>
+        {kutu}
+        {iptalEt && iptalOlacak.some((e) => e.nedenler.includes('talep')) && <p className="tc-sp-kapanis-not">{TALEP_ACIK_KALIR}</p>}
+      </KapanisListesi>
+      <KapanisListesi
+        baslik="Bu emirler açık kalır"
+        bilgi
+        emirler={acikKalacak.map((e) => ({ ...e, not: [EMIR_DURUMU[e.durum].etiket, e.neden === null ? null : KALMA_METNI[e.neden]].filter(Boolean).join(', ') }))}
+      />
+    </>
   );
 }
