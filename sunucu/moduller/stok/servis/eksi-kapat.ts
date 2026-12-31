@@ -678,7 +678,10 @@ export async function kararVerilenleEksiyiKapat(db: Db, kisiId: number, partiIdl
   const uyarilar: string[] = [];
   const eksiler = await sorgular.partilerinYanindakiEksiler(db, partiIdler);
   // Yeniden yazılan çıkışı terminaldeki sayım yazmıştı; kalite akışı parça tüketmez.
-  for (const x of eksiler) await icAkista(db, 'terminal', () => ilerleyinceEksiyiKapat(db, kisiId, x.uretimEmriId, x.malzemeId, { uyarilar }));
+  for (const x of eksiler) {
+    const secenek = { ...await kararinSecenegi(db, x.uretimEmriId), uyarilar };
+    await icAkista(db, 'terminal', () => ilerleyinceEksiyiKapat(db, kisiId, x.uretimEmriId, x.malzemeId, secenek));
+  };
   return uyarilar;
 }
 // 5500: partinin lotu payını aldı; parça gelmeden sayılmışsa eksisi kendi lotuyla kapanır, eksi başka istasyonda da olabilir.

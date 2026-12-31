@@ -388,7 +388,7 @@ export function havuzSayilani(z: ElleZinciri, havuz: number | null): bigint {
 // Reddedilen parçanın bu havuzdaki payı: işten çıkmış ve kullanılmış sayılır; sayılmasaydı sayım onu stokta bekler, elle verilenin kalanını
 // saklar ve dururdu. ayrilan: hatalı parçanın lotunda kalan (5735). kirmizi: işin kendi satırında kırmızıya alınan (5758); lota geçeni ilkindedir.
 export async function reddedilenPay(db: Db, birim: readonly number[], malzemeId: number, havuz: number | null): Promise<{ ayrilan: bigint; kirmizi: bigint }> {
-  const paylar = await sorgular.ayrilanPaylar(db, birim, malzemeId, havuz);
+  const paylar = await sorgular.ayrilanPaylar(db, birim, malzemeId, havuz, true);
   const red = paylar.length === 0 ? new Set<number>() : new Set((await hataliGirdileri(db, paylar.map((p) => p.kayitId))).filter((k) => k.karar === 'red').map((k) => k.id));
   const kayitlar = (await reddedilenHatalilar(db, birim)).map((k) => k.kayitId);
   const kirmizi = (await sorgular.ayrilanReddiCikanlari(db, kayitlar, [malzemeId])).reduce((t, c) => (c.statuId === havuz ? t + binde(c.kirmizi) - binde(c.lotunda) : t), 0n);

@@ -11,7 +11,7 @@ import { sartliYoldaOrtami } from './sartli-yolda-ortak.test.ts';
 // 5771: reddedilmiş parça yoldayken sayılır; lotu teslim alınınca eksi kapanır, sayılan parça ve ürün kırmızı olur. Olaylar ortak dosyadadır.
 const DENEMELER: readonly (readonly [string, string, string, BasIsi?])[] = [
   ['sağlam sayılan', '10+3 R3 Gr3 20+1 A', 'OP10 red 2, OP20 red 1'],
-  ['hurda', '10+3 R3 Gr3 20h1 A', 'OP10 red 3'],
+  ['hurda', '10+3 R3 Gr3 20h1 A', 'OP10 red 2'],
   ['hurda sonra azaltılır', '10+3 R3 Gr3 20h1 A 20y1', 'OP10 red 3'],
   ['ürün olmuş', '10+3 R3 Gr3 20+3 30+3 A', 'ürün red 3'],
   ['dört adımlı iş', '10+3 R3 Gr3 20+1 30+1 A', 'OP10 red 2, OP30 red 1', { adimlar: 4 }],
