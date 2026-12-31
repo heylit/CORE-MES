@@ -288,13 +288,16 @@ export async function elledenGelecek(db: Db, y: UretimYazimi, k: { malzemeId: nu
   return stoktan === null ? 0n : sifirdan(eksik - stoktan);
 }
 // Kararla hurda olan parça önceki operasyondan geçmiştir: o operasyondan, parçanın ayrıldığı adıma gerekmeyen adet. Kalanı hammaddeden düşebilir.
-export async function oncekindenGelecek(db: Db, y: UretimYazimi, oncekiOp?: number): Promise<bigint> {
+// sayilacak: bunun o operasyonda daha sayılmamış olanı. Hepsi sayılmışsa parça ancak elle çevrildiği hâldedir.
+export async function oncekindenGelecek(db: Db, y: UretimYazimi, oncekiOp?: number): Promise<{ gelecek: bigint; sayilacak: bigint }> {
+  const yok = { gelecek: 0n, sayilacak: 0n };
   const parca = y.parcaninAdimi;
-  if (parca === undefined) return 0n;
+  if (parca === undefined) return yok;
   const opNo = oncekiOp ?? (await adimBilgisi(db, parca.isEmriId))?.oncekiOpNolari.at(-1);
-  if (opNo === undefined) return 0n;
-  const { toplam, hedefler } = await oncekiAdimdaki(db, parca.uretimEmriId, opNo);
-  return sifirdan(toplam - BigInt(hedefler.get(parca.isEmriId) ?? 0) * 1000n);
+  if (opNo === undefined) return yok;
+  const { toplam, sayilacak, hedefler } = await oncekiAdimdaki(db, parca.uretimEmriId, opNo);
+  const gelecek = sifirdan(toplam - BigInt(hedefler.get(parca.isEmriId) ?? 0) * 1000n);
+  return { gelecek, sayilacak: enAzi(gelecek, sayilacak) };
 }
 // Eksiğin, gerçekten var olan bir parçanın karşıladığı kadarı kabul edilmez, istasyonda eksiye yazılır; parça gelince ya da kardeş onu bırakınca
 // kapanır. 5298: önce işe ayrılı olup istasyona daha gelmemiş olandır (yolda ya da başka yerde duran). Kabul edilseydi teslim alındığında bitmiş
