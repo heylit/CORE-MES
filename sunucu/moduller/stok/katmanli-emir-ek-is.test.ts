@@ -105,6 +105,24 @@ for (const lotlu of [true, false]) describe(`çok katmanlı emre eklenen iş, lo
     await bitti(k, 9);
   });
 
+  test('montajdan önceki son alt parçanın arkasına eklenen iş onundur; montaj onsuz sayılamaz, çıkarılınca sıra eski hâline döner (5781)', async () => {
+    const k = await kur();
+    const sira = async () => (await sh().sorgu<{ n: number }>('SELECT op_no AS n FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [k.id])).map((x) => x.n);
+    const once = await sira();
+    await ekle(k, 2020, 2030);
+    assert.deepEqual(await sira(), [...once.slice(0, 4), 2030, ...once.slice(4)]);
+    assert.equal(await dugumu(k, 2030), await dugumu(k, 2020));
+    await t.olur(t.istek('yonetici', 'POST', `/adimli-emirler/${String(k.id)}/ek-adim-kaldir`, { surum: await t.surum(k.id), opNo: 2030 }));
+    assert.deepEqual(await sira(), once);
+    await ekle(k, 2020, 2030);
+    await say(k, [1010, 9], [1020, 9], ...alt2, [2030, 18], [10, 9], [20, 9]);
+    await bitti(k, 9);
+    const k2 = await kur();
+    await ekle(k2, 2020, 2030);
+    await say(k2, [1010, 9], [1020, 9], ...alt2);
+    await assert.rejects(t.say(k2.id, 9, 0, 10), /yetmiyor/);
+  });
+
   test('son işin arkasına, iş sayıldıktan sonra eklenen: hazır parça hazır kalır, sayım durmaz', async () => {
     const k = await kur();
     await say(k, [1010, 9], [1020, 9]);

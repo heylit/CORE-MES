@@ -470,6 +470,13 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(ekAdimIhlali(kol(), { oncekiOpNo: 30, opNo: 25 }), EK_ADIM_OP, 'önceki adımın op numarasından büyük');
     assert.equal(ekAdimIhlali(kol({ birlesmeOpNo: 50 }), { oncekiOpNo: 40, opNo: 45 }), null);
     assert.equal(ekAdimIhlali(kol({ birlesmeOpNo: 50 }), { oncekiOpNo: 40, opNo: 55 }), EK_ADIM_OP, 'birleşme adımından önce yapılır');
+    // 5781: alt parçadan (0.1.1, 0.1) üst parçaya geçerken numara küçülür; sonraki iş orada üst sınır değildir.
+    const katmanli = kol({ isEmirleri: [2010, 1010, 1020, 10, 20].map((opNo, i) => ({ sira: i + 1, opNo, durum: 'bekliyor' as const })) });
+    for (const [oncekiOpNo, opNo, beklenen] of [[1020, 1030, null], [2010, 2020, null], [1020, 1015, EK_ADIM_OP], [1020, 2010, EK_ADIM_OP], [1010, 1015, null], [1010, 1025, EK_ADIM_OP], [10, 15, null], [10, 25, EK_ADIM_OP], [null, 2005, null], [null, 2015, EK_ADIM_OP]] as const) {
+      assert.equal(ekAdimIhlali(katmanli, { oncekiOpNo, opNo }), beklenen, `${String(oncekiOpNo)} arkasına ${String(opNo)}`);
+    }
+    const altKol = kol({ birlesmeOpNo: 10, isEmirleri: [{ sira: 1, opNo: 1020, durum: 'bekliyor' }] });
+    assert.equal(ekAdimIhlali(altKol, { oncekiOpNo: 1020, opNo: 1030 }), null, 'alt parçadan ayrılan parti montajda katılır');
     const calisan = kol({ isEmirleri: [{ sira: 1, opNo: 20, durum: 'calisiyor' }, { sira: 2, opNo: 30, durum: 'calisiyor' }] });
     assert.equal(ekAdimIhlali(calisan, { oncekiOpNo: 20, opNo: 25 }), EK_ADIM_BASLAMIS, 'başlamış adımın önüne girmez');
 

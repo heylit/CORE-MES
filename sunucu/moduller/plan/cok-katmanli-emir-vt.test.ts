@@ -309,6 +309,7 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
     ['alt parçanın sonuna art arda iki iş', [1, 1], 2, [[0, 3], [1, 3]], [[0, 'E0'], ['E0', 'E1'], ['E1', 2], [2, 3]]],
     ['alt parçanın bitmiş işinin arkasına art arda iki iş', [2, 1], 1, [[0, 3], [1, 3]], [['E0', 'E1'], ['E1', 1], [1, 3], [2, 3]], 1],
     ['ana ürünün iki işinin arasına', [1, 1], 2, [[2, 5]], [[0, 2], [1, 2], [2, 'E0'], ['E0', 3]]],
+    ['montajdan önceki son alt parçanın sonuna (5781)', [1, 2], 1, [[2, 10]], [[1, 2], [2, 'E0'], ['E0', 3], [0, 3]]],
     ['ilk alt parçanın önüne', [2, 1], 1, [[-1, -5]], [['E0', 0], [0, 1], [1, 3], [2, 3]]],
   ] as const) test(`çok katmanlı emirde ${ad} eklenen iş plana yerleşir, sırası korunur (5780)`, async () => {
     const { makineA, makineB, denemeProjeId } = durum();

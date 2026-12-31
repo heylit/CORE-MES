@@ -1943,9 +1943,11 @@ function adimYeriIhlali(isEmirleri: readonly PartiAdimi[], ek: { oncekiOpNo: num
   if (sonraki !== undefined && sonraki.durum !== 'bekliyor') return EK_ADIM_BASLAMIS;
   if (sonraki === undefined && onceki?.durum === 'tamam') return EK_ADIM_BASLAMIS;
   if (sirali.some((i) => i.opNo === ek.opNo)) return EK_ADIM_OP;
-  if ((onceki !== undefined && ek.opNo <= onceki.opNo) || (sonraki !== undefined && ek.opNo >= sonraki.opNo)) return EK_ADIM_OP;
-  // Kolun sonuna giren adım üstteki birleşme adımından önce yapılır.
-  if (sonraki === undefined && birlesmeOpNo !== null && ek.opNo >= birlesmeOpNo) return EK_ADIM_OP;
+  if (onceki !== undefined && ek.opNo <= onceki.opNo) return EK_ADIM_OP;
+  // Kolun sonuna giren adım üstteki birleşme adımından önce yapılır. 5781: alt parçadan üst parçaya geçilen yerde numara yeniden küçükten başlar
+  // (1020, sonra 10); öncekinden küçük numara üst sınır değildir.
+  const ustSinir = sonraki?.opNo ?? birlesmeOpNo;
+  if (ustSinir !== null && ek.opNo >= ustSinir && (onceki === undefined || ustSinir > onceki.opNo)) return EK_ADIM_OP;
   return null;
 }
 
