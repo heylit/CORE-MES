@@ -1897,14 +1897,14 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       assert.deepEqual([durum, (await ozet(k.lot.id))![0]], ['karar_bekliyor', 1]);
     });
 
-    test('E14: iki girdili adımda pay parçanın lotundan düşer; ikinci malzemenin lotu hatalıya bağlı değildir, kartı stoğunu yazar', async () => {
+    test('E14: iki girdili adımda pay parçanın lotundan düşer; ikinci malzemenin hatalı parçaya takılanı da bekler, kartı kalanını yazar', async () => {
       const [mm, hm, yan, a, b] = [await kart('mamul'), await kart('hammadde'), await kart('hammadde'), await istasyon(), await istasyon()];
       const e = await emirAc(mm, [hm, yan], [a.makine, b.makine]);
       await malKabul(hm); await malKabul(yan);
       const [lot, ikinci] = [(await verVeAl(e, hm, a.id)).malzemeKarti!, (await verVeAl(e, yan, a.id)).malzemeKarti!];
       await basla(e, lot.id);
       const h = await hatali({ mm, hm, a, e, lot, statuler: new Map() }, lot.id);
-      assert.deepEqual([(await ozet(h.saglamLotu!.id))![0], (await ozet(ikinci.id))![0]], [3, 4]);
+      assert.deepEqual([(await ozet(h.saglamLotu!.id))![0], (await ozet(ikinci.id))![0]], [3, 3]);
     });
 
     test('E15: etiketten sonra sayım geri alınırsa kart kalan işlenmemiş parça için bekler; geri alınan yeniden sayılınca beklemez', async () => {
