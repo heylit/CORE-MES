@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
-import type { FasonFazlasiKalemi, FasonMalzemeKalemi, HareketCevabi, KabulAsimi, KaliteDurumu, MalKabulCevabi, MalKabulGovdesi, OlagandisiMiktar, Teslim } from '#paylasilan/sozlesme/stok.ts';
+import type { FasonFazlasiKalemi, FasonMalzemeKalemi, HareketCevabi, KabulAsimi, KaliteDurumu, MalKabulCevabi, MalKabulGovdesi, OlagandisiMiktar, Teslim, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -156,7 +156,8 @@ export const kabulUyarilari = (cevap: unknown): readonly string[] => (cevap as P
 const KALAN_UYARI_MS = 86_400_000;
 export const hareketUyarisi = (cevap: unknown): { metin: string; sure: number } | null => {
   const c = cevap as Partial<HareketCevabi> | null | undefined;
-  return Array.isArray(c?.hareketIdler) && c.uyari !== undefined ? { metin: c.uyari, sure: c.uyariKalir === true ? KALAN_UYARI_MS : KABUL_UYARISI_MS } : null;
+  const alinan = (cevap as Partial<TeslimCevabi> | null | undefined)?.teslim?.durum === 'teslim';
+  return (Array.isArray(c?.hareketIdler) || alinan) && c?.uyari !== undefined ? { metin: c.uyari, sure: c.uyariKalir === true ? KALAN_UYARI_MS : KABUL_UYARISI_MS } : null;
 };
 // Sonuç satırının yanında durur: kişinin birine haber vermesi gerekebilir, bildirim gibi kendiliğinden kapanmaz.
 export function KabulUyarilari({ uyarilar }: { uyarilar: readonly string[] }) {

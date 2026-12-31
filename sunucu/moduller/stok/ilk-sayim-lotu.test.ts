@@ -148,7 +148,7 @@ describe('ilk sayımda doğan lot (gerçek PostgreSQL)', { timeout: 420_000 }, (
     await ver(x, p, 6);
     assert.deepEqual([(await tekKart(x)).adet, await durus(x)], [6, { ham: 2, işlenmiş: 4 }]);
   });
-  test('ikinci malzeme ve şartlı malzeme bekleyen lota girmez, önce sayılan parça şartlı olmaz', async () => {
+  test('ikinci malzeme ve şartlı malzeme bekleyen lota girmez; önce sayılan parça şartlı malzemeden yapılmıştır, şartını alır (5744)', async () => {
     const x = await kur(), baska = await t.kart('hammadde'), p2 = await alis(baska), p = await alis(x.hm);
     await ilkSay(x);
     const bos = await tekKart(x);
@@ -160,7 +160,7 @@ describe('ilk sayımda doğan lot (gerçek PostgreSQL)', { timeout: 420_000 }, (
     await t.o().sahip.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
     await ver(x, p, 6, { kalite: 'sartli' });
     assert.deepEqual([(await kartlar(x)).length, (await kartlar(x))[0]], [3, bos]);
-    assert.deepEqual(await durus(x), { 'ham lotsuz': -3, 'işlenmiş lotsuz': 3, 'sartli ham': 6 });
+    assert.deepEqual(await durus(x), { 'sartli ham': 3, 'sartli işlenmiş': 3 });
   });
   test('araya giren şartlı malzeme bekleyen lotun adedini kapatmaz', async () => {
     const x = await kur(), p = await alis(x.hm), sartli = await alis(x.hm, 1);

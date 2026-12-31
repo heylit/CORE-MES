@@ -474,16 +474,16 @@ for (const paket of ['sepet', 'sayim'] as const) describe(`stok: şartlı kabul 
 
   const gecKipi = () => o().sahip.sorgu(
     "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.terminal-malzeme-yok', '\"gec\"', $1) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger", [kisiler.get('yonetici')]);
-  test('şartlı parça alınmadan sayılırsa teslimi eksiyi kapatmaz, serbest teslim kapatır; sayım yeniden yazılınca şartlı parça kullanılır', async () => {
+  test('şartlı parça alınmadan sayılırsa teslimi eksiyi kapatır, sonra gelen serbest parça durur; azaltılıp yeniden sayılınca sonuç değişmez (5744)', async () => {
     await gecKipi();
     const e = await sartliEmir(3, 1);
     await olur(cek(e, 2));
     await op20Say(e, 3);
     assert.deepEqual(await yerde(freze.konum), [-1, 0]);
     await olur(cek(e, 1, SARTLI));
-    assert.deepEqual([await yerde(e.ist.konum), await yerde(freze.konum)], [[1, 0], [-1, 1]], 'eksi açık kalır, şartlı parça durur');
+    assert.deepEqual([await yerde(e.ist.konum), await yerde(freze.konum)], [[1, 0], [0, 0]], 'şartlı teslim eksiyi kapatır');
     await olur(cek(e, 1));
-    assert.deepEqual(await yerde(freze.konum), [0, 1], 'serbest teslim eksiyi kapatır');
+    assert.deepEqual(await yerde(freze.konum), [1, 0], 'serbest teslim fazladır, durur');
     await denge();
     freze = await istasyon('talasli');
     hm = await kart('hammadde');
@@ -491,8 +491,9 @@ for (const paket of ['sepet', 'sayim'] as const) describe(`stok: şartlı kabul 
     await olur(cek(f, 2));
     await op20Say(f, 3);
     await olur(cek(f, 1, SARTLI));
-    assert.deepEqual(await yerde(freze.konum), [-1, 1]);
+    assert.deepEqual(await yerde(freze.konum), [0, 0]);
     await terminalSay(f, -1);
+    assert.deepEqual(await yerde(freze.konum), [1, 0], 'geri alınan, serbest olandır');
     await terminalSay(f, 1);
     assert.deepEqual(await yerde(freze.konum), [0, 0]);
     await denge();
@@ -570,7 +571,7 @@ for (const paket of ['sepet', 'sayim'] as const) describe(`stok: şartlı kabul 
     assert.equal((await cek(e, 3, SARTLI)).durum, 400);
     await olur(cek(e, 6));
     await olur(cek(e, 2, SARTLI));
-    assert.deepEqual([await yerde(e.ist.konum), await yerde(freze.konum)], [[4 + emirsiz, 0], [-2, 2]]);
+    assert.deepEqual([await yerde(e.ist.konum), await yerde(freze.konum)], [[4 + emirsiz, 0], [0, 0]]);
     assert.equal((await paylar(e, y)).oteki, 4);
     await denge();
   });
