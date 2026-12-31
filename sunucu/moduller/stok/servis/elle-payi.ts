@@ -5,7 +5,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  adimdakiAdet, adimKararSayaclari, ayrildigiKardesKol, adimdakiLotSayimlari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirDugumleri, emirDurumlari, emirMalzemeIhtiyaci, emirlerinFiresizIhtiyaci, emirNolari, emirlerinIsEmriIdleri, emriStoktanOnceKilitle, emrinBirlesmisKollari, isEmriOzeti, istekiAdimlar, reddedilenHatalilar, uretimEmriOzeti, UST_KAYIT_ISLEM,
+  adimdakiAdet, adimKararSayaclari, ayrildigiKardesKol, adimdakiLotSayimlari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirDugumleri, emirDurumlari, emirMalzemeIhtiyaci, emirlerinFiresizIhtiyaci, emirNolari, emirlerinIsEmriIdleri, emriStoktanOnceKilitle, emrinBirlesmisKollari, hataliKolKararlari, isEmriOzeti, istekiAdimlar, reddedilenHatalilar, uretimEmriOzeti, UST_KAYIT_ISLEM,
 } from '../../uretim-emirleri/disari.ts';
 import { birimPaylari, emreVerilenler, ellePaylariBol, payToplami, siraylaAl, tamBolunur, type EllePayi } from '../elle-payi-kurallar.ts';
 import { adetMiktari, binde, bindenMetin, birikimliMiktar, dalYolu, type GelenOrani, gelenOrani, havuzAkisi, havuzGeriPayi, havuzPayi, hurdaninGirdisi, ihtiyacToplami, onuMalzemesiz, parcaOncekileri } from '../kurallar.ts';
@@ -392,6 +392,14 @@ export async function kirmizidakiPay(db: Db, birim: readonly number[], malzemeId
   return (await sorgular.ayrilanReddiCikanlari(db, kayitlar, [malzemeId])).reduce((t, c) => (c.statuId === havuz ? t + binde(c.kirmizi) : t), 0n);
 }
 
+// 5739: işten hatalı ayrılıp kararı verilen parçaların bu hâlden çektiği. Üretim lotu akışı kapalıyken parça önce gitmiş, iş sonra saymışsa işin
+// ayrılanı giden parçayı da içerir; iş onu bir daha beklemez.
+export async function ayrilanlarinCektigi(db: Db, birim: readonly number[], malzemeId: number, statuId: number): Promise<bigint> {
+  const altlar = (await bolunmeAileleri(db, birim, true)).filter((x) => !birim.includes(x.id) && ((x.ustId !== null && birim.includes(x.ustId)) || (x.ayrildigiEmirId != null && birim.includes(x.ayrildigiEmirId)))).map((x) => x.id);
+  const kollar = altlar.length === 0 ? [] : [...new Set((await hataliKolKararlari(db, altlar)).map((k) => k.kolId))];
+  if (kollar.length === 0) return 0n;
+  return sifirdan(havuzAkisi((await sorgular.emrinHavuzAkisi(db, kollar, malzemeId)).map((x) => ({ ...x, miktar: binde(x.miktar) })), statuId).cekilen);
+}
 export interface HavuzDurumu { havuz: number | null; kota: bigint; cekilen: bigint; sayilan: bigint; giren: bigint; gecen: bigint }
 // yalnizSayilan: elle giriş yolunda da yalnız besleyen adımın sayılmışı geçmiş sayılır.
 // kota: sayımın önce gerçek stoktan alacağı; gecen: ondan sonra elle verilenden karşılanabilecek (yalnız birimin kendisindeki).
@@ -415,7 +423,7 @@ export async function havuzDurumu(db: Db, z: ElleZinciri, havuz: number | null, 
   const gecen = !yalnizSayilan && elleKanalindaMi(db) ? (z.miras === null || z.miras.havuz === null ? z.elle : mirasElle(z, z.miras.havuz)) - verilen
     : parcaMiktari(z, besleyen!, z.sayilan.get(besleyen!.opNo)?.saglam ?? 0n) - giren - verilen + (z.gelen.get(havuz) ?? 0n);
   // Havuza girenin bir kısmı bölünen işe ayrıldıysa emir onu kullanmaz: kota kendisine kalandır.
-  const kota = z.cocuklu ? enAzi(giren, cekilen + await ayrilan([z.uretimEmriId])) : giren;
+  const kota = z.cocuklu ? enAzi(enAzi(giren, cekilen + await ayrilan([z.uretimEmriId])), sifirdan(giren - await ayrilanlarinCektigi(db, z.birim, z.malzemeId, havuz))) : giren;
   return { havuz, kota, cekilen, sayilan, giren, gecen: sifirdan(gecen) };
 }
 // Bölünen işin geldiği hâldeki elle verileni: sayımlarında üstten aldığı ve (kendi hammadde ihtiyacından artan) kendisine verilen.
@@ -431,14 +439,26 @@ const kullanilmayan = (z: ElleZinciri, d: HavuzDurumu): bigint => {
   return sifirdan(enAzi(d.gecen, eldeki) - enCok(kullanilan(d), sonra));
 };
 
+// 5739: hatalı parça ayrıldığı işindir. O iş bölümse ve parçayı bu hâle daha geçirmemişse, üst işin geçirdiği elle verilen ona sayılmaz: sayılsaydı
+// bölümün kendi sayımına yetmezdi. Döner: bölümün bu hâle geçirip kullanmadığı.
+async function ayiraninGecirdigi(db: Db, z: ElleZinciri, havuz: number, urunNo: number, yalnizOku: boolean): Promise<{ veren: number | null; gecirdigi: bigint }> {
+  const sinirsiz = { veren: null, gecirdigi: 1n << 62n };
+  if (z.ustler.length < 2) return sinirsiz;
+  const veren = (await bolunmeAileleri(db, [z.uretimEmriId], true)).find((x) => x.id === z.uretimEmriId)?.ayrildigiEmirId ?? null;
+  const v = veren === null || !z.ustler.includes(veren) ? null : await zinciriKur(db, veren, urunNo, { malzemeId: z.malzemeId, kilitle: false, yalnizOku, ...dalEki(z) });
+  const besleyen = v?.adimlar.find((a) => a.zincirde && a.hedef === havuz && a.kaynak !== havuz);
+  if (v === null || besleyen === undefined) return sinirsiz;
+  return { veren, gecirdigi: sifirdan(parcaMiktari(v, besleyen, v.sayilan.get(besleyen.opNo)?.saglam ?? 0n) - havuzSayilani(v, havuz) - (v.giden.get(havuz) ?? 0n)) };
+}
 // Üst emirlerin bu hâldeki kullanılmamış elle verileni, en yakından.
 async function usttekiKullanilmayan(db: Db, z: ElleZinciri, havuz: number, urunNo: number, yalnizOku: boolean, yalnizSayilan = false): Promise<{ emirId: number; olan: bigint }[]> {
   const sonuc: { emirId: number; olan: bigint }[] = [];
+  const { veren, gecirdigi } = await ayiraninGecirdigi(db, z, havuz, urunNo, yalnizOku);
   for (const emirId of z.saglayanlar) {
     const ust = await zinciriKur(db, emirId, urunNo, { malzemeId: z.malzemeId, kilitle: false, yalnizOku, ...dalEki(z) });
     const d = ust === null ? null : await havuzDurumu(db, ust, havuz, yalnizSayilan);
     if (ust === null || d === null) continue;
-    sonuc.push({ emirId, olan: kullanilmayan(ust, d) });
+    sonuc.push({ emirId, olan: emirId === veren ? kullanilmayan(ust, d) : enAzi(kullanilmayan(ust, d), gecirdigi) });
   }
   return sonuc;
 }
