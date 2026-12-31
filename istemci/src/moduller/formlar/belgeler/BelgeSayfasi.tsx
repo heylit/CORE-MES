@@ -15,6 +15,7 @@ import { BilgiPenceresi, KomutPenceresi, SurumPenceresi, belgeYolu, komutHatasi,
 import { DosyaCipleri, surumDosyaYolu, type InenDosya } from './DosyaCipleri.tsx';
 import { KimGorurSatiri } from './KimGorur.tsx';
 import { SURUM_DURUMU, belgeDurumu, surumAdi } from './gorunum.ts';
+import { BosFormBagi } from '../BosFormBagi.tsx';
 import '../formlar.css';
 
 type Islem = 'bilgi' | 'surum' | 'gonder' | 'yururluk' | 'yayimla' | 'geri-cevir' | 'kaldir' | 'taslak-sil';
@@ -88,7 +89,7 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
               ['Yürürlükteki sürüm', yururlukte === null ? null : `${surumAdi(yururlukte)} · ${tarihMetni(yururlukte.revTarihi)}`],
               ...(b.kagittan ? [['Kaynak', 'Kâğıttan alındı, onaydan geçmedi'] as const] : []),
               ...(sistem === null ? [] : [['Doldurulduğu yer', <Link key="s" to={sistem.yol}>{sistem.yer}</Link>] as const]),
-              ...(bosForm === null ? [] : [['Sistemdeki hâli', <Link key="bf" to={bosForm}>Boş form</Link>] as const]),
+              ...(bosForm === null ? [] : [['Sistemdeki hâli', <BosFormBagi key="bf" adres={bosForm} />] as const]),
               ['Gözden geçirme', b.gozdenGecirme === null ? null : tarihMetni(b.gozdenGecirme)],
               ...(veri.gizlilik === null ? [] : [['Gizlilik', veri.gizlilik] as const]),
               ...(b.kisitli ? [['Kim görür', 'Yalnız seçilen roller'] as const] : []),

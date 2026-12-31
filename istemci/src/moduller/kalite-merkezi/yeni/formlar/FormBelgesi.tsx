@@ -98,7 +98,7 @@ export function BolumBaskisi({ b, si, kayit, yanitlar = LISTE_YANITLARI }: { b: 
         return (
           <table>
             <thead><tr>{b.tablo.sutunlar.map((s) => <th key={s}>{s}</th>)}</tr></thead>
-            <tbody>{L.map((r, ri) => <tr key={ri}>{b.tablo!.sutunlar.map((s, ci) => <td key={s} className="tc-km3-belge-satir">{r[`c${ci}`] ?? ''}</td>)}</tr>)}</tbody>
+            <tbody>{L.map((r, ri) => <tr key={ri}>{b.tablo!.sutunlar.map((s, ci) => <td key={s} className={kayit ? 'tc-km3-belge-satir' : 'tc-km3-belge-bos-satir'}>{r[`c${ci}`] ?? ''}</td>)}</tr>)}</tbody>
           </table>
         );
       })()}
@@ -127,7 +127,7 @@ export function FormKaydiBelgesi({ veri, r, yurur }: { veri: Ayar; r: Partial<Fo
       <Belge>
         <FormBasi veri={veri} kod={kod} ad={r.ad ?? ''} rev={r.rev} />
         {eskiEtiket && <EskiEtiketNotu r={r} />}
-        <table><tbody><tr><th>Tarih</th><td>{trd(r.tarih)}</td><th>Dolduran</th><td>{r.dolduran ?? ''}</td></tr></tbody></table>
+        <table><tbody><tr><th className="tc-km3-belge-etiket">Tarih</th><td>{trd(r.tarih)}</td><th className="tc-km3-belge-etiket">Dolduran</th><td>{r.dolduran ?? ''}</td></tr></tbody></table>
         <table><tbody>{Object.entries(cevaplar).map(([k, v]) => <tr key={k}><th>{k}</th><td>{Array.isArray(v) ? v.join(', ') : String(v ?? '')}</td></tr>)}</tbody></table>
         <p>{typeof r.aciklama === 'string' ? r.aciklama : ''}</p>
       </Belge>
@@ -160,7 +160,7 @@ export function FormKaydiBelgesi({ veri, r, yurur }: { veri: Ayar; r: Partial<Fo
       {eskiEtiket && <EskiEtiketNotu r={r} />}
       <table>
         <tbody>
-          <tr><th>Tarih</th><td>{trd(r.tarih)}</td><th>Dolduran</th><td>{r.dolduran ?? ''}</td><th>Alan / bölüm</th><td>{typeof r.bolum === 'string' ? r.bolum : ''}</td></tr>
+          <tr><th className="tc-km3-belge-etiket">Tarih</th><td>{trd(r.tarih)}</td><th className="tc-km3-belge-etiket">Dolduran</th><td>{r.dolduran ?? ''}</td><th className="tc-km3-belge-etiket">Alan / bölüm</th><td>{typeof r.bolum === 'string' ? r.bolum : ''}</td></tr>
           {eskiEtiket ? <tr><th>Onay durumu</th><td colSpan={5}>{r.durum ?? ''}</td></tr>
             : <tr><th>Sonuç</th><td colSpan={2}><b>{typeof r.sonuc === 'string' ? r.sonuc : ''}</b></td><th>Onay durumu</th><td colSpan={2}>{r.durum ?? ''}</td></tr>}
         </tbody>
@@ -176,7 +176,7 @@ export function BosDslFormu({ veri, form }: { veri: Ayar; form: ListedekiForm })
   return (
     <Belge>
       <FormBasi veri={veri} kod={form.kod} ad={form.ad} rev={form.rev} yurur={form.yurur} />
-      <table><tbody><tr><th>Tarih</th><td /><th>Dolduran</th><td /><th>Alan / bölüm</th><td /></tr></tbody></table>
+      <table><tbody><tr><th className="tc-km3-belge-etiket">Tarih</th><td /><th className="tc-km3-belge-etiket">Dolduran</th><td /><th className="tc-km3-belge-etiket">Alan / bölüm</th><td /></tr></tbody></table>
       {dslCoz(form.dsl).map((b, si) => <BolumBaskisi key={si} b={b} si={si} kayit={null} {...(form.gkk ? { yanitlar: GKK_YANIT_BASLIKLARI } : {})} />)}
       <Imza />
     </Belge>
@@ -189,16 +189,16 @@ function BosEkTablosu({ ek }: { ek: BosEk }) {
   }
   if (ek.tur === 'kalibrasyon') {
     return (
-      <table>
+      <table className="tc-km3-belge-esit">
         <thead><tr><th>Kalibrasyon tarihi</th><th>Sonuç</th><th>Sertifika no</th><th>Laboratuvar</th><th>Sonraki tarih</th><th>İmza</th></tr></thead>
-        <tbody>{Array.from({ length: 6 }, (_, i) => <tr key={i}>{Array.from({ length: 6 }, (__, j) => <td key={j} className="tc-km3-belge-satir" />)}</tr>)}</tbody>
+        <tbody>{Array.from({ length: 6 }, (_, i) => <tr key={i}>{Array.from({ length: 6 }, (__, j) => <td key={j} className="tc-km3-belge-bos-satir" />)}</tr>)}</tbody>
       </table>
     );
   }
   return (
     <table>
       <thead><tr><th>Sınıf</th><th>AQL</th><th>Kod</th><th>n</th><th>Ac</th><th>Re</th><th>Bulunan</th><th>Sonuç</th></tr></thead>
-      <tbody>{['Kritik', 'Majör', 'Minör'].map((c) => <tr key={c}><td>{c}</td>{Array.from({ length: 7 }, (_, j) => <td key={j} />)}</tr>)}</tbody>
+      <tbody>{['Kritik', 'Majör', 'Minör'].map((c) => <tr key={c}><td>{c}</td>{Array.from({ length: 7 }, (_, j) => <td key={j} className="tc-km3-belge-bos-satir" />)}</tr>)}</tbody>
     </table>
   );
 }
@@ -227,10 +227,10 @@ export function BosModulFormu({ veri, form }: { veri: Ayar; form: ListedekiForm 
           <>
             <table>
               <tbody>
-                <tr><th>Muayene no</th><td /><th>Tarih</th><td /></tr>
-                <tr><th>Parça no / rev</th><td /><th>Lot / seri</th><td /></tr>
-                <tr><th>Parti / numune</th><td /><th>Tedarikçi</th><td /></tr>
-                <tr><th>AQL planı (seviye, AQL, n, Ac/Re)</th><td colSpan={3} /></tr>
+                <tr><th className="tc-km3-belge-etiket">Muayene no</th><td /><th className="tc-km3-belge-etiket">Tarih</th><td /></tr>
+                <tr><th className="tc-km3-belge-etiket">Parça no / rev</th><td /><th className="tc-km3-belge-etiket">Lot / seri</th><td /></tr>
+                <tr><th className="tc-km3-belge-etiket">Parti / numune</th><td /><th className="tc-km3-belge-etiket">Tedarikçi</th><td /></tr>
+                <tr><th className="tc-km3-belge-etiket">AQL planı (seviye, AQL, n, Ac/Re)</th><td colSpan={3} /></tr>
               </tbody>
             </table>
             {t.maddeler.length > 0 && (
@@ -238,7 +238,7 @@ export function BosModulFormu({ veri, form }: { veri: Ayar; form: ListedekiForm 
             )}
             <table>
               <thead><tr><th>#</th><th>Karakteristik</th><th>Nominal</th><th>Tolerans</th><th>Ölçülen</th><th>Cihaz kodu</th><th>Sonuç</th></tr></thead>
-              <tbody>{Array.from({ length: 12 }, (_, i) => <tr key={i}><td>{i + 1}</td>{Array.from({ length: 6 }, (__, j) => <td key={j} className="tc-km3-belge-satir" />)}</tr>)}</tbody>
+              <tbody>{Array.from({ length: 12 }, (_, i) => <tr key={i}><td>{i + 1}</td>{Array.from({ length: 6 }, (__, j) => <td key={j} className="tc-km3-belge-bos-satir" />)}</tr>)}</tbody>
             </table>
             <p>Sonuç: {kutu()} Kabul {' '} {kutu()} Beklemede {' '} {kutu()} Ret (NCR no: ________)</p>
           </>

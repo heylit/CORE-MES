@@ -101,8 +101,11 @@
 @media print {
   body.tc-km-baskida > :not(.tc-km-baski) { display: none !important; }
   body.tc-km-baskida > .tc-km-baski { display: block; }
-  .tc-km-baski .pv { color: var(--qr-kare); }
-  .tc-km-baski .pv td, .tc-km-baski .pv th { border-color: var(--qr-kare); }
+  /* Tam ekran boyu ile belgenin üst boşluğu bir sayfayı aşar, ardından boş sayfa basılırdı. */
+  body.tc-km-baskida { height: auto; }
+  /* Tablonun sağ çizgisi sayfanın yazılabilir alanından taşıp kesilmesin. */
+  .tc-km-baski .pv { padding-right: var(--cizgi-ince); color: var(--qr-kare); }
+  .tc-km-baski .pv td, .tc-km-baski .pv th, .tc-km-baski .pv .sigline { border-color: var(--qr-kare); }
   .tc-km-baski .pv th { background: transparent; }
 }
 
