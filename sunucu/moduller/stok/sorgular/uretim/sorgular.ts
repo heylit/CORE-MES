@@ -557,6 +557,18 @@ export const eksiliLotsuzNetler = (db: Db, malzemeIdler: readonly number[], hals
        JOIN stok_konum k ON k.id = n.konum
        LEFT JOIN stok_bakiye b ON b.malzeme_id = n.malzeme AND b.konum_id = n.konum AND b.parti_id IS NULL AND b.statu_id IS NOT DISTINCT FROM n.statu AND b.kalite_durumu = 'serbest'
       WHERE n.eksili AND n.net <> 0 ORDER BY 1, 2, 4, 6`, [malzemeIdler, halsiz]);
+// 5812: eksi bakiye satırları, yerleriyle.
+export interface EksiSatiri { id: number; malzemeId: number; konumId: number; konumKod: string; konumTur: string; istasyonId: number | null; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }
+export const eksiSatirlari = (db: Db): Promise<EksiSatiri[]> => db.sorgu(
+  `SELECT b.id, b.malzeme_id AS "malzemeId", b.konum_id AS "konumId", k.kod AS "konumKod", k.tur AS "konumTur", k.istasyon_id AS "istasyonId", b.parti_id::int AS "partiId", b.statu_id AS "statuId",
+          b.kalite_durumu AS "kaliteDurumu", b.miktar::text AS miktar
+     FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.miktar < 0 ORDER BY b.id`);
+// 5812: yoldaki ham madde (hâlsiz), nereden nereye ve kimin adıyla; hatalı parça teslimi ham madde getirmez.
+export interface YoldakiHam { malzemeId: number; kaynakKonumId: number; hedefKonumId: number; partiId: number | null; uretimEmriId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }
+export const yoldakiHamlar = (db: Db, malzemeIdler: readonly number[]): Promise<YoldakiHam[]> => malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+  `SELECT t.malzeme_id AS "malzemeId", t.kaynak_konum_id AS "kaynakKonumId", t.hedef_konum_id AS "hedefKonumId", t.parti_id::int AS "partiId", t.uretim_emri_id AS "uretimEmriId", t.kalite_durumu AS "kaliteDurumu",
+          sum(t.miktar)::text AS miktar
+     FROM stok_teslim t WHERE t.durum = 'yolda' AND t.statu_id IS NULL AND t.malzeme_id = ANY($1::int[]) AND ${HATALI_TESLIMI_DEGIL_SQL('t')} GROUP BY 1, 2, 3, 4, 5, 6`, [[...malzemeIdler]]);
 // 5048: emirlerin lotsuz satırdan parçası sayılmadan onayla firmaya gönderdiğinin hâlâ açık kısmı. Satıra sonradan giren (geç sayım, depodan ya da
 // firmadan dönen, sahipsiz) önce açığı kapatır, fazlası sonraki gidişe sayılmaz: hareketler sırayla toplanır, toplam sıfırın altına inmez.
 // getiren: bu emrin adıyla başka yerden gelen parça da açığı kapatır, saydığı kapatmaz (5628).

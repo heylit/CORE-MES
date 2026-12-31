@@ -39,15 +39,15 @@ test('Yapılanlar: iş görünüm sekmeleri ve tek tablo; telefonda günler yan 
   expect(ag.hatalar).toEqual([]);
 });
 
-test('Okut paneli: kamera önce, kutucuklar görünür ve ekranlarını açar', async ({ page, ag, ac }) => {
+test('Okut paneli: okuyucu önce, kutucuklar görünür ve ekranlarını açar', async ({ page, ag, ac }) => {
   await ac('/stok');
   await page.getByRole('button', { name: /^Okut(, \d+ gelen teslim)?$/ }).filter({ visible: true }).first().click();
   // 4868: depocunun paneli Götürülecek ile açılır; okuyucunun tamamı ve modlar "Okut"tadır.
   await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Okut/ }).click();
   const panel = page.getByRole('dialog', { name: 'Okut' });
   await expect(panel).toBeVisible();
-  // 372 a, 809: ayrı QR tuşu yok; okuyucu kutucuklardan önce görünür. 3339 a: geniş ekranda okuyucu solda, sepet bölmesi sağda,
-  // kutucuklar altta; dar ekranda kutucuklar okuyucunun altında, sepet (doluysa) altta sabit çubuk.
+  // 372 a, 809: ayrı QR tuşu yok; okuyucu kutucuklardan önce görünür. 3339 a: geniş ekranda okuyucu solda, Sepetim sağda;
+  // dar ekranda Sepetim okuyucunun altında, kutucuklar her genişlikte en altta.
   await expect(page.getByRole('button', { name: 'QR okut', exact: true })).toHaveCount(0);
   const kod = panel.getByRole('textbox', { name: /Kod/ }).first();
   await expect(kod).toBeVisible();
@@ -63,7 +63,7 @@ test('Okut paneli: kamera önce, kutucuklar görünür ve ekranlarını açar', 
   expect(k !== null && g !== null && k.y + k.height <= g.y, 'gezinme okuyucunun altında').toBe(true);
   expect(await panel.evaluate((e) => e.scrollWidth - e.clientWidth), 'panel yana taşmaz').toBeLessThanOrEqual(0);
   // Depocuda çubuk depo işidir (4843, 4868); az kullanılan ekranlar Okut'un düğmeleridir.
-  for (const [ad, baslik] of [[/^Benden istenenler/, 'Benden istenenler'], [/^Gelecek/, 'Gelecek'], [/^Takip/, 'Takip'], [/^Malzeme iste$/, 'Malzeme iste'], [/^Başka yere teslim et$/, 'Elimdekiler']] as const) {
+  for (const [ad, baslik] of [[/^Benden istenenler/, 'Benden istenenler'], [/^Gelecek/, 'Gelecek'], [/^Takip/, 'Takip'], [/^Malzeme iste$/, 'Malzeme iste'], [/^Üretim emrine malzeme ver$/, 'Malzeme ver']] as const) {
     await panel.getByRole('button', { name: ad }).click();
     await expect(page.getByRole('dialog', { name: baslik })).toBeVisible();
     await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Okut/ }).click();

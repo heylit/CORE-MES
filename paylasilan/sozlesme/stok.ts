@@ -13,7 +13,7 @@ import { dosyaOzeti } from './dosya.ts';
 import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
 import { fazlaSevkOnayi, IS_DURUMU, KALEM_KAYNAGI, SON_YAZAN_YERI, TASIMA } from './sevkiyat.ts';
 import { kontrolDoldurma, kontrolMaddesiSemasi } from './sevkiyat-kontrol.ts';
-import { takipEki } from './stok-malzeme-takibi.ts';
+import { malzemeninIstekleri, takipEki } from './stok-malzeme-takibi.ts';
 import { hataliSonrakiYeri, hataliYeri } from './hatali-yeri.ts';
 import { bolmeLotGrubu, emirDurumu, HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
 
@@ -123,6 +123,9 @@ export const bakiyeSatiri = z.object({
   sayilmazNedeni: z.string().nullable().optional(),
   // Satır kartın serbest sayısına giriyor mu (yalnız malzeme ayrıntısında gelir): konumun türü cevapta olmadığı için ekran bunu kendisi çıkaramaz.
   serbestte: z.boolean().optional(),
+  // 5812: eksi satırın hangi işin olduğu (yalnız malzeme ayrıntısında, eksi satırda; işi bilinmiyorsa alan gelmez). miktar işin eksisidir; başka
+  // işin orada duran parçası satırı daha az eksi gösterebilir.
+  eksiIsler: z.array(z.object({ uretimEmriId: z.number().int(), emirNo: z.string(), durum: z.enum(['acik', 'bitti', 'iptal']), miktar: ondalikMetinSemasi })).optional(),
 });
 export type BakiyeSatiri = z.output<typeof bakiyeSatiri>;
 
@@ -1498,6 +1501,7 @@ export const sepetSatiri = z.object({
   istekId: z.number().int().nullable().optional(),
   // 4703: yalnız kartla depodan alınan satırda; sepetteki miktar kalanı aşınca ekran uyarır, Teslim et geçer.
   kartKalani: kartKalani.optional(),
+  birim: z.string().nullable().optional(),
   takip: takipEki.optional(),
 });
 export type SepetSatiri = z.output<typeof sepetSatiri>;
@@ -1957,6 +1961,8 @@ export const malzemeYerleriSorgusu = z.object({ malzemeId: kimlik });
 export const malzemeYerleriCevabi = z.object({
   depo: ondalikMetinSemasi,
   istasyonlar: z.array(z.object({ istasyonId: z.number().int(), kod: z.string(), ad: z.string(), statuId: z.number().int().nullable(), miktar: ondalikMetinSemasi })),
+  // Kişinin görebildiği açık istekler: aynı malzeme ikinci kez istenmesin.
+  ...malzemeninIstekleri.partial().shape,
 });
 export type MalzemeYerleriCevabi = z.output<typeof malzemeYerleriCevabi>;
 // Okutarak al (soru 96 b): alan kişi malzemeyi (ya da lotu) ve aldığı yerin etiketini okutur; sunucu iki kodu yeniden çözer.
@@ -2229,7 +2235,7 @@ export type SonIslem = SonIslemlerimCevabi['islemler'][number];
 export const istekMalzemeSorgusu = z.object({ ara: z.string().trim().max(80).optional() });
 export const istekMalzemeleriCevabi = z.object({
   malzemeler: z.array(z.object({
-    id: z.number().int(), kod: z.string(), ad: z.string().nullable(), birim: z.string().nullable(), kullanilabilir: ondalikMetinSemasi,
+    id: z.number().int(), kod: z.string(), ad: z.string().nullable(), birim: z.string().nullable(), tur: z.enum(KATALOG_TURLERI).optional(), kullanilabilir: ondalikMetinSemasi,
     statuler: z.array(z.object({ statuId: z.number().int(), miktar: ondalikMetinSemasi })),
   })),
 });
@@ -2517,7 +2523,7 @@ export const isMalzemeleriCevabi = z.object({
     // 4876: emrin sıradaki adımı mı; başlatma denetimi eksiği yalnız bu adımda arar. Değilse alan gelmez.
     siradaki: z.literal(true).optional(),
     malzemeler: z.array(z.object({
-      malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(),
+      malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), tur: z.enum(KATALOG_TURLERI).optional(),
       // Miktarların birimi (kartın birimi); bilinmiyorsa null.
       birim: z.string().nullable(),
       // birAdet: bir adet için, yuvarlanmamış (0,0175 çubuk); gereken: kalan adet için. eksik: istasyondan beklenen bir adetlik yok.
@@ -3337,7 +3343,7 @@ export type GozOzetleriCevabi = z.output<typeof gozOzetleriCevabi>;
 // 4827: 'fazla' siparişten fazla gelen, kimsenin "doğru" demediği kalemdir.
 export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari', 'uretim', 'fazla'] as const;
 export type IsTuru = (typeof IS_TURLERI)[number];
-export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder', 'alana-al', 'sevkiyata-birak', 'parca-hazirla', 'fason-hurda', 'fason-teslim-al'] as const;
+export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder', 'alana-al', 'sevkiyata-birak', 'parca-hazirla', 'fason-hurda', 'fason-teslim-al', 'ise-gonder'] as const;
 export type IsEylemiAnahtari = (typeof IS_EYLEMLERI)[number];
 export const IS_TONLARI = ['bilgi', 'uyari', 'hata', 'tamam', 'pasif'] as const;
 export const islerCevabi = z.object({
@@ -3396,6 +3402,10 @@ export const islerCevabi = z.object({
     enCokGonderilir: z.number().int().optional(),
     // 5695: satırda yeri duran ama şimdi yapılamayan eylemler ve nedenleri; yetkisi olmayana gitmez, `eylemler`de olan burada olmaz.
     pasifEylemler: z.array(z.object({ anahtar: z.enum(IS_EYLEMLERI), neden: z.string() })).optional(),
+    // 5812: 'ise-gonder' eyleminde gönderim penceresinin açılışı: önerilen lotun yeri, bitmiş işin eksiye düştüğü istasyon ve oraya gönderilecek miktar.
+    iseGonder: z.object({
+      konumId: z.number().int(), konumKod: z.string(), malzemeId: z.number().int(), partiId: z.number().int(), uretimEmriId: z.number().int(), istasyonId: z.number().int(), miktar: ondalikMetinSemasi,
+    }).optional(),
     // 5695: satırın üretim emri iptal ve ihtiyacı başka emirde sürmüyor.
     emirIptal: z.literal(true).optional(),
   })),

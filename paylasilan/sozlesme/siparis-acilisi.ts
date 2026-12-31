@@ -14,6 +14,9 @@ export const SIPARIS_ACILISI_ATLAMALARI = ['uretilmez', 'tam-sayi-degil', 'stokt
 // kilitlemez ama uyarır (satın alma siparişi ve stok fişi kilitler).
 export const SIPARIS_ACILISI_UYARILARI = ['talep', 'hazirlik'] as const;
 
+// 5819: kapanan siparişte taslak kalan emrin nedeni. ayri: siparişin onayıyla kendiliğinden açılmamış emir.
+export const KAPANISTA_KALMA_NEDENLERI = ['ayri', 'parti', 'tedarik', 'malzeme', 'istasyon'] as const;
+
 export const siparisAcilisiParametresi = z.object({ siparisId: z.coerce.number<number>().int().positive().max(2147483647) });
 
 // 5666: kişinin alt parça seçimi; gönderilmeyen parçada varsayılan (stok yetiyorsa stoktan, yetmiyorsa bu emirde) açılışta hesaplanır.
@@ -67,6 +70,13 @@ export const siparisAcilisiCevabi = z.object({
   eksikIslemler: z.array(z.string()),
   // Onay geri alınınca kalemden çözülecek, iptalde iptal olacak emirlerden talebi ya da tamamlanmış hazırlığı olanlar.
   geriAlmaUyarilari: z.array(z.object({ emirId: KIMLIK, emirNo: z.string(), nedenler: z.array(z.enum(SIPARIS_ACILISI_UYARILARI)).min(1) })),
+  // 5819: onaylı sipariş kapatılınca iptal olacak ve açık kalacak emirler; neden yalnız taslak kalanda dolu.
+  kapanis: z.object({
+    iptalOlacak: z.array(z.object({ emirId: KIMLIK, emirNo: z.string(), malzemeAdi: z.string().nullable(), nedenler: z.array(z.enum(SIPARIS_ACILISI_UYARILARI)) })),
+    acikKalacak: z.array(z.object({
+      emirId: KIMLIK, emirNo: z.string(), malzemeAdi: z.string().nullable(), durum: z.enum(EMIR_DURUMLARI), neden: z.enum(KAPANISTA_KALMA_NEDENLERI).nullable(),
+    })),
+  }).optional(),
 });
 
 export const siparisAcilisiGovdesi = z.object({
@@ -97,5 +107,6 @@ export type SiparisAcilisiCevabi = z.output<typeof siparisAcilisiCevabi>;
 export type SiparisAcilisiSatiri = z.output<typeof siparisAcilisiSatiri>;
 export type SiparisAcilisiGovdesi = z.input<typeof siparisAcilisiGovdesi>;
 export type SiparisAcilisiSonucu = z.output<typeof siparisAcilisiSonucu>;
+export type KapanistaKalmaNedeni = (typeof KAPANISTA_KALMA_NEDENLERI)[number];
 export type SiparisAcilisiUyarisi = (typeof SIPARIS_ACILISI_UYARILARI)[number];
 export type SiparisAcilisiAtlamasi = (typeof SIPARIS_ACILISI_ATLAMALARI)[number];

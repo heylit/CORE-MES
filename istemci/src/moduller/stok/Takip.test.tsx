@@ -93,6 +93,17 @@ describe('Takip', () => {
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')).toMatchObject({ yol: '/stok/teslimler/41/iptal-et', govde: { surum: 3 } }));
   });
 
+  it('5768: kalanı iptal edilen istekte ayrıntı ne kadarının neden gelmeyeceğini yazar; iptal yoksa satır yok', async () => {
+    const alinan = ornekParca({ id: 71, hal: 'alindi', miktar: '6', alan: BEN, kapanis: '2026-12-24T10:00:00Z' });
+    await ac([satir({ anahtar: 'i1', malzemeAd: 'ORN yarım', istenen: '10', bekleyen: '0', birim: 'adet', parcalar: [alinan], iptalKalan: '4', iptalNedeni: 'ORN gerek kalmadı' }), satir({ anahtar: 'i2', no: 'MI-2', malzemeAd: 'ORN tam', bekleyen: '0', parcalar: [{ ...alinan, id: 72 }] })]);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Biten' }));
+    fireEvent.click(within(kart('ORN yarım')).getByRole('button', { name: /Ayrıntı$/ }));
+    expect(within(await screen.findByRole('dialog', { name: 'ORN yarım ayrıntısı' })).getByText('Kalan 4 adet iptal edildi: ORN gerek kalmadı')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Listeye dön' }));
+    fireEvent.click(within(kart('ORN tam')).getByRole('button', { name: /Ayrıntı$/ }));
+    expect(within(await screen.findByRole('dialog', { name: 'ORN tam ayrıntısı' })).queryByText(/iptal edildi/)).toBeNull();
+  });
+
   it('başkasının işi olan teslimi alma düğmesi yalnız o istasyonda çalışana çıkar; stokta olmayan istenende hazırlama düğmesi yoktur', async () => {
     const l = [satir({ anahtar: 'i1', malzemeAd: 'ORN gelen', bekleyen: '0', parcalar: [ornekParca()] }), satir({ anahtar: 'i2', no: 'MI-2', malzemeAd: 'ORN yok', stokYok: true })];
     const kutu = { gelenler: [gelen({ baskasinin: true })] };

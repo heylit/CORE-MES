@@ -13,6 +13,7 @@ import './kod-okuyucu.css';
 // El okuyucu klavye gibi yazar ve Enter gönderir; kamerasız bilgisayarda da yalnız bu alan yeter.
 // `kendiliginden` kamerayı açılışta başlatır (okutmak için açılan ekranlar); varsayılan dokunmayla açılıştır.
 // `sik` okuyucuyu tek satıra indirir (kamera, kod, bul, fotoğraf); kamera görüntüsü yalnız açıkken yer kaplar, ipucu alanın açıklaması olur.
+// `kameraYazili` (5768): `sik` okuyucuda kamera düğmesi yazısıyla tam satırdır; yapılacak ilk iş okutmak olan ekranlar için.
 // `geribildirim` (1906, `useOkutmaGecmisi`): çağıranın bildirdiği sonuçla alan bir an yeşil, turuncu ya da kırmızı yanar; son beş okutma
 // altta şerittir, ses oradan kapatılır.
 // `komut` (1909, 1912): komut barkodu (CMD:...) `okundu`ya gitmez, ekranın işleyicisine gider; sonucu şeritte görünür. Verilmezse
@@ -73,9 +74,9 @@ function useParlama(g: OkutmaGecmisi | undefined): OkutmaTonu | null {
   return parlak?.ton ?? null;
 }
 
-export function KodOkuyucu({ okundu: kodOkundu, bekliyor = false, ipucu, kendiliginden = false, dokunmatikteOdakYok = false, sik = false, alansiz = false, kameraAcik = false, geribildirim, komut }: {
+export function KodOkuyucu({ okundu: kodOkundu, bekliyor = false, ipucu, kendiliginden = false, dokunmatikteOdakYok = false, sik = false, alansiz = false, kameraAcik = false, kameraYazili = false, geribildirim, komut }: {
   okundu: (kod: string) => void; bekliyor?: boolean; ipucu?: string; kendiliginden?: boolean; dokunmatikteOdakYok?: boolean; sik?: boolean;
-  alansiz?: boolean; kameraAcik?: boolean; geribildirim?: OkutmaGecmisi; komut?: KomutIsleyici;
+  alansiz?: boolean; kameraAcik?: boolean; kameraYazili?: boolean; geribildirim?: OkutmaGecmisi; komut?: KomutIsleyici;
 }) {
   const okundu = (kod: string) => {
     const k = komut ? kodTuru(kod) : null;
@@ -155,7 +156,7 @@ export function KodOkuyucu({ okundu: kodOkundu, bekliyor = false, ipucu, kendili
         <form ref={form} className="tc-kod-okuyucu-satir" onSubmit={gonder}>
           {kamera.acik
             ? <Dugme simge="x" aria-label="Kamerayı kapat" title="Kamerayı kapat" onClick={kamera.kapat} />
-            : <Dugme tur="birincil" simge="scan" aria-label="Kamerayı aç" title="Kamerayı aç" onClick={() => void kamera.ac()} />}
+            : <Dugme tur="birincil" simge="camera" {...(kameraYazili ? { 'data-yazili': '' } : { 'aria-label': 'Kamerayı aç', title: 'Kamerayı aç' })} onClick={() => void kamera.ac()}>{kameraYazili && 'Kamerayı aç'}</Dugme>}
           {kodAlani}
           <Dugme simge="search" type="submit" aria-label="Bul" title="Bul" yukleniyor={bekliyor} />
           <Dugme simge="upload" aria-label="Fotoğraftan oku" title="Fotoğraftan oku" onClick={() => dosya.current?.click()} />

@@ -249,6 +249,8 @@ export const uclar = [
     yontem: 'POST',
     yol: '/siparisler/:id/onayla',
     yetki: 'siparisler.onayla',
+    // Yeniden onay emir ve malzeme kilitlerini birlikte alır.
+    kilitlenmedeYinele: true,
     parametre: idParametresi,
     govde: onayGovdesi,
     cevap: siparisAyrintiSemasi,
@@ -290,6 +292,8 @@ export const uclar = [
     yontem: 'POST',
     yol: '/siparisler/:id/kapat',
     yetki: 'siparisler.onayla',
+    // Kapanış başlamamış emirleri de iptal eder: emir, malzeme ve sevk kilitlerini birlikte alır.
+    kilitlenmedeYinele: true,
     parametre: idParametresi,
     govde: kapatGovdesi,
     cevap: siparisAyrintiSemasi,
@@ -299,6 +303,8 @@ export const uclar = [
     yontem: 'POST',
     yol: '/siparisler/:id/iptal',
     yetki: 'siparisler.onayla',
+    // İptal başlamamış emirleri de iptal eder: emir, malzeme ve sevk kilitlerini birlikte alır.
+    kilitlenmedeYinele: true,
     parametre: idParametresi,
     govde: iptalGovdesi,
     cevap: siparisAyrintiSemasi,

@@ -16,6 +16,8 @@ export const kisaIs: KisaTarif<IsSatiri> = (s, sutun) => {
   const tur = [...yapilir, ...pasifler].some((e) => EYLEM[e.anahtar].birincil) ? null : kisaParca(TUR[s.tur].ad, 'tur');
   const no = ozetSatiri(s) ? null : kisaParca(s.no, 'no');
   const konu = kisaParca(s.ozet, 'ozet', ...(ozetSatiri(s) ? ['no'] : []));
+  // 5812: eksinin kimin olduğu türün yerini alır, uzun olduğu için kendi satırındadır.
+  const eksiSahibi = s.anahtar.startsWith('kapali-eksi:') ? konu : null;
   // Nereden sütunu işin kendi numarasını yazıyorsa (sipariş) numara iki kez yazılmaz.
   const nereden = s.nereden === s.no ? null : s.nereden;
   const kimden = s.kimden ?? (s.zaman !== null && s.anahtar.startsWith('sayim:') ? 'Sayım süresi doldu' : null);
@@ -23,8 +25,9 @@ export const kisaIs: KisaTarif<IsSatiri> = (s, sutun) => {
     // Malzemenin altında kodu ya da firması yazan sütun "Ayrıntı"da kalır.
     baslik: s.malzeme === null ? no ?? konu : kisaParca(s.malzeme, ...(malzemeAltYazisi(s) === null ? ['malzeme'] : [])),
     rozet: sutun('durum'),
-    alt: s.malzeme === null ? [tur, no && konu] : [tur, sutun('kalite'), sutun('olcu'), no],
+    alt: s.malzeme === null ? [tur, no && konu] : [eksiSahibi === null ? tur : null, sutun('kalite'), sutun('olcu'), no],
     satirlar: [
+      [eksiSahibi],
       [kisaParca(parcaStatusu(s))],
       [
         s.lotKalite === 'serbest' ? null : sutun('lotKalite'),

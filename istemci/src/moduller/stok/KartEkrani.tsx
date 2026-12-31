@@ -110,7 +110,7 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
     if (tur === 'onceki-al') return !bekleyen ? [] : [{ ...cekIsi(bekleyen, bekleyen.miktar, adim.istasyon!.ad, kendiKomutu), ...bu, miktar: olc(bekleyen, bekleyen.miktar) }];
     return gelenler.filter((t) => !alinanlar.current.has(t.id)).map((t) => ({ ...teslimAlIsi(t, t.miktar, kendiKomutu), ...bu, miktar: olc(t, t.miktar) }));
   };
-  const kontrol = useKontrol({ baslik: sorulan === 'gonder' ? 'Gönderiyor musun?' : 'Teslim alıyor musun?', dugme: sorulan === 'gonder' ? 'Etiket bas ve teslim et' : sorulan === 'al-ac' ? 'Teslim al ve işi aç' : 'Teslim al', isler: kontrolIsleri(sorulan) });
+  const kontrol = useKontrol({ baslik: sorulan === 'gonder' ? 'Gönderiyor musunuz?' : 'Teslim alıyor musunuz?', dugme: sorulan === 'gonder' ? 'Etiket bas ve teslim et' : sorulan === 'al-ac' ? 'Teslim al ve işi aç' : 'Teslim al', isler: kontrolIsleri(sorulan) });
   const yap = (e: KartEylemi) => {
     if (e.tur === 'isi-ac') { isiAc(e.adim!); return; }
     setSorulan(e.tur);

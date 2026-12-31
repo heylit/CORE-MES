@@ -1568,6 +1568,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(await uyari(girdili, 1), null, 'kendi girdisi olmayan sonraki adım taşınanla yürür');
     await malKabul(hm, '3');
     assert.match((await uyari(girdili, 0)) ?? '', /^OP 10: girdi istasyona teslim edilmedi \(.+\); sayım depodan düşmez; teslim alınmadan sayım yazılmaz/, '562 2 b: depodan düşülmez, uyarılır');
+    const elle = (await o().vt.tx((db) => elleEngelleriyle(db, () => uretimGirdiUyarisi(db, { uretimEmriId: girdili.uretimEmriId, isEmriId: girdili.isEmriIdleri[0]!, istasyonId: a.id, stokYok: false })))).deger;
+    assert.match(elle ?? '', /sayım depodan düşmez; teslim alınmadan sayılırsa istasyonda eksiye düşer\./, '5814: ofis girişinde terminalin Durdur satırı geçmez');
     // 4390: terminalin "Malzeme istasyonda yok" satırı Uyarır iken uyarı sayımın eksiye düşeceğini söyler (sayım yazılmaz demez).
     await malzemeYokSatiri(null);
     try {

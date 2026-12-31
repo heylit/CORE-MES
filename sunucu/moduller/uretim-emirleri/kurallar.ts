@@ -2418,7 +2418,7 @@ export function fasonBeklemesi(
   siparisGelisi: (x: { id?: number; sira: number }) => number | null = () => null,
   varsayilanGun: number = FASON_VARSAYILAN_GUN,
 ): number {
-  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false });
+  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, rotaFasonuHaric: false });
 }
 // 4366 a: motora giden fason beklemesi. Rota adımının adımdan sonraki beklemesini motor kendisi kurar (bekleme işlemi; bitmiş adımda kalanı
 // emir diliminden, opBekleme): burada sayılmaz, iki kez beklenmez. Ek adımın (rework, tamir, ek) beklemesini motor bilmez, sayılır. Ek adıma
@@ -2430,7 +2430,7 @@ export function motorFasonBeklemesi(
   siparisGelisi: (x: { id?: number; sira: number }) => number | null = () => null,
   varsayilanGun: number = FASON_VARSAYILAN_GUN, bitenKalani = false,
 ): number {
-  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false, motorda: true, bitenKalani });
+  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, rotaFasonuHaric: false, motorda: true, bitenKalani });
 }
 // 4366 a: adımdan sonraki bekleme (gün): bitmemiş adımda tamamı; bitmiş adımda bitişinden bu yana geçen düşülür (0'ın altına inmez),
 // bitişi bilinmeyen bitmiş adım beklemez. simdi verilmezse düşülmez.
@@ -2549,10 +2549,13 @@ export function disDonus(adimlar: readonly DisZincirAdimi[], son: DisZincirAdimi
   return donus(son);
 }
 
-// 4194 a: fasonBeklemesi'nin yalnız kaynağında muayene payı (gün). Motor rotadaki fasonun süresini kendisi bilir; ona yalnız bu pay
-// ek bekleme olarak verilir (plan girdisi fasonBekleme.muayeneGun).
-export function muayeneBeklemesi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, simdi?: number, varsayilanGun: number = FASON_VARSAYILAN_GUN): number {
-  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin: () => null, simdi, siparisGelisi: () => null, varsayilanGun, yalnizMuayene: true });
+// 4194 a: motorFasonBeklemesi'nin rotadaki fason dışındaki payı (gün): kaynağında muayene ve elle eklenen fason (5807). Motor rotadaki fasonun
+// süresini kendisi bilir; ona yalnız bu pay ek bekleme olarak verilir (plan girdisi fasonBekleme.muayeneGun).
+export function muayeneBeklemesi(
+  emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, simdi?: number, varsayilanGun: number = FASON_VARSAYILAN_GUN,
+  tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null = () => null, siparisGelisi: (x: { id?: number; sira: number }) => number | null = () => null,
+): number {
+  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, rotaFasonuHaric: true, motorda: true });
 }
 
 type BeklemeAdimi = {
@@ -2562,24 +2565,24 @@ type BeklemeAdimi = {
 };
 function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o: {
   tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null; simdi: number | undefined;
-  siparisGelisi: (x: { id?: number; sira: number }) => number | null; varsayilanGun: number; yalnizMuayene: boolean; motorda?: boolean; bitenKalani?: boolean;
+  siparisGelisi: (x: { id?: number; sira: number }) => number | null; varsayilanGun: number; rotaFasonuHaric: boolean; motorda?: boolean; bitenKalani?: boolean;
 }): number {
   const { tahmin, simdi, siparisGelisi, varsayilanGun } = o;
-  // 4366 a: öncülün adımdan sonraki beklemesi onun ardında beklenir. Muayene payında ve motorun kendi kurduğu (rota adımı) beklemede yok.
+  // 4366 a: öncülün adımdan sonraki beklemesi onun ardında beklenir. Motorun kendi kurduğu (rota adımı) beklemede yok.
   const rotada = (x: BeklemeAdimi | undefined): boolean => x?.tur === undefined || x.tur === 'rota';
   const hedef = emrinIsEmirleri.find((x) => x.sira === sira);
   const sonra = (x: BeklemeAdimi): number =>
-    o.yalnizMuayene || (o.motorda === true && rotada(x) && (x.durum !== 'tamam' || (rotada(hedef) && o.bitenKalani !== true))) ? 0 : adimBeklemesiGun(x, simdi);
-  // Başlamış fason (yolda) önündeki bitmiş işin kalan beklemesini beklemez.
+    o.motorda === true && rotada(x) && (o.rotaFasonuHaric || x.durum !== 'tamam' || (rotada(hedef) && o.bitenKalani !== true)) ? 0 : adimBeklemesiGun(x, simdi);
+  // Başlamış (yoldaki) ya da bitmiş adım önündeki bitmiş işin kalan beklemesini beklemez.
   const bekleme = (a: Pick<BeklemeAdimi, 'sira' | 'onculler'>, basladi = false): number =>
     Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => (basladi && x.durum === 'tamam' ? 0 : sonra(x)) + oncul(x)));
   const oncul = (x: BeklemeAdimi): number => {
     // Otomatik GKK plana girmez (süresiz, kaynaksız): fasonun beklemesi arkasındaki adıma geçer.
-    if (x.tur !== undefined && otomatikGkkMi({ tur: x.tur, ekAciklama: x.ekAciklama ?? null })) return bekleme(x);
+    if (x.tur !== undefined && otomatikGkkMi({ tur: x.tur, ekAciklama: x.ekAciklama ?? null })) return bekleme(x, x.durum === 'tamam');
     // 4194 a: kaynağında muayene de plana girmez (kapasite aranmaz): fason dönüşünden sonra muayene süresi kadar beklenir; süre boşsa
     // yalnız fasonun termini sayılır (rota uyarısı MUAYENE_SURESI_YOK kalır).
     if (x.tur !== undefined && otomatikMuayeneMi({ tur: x.tur, ekAciklama: x.ekAciklama ?? null })) {
-      if (x.durum === 'tamam') return bekleme(x);
+      if (x.durum === 'tamam') return bekleme(x, true);
       const dk = x.ayarSuresiDk == null || x.ayarSuresiDk.trim() === '' ? 0 : Number(x.ayarSuresiDk);
       const gecen = simdi !== undefined && x.baslama ? Math.max(0, (simdi - Date.parse(x.baslama)) / GUN_MS) : 0;
       return Math.max(0, (Number.isFinite(dk) ? dk : 0) / (24 * 60) - gecen) + bekleme(x);
@@ -2588,12 +2591,12 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
     // yoksa öncüllerinin hepsi bittiyse son bitişten düşülür (disKontrolGecenGun). 4362: motor onu fason gibi bilir (plan opYer
     // kontrolDisi, gecenGun): günü motora giden muayene payına girmez.
     if (x.kontrolDisi === true) {
-      if (x.durum === 'tamam' || o.yalnizMuayene) return bekleme(x);
+      if (x.durum === 'tamam' || o.rotaFasonuHaric) return bekleme(x, x.durum === 'tamam');
       const gecen = simdi === undefined ? 0 : disKontrolGecenGun(emrinIsEmirleri, x, simdi) ?? 0;
       return Math.max(0, (x.terminGun ?? varsayilanGun) - gecen) + bekleme(x);
     }
     if (!fasonMu(x)) return 0;
-    if (x.durum === 'tamam' || o.yalnizMuayene) return bekleme(x);
+    if (x.durum === 'tamam' || (o.rotaFasonuHaric && rotada(x))) return bekleme(x, x.durum === 'tamam' || !!x.baslama);
     // 4477: GKK'ya dönen fasonda kontrol için bekleme (gün) dönüşün ardından beklenir; adım kararla bitince düşer.
     const kontrol = x.kontrolBeklemeGun ?? 0;
     const gelis = simdi === undefined ? null : siparisGelisi(x);

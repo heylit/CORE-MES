@@ -65,6 +65,7 @@ export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {
   if (kaynak === 'sayim-farki') return { pencere: 'sayim', ek: { sekme: 'onay' } };
   if (kaynak === 'fazla') return { pencere: 'fazla', ek: { [alt === 'is' ? 'fazlaIsi' : 'fazlaSatiri']: s.anahtar.split(':')[2] ?? '' } };
   if (kaynak === 'defter') return { yol: '/stok/malzemeler?gorunum=defter' };
+  if (kaynak === 'kapali-eksi') return id === null ? null : { yol: `/stok/malzemeler/${String(id)}` };
   if (kaynak !== 'pano') return null;
   if (alt === 'eksi' || alt === 'kritik') return { yol: `/stok/malzemeler?durum=${alt}` };
   if (alt === 'logo-farki') return { pencere: 'mal-kabul', ek: { sekme: 'yapilanlar', logoDurumu: 'fark_var' } };
@@ -105,6 +106,9 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   'fason-hurda': { etiket: 'Firmada hurda / kayıp', kisa: 'Hurda', simge: 'trash', hedef: (s, id) => (id === null ? null : { hurda: hurdaSatiri(s, id) }) },
   // 4746: biten ürün sevkiyat planlamayı beklemeden gönderilir; taşıma seçilir.
   'sevkiyata-birak': { etiket: 'Sevk et', simge: 'upload', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { gonder: g }; } },
+  // 5812: bitmiş işin eksisi depodan iş adına gönderilerek kapanır; panel lot, iş ve istasyon seçili açılır.
+  'ise-gonder': { etiket: 'Gönder', simge: 'upload', birincil: true, hedef: ({ iseGonder: g }) => (g === undefined ? null
+    : { panel: { sekme: 'et', teslim: { konumId: g.konumId, malzemeId: g.malzemeId, partiId: g.partiId, statuId: null, is: { uretimEmriId: g.uretimEmriId, istasyonId: g.istasyonId, konumKod: g.konumKod, miktar: g.miktar } } } }) },
 };
 
 export const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
@@ -308,6 +312,8 @@ function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hat
 export const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } | null => {
   const alt = malzemeKimligi(s);
   if (s.emirsizDonus === true) return { metin: [s.nereden, s.aciklama].filter(Boolean).join(' · '), ipucu: `Fason firması: ${s.nereden ?? 'bilinmiyor'}` };
+  // 5812: eksinin kimin olduğu ilk ekranda okunur; Konu sütunu oraya sığmaz.
+  if (s.anahtar.startsWith('kapali-eksi:')) return { metin: [s.ozet, alt?.metin].filter(Boolean).join(' · '), ipucu: [s.ozet, alt?.ipucu].filter(Boolean).join(' · ') };
   if (!/^(fasona|fason|sevk):/.test(s.anahtar) || s.tur !== 'fason') return alt;
   const firma = `${s.nereye ?? 'Firma seçilmedi'}${s.aciklama === FASON_SIPARISI_YOK ? ' · sipariş yok' : ''}`;
   // 5415: bırakılan parçada depocunun ilk aradığı yeridir; Nereden sütunu da ilk ekrana sığmaz.

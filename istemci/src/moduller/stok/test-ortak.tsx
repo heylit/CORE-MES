@@ -100,6 +100,9 @@ export async function sec(etiket: string, deger: string, kap: Kap = screen) {
   fireEvent.click(satir);
 }
 
+// Malzeme verme formunun son durağı: işe verirken yer ayrıca sorulmaz, operasyonun istasyonu yolda yazar.
+export const sonDurak = (): string => within(screen.getByRole('list', { name: 'Nerede' })).getAllByRole('listitem').at(-1)!.textContent ?? '';
+
 // Kontrol kutusu (4843): Al, Gönder ve İste düğmeleri önce ne, kaç, nereden nereye gösterir; yazma bu kutunun onayıyla başlar.
 export const kontrolKutusu = async (): Promise<HTMLElement> => (await screen.findByRole('list', { name: 'Kontrol et' })).closest<HTMLElement>('[role="dialog"]')!;
 export const kontrolSatirlari = (kutu: HTMLElement): (string | null)[][] => within(kutu).getAllByRole('listitem').map((li) =>

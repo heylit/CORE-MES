@@ -44,7 +44,7 @@ import { elleGeriAlmayla } from './elle-geri-al.ts';
 import { geriDonenLotuKilitle, geriDoneniAyir } from './geri-donen.ts';
 import { elleVerilebilirMi } from './elle-payi.ts';
 import { eksiSahipleriniKilitle, eksiSatiriEngeli, eksininSahipleri } from './sayim-eksi.ts';
-import { kalanlariniIptalEt } from './teslim.ts';
+import { geriAlinaninIsteginiAc } from './teslim.ts';
 import { farktanSonraKalan } from './rezerve.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
 import { besledigiIzlesin } from './rezerve.ts';
@@ -718,10 +718,7 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
     // Teslimin hareketi geri alındıysa teslim iptal olur ve kapattığı istek yeniden açılır: sayım ve istek teslim edilmiş saymasın.
     const t = await sorgular.teslimGeriAlindi(db, h.id, kisiId);
     const istek = t?.istekId == null ? null : await sorgular.istekBul(db, t.istekId, true);
-    if (istek?.durum === 'teslim') {
-      await sorgular.istekGecir(db, istek.id, istek.surum, { kaynaklar: ['teslim'], durum: 'acik', karsilanan: null, kapatanKisiId: null });
-      await kalanlariniIptalEt(db, istek, kisiId);
-    }
+    if (istek?.durum === 'teslim') await geriAlinaninIsteginiAc(db, istek, kisiId);
     return id;
   });
 }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { EmirDetayiCevabi, EmirYoluSatiri, IsSatiri, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { bekleyenPanelIstegi } from './panel-olayi.ts';
+import { ornekParca, ornekTakip } from './takip-ornek.ts';
 import { DEPOCU, OKUYUCU, ac, json, ornekGonderim, sunucuKur } from './test-ortak.tsx';
 
 // 4655 T8: Üretim emri işleri ekranı (sürüm 3 a): emir satırı + açılan ayrıntısı, çipler, arama, eylem. Veriler uydurmadır (ORN-).
@@ -71,6 +72,23 @@ describe('4655 Üretim emri işleri ekranı', () => {
     fireEvent.click(within(fason).getByRole('button', { name: /^Aç: / }));
     expect((await adimKutusu('OP 10 · ORN adım 10')).textContent).toContain('ORN-IST-1 · Hazır 10 / 10');
     expect((await adimKutusu('OP 20 · ORN adım 20')).textContent).toContain('Fason · ORN Kaplama · Hazır 4 / 10 · Hurda 1 · Sipariş yok');
+  });
+  it('5768: isteğin yolu ve kimde olduğu yazar; okuyanın takibinde olmayan istekte numarası ve durumu; isteği olmayan kişide takip okunmaz', async () => {
+    const istekli = (emirId: number, no: string) => satir({ emirId, malzeme: { ...MALZEMELI.malzeme!, istek: { id: emirId, no, durum: 'Açık' } } });
+    const liste = { 'GET /stok/uretim-emri-isleri': () => json(200, cevap([istekli(101, 'MI-1'), istekli(102, 'MI-2')])) };
+    const takip = { 'GET /stok/teslim-kutusu/takip': () => json(200, { satirlar: [{ ...ornekTakip({ no: 'MI-1', bekleyen: '0', parcalar: [ornekParca()] }), istasyonuma: false }], sinirda: false }) };
+    const istek = (no: string) => within(tablo()).getByText(no).closest('tr')!.querySelector<HTMLElement>('td[data-sutun="istek"]')!;
+    sunucuKur({ ...DEPOCU, islemler: [...DEPOCU.islemler, 'stok.istek'] }, { ...liste, ...takip });
+    ac('/stok/uretim-emri-isleri');
+    await waitFor(() => expect(within(istek('ORN-UE-101')).getByRole('list', { name: 'Nerede' })).toBeTruthy());
+    expect(istek('ORN-UE-101').textContent).toContain('ORN Depocu');
+    expect(istek('ORN-UE-102').textContent).toBe('MI-2 · Açık');
+    cleanup();
+    const istekler = sunucuKur(DEPOCU, { ...liste, ...takip });
+    ac('/stok/uretim-emri-isleri');
+    await screen.findByRole('table', { name: 'Üretim emri işleri' });
+    expect(istek('ORN-UE-101').textContent).toBe('MI-1 · Açık');
+    expect(istekler.some((i) => i.yol === '/stok/teslim-kutusu/takip')).toBe(false);
   });
   it('5695: açılan satırda şimdi yapılamayan fason düğmesi soluk durur, neden düğmenin adıyla yazar', async () => {
     const IPTAL = 'Emir iptal, parça gönderilmedi; siparişi satın alma kapatır.';

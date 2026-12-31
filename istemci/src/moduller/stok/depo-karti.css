@@ -39,9 +39,6 @@
 }
 /* Düğmeler iki satıra inince büyütme düğmesi onların üstüne binerdi; görüntünün alt köşesinde durur. */
 .tc-dk .tc-stok-kamera-buyut { inset-block: auto var(--b-2); }
-/* Sepet çubuğu da dibe yapışır; ana düğme, okuyucu, onay formu ya da sonuç varken yerinde durur ki üstlerine binmesin. */
-.tc-stok-teslim-panel[data-terminal] .tc-stok-okut-duzen:has(.tc-dk > .tc-ke-eylem, .tc-dk-okuyucu, [data-depo-onayi], .tc-stok-sonuc-karti[data-kartli]) > .tc-stok-sepet-bolme { position: static; }
-.tc-stok-okut-duzen:has(.tc-dk > .tc-ke-eylem) > .tc-stok-sepet-bolme .tc-stok-sepet-ozet { white-space: normal; }
 @media (min-width: 700px) {
   .tc-ke > :is(.tc-dk-simdi, .tc-dk-soru) { grid-area: op; }
   /* Yapışkan düğme kendi ızgara alanından çıkamaz: alan bloğu da kapsar, düğmenin yeri üçüncü satırda ayrılır. */

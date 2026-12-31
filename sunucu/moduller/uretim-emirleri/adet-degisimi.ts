@@ -136,11 +136,12 @@ export async function adetDegistir(db: Db, kullanici: Kullanici, id: number, g: 
   await adediYaz(db, e, { adet: g.adet, neden: g.neden, kisiId: kullanici.id });
 }
 
-// Kilitli ve koşulu denetlenmiş emrin adedi; yetki ve koşul denetlemez.
-export async function adediYaz(db: Db, e: { id: number; adet: number; surum: number }, g: { adet: number; neden: string; kisiId: number }): Promise<void> {
+// Kilitli ve koşulu denetlenmiş emrin adedi; yetki ve koşul denetlemez. ayrilanKalsin: malzemesi verilmiş emirde stok fazlayı çözmez,
+// istasyondaki malzeme başka işe serbest görünürdü.
+export async function adediYaz(db: Db, e: { id: number; adet: number; surum: number }, g: { adet: number; neden: string; kisiId: number; ayrilanKalsin?: boolean }): Promise<void> {
   if ((await s.adetYaz(db, e.id, g.adet, e.surum)) === null) throw eskiSurum();
   await s.adetDegisimiEkle(db, { emirId: e.id, eski: e.adet, yeni: g.adet, neden: g.neden, kisiId: g.kisiId, an: await s.anAl(db) });
-  await emirAdediDegistiBildir(db, { uretimEmriId: e.id, eskiAdet: e.adet, yeniAdet: g.adet, kisiId: g.kisiId });
+  if (g.ayrilanKalsin !== true) await emirAdediDegistiBildir(db, { uretimEmriId: e.id, eskiAdet: e.adet, yeniAdet: g.adet, kisiId: g.kisiId });
   await isEmirleriDegistiBildir(db, { uretimEmriId: e.id, kisiId: g.kisiId });
 }
 

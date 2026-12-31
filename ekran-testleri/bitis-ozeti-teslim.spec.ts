@@ -73,7 +73,7 @@ test.describe('bitiş özetinde alınmamış teslim (4808)', () => {
       await expect(ikinci.getByLabel('Red nedeni')).toBeVisible();
       expect(await tasma()).toBeLessThanOrEqual(0);
       // Almadan önce sorulan kutu da özetin üstünde açılır; tıklama kutuya gider.
-      const kontrol = page.getByRole('dialog', { name: 'Teslim alıyor musun?' }).getByRole('button', { name: 'Teslim al' });
+      const kontrol = page.getByRole('dialog', { name: 'Teslim alıyor musunuz?' }).getByRole('button', { name: 'Teslim al' });
       const sonraki = ozet.getByRole('button', { name: 'Sıradaki işe geç' });
       await sonraki.scrollIntoViewIfNeeded();
       await expect(sonraki).toBeInViewport({ ratio: 1 });

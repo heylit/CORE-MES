@@ -1241,6 +1241,7 @@ const adimliUclar = [
     yol: '/uretim-emirleri/siparis-acilisi/:siparisId/ac',
     yetki: { biri: ['uretim-emirleri.emir-ac', 'rota.emre-kopyala'] },
     tekrarKorumali: true,
+    kilitlenmedeYinele: true,
     parametre: siparisAcilisiParametresi,
     govde: siparisAcilisiGovdesi,
     cevap: siparisAcilisiSonucu,

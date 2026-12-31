@@ -263,6 +263,20 @@ describe('Emir sayfası: tek işlem menüsü (4710)', () => {
   });
 });
 
+describe('Emir sayfası: bağlı sipariş (5819)', () => {
+  it('siparişin numarasını, kapandıysa ya da iptal olduysa durumunu yazar; iptal nedeni iddia etmez, bağsız emirde satır yoktur', async () => {
+    for (const [durum, yazi] of [['onayli', 'ORN-SS-1'], ['kapandi', 'ORN-SS-1 · Tamamlandı'], ['iptal', 'ORN-SS-1 · İptal']] as const) {
+      await sayfa({ uclar: { 'GET /adimli-emirler/5': () => json(200, { emir: { ...ADIMLI, bagliSiparis: { no: 'ORN-SS-1', durum } } }) }, adres: '?sekme=bilgi' });
+      await screen.findByText('Bağlı sipariş', { selector: 'dt' });
+      expect(bilgi('Bağlı sipariş')).toBe(yazi);
+      cleanup();
+    }
+    await sayfa({ uclar: { 'GET /adimli-emirler/5': () => json(200, { emir: { ...ADIMLI, bagliSiparis: null } }) }, adres: '?sekme=bilgi' });
+    await screen.findByText('Öncelik', { selector: 'dt' });
+    expect(screen.queryByText('Bağlı sipariş')).toBeNull();
+  });
+});
+
 describe('Emir sayfası: Bilgi sekmesi (4710)', () => {
   it('künye yalnız kendi sekmesindedir; adresten de açılır', async () => {
     await sayfa();

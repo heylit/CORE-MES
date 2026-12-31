@@ -1881,6 +1881,7 @@ export {
   rotaBekleyenEmirler,
   siparisAcilisiCozuculeriKaydet,
   siparisIptalEdildiIptal,
+  siparisKapandiIptal,
   siparisOnayiGeriAlindiCoz,
   siparisOnaylandiAc,
   bekleyenEmirAltParcalari,

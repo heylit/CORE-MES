@@ -156,7 +156,7 @@ export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string |
   };
   const fazlaVar = guncel.some((t) => kutuSayisi(girdisi(t), t).fazla);
   const kontrol = useKontrol({
-    baslik: 'Teslim alıyor musun?', dugme: fazlaVar ? 'Fazlayla al' : 'Teslim al', isler: guncel.map((t) => satiri(t, girdisi(t), red?.id ?? null)), kapandi, satir,
+    baslik: 'Teslim alıyor musunuz?', dugme: fazlaVar ? 'Fazlayla al' : 'Teslim al', isler: guncel.map((t) => satiri(t, girdisi(t), red?.id ?? null)), kapandi, satir,
     ust: serit, ipucu: onayIpucu,
   });
   const { kapat, sor } = kontrol;

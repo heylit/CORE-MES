@@ -8,7 +8,8 @@
 .tc-okb-ust .tc-stok-konum-satiri > .tc-dugme, .tc-okb-ust > .tc-pencere-kapat { flex: none; inline-size: var(--dokunma); padding: 0; min-inline-size: var(--dokunma); min-block-size: var(--dokunma); border-color: transparent; background: none; color: inherit; }
 .tc-okb-ust .tc-stok-konum-satiri > .tc-dugme:not([aria-label]) { inline-size: auto; padding-inline: var(--b-2); font-size: var(--yazi-s); text-decoration: underline; }
 .tc-okb-ust > .tc-ke-yeni { flex: none; min-block-size: var(--dokunma); border: 0; background: color-mix(in srgb, var(--on-hazard) 16%, transparent); color: var(--on-hazard); }
-.tc-pencere:has(.tc-okb-ust) .tc-pencere-govde { padding-block-start: var(--b-3); }
+/* Alttaki görünüm çubuğu içeriğin üstünde durur: odak ve kaydırma çubuğun altında kalmasın. */
+.tc-pencere:has(.tc-okb-ust) .tc-pencere-govde { padding-block-start: var(--b-3); scroll-padding-block-end: calc(var(--dokunma) * 2); }
 .tc-okb-ust > button.tc-pencere-kapat { display: grid; place-items: center; }
 /* Dar pencerede başlık iki sıra: görünüm adı ve istasyon kesilmez. */
 @media (max-width: 767px) {
@@ -56,13 +57,18 @@
 .tc-pencere:has(.tc-okb-ust) :is(.tc-depo-yer, .tc-isim) > .tc-isim-liste { gap: 0; border-block-start: var(--cizgi-ince) solid var(--edge2); }
 .tc-pencere:has(.tc-okb-ust) .tc-depo-yer-bas h4 { margin: 0; font-size: var(--yazi-s); letter-spacing: 0; text-transform: none; }
 
+.tc-pencere:has(.tc-okb-ust) .tc-stok-okut-ust { gap: var(--b-3); padding: 0; border: 0; }
+.tc-pencere:has(.tc-okb-ust) .tc-stok-okut-ana { gap: 0; }
 /* Okuyucu: kamera düğmesi ve tek alan; arama alanın içinde, ses okutma ayarında. Fotoğraf düğmesi yalnız kamera açılamayınca gelir. */
 .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-sik { gap: var(--b-1); }
-.tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-satir { position: relative; grid-template-columns: auto minmax(0, 1fr); } .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-sik:not(:has(.tc-kod-okuyucu-hata)) .tc-kod-okuyucu-satir > .tc-dugme:last-child { display: none; }
-.tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-sik:has(.tc-kod-okuyucu-hata) .tc-kod-okuyucu-satir { grid-template-columns: auto minmax(0, 1fr) auto; }
-.tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-satir > .tc-dugme[type='submit'] { position: absolute; grid-area: 1 / 2 / 2 / 3; inset-block-start: 0; inset-inline-end: 0; border-color: transparent; background: none; } .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-satir input { padding-inline-end: var(--alan-boy); }
-.tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-satir .tc-alan-alt { display: none; }
+.tc-pencere:has(.tc-okb-ust, .tc-okp-ver) .tc-kod-okuyucu-satir { position: relative; grid-template-columns: auto minmax(0, 1fr); } .tc-pencere:has(.tc-okb-ust, .tc-okp-ver) .tc-kod-okuyucu-sik:not(:has(.tc-kod-okuyucu-hata)) .tc-kod-okuyucu-satir > .tc-dugme:last-child { display: none; }
+.tc-pencere:has(.tc-okb-ust, .tc-okp-ver) .tc-kod-okuyucu-sik:has(.tc-kod-okuyucu-hata) .tc-kod-okuyucu-satir { grid-template-columns: auto minmax(0, 1fr) auto; }
+.tc-pencere:has(.tc-okb-ust, .tc-okp-ver) .tc-kod-okuyucu-satir > .tc-dugme[type='submit'] { position: absolute; grid-area: 1 / 2 / 2 / 3; inset-block-start: 0; inset-inline-end: 0; border-color: transparent; background: none; } .tc-pencere:has(.tc-okb-ust, .tc-okp-ver) .tc-kod-okuyucu-satir input { padding-inline-end: var(--alan-boy); }
+.tc-pencere:has(.tc-okb-ust, .tc-okp-ver) .tc-kod-okuyucu-satir .tc-alan-alt { display: none; }
 .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-hata { font-size: var(--yazi-xs); } .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-sik .tc-kod-okuyucu-kamera { min-block-size: 11rem; }
 .tc-pencere:has(.tc-okb-ust) [data-buyuk] .tc-kod-okuyucu-sik .tc-kod-okuyucu-kamera { min-block-size: 22rem; }
 .tc-pencere:has(.tc-okb-ust) .tc-stok-kutucuk-simge strong { inset-block-start: calc(var(--b-2) * -1); inset-inline-end: calc(var(--b-4) * -1); }
 .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-ses { display: none; } .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-serit:has(.tc-kod-okuyucu-serit-bos) { display: none; }
+/* Okutulacak ilk şey beklenirken kamera düğmesi yazısıyla tam satırdır, kod alanı altındadır. */
+.tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-satir:has(> [data-yazili]) { grid-template-columns: minmax(0, 1fr); } .tc-pencere:has(.tc-okb-ust) .tc-kod-okuyucu-satir:has(> [data-yazili]) > .tc-dugme[type='submit'] { grid-area: 2 / 1; }
+.tc-kod-okuyucu-satir > .tc-dugme[data-yazili] { inline-size: 100%; }

@@ -285,10 +285,10 @@ describe('4868 depocu: Gelecek ve Diğer', () => {
     expect(within(panel).queryByRole('region', { name: 'Götürülecek' })).toBeNull();
   });
 
-  it('öteki yollar Okut\'un altındadır: isteksiz iste, başka yere teslim ve benden istenenler', async () => {
+  it('öteki yollar Okut\'un altındadır: isteksiz iste, üretim emrine verme ve benden istenenler', async () => {
     const { panel } = await ac({ istekler: [] });
     fireEvent.click(await within(panel).findByRole('button', { name: /^Okut/ }));
-    for (const ad of ['Malzeme iste', 'Başka yere teslim et', 'Benden istenenler']) expect(await within(panel).findByRole('button', { name: ad })).toBeTruthy();
+    for (const ad of ['Malzeme iste', 'Üretim emrine malzeme ver', 'Benden istenenler']) expect(await within(panel).findByRole('button', { name: ad })).toBeTruthy();
   });
 });
 

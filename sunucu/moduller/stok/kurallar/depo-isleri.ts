@@ -32,7 +32,7 @@ import { kismiMetni } from './yardimci.ts';
 export const bosIsler = (): IslerCevabi => ({
   satirlar: [], sayilar: Object.fromEntries(IS_TURLERI.map((t) => [t, 0])) as IslerCevabi['sayilar'], okunamayanlar: [],
 });
-export const IS_KAYNAKLARI = ['siparis', 'sevk', 'emirsiz-donus', 'urun-sevki', 'fasona', 'parca', 'rafa', 'istek', 'toplama', 'teslim', 'sayim', 'sayim-farki', 'defter', 'pano', 'fazla'] as const;
+export const IS_KAYNAKLARI = ['siparis', 'sevk', 'emirsiz-donus', 'urun-sevki', 'fasona', 'parca', 'rafa', 'istek', 'toplama', 'teslim', 'sayim', 'sayim-farki', 'defter', 'kapali-eksi', 'pano', 'fazla'] as const;
 export type IsKaynagi = (typeof IS_KAYNAKLARI)[number];
 // Kaynağın okuma işlemi; null: /stok/isler'in kendi okuma yetkisi yeter (kaynak ucu da OKUMA ister).
 export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
@@ -49,6 +49,7 @@ export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
   sayim: null,
   'sayim-farki': ['stok.sayim-onayla', 'stok.sayim'],
   defter: ['stok.eksi-onayla'],
+  'kapali-eksi': null,
   pano: null,
   // Satır sipariş no'sunu ve tedarikçiyi gösterir; onları zaten görene gelir.
   fazla: ['stok.giris', 'plan.planlama-oku', 'satin-alma.oku'],
@@ -56,7 +57,7 @@ export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
 // Kaynak okunamazsa "okunamadı" diye gösterilecek türler.
 export const IS_KAYNAK_TURLERI: Record<IsKaynagi, readonly IsTuru[]> = {
   siparis: ['mal_kabul', 'fason'], sevk: ['sevk'], 'emirsiz-donus': ['fason'], 'urun-sevki': ['sevk'], fasona: ['fason'], parca: ['transfer'], rafa: ['mal_kabul'], istek: ['istek'], toplama: ['transfer'], teslim: ['teslim'], sayim: ['sayim'],
-  'sayim-farki': ['sayim'], defter: ['uyari'], pano: ['fason', 'uyari'], fazla: ['fazla'],
+  'sayim-farki': ['sayim'], defter: ['uyari'], 'kapali-eksi': ['uyari'], pano: ['fason', 'uyari'], fazla: ['fazla'],
 };
 export const isKaynagiOkunurMu = (k: IsKaynagi, islemler: readonly string[]): boolean => {
   const gerek = IS_KAYNAK_OKUMASI[k];
@@ -70,11 +71,11 @@ export function isEylemiIslemleri(tur: IsTuru, eylem: IsEylemiAnahtari): readonl
   if (eylem === 'say') return ['stok.sayim'];
   // 5416: gönderim stok.cikis, yalnız bırakma stok.transfer ile yapılır; pencere kişinin yapabildiğini gösterir.
   if (eylem === 'fasona-gonder' || eylem === 'sevkiyata-birak') return ['stok.transfer', 'stok.cikis'];
-  if (eylem === 'malzeme-hazirla' || eylem === 'parca-hazirla' || eylem === 'alana-al' || eylem === 'fason-teslim-al') return ['stok.transfer'];
+  if (eylem === 'malzeme-hazirla' || eylem === 'parca-hazirla' || eylem === 'alana-al' || eylem === 'fason-teslim-al' || eylem === 'ise-gonder') return ['stok.transfer'];
   return null;
 }
 // 4638 D3 (Risk 2): "Malzeme hazırla" istek açar ve hazırlar; iki yetki birlikte gerekir (uç ikisini ayrı denetler).
-const EYLEMIN_EK_ISLEMI: Partial<Record<IsEylemiAnahtari, string>> = { 'malzeme-hazirla': 'stok.istek', 'parca-hazirla': 'stok.istek', 'uretime-ver': 'stok.istek', 'alana-al': 'stok.istek' };
+const EYLEMIN_EK_ISLEMI: Partial<Record<IsEylemiAnahtari, string>> = { 'malzeme-hazirla': 'stok.istek', 'parca-hazirla': 'stok.istek', 'uretime-ver': 'stok.istek', 'alana-al': 'stok.istek', 'ise-gonder': 'stok.istek' };
 export function isEylemiYetkisiVarMi(tur: IsTuru, eylem: IsEylemiAnahtari, islemler: readonly string[]): boolean {
   const g = isEylemiIslemleri(tur, eylem);
   const ek = EYLEMIN_EK_ISLEMI[eylem];
@@ -619,6 +620,58 @@ export function panoIsleri(k: Pick<IsKutusuCevabi, 'eksiBakiye' | 'kritik' | 'lo
     ...ozet('logo-hatasi', 'uyari', k.logoHatasi, `${k.logoHatasi} fiş Logo'ya gidemedi`, 'Logo gönderimi hata verdi.', 'hata', [{ anahtar: 'incele', kayitId: null }]),
   ];
 }
+// 5812: bitmiş ya da iptal edilmiş işin eksisi, işin kendi satırıyla: hangi iş, ne kadar, nasıl kapanır. tur: 'ham' malzemesi istasyona verilmeden
+// sayılmış; 'parca' işlenmiş parça; 'diger' bu yoldan kapanmayan (depoda, firmada ya da işin kendi ürününde). iade: istasyona iş yazılmadan gelmiş
+// lotlu malzemeden bu eksiye düşen; issizYolda: istasyona iş yazılmadan gelmekte olan. depo: null okunmadı (menü sayacı yalnız sayar).
+export type HamDepoHali = 'var' | 'ayrili' | 'karar' | 'sartli' | 'lotsuz' | 'verilemez' | 'yok';
+export interface HamDeposu { hal: HamDepoHali; gonderilir: bigint; ayrildi: boolean; lot: { konumId: number; konumKod: string; partiId: number } | null }
+export interface KapaliEksi {
+  uretimEmriId: number; emirNo: string; durum: 'bitti' | 'iptal'; malzemeId: number; malzeme: string | null; birim: string | null; konumId: number; yer: string; istasyonId: number | null; statuId: number | null;
+  tur: 'ham' | 'parca' | 'diger'; opNo: number | null; eksi: bigint; yolda: bigint; issizYolda: bigint; iade: bigint; depo: HamDeposu | null;
+}
+// İlki düğmenin altında (neden), ikisi birlikte Açıklama'da yazar.
+const DEPO_NEDENI: Record<Exclude<HamDepoHali, 'var'>, readonly [string, string]> = {
+  ayrili: ['Depodaki malzeme başka işlere ayrılı.', 'Bu işe gönderilemiyor.'],
+  karar: ['Depodaki lot kalite kararı bekliyor.', 'Karar verilince gönderilir.'],
+  sartli: ['Depodaki lot şartlı kullanımda.', 'Biten işe yalnız serbest lot gönderilir.'],
+  lotsuz: ['Depodaki malzemenin lotu yok.', 'Bu işe gönderilemiyor; sayım ya da düzeltme gerekir.'],
+  verilemez: ['Depodaki lot bu işe verilemiyor.', 'Kullanma tarihi geçmiş, başka müşterinin ya da başka iş için hazırlanmış.'],
+  yok: ['Depoda bu malzemeden yok.', 'Raf sayılmalı ya da kabul yazılmalı.'],
+};
+const SAYIM_GEREKIR = 'Sayım ya da düzeltme gerekir.';
+export function kapaliEksiIsi(e: KapaliEksi): IsSatiri {
+  const isi = e.durum === 'bitti' ? 'Bitmiş işin' : 'İptal edilen işin';
+  const yaz = (x: bigint): string => [sadeMiktar(bindenMetin(x)), e.birim].filter(Boolean).join(' ');
+  const kalan = e.eksi > e.yolda ? e.eksi - e.yolda : 0n;
+  const yolda = e.tur === 'ham' && kalan === 0n;
+  const satir = (ozet: string, aciklama: string, ek: Partial<IsSatiri> = {}): IsSatiri => ({
+    anahtar: `kapali-eksi:${String(e.uretimEmriId)}:${String(e.malzemeId)}:${String(e.konumId)}:${String(e.statuId ?? 0)}`, tur: 'uyari', no: e.emirNo, ozet, malzeme: e.malzeme,
+    miktar: bindenMetin(yolda ? e.eksi : kalan), birim: e.birim, nereden: null, nereye: e.yer, aciklama, durum: yolda ? 'Yolda' : 'Eksi', ton: yolda ? 'bilgi' : 'hata', zaman: null,
+    eylemler: [{ anahtar: 'incele', kayitId: e.malzemeId }], etiket: null, ...ek,
+  });
+  if (e.tur === 'parca') return satir(`${isi} ${e.opNo === null ? '' : `OP ${String(e.opNo)} `}parçası eksi`, 'Parça başka istasyonda duruyorsa bu iş adına gönderilince kapanır; durmuyorsa sayım ya da düzeltme gerekir.', { neden: 'Parçası teslim alınmamış.' });
+  if (e.tur === 'diger') return satir(`${isi} eksisi`, SAYIM_GEREKIR, { neden: SAYIM_GEREKIR });
+  const ozet = `${isi} malzemesi verilmemiş`;
+  if (yolda) return satir(ozet, 'Malzeme yolda; istasyonda alınınca kapanır.', { eylemler: [] });
+  const d = e.depo;
+  if (d === null) return satir(ozet, '');
+  // Önce iade: istasyondaki emirsiz malzemeyi bırakıp ikinci kez göndermek rafı iki kez düşürür, istasyonda sahipsiz malzeme kalır.
+  const iade = e.iade < kalan ? e.iade : kalan;
+  const gerek = kalan - iade;
+  const gider = d.gonderilir < gerek ? d.gonderilir : gerek;
+  const gonder = d.hal === 'var' && d.lot !== null && gerek > 0n && e.istasyonId !== null
+    ? { nereden: d.lot.konumKod, iseGonder: { ...d.lot, malzemeId: e.malzemeId, uretimEmriId: e.uretimEmriId, istasyonId: e.istasyonId, miktar: bindenMetin(gider) }, eylemler: [{ anahtar: 'ise-gonder' as const, kayitId: e.uretimEmriId }, ...(iade > 0n ? [{ anahtar: 'incele' as const, kayitId: e.malzemeId }] : [])] } : {};
+  const eksikKalan = d.hal === 'var' && gider < gerek ? ` Depodan şimdi en çok ${yaz(gider)} gönderilebilir${d.ayrildi ? '; ötesi başka işlere ayrılı' : ''}.` : '';
+  const yoldaNotu = e.issizYolda > 0n ? ` İş yazılmadan ${yaz(e.issizYolda)} yolda; bu iş içinse önce onu alıp depoya geri gönderin.` : '';
+  if (iade > 0n) {
+    return satir(ozet, `İstasyonda iş yazılmadan gelmiş malzeme var. Bu iş için geldiyse önce ${yaz(iade)} malzemeyi depoya geri gönderin, sonra bu iş adına gönderin. Malzeme işlendiyse taşınmaz, yalnız kaydı düzelir.${
+      gerek === 0n ? '' : d.hal === 'var' ? ` Kalan ${yaz(gerek)} depodan bu iş adına gönderilir.${eksikKalan}` : ` Kalan ${yaz(gerek)} için: ${DEPO_NEDENI[d.hal].join(' ')}`}${yoldaNotu}`, { ...gonder, neden: `Önce istasyondaki ${yaz(iade)} malzemeyi depoya geri gönderin.` });
+  }
+  return d.hal === 'var' ? satir(ozet, `Depodan bu iş adına gönderilip alınınca kapanır.${eksikKalan}${yoldaNotu}`, { ...gonder, ...(yoldaNotu === '' ? {} : { neden: `İş yazılmadan ${yaz(e.issizYolda)} yolda.` }) }) : satir(ozet, `${DEPO_NEDENI[d.hal].join(' ')}${yoldaNotu}`, { neden: DEPO_NEDENI[d.hal][0] });
+}
+// Özet satırında kalan eksiler: satırı bütünüyle kapanmış işlerin eksisiyle açıklanan, kendi satırlarında görünür. Yetmiyorsa ikisinde de durur.
+export const ozetteKalanEksiler = (satirlar: readonly { id: number; miktar: string }[], kapanmislarin: ReadonlyMap<number, bigint>): number =>
+  satirlar.filter((s) => (kapanmislarin.get(s.id) ?? 0n) < -binde(s.miktar)).length;
 // 5136: işi depoya düşüren kaydın yeri. Sipariş satırı, sevk kalemi, fason adım (öncülünün üretimi ya da kendi gidişi), emir (son adımının
 // üretimi) ve bakiye (oraya getiren hareket); adı kaynağında bilinen işte adın kendisi.
 export type IsGelisIzi = { tur: 'siparis' | 'sevk' | 'fasona' | 'fasonda' | 'emir' | 'bakiye'; id: number; emirId?: number } | { tur: 'ad'; ad: string | null };

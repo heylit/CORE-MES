@@ -25,6 +25,8 @@ const revizyonSutunlari: Sutun<RevizyonSatiri>[] = [
 ];
 
 // Emir bilgileri formu: emrin künyesi. Revizyon farkı altındaki tabloda yazılır.
+const SIPARIS_SONU: Partial<Record<NonNullable<AdimliEmirAyrintisi['bagliSiparis']>['durum'], string>> = { kapandi: ' · Tamamlandı', iptal: ' · İptal' };
+
 interface BilgiGirdisi { emir: IzlemeEmri; adimli?: AdimliEmirAyrintisi | undefined; veri?: Pick<EmirAyrintiCevabi, 'partiOzeti' | 'kolHurdasi'> | undefined }
 function bilgiSatirlari({ emir, adimli, veri }: BilgiGirdisi): BilgiSatiri[] {
   const r = emir.rota;
@@ -39,6 +41,7 @@ function bilgiSatirlari({ emir, adimli, veri }: BilgiGirdisi): BilgiSatiri[] {
     ...(veri?.kolHurdasi == null ? [] : [['Kollardaki hurda', String(veri.kolHurdasi)] satisfies BilgiSatiri]),
     // 4702: hesaplanan gün planın bitişidir; sipariş termini yalnız bilgidir, emrin teslimiyle aynı olsa da ayrı adla yazılır.
     ['Planlanan bitiş', planBitisiMetni(emir)],
+    ...(adimli?.bagliSiparis == null ? [] : [['Bağlı sipariş', `${adimli.bagliSiparis.no}${SIPARIS_SONU[adimli.bagliSiparis.durum] ?? ''}`] satisfies BilgiSatiri]),
     ['Sipariş termini', emir.musteriTermini == null ? null : gunMetni(emir.musteriTermini)],
     ['Emrin teslimi', emir.termin == null ? null : gunMetni(emir.termin)],
     ['Açan', emir.acan.ad],

@@ -8,7 +8,8 @@ import { birimliMiktar, MALZEME_TURU } from './gorunum.ts';
 export type Takip = MalzemeTakibi;
 export type { TakipParcasi } from '#paylasilan/sozlesme/stok-malzeme-takibi.ts';
 const TUR_SIMGESI: Record<NonNullable<Takip['tur']>, SimgeAdi> = { hammadde: 'layers', yarimamul: 'gear', mamul: 'cube', sarf: 'drop', demirbas: 'tool', hizmet: 'wrench', ticari_mal: 'box' };
-export const turu = (t: Takip): { ad: string; simge: SimgeAdi } => (t.tur === null ? { ad: 'Malzeme', simge: 'box' } : { ad: MALZEME_TURU[t.tur], simge: TUR_SIMGESI[t.tur] });
+export const turSimgesi = (tur: Takip['tur'] | undefined): SimgeAdi => (tur == null ? 'box' : TUR_SIMGESI[tur]);
+export const turu = (t: Takip): { ad: string; simge: SimgeAdi } => (t.tur === null ? { ad: 'Malzeme', simge: 'box' } : { ad: MALZEME_TURU[t.tur], simge: turSimgesi(t.tur) });
 export const parcasi = (e: TakipEki): TakipParcasi | undefined => e.t.parcalar.find((p) => p.id === e.parcaId);
 
 // Durum adlarının tek yeri: aynı hâl her listede aynı sözle geçer.

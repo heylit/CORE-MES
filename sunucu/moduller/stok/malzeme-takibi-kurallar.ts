@@ -1,7 +1,7 @@
 // Malzemenin izi (5768): isteğin hangi operasyon için açıldığı, teslimin hangi hâlde olduğu ve isteğin kalanı.
 import type { MalzemeIstegiDurumu, TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { ParcaHali } from '#paylasilan/sozlesme/stok-malzeme-takibi.ts';
-import { binde } from './kurallar.ts';
+import { binde, bindenMetin } from './kurallar.ts';
 
 // Kaynak onayı olmadan alınan teslimin açıklaması bu sözle biter; okutarak bırakılandan yalnız bununla ayrılır.
 export const KAYNAK_ONAYI_YOK = 'kaynak onayı yok';
@@ -44,6 +44,12 @@ export const ISTEK_ACIK: readonly MalzemeIstegiDurumu[] = ['acik', 'stok_yok', '
 export function zincirinBekleyeni(uyeler: readonly ZincirUyesi[], sepette: bigint): bigint {
   const acik = uyeler.filter((u) => ISTEK_ACIK.includes(u.durum)).reduce((t, u) => { const k = binde(u.miktar) - u.gonderilen; return t + (k > 0n ? k : 0n); }, 0n);
   return acik > sepette ? acik - sepette : 0n;
+}
+// İptal görünen isteğin yerine açılan kalanlar varsa istek onların durumundadır: biri açıksa o, hepsi kapandıysa alınanların toplamı.
+export function iptalinDurumu(i: { durum: MalzemeIstegiDurumu; karsilanan: string | null }, kalanlar: readonly { durum: MalzemeIstegiDurumu; karsilanan: string | null }[]): { durum: MalzemeIstegiDurumu; karsilanan: string | null } {
+  const acik = kalanlar.find((x) => ISTEK_ACIK.includes(x.durum)), alinan = kalanlar.filter((x) => x.durum === 'teslim');
+  if (acik) return { durum: acik.durum, karsilanan: acik.karsilanan };
+  return alinan.length === 0 ? { durum: i.durum, karsilanan: i.karsilanan } : { durum: 'teslim', karsilanan: bindenMetin(alinan.reduce((t, x) => t + binde(x.karsilanan ?? '0'), 0n)) };
 }
 
 // Başkasının isteğini kim görür: depo hepsini; ötekiler kendi açtığını ve bir ucu kapsamındaki istasyonda olanı. istasyonlar null: kapsam sınırsız.

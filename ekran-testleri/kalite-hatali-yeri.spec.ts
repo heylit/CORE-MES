@@ -58,7 +58,7 @@ for (const buyuk of [false, true]) {
     await gonder.scrollIntoViewIfNeeded();
     await expect(gonder).toBeInViewport({ ratio: 1 });
     await gonder.click();
-    const kutu = page.getByRole('dialog', { name: 'Gönderiyor musun?' });
+    const kutu = page.getByRole('dialog', { name: 'Gönderiyor musunuz?' });
     await expect(kutu).toContainText('Karantina 1');
     expect(yazilan).toEqual([]);
     await kutu.getByRole('button', { name: 'Gönder', exact: true }).click();

@@ -211,7 +211,7 @@ describe('"Şimdi" satırındaki malzeme görevi (M6-M9)', () => {
     expect(document.querySelector('.tc-ay1-simdi')?.textContent ?? '').not.toContain('Malzeme');
     await adimBas('al');
     fireEvent.click(await within(await panel('Teslim al')).findByRole('button', { name: /^İste: Örnek çubuk/ }, uzun));
-    const kutu = await screen.findByRole('dialog', { name: 'Depodan istiyor musun?' }, uzun);
+    const kutu = await screen.findByRole('dialog', { name: 'Depodan istiyor musunuz?' }, uzun);
     expect(within(kutu).getByText('Örnek çubuk')).toBeTruthy();
     fireEvent.click(within(kutu).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
@@ -223,7 +223,7 @@ describe('"Şimdi" satırındaki malzeme görevi (M6-M9)', () => {
     await waitFor(async () => { const e = await adim('et'); expect([e.dataset['hal'], e.textContent]).toEqual(['simdi', expect.stringContaining('Teslim et')]); }, uzun);
     await adimBas('et');
     fireEvent.click(await within(await panel('Teslim et')).findByRole('button', { name: /^Teslim et: Örnek mil/ }, uzun));
-    expect(await screen.findByRole('dialog', { name: 'Teslim ediyor musun?' }, uzun)).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Teslim ediyor musunuz?' }, uzun)).toBeTruthy();
   }, 40000);
 
   it('malzeme okunamadıysa görev söylenmez, görünüm nedenini yazar (M5, M11)', async () => {

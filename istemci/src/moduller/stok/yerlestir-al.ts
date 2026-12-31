@@ -65,10 +65,3 @@ export function yerlestirGovdeleri(d: YerlestirDurumu): { govdeler: { sira: numb
   });
   return { govdeler, atlanan };
 }
-
-// Al (1916): malzeme ya da lot etiketi "ne", geri kalan her etiket "nereden" (istasyon ya da yer). Yeni malzeme okutulunca yer korunur.
-export interface AlKodlari { kod: string; yerKodu: string }
-export function alOkutmasi(k: AlKodlari, ham: string): AlKodlari {
-  const t = kodTuru(ham).tur;
-  return t === 'lot' || t === 'malzeme' ? { ...k, kod: ham.trim() } : { ...k, yerKodu: ham.trim() };
-}
