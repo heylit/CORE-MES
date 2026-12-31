@@ -64,7 +64,7 @@ export async function alternatifKartiAc(
     com: { ...comKopya, kod: `${ana.onek}1`, ad: alternatifKartAdi(typeof com['ad'] === 'string' ? com['ad'].trim() : '', etiket) },
   };
   const anahtar = katalogSunucuAnahtari('hammadde', kayit);
-  const var_ = anahtar ? await s.katalogAyniAnahtarli(db, anahtar, kimlik) : [];
+  const var_ = anahtar ? await s.katalogAyniAnahtarli(db, [anahtar], kimlik) : [];
   // Aynı nitelikli ve aynı işlemli kart varsa yeni kart açılmaz; bağı yoksa bağ kurulmaz (başka ailenin kartı olabilir), kart olduğu gibi
   // kullanılır. Anahtarı tutan ama işlemi tutmayan kart (ana kart dahil) kullanılmaz (S4).
   let mukerrer: string | null = null;

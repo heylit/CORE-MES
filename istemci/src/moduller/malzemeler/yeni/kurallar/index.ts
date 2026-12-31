@@ -130,7 +130,7 @@ function taslakla<T>(b: KuralBaglami, d: KartKaydi, f: (m: Motor, d: KartKaydi) 
 // Ayarla birleşmiş tanım tabloları; prototipte yerinde değiştirilen genel tabloların karşılığı. Ad prototipteki tablo adıdır.
 export const TANIM_ADLARI = [
   'FAMS', 'PROPS', 'SERTIFIKA', 'BIRIMLER', 'BIRIM_T', 'DOCTIPS', 'TOLP', 'HM_GRUP', 'SARF_KAT', 'DB_KAT', 'HZ_KAT', 'ALAN', 'FORMS', 'TURLER', 'KOD_TUR',
-  'ROLLER', 'YETKI', 'YETKI_AD', 'OPS', 'YM_TIP', 'KONTROL', 'STDS', 'CLS_STDS', 'SYS_TPL', 'MODS', 'INFO', 'LINFO', 'DEFBIRIM',
+  'ROLLER', 'YETKI', 'YETKI_AD', 'YM_TIP', 'KONTROL', 'STDS', 'CLS_STDS', 'SYS_TPL', 'MODS', 'INFO', 'LINFO', 'DEFBIRIM',
 ] as const;
 export type Tanimlar = { [A in (typeof TANIM_ADLARI)[number]]: Cekirdek[A] };
 

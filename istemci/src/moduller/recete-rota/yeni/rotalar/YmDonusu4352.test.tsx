@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { json, rrAc, sunucuKur, YONETICI, type Istek } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
-import { statuAdi, ymOlusturYolu } from './kurallar.ts';
+import { ymOlusturYolu } from './kurallar.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
@@ -25,12 +25,9 @@ const kur = (d = durum(), kisi = YONETICI) => sunucuKur(kisi, {
 const ac = (kod: string) => { rrAc(`/recete-rota/schema?urun=11&adim=o10&ciktiKod=${kod}`); };
 
 describe('4352 YM kartı oluştur: ad ve adres', () => {
-  it('statü adı OP numarası ve operasyondur; operasyonsuz adımda "Adım"', () => {
-    expect(statuAdi({ seq: 10 }, 'Tornalama')).toBe('OP 10 Tornalama');
-    expect(statuAdi({ seq: 30 }, null)).toBe('OP 30 Adım');
-    const q = new URLSearchParams(ymOlusturYolu({ id: '11', name: 'Örnek mil', code: 'MM-0001' }, { id: 'o30', seq: 30 }, null, '/recete-rota/schema').split('?').slice(1).join('?'));
-    expect(q.get('ad')).toBe('Örnek mil OP 30 Adım');
-    expect(q.has('op')).toBe(false);
+  it('5784: ad ürünün adıdır, operasyon ve numarası yazılmaz; dönüş adresi adımı taşır', () => {
+    const q = new URLSearchParams(ymOlusturYolu({ id: '11', name: 'Örnek mil', code: 'MM-0001' }, { id: 'o30' }, 'TRN', '/recete-rota/schema').split('?').slice(1).join('?'));
+    expect(Object.fromEntries(q)).toEqual({ tur: 'yarimamul', ad: 'Örnek mil', mamul: 'MM-0001', op: 'TRN', donus: '/recete-rota/schema?urun=11&adim=o30' });
   });
 });
 

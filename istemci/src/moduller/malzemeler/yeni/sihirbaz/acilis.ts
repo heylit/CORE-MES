@@ -104,6 +104,8 @@ export function kopyaTaslagi(kart: KatalogKarti, b: KuralBaglami): Acilis {
   delete d.rev;
   delete d.onay;
   delete d.mukerrerOnay;
+  // Karttan kalkan alan (5784): eski kartta durur, kopyaya görünmeden geçmez.
+  if (d.g) delete d.g.cikisOp;
   d.acManual = [false, false, false];
   delete d.com.tkod;
   delete d.com.ac1;

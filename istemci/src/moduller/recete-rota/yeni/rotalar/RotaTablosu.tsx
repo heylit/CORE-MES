@@ -6,6 +6,7 @@ import { FIRMADA_MUAYENE_ADI, MUAYENE_YAPAN_BOS, MUAYENE_YERI_BOS } from '#payla
 import { sayi } from '../bicim.ts';
 import { doluSatir } from './bekleyen.ts';
 import {
+  malzemeEki,
   acikDalMetni, acikRevizyon, adimAdi, adimCarpani, adimSuresi, catalFarki, ciktiAdaylari, ciktiEngeli, dalHatasi, disKontrolMu, fasonMu, icerideMi, islemSuresiBos, istasyonBos, kontrolOperasyonuMu, muayeneOperasyonuMu, REV_DURUMU,
   topluTasi, turKisa, type Adim, type Dugum, type Operasyon,
 } from './kurallar.ts';
@@ -127,7 +128,7 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
     };
   }, [h, k]);
   const kartOnerileri = useMemo(() => [...h.malzeme.values()].filter((m) => m.aktif !== false), [h]);
-  const girenOnerileri = useMemo(() => kartOnerileri.filter((m) => m.girdiOlabilir !== false && m.type !== 'hizmet').map((m): HucreOnerisi => ({ metin: m.code, ad: m.code, ek: m.name })), [kartOnerileri]);
+  const girenOnerileri = useMemo(() => kartOnerileri.filter((m) => m.girdiOlabilir !== false && m.type !== 'hizmet').map((m): HucreOnerisi => ({ metin: m.code, ad: m.code, ek: malzemeEki(m) })), [kartOnerileri]);
 
   // Boş satırın kimliği yazılınca adımın kimliği olur; kullanılmış kimlik bir daha boş satıra verilmez.
   const bosKimlikler = useRef(new Map<string, string>());
@@ -206,7 +207,7 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
     if (sutun === 'yer') return [...yerOnerileri.ic, ...(t.tur !== 'adim' ? [] : disKontrolOnerisi(h.op.get(t.adim.opId))).map((x) => ({ metin: x, ad: x })), ...yerOnerileri.fason];
     if (sutun === 'giren') return girenOnerileri;
     if (sutun !== 'cikti' || t.tur !== 'adim') return [];
-    return ciktiAdaylari(kartOnerileri, '', t.urunId, parcaBul(t.urunId)!.hal.adimlar, t.adim.id).filter((m) => ciktiEngeli(m, k.rotali) === null).map((m) => ({ metin: m.code, ad: m.code, ek: m.name }));
+    return ciktiAdaylari(kartOnerileri, '', t.urunId, parcaBul(t.urunId)!.hal.adimlar, t.adim.id).filter((m) => ciktiEngeli(m, k.rotali) === null).map((m) => ({ metin: m.code, ad: m.code, ek: malzemeEki(m) }));
   };
   const girenleriCevir = (t: TabloSatiri) => {
     if (t.tur !== 'adim') return;

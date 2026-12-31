@@ -61,6 +61,13 @@ describe('1879 çakışma kuralı, ekran tarafı', () => {
   }
 });
 
+test('5784 karttan kalkan alan çakışma ayarında seçili kalmışsa yok sayılır', () => {
+  const b = baglam('yarimamul', ['cikisOp', 'proje']);
+  const k = (id: string, proje: string) => kart(b, { tur: 'yarimamul', g: { proje }, com: { ad: id } as KartKaydi['com'] }, id);
+  expect(cakismaBosAlanlari(k('a', 'ORN-P'), b)).toEqual([]);
+  expect(benzerKartlar(k('a', 'ORN-P'), [k('x', 'orn-p')], b).map((r) => r.seviye)).toEqual(['ayni']);
+});
+
 // 4351: varsayılan kuralda kimlik alanı (resim no, müşteri, ERP, seri ...) normlanınca boşsa yoktur. "-", "—", "." gibi yer tutucu iki
 // kartı "aynı" yapmaz; sıradaki kurala geçilir. Sunucu eşi `sunucu/moduller/malzemeler/kart-kurallari.test.ts` (4351).
 describe('4351 yer tutucu kimlik, ekran tarafı (varsayılan kural)', () => {
@@ -80,6 +87,24 @@ describe('4351 yer tutucu kimlik, ekran tarafı (varsayılan kural)', () => {
   test('gerçek resim no ve revizyon aynı: aynı (değişmez)', () => {
     const r = sonuc(MM({ resim: 'ORN-TR 9', rev: 'A' }, 'Deneme bir'), MM({ resim: 'orn-tr-9', rev: 'a' }, 'Deneme iki'));
     expect(r.map((x) => [x.seviye, x.neden])).toEqual([['ayni', 'Aynı teknik resim ve revizyon']]);
+  });
+  test('5784 yarı mamulde parça tipi ayırır: aynı resim, müşteri no ya da ad, tip farklıysa benzer; tip aynıysa aynı', () => {
+    const YM = (g: Record<string, unknown>, tip: string): Kart => ({ ...MM({ ...g, tip }, 'Deneme'), tur: 'yarimamul' });
+    const T1 = 'Tornalanmış parça', T2 = 'Frezelenmiş parça';
+    for (const [g, neden] of [[{ resim: 'ORN-R1', rev: 'A', musteri: 'ORN-M1' }, 'Aynı teknik resim ve revizyon'], [{ musteri: 'ORN-M1' }, 'Aynı müşteri parça no'], [{}, 'Aynı ad']] as const) {
+      expect(sonuc(YM(g, T1), YM(g, T1)).map((r) => [r.seviye, r.neden])).toEqual([['ayni', neden]]);
+      expect(sonuc(YM(g, T1), YM(g, T2)).map((r) => [r.seviye, r.neden])).toEqual([['benzer', `${neden}; parça tipi farklı (${T2})`]]);
+    }
+    // Yarı mamule kendi resmi yazılmışsa aynı müşteri numarası onu aynı kart yapmaz; tip seçilmeden de aynı denmez.
+    const M1 = { rev: 'A', musteri: 'ORN-M1' };
+    expect(sonuc(YM({ ...M1, resim: 'ORN-R1' }, T1), YM({ ...M1, resim: 'ORN-R2' }, T1)).map((r) => r.seviye)).toEqual(['benzer']);
+    expect(sonuc(YM({ ...M1, resim: 'ORN-R1' }, ''), YM({ ...M1, resim: 'ORN-R1' }, T1)).map((r) => r.neden)).toEqual([`Aynı teknik resim ve revizyon; parça tipi seçilmedi (bu kartın tipi ${T1})`]);
+    // Ait olduğu mamul kimliğe girmez: resim, revizyon ve tip aynıysa aynı karttır.
+    expect(sonuc(YM({ ...M1, resim: 'ORN-R1', mamul: 'MM-ORN-1' }, T1), YM({ ...M1, resim: 'ORN-R1' }, T1)).map((r) => r.seviye)).toEqual(['ayni']);
+    const b = baglam('yarimamul', ['_varsayilan']);
+    const k = (x: Kart) => kartAnahtari(kart(b, x, 'a'), b);
+    expect([k(YM({ resim: 'ORN-R1', rev: 'A' }, T1)), k(YM({ musteri: 'ORN-M1' }, T1)), k(YM({ resim: 'ORN-R1', rev: 'A' }, ''))]).toEqual(['YM|R|ornr1|a|tornalanmışparça', 'YM|M|ornm1|tornalanmışparça', 'YM|R|ornr1|a']);
+    expect(k({ ...MM({ resim: 'ORN-R1', rev: 'A', tip: T1 }, 'Deneme') }), 'mamulde tip kimliğe girmez').toBe('MM|R|ornr1|a');
   });
   test('yalnız revizyon aynı, resim no farklı: uyarı yok', () => {
     expect(sonuc(MM({ resim: 'ORN-R1', rev: 'A' }, 'Deneme bir'), MM({ resim: 'ORN-R2', rev: 'A' }, 'Deneme iki'))).toEqual([]);

@@ -112,6 +112,8 @@ export interface Alan {
   ph?: string;
   u?: string;
   opts?: string[];
+  // Uzun seçenek listesinin grupları (`one`: seçim yokken açık duran); ayarda eklenen seçenek "Eklenen" grubunda çıkar.
+  gruplar?: { ad: string; opts: string[]; one?: boolean }[];
   oneri?: (string | number)[];
   // Malzeme ayarı uygulanmadan önceki seçenekler (ayar geri alınınca bunlara döner).
   _tOpts?: string[];
