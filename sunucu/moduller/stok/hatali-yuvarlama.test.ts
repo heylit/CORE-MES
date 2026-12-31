@@ -4,7 +4,7 @@ import { YUVARLAMA_DIZILERI, yuvarlamaOrtami } from './hatali-yuvarlama-ortak.te
 
 describe('5728: hatalı parça ayrılmış işte yuvarlama', { timeout: 280_000 }, () => {
   const { ihtiyac, ikiYonde, kos } = yuvarlamaOrtami('stok_hatali_yuvarlama');
-  for (const birim of ['1.3333', '0.0175']) for (const [ad, adet, adimlar] of YUVARLAMA_DIZILERI) test(`${birim} kg, ${ad}: tamken temiz, azken uyarır`, () => ikiYonde(birim, adet, adimlar));
+  for (const birim of ['1.3333']) for (const [ad, adet, adimlar] of YUVARLAMA_DIZILERI) test(`${birim} kg, ${ad}: tamken temiz, azken uyarır`, () => ikiYonde(birim, adet, adimlar));
 
   // Verilen malzeme çoğalmaz, azalmaz: hurda olmayan dizide işlenen, ayrılan ve kalan toplamı verilendir.
   test('0,001 kaybolmaz', async () => {

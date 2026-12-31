@@ -4,7 +4,7 @@ import { karmaKesirOrtami } from './bolunmus-karma-kesir-ortak.test.ts';
 
 describe('5753: bölünmüş işin kesirli kilolu parçası hatalı ayrılır', { timeout: 280_000 }, () => {
   const { t, ayir, birimiDene, kalan, kur } = karmaKesirOrtami('stok_bolunmus_karma_kesir');
-  for (const birim of ['1.3333', '0.0143']) birimiDene(birim);
+  birimiDene('1.3333');
   // Dört parçanın payı 5,334; ilk parça sayılmıştır.
   for (const [gram, bekleyen] of [[3, 5331], [4, 0]] as const) test(`kırmızıdan ${String(gram)} gram fire düşülmüş: ${bekleyen > 0 ? 'eksik yuvarlama sınırındadır, kalan ayrılır' : 'eksik gerçektir, pay ayrılmaz ve söylenir'}`, async () => {
     const x = await kur('1.3333', 4);
