@@ -21,6 +21,8 @@ import { lotlarinRedPaylari } from './uygunsuzluk-karari.ts';
 interface LotUcu { id: number; lotNo: string; uretimEmriId: number }
 // 5563: payı hatalı kaydı tutar; bölünen kaydınki eskisinden devralınır.
 interface HataliTutmasi { kayitId: number; eskiKayitId?: number }
+export const hataliTutmasiniYaz = (db: Db, { kayitId, eskiKayitId, ...h }: HataliTutmasi & { hareketId: number; kisiId: number }): Promise<boolean> =>
+  (eskiKayitId === undefined ? tutmaHareketiniYaz(db, { ...hataliKaydi(kayitId), olay: 'tut', ...h }) : tutmayiDevret(db, { ...h, eski: hataliKaydi(eskiKayitId), yeni: hataliKaydi(kayitId) }));
 
 export const hataliPayiYok = (lotNo: string, kaynakNo: string): string => `${lotNo} stoksuz doğdu: ${kaynakNo} lotunun bu istasyonda boşta parçası yok.`;
 
@@ -52,8 +54,7 @@ export async function payiLotaTasi(db: Db, kisiId: number, hedef: LotUcu, kaleml
       malzemeId: t.malzemeId, konumId: t.konumId, kaynakParti: t.partiId, hedefParti, miktar: bindenMetin(t.miktar), uretimEmriId: hedef.uretimEmriId,
       ...(aciklama === undefined ? { lotNo: hedef.lotNo } : { aciklama }), statuId: t.statuId, kalite: t.kalite, ...ek,
     });
-    if (tutan?.eskiKayitId !== undefined) await tutmayiDevret(db, { hareketId, kisiId, eski: hataliKaydi(tutan.eskiKayitId), yeni: hataliKaydi(tutan.kayitId) });
-    else if (tutan !== undefined) await tutmaHareketiniYaz(db, { ...hataliKaydi(tutan.kayitId), olay: 'tut', hareketId, kisiId });
+    if (tutan !== undefined) await hataliTutmasiniYaz(db, { ...tutan, hareketId, kisiId });
   }
 }
 

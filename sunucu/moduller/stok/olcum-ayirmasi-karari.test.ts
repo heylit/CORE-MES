@@ -6,7 +6,7 @@ import type { HataliKarari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { basOperasyonOrtami } from './bas-operasyon-ortak.test.ts';
 import { hataliPayiniAyir } from './servis/kaliteye-teslim.ts';
-import { tutanlarTamam } from './tutan-olcum-ortak.test.ts';
+import { dilimleriGuncelle, tutanlarTamam } from './tutan-olcum-ortak.test.ts';
 import type { Emir, Kayit } from './karar-eksisi-ortak.test.ts';
 
 describe('5642 ölçümle ayrılan hatalı parçanın kararı (gerçek PostgreSQL)', { timeout: 380_000 }, () => {
@@ -63,6 +63,10 @@ describe('5642 ölçümle ayrılan hatalı parçanın kararı (gerçek PostgreSQ
       assert.deepEqual([(await halde(10)).slice(0, 2), (await halde(10))[2]], [[6, 2], ilk === 'red' ? 1 : 0]);
       await kararVer(k, son, { adet: 2, beklenenAdet: 2 });
       assert.deepEqual([await halde(10), await halde(20)], [[6, 0, red, 0], [3 - red, 0, 0, 0]]);
+      // 5563: kırmızıyı, bekleyenin bölündüğü kayıt değil reddedilen kayıt tutar.
+      const redli = (await o().vt.tek<{ id: string }>("SELECT id::text AS id FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1 AND karar = 'red'", [e.id]))!.id;
+      await dilimleriGuncelle(o());
+      assert.deepEqual(await o().vt.sorgu("SELECT DISTINCT x->>'kayit' AS id FROM stok_tutan_dilim d, jsonb_array_elements(d.tutanlar) x WHERE d.kalite_durumu = 'red' AND x->>'tur' = 'hatali' AND d.malzeme_id = (SELECT max(malzeme_id) FROM stok_hareketi WHERE uretim_emri_id = $1 AND kaynak_kalite_durumu = 'karar_bekliyor')", [e.id]), [{ id: redli }]);
       // Reddedilen, işin ayrılanında kalmaz (135).
       if (!('lotlu' in lotlu)) assert.equal((await o().vt.tek<{ m: number }>('SELECT sum(miktar)::int AS m FROM stok_rezerve WHERE uretim_emri_id = $1', [e.id]))!.m, 9 - red);
     });
