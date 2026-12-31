@@ -6,8 +6,8 @@ import { altParcaIletileri, altParcaPaylari, kullanilabilirMi } from '../alis-si
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { lotDogmazNedeni } from '../uretim-lotu-kurallar.ts';
+import { eksidenDuran } from './alt-parca-bugun.ts';
 import { altIsleri, besleyeninPartisiMi, reddedilensiz } from './girdi-kaynaklari.ts';
-import { isinEksisi } from './isin-payi.ts';
 
 type Paylar = ReturnType<typeof altParcaPaylari>;
 // İstasyona taşınmadan sayılan alt parça lotsuz eksiye düşer; kararı alt işte duran parçadan bilinir. null: malzeme bir alt işin ürünü değil.
@@ -19,7 +19,7 @@ export async function teslimsizAltParca(db: Db, g: { uretimEmriId: number; konum
   if (altIsler.length === 0) return null;
   const duranlar = await reddedilensiz(db, g.malzemeId, null, await sorgular.besleyeninDuranlari(db, g.malzemeId, altIsler, g.konumId));
   if (duranlar.every((d) => d.kaliteDurumu === 'serbest')) return [{ kalite: 'serbest', miktar: eksik }];
-  const onceki = await isinEksisi(db, { malzemeId: g.malzemeId, statuId: null }, { is: g.uretimEmriId, kok: g.uretimEmriId, uyeler, koku: () => Promise.resolve((e) => (uyeler.includes(e) ? g.uretimEmriId : e)) });
+  const onceki = await eksidenDuran(db, uyeler, g.malzemeId);
   return altParcaPaylari(duranlar.map((d) => ({ kalite: d.kaliteDurumu, miktar: binde(d.serbest) })), onceki, eksik);
 }
 

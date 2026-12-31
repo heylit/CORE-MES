@@ -36,6 +36,13 @@ describe('alt parçanın kararı, ayrı kaydı olan parça', { timeout: 280_000 
       assert.deepEqual(iz, ['1', '0/0/6/0', '5/0/1/0', sonra]);
     });
   }
+  // Alt işte 5 (4) parça varken 6 sayılır; azaltılan bekleyen ya da reddedilen parça yeniden sayılınca yine kendisidir.
+  for (const lotlu of [true, false]) for (const [saglam, dizi, beklenen] of [
+    [2, 'u10+2 u20+2 u30+2 u10+4 u20+3 u30+3 u10-1 u10+1 u20+1 G u30+1', '2/0/4/0'],
+    [3, 'u10?2 Aret Uonay u10+4 u20+2 u30+2 u20+1 u10-2 u10+2 u20+2 u30+3 u20+1 u30+1', '3/0/0/3'],
+  ] as const) test(`azaltılıp yeniden sayılan, lot akışı ${lotlu ? 'açık' : 'kapalı'}: ${dizi}`, async () => {
+    assert.equal((await kos(await t.kur(lotlu, saglam), dizi)).split(' ')[0], beklenen);
+  });
   for (const karar of ['onay', 'ret']) test(`K19: ürünün lotunda açık uygunsuzluk varken alt parçaya ${karar}`, async () => {
     const c = await t.kur(true, 0);
     await kos(c, 'G u10+6 u20+6 u30+6');

@@ -1180,7 +1180,7 @@ export const altParcaAlinanlari = (db: Db, emirler: readonly number[], malzemeId
      SELECT uretim_emri_id, is_emri_id, NULL::int AS hedef, parti_id, alinan, miktar FROM h
       WHERE tur = 'cikis' AND cikis_nedeni = 'uretime_sarf' AND kaynak_statu_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
      UNION ALL SELECT uretim_emri_id, NULL, hedef_statu_id, parti_id, alinan, miktar FROM h WHERE tur = 'transfer' AND kaynak_statu_id IS NULL AND hedef_statu_id IS NOT NULL
-     UNION ALL SELECT uretim_emri_id, NULL, kaynak_statu_id, parti_id, hedef_kalite_durumu, -miktar FROM h WHERE tur = 'transfer' AND kaynak_statu_id IS NOT NULL AND hedef_statu_id IS NULL
+     UNION ALL SELECT uretim_emri_id, NULL, kaynak_statu_id, parti_id, CASE WHEN parti_id IS NULL AND hedef_kalite_durumu = 'serbest' THEN kaynak_kalite_durumu ELSE hedef_kalite_durumu END, -miktar FROM h WHERE tur = 'transfer' AND kaynak_statu_id IS NOT NULL AND hedef_statu_id IS NULL
    ) SELECT uretim_emri_id::int AS "emirId", is_emri_id::int AS "isEmriId", hedef::int AS "hedefStatuId", parti_id::int AS "partiId", alinan AS kalite, sum(miktar)::text AS miktar
        FROM x GROUP BY 1, 2, 3, 4, 5 HAVING sum(miktar) <> 0 ORDER BY 1, 2, 3, 4`, [[...emirler], malzemeId]);
 // İşlerin kararını beklerken aldığı statüsüz malzemeler (ham madde, alt parça).

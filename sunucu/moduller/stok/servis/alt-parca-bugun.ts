@@ -12,6 +12,7 @@ const topla = <T>(l: readonly T[], f: (x: T) => bigint): bigint => l.reduce((t, 
 const enAzi = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const sifirdan = (x: bigint): bigint => (x < 0n ? 0n : x);
 const ISIN_KARARLARI = [sorgular.URETIM_SAYIMI, KALITE_KARARI, OLCUM_KARARI];
+const KALITELER = ['karar_bekliyor', 'red', 'sartli', 'serbest'] as const;
 type Kaliteler = Record<KaliteDurumu, bigint>;
 const kaliteleri = (l: readonly { kalite: KaliteDurumu; miktar: string }[]): Kaliteler => {
   const k: Kaliteler = { serbest: 0n, sartli: 0n, karar_bekliyor: 0n, red: 0n };
@@ -51,18 +52,21 @@ async function altIsinKarari(db: Db, malzemeId: number, altIsler: readonly numbe
   return sonuc;
 }
 
-// Taşınmadan sayılanın eksisi sonradan kapandıysa yerine gelen parça kendi kalitesiyle yazılmıştır; kapanan önce kararını bekleyendir.
+// Taşınmadan sayılanın eksisi sonradan kapandıysa yerine gelen parça kendi kalitesiyle yazılmıştır; sayımı azaltılan, karardan sonraki kalitesiyle döner.
+// İkisinde de düşülen önce kararını bekleyendir.
 function acikKalan(k: Kaliteler): Kaliteler {
   const sonuc = { ...k };
-  let kapanan = sifirdan(-k.serbest);
-  sonuc.serbest = sifirdan(k.serbest);
-  for (const ne of ['karar_bekliyor', 'red', 'sartli'] as const) {
+  let kapanan = 0n;
+  for (const ne of KALITELER) { kapanan += sifirdan(-k[ne]); sonuc[ne] = sifirdan(k[ne]); }
+  for (const ne of KALITELER) {
     const d = enAzi(sonuc[ne], kapanan);
     sonuc[ne] -= d;
     kapanan -= d;
   }
   return sonuc;
 }
+// Taşınmadan sayılmış, parçası hâlâ gelmemiş olan; yazıldığı kaliteyle.
+export const eksidenDuran = async (db: Db, emirler: readonly number[], malzemeId: number): Promise<Kaliteler> => acikKalan(kaliteleri((await sorgular.altParcaAlinanlari(db, emirler, malzemeId)).filter((x) => x.partiId === null)));
 // İşlerin bir alt parçadan aldığı; karar bölünmenin bütün işlerinin aldığı üstünden okunur, işlere aldıkları sırayla düşer.
 export async function altParcaGirdileri(db: Db, emirler: readonly number[], malzemeId: number, altIsler: readonly number[]): Promise<AltParcaGirdisi[]> {
   const aile = [...new Set([...emirler, ...(await bolunmeAilesi(db, emirler[0]!)).map((x) => x.emirId)])];

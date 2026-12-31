@@ -34,13 +34,21 @@ export function altParcaSona<T extends Satir>(satirlar: readonly T[], g: { altIs
   return { once: satirlar.filter((x) => !sonda(x)), sona: satirlar.filter(sonda).sort((a, b) => KALITE_SIRASI[a.kaliteDurumu] - KALITE_SIRASI[b.kaliteDurumu]) };
 }
 // Yerinde bulunamayan alt parçanın kararı, alt işin başka yerde duran parçasındandır: önce sağlam, sonra şartlı, kararı beklenen, reddedilen. onceki: aynı
-// yoldan daha önce sayılmış olan. Alt işte karşılığı olmayan sağlam sayılır.
-export function altParcaPaylari(duranlar: readonly { kalite: KaliteDurumu; miktar: bigint }[], onceki: bigint, eksik: bigint): { kalite: KaliteDurumu; miktar: bigint }[] {
-  const paylar: { kalite: KaliteDurumu; miktar: bigint }[] = [];
-  let atla = onceki, kalan = eksik;
+// yoldan daha önce sayılmış olan, yazıldığı kaliteyle; sayımı azaltılan parça sıranın ortasından eksilmiş olabilir. Alt işte karşılığı olmayan sağlam sayılır.
+const PAY_SIRASI = ['serbest', 'sartli', 'karar_bekliyor', 'red'] as const;
+export function altParcaPaylari(duranlar: readonly { kalite: KaliteDurumu; miktar: bigint }[], onceki: Record<KaliteDurumu, bigint>, eksik: bigint): { kalite: KaliteDurumu; miktar: bigint }[] {
+  const paylar: { kalite: KaliteDurumu; miktar: bigint }[] = [], acik = { serbest: 0n, sartli: 0n, karar_bekliyor: 0n, red: 0n };
   const enAz = (a: bigint, b: bigint): bigint => (a < b ? a : b);
-  for (const kalite of ['serbest', 'sartli', 'karar_bekliyor', 'red'] as const) {
-    const duran = duranlar.reduce((t, d) => (d.kalite === kalite ? t + d.miktar : t), 0n), atlanan = enAz(atla, duran), miktar = enAz(kalan, duran - atlanan);
+  for (const d of duranlar) acik[d.kalite] += d.miktar;
+  // Sağlam sayılıp karşılığı bulunmayan alt işte hiç yoktu, duranı eksiltmez; ötekilerin kalitesi sonradan kararla değişmiştir.
+  let atla = 0n, kalan = eksik;
+  for (const kalite of PAY_SIRASI) {
+    const m = enAz(onceki[kalite], acik[kalite]);
+    acik[kalite] -= m;
+    if (kalite !== 'serbest') atla += onceki[kalite] - m;
+  }
+  for (const kalite of PAY_SIRASI) {
+    const atlanan = enAz(atla, acik[kalite]), miktar = enAz(kalan, acik[kalite] - atlanan);
     atla -= atlanan; kalan -= miktar;
     if (miktar > 0n) paylar.push({ kalite, miktar });
   }
