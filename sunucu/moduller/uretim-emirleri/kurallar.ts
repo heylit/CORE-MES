@@ -2568,7 +2568,9 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
   const hedef = emrinIsEmirleri.find((x) => x.sira === sira);
   const sonra = (x: BeklemeAdimi): number =>
     o.yalnizMuayene || (o.motorda === true && rotada(x) && (x.durum !== 'tamam' || (rotada(hedef) && o.bitenKalani !== true))) ? 0 : adimBeklemesiGun(x, simdi);
-  const bekleme = (a: Pick<BeklemeAdimi, 'sira' | 'onculler'>): number => Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => sonra(x) + oncul(x)));
+  // Başlamış fason (yolda) önündeki bitmiş işin kalan beklemesini beklemez.
+  const bekleme = (a: Pick<BeklemeAdimi, 'sira' | 'onculler'>, basladi = false): number =>
+    Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => (basladi && x.durum === 'tamam' ? 0 : sonra(x)) + oncul(x)));
   const oncul = (x: BeklemeAdimi): number => {
     // Otomatik GKK plana girmez (süresiz, kaynaksız): fasonun beklemesi arkasındaki adıma geçer.
     if (x.tur !== undefined && otomatikGkkMi({ tur: x.tur, ekAciklama: x.ekAciklama ?? null })) return bekleme(x);
@@ -2595,10 +2597,10 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
     const gelis = simdi === undefined ? null : siparisGelisi(x);
     // 5186: geçmiş dönüş günü tutamaz, fasonun kendi süresi sayılır. Firmadaki parçada gün ancak bitince geçmiştir.
     const tutar = gelis !== null && (gelis > simdi! || (x.baslama != null && tesisGunu(new Date(simdi!)) <= tesisGunu(new Date(gelis))));
-    if (tutar) return Math.max(0, gelis - simdi!) / GUN_MS + kontrol + bekleme(x);
+    if (tutar) return Math.max(0, gelis - simdi!) / GUN_MS + kontrol + bekleme(x, !!x.baslama);
     const sure = x.terminGun ?? (x.fasonFirmaId === null ? null : tahmin({ sira: x.sira, fasonFirmaId: x.fasonFirmaId })) ?? varsayilanGun;
     const gecen = simdi !== undefined && x.baslama ? Math.max(0, (simdi - Date.parse(x.baslama)) / GUN_MS) : 0;
-    return Math.max(0, sure + kontrol - gecen) + bekleme(x);
+    return Math.max(0, sure + kontrol - gecen) + bekleme(x, !!x.baslama);
   };
   return bekleme(hedef ?? { sira });
 }

@@ -193,6 +193,7 @@ import {
   arsivdeFasonDonusuAcik,
   ayriIlerleyenAdet,
   beklemeBitisi,
+  adetOnculleri,
   beklemeKalaniSaat,
   bilesenOlabilirMi,
   birlesmeBeklemeIhlali,
@@ -1507,6 +1508,12 @@ async function gidenAdetler(db: Db, isEmirleri: readonly IsEmriSatiri[]): Promis
   return new Map([...grupla(await s.fasonHareketleriGetir(db, idler), (h) => h.isEmriId)].map(([id, h]) => [id, fasonOzeti(h).gonderilen]));
 }
 
+// Ardındaki bütün işler bitmiş ya da başlamış fasonsa parça beklemeyi geçmiştir; kalan bekleme sayılmaz (5798).
+const parcasiYolda = (emrin: readonly IsEmriSatiri[], adim: IsEmriSatiri): boolean => {
+  const ardillar = emrin.filter((x) => adetOnculleri(emrin, x).some((o) => o.id === adim.id));
+  return ardillar.some((x) => x.durum !== 'tamam') && ardillar.every((x) => x.durum === 'tamam' || (fasonMu(x) && x.baslama !== null));
+};
+
 export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Promise<EmirDilimiSatiri[]> {
   const emirler = await dilimEmirleri(db, secim);
   const isEmirleri = await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, emirler.map((e) => e.id)), (i) => i.uretimEmriId);
@@ -1544,7 +1551,7 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Pro
       ...(i.kontrolDisi ? { kontrolDisi: true as const, disKontrolGecenGun: disKontrolGecenGun(emreGore.get(e.id) ?? [], i, simdi) } : {}),
       ...((g) => (g === null ? {} : { fasonGidis: g }))(fasonGidisleri.get(i.id) ?? null),
       ...((n) => (n > 0 ? { fasonGiden: n } : {}))(fasonGidenleri.get(i.id) ?? 0),
-      ...((k) => (k === null ? {} : { beklemeKalanSaat: k }))(beklemeKalaniSaat(i, simdi)), beklemeDk: i.beklemeDk,
+      ...((k) => (k === null || parcasiYolda(emreGore.get(e.id) ?? [], i) ? {} : { beklemeKalanSaat: k }))(beklemeKalaniSaat(i, simdi)), beklemeDk: i.beklemeDk,
     })),
   }]));
 }
