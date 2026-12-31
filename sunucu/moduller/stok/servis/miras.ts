@@ -192,8 +192,7 @@ export async function mirastaKabulEdilen(
     const kabul = mirasEksigi({ ...await mirasHali(db, y, k.malzemeId, k.statuId, k.hedefStatuId, k.miras), oncekiIstenen: await mirastanOncekiIstenen(db, y, k.miras, k.miktar) + yazilan });
     return kabul < eksik ? kabul : eksik;
   }
-  const kabul = eksik - await hesapKapsaminda(db, () => duranPay(db, y, { ...k, miras: k.miras! }, eksik)) - await sayilacakPay(db, y, k.miras, k.malzemeId, k.statuId)
-    - (y.parcaninAdimi === undefined || k.statuId === null ? 0n : (await kararlarinEksisi(db, y.uretimEmriId, k.malzemeId, k.statuId)).oteki);
+  const kabul = eksik - await hesapKapsaminda(db, () => duranPay(db, y, { ...k, miras: k.miras! }, eksik)) - await kararinBekledigi(db, y, k.miras, k.malzemeId, k.statuId);
   if (kabul <= 0n) return 0n;
   const aile = (await bolunmeAilesi(db, y.uretimEmriId)).map((a) => a.emirId);
   const kart = await malzemeOzeti(db, k.malzemeId);
@@ -215,12 +214,14 @@ async function oncekiAdimdaki(db: Db, emir: number, opNo: number): Promise<{ top
   }
   return { toplam, sayilacak, hedefler };
 }
-// Sayılacak adet kadarı eksiye yazılır, operasyon sayılınca kapanır (5732).
-async function sayilacakPay(db: Db, y: UretimYazimi, miras: PlanMirasi, malzemeId: number, statuId: number | null): Promise<bigint> {
+// Kararın kabul edilmeyip eksiye yazılan payı: sayılacak adet kadarı, operasyon sayılınca kapanır (5732), ve ailedeki öteki kararların açık eksisi.
+// İkisi birlikte stoktan gelecek olanı aşmaz: aşan, elle verilenle yapılan parçadır, eksisi kapanmazdı.
+async function kararinBekledigi(db: Db, y: UretimYazimi, miras: PlanMirasi, malzemeId: number, statuId: number | null): Promise<bigint> {
   if (y.parcaninAdimi === undefined) return 0n;
   const { sayilacak } = await oncekiAdimdaki(db, y.parcaninAdimi.uretimEmriId, miras.opNo);
-  if (sayilacak <= 0n) return 0n;
-  const pay = birikimliMiktar(sayilacak, 0n, miras.miktar, miras.bolen, miras.oran), stoktan = await stoktanGelecek(db, { kol: y.uretimEmriId, parti: y.parcaninAdimi.uretimEmriId }, malzemeId, statuId);
+  const pay = (sayilacak <= 0n ? 0n : birikimliMiktar(sayilacak, 0n, miras.miktar, miras.bolen, miras.oran))
+    + (statuId === null ? 0n : (await kararlarinEksisi(db, y.uretimEmriId, malzemeId, statuId)).oteki);
+  const stoktan = pay <= 0n ? null : await stoktanGelecek(db, { kol: y.uretimEmriId, parti: y.parcaninAdimi.uretimEmriId }, malzemeId, statuId);
   return stoktan === null ? pay : enAzi(pay, stoktan);
 }
 // Ailede ayrılan parçalara verilen kararların bu hâlde açık eksisi: işin kendi ayırdıklarının dışındakiler (oteki). kendiKollari: işin ayırdıkları.
