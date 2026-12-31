@@ -25,6 +25,8 @@ test.describe('4094 Mal kabul formu', () => {
     await ayrinti.locator('summary').click();
     await expect(sertifika.getByRole('button', { name: 'Dosya seç' })).toBeVisible();
     await expect(sertifika.locator('input[type=file]')).toBeHidden();
+    // 5823: tablette ve telefonda ambalaj parmakla seçilir.
+    if (genislik < 1280) for (const d of await form.getByRole('group', { name: 'Ambalaj tipi' }).first().getByRole('button').all()) expect((await d.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const ust = async (ad: string) => (await form.getByLabel(ad, { exact: true }).boundingBox())?.y ?? -1;
     if (genislik >= 1024) {
       expect(await ust('İrsaliye no')).toBe(await ust('Tür'));

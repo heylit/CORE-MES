@@ -1098,6 +1098,12 @@ button.tc-stok-bekleyen { cursor: pointer; }
   :is(.tc-stok-depo-isleri, .tc-stok-istek-listesi) .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sag { position: sticky; }
   :is(.tc-stok-depo-isleri, .tc-stok-istek-listesi) .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-sabit-sag { right: 0; z-index: 3; }
 }
+/* 5823: dar tabloda satırın başı; ad kesilmez, alt satıra iner. */
+.tc-stok-dar-is { display: grid; gap: var(--b-1); inline-size: 11rem; white-space: normal; overflow-wrap: anywhere; }
+.tc-stok-dar-is > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-2); }
+.tc-stok-dar-is b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tc-stok-dar-is small { color: var(--muted); font-size: var(--yazi-s); }
+.tc-stok-dar-is .tc-stok-dar-no { font-family: var(--font-mono); }
 
 /* 4489: Elimdekiler kartları. Kartta ne, kaç, durum ve tek eylem; ayrıntı katlı. Bölümler başlıklı. */
 .tc-stok-elimde-bolum { display: grid; gap: var(--b-2); }
@@ -1231,6 +1237,7 @@ button.tc-stok-bekleyen { cursor: pointer; }
 .tc-stok-mk-form .tc-stok-ambalaj { display: inline-flex; align-items: center; gap: var(--b-2); padding: var(--b-1) var(--b-3); border-radius: var(--yari-3); }
 .tc-stok-mk-form .tc-stok-ambalaj .tc-pk { inline-size: 26px; block-size: 20px; margin: 0; }
 .tc-stok-mk-form .tc-stok-ambalaj strong { font-size: var(--yazi-s); font-weight: 600; }
+@media (max-width: 1279px) { .tc-stok-mk-form .tc-stok-ambalaj { min-block-size: var(--dokunma); } }
 .tc-stok-irsaliye-sade .tc-stok-irsaliye-baslik { font-size: var(--yazi-s); color: var(--muted); font-weight: 500; }
 
 /* 4560 D3: sipariş bağı bekleyen fason dönüşü; emir ve OP üstte, firma ve tarih altta soluk. */
