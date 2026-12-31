@@ -2,10 +2,12 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma } from '#cekirdek/hata.ts';
 import type { SmartesGonderCevabi, SmartesGonderimHali, SmartesGonderimOnizlemesi } from '#paylasilan/sozlesme/smartes-elle-gonderim.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
-import { type EmirAdimi, emirAdimlari, emirNolari, gizliAdimlar, isEmriOzetleri, smartesKaynakliEmirler } from '../../uretim-emirleri/disari.ts';
+import { makineler } from '../../istasyonlar/disari.ts';
+import { malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { type EmirAdimi, emirAdimlari, emirMalzemeleri, emirNolari, gizliAdimlar, isEmriOzetleri, smartesKaynakliEmirler } from '../../uretim-emirleri/disari.ts';
 import type { SmartesIstemcisi } from '../istemci.ts';
 import { ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimDurduMu, smartesIsEmriNo, SURE_AYARI, PROJE_AYARI } from '../kurallar.ts';
-import { baglantiDurumu, farkGunu, type GidecekAday, gidecekIsEmirleri, gonderimDegeri } from '../servis.ts';
+import { altParcaAdimlari, baglantiDurumu, farkGunu, type GidecekAday, gidecekIsEmirleri, gonderimDegeri } from '../servis.ts';
 import { gidenSatirlari, type GidenSatiri } from '../sorgular.ts';
 import { smartesTarihi } from '../soap.ts';
 import { adimGidebilirMi, anaFarkVar, elleMi, GONDERIM_KIPI_AYARI, gonderimFarklari, type GonderimFarki } from './kurallar.ts';
@@ -17,6 +19,7 @@ import { acikKapatmalar } from '../kapatma/sorgular.ts';
 import { acikIstekler, denemeyiSifirla, istekYaz } from './sorgular.ts';
 
 type Adim = SmartesGonderimOnizlemesi['adimlar'][number];
+type AdimHali = Omit<Adim, 'parca' | 'makineler'>;
 const ALINMIS = 'SmartES\'ten alınan emir SmartES\'e gönderilmez';
 const KARAR_BEKLER = 'Parçanın kalite kararı bekleniyor';
 
@@ -30,9 +33,9 @@ export function gitmezNedeni(a: EmirAdimi): string {
   return 'İstasyonun SmartES kodu yok';
 }
 
-function adimHali(a: EmirAdimi, aday: GidecekAday | undefined, g: GidenSatiri | null, istek: boolean, o: { bugun: string; sureAcik: boolean; elle: boolean; engel: string | null }): Adim {
+function adimHali(a: EmirAdimi, aday: GidecekAday | undefined, g: GidenSatiri | null, istek: boolean, o: { bugun: string; sureAcik: boolean; elle: boolean; engel: string | null }): AdimHali {
   const smartesNo = g !== null && (g.ozet !== null || g.durum !== 'hata') ? g.smartesIsEmriNo : null;
-  const sonuc = (hal: SmartesGonderimHali, farklar: readonly GonderimFarki[] = [], neden: string | null = null): Adim => ({
+  const sonuc = (hal: SmartesGonderimHali, farklar: readonly GonderimFarki[] = [], neden: string | null = null): AdimHali => ({
     isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, hal, smartesNo, farklar: farklar.map(({ alan, eski, yeni }) => ({ alan, eski, yeni })), neden,
   });
   if (g !== null && g.durum !== 'kapandi' && eskiBicimOzetMi(g.ozet)) return sonuc('gitmez', [], ESLESMEMIS_ILETISI);
@@ -57,10 +60,13 @@ async function adimHalleri(db: Db, emirIdleri: readonly number[], simdi: Date): 
   const emirler = new Set(emirIdleri.filter((id) => !smartesten.has(id)));
   const gizli = await gizliAdimlar(db, [...emirler]);
   const adimlar = (await emirAdimlari(db, [...emirler])).filter((a) => !gizli.has(a.isEmriId));
+  const parcalar = await altParcaAdimlari(db, adimlar);
+  const kartlar = await malzemeOzetleri(db, [...parcalar.values()].map((p) => p.malzemeNo));
   const bugun = smartesTarihi(simdi).slice(0, 10);
   const elle = elleMi(await sistemAyariOku(db, GONDERIM_KIPI_AYARI));
   const sureAcik = (await sistemAyariOku(db, SURE_AYARI)) === true;
   const adaylar = new Map((await gidecekIsEmirleri(db, bugun, sureAcik, (await sistemAyariOku(db, PROJE_AYARI)) === true, emirler)).map((i) => [i.isEmriId, i]));
+  const makineAdlari = new Map((await makineler(db, { pasiflerDahil: true })).map((m) => [m.id, m.ad]));
   const idler = adimlar.map((a) => a.isEmriId);
   const gidenler = new Map((await gidenSatirlari(db, idler)).map((g) => [g.isEmriId, g]));
   const istekler = await acikIstekler(db, idler);
@@ -77,16 +83,26 @@ async function adimHalleri(db: Db, emirIdleri: readonly number[], simdi: Date): 
     const k = kopuk.get(id);
     return k?.acik === true && k.smartesNo === no ? KOPAN_ACIK : cakisan.has(id) ? numaraBaskasindaIletisi(no) : null;
   };
-  return adimlar.sort((a, b) => a.uretimEmriId - b.uretimEmriId || a.opNo - b.opNo)
-    .map((a) => ({ emirId: a.uretimEmriId, ...adimHali(a, adaylar.get(a.isEmriId), gidenler.get(a.isEmriId) ?? null, istekler.has(a.isEmriId), { bugun, sureAcik, elle, engel: engel(a.isEmriId) }) }));
+  // Sıra iş sırasıdır (alt parça önce); emir içi OP numarasıyla dizilse mamulün işlemi alt parçalarının önüne geçerdi.
+  return adimlar.map((a) => {
+    const parca = parcalar.get(a.isEmriId);
+    const kart = parca === undefined ? undefined : kartlar.get(parca.malzemeNo);
+    return {
+      emirId: a.uretimEmriId, ...adimHali(a, adaylar.get(a.isEmriId), gidenler.get(a.isEmriId) ?? null, istekler.has(a.isEmriId), { bugun, sureAcik, elle, engel: engel(a.isEmriId) }),
+      parca: parca === undefined ? null : { dal: `K${parca.dugum.slice(2)}`, kod: kart?.kod ?? null, ad: kart?.ad ?? null, rotaOpNo: parca.rotaOpNo },
+      makineler: adaylar.get(a.isEmriId)?.makineler.map((m) => ({ ad: makineAdlari.get(m.id) ?? `#${String(m.id)}`, secilen: m.secilen, smartesKod: m.smartesKod })) ?? null,
+    };
+  });
 }
 
 export async function gonderimOnizle(db: Db, emirId: number, istemci: SmartesIstemcisi | null, simdi: Date = new Date()): Promise<SmartesGonderimOnizlemesi> {
   const emirNo = (await emirNolari(db, [emirId])).get(emirId);
   if (emirNo === undefined) throw bulunamadi('Üretim emri bulunamadı.');
   if ((await smartesKaynakliEmirler(db, [emirId])).has(emirId)) throw cakisma(`${ALINMIS}.`);
+  const malzemeNo = (await emirMalzemeleri(db, [emirId])).get(emirId)?.malzemeNo ?? null;
+  const urun = malzemeNo === null ? undefined : (await malzemeOzetleri(db, [malzemeNo])).get(malzemeNo);
   return {
-    emirId, emirNo, baglantiAcik: baglantiDurumu(await sistemAyariOku(db, 'smartes.baglanti'), istemci) === 'acik',
+    emirId, emirNo, urun: { kod: urun?.kod ?? null, ad: urun?.ad ?? null }, baglantiAcik: baglantiDurumu(await sistemAyariOku(db, 'smartes.baglanti'), istemci) === 'acik',
     elle: elleMi(await sistemAyariOku(db, GONDERIM_KIPI_AYARI)),
     adimlar: (await adimHalleri(db, [emirId], simdi)).map(({ emirId: _e, ...a }) => a),
   };
