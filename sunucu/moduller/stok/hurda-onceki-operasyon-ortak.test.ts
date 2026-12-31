@@ -28,6 +28,8 @@ const YENIDEN_ACILAN = [
   '10:9 20:3 30:2 A3 H Z10 Z20 Y20 20:6 30:4',
   '10:9 20:3 30:2 h30:2 Z10 Z20 h30:1 Y20 20:6 30:4',
   '10:9 20:3 30:2 h30:2 Z10 Z20 Y20 Z20 Y20 20:6 30:5',
+  'E45 Q10 Z10 Q20 Q30 h30:3 Y10 10:9 20:9 30:6',
+  'E45 10:9 20:3 30:2 Z10 Z20 h30:2 Y20 20:6 30:5',
 ];
 // Önceki operasyon eksik bitirilir: hurdanın karşılığı artık gelmez, ham maddeden düşer.
 const EKSIK_BITEN: [string, string][] = [
