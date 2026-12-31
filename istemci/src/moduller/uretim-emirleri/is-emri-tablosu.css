@@ -6,8 +6,11 @@
 .tc-iet-ad small { color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
 
 /* Durumun altında neden ve uyarılar kendi satırındadır; basılan alan (StatuHucresi) hücrenin tamamıdır. */
-.tc-iet-durum { display: grid; justify-items: start; gap: var(--b-1); }
+.tc-iet-durum { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--b-1); }
 .tc-iet-durum > .tc-dh-yalitik { inline-size: 100%; }
+.tc-iet-kod { display: inline-block; max-inline-size: 100%; }
+/* Beklenen parçanın kodu uzundur: telefonda başlık rozeti gibi tek satırda kalmaz. */
+.tc-iet [data-kip="kart"][data-kompakt] .tc-tablo td[data-kart-rozet] .tc-iet-durum > .tc-rozet { white-space: normal; overflow-wrap: anywhere; }
 .tc-iet-neden, .tc-iet-konu-alt { max-inline-size: calc(var(--yazi-s) * 11); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--yazi-xs); }
 [data-kip="kart"] :is(.tc-iet-neden, .tc-iet-konu-alt) { max-inline-size: 100%; white-space: normal; }
 /* Not sütunu yan sütunları ekrandan itmesin: yazanın adı ipucunda ve pencerededir. */

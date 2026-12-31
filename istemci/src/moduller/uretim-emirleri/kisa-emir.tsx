@@ -3,6 +3,7 @@ import { kisaParca, Rozet, type KisaParca, type KisaTarif, type RozetTonu } from
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { STATU } from './adim-durumu.ts';
 import { adimOzeti } from './adim-ozeti.ts';
+import { kisaIsAdi } from './dal-gruplari.ts';
 import { bitenUrun, musteriTerminiNotu } from './gorunum.ts';
 import type { EmirSatiri } from './is-emri-alt-satirlari.tsx';
 import { SMARTES_DURUM_TONU, SmartesRozeti, type SmartesEmirBilgisi } from './SmartesRozeti.tsx';
@@ -20,9 +21,9 @@ function adetParcasi(e: EmirSatiri): KisaParca {
 // İşin neden ilerlemediğini söyleyen adım durumu; sorunsuz durum "Ayrıntı"dadır.
 function duranAdim(m: MatrisEmri | undefined) {
   const o = m && adimOzeti(m);
-  if (!o || o.statu === null || !sorunlu(STATU[o.statu].ton)) return undefined;
+  if (!o || o.statu === null || o.is === null || !sorunlu(STATU[o.statu].ton)) return undefined;
   const g = STATU[o.statu];
-  return <span title={o.elle ? `${g.ad} (elle yazıldı)` : g.ad}>OP {o.opNo} <Rozet ton={g.ton}>{g.kisa}{o.elle ? ' · elle' : ''}</Rozet></span>;
+  return <span title={o.elle ? `${g.ad} (elle yazıldı)` : g.ad}>{kisaIsAdi(o.is)} <Rozet ton={g.ton}>{g.kisa}{o.elle ? ' · elle' : ''}</Rozet></span>;
 }
 
 // Açık üretim emirleri, telefonda kısa kayıt (5238): hangi parça, ne kadarı bitti, ne zamana ve şu an nerede. SmartES ve yazılamayan sayım

@@ -644,6 +644,15 @@ describe('4626, 5655: adımların durumu emir satırında', () => {
     }],
   };
   const NOTLU = { ...PLANLI, sonDurum: { id: 4, metin: 'Malzeme pazartesi geliyor', etiket: null, kisiAdi: 'Deneme Planlamaci', zaman: '2026-12-19T08:00:00+00:00' } } satisfies IzlemeEmri;
+  it('5765: alt parçalı emirde adımlar özeti işi parçası ve rotadaki numarasıyla söyler', async () => {
+    const [emir] = MATRIS.emirler;
+    const parcali = { ...MATRIS, emirler: [{ ...emir, adimlar: [{ ...adim(1010, 'bitti'), dal: { ad: 'K1', kaynakOpNo: 10 } }, { ...adim(1020, 'uretimde'), dal: { ad: 'K1', kaynakOpNo: 20 } }, adim(10, 'onceki')] }] };
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /adimli-emirler/adim-matrisi': () => json(200, parcali) });
+    ac(ekran, '/uretim-emirleri');
+    const satir = (await screen.findByText('EM-1')).closest('tr')!;
+    await waitFor(() => { expect(satir.querySelector('td[data-sutun="adimDurumu"]')?.textContent).toBe('1 / 3 bitti, K1 OP 20 Üretimde'); });
+    expect(within(satir).getByRole('button', { name: 'EM-1, K1 OP 20 Adım 1020 (iş 1020): Üretimde' })).toBeTruthy();
+  });
   it('açık emir satırı her adımı durumuyla, altında biten sayısını ve sıradaki adımı, Son durum hücresi notu yazar; not listeden, adım matristen okunur', async () => {
     const istekler = sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([NOTLU])), 'GET /adimli-emirler/adim-matrisi': () => json(200, MATRIS) });
     ac(ekran, '/uretim-emirleri');

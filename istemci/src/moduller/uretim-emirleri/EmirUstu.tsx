@@ -4,6 +4,7 @@ import type { BekleyenHatali, Bekletme, EmirAyrintiCevabi, EmirIlerlemesi } from
 import { Dugme } from '../../ortak/arayuz/index.ts';
 import { beklemeNedeni, beklemeSuresi } from './Bekletme.tsx';
 import type { AdimSatirEki } from './AdimSatiri.tsx';
+import { isAdi } from './dal-gruplari.ts';
 import { SonDurumHucresi } from './DurumHucreleri.tsx';
 import { bitenUrun, farkMetni, gunMetni, planBitisiMetni, zamanMetni } from './gorunum.ts';
 import { useSonDurumGecmisi } from './SonDurum.tsx';
@@ -69,7 +70,7 @@ function suAn(veri: EmirAyrintiCevabi, bekleme: Bekletme | null, statu: AdimSati
   const st = statu(adim.opNo);
   const statuMetni = st ? `${st.ad}${st.kisi ? ` · ${st.kisi}` : ''}` : null;
   return {
-    deger: <>OP {adim.opNo} {adim.ad}</>,
+    deger: isAdi({ opNo: adim.opNo, dal: adim.dal === null || adim.rotaOpNo === undefined ? null : { ad: adim.dal, kaynakOpNo: adim.rotaOpNo } }, adim.ad),
     alt: durdu ? `Durdu: ${durdu.ad}${canli?.durusBaslangic ? ` · ${zamanMetni(canli.durusBaslangic) ?? ''}` : ''}`
       : adim.durum === 'calisiyor' ? `${statuMetni ?? 'Çalışıyor'} · ${String(adim.yapilan)} / ${String(adim.hedef)}` : st?.hazirlikDurusu ?? `Sırada · ${statuMetni ?? 'başlamadı'}`,
     ton: durdu || st?.ton === 'hata' ? 'hata' : canli?.calisma === 'durakli' || st?.ton === 'uyari' ? 'uyari' : undefined,

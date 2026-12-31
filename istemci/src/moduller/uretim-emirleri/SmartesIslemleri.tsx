@@ -10,6 +10,7 @@ import type { SmartesAdimBilgisi, SmartesEmirBilgisi } from './SmartesRozeti.tsx
 import { BagKoparPenceresi, EslePenceresi } from './SmartesBagi.tsx';
 import { KapatmaPenceresi } from './SmartesKapatma.tsx';
 import { SayilarPenceresi } from './SmartesSayilari.tsx';
+import { dalRozeti } from './ParcaBasligi.tsx';
 import './smartes-islemleri.css';
 
 // 5099: iş emrini SmartES'e kişi gönderir; rozetin kendisi menünün düğmesidir.
@@ -181,7 +182,7 @@ function GonderPenceresi({ emirId, opNo, kapat }: { emirId: number; opNo: number
   const parcaBasligi = (dal: string | undefined): ReactNode => {
     const p = dal === '' ? null : adimlar.find((a) => a.parca?.dal === dal)?.parca ?? null;
     const { kod, ad } = p ?? { kod: urun?.kod, ad: urun?.ad };
-    return <span className="tc-smartes-parca">{p !== null && <Rozet ton="bilgi">{p.dal}</Rozet>}<b className="tc-emir-kod">{kod ?? YOK}</b><span>{ad}</span></span>;
+    return <span className="tc-smartes-parca">{dalRozeti(p?.dal ?? null)}<b className="tc-emir-kod">{kod ?? YOK}</b><span>{ad}</span></span>;
   };
   const kapali = sorgu.data?.baglantiAcik === false;
   const sutunlar: Sutun<Adim>[] = [

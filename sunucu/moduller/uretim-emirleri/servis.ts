@@ -976,7 +976,7 @@ async function ilerlemeGirdileri(db: Db, idler: readonly number[]) {
     adimlar: isEmirleri.map((i) => {
       const d = dugum.get(i.id);
       return {
-        id: i.id, sira: i.sira, opNo: i.opNo, ad: i.ad, dal: d?.dugum ?? null, durum: i.durum, saglamAdet: i.saglamAdet,
+        id: i.id, sira: i.sira, opNo: i.opNo, ad: i.ad, dal: d === undefined ? null : `K${d.dugum.slice(2)}`, rotaOpNo: d?.kaynakOpNo ?? null, durum: i.durum, saglamAdet: i.saglamAdet,
         canliSaglam: sayilan(i.durum) ? sayac.get(i.id) ?? 0 : null, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
         onculler: i.onculler, adetCarpani: i.adetCarpani ?? (d ? Number(d.birimCarpani) : null),
       };

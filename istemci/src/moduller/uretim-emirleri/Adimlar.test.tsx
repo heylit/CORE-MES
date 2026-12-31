@@ -57,6 +57,11 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
     expect(await screen.findByRole('region', { name: 'Fişler' })).toBeTruthy();
   });
 
+  it('5765: "Şu an" alt parçada dalı ve iş numarasını yazar', async () => {
+    await ayrintiAc(basladi(1, CANLI), { ilerleme: { esas: 'adim', rota: 0, adimlar: [{ opNo: 1010, ad: 'Tornalama', dal: 'K1', rotaOpNo: 20, durum: 'calisiyor', hedef: 10, yapilan: 4, yuzde: 40 }] } });
+    expect(kutu('Şu an').deger).toBe('K1 OP 20 Tornalama (iş 1010)');
+  });
+
   it('çalışıyor: rozet, sayaçlar; duruş satırı yok', async () => {
     await ayrintiAc({ ...basladi(1, { ...CANLI, hurda: 2 }), bitenUrun: { adet: 4, opNo: 10 } }, { ilerleme: ilerleme('calisiyor') });
     expect(screen.getByText('Başladı · Çalışıyor')).toBeTruthy();

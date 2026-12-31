@@ -13,6 +13,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { HazirlikBolumu, paketiAcilir, type AcilimGirdisi } from './AdimAcilimi.tsx';
 import { useAdimSatirEki, type AdimSatirBilgisi } from './AdimSatiri.tsx';
 import type { EklemeYuvasi, TabloSatiri } from './AdimTablosu.tsx';
+import { isAdi, kisaIsAdi, parcaGruplari } from './dal-gruplari.ts';
 import { SonDurumHucresi, StatuHucresi } from './DurumHucreleri.tsx';
 import { AdimMuayenesi } from './EmrinMuayeneleri.tsx';
 import { MADDE, halGorunumu } from './hazirlik-bilgisi.ts';
@@ -24,8 +25,9 @@ import { IsEmriDuzenle, isEmriKilitleri, isEmriYetkisi } from './IsEmriDuzenle.t
 import { KontrolListesi } from './KontrolListesi.tsx';
 import { useMuayeneBelgeleri } from './MuayeneBelgeleri.tsx';
 import { kaynakHucresi, zamanHucresi } from './plan-hucreleri.tsx';
+import { ParcaBasligi } from './ParcaBasligi.tsx';
 import { SMARTES_DURUM_ADI, SmartesAdimRozeti } from './SmartesRozeti.tsx';
-import { FasonGkkOzeti, OtomatikKontrolRozeti, dalMetni, fasonMu, yerMetni } from './UretimYerleri.tsx';
+import { FasonGkkOzeti, OtomatikKontrolRozeti, fasonMu, yerMetni } from './UretimYerleri.tsx';
 import { AdimYazilamayani } from './YazilamayanSayim.tsx';
 import './uretim-emirleri.css';
 import './adim-tablosu.css';
@@ -33,14 +35,16 @@ import './is-emri-tablosu.css';
 
 // Emir sayfasının iş emirleri (5660, 5661): satır açılmaz. Durum, son durum, hazırlık ve kontrol sütundur; hücreye basınca yalnız o konunun
 // penceresi açılır, seyrek işler satır menüsündedir. Satırları Reçete ve Rota verir (alt emir, ek adım, öneri saati); verilmezse adım durumundan türer.
-interface Satir { opNo: number; adMetni: string; yer: string | null; a: Adim | null; is: IsEmri | null; sm: AdimSatirBilgisi['smartes'] }
+// sira: alt parçalı emirde iş sırası, ötekinde operasyon numarası. parca: alt parçalı emirde işin parçası (dal adı, mamulde boş).
+interface Satir { opNo: number; sira: number; parca: string | null; adMetni: string; yer: string | null; a: Adim | null; is: IsEmri | null; sm: AdimSatirBilgisi['smartes'] }
 type KonuPenceresi = { konu: 'hazirlik' | 'kontrol'; opNo: number };
 const IZGARA = 'uretim-emri-is-emirleri';
 const YOK = '—';
-const SIRA_DEGERLERI: Readonly<Record<string, (s: Satir) => number | null>> = { op: (s) => s.opNo };
+const SIRA_DEGERLERI: Readonly<Record<string, (s: Satir) => number | null>> = { op: (s) => s.sira };
 const statuAl = (s: Satir): AdimStatusu | null => (s.a === null ? null : gecerliStatu(s.a));
 const kontrolSayisi = (a: Adim) => ({ tamam: a.liste.filter((m) => m.tamam).length, toplam: a.liste.length });
 const op = (n: number): string => `OP ${String(n)}`;
+const isi = (s: Pick<Satir, 'opNo' | 'is'>, ad?: string): string => isAdi(s.is ?? s, ad);
 
 export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit = false, degisti }: {
   emirId: number; malzemeNo: number | null; satirlar?: readonly TabloSatiri[]; ekleme?: EklemeYuvasi | undefined; ustKayit?: boolean | undefined;
@@ -91,15 +95,26 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
     return {
       opNo: a.opNo, adMetni: a.ad, fason: a.fason, ekEtiketi: null, yedek: null, ekle: null, baslangic: null,
       yer: [is?.kaynak?.ad ?? null, is?.istasyon?.ad ?? null].filter((x) => x !== null).join(' · ') || null,
-      ad: is?.dal == null ? a.ad : <>{a.ad} <Rozet ton="bilgi">{is.dal.ad}</Rozet> <small>{dalMetni(is.dal)}</small></>,
+      ad: a.ad,
     };
   });
   const satirlar = dis ?? turetilen;
   const ekler = new Map(satirlar.map((s) => [s.opNo, s]));
-  const veri: Satir[] = satirlar.map((s) => {
+  // 5765: parçalar iş emirlerinden okunur; iş emrini okuyamayan kişi düz listeyi görür.
+  const gruplar = parcaGruplari(satirlar.flatMap((s) => eki.satir(s.opNo).isEmri ?? []));
+  const parcasi = new Map(gruplar?.flatMap((g) => g.isler.map((i) => [i.opNo, g.dal ?? ''] as const)));
+  const veri: Satir[] = satirlar.map((s): Satir => {
     const b = eki.satir(s.opNo);
-    return { opNo: s.opNo, adMetni: s.adMetni, yer: s.yer, a: adimlar.find((x) => x.opNo === s.opNo) ?? null, is: b.isEmri, sm: b.smartes };
+    // Parçanın rotası okunamazsa ad yalnız numaradır; iş emrinin kendi adı yazılır.
+    const adMetni = b.isEmri?.dal != null && s.adMetni === op(b.isEmri.dal.kaynakOpNo) ? b.isEmri.ad : s.adMetni;
+    return { opNo: s.opNo, sira: gruplar === null ? s.opNo : b.isEmri?.sira ?? Number.MAX_SAFE_INTEGER, parca: parcasi.get(s.opNo) ?? null, adMetni, yer: s.yer, a: adimlar.find((x) => x.opNo === s.opNo) ?? null, is: b.isEmri, sm: b.smartes };
   });
+  if (gruplar !== null) veri.sort((x, y) => x.sira - y.sira);
+  const parcaBasligi = (dal: string | undefined): ReactNode => {
+    const g = gruplar?.find((x) => (x.dal ?? '') === dal);
+    // Parçanın adedi ilk işinin hedefidir: sonraki işlerin hedefi önceki kayıplar kadar düşer.
+    return g === undefined ? null : <ParcaBasligi grup={g} urun={v?.urun ?? null} adet={g.dal === null ? v?.adet ?? null : adimlar.find((a) => a.opNo === g.isler[0]?.opNo)?.hedef ?? null} />;
+  };
   const sayac = (o: Obek) => adimlar.filter((a) => OBEK[gecerliStatu(a)] === o).length;
   const gorunen = filtre === null ? veri : veri.filter((s) => { const x = statuAl(s); return x !== null && OBEK[x] === filtre; });
   // SmartES sütunu yalnız SmartES'e bağlı emirde vardır.
@@ -130,9 +145,10 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
     const fason = s.is === null && (k?.fason === true || s.a?.fason === true);
     return (
       <span className="tc-iet-is">
-        <b className="tc-emir-kod">{s.opNo}</b>
+        <b className="tc-emir-kod">{s.is?.dal?.kaynakOpNo ?? (s.parca ? kisaIsAdi(s) : s.opNo)}</b>
         <span className="tc-iet-ad">
-          <span>{k?.ad}</span>
+          <span>{s.is?.dal == null ? k?.ad : s.adMetni}</span>
+          {s.is?.dal != null && <small>iş {s.opNo}</small>}
           {s.is !== null && <OtomatikKontrolRozeti adim={s.is} />}
           {fason && <Rozet ton="pasif" gorunum="cizgi">Fason</Rozet>}
           {k?.ekEtiketi != null && <Rozet ton="bilgi" gorunum="cizgi">{k.ekEtiketi}</Rozet>}
@@ -153,13 +169,13 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
         {is !== null && kalitedeRozeti(is)}
         {is?.karantinaGkk === true && (is.fason?.gonderilen ?? 0) > 0 && <FasonGkkOzeti isEmriId={is.id} yalnizBekleyen />}
         {is?.beklemeBitisi ? <Rozet ton="bilgi" gorunum="cizgi"><Simge ad="clock" boyut="k" />{`Bekleme bitişi ${zamanMetni(is.beklemeBitisi)}`}</Rozet> : null}
-        {/* K21 a: eksik alt parça engel değil uyarıdır. */}
-        {(is?.eksikAltParcalar ?? []).map((p) => <Rozet key={p.ad} ton="uyari">{`Alt parça bekleniyor: ${p.ad} ${p.malzeme.kod ?? p.malzeme.ad}`}</Rozet>)}
+        {/* K21 a: eksik alt parça engel değil uyarıdır. İşin kendi parçası beklenen parça değildir: başlığı zaten söyler. */}
+        {(is?.eksikAltParcalar ?? []).filter((p) => p.ad !== s.parca).map((p) => <Rozet key={p.ad} ton="uyari"><span>{`Alt parça bekleniyor: ${p.ad} `}<span className="tc-iet-kod">{p.malzeme.kod ?? p.malzeme.ad}</span></span></Rozet>)}
       </span>
     );
   };
   const notHucresi = (s: Satir): ReactNode => (ustKayit || s.a === null || v === undefined ? null : (
-    <SonDurumHucresi emirId={emirId} emirNo={v.emirNo} isEmriId={s.a.isEmriId} baslik={`${v.emirNo} · ${op(s.opNo)} ${s.a.ad}`} sonDurum={s.a.sonDurum} yazilir={yazilir} />
+    <SonDurumHucresi emirId={emirId} emirNo={v.emirNo} isEmriId={s.a.isEmriId} baslik={`${v.emirNo} · ${isi(s, s.a.ad)}`} sonDurum={s.a.sonDurum} yazilir={yazilir} />
   ));
   const hazirlikHucresi = (s: Satir): ReactNode => {
     if (ustKayit) return null;
@@ -170,13 +186,13 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
     const adli = gecerliStatu(s.a) === 'yayin' ? h.sorunlu.find((m) => m.madde !== 'yayin') : ilk;
     const kalan = h.sorunlu.length - 1;
     const alt = !h.surer || adli === undefined ? null : `${mg.kisa(adli.madde, MADDE[adli.madde].kisa)}${kalan > 0 ? ` +${String(kalan)}` : ''}`;
-    return <SayiDugmesi ad={`${op(s.opNo)} hazırlık`} hazir={h.hazir} toplam={h.toplam} ton={h.ton} alt={alt} simge="alert"
+    return <SayiDugmesi ad={`${isi(s)} hazırlık`} hazir={h.hazir} toplam={h.toplam} ton={h.ton} alt={alt} simge="alert"
       elle={s.a.maddeler.some((m) => elleDegeri(s.a!, m.madde) !== null)} ac={() => { pencereYaz({ konu: 'hazirlik', opNo: s.opNo }); }} />;
   };
   const kontrolHucresi = (s: Satir): ReactNode => {
     if (ustKayit || s.a === null) return null;
     const { tamam, toplam } = kontrolSayisi(s.a);
-    return <SayiDugmesi ad={`${op(s.opNo)} kontrol listesi`} hazir={tamam} toplam={toplam} ton={toplam > 0 && tamam === toplam ? 'tamam' : 'pasif'} simge="list"
+    return <SayiDugmesi ad={`${isi(s)} kontrol listesi`} hazir={tamam} toplam={toplam} ton={toplam > 0 && tamam === toplam ? 'tamam' : 'pasif'} simge="list"
       alt={s.a.muayene === true ? <EksikBelge emirId={emirId} isEmriId={s.a.isEmriId} /> : null} ac={() => { pencereYaz({ konu: 'kontrol', opNo: s.opNo }); }} />;
   };
   const saglamHucresi = (s: Satir): ReactNode => {
@@ -193,7 +209,7 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
         {is?.girenAsimi ? girenAsimiRozeti(is.girenAsimi) : null}
         {/* 4827: fasona gönderilebilenden fazla giden ve siparişten fazla dönen parça. */}
         {is?.fason?.gidisFazlasi ? <GidisFazlasi g={is.fason.gidisFazlasi} /> : null}
-        {is?.fason?.donusFazlasi ? <FazlaRozeti ozet={is.fason.donusFazlasi} hedef={{ isEmriId: is.id, adim: 'evet' }} ad={op(s.opNo)} degisti={() => { void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); }} /> : null}
+        {is?.fason?.donusFazlasi ? <FazlaRozeti ozet={is.fason.donusFazlasi} hedef={{ isEmriId: is.id, adim: 'evet' }} ad={isi(s)} degisti={() => { void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); }} /> : null}
       </span>
     );
   };
@@ -235,7 +251,7 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
     zamanSutunu('baslama', 'Üretim başlangıcı'), zamanSutunu('bitis', 'Üretim bitişi'), zamanSutunu('planBaslangic', 'Planlanan başlangıç'), zamanSutunu('planBitis', 'Planlanan bitiş'),
   ] : [];
   const sutunlar: Sutun<Satir>[] = [
-    { anahtar: 'op', baslik: 'İş emri', sabit: 'sol', sirala: true, csv: (s) => `${op(s.opNo)} ${s.adMetni}`, hucre: isHucresi },
+    { anahtar: 'op', baslik: 'İş emri', sabit: 'sol', sirala: true, csv: (s) => `${s.is?.dal == null ? '' : `${s.is.dal.malzeme.kod ?? s.is.dal.malzeme.ad} `}${isi(s, s.adMetni)}`, hucre: isHucresi },
     { anahtar: 'durum', baslik: 'Durum', kartRozet: false, kartta: true, kartTamSatir: true, sirala: true, csv: (s) => { const x = statuAl(s); return ustKayit ? 'Partilerde' : x === null ? null : STATU[x].ad; }, hucre: durumHucresi },
     ...(ustKayit ? [] : [
       { anahtar: 'sonDurum', baslik: 'Son durum', kartta: true, kartTamSatir: true, csv: (s: Satir) => s.a?.sonDurum?.metin ?? null, hucre: notHucresi },
@@ -255,7 +271,7 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
     ...(veri.some((s) => menuAl(s).length > 0) ? [{ anahtar: 'islem', baslik: '', sabit: 'sag' as const, eylem: true, csv: false as const, hucre: (s: Satir) => {
       const m = menuAl(s);
       // Boş hücre çizgi yazmasın diye satırda işlem yoksa da kap çizilir.
-      return <span className="tc-at-yuvalar">{m.length > 0 && <Menu etiket={`${op(s.opNo)} ${s.adMetni} işlemleri`} ogeler={m} />}</span>;
+      return <span className="tc-at-yuvalar">{m.length > 0 && <Menu etiket={`${isi(s, s.adMetni)} işlemleri`} ogeler={m} />}</span>;
     } }] : []),
   ];
   const izgara = useIzgaraListesi<Satir>({ anahtar: IZGARA, sutunlar, siraDegeri: SIRA_DEGERLERI, degerListesi: true, satirlar: gorunen });
@@ -282,6 +298,7 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
       {satirlar.length === 0 ? !okunuyor && <DurumKutusu durum="bos" mesaj="Bu emrin adımı yok." /> : (
         <Tablo<Satir>
           etiket="İş emirleri" sabitSira sikisik kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.opNo}
+          {...(gruplar === null ? {} : { grup: { yol: (s: Satir) => (s.parca === null ? [] : [s.parca]), baslik: (yol: readonly string[]) => parcaBasligi(yol[0]) } })}
           serit={(s) => { const x = statuAl(s); return x === null || ustKayit ? null : STATU[x].ton; }}
           satirTuru={(s) => { const x = statuAl(s); return x === null ? undefined : OBEK[x]; }}
           bosMesaj="Bu süzgece uyan iş emri yok." bosEylem={<Dugme simge="x" onClick={temizle}>Süzgeci temizle</Dugme>}
@@ -304,7 +321,7 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
           }} />
       )}
       {g !== null && pencere?.konu === 'hazirlik' && (
-        <Pencere acik tur="yan" kapat={kapat} baslik={`${op(g.adim.opNo)} ${g.adim.ad}: hazırlık`}>
+        <Pencere acik tur="yan" kapat={kapat} baslik={`${isi({ opNo: g.adim.opNo, is: g.bilgi.isEmri }, g.adim.ad)}: hazırlık`}>
           <div className="tc-iet-pencere">
             {genel.length > 0 && (
               <div className="tc-at-genel" role="group" aria-label="Emir geneli hazırlık">
@@ -320,7 +337,7 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
         </Pencere>
       )}
       {g !== null && pencere?.konu === 'kontrol' && (
-        <Pencere acik tur="yan" kapat={kapat} baslik={`${op(g.adim.opNo)} ${g.adim.ad}: kontrol listesi`}>
+        <Pencere acik tur="yan" kapat={kapat} baslik={`${isi({ opNo: g.adim.opNo, is: g.bilgi.isEmri }, g.adim.ad)}: kontrol listesi`}>
           <div className="tc-iet-pencere">
             <KontrolListesi emirId={emirId} adim={g.adim} yazar={yazilir} sablonVar={g.v.yetki.sablon} />
             {g.adim.muayene === true && <AdimMuayenesi emirId={emirId} isEmriId={g.adim.isEmriId} opNo={g.adim.opNo} bitti={g.adim.durum === 'tamam'} />}
