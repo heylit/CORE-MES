@@ -48,7 +48,32 @@ const HAMSIZ_BITEN: [string, string, number][] = [
   ['10:3 20:3 30:2 h30:3 Z10 X29 Z20', 'OP20 -9', -9],
   ['Q10 Z10 Q20 Q30 h30:3 X29 Y10 X14 Z10 Z20', 'OP20 -13', -13],
 ];
-export function hurdaDizileri(rota: Rota, kume: 'sayılan' | 'biten'): void {
+// Birleşmede hurdanın malzemesi OP 10'un çıkışıdır: OP 20'nin sayımı, bitişi ve geri alınması onun yerini değiştirmez.
+const DALLI: [string, string][] = [
+  ['10:3 Z10 20:3 30:2 h30:3 Z20 Z30', 'ham 40'],
+  ['10:3 Z10 20:3 30:2 h30:3 20:6', 'ham 40'],
+  ['10:3 20:9 30:2 h30:3 10:6 30:4', 'ham 20'],
+  ['Q10 Z10 20:9 Q30 h30:2 Y10 10:9 30:7', 'ham 20'],
+  ['10:3 20:3 30:2 h30:3 20:6 10:6 30:4', 'ham 20'],
+  ['10:3 20:9 30:2 A3 H Z10 Z20 Z30', 'ham 40'],
+  ['10:3 20:9 30:2 A3 H 10:6 30:4', 'ham 20'],
+  ['10:3 20:9 30:2 h30:3 Z10 Z20 Z30', 'ham 40'],
+  ['10:3 20:9 30:2 h30:3 Z10 Y10 10:6 30:4', 'ham 20'],
+  ['10:9 20:3 30:2 h30:3 Z20 Y20 20:6 30:4', 'ham 20'],
+  ['10:3 20:9 30:2 h30:3 10:1 30:-1', 'ham 45'],
+  ['10:3 20:9 30:2 A1 H h30:1 10:6 30:5', 'ham 20'],
+];
+export function dalliHurdaDizileri(): void {
+  for (const lotlu of [true, false]) describe(`dallı rota, lot akışı ${lotlu ? 'açık' : 'kapalı'}`, { timeout: 280_000 }, () => {
+    const t = kararDizisiOrtami(`hood${lotlu ? 'l' : 'k'}`, lotlu);
+    for (const [dizi, beklenen] of DALLI) test(dizi, async () => {
+      t.kanalSec('terminal');
+      const x = await t.kurVeYurut(dizi, { stok: '65', ...rotaAyari('dallı') });
+      assert.deepEqual([await t.duran(x), await t.eksiler(x)], [beklenen, 0]);
+    });
+  });
+}
+export function hurdaDizileri(rota: Exclude<Rota, 'dallı'>, kume: 'sayılan' | 'biten'): void {
   for (const lotlu of [true, false]) describe(`${rota} rota, lot akışı ${lotlu ? 'açık' : 'kapalı'}, ${kume}`, { timeout: 280_000 }, () => {
     const t = kararDizisiOrtami(`hoo${rota === 'düz' ? 'd' : 'o'}${kume === 'biten' ? 'b' : 's'}${lotlu ? 'l' : 'k'}`, lotlu);
     const dene = (dizi: string, beklenen: string, { kanal = 'terminal', fason = false, stok = '65', eksi = 0 }: { kanal?: 'terminal' | 'ret'; fason?: boolean; stok?: string; eksi?: number } = {}): void => { test(`${dizi}${kanal === 'ret' ? ', Durdurur' : ''}`, async () => {
