@@ -9,7 +9,7 @@ import { kullanilabilirRezervler } from './servis/rezerv-emri.ts';
 import { rezerveler } from './sorgular.ts';
 import { BIRAK, type SoyIsi, soyOrtami } from './uygunsuzluk-soy-ortak.test.ts';
 
-const KARARLAR = { K: 'kabul', S: 'sartli_kabul', W: 'rework', R: 'red' } as const;
+const KARARLAR = { H: 'hurda', K: 'kabul', S: 'sartli_kabul', W: 'rework', R: 'red' } as const;
 interface Adim { o: string; oldu: boolean; once: number; sonra: number; acik: number }
 // Mal alınınca, işe verilmeden çağrılır (lotun sahibini yazmak için).
 export type Alinca = (isler: readonly Emir[], parti: number) => Promise<void>;
@@ -37,7 +37,7 @@ export function ayiklamaOrtami(onek: string, { adimlar }: { adimlar?: 4 } = {}) 
   };
   // İşin OP 10'da sayılmış 8 parçası. Adımlar: R4 ret; K4 kabul, K4:1 yalnız ikinci reddin kabulü; Y4 kabul edilmiş lotun yeniden
   // kabulü (5572: önce kalkacak sayılır; açık uygunsuzluk tutuyorsa "tutuyor", kalkacak yoksa "yok" yazılır, kabul yapılmaz); H3 hatalı ayır, dK3 sıradaki hatalının kararı, dK1k yalnız birine (K kabul,
-  // S şartlı, W rework, R red, I kaydın iptali); N2 ayır ve "Hurda" ile kapat, S2 reddedilenden say ve "Hurda" ile kapat, A2 açık kayıt (AR2 reddedilenden, AP2 bekleyenden), aK "Kullan" (aK0 hiç bırakmadan), aH "Hurda" ile
+  // S şartlı, W rework, R red, H hurda, I kaydın iptali); N2 ayır ve "Hurda" ile kapat, S2 reddedilenden say ve "Hurda" ile kapat, A2 açık kayıt (AR2 reddedilenden, AP2 bekleyenden), aK "Kullan" (aK0 hiç bırakmadan), aH "Hurda" ile
   // kapat; T4 lotun bu adımda sağlam sayılanı; X2 son sayımın sarf ettiği kırmızı yan malzeme; J8 işin adedi (OP 10 bitmiş; J20'de sürüyor), O12 OP 10'dan böl, mW kol rework'e verilen parçanın koludur, M3 işi böl, mH3 koldan hatalı ayır, mT3 kolda say, mR3, mK3, mY3 kolun lotunun kararı, D5 sekizi 5 ve 3 olarak partilere dağıt (kol ilk partidir), mM1 onu böl (sonraki kararlar yeni kolundur), MI kolun iptali, MB kolun ana işe katılması; B2 başka nedenle kırmızı, P2 kararını bekler; C2 kırmızıdan stok çıkışı, E3 hatalı lotundan; L3 lottan elle lot ayır, Z son ayrılanı başka işin yap; U3 son adımda say (U-1 azalt).
   const kos = async (lotlu: boolean, dizi: string, izle?: Izleyici, sonAdim = false, alinca?: Alinca): Promise<Sonuc> => {
     const x: SoyIsi = await t.kur(lotlu, { a: 8, sayilan: 8, b: 0, ...(adimlar === undefined ? {} : { adimlar }), ...(alinca === undefined ? {} : { alinca }) }), y = await t.kisi('yonetici'), isEmriId = await t.isEmriNo(x.a.id, 20), redler: string[] = [], hatalilar: number[] = [], kolunHatalilari = new Set<number>();
