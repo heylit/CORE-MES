@@ -21,9 +21,10 @@ test.describe('ortak dosyalar, belge türü (4179 a)', () => {
       const yukle = pencere.getByRole('button', { name: 'Yükle', exact: true });
       await expect(yukle).toBeDisabled();
       await expect(pencere.getByText('Zorunlu: Parça, Revizyon')).toBeVisible();
-      // Parça CORE kaydından seçilir; örnek veride malzeme bulunmazsa elle yazılır.
+      // Parça CORE kaydından seçilir; örnek veride malzeme bulunmazsa elle yazılır. Arama örnek verinin kartlarıyla sınırlı:
+      // başka testlerin açıp sildiği kart ilk sıraya gelirse yükleme "kayıt bulunamadı" diye reddedilir.
       await pencere.getByRole('button', { name: 'Parça', exact: true }).click();
-      await page.getByRole('combobox', { name: 'Parça ara' }).fill('ORN');
+      await page.getByRole('combobox', { name: 'Parça ara' }).fill('ORNEK Dolgu kartı');
       const secenek = page.getByRole('listbox', { name: 'Parça' }).getByRole('option').first();
       if (await secenek.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
         await secenek.click();
