@@ -24,7 +24,7 @@ const adim = (seq: number, stationId: string, ek: Record<string, unknown> = {}) 
   id: `50-o${String(seq)}`, seq, opNo: seq, opId: '13', stationId, setup: 0, cycle: 30, alts: [], altTimes: {}, ins: [], split: 'tek', minLot: 0, ...ek,
 });
 type Ayar = { istasyon: '40' | '10'; split?: 'bol' | 'tek'; minLot?: number; adet?: number; ekip?: Record<string, string[]>;
-  bolmeKip?: 'otomatik' | 'kapali'; bolmeMaks?: number; kayitKip?: string; elleBol?: Record<string, { adet: number; m: string }[]>; locks?: Record<string, unknown>;
+  bolmeKip?: 'otomatik' | 'kapali'; lotlu?: string[]; bolmeMaks?: number; kayitKip?: string; elleBol?: Record<string, { adet: number; m: string }[]>; locks?: Record<string, unknown>;
   gercek?: Record<string, { m: string; S: number }>; down?: { m: string; from: number; to: number }[] };
 const girdi = (a: Ayar) => {
   const steps = [adim(10, a.istasyon, { split: a.split ?? 'bol', minLot: a.minLot ?? 0 }), adim(20, '30')];
@@ -48,7 +48,7 @@ const girdi = (a: Ayar) => {
     },
     ek: {
       takvim: { hafta: { 1: { 1: ['3'], 2: ['3'], 3: ['3'], 4: ['3'], 5: ['3'] } }, kisiVardiyasi: { 7: '3', 8: '3', 9: '3' } },
-      makineNotu: null, kisiGorevi: null, insanliIstasyonlar: ['40'], ekipUyeleri: a.ekip ?? {},
+      makineNotu: null, kisiGorevi: null, insanliIstasyonlar: ['40'], ekipUyeleri: a.ekip ?? {}, ...(a.lotlu ? { lotluAdimlar: a.lotlu } : {}),
     },
   };
   const calisma = {
@@ -161,6 +161,15 @@ describe('plan: paralel bölme planlama atölyesinde (1952 iş 2a)', () => {
   test('reddedilen: rotada paralel böl yoksa ya da motor ayarında bölme kapalıysa bölünmez', () => {
     assert.deepEqual(planla({ istasyon: '40', split: 'tek' }).paylar, ['O1.10']);
     assert.deepEqual(planla({ istasyon: '40', bolmeKip: 'kapali' }).paylar, ['O1.10']);
+  });
+
+  test('5682: kontrol lotlarına bölünmüş adımı motor bölmez; kayıtlı elle bölme de uygulanmaz ve nedeni yazılır', () => {
+    assert.equal(planla({ istasyon: '40', adet: 9, lotlu: ['E-1|20'] }).paylar.length, 3, 'başka adımın lotu bu adımı etkilemez');
+    assert.deepEqual(planla({ istasyon: '40', adet: 9, lotlu: ['E-1|10'] }).paylar, ['O1.10']);
+    const elle = planla({ istasyon: '10', adet: 9, lotlu: ['E-1|10'], elleBol: { 'O1.10': [{ adet: 6, m: '102' }, { adet: 3, m: '100' }] } });
+    assert.deepEqual(elle.paylar, ['O1.10']);
+    assert.equal(JSON.stringify(elle.cx.ops.filter((o) => o.id === 'O1.10').map((o) => o.adet)), '[9]');
+    assert.equal(JSON.stringify((elle.cx as unknown as { bolme: Record<string, { kod: string }> }).bolme['O1.10']?.kod), '"lotlu"');
   });
 
   test('2523 a: bölmeyi ve en çok payı motor ayarı yönetir; sayfa kaydındaki eski değer geçmez', () => {

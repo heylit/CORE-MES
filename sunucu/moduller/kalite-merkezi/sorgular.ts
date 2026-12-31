@@ -1258,3 +1258,5 @@ export function cizimdekiBalonlar(db: Db, belgeId: number, ozet: string): Promis
     [belgeId, ozet],
   );
 }
+export const lotOlcumBasi = async (db: Db, isEmriId: number, parti: number): Promise<string | null> =>
+  (await db.tek<{ an: string | null }>("SELECT to_json(min(zaman)) #>> '{}' AS an FROM kalite_merkezi_olcum WHERE is_emri_id = $1 AND parti = $2", [isEmriId, parti]))?.an ?? null;

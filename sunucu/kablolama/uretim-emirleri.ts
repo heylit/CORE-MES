@@ -176,6 +176,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('plan -> üretim emrinin planlanan bitişi', uretimEmirleri.planBitisiCozucusu, emirPlanBitisleri),
     // 3784 dilim 2: Hazırlık'ın parça ataması planın payını ezer (sayım ve makine ekleme atanana bakar).
     bag('plan payları -> üretim emirleri terminali', uretimEmirleri.planPaylariCozucusu, async (db: Db, isEmriIdleri: readonly number[]) => arkon.sahaliPaylar(db, await canliPaylar(db, isEmriIdleri))),
+    bag('kontrol lotlarının sayımı ve kararı -> üretim emirleri', uretimEmirleri.kontrolLotuDurumuCozucusuKaydet, arkon.kontrolLotuKayitlari),
     bag('arkon saha ataması -> üretim emirleri başlatma', uretimEmirleri.sahaAtamasiCozucusu, arkon.sahaAtamasiHedefi),
     bag('arkon haftalık hedef -> haftalık rapor', uretimEmirleri.haftalikHedefCozucusu, arkon.haftalikHedef),
     bag('arkon ilk parça isteği -> üretim akışı elle giriş', uretimEmirleri.elleIlkParcaCozucusu, arkon.adimIlkParcaIstegi),

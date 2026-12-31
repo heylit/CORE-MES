@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { parcaEtiketi } from '../../../../../../arkon/web/src/data/parca.ts';
+import { kontrolLotu, parcaEtiketi } from '../../../../../../arkon/web/src/data/parca.ts';
 import { sayfaAdresi } from '../adresler.ts';
 import { PAKET_DURUMLARI, paketKartDurumu } from './kurallar.ts';
 import type { Pkg, Result } from './tipler.ts';
@@ -10,7 +10,7 @@ export function ParcaListesi({ parcalar, sonuclar, acik, durum }: { parcalar: re
   const sorgu = arama.toString();
   return (
     <section className="tc-ay2-kart" aria-label="İşin parçaları">
-      <b>İş bölünmüş: her parça ayrı hazırlanır ve terminale ayrı gider</b>
+      <b>{parcalar.some((p) => kontrolLotu(p) !== null) ? 'Operasyon kontrol lotlarına bölünmüş: her lotun kartı ayrıdır' : 'İş bölünmüş: her parça ayrı hazırlanır ve terminale ayrı gider'}</b>
       <ul className="tc-ay2-kalanlar tc-ay2-parcalar">
         {parcalar.map((p) => {
           const ad = parcaEtiketi(p) ?? `Parça ${/\d+$/.exec(p.id)?.[0] ?? ''}`;

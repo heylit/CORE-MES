@@ -19,6 +19,7 @@ import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
 import { hammaddeOnceSorusu } from './hammadde-once.ts';
 import { elleEngelIzleri, elleEngelleriyle, elleEngelNoktasi, elleEylemi } from './kural-gecisi.ts';
+import { kontrolLotuKapisi } from './kontrol-lotu.ts';
 import { lotSiniriniDenetle } from './lot-siniri.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir, sayimiTutanAyirma } from './sayim-olayi.ts';
 import { ELLE_ENGEL_ADI, type ElleEngeli } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
@@ -298,6 +299,8 @@ export async function duzeltmeYaz(
   { yalnizKendiLotu = false, kararBekliyor = false, telafi = false }: { yalnizKendiLotu?: boolean; kararBekliyor?: boolean; telafi?: boolean } = {},
 ): Promise<string | null> {
   const isEmriId = sayim.isEmriId;
+  // Lotun sayımı terminaldeki kartının defterindedir: buradan düzeltilen adet hangi lottan olduğu bilinmeden adımdan düşerdi.
+  if (isEmriId !== null) await kontrolLotuKapisi(db, isEmriId, null);
   const ayirmaId = tur === 'hurda' || kararBekliyor || adet < 0 ? null : await sayimiTutanAyirma(db, { isEmriId, makineId: sayim.makineId, an });
   const bekler = kararBekliyor || ayirmaId !== null;
   await s.sayimEkle(db, {

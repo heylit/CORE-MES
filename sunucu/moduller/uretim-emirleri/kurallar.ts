@@ -3,6 +3,7 @@ import type { DonusKontrolu, FasonKontrol, FasonYolu, KontrolModeli } from '#pay
 import { ayniMuayeneTanimi, type MuayeneTanimi } from '#paylasilan/kaynakta-muayene.ts';
 import { sayilmayanMetni, type HataliSayilmayan } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
+import { lotlardanAzIletisi } from './kontrol-lotu-kurallar.ts';
 import { REWORK_TURU_KAPALI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
@@ -1642,6 +1643,8 @@ export interface BolmeDurumu {
   bolunenIslenen?: number;
   // 5701: bölünen fason adımında firmaya gitmiş adet (net), parça: dönmese de ana işin gidişidir, partiye dağıtılmaz.
   firmayaGiden?: number;
+  // 5682: bölünen operasyon kontrol lotlarına bölünmüşse karara bağlanmamış lotların sayılmamışı; ayrılabilecek en çok parça.
+  lotlardanAyrilabilir?: number;
   // 5069: adedi parça olan kollar; katilanYapti onların bu adımda yapmadığını mamulle içerir.
   parcaKollari?: readonly ParcaKolu[];
   // 5180: bu adımı kendisi yapmayan partilerin adedi: emrin adedinden düşmüştür, parçası bu adımda hâlâ emrin elindedir. bolunenKayip: bu adımda sayılmış hurda ve reddedilmiş ilk parça, ana işin payındandır. kolParcasi: emir de parça koludur.
@@ -1750,7 +1753,9 @@ export function bolmeIhlali(d: BolmeDurumu, adimSira: number, adet: number, birl
   if (birlesmeOpNo !== null && !d.isEmirleri.some((i) => i.opNo === birlesmeOpNo && i.sira > adimSira)) return BOLME_BIRLESME_ADIMI;
   const elde = eldekiAdet(d, adimSira);
   if (!Number.isInteger(adet) || adet < 1 || adet >= elde) return BOLME_ADET;
-  if (adet * adimCarpani(d, adimSira) <= eldekiParca(d, adimSira) - bolunendeSayilan(d, adimSira)) return null;
+  if (adet * adimCarpani(d, adimSira) <= eldekiParca(d, adimSira) - bolunendeSayilan(d, adimSira)) {
+    return adet <= dagitilacakAdet(d, adimSira) ? null : lotlardanAzIletisi(dagitilacakAdet(d, adimSira));
+  }
   const fasonda = fasondaKalan(d, adimSira);
   return fasonda === 0 ? BOLME_URETILMIS : bolmeFasondaIletisi(fasonda, dagitilacakAdet(d, adimSira));
 }
@@ -1818,7 +1823,7 @@ export const dagitimFasondaIletisi = (giden: number, hedef: number): string =>
 
 // Bölünen adımda dağıtılacak adet: elde kalan, o adımda sayılmış olan (çalışan adım) düşülerek.
 export function dagitilacakAdet(d: BolmeDurumu, adimSira: number): number {
-  return Math.max(Math.floor((eldekiParca(d, adimSira) - bolunendeSayilan(d, adimSira)) / adimCarpani(d, adimSira) + 1e-9), 0);
+  return Math.max(Math.floor(Math.min(eldekiParca(d, adimSira) - bolunendeSayilan(d, adimSira), d.lotlardanAyrilabilir ?? Infinity) / adimCarpani(d, adimSira) + 1e-9), 0);
 }
 
 export function dagitimIhlali(d: BolmeDurumu, adimSira: number, adetler: readonly number[]): string | null {
@@ -1833,6 +1838,7 @@ export function dagitimIhlali(d: BolmeDurumu, adimSira: number, adetler: readonl
   const hedef = dagitilacakAdet(d, adimSira);
   const toplam = adetler.reduce((t, a) => t + a, 0);
   if (toplam === hedef) return null;
+  if (d.lotlardanAyrilabilir !== undefined && toplam > hedef) return lotlardanAzIletisi(hedef);
   const fasonda = fasondaKalan(d, adimSira);
   return fasonda === 0 ? dagitimToplamIletisi(hedef, toplam) : dagitimFasondaIletisi(fasonda, hedef);
 }
@@ -1840,7 +1846,7 @@ export function dagitimIhlali(d: BolmeDurumu, adimSira: number, adetler: readonl
 // Dağıtımdan sonra ana emrin adedi ve üst kayıt olup olmadığı: bölünen adımda sayılmış adet ve emre katılmış kolun getirdiği parça hiçbir
 // partiye girmez, ana emirde üretilmeye devam eder (5192). Kolu hurdayla kapanan ana üst kayıttır: üretecek parçası yoktur.
 export function dagitimSonrasiAna(d: BolmeDurumu, adimSira: number, toplam: number): { adet: number; ustKayit: boolean } {
-  return { adet: d.adet - toplam, ustKayit: bolunendeSayilan(d, adimSira) === 0 && (d.katilanGetirdi ?? 0) <= 0 };
+  return { adet: d.adet - toplam, ustKayit: bolunendeSayilan(d, adimSira) === 0 && (d.katilanGetirdi ?? 0) <= 0 && (d.lotlardanAyrilabilir === undefined || toplam >= eldekiAdet(d, adimSira)) };
 }
 
 export interface BirlestirmeTarafi {

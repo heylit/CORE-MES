@@ -271,10 +271,10 @@ export const emirBitir = (
 export type { IlkParcaGereksinimi } from './servis.ts';
 export const emirSayim = (
   db: Db, kullanici: Kullanici, id: number, govde: SayimKaydi,
-  secenek?: { kararBekliyor?: boolean; an?: string; isEmriId?: number; ilkParca?: servis.IlkParcaGereksinimi; payMakineleri?: readonly number[]; kartSistemden?: boolean },
+  secenek?: { kararBekliyor?: boolean; an?: string; isEmriId?: number; ilkParca?: servis.IlkParcaGereksinimi; payMakineleri?: readonly number[]; kartSistemden?: boolean; kontrolLotuNo?: number | null },
 ): Promise<{ emir: Emir; uyari: string | null }> => servis.sayimKanaliyla(db, 'terminal', () => servis.kayitAniyla(db, secenek?.an, () => servis.emirSayim(
   db, uretenKisi(kullanici), id, govde,
-  { kararBekliyor: secenek?.kararBekliyor, duzeltebilir: islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId: secenek?.isEmriId, ilkParca: secenek?.ilkParca, payMakineleri: secenek?.payMakineleri, kartSistemden: secenek?.kartSistemden },
+  { kararBekliyor: secenek?.kararBekliyor, duzeltebilir: islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId: secenek?.isEmriId, ilkParca: secenek?.ilkParca, payMakineleri: secenek?.payMakineleri, kartSistemden: secenek?.kartSistemden, kontrolLotuNo: secenek?.kontrolLotuNo },
 )));
 // Hatalı markalanan parçanın hurdası (4959): terminal sayımıyla aynı komut, tek adet. Terminal yetkisi istemez: seri verme yetkisini çağıran
 // markalama denetler; iş merkezi kapsamı, adımın hâli ve lot kuralları terminaldekiyle aynıdır, ret seri verilmeden döner.
@@ -2044,3 +2044,8 @@ export {
 // 5623: "Bakılacak işler" listesinin eksik bitmiş öteki dalı.
 export { eksikKalanDallar } from './eksik-dal.ts';
 export type { EksikDal } from './kurallar.ts';
+// 5682: kalite operasyonunun kontrol lotları. Lotun sayımı ve kararı terminalin defterindedir, kablolama çözücüyle bağlar. Yetki denetlemez; çağıran korur.
+export {
+  adimKaydiVarMi, type AdiminLotlari, kontrolLotlari, kontrolLotlariniAc, kontrolLotlariniBirlestir, kontrolLotlariniSabitle, kontrolLotuAnahtari, kontrolLotuDurumuCozucusuKaydet, type KontrolLotuDurumuCozucusu, kontrolLotluAdimlar, kontrolLotuKapisi, lotlaraBolunduMu,
+} from './kontrol-lotu.ts';
+export { type KontrolLotuHali, type KontrolLotuKaydi, KONTROL_LOTU_ILETILERI, kontrolLotuNumarasiMi, lottaSayilmamis, lotunEksikParcasi } from './kontrol-lotu-kurallar.ts';

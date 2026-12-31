@@ -6,6 +6,7 @@ import type { AltParcaEkleDurumu } from '#paylasilan/sozlesme/siparis-acilisi.ts
 import { malzemeOzeti } from '../malzemeler/disari.ts';
 import { siparisAyrintisi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { ADIMLA_KAYBOLANLAR, bekleyeniSil, elleDegisenAdimlar, type IsEmriGirdisi } from './is-emri-servis.ts';
+import { kontrolLotluAdimlar } from './kontrol-lotu.ts';
 import { acilisKararlari, bolmeCozuculeri } from './siparis-acilisi.ts';
 import type { AltParcaSonucu } from './siparis-alt-parcalari.ts';
 import * as s from './sorgular.ts';
@@ -16,6 +17,7 @@ import * as s from './sorgular.ts';
 export type EskiRota = (revizyonId: number) => Promise<IsEmriGirdisi[]>;
 export const ALT_PARCA_GEREKMIYOR = 'Bu emre eklenecek alt parça yok; sayfayı yenileyin.';
 export const ALT_PARCA_SECILMEDI = 'Eklenecek alt parça seçilmedi: hepsi stoktan karşılanıyor.';
+const lotluEngeli = (opNolar: readonly number[]): string => `Kalite operasyonu kontrol lotlarına bölünmüş: ${opNolar.map((x) => `OP ${String(x)}`).join(', ')}. Önce emrin kalite sayfasından tek lot yapın.`;
 const kayitVar = (yerler: readonly string[]): string => `Emirde kayıt var: ${[...new Set(yerler)].join(', ')}.`;
 
 // Emirle birlikte kalan ve adımlara bağlı olmayan kayıtlar engel değildir.
@@ -37,6 +39,9 @@ async function dokunulmus(db: Db, emirId: number, kaynakRevizyonId: number, eski
   if (emrin.length > 0) return kayitVar(emrin.map((x) => yerAdi(x.tablo)));
   const idler = adimlar.map((i) => i.id);
   if ((await s.hazirligiTamamlananEmirler(db, [emirId])).size > 0) return 'Emirde işaretlenmiş kontrol var.';
+  // Birleştirilmiş lotun satırı yalnız numarayı tutar, adımla gider; açık lotlar bölmenin kendisidir.
+  const lotlu = await kontrolLotluAdimlar(db, idler);
+  if (lotlu.size > 0) return lotluEngeli(adimlar.filter((i) => lotlu.has(i.id)).map((i) => i.opNo));
   for (const id of idler) {
     if (await s.isaretliListeVar(db, id)) return 'Emirde işaretlenmiş kontrol var.';
     const l = await bagliTablolariSay(db, { tablo: 'uretim_emirleri_is_emri', sutun: 'id', deger: id, haric: ['emir_adimi'], ayrica: ADIMIN_KAYITLARI });

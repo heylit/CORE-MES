@@ -394,6 +394,7 @@ import { emirBeklemeleri, kararBeklemesiniDenetle } from './karar-bekleyen.ts';
 import { acilanEmriHaberVer } from './emir-acildi-bildirimi.ts';
 import { firmaMuayeneHesabi } from './kaynakta-muayene/hesap.ts';
 import { donusunReti, RET_AYRILMAZ } from './kaynakta-muayene/kurallar.ts';
+import { hataliBolmeDurumu, kontrolLotlari } from './kontrol-lotu.ts';
 import * as s from './sorgular.ts';
 import { smartesEmriEngeli, smartesYazariyla } from './smartes-kaynagi.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
@@ -3450,10 +3451,12 @@ export async function bolmeDurumu(db: Db, e: UstEmirSatiri, kendi: readonly IsEm
   const islenen = bolunenAdim === undefined || bolunenAdim.durum === 'bekliyor' ? undefined : (await s.islenenAdetleriGetir(db, [bolunenAdim.id])).get(bolunenAdim.id);
   const parcaKollari = await s.parcaKollariGetir(db, [e.id]);
   const katilanlar = katilanKollar(e.id, kendi, await s.birlesenKollarGetir(db, e.id), parcaKollari);
+  const lotlar = bolunenAdim === undefined ? undefined : (await kontrolLotlari(db, [bolunenAdim.id])).get(bolunenAdim.id);
   const firmayaGiden = bolunenAdim === undefined || !fasonMu(bolunenAdim) ? 0 : fasonOzeti(await s.fasonHareketleriGetir(db, [bolunenAdim.id])).gonderilen;
   return {
     durum: e.durum, arsiv: e.arsiv, adet: e.adet, isEmirleri: kendi, ayniSiradanBolunen: ayniSiradanBolunen + kardese, birlesenGelen: gelen,
     katilanYapti: katilaninYaptigi(katilanlar, adimSira), katilanGetirdi: katilaninGetirdigi(katilanlar, parcaKollari, adimSira), bolunenIslenen: islenen?.adet ?? 0, firmayaGiden, parcaKollari,
+    ...(lotlar === undefined ? {} : { lotlardanAyrilabilir: lotlar.ayrilabilir }),
     bolunenKayip: islenen?.kayip ?? 0, kolIcin: kolIcinYapilan(partiler, kendi, adimSira), kolParcasi: e.parcaEmirId !== null,
   };
 }
@@ -3468,7 +3471,7 @@ export async function kilitliEmriBol(
   const kendi = await s.isEmirleriGetir(db, [id]);
   const birlesmeOpNo = g.birlesmeOpNo ?? null;
   // Hatalı ayrılanın sınırı sayımdır (hataliIhlali); gidiş yalnız planlamanın bölmesini sınırlar.
-  const okunan = await bolmeDurumu(db, e, kendi, g.adimSira), durum = g.hatali === true ? { ...okunan, firmayaGiden: 0 } : okunan;
+  const okunan = await bolmeDurumu(db, e, kendi, g.adimSira), durum = g.hatali === true ? hataliBolmeDurumu(okunan) : okunan;
   const parca = acilanParcaKolu(e, kendi, { adimSira: g.adimSira, birlesmeOpNo, hatali: g.hatali === true, kolIcin: durum.kolIcin });
   // Parça sayan hatalı kolun (5069) sınırını çağıran denetler (hataliIhlali); bölme kuralı mamul adedi ister.
   const ihlal = parca?.emirId === id && g.hatali === true ? null

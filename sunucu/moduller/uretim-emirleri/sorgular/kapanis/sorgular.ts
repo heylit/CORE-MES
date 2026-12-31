@@ -48,6 +48,8 @@ export interface HataliKaydiSatiri {
   // 4877: kısmi kararla ayrılan kaydın geldiği kayıt; bölünmüş kayıtta bölünmeden önceki adet (bölünmemişte null).
   bolunenKayitId: number | null;
   ilkAdet: number | null;
+  // 5682: parçanın kontrol lotu; lotlara bölünmemiş operasyonda null.
+  kontrolLotuNo: number | null;
 }
 
 export interface HataliKaydiYazisi {
@@ -56,16 +58,17 @@ export interface HataliKaydiYazisi {
   // null yalnız payı yazılmamış eski kayıttan ayrılan satırdadır.
   sayilmayanAdet: number | null; sayilmayanNedeni: string | null;
   bolunenKayitId?: number;
+  kontrolLotuNo?: number | null;
 }
 
 export async function hataliKaydiEkle(db: Db, y: HataliKaydiYazisi): Promise<number> {
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO uretim_emirleri_hatali_kaydi
        (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, rework_is_emri_id, tekrar_is_emri_id, hurda_nedeni_id, adet, aciklama, kisi_id, zaman, makine_id,
-        sayilmayan_adet, sayilmayan_nedeni, bolunen_kayit_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12, $13, $14, $15) RETURNING id`,
+        sayilmayan_adet, sayilmayan_nedeni, bolunen_kayit_id, kontrol_lotu_no)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12, $13, $14, $15, $16) RETURNING id`,
     [y.uretimEmriId, y.isEmriId, y.hedefEmirId, y.kaliteIsEmriId, y.reworkIsEmriId, y.tekrarIsEmriId, y.hurdaNedeniId, y.adet, y.aciklama, y.kisiId, y.an, y.makineId,
-      y.sayilmayanAdet, y.sayilmayanNedeni, y.bolunenKayitId ?? null],
+      y.sayilmayanAdet, y.sayilmayanNedeni, y.bolunenKayitId ?? null, y.kontrolLotuNo ?? null],
   );
   if (satir === null) throw new Error('Hatalı parça kaydı eklenemedi.');
   return satir.id;
@@ -88,7 +91,7 @@ const HATALI = `h.id, h.uretim_emri_id AS "uretimEmriId", e.emir_no AS "emirNo",
   h.karar_notu AS "kararNotu", h.ncr_kimlik AS "ncrKimlik", e.durum AS "kokDurum", e.arsiv AS "kokArsiv",
   EXISTS (SELECT 1 FROM uretim_emirleri_kapanis kp WHERE kp.uretim_emri_id = e.id) AS "kokKapanisVar", he.durum AS "hedefDurum", he.arsiv AS "hedefArsiv",
   ${NULLU_ISO('h.iptal_zamani')} AS "iptalZamani", h.iptal_kisi_id AS "iptalKisiId", h.sayilmayan_adet AS "sayilmayanAdet", h.sayilmayan_nedeni AS "sayilmayanNedeni",
-  h.bolunen_kayit_id AS "bolunenKayitId", h.ilk_adet AS "ilkAdet"`;
+  h.bolunen_kayit_id AS "bolunenKayitId", h.ilk_adet AS "ilkAdet", h.kontrol_lotu_no AS "kontrolLotuNo"`;
 const HATALI_KAYNAK = `uretim_emirleri_hatali_kaydi h JOIN uretim_emri e ON e.id = h.uretim_emri_id
   JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id JOIN uretim_emri he ON he.id = h.hedef_emir_id`;
 

@@ -26,6 +26,8 @@ export interface IstasyonLotKarari {
   sayilan?: { saglam: number; hurda: number };
   // Retten önce lota verilmiş kararların kayıtları: bölünmüş işte zaten kırmızı duranı bulmak için (5625).
   redler?: readonly string[];
+  // 5682: lot, bölünmemiş işin kontrol lotlarından biridir; öteki lotların parçası aynı adımda durur.
+  ayriLot?: boolean;
 }
 interface Yer { malzemeId: number; statuler: readonly (number | null)[] | null; adet: bigint; miktar: bigint }
 async function adiminGirdisi(db: Db, malzemeNo: number, uretimEmriId: number, isEmriId: number, adet: bigint, onceki: bigint): Promise<{ statuId: number | null; yerler: Yer[] } | null> {
@@ -137,7 +139,7 @@ export async function istasyonLotKarari(db: Db, g: IstasyonLotKarari): Promise<s
 }
 // 5625: bölünmüş işte lotun kendi parçası önceki retle zaten kırmızı durabilir; ret onun yerine istasyondaki öteki lotun kabul edilmişini almaz.
 async function zatenKirmizisi(db: Db, g: IstasyonLotKarari): Promise<bigint> {
-  if (g.isEmriId === null || !await bolunmusMu(db, g.uretimEmriId)) return 0n;
+  if (g.isEmriId === null || !(g.ayriLot || await bolunmusMu(db, g.uretimEmriId))) return 0n;
   const lot = { ...g, redler: g.redler ?? [], kabulden: true }, y = await lotunYerleri(db, lot);
   if (y === null) return 0n;
   const { oku, dokunulmaz, ...pay } = await kabulPayi(db, lot, y, true);
@@ -223,6 +225,22 @@ async function kolunKirmizisi(db: Db, g: { uretimEmriId: number; isEmriId: numbe
 export async function lotStoktaIzleniyorMu(db: Db, g: Omit<IstasyonLotKarari, 'karar' | 'kisiId' | 'lotNo'>): Promise<boolean> {
   const y = await lotunYerleri(db, g);
   return y !== null && sorgular.emirlerinHareketiVarMi(db, y.malzemeler, y.emirler);
+}
+// 5682: kontrol lotu karara bağlanırken adımın istasyonunda duran sayılmamış parça: serbest ve şartlı olanlar (en çok `gereken` kadarı aranır) ile
+// lotun yeniden sunulan kendi kırmızısı. Stok hangi parçanın hangi lottan olduğunu bilmez. İzlenmeyen işte null. Yalnız okur; emir kilitli olmalı.
+export async function lotunDurani(db: Db, g: { uretimEmriId: number; isEmriId: number; istasyonId: number; gereken: number; lotun: number; redler: readonly string[] }): Promise<number | null> {
+  const adim = { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, istasyonId: g.istasyonId, sayilan: { saglam: 0, hurda: 0 } };
+  const y = await lotunYerleri(db, { ...adim, adet: String(g.gereken) });
+  if (y === null || !await sorgular.emirlerinHareketiVarMi(db, y.malzemeler, y.emirler)) return null;
+  const { konum, malzemeNo, malzemeler, emirler } = y;
+  const aile = await sinirAilesi(db, g.uretimEmriId, emirler);
+  const serbest = lotReddindenDus(
+    [...await sorgular.konumdakiEmirSerbesti(db, konum, malzemeler, emirler, aile), ...await sorgular.konumdakiEmirSerbesti(db, konum, malzemeler, emirler, aile, 'sartli')],
+    await lotDisiPay(db, malzemeNo, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, konum, emirler }),
+  );
+  const kirmizi = g.redler.length === 0 || g.lotun <= 0 ? 0n
+    : await zatenKirmizisi(db, { ...adim, adet: String(g.lotun), kisiId: 0, karar: 'ret', lotNo: '', redler: g.redler, ayriLot: true });
+  return Math.floor(Number(bindenMetin(lotReddiAdedi(lotReddiDagit(y.yerler, serbest), y.cikti) + kirmizi)) + 0.05);
 }
 
 // 4816: reddedilmiş lot ayıklanıp yeniden sunulur ve kabul edilirse kalan parça serbeste döner. Yalnız bu lotun kendi retlerinin (redler)

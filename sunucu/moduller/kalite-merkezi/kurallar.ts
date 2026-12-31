@@ -5,6 +5,7 @@ import {
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KaliteMerkeziKoleksiyonu, KmEmirKaynagi, KmEmirTipi, KmGkkKontrolu, KmOnayReddiAlani, KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
+import { gecmiseGirenLotlar, lotunIsi, type LotunIsi } from '#paylasilan/kontrol-lotu-gecmisi.ts';
 import type { LotKarari } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { KatalogTuru } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { Durum as AletDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
@@ -786,10 +787,12 @@ const lotSirasi = (l: Record<string, unknown>): string => {
   const no = typeof l['no'] === 'string' ? l['no'] : '';
   return l['tip'] === 'reset' && typeof l['sonLotNo'] === 'string' ? `${l['sonLotNo']}~` : no;
 };
+export const sonrakiKardeslerDisinda = (lotlar: readonly Record<string, unknown>[], isEmriId: number, an: string): Record<string, unknown>[] =>
+  lotlar.filter((l) => lotunIsi(l['emirLotu'])?.isEmriId !== isEmriId || Date.parse(String(l['kararAni'])) <= Date.parse(an));
 export function lotSikiligi(lotlar: readonly Record<string, unknown>[], anahtar: string): AqlSiddeti | typeof AQL_DURDURULDU {
   const alan = (l: Record<string, unknown>, a: string): string => (typeof l[a] === 'string' ? (l[a] as string) : '');
-  const L = lotlar.filter((l) => alan(l, 'anahtar') === anahtar)
-    .sort((a, b) => alan(a, 'tarih').localeCompare(alan(b, 'tarih')) || lotSirasi(a).localeCompare(lotSirasi(b)));
+  const L = gecmiseGirenLotlar(lotlar.filter((l) => alan(l, 'anahtar') === anahtar)
+    .sort((a, b) => alan(a, 'tarih').localeCompare(alan(b, 'tarih')) || lotSirasi(a).localeCompare(lotSirasi(b))));
   let st: AqlSiddeti | typeof AQL_DURDURULDU = AQL_NORMAL;
   let pencere: boolean[] = [];
   let sKabul = 0;
@@ -933,6 +936,8 @@ export interface LotKarariIstegi {
   op?: { malzemeNo: number; opNo: number; isEmriId?: number };
   // 4816: reddedilmiş lotun ayıklanıp yeniden sunulan kalanı; sıkılık geçişine sayılmaz (`lotSikiligi`) ve durdurulmuş muayenede de karara girer.
   yenidenSunum?: true;
+  // 5682: lot kontrol lotlarına bölünmüş operasyonundur; sayi karar anındaki lot sayısıdır (`gecmiseGirenLotlar`).
+  emirLotu?: LotunIsi;
 }
 export const lotKimligi = (kaynak: string, kaynakAnahtari: string): string =>
   `lot-${createHash('sha256').update(`${kaynak}\n${kaynakAnahtari}`).digest('hex').slice(0, 40)}`;
@@ -1285,7 +1290,7 @@ export function lotGovdesi(
     seviye: d.plan.ayar.seviye, kr: d.plan.ayar.kr, mj: d.plan.ayar.mj, mn: d.plan.ayar.mn, muayeneci: d.muayeneci, yenidenSunum: i.yenidenSunum === true,
     bKr: i.bulunan.Kritik, bMj: i.bulunan.Majör, bMn: i.bulunan.Minör, not: metin(i.not), anahtar: lotAnahtari(i.parcaNo, ''), siddet: d.plan.siddet,
     plan: Object.fromEntries(d.plan.siniflar.map((s) => [s.sinif, { kod: s.kod, n: s.n, ac: s.ac, re: s.re, aql: s.aql }])),
-    karar: d.karar, kaynak: i.kaynak, kaynakAnahtari: i.kaynakAnahtari, uretimEmriId: i.uretimEmriId,
+    karar: d.karar, kaynak: i.kaynak, kaynakAnahtari: i.kaynakAnahtari, uretimEmriId: i.uretimEmriId, ...(i.emirLotu === undefined ? {} : { emirLotu: i.emirLotu }),
   };
 }
 

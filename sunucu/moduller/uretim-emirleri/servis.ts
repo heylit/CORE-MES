@@ -56,6 +56,7 @@ import { kararBekleyeniLotlaraDagit, lotSiniriniDenetle, sayilanLotlar, yetenLot
 import { adimGecisi } from './adim-gecisi.ts';
 import type { SayimTuru } from './lot-siniri-kurallar.ts';
 import { hataliKolKararlari } from './sorgular/kapanis/sorgular.ts';
+import { kontrolLotlari, lotHatalilari, lotKaydinaHazirla } from './kontrol-lotu.ts';
 import * as sorgular from './sorgular.ts';
 import { bitisiGeriAlIhlali, smartesKolNumarasi, smartesKoldaSayildi, GERI_AL_AYIRMA, GERI_AL_HURDAYLA_KAPANDI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
 import { muayeneKararindaMi, muayeneKarariyla, terminaldeMuayeneyiReddet } from './muayene-kapsami.ts';
@@ -1881,7 +1882,8 @@ export type IlkParcaGereksinimi = 'gerekli' | 'gerekmez';
 // adımın sağlamıyla, "gerekmez" adım kilitsiz sayılır; verilmezse eski davranış: emrin ilk sağlamı.
 // payMakineleri (5438): sayım bölünmüş işin payındansa payın aday makineleri (payinCalistigiMakine).
 // kartSistemden (5511): gövdedeki kartı sayan okutmadı, terminal istasyonda kendisi buldu.
-type SayimSecenegi = { kararBekliyor?: boolean; duzeltebilir?: boolean; isEmriId?: number; ilkParca?: IlkParcaGereksinimi; payMakineleri?: readonly number[]; kartSistemden?: boolean };
+// kontrolLotuNo (5682): sayım kontrol lotuna bölünmüş operasyonun hangi lotunundur.
+type SayimSecenegi = { kontrolLotuNo?: number | null; kararBekliyor?: boolean; duzeltebilir?: boolean; isEmriId?: number; ilkParca?: IlkParcaGereksinimi; payMakineleri?: readonly number[]; kartSistemden?: boolean };
 // 4657 (kart madde 5, Risk k1-k2): eksi sağlam (terminal, SmartES, elle) öncülün sağlamını fasona gidenin altına indiremez. Ölçüm emir
 // kilidi altında, gidişle aynı kilit.
 export async function emirSayim(db: Db, kisiId: number, id: number, govde: SayimKaydi, secenek: SayimSecenegi = {}): Promise<{ emir: Emir; uyari: string | null }> {
@@ -1900,6 +1902,7 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
   const payMakinesi = await payinCalistigiMakine(db, secenek.isEmriId, secenek.payMakineleri);
   const { emir, hepsi, adim, istasyonId, calisma } = await komutBaglami(db, kisiId, id, secenek.isEmriId, payMakinesi === null ? undefined : [payMakinesi], duzeltme, true);
   const adimId = adim?.id ?? null;
+  if (adimId !== null) await lotKaydinaHazirla(db, adimId, secenek.kontrolLotuNo ?? null, kisiId);
   if (govde.adet > 0) await kararBeklerkenDenetle(db, id, adimId, 'say', govde.adet);
   // 327 a: ilk parçası onaylanmamış emirde (744 a: adımda) sağlam sayım, hangi yoldan gelirse gelsin, karar bekler.
   // Onaysız adımda sağlam sıfırdır: eksi düzeltme de karar bekleyeni düşer.
@@ -2655,10 +2658,10 @@ export async function adimPaylari(db: Db, emirId: number, isEmriId: number): Pro
 export async function payHatalilari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, AdimPayHatalilari>> {
   const idler = [...new Set(isEmriIdleri)];
   if (idler.length === 0) return new Map();
-  const adimPaylar = await adimlarinPaylari(db, idler);
+  const adimPaylar = await adimlarinPaylari(db, idler), lotlar = await kontrolLotlari(db, idler);
   const kayitlar = grupla(await sorgular.adimHatalilari(db, idler), (x) => x.isEmriId);
   const hedefler = await adimHedefleri(db, [...kayitlar.values()].map((l) => l[0]!.emirId), (i) => kayitlar.has(i.id));
-  return new Map(idler.map((id) => [id, payHatalilariBul(adimPaylar.get(id) ?? [], kayitlar.get(id) ?? [], hedefler.get(id) ?? 0)]));
+  return new Map(idler.map((id) => [id, lotHatalilari(lotlar.get(id)) ?? payHatalilariBul(adimPaylar.get(id) ?? [], kayitlar.get(id) ?? [], hedefler.get(id) ?? 0)]));
 }
 
 // 4823: bölünmüş adımın payından ayrılmış ve plandaki payın hâlâ taşıdığı hatalı adet.

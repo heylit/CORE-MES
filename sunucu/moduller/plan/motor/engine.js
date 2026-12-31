@@ -413,11 +413,12 @@ function compile(st){olcekKur(st.w);
          ondandır; rotadaki "paralel böl" ve bölme ayarı aranmaz. Fason ve yeri sabit adım bölünmez; kilit payları ayrıca kilitlenir.
          3681: başlamış adım da bölünür (çalışan kaynak 1. pay, elleBolCoz); uygulanamayan bölmenin nedeni cx.bolme'de kalır, adım sessizce
          tek parçaya dönmez. Tek paylı kayıt elle birleştirmedir (3731): adım bölünmez, rotadaki "paralel böl" de uygulanmaz; yerini motor seçer. */
-      const gc=st.gercek&&st.gercek[id],gB=gc&&gc.S!=null?gc:null,kayit=st.elleBol&&st.elleBol[id];
+      const gc=st.gercek&&st.gercek[id],gB=gc&&gc.S!=null?gc:null,kayit=st.elleBol&&st.elleBol[id],lotlu=!!(D.opLotlu&&D.opLotlu[id]);
       let eb=null;
       if(Array.isArray(kayit)&&kayit.length>=2){
         if(o.fason)bolme[id]={kod:'fason',metin:'Fason adım bölünmez'};
         else if(st.sabitYer&&st.sabitYer[id])bolme[id]={kod:'sabit',metin:'Yeri sabit adım bölünmez'};
+        else if(lotlu)bolme[id]={kod:'lotlu',metin:'Kontrol lotlarına bölünmüş adım planda bölünmez'};
         else if(gc&&gc.C!=null)bolme[id]={kod:'bitti',metin:'Bitmiş adım bölünmez'};
         else{const r=/** @type {any} */(elleBolCoz(kayit,ad0,adaylar,gB,tezgahAdi));if(r&&r.neden)bolme[id]=r.neden;else if(r)eb=r.paylar;}
         /* 3681 (Risk N2): fazla sayımla kalanı 0'a inen başlamamış pay plana girmez (en az 1 adet yer tutmaz); tek pay kalırsa adım bölünmemiş gibi yerleşir */
@@ -425,7 +426,7 @@ function compile(st){olcekKur(st.w);
       }
       const birlesik=Array.isArray(kayit)&&kayit.length===1;
       /* 3793 (istek 4): bütün payları tek kaynağa düşen otomatik bölme (st.tekPay, schedule) bölünmez: aynı tezgâhta iki pay iki ayar ve ters sıra demektir */
-      const N=eb?eb.length:birlesik?1:st.w.bol&&o.bol&&!o.fason&&!sabit&&!(st.tekPay&&st.tekPay[id])?Math.max(1,Math.min(otoSayisi,Math.floor(ad0/Math.max(1,+o.minParti||1)),Math.max(1,+st.w.bolMaks||1))):1;
+      const N=eb?eb.length:birlesik?1:st.w.bol&&o.bol&&!o.fason&&!sabit&&!lotlu&&!(st.tekPay&&st.tekPay[id])?Math.max(1,Math.min(otoSayisi,Math.floor(ad0/Math.max(1,+o.minParti||1)),Math.max(1,+st.w.bolMaks||1))):1;
       if(N>1)bolunen[id]=[];
       if(N>1&&!eb)otoBolunen[id]=bolunen[id];
       for(let p=0;p<N;p++){
