@@ -50,7 +50,9 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   /* girdiKur kaynak okumasını kaydın üstüne yeniden koyar (sunucuKaydi): emir süzgeci okumanın kendisine de uygulanır */
   const durum0 = kaynak && kaynak.durum ? kaynak.durum : {};
   const e0 = durum0.emirler;
-  const durum = e0 && Array.isArray(e0.orders) ? Object.assign({}, durum0, { emirler: Object.assign({}, e0, { orders: [...e0.orders, ...sanal].filter(o => nolar.has(o.no)).map(asil) }) }) : durum0;
+  const ekNolari = new Set((istek.ekAdimlar || []).map(e => e.anahtar.slice(0, e.anahtar.lastIndexOf('|'))));
+  const ekIsli = Object.fromEntries(((e0 && Array.isArray(e0.orders) && e0.orders) || []).filter(o => ekNolari.has(o.no)).map(o => [String(o.id), 1]));
+  const durum = e0 && Array.isArray(e0.orders) ? Object.assign({}, durum0, { emirler: Object.assign({}, e0, { orders: [...e0.orders, ...sanal].filter(o => nolar.has(o.no)).map(asil), ekIsli }) }) : durum0;
   const k = sunucuKaydi(kayit, durum, S0.D, bugun);
   k.plan = sunucuPlani(S0.D);
   k.orders = (k.orders || []).filter(o => nolar.has(o.no)).map(asil);
