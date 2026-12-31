@@ -39,7 +39,7 @@ export async function lotuBagla(sahip: TestVeritabani['sahip'], partiId: number,
 }
 
 // Parça satırdan işin adı yazılmadan eksilir: işin kaydı ile yerdeki parçası ayrılır.
-export async function isizCikar(vt: TestVeritabani['vt'], x: { malzemeId: number; konumId: number; partiId: number; statuId: number }, adet: number, kisiId: number, kaliteDurumu: KaliteDurumu = 'serbest'): Promise<void> {
+export async function isizCikar(vt: TestVeritabani['vt'], x: { malzemeId: number; konumId: number; partiId: number; statuId: number | null }, adet: number, kisiId: number, kaliteDurumu: KaliteDurumu = 'serbest'): Promise<void> {
   await vt.tx(async (db) => {
     await hareketYaz(db, hareket({
       tur: 'cikis', cikisNedeni: 'diger', aciklama: 'ORN', malzemeId: x.malzemeId, partiId: x.partiId, partiSecimi: 'kisi', miktar: String(adet), kisiId, kaynakKonumId: x.konumId, kaynakStatuId: x.statuId, kaynakKaliteDurumu: kaliteDurumu,
