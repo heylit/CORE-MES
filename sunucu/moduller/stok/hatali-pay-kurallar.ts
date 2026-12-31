@@ -21,6 +21,8 @@ export const ayniSatir = (k: PayKalemi, b: LotSatiri): boolean => k.malzemeId ==
 export const BIRLIKTE_TUTULDU = ' · parçayla birlikte tutuldu';
 // Ayrılan `adet` parçanın `red` kadarı kırmızı, kalanı değildir.
 export interface KarmaPay { red: bigint; adet: bigint }
+// 5753: kilogramdan adede geçerken ve lot bölünürken oluşan en çok fark (binde).
+export const YUVARLAMA = 3n;
 // Adımın payından parçanın kendisi ve ona takılan. Takılan lotun malzemesi değildir; aynı malzemedense (iki dal bir malzemeden, ya da malzeme adımda
 // yeniden giriyor) o hâli lotta hiç yoktur. Lotta işlenmiş parça durmuyorsa bulunmayan hâl takılan değil, eksiktir.
 export function payAyrimi(pay: readonly GirdiPayi[], satirlar: readonly LotSatiri[], lotMalzemeleri: ReadonlySet<number>): { kendi: GirdiPayi[]; takilan: GirdiPayi[] } {
@@ -56,8 +58,11 @@ export function payKalemleri(pay: readonly GirdiPayi[], satirlar: readonly LotSa
     const donenVar = satirlar.some((b) => b.malzemeId === k.malzemeId && b.statuId === k.statuId && doneni(b) > 0n);
     const ekle = (satir: LotSatiri, miktar: bigint): unknown => kalemler.push({ malzemeId: k.malzemeId, partiId: satir.partiId, konumId: satir.konumId, statuId: k.statuId, kalite: satir.kaliteDurumu, miktar });
     if (kirmizi !== null && typeof kirmizi !== 'boolean' && !donenVar) {
-      const red = (k.miktar * kirmizi.red) / kirmizi.adet, [kirmizisi, oteki] = [yeten(red, true), yeten(k.miktar - red, false)];
-      if (red > 0n && red < k.miktar && kirmizisi !== null && oteki !== null) {
+      const enAz = (n: bigint): bigint => (n > YUVARLAMA ? n - YUVARLAMA : 1n), payi = (k.miktar * kirmizi.red) / kirmizi.adet;
+      const [kirmizisi, oteki] = [yeten(enAz(payi), true), yeten(enAz(k.miktar - payi), false)];
+      // Lot bölünürken aşağı yuvarlanmış satır payından birkaç binde az olabilir: eksiği öteki satırdan tamamlanır.
+      const red = oteki !== null && k.miktar - payi > oteki.miktar ? k.miktar - oteki.miktar : kirmizisi !== null && payi > kirmizisi.miktar ? kirmizisi.miktar : payi;
+      if (payi > 0n && payi < k.miktar && kirmizisi !== null && oteki !== null && red <= kirmizisi.miktar && k.miktar - red <= oteki.miktar) {
         ekle(kirmizisi, red);
         ekle(oteki, k.miktar - red);
         continue;
