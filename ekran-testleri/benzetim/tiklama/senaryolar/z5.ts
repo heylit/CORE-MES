@@ -52,10 +52,14 @@ export const z5: TiklamaSenaryosu = {
       f = await s.terminal('ornek.operator2', freze);
       await f.emreGec(kurulan.emir.no, 20);
       await f.teslimAl();
-      // Lot akışında kolun 4 parçası kendi lotuyla ayrı satırdadır; satırların toplamına bakılır, eksi satır olmaz.
-      const satirlar = (): Promise<number[]> => yerdekiler(i, kurulan.parca.hammaddeNo, istasyonKodu(freze.id));
-      await s.esit('Frezede parça (kg)', kg(10), async () => (await satirlar()).reduce((n, x) => n + x, 0));
-      await s.esit('Frezede eksi satır (kg)', [], async () => (await satirlar()).filter((n) => n < 0));
+      // Lot akışında kolun 4 parçası kendi lotuyla ayrı satırdadır: satırların toplamına bakılır, eksi satır olmaz. Lotsuz işte tek satır olmalıdır.
+      if (s.k.lotAkisi === true) {
+        const satirlar = (): Promise<number[]> => yerdekiler(i, kurulan.parca.hammaddeNo, istasyonKodu(freze.id));
+        await s.esit('Frezede parça (kg)', kg(10), async () => (await satirlar()).reduce((n, x) => n + x, 0));
+        await s.esit('Frezede eksi satır (kg)', [], async () => (await satirlar()).filter((n) => n < 0));
+      } else {
+        await frezede('Frezede parça (kg)', [kg(10)]);
+      }
     });
     await s.adim(KOL, async () => {
       const kol = await emriOku(i, kolId);
