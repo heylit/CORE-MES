@@ -231,7 +231,7 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
             <span className="tc-mt-bosluk" />
             {gonderilecek.length > 0 && <Dugme tur={hazir.length === 0 ? 'birincil' : 'ikincil'} simge="upload" yukleniyor={onayaGonder.isPending} onClick={() => { void topluGonder(); }}>Onaya gönder ({gonderilecek.length})</Dugme>}
             <Dugme simge="list" onClick={() => { kataloga(bekleyenOnay < kayitli.length ? 'taslak' : 'onayda'); }}>Katalogda göster</Dugme>
-            {resimYazar && dosyaKartlari.length > 0 && <Dugme simge="upload" onClick={() => { dosyalarYaz(true); }}>STEP ve PDF ekle</Dugme>}
+            {resimYazar && dosyaKartlari.length > 0 && <Dugme simge="upload" onClick={() => { dosyalarYaz(true); }}>3B model ve PDF ekle</Dugme>}
             <Dugme onClick={kaldir}>Tablodan kaldır</Dugme>
           </div>
         )}

@@ -2,7 +2,7 @@ import * as K from '../kurallar/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
 import type { Taslak } from './durum.ts';
 
-// Föydeki çizim rafı (3242 d): yeni kart kaydedilmeden STEP ve PDF seçilir, kart kaydedilince Çizim Merkezi'ne gider ve karta
+// Föydeki çizim rafı (3242 d): yeni kart kaydedilmeden 3B model ve PDF seçilir, kart kaydedilince Çizim Merkezi'ne gider ve karta
 // bağlanır. Dosyalar yalnız bu pencerede durur (taslakla saklanmaz): sayfa yenilenirse yeniden seçilir.
 
 export type CizimTuru = 'teknik-resim' | '3b-model';
@@ -22,20 +22,27 @@ export interface BekleyenCizim {
   elle: { resimNo: string; rev: string } | null;
 }
 
-// Kullanıcının istediği iki biçim: teknik resim PDF, 3B model STEP. Öteki biçimler kayıttan sonra kartın dosya panelinden eklenir.
+// Teknik resim PDF, 3B model STEP ya da IGES (3D Atölyesi'nin ölçebildiği biçimler). Öteki biçimler kayıttan sonra kartın dosya panelinden eklenir.
 export function cizimTuru(ad: string): CizimTuru | null {
   const uzanti = ad.toLowerCase().split('.').pop() ?? '';
   if (uzanti === 'pdf') return 'teknik-resim';
-  if (uzanti === 'step' || uzanti === 'stp') return '3b-model';
+  if (['step', 'stp', 'iges', 'igs'].includes(uzanti)) return '3b-model';
   return null;
 }
 
-export const CIZIM_KABULU = '.pdf,.step,.stp';
+// Gönderim sırası (5824): kartın ilk modeli yayına girer. Süre hesabı bazı cepleri IGES'te okuyamadığı için aynı parçanın STEP'i önce
+// gider; IGES sona kalır, ötekilerin seçim sırası değişmez.
+const igesMi = (ad: string): boolean => /\.(iges|igs)$/i.test(ad);
+export function gonderimSirasi<T extends { dosya: File }>(liste: readonly T[]): T[] {
+  return [...liste.filter((x) => !igesMi(x.dosya.name)), ...liste.filter((x) => igesMi(x.dosya.name))];
+}
+
+export const CIZIM_KABULU = '.pdf,.step,.stp,.iges,.igs';
 
 // Raf iki gruba ayrılır (3305 a): kullanıcı türü grup başlığından okur; dosyanın türü yine uzantıdan gelir (`cizimTuru`). Sıra Resimler paneliyle aynıdır.
 export interface CizimGrubu { tur: CizimTuru; ad: string; cumlede: string; bicim: string; kabul: string; birak: string; simge: 'cube' | 'ruler' }
 export const CIZIM_GRUPLARI: readonly CizimGrubu[] = [
-  { tur: '3b-model', ad: '3B model', cumlede: '3B model', bicim: 'STEP, STP', kabul: '.step,.stp', birak: 'STEP bırak', simge: 'cube' },
+  { tur: '3b-model', ad: '3B model', cumlede: '3B model', bicim: 'STEP, IGES', kabul: '.step,.stp,.iges,.igs', birak: 'STEP ya da IGES bırak', simge: 'cube' },
   { tur: 'teknik-resim', ad: 'Teknik resim', cumlede: 'teknik resim', bicim: 'PDF', kabul: '.pdf', birak: 'PDF bırak', simge: 'ruler' },
 ];
 
