@@ -45,9 +45,17 @@ export interface AcilimGirdisi {
 // Neden yalnız bekleyen adımda anlamlıdır; biten ve çalışan adımda gürültüdür.
 const BEKLEMEYEN: ReadonlySet<AdimStatusu> = new Set<AdimStatusu>(['bitti', 'uretimde', 'baslayabilir']);
 
-// Biten adım Üretim tablosunda yoktur; iş paketi buradan açılır. Terminale gitmeyen adımın (fason, kaynağında muayene) paketi olmaz.
-export const paketiAcilir = (adim: Adim, islemler: readonly string[]): boolean => gecerliStatu(adim) === 'bitti'
-  && adim.terminal != null && maddeGorunurMu(ARKON_SEKME_KAPILARI['hazirlik-isler'], menuIslemleri('/arkon', islemler));
+// İş paketinin adresi; terminale gitmeyen (fason, kaynağında muayene) işin paketi olmaz, sayfayı açamayana null.
+export const paketYolu = (adim: Adim, islemler: readonly string[]): string | null =>
+  (adim.terminal != null && maddeGorunurMu(ARKON_SEKME_KAPILARI['hazirlik-isler'], menuIslemleri('/arkon', islemler)) ? `/arkon/hazirlik/tmi-ie-${String(adim.isEmriId)}` : null);
+// Biten adım Üretim tablosunda yoktur; iş paketi satır menüsünden açılır.
+export const paketiAcilir = (adim: Adim, islemler: readonly string[]): boolean => gecerliStatu(adim) === 'bitti' && paketYolu(adim, islemler) !== null;
+
+// Malzeme ayrı söylenir: iş emri penceresinde kendi konusu vardır ve Hazırlık sekmesinin sayısına girmez.
+function sorunSayisi(l: readonly AdimMaddesi[]): string {
+  const malzemesiz = l.filter((m) => m.madde !== 'malzeme').length;
+  return `${String(malzemesiz)} sorun${malzemesiz === l.length ? '' : ' · malzeme eksik'}`;
+}
 
 export function HazirlikBolumu({ g }: { g: AcilimGirdisi }) {
   const { adim, mg } = g;
@@ -62,7 +70,7 @@ export function HazirlikBolumu({ g }: { g: AcilimGirdisi }) {
     <section className="tc-at-kutu tc-at-hazirlik" aria-label={`OP ${String(adim.opNo)} hazırlık`}>
       <header className="tc-at-kutu-bas">
         <h4><Simge ad="clipboard-check" boyut="k" />Hazırlık</h4>
-        <span className="tc-at-sayi">{sorunlu.length} sorun · {hazirlar.length} hazır</span>
+        <span className="tc-at-sayi">{sorunSayisi(sorunlu)} · {hazirlar.length} hazır</span>
       </header>
       {ustte.length === 0 && <p className="tc-emir-not">Hazırlık tamam: bekleyen madde yok.</p>}
       <ul className="tc-at-maddeler">

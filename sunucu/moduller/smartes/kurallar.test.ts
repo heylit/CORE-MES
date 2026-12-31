@@ -861,6 +861,10 @@ describe('4528 b SmartES operasyon kodu tür içinde sayılır, gönderilmiş ko
     assert.deepEqual(adimlar.map((a) => n.get(a.isEmriId)), [10, 20, 10, 30, 10, 10, 10, 20, 30, 10]);
     assert.equal(adimParcalari(adimlar, new Map()).size, 0);
   });
+  test('5773: düğümü yazılmış ek adım parçasındadır, rota numarası yoktur', () => {
+    const parcalar = adimParcalari([adim(1, 1010, 1), adim(2, 1015, 2)], new Map([[1, { dugum: '0.1', dugumMalzemeNo: 71, kaynakOpNo: 10 }], [2, { dugum: '0.1', dugumMalzemeNo: 71, kaynakOpNo: null }]]));
+    assert.deepEqual([...parcalar].map(([id, p]) => [id, p.dugum, p.rotaOpNo]), [[1, '0.1', 10], [2, '0.1', null]]);
+  });
   test('5766: başka stokla gönderilmiş alt parça işi o stokla kalır; kod korunmuyorsa stok da korunmaz', () => {
     const eski = { no: 'ORN-MAMUL', ad: 'ORN mamul' };
     assert.deepEqual(korunanStok(eski, ['ORN-YM'], 'TRN20'), eski);

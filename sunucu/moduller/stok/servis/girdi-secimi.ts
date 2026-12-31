@@ -60,7 +60,7 @@ export async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: nu
       // Kararı verilen parçanın satırı öteki partilere ayrılmış kadar eksik görünürse satırın tamamı yeniden okunur.
       const adaylar = kararin === 0n ? gorulen : gorulen.filter((a) => a.konumId !== y.konumId || binde(a.serbest) >= donenler.filter((x) => donenMi(x, a)).reduce((t, x) => t + x.miktar, 0n));
       const donenden = donenler.length === 0 ? adaylar : donenAdaylar([...await lotsuzDonenler(db, y, malzemeId, statuId, adaylar, donenler), ...await usttenDonenler(db, y, malzemeId, statuId, adaylar, donenler, h.musteri)], y.konumId, donenler);
-      return satirBasinaTek(girdiSec(donenden, istenen, hak, await aileninki(), enCok(kararin, h.bizden)));
+      return satirBasinaTek(girdiSec(donenler.length === 0 ? await yoldakiniBekle(db, y, malzemeId, statuId, istenen, donenden) : donenden, istenen, hak, await aileninki(), enCok(kararin, h.bizden)));
     }, mirastan, donenler);
   }, varis);
   // İki dalın parçası aynı kart ve hâldeyse ikinci dalın sarfı kalanı alır.
@@ -68,6 +68,23 @@ export async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: nu
   return secilen;
 }
 const enCok = (a: bigint, b: bigint): bigint => (a > b ? a : b);
+// 5771: işin sağlam parçası istasyona yoldaysa teslim alınmadan sayılan odur: önceki istasyonda duran kırmızı ya da bekleyen parça onun yerine alınmaz,
+// sayım eksi bırakılır ve teslimle kapanır. Alınsaydı sağlam ürün kırmızı olur, uygunsuz parça serbest kalırdı.
+export async function yoldakiniBekle(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, adaylar: readonly DusumAdayi[]): Promise<readonly DusumAdayi[]> {
+  const geride = (a: DusumAdayi): boolean => a.konumId !== y.konumId && !kullanilabilirMi(a.kaliteDurumu);
+  if (statuId === null || !adaylar.some(geride)) return adaylar;
+  const { yolda, eksi } = await sorgular.yoldakiKullanilabilir(db, { malzemeId, statuId, konumId: y.konumId, emirler: [y.uretimEmriId, ...await emrinBirlesmisKollari(db, y.uretimEmriId)] });
+  const gelecek = binde(yolda) - binde(eksi);
+  if (gelecek <= 0n) return adaylar;
+  let kalan = istenen - gelecek - adaylar.reduce((t, a) => (geride(a) ? t : t + binde(a.serbest)), 0n);
+  return adaylar.flatMap((a) => {
+    if (!geride(a)) return [a];
+    const miktar = binde(a.serbest) < kalan ? binde(a.serbest) : kalan;
+    if (miktar <= 0n) return [];
+    kalan -= miktar;
+    return [{ ...a, serbest: bindenMetin(miktar) }];
+  });
+}
 const donenMi = (x: { partiId: number | null; kaliteDurumu: KaliteDurumu }, a: { partiId: number | null; kaliteDurumu: KaliteDurumu }): boolean => x.partiId === a.partiId && x.kaliteDurumu === a.kaliteDurumu;
 function donenlerdenDus(donenler: readonly DonenParca[], a: { partiId: number | null; kaliteDurumu: KaliteDurumu }, miktar: bigint): void {
   let kalan = miktar;

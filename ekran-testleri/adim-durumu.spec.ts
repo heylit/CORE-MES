@@ -1,8 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
 import { ayrintilariAc, expect, test } from './ortak.ts';
 
-// Adımlar (2893, 3581, 5655, 5661): tek emrin adımları emir sayfasında tek tabloda satır satır görünür; satır açılmaz, hazırlık ve kontrol
-// hücresi kendi penceresini açar. Emre listedeki adım penceresinin "Emri aç" bağlantısıyla girilir.
+// Adımlar (2893, 3581, 5655, 5661): tek emrin adımları emir sayfasında tek tabloda satır satır görünür; hazırlık ve kontrol hücresi
+// iş emri penceresini kendi konusunda açar. Emre listedeki adım penceresinin "Emri aç" bağlantısıyla girilir.
 test.use({ hesap: 'ornek.planlama' });
 
 const emriAc = async (page: Page, ac: (yol: string) => Promise<void>): Promise<void> => {
@@ -20,13 +20,19 @@ const emriAc = async (page: Page, ac: (yol: string) => Promise<void>): Promise<v
 
 const isTablosu = (page: Page) => page.getByRole('table', { name: 'İş emirleri' });
 const tasma = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+// 5767: hücre iş emri penceresini açar, basılan hücrenin konusu seçili gelir.
+const isPenceresi = async (page: Page, konu: RegExp): Promise<Locator> => {
+  const p = page.getByRole('dialog', { name: /^OP \d+ / });
+  await expect(p.getByRole('tab', { name: konu, selected: true })).toBeVisible();
+  return p;
+};
 const hazirlikAc = async (page: Page): Promise<Locator> => {
   await isTablosu(page).getByRole('button', { name: /^OP \d+ hazırlık: [1-9]/ }).first().click();
-  return page.getByRole('dialog', { name: /: hazırlık$/ });
+  return isPenceresi(page, /^Hazırlık/);
 };
 const kontrolAc = async (page: Page): Promise<Locator> => {
   await isTablosu(page).getByRole('button', { name: /^OP \d+ kontrol listesi: / }).first().click();
-  return page.getByRole('dialog', { name: /: kontrol listesi$/ });
+  return isPenceresi(page, /^Kalite/);
 };
 
 test('listeden emir açılır, adımlar ve durum süzgeci görünür, hazırlık penceresi açılıp kapanır', async ({ page, ag, ac }) => {
@@ -48,7 +54,7 @@ test('listeden emir açılır, adımlar ve durum süzgeci görünür, hazırlık
   expect(ag.yazmalar, 'okuma ve seçim yazmaz').toEqual([]);
 });
 
-// 3322, 3581 (müdür): hazırlık hücresi penceresini açar; Elle değiştir gerekçe ister, Vazgeç yazmaz. Yazma bu testte yapılmaz.
+// 3322, 3581 (müdür): hazırlık hücresi pencereyi açar; Elle değiştir gerekçe ister, Vazgeç yazmaz. Yazma bu testte yapılmaz.
 test.describe('müdür', () => {
   test.use({ hesap: 'ornek.mudur' });
   test('hücreye basılır, pencere ve elle değiştirme alanı açılır, Vazgeç yazmaz', async ({ page, ag, ac }) => {

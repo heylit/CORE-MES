@@ -151,6 +151,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('satın alma, sevkiyat, stok -> partinin üst emre dönüşü', (tedarik: typeof emirTedarikDurumlari) => uretimEmirleri.ustDonusCozuculeriKaydet({
       tedarikler: (db, isEmriIdleri) => tedarik(db, [], isEmriIdleri),
       acikGidisVar: sevkiyat.acikFasonGidisiVarMi, uretimLotuVar: stok.emrinHazirlananLotuVar,
+      talepleriKilitle: async (db, isEmriIdleri) => talepleriEmirIcinKilitle(db, [...new Set((await tedarik(db, [], isEmriIdleri)).map((t) => t.talepId))]),
     }), [sevkiyat.acikFasonGidisiVarMi, stok.emrinHazirlananLotuVar].every((f) => typeof f === 'function') ? emirTedarikDurumlari : undefined),
     bag('satın alma, sevkiyat, stok -> SmartES bağını koparma', (engeller: typeof kopmaEngelleri) => uretimEmirleri.kopmaCozuculeri({
       engeller, kaybolanlar: stok.kopmadaKaybolanlar, araParca: stok.kopmaAraParcalari, araParcaCikar: stok.kopmaAraParcaCikar,

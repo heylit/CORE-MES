@@ -223,6 +223,30 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
     assert.ok(yk && yb, JSON.stringify(p.yerlesmemis));
     assert.ok(Date.parse(yb.baslangic) >= Date.parse(yk.bitis), 'birleşme adımı kolun son adımını bekler');
   });
+  test('alt parçanın sonuna elle eklenen iş önündeki adımın rota yerini almaz (5773)', async () => {
+    const { makineA, denemeProjeId } = durum();
+    const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });
+    const alt = await o.kartAc('yarimamul');
+    const alt2 = await o.kartAc('yarimamul');
+    for (const m of [alt, alt2]) await o.yururlugeAlinmisRota(m, [a()]);
+    const urun = await o.mamulAc();
+    const rev = await o.yururlugeAlinmisRota(urun, [a({ bilesenler: [alt, alt2].map((malzemeId) => ({ malzemeId, miktar: 1, fireYuzde: 0 })) })]);
+    const k = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { projeId: denemeProjeId, adet: 5, teslim: null, cokKatmanli: true });
+    const oku = () => o.vt().tx((db) => db.sorgu<{ id: number; u: number; n: number; tip: number; dugum: string | null; tur: string }>(
+      `SELECT id, uretim_emri_id AS u, op_no AS n, operasyon_tipi_id AS tip, dugum, tur FROM uretim_emirleri_is_emri
+        WHERE uretim_emri_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1) ORDER BY sira`, [k.isEmriIdleri[0]]));
+    const ilk = (await oku()).find((x) => x.dugum !== '0')!;
+    const { emir } = await tamam<{ emir: { surum: number } }>(c.planlama, 'GET', `/adimli-emirler/${ilk.u}`);
+    await tamam(c.planlama, 'POST', `/adimli-emirler/${ilk.u}/ek-adim`, { surum: emir.surum, oncekiOpNo: ilk.n, opNo: ilk.n + 5, ad: 'Ek iş', operasyonTipiId: ilk.tip,
+      kaynak: null, tur: 'ek', aciklama: null, ayarSuresiDk: '10', birimSureDk: '1', terminGun: null });
+    const [once, ek, ikinci, kok] = await oku();
+    assert.deepEqual([ek!.tur, ek!.dugum], ['ek', once!.dugum]);
+    const e = (await tamam<ReceteRotaDurumCevabi>(c.planlama, 'GET', '/recete-rota/durum')).emirler!.orders.find((x) => x.id === String(ilk.u))!;
+    assert.deepEqual([e.dugumler!.map((d) => [d.ustOpNo, d.adimlar.map((x) => x.opNo)]), e.ekAdimlar?.map((x) => x.opNo)], [[[kok!.n, [once!.n]], [kok!.n, [ikinci!.n]]], [ek!.n]]);
+    // Makinesi seçilmemiş ek işe önündeki adımın rotadaki makinesi önerilmez.
+    const p = await planOku();
+    assert.equal(p.yerlesmemis.find((x) => x.isEmriId === ek!.id)?.nedenKodu, 'ek-adaysiz');
+  });
   test('kökteki fasonun arkasına giren GKK kök düğümünü alır; ardılı fasonun termin günü kadar bekler (4297)', async () => {
     const { makineA, yoneticiId, denemeProjeId } = durum();
     const firma = (await o.vt().tx((db) => db.tek<{ id: number }>(

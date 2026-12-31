@@ -13,6 +13,8 @@ export interface UstDonusCozuculeri {
   acikGidisVar: (db: Db, emirId: number) => Promise<boolean>;
   // Emre hazırlanmış açık üretim lotu ya da lotu doğuracak süren hazırlık listesi.
   uretimLotuVar: (db: Db, emirId: number) => Promise<boolean>;
+  // Adımlara bağlı talepleri kilitler: sipariş talep kilidiyle yazılır, verilmekte olan sipariş bitene dek beklenir.
+  talepleriKilitle?: (db: Db, isEmriIdleri: readonly number[]) => Promise<unknown>;
 }
 let cozuculer: UstDonusCozuculeri | null = null;
 export function ustDonusCozuculeriKaydet(c: UstDonusCozuculeri | null): UstDonusCozuculeri | null {
@@ -30,6 +32,11 @@ export async function acikFasonSiparisleri(db: Db, isEmriIdleri: readonly number
     if (t.isEmriId !== null && t.asama === 'siparis') sonuc.set(t.isEmriId, [...(sonuc.get(t.isEmriId) ?? []), t.siparisNo ?? t.talepNo]);
   }
   return sonuc;
+}
+
+// Emir satırından önce alınır: sipariş yolu da talepten başlar.
+export async function adimTaleplerineKilit(db: Db, isEmriIdleri: readonly number[]): Promise<void> {
+  await cozuculer?.talepleriKilitle?.(db, isEmriIdleri);
 }
 
 export async function ustDonusBaglariniDenetle(db: Db, emirId: number): Promise<void> {

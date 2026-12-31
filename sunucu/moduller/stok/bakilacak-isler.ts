@@ -3,8 +3,9 @@ import type { Db, Veritabani } from '#cekirdek/db.ts';
 import type { BakilacakIs, BakilacakIslerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { acikHatalilar, aileSayimKayitlari, butunKokler, eksikKalanDallar, emirNolari } from '../uretim-emirleri/disari.ts';
-import { donenMalzemeSatiri, eksikDalSatiri, eksikTeslimSatiri, gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, kararBekleyeniDus, karisanSatiri, onceMi, satirSirasi } from './bakilacak-isler-kurallar.ts';
+import { atlananSatirlari, donenMalzemeSatiri, eksikDalSatiri, eksikTeslimSatiri, gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, kararBekleyeniDus, karisanSatiri, onceMi, satirSirasi } from './bakilacak-isler-kurallar.ts';
 import { GECE_IS_KARSILASTIRMA_SAATI } from './gece-karsilastirma.ts';
+import { emirAilesi } from './servis/kol-emri.ts';
 import * as sorgular from './sorgular.ts';
 
 // 5515: yazılım hatasından etkilenmiş olabilecek işler. Gecede bir kez hesaplanır, kayıt yazmaz; iki ekran (Kalite Merkezi, Defter farkları) aynı sonucu okur.
@@ -29,6 +30,7 @@ export async function bakilacakIsleriHesapla(db: Db, grup = GRUP): Promise<Bakil
   const donenler = (await sorgular.donusAkislari(db)).flatMap((d) => donenMalzemeSatiri(d, yanlisDusulen(d)) ?? []);
   const satirlar: Satir[] = [...(await sorgular.islemeyenLotlar(db, kayitlar)).map(islemeyenLotSatiri), ...eksikler.map(eksikTeslimSatiri), ...donenler];
   satirlar.push(...(await eksikKalanDallar(db)).map(eksikDalSatiri));
+  satirlar.push(...await atlananlar(db));
   for (let i = 0; i < kokler.length; i += grup) {
     const grubun = kokler.slice(i, i + grup), aileler = await aileSayimKayitlari(db, grubun);
     satirlar.push(...(await sorgular.karisanIsler(db, aileler)).map(karisanSatiri));
@@ -59,3 +61,13 @@ export async function bakilacakIsler(db: Db, saat = GECE_IS_KARSILASTIRMA_SAATI)
   return { zaman: s.zaman, guncel: s.gun === (await sorgular.geceGunu(db, saat)).gun, satirSayisi: s.satirlar.length, satirlar: s.satirlar.slice(0, BAKILACAK_IS_SINIRI) };
 }
 export function bakilacakIsleriUnut(): void { sonuc = null; }
+
+async function atlananlar(db: Db): Promise<ReturnType<typeof atlananSatirlari>> {
+  const kirmizilar = await sorgular.duranKirmizilar(db);
+  if (kirmizilar.length === 0) return [];
+  const emirler = [...new Set(kirmizilar.map((k) => k.emirId))], { uyeler, ustleri } = await emirAilesi(db, emirler);
+  const koku = (e: number): number => ustleri(e).at(-1) ?? e;
+  const eksiler = await sorgular.islerinAcikEksileri(db, [...new Set([...emirler, ...uyeler])], [...new Set(kirmizilar.map((k) => k.malzemeId))]);
+  const ilerleyen = await sorgular.kirmiziOlmadanIlerleyenler(db, eksiler.map((e) => ({ ...e, emirler: [e.emirId, ...uyeler.filter((x) => x !== e.emirId && koku(x) === koku(e.emirId))] })));
+  return atlananSatirlari(kirmizilar, eksiler.filter((_e, n) => ilerleyen.has(n)), koku);
+}

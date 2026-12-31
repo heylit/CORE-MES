@@ -95,15 +95,27 @@ describe('5661 iş emirleri: durum, hazırlık ve kontrol sütunda', () => {
     expect([biten.dataset['ton'], biten.querySelector('small')]).toEqual(['pasif', null]);
   });
 
-  it('hazırlık hücresi yalnız hazırlığı açar, emir geneli maddesiyle; kapanınca pencere gider', async () => {
+  it('hazırlık hücresi pencereyi Hazırlık konusunda açar, emir geneli maddesiyle; kapanınca pencere gider', async () => {
     await kur();
     fireEvent.click(await dugme('OP 30 hazırlık: 1 / 3'));
-    const p = await screen.findByRole('dialog', { name: 'OP 30 Örnek iş 30: hazırlık' });
+    const p = await screen.findByRole('dialog', { name: 'OP 30 Örnek iş 30' });
+    expect(within(p).getByRole('tab', { selected: true }).textContent, 'sayı malzemesizdir').toBe('Hazırlık2 (2)');
     expect(within(within(p).getByRole('region', { name: 'OP 30 hazırlık' })).getByText('NC program')).toBeTruthy();
     expect(within(p).getByRole('group', { name: 'Emir geneli hazırlık' }).textContent).toContain('Rota');
     expect(within(p).queryByText(/Kontrol listesi/)).toBeNull();
     fireEvent.click(within(p).getByRole('button', { name: 'Kapat' }));
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  });
+
+  it('sütunda durumun kısa adı, pencerede tam adı yazar; elle yazılanda da', async () => {
+    const { tablo } = await kur();
+    expect(hucre(tablo, 40, 'durum').textContent).toContain('Otomatik: Önceki adım');
+    expect(hucre(tablo, 40, 'durum').textContent).not.toContain('Önceki adımı bekliyor');
+    fireEvent.click(await dugme(/^OP 40 hazırlık: /));
+    const p = await screen.findByRole('dialog', { name: 'OP 40 Örnek iş 40' });
+    const durum = within(p).getByRole('button', { name: /: durum / });
+    expect(durum.textContent).toContain('Malzeme bekliyor');
+    expect(durum.textContent).toContain('Otomatik: Önceki adımı bekliyor');
   });
 
   it('kontrol hücresi biten maddeyi sayar; maddesi olmayan işte de basılır; muayene işinde eksik belge hücrede yazar', async () => {
@@ -112,11 +124,12 @@ describe('5661 iş emirleri: durum, hazırlık ve kontrol sütunda', () => {
     expect(hucre(tablo, 40, 'kontrol').textContent, 'muayenesiz işte belge sözü yok, sayı uydurulmaz').toBe('—');
     expect(hucre(tablo, 20, 'kontrol').textContent).toBe('1/2');
     fireEvent.click(await dugme('OP 20 kontrol listesi: 1 / 2'));
-    const p = await screen.findByRole('dialog', { name: 'OP 20 Örnek iş 20: kontrol listesi' });
+    const p = await screen.findByRole('dialog', { name: 'OP 20 Örnek iş 20' });
+    expect(within(p).getByRole('tab', { selected: true }).textContent).toBe('Kalite');
     expect(within(p).getByText('ORN madde 2')).toBeTruthy();
     fireEvent.click(within(p).getByRole('button', { name: 'Kapat' }));
     fireEvent.click(await dugme('OP 40 kontrol listesi: madde yok'));
-    expect(await screen.findByRole('dialog', { name: 'OP 40 Örnek iş 40: kontrol listesi' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'OP 40 Örnek iş 40' })).toBeTruthy();
   });
 
   it('iptal ve biten emirde pencereler okunur ama hiçbirinde yazma düğmesi yoktur; açık emirde vardır', async () => {
@@ -150,7 +163,7 @@ describe('5661 iş emirleri: durum, hazırlık ve kontrol sütunda', () => {
       'GET /adimli-emirler/5/kaynakta-muayeneler': () => json(200, { muayeneler }),
       'GET /adimli-emirler/5/is-emirleri/53/muayene-belgeleri': () => json(200, { zorunlu: [], eksik: [], belgeler: [] }),
     });
-    const pencere = async () => { fireEvent.click(await dugme(/^OP 30 kontrol listesi/)); return screen.findByRole('dialog', { name: 'OP 30 Örnek iş 30: kontrol listesi' }); };
+    const pencere = async () => { fireEvent.click(await dugme(/^OP 30 kontrol listesi/)); return screen.findByRole('dialog', { name: 'OP 30 Örnek iş 30' }); };
     await kur({ uclar: uclar([{ satir, kararlar: [] }]) });
     expect(await within(await pencere()).findByRole('region', { name: 'OP 30 muayene kararları' })).toBeTruthy();
     cleanup();
@@ -284,7 +297,7 @@ describe('5661 iş emirleri: süzgeç, menü ve dışa aktarma', () => {
 describe('5660 iş emirleri: adres ve açık pencere', () => {
   it('`op` o işin hazırlığını açar; kapanınca adresten silinir', async () => {
     await kur({ adres: '/?op=30&sekme=adimlar' });
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'OP 30 Örnek iş 30: hazırlık' })).getByRole('button', { name: 'Kapat' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'OP 30 Örnek iş 30' })).getByRole('button', { name: 'Kapat' }));
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     expect(adres()).toBe('?sekme=adimlar');
   });
@@ -321,7 +334,7 @@ describe('5660 iş emirleri: adres ve açık pencere', () => {
     v = durum({ adimlar: ADIMLAR.map((a) => (a.opNo === 30 ? { ...a, sistemStatusu: 'baslayabilir' } : a)) });
     await yenile();
     await waitFor(() => { expect(satirlari(tablo)).toEqual(['40']); });
-    expect(screen.getByRole('dialog', { name: 'OP 30 Örnek iş 30: hazırlık' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'OP 30 Örnek iş 30' })).toBeTruthy();
   });
 });
 
@@ -345,7 +358,7 @@ describe('5661 hazırlık özeti ve neden kuralı', () => {
 
 // 5765: K1 (iki iş) ve K2 (bir iş) mamulden önce biter; ikisinin de ilk işi kendi rotasında OP 10'dur.
 describe('5765 alt parçalı emir: her parça kendi başlığında', () => {
-  const dal = (ad: string, kaynakOpNo: number) => ({ ad, malzeme: { id: 900, kod: `ORN-${ad}`, ad: `Örnek ${ad}` }, kaynakOpNo });
+  const dal = (ad: string, kaynakOpNo: number | null) => ({ ad, malzeme: { id: 900, kod: `ORN-${ad}`, ad: `Örnek ${ad}` }, kaynakOpNo });
   const ISLER_PARCALI = [
     isEmri(10, { sira: 5 }), isEmri(1010, { sira: 1, durum: 'tamam', dal: dal('K1', 10) }), isEmri(1015, { sira: 2, tur: 'ek', ad: 'Örnek ek', eksikAltParcalar: [dal('K1', 10), dal('K1.1', 10)] }),
     isEmri(1020, { sira: 3, dal: dal('K1', 20) }), isEmri(1030, { sira: 4, dal: dal('K2', 10) }),
@@ -373,10 +386,17 @@ describe('5765 alt parçalı emir: her parça kendi başlığında', () => {
     expect(govde(tablo)).toEqual(['K1ORN-K1Örnek K140 adetÜretimde1/3 işlem bitti', '1010']);
     fireEvent.click(screen.getByRole('button', { name: /^Bitti / }));
     fireEvent.click(await dugme(/^K2 OP 10 \(iş 1030\) hazırlık: /));
-    expect(await screen.findByRole('dialog', { name: 'K2 OP 10 Örnek iş 1030 (iş 1030): hazırlık' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'K2 OP 10 Örnek iş 1030 (iş 1030)' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /CSV/, hidden: true }));
     const [, , satir] = csvIndir.mock.calls[0] as [string, unknown[], unknown[][]];
     expect(satir.map((x) => x[0])).toEqual(['ORN-K1 K1 OP 10 Örnek iş 1010 (iş 1010)', 'iş 1015 Örnek iş 1015', 'ORN-K1 K1 OP 20 Örnek iş 1020 (iş 1020)', 'ORN-K2 K2 OP 10 Örnek iş 1030 (iş 1030)', 'OP 10 Örnek iş 10']);
+  });
+
+  it('5773: parçası kayıtlı ek adım kendi iş numarasıyla görünür, önündeki işin rota numarasını almaz', async () => {
+    const { tablo } = await parcali({ isler: ISLER_PARCALI.map((i) => (i.opNo === 1015 ? { ...i, dal: dal('K1', null) } : i)) });
+    expect(hucre(tablo, 1015, 'op').textContent).toBe('iş 1015ham 1015');
+    expect(govde(tablo).slice(1, 4)).toEqual(['1010', '1015', '1020']);
+    expect(await dugme(/^K1 iş 1015 hazırlık: /)).toBeTruthy();
   });
 
   it('iş emirlerini okuyamayan kişi düz listeyi görür', async () => {

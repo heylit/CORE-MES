@@ -291,6 +291,17 @@ describe('recete-rota çok katmanlı emrin düğümleri (saf, 1476-D)', () => {
     assert.deepEqual(emirleriCevir([katmanliEmir()]).orders[0]!.dugumler?.map((d) => d.dugum), ['0.1.1', '0.1']);
   });
 
+  test('5773: alt parçaya elle eklenen iş rotadaki adımın yerine geçmez, ek adımlarda görünür; son iş ise üst adım ona bağlıdır', () => {
+    const e = katmanliEmir();
+    const alt = e.isEmirleri[2]!, kok = e.isEmirleri[4]!;
+    const ekli = { ...e, isEmirleri: [...e.isEmirleri.slice(0, 3), { ...alt, sira: 4, opNo: 1025, tur: 'ek' as const, onculler: [{ opNo: 1020 }] },
+      { ...e.isEmirleri[3]!, sira: 5 }, { ...kok, sira: 6, onculler: [{ opNo: 10 }, { opNo: 1025 }] }] };
+    assert.deepEqual(yersiz(ekli), yersiz(e));
+    const c = emirleriCevir([ekli]);
+    assert.deepEqual(c.orders[0]!.ekAdimlar?.map((x) => [x.opNo, x.tur]), [[1025, 'ek']]);
+    assert.deepEqual([c.opStatus, Object.keys(c.opYer ?? {})], [{ '7|root|1': 'tamam' }, ['7|root|2']]);
+  });
+
   test('1559 a: emirde fasona alınan bitmemiş düğüm adımı firmasını ve termin gününü taşır; biten ve içerideki adım taşımaz', () => {
     const e = katmanliEmir();
     const fasonlu = { ...e, isEmirleri: e.isEmirleri.map((i) => (i.sira === 3 ? { ...i, kaynak: { tur: 'fason', id: 9 }, terminGun: 4 }

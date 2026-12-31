@@ -66,5 +66,4 @@
 .tc-iet [data-kip="kart"][data-kompakt] .tc-tablo tr > td[data-sutun="hazirlik"]:has(> .tc-iet-konu) { grid-column: 1; }
 .tc-iet [data-kip="kart"][data-kompakt] .tc-tablo tr > td[data-sutun="kontrol"]:has(> .tc-iet-konu) { grid-column: 2; }
 
-.tc-iet-pencere { display: grid; gap: var(--b-3); }
 .tc-iet-nedenler { margin: 0; padding-inline-start: var(--b-5); }

@@ -389,7 +389,8 @@ async function isRotalariniDoldur(db: Db, isler: readonly PlanIsEmri[], rotalar:
 // revizyonunda bulunur (kimliksiz iş emrinde kaynak op numarasıyla). Bulunmazsa rota adımı yok sayılır (kaynaksız kalır).
 function dugumAdimi(i: PlanIsEmri, rotalar: RotaOnbellek, dugumler: DugumOnbellek) {
   const d = dugumler.emirler.get(i.uretimEmriId)?.get(i.opNo);
-  if (d === undefined || d.malzemeNo === i.malzemeNo) return undefined;
+  // 5773: elle eklenen iş önündeki adımın düğümünü taşır, rotada adımı yoktur.
+  if (d === undefined || d.malzemeNo === i.malzemeNo || i.tur === 'ek') return undefined;
   const r = dugumler.revizyonlar.get(i.uretimEmriId)?.get(d.dugum)?.revizyonId;
   return r === undefined ? undefined : rotalar.get(r)?.adimlar.find((a) => (i.operasyonId == null ? a.opNo === d.kaynakOpNo : a.operasyonId === i.operasyonId));
 }

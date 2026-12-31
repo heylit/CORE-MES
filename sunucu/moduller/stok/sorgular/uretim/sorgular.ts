@@ -1137,7 +1137,8 @@ export const emirlerinIstasyonNetleri = (
 // 4338 (Risk r1): öncülün istasyonunda emre ait kısım, emrin o konuma hareketleriyle giren eksi çıkan (parti ve kalite başına; K-2 a ile
 // aynı sayım). Parça tedarikçi lotunda kalsa da emrin ürettiği miktar bulunur; aynı yerdeki başka emrin parçası sayılmaz. Emirler: emir ve
 // ona birleşmiş kolları (4335). 4728: aile, aynı bölünmenin öteki emirleridir; onların oradan kendi bıraktığından fazla aldığı düşülür,
-// bıraktığı sayılmaz (katılmış kol katıldığı emirle birlikte sayılır).
+// bıraktığı sayılmaz (katılmış kol katıldığı emirle birlikte sayılır). 5771: işlenmiş parçanın emir yazılmadan verilen kalite kararı (yalnız lot yazılı
+// uygunsuzluk) lotun kendi işinindir; yoksa sonraki operasyon kırmızı parçayı görmez, eksiden sayar.
 export const emrinKonumdakiNeti = (
   db: Db, emirler: readonly number[], aile: readonly { emirId: number; birimId: number }[], konumId: number, malzemeId: number, statuId: number | null,
 ): Promise<{ partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
@@ -1150,6 +1151,12 @@ export const emrinKonumdakiNeti = (
          SELECT h.uretim_emri_id, h.parti_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar FROM stok_hareketi h
           WHERE h.uretim_emri_id = ANY($1::int[] || $5::int[]) AND h.kaynak_konum_id = $2 AND h.malzeme_id = $3 AND h.kaynak_statu_id IS NOT DISTINCT FROM $4
          UNION ALL
+         SELECT r.uretim_emri_id, h.parti_id, y.kalite, h.miktar * y.yon
+           FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id JOIN stok_hareketi h ON h.parti_id = p.id
+          CROSS JOIN LATERAL (VALUES (COALESCE(h.hedef_kalite_durumu, 'serbest'), 1), (COALESCE(h.kaynak_kalite_durumu, 'serbest'), -1)) AS y(kalite, yon)
+          WHERE r.uretim_emri_id = ANY($1::int[] || $5::int[]) AND r.lot_no IS NOT NULL AND h.uretim_emri_id IS NULL AND h.tur = 'transfer' AND h.hedef_parti_id IS NULL AND h.malzeme_id = $3
+            AND h.kaynak_konum_id = $2 AND h.hedef_konum_id = $2 AND h.kaynak_statu_id = $4 AND h.hedef_statu_id = $4
+         UNION ALL
          SELECT t.uretim_emri_id, t.parti_id, t.kalite_durumu, -t.miktar FROM stok_teslim t
           WHERE t.durum = 'yolda' AND t.uretim_emri_id = ANY($1::int[] || $5::int[]) AND t.kaynak_konum_id = $2 AND t.malzeme_id = $3 AND t.statu_id IS NOT DISTINCT FROM $4
          UNION ALL
@@ -1160,6 +1167,17 @@ export const emrinKonumdakiNeti = (
      SELECT e.parti_id AS "partiId", e.kalite AS "kaliteDurumu", sum(CASE WHEN e.birim IS NULL THEN e.miktar ELSE LEAST(e.miktar, 0) END)::text AS miktar
        FROM e GROUP BY e.parti_id, e.kalite HAVING sum(CASE WHEN e.birim IS NULL THEN e.miktar ELSE LEAST(e.miktar, 0) END) > 0`,
     [emirler, konumId, malzemeId, statuId, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
+// 5771: istasyona yoldaki, emirlerin kullanılabilir parçası ve o parça alınmadan sayılmış olanı (istasyonun lotsuz eksisindeki payları).
+export const yoldakiKullanilabilir = async (db: Db, y: { malzemeId: number; statuId: number; konumId: number; emirler: readonly number[] }): Promise<{ yolda: string; eksi: string }> =>
+  (await db.tek<{ yolda: string; eksi: string }>(
+    `SELECT (SELECT COALESCE(sum(t.miktar), 0)::text FROM stok_teslim t
+              WHERE t.durum = 'yolda' AND t.hedef_konum_id = $3 AND t.malzeme_id = $1 AND t.statu_id = $2 AND t.uretim_emri_id = ANY($4::int[]) AND t.kalite_durumu IN ('serbest', 'sartli') AND ${HATALI_TESLIMI_DEGIL_SQL('t')}) AS yolda,
+            LEAST(COALESCE((SELECT -b.miktar FROM stok_bakiye b WHERE b.malzeme_id = $1 AND b.statu_id = $2 AND b.konum_id = $3 AND b.parti_id IS NULL AND b.kalite_durumu = 'serbest' AND b.miktar < 0), 0),
+              GREATEST((SELECT COALESCE(sum(y.m), 0) FROM (
+                SELECT h.miktar AS m FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($4::int[]) AND h.malzeme_id = $1 AND h.kaynak_konum_id = $3 AND h.kaynak_statu_id = $2 AND h.parti_id IS NULL AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = 'serbest'
+                UNION ALL
+                SELECT -h.miktar FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($4::int[]) AND h.malzeme_id = $1 AND h.hedef_konum_id = $3 AND h.hedef_statu_id = $2 AND COALESCE(h.hedef_parti_id, h.parti_id) IS NULL AND COALESCE(h.hedef_kalite_durumu, 'serbest') = 'serbest') y), 0))::text AS eksi`,
+    [y.malzemeId, y.statuId, y.konumId, y.emirler]))!;
 // 5218: emirlerin tek yerdeki serbest lot satırlarına giren (artı) ve çıkan (eksi) hareketleri, olduğu sırayla. Teslim çıktığı yerde gönderildiği andadır:
 // yoldayken de alındıktan sonra da aynı sırada okunur; vardığı yerde alındığı andadır. partiId verilmezse bütün lotlar. karsi: aynı yerde hâl ya da kalite değiştiren hareketin öteki satırı;
 // lot değiştiren hareket iki lotta ayrı ayrı çıkış ve giriştir. grup: aynı alıştan doğan lotlar tek satır gibi

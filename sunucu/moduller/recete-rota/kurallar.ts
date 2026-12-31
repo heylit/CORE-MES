@@ -410,7 +410,8 @@ export function dugumleriCevir(e: EmirKaydi): NonNullable<DurumEmirleri['orders'
   const kok = [...e.isEmirleri].filter((i) => kokAdimiMi(i)).sort((a, b) => a.sira - b.sira);
   return [...gruplar].map(([d, adimlar]) => {
     const ust = d.slice(0, d.lastIndexOf('.'));
-    const kendi = new Set(adimlar.map((a) => a.opNo));
+    // Düğümün son işi elle eklenmişse üst adım onu bekler; o iş rotada olmadığı için adimlar'da yoktur.
+    const kendi = new Set(e.isEmirleri.filter((a) => a.dugum?.ad === d).map((a) => a.opNo));
     const tuketen = (ust === '0' ? kok : gruplar.get(ust) ?? []).find((a) => (a.onculler ?? []).some((o) => kendi.has(o.opNo)));
     const c = carpan(d), uc = carpan(ust);
     return {
@@ -530,9 +531,9 @@ export function adimAdetleriCevir(adimlar: readonly AcikAdimKaydi[]): NonNullabl
   return y;
 }
 
-// 2530 a: rotalı emrin kök ek adımları (rotaYeri bunlara yer vermez). Alt düğüm adımı dugumleriCevir'dedir.
+// 2530 a: rotalı emrin kök ek adımları (rotaYeri bunlara yer vermez) ve elle eklenen işler; alt parçaya eklenen iş onun rotasında da yoktur.
 function ekAdimlariCevir(isEmirleri: EmirKaydi['isEmirleri']): NonNullable<DurumEmirleri['orders'][number]['ekAdimlar']> {
-  return [...isEmirleri].filter((i) => ekAdimMi(i) && kokAdimiMi(i)).sort((a, b) => a.opNo - b.opNo).map((i) => ({
+  return [...isEmirleri].filter((i) => ekAdimMi(i) && (kokAdimiMi(i) || i.tur === 'ek')).sort((a, b) => a.opNo - b.opNo).map((i) => ({
     opNo: i.opNo, tur: i.tur === 'rework' || i.tur === 'tamir' ? i.tur : 'ek', ad: i.ad, opId: String(i.operasyonTipiId), durum: i.durum,
     saglam: i.durum === 'tamam' ? i.saglamAdet : i.durum === 'calisiyor' && i.canliAdet !== null && i.canliAdet > 0 ? i.canliAdet : null,
   }));

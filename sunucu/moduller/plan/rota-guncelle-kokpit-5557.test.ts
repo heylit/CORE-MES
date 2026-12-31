@@ -168,6 +168,44 @@ const satirlar = (tablo: string, alanlar: string) => r.sahip().sorgu<N>(`SELECT 
     assert.deepEqual(await emirAyarlari(...siparisler), once);
   });
 
+  // 5693: çok katmanlı emirde "Rotayı güncelle". Alt parçaların ve kökün siparişleri çalışmada ayrı satırdır ("<emir>-<düğüm yolu>").
+  const katmanli = async () => {
+    const [x, y] = [await r.urunAc(r.ucAdim(), 'yarimamul'), await r.urunAc(r.ucAdim(), 'yarimamul')];
+    const ana = await r.urunAc([r.adim('B', 3, { bilesenler: [{ malzemeId: x.urun, miktar: 1, fireYuzde: 0 }, { malzemeId: y.urun, miktar: 2, fireYuzde: 0 }] }), r.adim('B', 4, { bilesenler: [] })]);
+    return { x, y, ana, emir: (await r.emirAc(ana.rev, { cokKatmanli: true })).emir };
+  };
+  const satirlari = async (emir: number) => ((await oku()).C.D.siparisler as N[]).map((s) => String(s.id)).filter((s) => s === String(emir) || s.startsWith(`${String(emir)}-`));
+  const butunAyarlar = async (emir: number): Promise<Record<string, unknown>> => Object.assign({}, ...(await emirAyarlari(...await satirlari(emir))) as Record<string, unknown>[]);
+
+  test('5693: çok katmanlı emrin alt parçasına adım eklenince elle ayarlar kendi operasyonunda kalır; emir plana alınır ve canlıya çıkar', async () => {
+    const { x, emir } = await katmanli();
+    await planla();
+    await ayarla(...await satirlari(emir));
+    const once = await butunAyarlar(emir);
+    assert.equal(Object.keys(once).length, 8);
+    await r.degistir(x.urun, x.rev, 'basa');
+    await r.guncelle(emir);
+    assert.deepEqual(await butunAyarlar(emir), once);
+    const { C, surum } = await oku();
+    await calismaKaydet({ ...C, locks: {}, elleBol: {}, w: { ...C.w, adimEk: {}, durdurulan: {} }, D: { ...C.D, fasonTermin: {} } } as unknown as Calisma, surum);
+    await yayinla({ calismaSurumu: await planla() });
+    const isler = (await r.sahip().sorgu<{ id: number; dk: number }>('SELECT id, birim_sure_dk::float8 AS dk FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [emir]));
+    const yerli = new Set((await tamam<PlanCevabi>(c.planlama, 'GET', '/plan')).yerlesimler.map((y) => y.isEmriId));
+    assert.deepEqual([isler.length, isler.filter((i) => !yerli.has(i.id)).length, isler.some((i) => i.dk === 31)], [9, 0, true]);
+  });
+
+  test('5693: bileşen sırası değişip düğüm yolu yer değiştirince hiçbir ayar başka parçaya geçmez', async () => {
+    const { ana, emir } = await katmanli();
+    await planla();
+    await ayarla(...await satirlari(emir));
+    const once = await butunAyarlar(emir);
+    await r.revizyonAc(ana.urun, ana.rev, (e) => [{ ...e[0]!, bilesenler: [...e[0]!.bilesenler].reverse() }, e[1]!]);
+    await r.guncelle(emir);
+    const sonra = await butunAyarlar(emir);
+    for (const [op, a] of Object.entries(sonra)) assert.deepEqual(a, once[op], `${op} (kaybolabilir, başkasının ayarını almaz)`);
+    assert.ok(!Object.keys(sonra).some((op) => op.startsWith('?')));
+  });
+
   test('T4e: kol birleşip ana emir güncellenince ananın ayarı kendi operasyonunda, kapanan kolunki kimseye geçmez', async () => {
     const { urun, rev } = await r.urunAc();
     const { emir } = await r.emirAc(rev);

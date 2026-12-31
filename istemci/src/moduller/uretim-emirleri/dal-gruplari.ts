@@ -37,8 +37,10 @@ export function parcaOzeti(isler: readonly Pick<Is, 'durum'>[]): { durum: ParcaD
 
 // Alt parça işleri emir içinde 1010'dan numaralanır (ADR 0022).
 const ALT_PARCA_ISI = 1000;
-type AdliIs = { opNo: number; dal?: { ad: string; kaynakOpNo: number } | null | undefined };
-// Kişinin okuduğu ad: alt parçada dal ve rotadaki numara (aynı OP birkaç parçada olur). Parçası bilinmeyen alt parça işinde numara OP değil iş numarasıdır.
-export const kisaIsAdi = (i: AdliIs): string => (i.dal != null ? `${i.dal.ad} OP ${String(i.dal.kaynakOpNo)}` : `${i.opNo > ALT_PARCA_ISI ? 'iş' : 'OP'} ${String(i.opNo)}`);
+type AdliIs = { opNo: number; dal?: { ad: string; kaynakOpNo: number | null } | null | undefined };
+// Kişinin okuduğu ad: alt parçada dal ve rotadaki numara (aynı OP birkaç parçada olur). Parçası bilinmeyen alt parça işinde numara OP değil iş numarasıdır;
+// alt parçaya elle eklenen işin rotada numarası yoktur, parçası ve iş numarası yazılır: "K1 iş 1015".
+export const kisaIsAdi = (i: AdliIs): string => (i.dal?.kaynakOpNo != null ? `${i.dal.ad} OP ${String(i.dal.kaynakOpNo)}`
+  : `${i.dal == null ? '' : `${i.dal.ad} `}${i.opNo > ALT_PARCA_ISI ? 'iş' : 'OP'} ${String(i.opNo)}`);
 // Uzun ad iş numarasını da yazar: "K1 OP 20 Tornalama (iş 1020)".
-export const isAdi = (i: AdliIs, ad = ''): string => `${kisaIsAdi(i)}${ad === '' ? '' : ` ${ad}`}${i.dal == null ? '' : ` (iş ${String(i.opNo)})`}`;
+export const isAdi = (i: AdliIs, ad = ''): string => `${kisaIsAdi(i)}${ad === '' ? '' : ` ${ad}`}${i.dal?.kaynakOpNo == null ? '' : ` (iş ${String(i.opNo)})`}`;

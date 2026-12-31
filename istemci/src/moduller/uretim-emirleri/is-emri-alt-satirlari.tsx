@@ -155,7 +155,7 @@ export function isEmriSutunlari(
   const isHucresi: Record<string, (x: { i: IsEmri; emir: AdimliEmirAyrintisi }, e: EmirSatiri) => ReactNode> = {
     emirNo: ({ i }, e) => <span className="tc-emir-kod tc-emir-no">{isEmriNumarasi(e.emirNo, i.opNo)}</span>,
     // Malzeme sütununun iki satırı iş emrinde operasyon numarası ve operasyondur.
-    parca: ({ i }) => <span className="tc-emir-yigin"><span className="tc-emir-kod">{i.dal == null ? kisaIsAdi(i) : `OP ${String(i.dal.kaynakOpNo)}`}</span><span>{`${i.tip.kod} ${i.ad}`}</span></span>,
+    parca: ({ i }) => <span className="tc-emir-yigin"><span className="tc-emir-kod">{i.dal?.kaynakOpNo == null ? kisaIsAdi({ opNo: i.opNo }) : `OP ${String(i.dal.kaynakOpNo)}`}</span><span>{`${i.tip.kod} ${i.ad}`}</span></span>,
     // 4607 a: SmartES emrinde adımın sayımı SmartES'ten mi CORE terminalinden mi gelir; durumun yanında yazılır.
     durum: ({ i, emir }, e) => {
       const adim = matrisAdimi(e, i);

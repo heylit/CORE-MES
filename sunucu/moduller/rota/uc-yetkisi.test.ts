@@ -50,6 +50,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /rota/patlatmalar/:id': 'rota.emre-kopyala',
   'GET /rota/revizyonlar/:id/patlatma-onizleme': 'rota.emre-kopyala',
   'GET /rota/emirler/:id/alt-parcalar': 'rota.emre-kopyala',
+  'GET /rota/emirler/:id/yeni-rota': 'rota.emre-kopyala',
   'GET /rota/urunler/:urunId/talimatlar/:opNo/sahneler': ROTA_OKUR,
 };
 

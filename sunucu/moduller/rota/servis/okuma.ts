@@ -14,7 +14,7 @@ import { adimliEmirAyrintisi, isEmirleriniYenile, uretimEmriAc, uretimEmriOzeti 
 import {
   altEmirAdedi, ayriEmirDogrula, besledigiDugum, cokKatmanaCevir, dugumDalAdi, emreKopyalanabilirMi, girdiEksigi, kesilenDugumler, oncullerCikar, operasyonKodlari,
 } from '../kurallar.ts';
-import type { Oncul, OperasyonKodu } from '../kurallar.ts';
+import type { Oncul, OperasyonKodu, PatlamisSatir } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import type { AdimKaynagi, Icerik, Kaynak, RevizyonSatiri } from '../sorgular.ts';
 import { ARAMA_SAYFA_BOYU, icerikYazimlari, isEmirlerineSabitle, isEmriGirdileri, operasyonTipleri, patlat, revizyonuAl, urunOzetiAl, urunOzetine } from './ortak.ts';
@@ -335,7 +335,7 @@ async function cokKatmanliAc(
   return { ...acilan, uyarilar: [...acilan.uyarilar, ...altEmirler.flatMap((x) => x.uyarilar)], altEmirler: altEmirler.map(({ uyarilar: _, ...x }) => x) };
 }
 
-// Patlatmayı yazar ve emrin iş emri girdilerini kurar. sabitle, girdilerle aynı sıradaki iş emirlerine düğümün şartname ve talimatını bağlar.
+// Patlatmayı yazar ve emrin iş emri girdilerini kurar.
 export async function cokKatmanliGirdiler(
   db: Db, kullanici: Kullanici, revizyonId: number, malzemeId: number, kokRota: RotaRevizyonu, stoktan: readonly string[], emirTuru: EmirTuru | null,
   seviye: number | null = null, ayri: readonly string[] = [],
@@ -344,25 +344,33 @@ export async function cokKatmanliGirdiler(
   const ihlal = ayriEmirDogrula({ cokKatmanli: true, seviye, ayriEmirDugumleri: ayri, stoktan, satirlar: p.satirlar });
   if (ihlal !== null) throw gecersiz(ihlal.ileti);
   const kesilenler = seviye === null ? [] : kesilenDugumler(p.satirlar, seviye);
-  const dugumler = [...new Map(p.satirlar.filter((x) => seviye === null || x.katman <= seviye).map((x) => [x.dugum, x])).values()];
+  const { girdiler, sabitle } = await katmanliGirdiler(db, kullanici.id, p.satirlar.filter((x) => seviye === null || x.katman <= seviye), p.satirlar, kokRota, stoktan, kesilenler.filter((x) => x.enUst).map((x) => x.dugum));
+  return { patlatmaId: p.id, girdiler, kesilenler, sabitle };
+}
+
+// Patlamış satırlardan emrin iş emri girdileri; kayıt yazmaz. sabitle, girdilerle aynı sıradaki iş emirlerine düğümün şartname ve talimatını bağlar.
+export async function katmanliGirdiler(
+  db: Db, kisiId: number, girecek: readonly PatlamisSatir[], satirlar: readonly PatlamisSatir[], kokRota: RotaRevizyonu, stoktan: readonly string[], kesilen: readonly string[],
+) {
+  const dugumler = [...new Map(girecek.map((x) => [x.dugum, x])).values()];
   const girdiler = new Map<string, Awaited<ReturnType<typeof isEmriGirdileri>>>();
   for (const d of dugumler) {
     const rota = d.dugum === '0' ? kokRota : await revizyonGetir(db, d.revizyonId);
     if (rota === null) throw gecersiz('Alt parçanın rotası bulunamadı.');
     girdiler.set(d.dugum, await isEmriGirdileri(db, d.malzemeId, rota));
   }
-  const c = cokKatmanaCevir(p.satirlar, girdiler, stoktan, kesilenler.filter((x) => x.enUst).map((x) => x.dugum));
+  const c = cokKatmanaCevir(satirlar, girdiler, stoktan, kesilen);
   if ('ileti' in c) throw gecersiz(c.ileti);
   const revizyonu = new Map(dugumler.map((d) => [d.dugum, d.revizyonId]));
-  const sabitle = async (isEmriIdleri: readonly number[]): Promise<void> => {
+  const sabitle = async (isEmriIdleri: readonly (number | undefined)[]): Promise<void> => {
     for (const d of new Set(c.girdiler.map((x) => x.dugum.ad))) {
-      await isEmirlerineSabitle(db, kullanici.id, revizyonu.get(d)!, c.girdiler.flatMap((x, i) => {
+      await isEmirlerineSabitle(db, kisiId, revizyonu.get(d)!, c.girdiler.flatMap((x, i) => {
         const id = isEmriIdleri[i];
         return x.dugum.ad === d && id !== undefined ? [{ id, opNo: x.dugum.kaynakOpNo }] : [];
       }));
     }
   };
-  return { patlatmaId: p.id, girdiler: c.girdiler, kesilenler, sabitle };
+  return { girdiler: c.girdiler, sabitle };
 }
 
 // Alt emir alanları (T2): proje, öncelik, taslak, tür ve rezerve ana emirle aynı; teslim ana emrin başlangıcı (yoksa teslimi); siparişe
@@ -403,7 +411,7 @@ async function altEmirleriAc(
 // Teslimdeki "Emirlere uygula (yürürlükteki rota)": iş emirleri emrin açıldığı rotanın yürürlükteki revizyonundan yenilenir
 // (FAI rotasından açılan emir FAI rotasında kalır, 3247 a). Güvenli kip
 // üretim emirlerindedir (başlamış ya da bitmiş iş emri korunur); rota yalnız yürürlükteki adımları verir (ADR 0006).
-export async function emreUygula(db: Db, kullanici: Kullanici, emirId: number) {
+export async function tekKatmanliEmreUygula(db: Db, kullanici: Kullanici, emirId: number) {
   const e = await adimliEmirAyrintisi(db, emirId);
   if (e.urun.id === null || e.kaynakRotaRevizyonId === null) throw gecersiz('Rotadan açılmamış emre rota uygulanmaz.');
   const kaynak = revizyonuAl(await s.revizyonOku(db, e.kaynakRotaRevizyonId));

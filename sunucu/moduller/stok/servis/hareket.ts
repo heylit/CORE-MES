@@ -44,7 +44,7 @@ import { elleGeriAlmayla } from './elle-geri-al.ts';
 import { geriDonenLotuKilitle, geriDoneniAyir } from './geri-donen.ts';
 import { elleVerilebilirMi } from './elle-payi.ts';
 import { eksiSahipleriniKilitle, eksiSatiriEngeli, eksininSahipleri } from './sayim-eksi.ts';
-import { kalanKimligi } from './teslim.ts';
+import { kalanlariniIptalEt } from './teslim.ts';
 import { farktanSonraKalan } from './rezerve.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
 import { besledigiIzlesin } from './rezerve.ts';
@@ -710,14 +710,11 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
     if (y.kaynak !== null) await bakiyeDegistir(db, { malzemeId: h.malzemeId, konumId: y.kaynak, partiId: kp, statuId: ks, kaliteDurumu: kq, fark: -binde(h.miktar) });
     if (y.hedef !== null) await bakiyeDegistir(db, { malzemeId: h.malzemeId, konumId: y.hedef, partiId: hp, statuId: hs, kaliteDurumu: hq, fark: binde(h.miktar) });
     // Teslimin hareketi geri alındıysa teslim iptal olur ve kapattığı istek yeniden açılır: sayım ve istek teslim edilmiş saymasın.
-    // Kısmi teslimde açılan kalan isteği, açıksa, iptal olur: istek yeniden bütün miktarla açıktır.
     const t = await sorgular.teslimGeriAlindi(db, h.id, kisiId);
     const istek = t?.istekId == null ? null : await sorgular.istekBul(db, t.istekId, true);
     if (istek?.durum === 'teslim') {
       await sorgular.istekGecir(db, istek.id, istek.surum, { kaynaklar: ['teslim'], durum: 'acik', karsilanan: null, kapatanKisiId: null });
-      for (const x of await sorgular.istekleriKaynaktan(db, [kalanKimligi(istek)])) {
-        await sorgular.istekGecir(db, x.id, x.surum, { kaynaklar: ['acik', 'stok_yok'], durum: 'iptal', karsilanan: null, kapatanKisiId: kisiId });
-      }
+      await kalanlariniIptalEt(db, istek, kisiId);
     }
     return id;
   });

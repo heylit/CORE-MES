@@ -3,7 +3,7 @@ import { useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { RrHatasi, useRrKomutu, type KomutGovdesi, type RrDurumu } from '../veri.ts';
 
 // R3 komutları: köprünün komutu sırayla gider; başarıda iletisi bildirilir. Hata sahibinin iletisidir ve uyarı satırında kalır (bugünkü
-// ekran gibi); eski sürümde veri kendiliğinden yeniden okunur, kullanıcı işlemi yeniden yapar.
+// ekran gibi); hatayı kendi penceresinde yazan çağıran bildirimi istemez (hataYerinde). Eski sürümde veri kendiliğinden yeniden okunur, kullanıcı işlemi yeniden yapar.
 export interface KomutCevabi { tamam: boolean; sonuc: unknown; durum: RrDurumu | null; hata?: string }
 export interface EmirUyarisi { metin: string; eskiSurum: boolean }
 
@@ -14,7 +14,7 @@ export function useEmirKomutu() {
   // Düğmenin meşgul hâli ancak yeniden çizimde gelir; çift tıkın ikinci tıkı ondan önce düşer ve ikinci emri açardı. Komut sürerken
   // gelen ikinci komut sessizce düşer (sıralı komutlar, ör. açılıştan sonra bölme, öncekinin bitmesini bekler).
   const suruyor = useRef(false);
-  const calistir = async (ad: string, govde: KomutGovdesi, basari?: string): Promise<KomutCevabi> => {
+  const calistir = async (ad: string, govde: KomutGovdesi, basari?: string, hataYerinde = false): Promise<KomutCevabi> => {
     if (suruyor.current) return { tamam: false, sonuc: null, durum: null };
     suruyor.current = true;
     try {
@@ -25,7 +25,7 @@ export function useEmirKomutu() {
     } catch (h) {
       const r = h instanceof RrHatasi ? h : new RrHatasi(h);
       setUyari({ metin: r.message, eskiSurum: r.eskiSurum });
-      bildir('hata', r.message);
+      if (!hataYerinde) bildir('hata', r.message);
       return { tamam: false, sonuc: null, durum: null, hata: r.message };
     } finally {
       suruyor.current = false;
