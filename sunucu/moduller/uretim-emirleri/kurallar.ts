@@ -1349,14 +1349,24 @@ export function rotayiEmreCevir<T extends { opNo: number; operasyonId?: number |
   if (rota.every((r) => r.operasyonId == null)) return [...rota];
   const kimlikle = new Map(emir.flatMap((e) => (e.operasyonId === null ? [] : [[e.operasyonId, e.opNo] as const])));
   const kimliksiz = new Set(emir.filter((e) => e.operasyonId === null).map((e) => e.opNo));
+  return numaralariCevir(emir, rota, (r) => (r.operasyonId == null ? undefined : kimlikle.get(r.operasyonId)) ?? (kimliksiz.has(r.opNo) ? r.opNo : undefined));
+}
+
+// 5693: patlamış rotanın adımları emrin numarasına (düğüm, operasyon) ikilisiyle çevrilir; aynı parça iki düğümdeyse operasyonu emirde iki kez
+// geçer. esler: yeni patlatmanın düğümü -> emirdeki düğüm; eşi olmayan düğümün adımları yenidir.
+export function katmanliRotayiEmreCevir<
+  T extends { opNo: number; operasyonId?: number | null; onculler?: readonly { opNo: number }[] | null; dugum?: { ad: string; kaynakOpNo: number } | null },
+>(emir: readonly { opNo: number; operasyonId: number | null; dugum: string; kaynakOpNo: number }[], rota: readonly T[], esler: ReadonlyMap<string, string>): T[] {
+  return numaralariCevir(emir, rota, (r) => {
+    const dugum = r.dugum == null ? undefined : esler.get(r.dugum.ad);
+    const adimlar = emir.filter((e) => e.dugum === dugum);
+    return (adimlar.find((e) => e.operasyonId !== null && e.operasyonId === r.operasyonId) ?? adimlar.find((e) => e.operasyonId === null && e.kaynakOpNo === r.dugum?.kaynakOpNo))?.opNo;
+  });
+}
+
+function numaralariCevir<T extends { opNo: number; onculler?: readonly { opNo: number }[] | null }>(emir: readonly { opNo: number }[], rota: readonly T[], emirdeki: (r: T) => number | undefined): T[] {
   let enBuyuk = Math.max(0, ...emir.map((e) => e.opNo));
-  const cevir = new Map<number, number>();
-  for (const r of rota) {
-    const n = r.operasyonId == null ? undefined : kimlikle.get(r.operasyonId);
-    if (n !== undefined) cevir.set(r.opNo, n);
-    else if (kimliksiz.has(r.opNo)) cevir.set(r.opNo, r.opNo);
-    else { enBuyuk += 10; cevir.set(r.opNo, enBuyuk); }
-  }
+  const cevir = new Map(rota.map((r) => [r.opNo, emirdeki(r) ?? (enBuyuk += 10)] as const));
   return rota.map((r) => ({
     ...r, opNo: cevir.get(r.opNo)!,
     ...(r.onculler ? { onculler: r.onculler.map((o) => ({ ...o, opNo: cevir.get(o.opNo) ?? o.opNo })) } : {}),

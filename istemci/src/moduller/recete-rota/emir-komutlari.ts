@@ -183,9 +183,12 @@ export const EMIR_KOMUTLARI: Readonly<Record<string, EmirKomutu>> = {
   },
   // Rotayı güncelle (kullanıcı kararı 15.10.2026): emir açıldıktan sonra rotaya eklenen adım, emrin iş emirlerine yürürlükteki revizyondan
   // eklenir (POST /rota/emirler/:id/yururlukteki-rotayi-uygula). Başlamış ya da bitmiş adım değişmez; yeni adım onların önüne düşüyorsa
-  // sahibi reddeder. Kendiliğinden yapılmaz, emir başına düğmeyle.
+  // sahibi reddeder. Kendiliğinden yapılmaz, emir başına düğmeyle. Çok katmanlı emirde onay penceresinin gördüğü sürüm ve rota özeti de gider.
   'emir-rota-guncelle': {
-    hazirla: async (girdi) => ({ yol: `/rota/emirler/${String(kimlik(girdi['id'], 'emir'))}/yururlukteki-rotayi-uygula`, govde: {}, tekrarKorumali: true }),
+    hazirla: async (girdi) => ({
+      yol: `/rota/emirler/${String(kimlik(girdi['id'], 'emir'))}/yururlukteki-rotayi-uygula`,
+      govde: { ...(typeof girdi['ozet'] === 'string' ? { surum: ekranSurumu(girdi), ozet: girdi['ozet'] } : {}) }, tekrarKorumali: true,
+    }),
   },
   'emir-iptal': {
     hazirla: async (girdi) => {
