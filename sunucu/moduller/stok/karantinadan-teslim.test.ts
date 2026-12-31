@@ -84,15 +84,60 @@ describe('5829 karantinadan Teslim et (gerçek PostgreSQL)', { timeout: 280_000 
       assert.equal(c.durum, 200, `${kalite}: ${JSON.stringify(c.govde)}`);
     }
   });
+  test('kalitesi yazılmadan ya da serbest denerek gitmez', async () => {
+    for (const kalite of KAPALI) {
+      const l = await lotKur(kalite), once = await iz(l);
+      for (const ek of [{ kaliteDurumu: undefined }, { kaliteDurumu: 'serbest' }, { kaliteDurumu: 'serbest', partiId: undefined }]) assert.equal((await gonder('depo', l, kalite, { istasyonId: t.yer.freze.id }, ek)).durum, 400, JSON.stringify(ek));
+      assert.deepEqual(await iz(l), once);
+    }
+  });
+  test('kabul edilmiş lot giderken yanında bekleyen lottan pay almaz', async () => {
+    const serbest = await lotKur('serbest'), bekleyen = await lotKur('karar_bekliyor');
+    assert.equal((await gonder('depo', serbest, 'serbest', { istasyonId: t.yer.freze.id }, { partiId: undefined })).durum, 200);
+    assert.deepEqual(await yeri(bekleyen), { 'karantina karar_bekliyor': 7 });
+  });
+  // Kural gelmeden yazılmış, yoldaki teslim.
+  const yoldaki = async (l: Lot, kalite: KaliteDurumu, kaynakKimligi: string = randomUUID()): Promise<number> => {
+    const { id: gonderen } = await t.kisi('yonetici');
+    return (await t.tx((db) => teslimYaz(db, {
+      no: `ORN-${randomUUID().slice(0, 8)}`, kaynakKimligi, malzemeId: t.yer.hm, miktar: '7', partiId: l.parti, statuId: null, kaliteDurumu: kalite, kaynakKonumId: l.konum, hedefKonumId: t.yer.freze.konum,
+      uretimEmriId: null, istekId: null, aciklama: null, gonderenKisiId: gonderen, aliciKisiId: null, itirazSonu: null })))!;
+  };
+  const surumu = (id: number): Promise<number> => sayi('SELECT surum::int AS id FROM stok_teslim WHERE id = $1', [id]);
   test('kural gelmeden yola çıkmış teslim alınır ya da karantinaya döner', async () => {
     for (const kalite of KAPALI) for (const geri of [false, true]) {
-      const l = await lotKur(kalite), { id: gonderen } = await t.kisi('yonetici');
-      const id = (await t.tx((db) => teslimYaz(db, {
-        no: `ORN-${randomUUID().slice(0, 8)}`, kaynakKimligi: randomUUID(), malzemeId: t.yer.hm, miktar: '7', partiId: l.parti, statuId: null, kaliteDurumu: kalite, kaynakKonumId: l.konum, hedefKonumId: t.yer.freze.konum,
-        uretimEmriId: null, istekId: null, aciklama: null, gonderenKisiId: gonderen, aliciKisiId: null, itirazSonu: null })))!;
-      const surum = await sayi('SELECT surum::int AS id FROM stok_teslim WHERE id = $1', [id]);
+      const l = await lotKur(kalite), id = await yoldaki(l, kalite), surum = await surumu(id);
       await t.olur(t.istek('yonetici', 'POST', `/stok/teslimler/${String(id)}/${geri ? 'iptal-et' : 'teslim-al'}`, geri ? { surum } : { surum, alinan: '7' }));
       assert.deepEqual(await yeri(l), { [`${geri ? 'karantina ' : ''}${kalite}`]: 7 });
+    }
+  });
+  test('kural gelmeden yazılmış teslimin yeri akıştan değiştirilmez, eski kayıt olduğu gibi kalır', async () => {
+    for (const kalite of KAPALI) {
+      const l = await lotKur(kalite), id = await yoldaki(l, kalite), yolda = await iz(l);
+      const nereye = { eylem: 'nereye', konumId: t.yer.depo.konum, neden: 'ORN' };
+      const c = await t.istek<Cevap>('yonetici', 'POST', `/stok/teslimler/${String(id)}/akis-duzelt`, nereye);
+      assert.deepEqual([c.durum, c.govde.mesaj], [400, KARANTINA_ENGELI]);
+      assert.deepEqual(await iz(l), yolda);
+      await t.olur(t.istek('yonetici', 'POST', `/stok/teslimler/${String(id)}/teslim-al`, { surum: await surumu(id), alinan: '7' }));
+      const alindi = await iz(l), hareket = await sayi('SELECT hareket_id::int AS id FROM stok_teslim WHERE id = $1', [id]);
+      const d = await t.istek<Cevap>('yonetici', 'POST', `/stok/hareketler/${String(hareket)}/akis-duzelt`, nereye);
+      assert.deepEqual([d.durum, d.govde.mesaj], [400, KARANTINA_ENGELI]);
+      assert.deepEqual(await iz(l), alindi);
+    }
+  });
+  test('kural gelmeden yazılmış gönderim aynı kimlikle yinelenince ilki döner', async () => {
+    const l = await lotKur('karar_bekliyor'), kimlik = randomUUID();
+    const id = await yoldaki(l, 'karar_bekliyor', `kisi:${String((await t.kisi('yonetici')).id)}:${kimlik}`);
+    const c = await gonder('yonetici', l, 'karar_bekliyor', { istasyonId: t.yer.freze.id }, { kaynakKimligi: kimlik });
+    assert.deepEqual([c.durum, c.govde.teslim?.id], [200, id], JSON.stringify(c.govde));
+  });
+  test('gönderim ile giriş kabulü aynı anda: malzeme iki yerde görünmez', async () => {
+    for (let i = 0; i < 4; i += 1) {
+      const l = await lotKur('karar_bekliyor');
+      const [g, k] = await Promise.all([gonder('depo', l, 'karar_bekliyor', { istasyonId: t.yer.freze.id }),
+        t.istek('yonetici', 'POST', `/kalite-merkezi/giris/${String(l.satir)}/gkk`, { kabul: '7', hatali: '0', kontrol: null, karar: null, not: null })]);
+      assert.deepEqual([g.durum, k.durum], [400, 200], JSON.stringify([g.govde, k.govde]));
+      assert.deepEqual(await yeri(l), { serbest: 7 });
     }
   });
   for (const kabul of ['7', '4']) test(`gönderim reddedildikten sonra giriş kontrolü yazılır, kabul edilen gider (7'nin ${kabul}'i)`, async () => {
