@@ -5,8 +5,9 @@ import { bolunenKararOrtami } from './bolunen-karar-ortak.test.ts';
 import { DUZ } from './gec-karar-ortak.test.ts';
 import { dilimleriGuncelle, tutanlarTamam } from './tutan-olcum-ortak.test.ts';
 
-describe('5563 lotsuz işte reddedilen ayrılmış parçanın tutma kaydı', { timeout: 240_000 }, () => {
-  const t = bolunenKararOrtami('tutan_ayrilan_red', false);
+// Lot akışı açıkken malzemesi sonradan gelen parça kendi hatalı lotuna taşınarak kırmızı olur.
+for (const lotlu of [false, true]) describe(`5563 reddedilen ayrılmış parçanın tutma kaydı, lot akışı ${lotlu ? 'açık' : 'kapalı'}`, { timeout: 240_000 }, () => {
+  const t = bolunenKararOrtami(`tutan_ayrilan_red_${lotlu ? 'a' : 'k'}`, lotlu);
   afterEach(() => tutanlarTamam(t.o()));
   const kirmizi = async (malzemeId: number): Promise<{ kayitlar: string; m: number }[]> => {
     await dilimleriGuncelle(t.o());
