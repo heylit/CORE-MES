@@ -288,7 +288,7 @@ export const hurdalariYenidenYaz = (db: Db, g: { uretimEmriId: number; isEmriId:
   const bilgi = await adimBilgisi(db, g.isEmriId), urunNo = (await emirOzeti(db, g.uretimEmriId))?.malzemeNo ?? null;
   if (bilgi === null || bilgi.zincirDisi || urunNo === null) return;
   const kollar = (await parcayiUsttenAlanKollar(db, g.uretimEmriId, false)).map((k) => k.emirId), emirler = [...new Set([g.uretimEmriId, ...kollar])];
-  const enCok = neden === 'bitti' ? await kapanmayanEksiler(db, emirler, adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: urunNo, opNo: bilgi.opNo, uretimEmriId: g.uretimEmriId })) : null;
+  const enCok = neden === 'bitti' ? await kapanmayanEksiler(db, emirler, async () => (adimStatusu === null ? null : adimStatusu(db, { malzemeNo: urunNo, opNo: bilgi.opNo, uretimEmriId: g.uretimEmriId }))) : null;
   const hurdalar = new Map((enCok?.hurdalar ?? (await sorgular.ailedenHurdalar(db, emirler, false, true))
     .filter((h) => ![sorgular.KARDESTEN_BEKLENEN, sorgular.REWORK_HURDASI].some((ek) => h.aciklama.includes(ek)))).map((h) => [h.isEmriId, h]));
   if (hurdalar.size === 0) return;
@@ -311,11 +311,12 @@ export const hurdalariYenidenYaz = (db: Db, g: { uretimEmriId: number; isEmriId:
     });
   }
 });
-// Yolda, başka istasyonda ya da kararda duran parça eksiyi sonra kapatır; yalnız karşılığı hiç olmayan kadarı alınır.
-async function kapanmayanEksiler(db: Db, emirler: readonly number[], statuId: number | null): Promise<{ hurdalar: { isEmriId: number; uretimEmriId: number; konumId: number }[]; miktarlar: Map<number, bigint> }> {
+// Yolda, başka istasyonda ya da kararda duran parça eksiyi sonra kapatır; yalnız karşılığı hiç olmayan kadarı alınır. Eksisi olmayan iş
+// rotayı okumaz: her operasyon bitişinde çağrılır.
+async function kapanmayanEksiler(db: Db, emirler: readonly number[], ciktisi: () => Promise<number | null>): Promise<{ hurdalar: { isEmriId: number; uretimEmriId: number; konumId: number }[]; miktarlar: Map<number, bigint> }> {
   const miktarlar = new Map<number, bigint>(), hurdalar: { isEmriId: number; uretimEmriId: number; konumId: number }[] = [];
-  const malzemeler = statuId === null ? [] : await sorgular.emirlerinEksiMalzemeleri(db, emirler);
-  for (const x of malzemeler.length === 0 ? [] : await sorgular.isinHalNetleri(db, emirler, malzemeler)) if (x.statuId === statuId && binde(x.net) < 0n) miktarlar.set(x.malzemeId, -binde(x.net));
+  const malzemeler = await sorgular.emirlerinEksiMalzemeleri(db, emirler), statuId = malzemeler.length === 0 ? null : await ciktisi();
+  for (const x of statuId === null ? [] : await sorgular.isinHalNetleri(db, emirler, malzemeler)) if (x.statuId === statuId && binde(x.net) < 0n) miktarlar.set(x.malzemeId, -binde(x.net));
   for (const malzemeId of miktarlar.keys()) {
     for (const e of await sorgular.emirlerinAcikEksileri(db, { emirler, malzemeId, statuId, teslimId: null })) {
       if (e.cikis?.neden === 'fire' && e.cikis.isEmriId !== null && e.aciklama?.startsWith(sorgular.HURDA_ACIKLAMASI) === true) hurdalar.push({ ...e, isEmriId: e.cikis.isEmriId });
