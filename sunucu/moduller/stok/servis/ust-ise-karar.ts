@@ -59,7 +59,7 @@ async function usteIsle(db: Db, kisiId: number, altEmri: number, { malzemeId, us
 
 // Karardan sonraki sayım ve azaltma, dönen ve yeniden giren parçayı alındığı hâliyle yazar: karar o parçaya da işler.
 export async function alinanKararlariniYaz(db: Db, { uretimEmriId: ust, kisiId }: { uretimEmriId: number; kisiId: number }): Promise<void> {
-  for (const malzemeId of await sorgular.beklerkenAlinanlar(db, ust)) {
+  for (const malzemeId of await sorgular.beklerkenAlinanlar(db, [ust])) {
     const [alt] = await altIsleri(db, [ust], malzemeId), gecis = alt === undefined ? null : await adimGecisi(db, ust, { kararsiz: true });
     if (alt !== undefined && gecis !== null) await isle(db, { kisiId, ust, malzemeId, gecis, altNo: (await uretimEmriOzeti(db, alt))!.emirNo });
   }

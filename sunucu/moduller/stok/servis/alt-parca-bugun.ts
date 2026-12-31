@@ -32,11 +32,18 @@ async function altIsinKarari(db: Db, malzemeId: number, altIsler: readonly numbe
     const son = gecis.butunAdimlar().at(-1), adet = (hal?: string): bigint => BigInt(Math.round(gecis.yerler().reduce((t, y) => (y.adim === son && (hal === undefined || y.hal === hal) ? t + y.adet : t), 0) * 1000));
     const toplam = adet(), malzemeden = (await alinanKusurlular(db, gecis.emirler())).filter((x) => x.statuId === null);
     const orani = (x: sorgular.KusurluAlinan): bigint => (binde(x.hepsi) <= 0n ? toplam : (toplam * binde(x.bekleyen) + binde(x.hepsi) - 1n) / binde(x.hepsi));
+    // Kendisi de bir alt parçadan yapılmışsa onun sonradan verilen reddi sayım hesabında görünmez.
+    let malzemesiRed = 0n, malzemesiBilinir = true;
+    for (const m of new Set((await Promise.all(gecis.emirler().map((e) => sorgular.kusurluMalzemeleri(db, { uretimEmriId: e, urunNo: malzemeId })))).flat())) {
+      const altinki = await altIsleri(db, gecis.emirler(), m), l = altinki.length === 0 ? [] : await altParcaGirdileri(db, gecis.emirler(), m, altinki), alinan = topla(l, (x) => x.hepsi);
+      if (altinki.length === 0) malzemesiBilinir = false;
+      if (alinan > 0n) malzemesiRed = enAzi(toplam, malzemesiRed + (toplam * topla(l, (x) => x.red) + alinan - 1n) / alinan);
+    }
     sonuc.toplam += toplam;
     sonuc.bekleyen.enAz += adet('bekleyen');
     sonuc.bekleyen.enCok += enAzi(toplam, adet('bekleyen') + topla(malzemeden, orani));
-    sonuc.red.enAz += adet('red');
-    sonuc.red.enCok += await sorgular.baskaKusurVar(db, { uretimEmriId: is, urunNo: malzemeId, basliklar: [sorgular.URETIM_SAYIMI, KALITE_KARARI, OLCUM_KARARI] }) ? toplam : adet('red');
+    sonuc.red.enAz += adet('red') > malzemesiRed ? adet('red') : malzemesiRed;
+    sonuc.red.enCok += await sorgular.baskaKusurVar(db, { uretimEmriId: is, urunNo: malzemeId, basliklar: [sorgular.URETIM_SAYIMI, KALITE_KARARI, OLCUM_KARARI], malzemesiHaric: malzemesiBilinir }) ? toplam : enAzi(toplam, adet('red') + malzemesiRed);
   }
   return sonuc;
 }
@@ -113,15 +120,15 @@ export async function alinanKusurlular(db: Db, emirler: readonly number[]): Prom
     })),
   ];
 }
-// sorgular.eksidenKusurluAlinan, alt parçanın bugünkü kararıyla.
+// sorgular.eksidenKusurluAlinan, alt parçanın bugünkü kararıyla. Kırmızı alınmış ham madde burada yoktur: kalitesi alındığı lotla gelir.
 export async function eksidenAlinanlar(db: Db, uretimEmriId: number): ReturnType<typeof sorgular.eksidenKusurluAlinan> {
-  const eksiden = await sorgular.eksidenKusurluAlinan(db, uretimEmriId);
-  if (eksiden.every((x) => Number(x.bekleyen) <= 0)) return eksiden;
-  const sonuc: typeof eksiden = [];
-  for (const x of eksiden) {
+  const sonuc: Awaited<ReturnType<typeof sorgular.eksidenKusurluAlinan>> = [];
+  for (const x of await sorgular.eksidenKusurluAlinan(db, uretimEmriId)) {
+    if (x.eksiden && Number(x.bekleyen) <= 0) { sonuc.push(x); continue; }
     const isler = await altIsleri(db, [uretimEmriId], x.malzemeId);
     const g = isler.length === 0 ? undefined : (await altParcaGirdileri(db, [uretimEmriId], x.malzemeId, isler)).find((y) => y.hedefStatuId === x.statuId);
-    sonuc.push(g === undefined ? x : { malzemeId: x.malzemeId, statuId: x.statuId, red: bindenMetin(g.red), bekleyen: bindenMetin(g.bekleyen), sartli: bindenMetin(g.sartli), hepsi: bindenMetin(g.hepsi) });
+    if (g !== undefined) sonuc.push({ ...x, red: bindenMetin(g.red), bekleyen: bindenMetin(g.bekleyen), sartli: bindenMetin(g.sartli), hepsi: bindenMetin(g.hepsi) });
+    else if (x.eksiden) sonuc.push(x);
   }
   return sonuc;
 }

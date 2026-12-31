@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { kararliAltParcaOrtami } from './alt-parca-karari-ortak.test.ts';
 
-const DIZILER: readonly (readonly [string, string])[] = (process.env['DIZI']?.split(';').map((d) => d.split('=') as [string, string])) ?? [
+const DIZILER: readonly (readonly [string, string])[] = [
   ['0 G u10+6 u20+6 u30+6 Aonay', '6/0/0/0'], ['0 G u10+6 u20+6 u30+6 Aret', '0/0/0/6'],
   ['0 u10+6 u20+6 u30+6 Aonay', '6/0/0/0'], ['0 u10+6 u20+6 u30+6 Aret', '0/0/0/6'],
   ['0 G u10+6 u20+6 u30+3 Aonay u30+3', '6/0/0/0'], ['0 G u10+6 u20+6 u30+3 Aret u30+3', '0/0/0/6'],
@@ -17,6 +17,8 @@ const DIZILER: readonly (readonly [string, string])[] = (process.env['DIZI']?.sp
   ['0 G u10+6 h10+1 u20+5 u30+5 Aret', '0/0/0/5'], ['0 G u10+6 h10+1 u20+5 u30+5 Aonay', '5/0/0/0'],
   ['0 u30+3 u10+6 u20+6 Aonay u30+3', '6/0/0/0'], ['0 u30+3 u10+6 u20+6 Aret u30+3', '0/0/0/6'], ['0 u30+3 u10+6 u20+6 u30+3 Aonay', '6/0/0/0'],
   ['0 G u10+6 u20+6 u30+6 Aret u30-2 u30+2', '0/0/0/6'], ['0 G u10+6 u20+6 u30+6 Aonay u30-2 u30+2', '6/0/0/0'], ['0 u10+6 u20+6 u30+6 Aonay u30-6 u20-6 u10-6 u10+6 u20+6 u30+6', '6/0/0/0'],
+  // Sırasız sayım: reddedilmiş alt parça, işin kendi ilk parçası da reddedilince ya da onaylanınca serbest kalmaz.
+  ['1 u20+4 u30+3 G u10?3 u30+3 u10+1 Aret Uret u10+2 u20+2', '1/0/0/5'], ['0 G Aret u10+2 u20+3 u10+3 u30+4 u30+1 u10?1 u30+1 u20+2 u20+1 Uonay', '0/0/0/6'],
 ];
 
 describe('alt parçaya sonradan verilen karar', { timeout: 280_000 }, () => {
