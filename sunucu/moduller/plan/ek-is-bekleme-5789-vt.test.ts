@@ -4,7 +4,7 @@ import type { MotorYerlesimiCevabi, PlanCevabi } from '#paylasilan/sozlesme/plan
 import { planTestOrtami } from './plan-ortak.test.ts';
 
 // Elle eklenen iş rotada yoktur; motor onu ve arkasındaki beklemeyi yalnız sunucunun gönderdiği bağlardan bilir.
-describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 5792, 5797, 5798)', () => {
+describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 5792, 5797, 5798, 5807)', () => {
   const o = planTestOrtami();
   const { c, tamam, durum } = o;
   const GUN = 86_400_000;
@@ -124,6 +124,27 @@ describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 
     const simdi = Date.now() - 60_000;
     for (const yer of await yerleri()) for (const [id, taban] of [[b!.id, simdi + 47 * 3_600_000], [birlesen!.id, simdi + 4 * GUN]] as const) assert.ok(yer(id).bas >= taban && yer(id).bas < taban + GUN, new Date(yer(id).bas).toISOString());
   });
+
+  // Rota fasonu 3 gün, elle eklenen 5 gün; sonraki iş ikisinin ardında başlar.
+  for (const [ad, once, katmanli, hal] of [
+    ['önüne', true, false, 'acik'], ['arkasına', false, false, 'acik'], ['arkasına, alt parçanın sonunda', false, true, 'acik'],
+    ['arkasına, rota fasonu yoldayken', false, false, 'yolda'], ['arkasına, rota fasonu bekleme dolmadan dönmüşken', false, false, 'dondu'],
+  ] as const) {
+    test(`rota fasonunun ${ad} elle eklenen fasonun günleri de sayılır (5807)`, async () => {
+      const { makineA, makineB } = durum(), f = await fason(), altlar = [await o.kartAc('yarimamul'), await o.kartAc('yarimamul')];
+      const parca = [adim(makineA, hal === 'dondu' ? { beklemeDk: 2 * 24 * 60 } : {}), adim(0, { ...f, terminGun: 3, ayarSuresiDk: null, birimSureDk: null, bilesenler: [] })];
+      if (katmanli) for (const [i, x] of altlar.entries()) await o.yururlugeAlinmisRota(x, i === 0 ? parca : [adim(makineA)]);
+      const emir = await ac(katmanli ? [adim(makineB, { bilesenler: altlar.map((malzemeId) => ({ malzemeId, miktar: 1, fireYuzde: 0 })) })] : [...parca, adim(makineB, { bilesenler: [] })], katmanli);
+      const l = await oku(emir), [ilk, rotaFasonu] = l, bosluk = async () => { const m = (await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi')).yerlesimler.find((x) => x.isEmriId === l.at(-1)!.id)!; return Date.parse(m.baslangic); };
+      const bitir = (idler: number[]) => o.vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 5 WHERE id = ANY($1::int[])", [idler]));
+      if (hal !== 'acik') await bitir([ilk!.id]);
+      if (hal === 'yolda') await o.vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [rotaFasonu!.id]));
+      if (hal === 'dondu') await bitir([rotaFasonu!.id]);
+      const elleOnce = await bosluk(), onceki = once ? ilk! : rotaFasonu!;
+      await ekle(emir, onceki.n, onceki.n + 3, await fason());
+      for (const yer of await yerleri()) { const fark = (yer(l.at(-1)!.id).bas - elleOnce) / GUN; assert.ok(fark > 4.9 && fark < 5.5, `elle fason ${fark.toFixed(2)} gün sayıldı`); }
+    });
+  }
 
   test('bir dalı bitmiş, ardında elle 5 gün fason; öteki dalın 1 günlük rota fasonu onun yerine sayılmaz (5797)', async () => {
     const { makineA, makineB } = durum(), f = await fason();

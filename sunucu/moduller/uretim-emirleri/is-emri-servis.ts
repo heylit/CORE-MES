@@ -4769,11 +4769,11 @@ async function acikAdimlar<R extends number | null>(
     const l = (i.onculler ?? []).filter((x) => x.id === o.adim.id);
     if (l.length === 0) return [];
     const tekli = { ...i, onculler: l }, dal = emrin.map((x) => (x.id === i.id ? tekli : x));
-    const sure = (bitenKalani: boolean) => motorFasonBeklemesi(dal, i.sira, (x) => tahminler.get(`${i.uretimEmriId}|${x.sira}`) ?? null, simdi,
-      (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun, bitenKalani);
+    const tahmin = (x: { sira: number }) => tahminler.get(`${i.uretimEmriId}|${x.sira}`) ?? null, gelis = (x: { id?: number }) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null);
+    const sure = (bitenKalani: boolean) => motorFasonBeklemesi(dal, i.sira, tahmin, simdi, gelis, fasonGun, bitenKalani);
     const gun = sure(false);
     if (gun <= 0) return [];
-    const muayeneGun = muayeneBeklemesi(dal, i.sira, simdi, fasonGun);
+    const muayeneGun = muayeneBeklemesi(dal, i.sira, simdi, fasonGun, tahmin, gelis);
     const onundeki: (number | null)[] = plandakiOnculler(dal, tekli, plandaki).map((x) => x.isEmriId);
     const gecilen = planaGirmeyenler(dal, tekli, plandaki);
     return onundeki.length === 0 ? [{ isEmriId: null as number | null, gun: sure(true), muayeneGun, gecilen }] : onundeki.map((isEmriId) => ({ isEmriId, gun, muayeneGun, gecilen }));
@@ -4798,7 +4798,7 @@ async function acikAdimlar<R extends number | null>(
       durum: e.durum === 'taslak' ? 'taslak' : e.baslamis ? 'basladi' : 'planli', adimDurumu: i.durum, ekAciklama: i.ekAciklama,
       fasonBekleGun: fasonBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, simdi,
         (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun),
-      muayeneBekleGun: muayeneBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, simdi, fasonGun),
+      muayeneBekleGun: muayeneBeklemesi(emrin, i.sira, simdi, fasonGun, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null)),
       motorBekleGun,
       ...(fasonlu.length === 0 ? {} : { fasonOnculleri: fasonlu }),
       ...(i.durum === 'calisiyor' ? { adimBaslama: i.baslama, islenenAdet: islenen.get(i.id)?.adet ?? 0, sonSayimAni: islenen.get(i.id)?.sonAn ?? null, sonKurulumAni: adimSonKurulumAni(i.baslama, kurulumOlaylari.get(i.id) ?? []) } : {}),
