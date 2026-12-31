@@ -39,6 +39,12 @@ const DENEMELER: readonly (readonly [string, string, string, BasIsi?])[] = [
   // Önceki operasyondan önce sayılan üç parçanın ikisi, orada duran iki sağlamı bekler.
   ['sırasız sayılır, sonra reddedilir', '20+3 10+5 R3 Gr3 A', 'OP10 lotsuz serbest -2, OP10 red 2, OP10 serbest 2, OP20 lotsuz serbest 2, OP20 red 1'],
   ['sırasız sayılır, sonra reddedilir, sağlam gelir', '20+3 10+5 R3 Gr3 A G2 A', 'OP10 red 2, OP20 red 1, OP20 serbest 2'],
+  // Eksisi kırmızıdan önce kapanmış ya da geri alınmış sayım beklemez.
+  ['eski sayım kapanmış', '20+2 10+2 G2 A 10+3 R3 Gr3 20+2 30+4 10+2 A M', 'OP10 red 1, OP10 serbest 2, ürün red 2, ürün serbest 2'],
+  ['eski sayım kapanmış, bekleyen lot reddedilir', '20+2 10+2 G2 A 10+3 B3 Gb3 20+2 10+2 A b>r3 M', 'OP10 red 1, OP10 serbest 2, OP20 red 2, OP20 serbest 2'],
+  ['eski sayım geri alınmış', '20+1 20-1 10+3 R3 Gr3 20+2 10+2 A M', 'OP10 red 1, OP10 serbest 2, OP20 red 2'],
+  ['eski sayım açık, sonraki geri alınmış', '20+2 10+5 R3 Gr3 20+3 20-3 A M', 'OP10 lotsuz serbest -2, OP10 red 3, OP10 serbest 2, OP20 lotsuz serbest 2'],
+  ['eski sayım açık, sonrakini kırmızı kapatır', '20+2 10+5 R3 Gr3 20+1 A M', 'OP10 lotsuz serbest -2, OP10 red 2, OP10 serbest 2, OP20 lotsuz serbest 2, OP20 red 1'],
   ['sağlam gönderilmemiş: sayım onu yerinden alır', '10+5 R3 Gr3 20+3 A', 'OP10 red 2, OP20 red 1, OP20 serbest 2'],
 ];
 // Bütün teslimler ve kararlar sayımdan önce olsaydı aynı sonuç çıkardı.
