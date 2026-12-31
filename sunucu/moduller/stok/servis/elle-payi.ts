@@ -385,18 +385,16 @@ export function havuzSayilani(z: ElleZinciri, havuz: number | null): bigint {
   return t;
 }
 
-// 5758: işin kendi satırında kırmızıya alınan parça bu havuzda durur ama kullanılamaz: işin payından çıkmış ve kullanılmış sayılır. Sayılmasaydı
-// sayım onu stokta bekler, elle verilenin kalanını saklar ve dururdu.
-export async function kirmizidakiPay(db: Db, birim: readonly number[], malzemeId: number, havuz: number | null): Promise<bigint> {
-  const kayitlar = (await reddedilenHatalilar(db, birim)).map((k) => k.kayitId);
-  return (await sorgular.ayrilanReddiCikanlari(db, kayitlar, [malzemeId])).reduce((t, c) => (c.statuId === havuz ? t + binde(c.kirmizi) : t), 0n);
-}
-// 5735: reddedilen parçanın adedi işe geri döner, malzemesi hatalı lotunda kalır: işin payından kullanılmıştır, yerine elle verilenden saklanmaz.
-async function reddedilenPay(db: Db, birim: readonly number[], malzemeId: number, havuz: number | null): Promise<bigint> {
+// Reddedilen parçanın bu havuzdaki payı: işten çıkmış ve kullanılmış sayılır; sayılmasaydı sayım onu stokta bekler, elle verilenin kalanını
+// saklar ve dururdu. ayrilan: hatalı parçanın lotunda kalan (5735). kirmizi: işin kendi satırında kırmızıya alınan (5758); lota geçeni ilkindedir.
+export async function reddedilenPay(db: Db, birim: readonly number[], malzemeId: number, havuz: number | null): Promise<{ ayrilan: bigint; kirmizi: bigint }> {
   const paylar = await sorgular.ayrilanPaylar(db, birim, malzemeId, havuz);
-  if (paylar.length === 0) return 0n;
-  const red = new Set((await hataliGirdileri(db, paylar.map((p) => p.kayitId))).filter((k) => k.karar === 'red').map((k) => k.id));
-  return paylar.reduce((t, p) => (red.has(p.kayitId) ? t + binde(p.miktar) : t), 0n);
+  const red = paylar.length === 0 ? new Set<number>() : new Set((await hataliGirdileri(db, paylar.map((p) => p.kayitId))).filter((k) => k.karar === 'red').map((k) => k.id));
+  const kayitlar = (await reddedilenHatalilar(db, birim)).map((k) => k.kayitId);
+  return {
+    ayrilan: paylar.reduce((t, p) => (red.has(p.kayitId) ? t + binde(p.miktar) : t), 0n),
+    kirmizi: (await sorgular.ayrilanReddiCikanlari(db, kayitlar, [malzemeId])).reduce((t, c) => (c.statuId === havuz ? t + binde(c.kirmizi) - binde(c.lotunda) : t), 0n),
+  };
 }
 
 export interface HavuzDurumu { havuz: number | null; kota: bigint; cekilen: bigint; sayilan: bigint; giren: bigint; gecen: bigint }
@@ -407,7 +405,7 @@ export async function havuzDurumu(db: Db, z: ElleZinciri, havuz: number | null, 
   const mirastan = besleyen === undefined && havuz !== null;
   if (mirastan && z.miras?.havuz !== havuz) return null;
   const akis = havuzAkisi((await sorgular.emrinHavuzAkisi(db, z.birim, z.malzemeId)).map((a) => ({ ...a, miktar: binde(a.miktar) })), havuz, besleyen?.kaynak);
-  const red = await reddedilenPay(db, z.birim, z.malzemeId, havuz), kirmizi = await kirmizidakiPay(db, z.birim, z.malzemeId, havuz);
+  const { ayrilan: red, kirmizi } = await reddedilenPay(db, z.birim, z.malzemeId, havuz);
   const { giren } = akis, cekilen = akis.cekilen + red + kirmizi, sayilan = havuzSayilani(z, havuz) + red + kirmizi;
   if (havuz === null) return { havuz, kota: sifirdan(z.ihtiyac - z.elle), cekilen, sayilan, giren, gecen: z.elle };
   const ayrilan = async (emirler: readonly number[]): Promise<bigint> => {
