@@ -75,6 +75,9 @@ export async function sirasizinKalitesiniYaz(db: Db, g: Isi): Promise<void> {
   const gecis = await adimGecisi(db, g.uretimEmriId, { kararsiz: true });
   if (gecis === null || !gecis.duzRota() || !gecis.siraDisi() || (await emirAilesi(db, [g.uretimEmriId])).uyeler.length > 1) return;
   const haller = await isinHalleri(db, gecis, null, gecis.butunAdimlar()), sahip = tekIsinPayi(g.uretimEmriId), urun = haller.at(-1);
+  // İşin kendi bekleyeni buranın işi değildir: girende kusur yoksa satırları kilitlenmez, aynı lottan sayan başka işle kilitlenme olmaz.
+  const girenler = kusurluGirenler(alinanlar, haller, gecis).filter((x) => x.bekleyen > 0 || x.sartli);
+  if (girenler.length + eksiden.length === 0) return;
   // Son operasyon henüz sayılmadıysa hesabın sonu ara parçadır: ona dokunulmaz, ürünü yoktur.
   if (urun === undefined || urun.malzemeId !== (await uretimEmriOzeti(db, g.uretimEmriId))?.malzemeNo) return;
   await halleriKilitle(db, haller);
@@ -124,7 +127,7 @@ export async function sirasizinKalitesiniYaz(db: Db, g: Isi): Promise<void> {
     if (bekleyen > 0) await urunuAl('karar_bekliyor', await sonrasi(yeri, 'kullanilabilir') - (sayilan - red - bekleyen));
     if (Number(x.sartli) > 0) fazla = Math.max(fazla, await sonrasi(yeri, 'sartsiz') - (sayilan - red - bekleyen - adedi(x.sartli)));
   }
-  for (const x of kusurluGirenler(alinanlar, haller, gecis)) {
+  for (const x of girenler) {
     if (x.bekleyen > 0) await urunuAl('karar_bekliyor', await sonrasi(x.yeri, 'kullanilabilir') - (x.sayilan - x.bekleyen) - await aradaDuran(x.yeri));
     if (x.sartli) fazla = Math.max(fazla, await sonrasi(x.yeri, 'sartsiz') - x.saglam);
   }
