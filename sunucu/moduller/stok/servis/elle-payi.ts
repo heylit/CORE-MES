@@ -389,7 +389,8 @@ export function havuzSayilani(z: ElleZinciri, havuz: number | null): bigint {
 // sayım onu stokta bekler, elle verilenin kalanını saklar ve dururdu.
 export async function kirmizidakiPay(db: Db, birim: readonly number[], malzemeId: number, havuz: number | null): Promise<bigint> {
   const kayitlar = (await reddedilenHatalilar(db, birim)).map((k) => k.kayitId);
-  return (await sorgular.ayrilanReddiCikanlari(db, kayitlar, [malzemeId])).reduce((t, c) => (c.statuId === havuz ? t + binde(c.kirmizi) : t), 0n);
+  const kirmizi = (await sorgular.ayrilanReddiCikanlari(db, kayitlar, [malzemeId])).reduce((t, c) => (c.statuId === havuz ? t + binde(c.kirmizi) : t), 0n);
+  return kirmizi === 0n ? 0n : sifirdan(kirmizi - binde(await sorgular.kirmizidanElleCikan(db, birim, malzemeId, havuz)));
 }
 
 // 5739: işten hatalı ayrılıp kararı verilen parçaların bu hâlden çektiği. Üretim lotu akışı kapalıyken parça önce gitmiş, iş sonra saymışsa işin

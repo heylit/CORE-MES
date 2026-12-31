@@ -68,7 +68,7 @@ export const PARCA_GECISLERI: Readonly<Record<GecisIslemi, IslemGecisleri>> = {
   // Yalnız ayrılma yazılır; dönüş, ayrılmanın tersi olarak okunur. Reddedilmiş kaydın ana lotta kalan payı doğrudan kırmızı ayrılır.
   hatali: {
     kalite: { serbest: ['karar_bekliyor', 'red'], sartli: ['karar_bekliyor', 'red'], karar_bekliyor: [], red: ['karar_bekliyor'], yok: [] },
-    yer: { sirada: [], islenmis: ['sirada'], yolda: [], fasonda: [], hurda: [], yok: [] },
+    yer: { sirada: [], islenmis: [], yolda: [], fasonda: [], hurda: [], yok: [] },
   },
   elle: {
     kalite: { serbest: ['yok'], sartli: ['yok'], karar_bekliyor: ['yok'], red: ['yok'], yok: ['serbest', 'sartli', 'karar_bekliyor', 'red'] },
@@ -105,6 +105,8 @@ export interface ParcaGecisi {
   kalite: readonly [KaliteHali, KaliteHali]; yer: readonly [YerHali, YerHali];
   // Tabloya sorulan yön: geri alma ve geri dönen parça asıl geçişin tersidir.
   ters: boolean;
+  // İzin tablodan değil dar bir kuraldan geldi.
+  kuralla: boolean;
   // 0n: geçiş izinli. Değilse izinsiz geçen miktar.
   fazla: bigint;
 }
@@ -135,7 +137,8 @@ export function parcaGecisleri(hareketler: readonly GecisHareketi[], b: GecisBil
   const oncekiler = new Map(hareketler.map((h) => [h.id, h]));
   const sonuclar = new Map<number, ParcaGecisi>();
   const islemdekiler = new Map<string, GecisHareketi[]>();
-  for (const h of hareketler) if (h.tur === 'transfer' && h.islemKimligi !== null) kovayaKoy(islemdekiler, h.islemKimligi, h);
+  const geriAlinanlar = new Map<string, GecisHareketi[]>();
+  for (const h of hareketler) if (h.islemKimligi !== null && (h.tur === 'transfer' || h.geriAlinanId !== null)) kovayaKoy(h.tur === 'transfer' ? islemdekiler : geriAlinanlar, h.islemKimligi, h);
 
   const ayniHal = (x: GecisUcu, y: GecisUcu): boolean => x.konumId === y.konumId && x.statuId === y.statuId && x.kalite === y.kalite;
   // Lotsuz eksiden sayılan parçanın gelen lotuna kavuşması: lotsuz parça gider, aynı işlemde aynı miktar lotuyla eski hâline döner. Parça hâl değiştirmez.
@@ -148,6 +151,15 @@ export function parcaGecisleri(hareketler: readonly GecisHareketi[], b: GecisBil
     kavusan.add(h.id).add(es.id);
     return true;
   };
+
+  // Lotsuz yazılmış çıkış geri alınıp aynı işlemde aynı miktar ve hâlde lotuyla yeniden yazılır: parça zaten çıkmıştır.
+  const yenilenen = new Set<number>();
+  const lotuylaYenilendi = (h: GecisHareketi): boolean => h.tur === 'cikis' && h.kaynak!.partiId !== null && (geriAlinanlar.get(h.islemKimligi ?? '') ?? []).some((g) => {
+    const c = oncekiler.get(g.geriAlinanId!);
+    if (yenilenen.has(g.id) || c?.tur !== 'cikis' || c.kaynak!.partiId !== null || c.malzemeId !== h.malzemeId || c.uretimEmriId !== h.uretimEmriId || c.miktar !== h.miktar || !ayniHal(c.kaynak!, h.kaynak!)) return false;
+    yenilenen.add(g.id);
+    return true;
+  });
 
   // Lotsuz serbest satırın eksisi, gelmeden ya da önceki adımda sayılmadan ilerlemiş parçadır. Eksiyi kapatan parça serbest kalmaz: onun yerini alır.
   // İşlem başına, hareket sırasıyla: kapanan eksi kadarı iyileşme sayılmaz (5401).
@@ -164,6 +176,15 @@ export function parcaGecisleri(hareketler: readonly GecisHareketi[], b: GecisBil
     const ad = kapananAdi(h, h.hedef!), m = h.hedef!.kalite === 'serbest' ? enKucuk(kapanan.get(ad) ?? 0n, fazla) : 0n;
     if (m > 0n) kapanan.set(ad, (kapanan.get(ad) ?? 0n) - m);
     return fazla - m;
+  };
+
+  // İki işlem parçayı işlendiği istasyondan öteye geçirebilir: karar, kalitesine dokunmadan yazılacağı yere götürür ya da kaliteden geri getirir;
+  // iş, sonraki istasyonda eksiye saydığını kapatır. Tabloya kutu açılmaz: eksiyi kapatmayan ya da yerle birlikte kaliteyi değiştiren izinsiz kalır.
+  const yerDegisti = (h: GecisHareketi, islem: GecisIslemi, fazla: bigint): bigint => {
+    const yerler = [yer(h.kaynak), yer(h.hedef)];
+    if (h.kaynak!.kalite !== h.hedef!.kalite || !yerler.includes('islenmis') || !yerler.includes('sirada')) return fazla;
+    if (islem === 'kalite') return 0n;
+    return islem === 'emir' && yerler[0] === 'islenmis' ? eksiyiKapatti(h, fazla) : fazla;
   };
 
   // Sayım azalınca parça, ileri giderken bırakıldığı hâle döner (STK-U7).
@@ -231,7 +252,8 @@ export function parcaGecisleri(hareketler: readonly GecisHareketi[], b: GecisBil
     const ters = donus || (asil !== undefined && (asil.tur === 'transfer' || h.hedef !== null));
     const [eski, yeni] = ters ? [h.hedef, h.kaynak] : [h.kaynak, h.hedef];
     // -H'de parça ayrıca reddedilmiş olabilir: dönüşün kalitesi tablodan değil ayrılan paydan okunur.
-    let fazla = yerIzinli(islem, eski, yeni) && (donus || kaliteIzinli(islem, eski, yeni)) ? 0n : h.miktar;
+    const izinli = yerIzinli(islem, eski, yeni) && (donus || kaliteIzinli(islem, eski, yeni));
+    let fazla = izinli ? 0n : h.miktar;
     if (asil !== undefined) {
       if (fazla > 0n && asil.tur === 'transfer' && sonuclar.get(asil.id)?.fazla === 0n && ayniHal(asil.kaynak!, h.hedef!) && ayniHal(asil.hedef!, h.kaynak!)) fazla = 0n;
       const i = asil.kaynak === null || asil.hedef === null ? undefined : ileri.get(cevirmeAdi(asil, asil.kaynak, asil.hedef))?.find((x) => x.h.id === asil.id);
@@ -250,10 +272,11 @@ export function parcaGecisleri(hareketler: readonly GecisHareketi[], b: GecisBil
       if (fazla > 0n && lotunaKavustu(h)) fazla = 0n;
       else if (fazla > 0n) {
         if (islem === 'terminal') fazla = geriCevir(h);
-        if (yerIzinli(islem, eski, yeni)) fazla = eksiyiKapatti(h, fazla);
+        fazla = yerIzinli(islem, eski, yeni) ? eksiyiKapatti(h, fazla) : yerDegisti(h, islem, fazla);
       }
       else if (islem === 'terminal') kovayaKoy(ileri, cevirmeAdi(h, h.kaynak!, h.hedef!), { h, kalan: h.miktar });
     }
+    if (fazla > 0n && asil === undefined && lotuylaYenilendi(h)) fazla = 0n;
     const sayimUcu = okunan.tur === 'sayim_fazla' ? h.hedef ?? h.kaynak : null;
     if (hatali(sayimUcu)) {
       const pay = payAdi(sayimUcu!.lotId!, h, sayimUcu!);
@@ -264,7 +287,7 @@ export function parcaGecisleri(hareketler: readonly GecisHareketi[], b: GecisBil
       const ad = eksilenAdi(h, eksikUcu);
       eksilen.set(ad, (eksilen.get(ad) ?? 0n) + (asil === undefined ? h.miktar : -h.miktar));
     }
-    sonuclar.set(h.id, { hareket: h, islem, kalite: [kalite(eski), kalite(yeni)], yer: [yer(eski), yer(yeni)], ters, fazla });
+    sonuclar.set(h.id, { hareket: h, islem, kalite: [kalite(eski), kalite(yeni)], yer: [yer(eski), yer(yeni)], ters, kuralla: !izinli && fazla === 0n, fazla });
   }
   return [...sonuclar.values()];
 }

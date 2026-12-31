@@ -6,10 +6,10 @@ import { randomUUID } from 'node:crypto';
 import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { partiKaliteDurumuYap } from './disari.ts';
 import { gecenKararOrtami } from './gecen-karar-ortak.test.ts';
-import type { Emir } from './karar-eksisi-ortak.test.ts';
+import type { Emir, Yer } from './karar-eksisi-ortak.test.ts';
 import { ekKoyucu } from './malzemesiz-ilk-adim-ortak.test.ts';
 
-export interface BasIsi { es?: true; izlenmeyen?: true; ek?: true; adimlar?: 2 | 4; birim?: string; adimdan?: 30; fason?: number; baslat?: number; ortak?: Emir; lotlu?: true; ayri?: true }
+export interface BasIsi { es?: true; izlenmeyen?: true; ek?: true; adimlar?: 2 | 4; birim?: string; adimdan?: 30; fason?: number; baslat?: number; ortak?: Emir; lotlu?: true; ayri?: true; op30?: Yer }
 
 // describe içinde bir kez çağrılır.
 export function basOperasyonOrtami(onek: string) {
