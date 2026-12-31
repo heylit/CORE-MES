@@ -138,12 +138,17 @@ export function parcaGecisleri(hareketler: readonly GecisHareketi[], b: GecisBil
   for (const h of hareketler) if (h.tur === 'transfer' && h.islemKimligi !== null) kovayaKoy(islemdekiler, h.islemKimligi, h);
 
   const ayniHal = (x: GecisUcu, y: GecisUcu): boolean => x.konumId === y.konumId && x.statuId === y.statuId && x.kalite === y.kalite;
+  // Lotu şartlı kabul edilmişse lotsuz satırda serbest yazılan parça lotunda şartlıdır (5744).
+  const lotundakiHal = (x: GecisUcu, y: GecisUcu): boolean => {
+    const [lotsuzu, lotlusu] = x.partiId === null ? [x, y] : [y, x];
+    return ayniHal(x, y) || (ayniHal({ ...x, kalite: y.kalite }, y) && lotsuzu.partiId === null && lotsuzu.kalite === 'serbest' && lotlusu.partiId !== null && lotlusu.kalite === 'sartli');
+  };
   // Lotsuz eksiden sayılan parçanın gelen lotuna kavuşması: lotsuz parça gider, aynı işlemde aynı miktar lotuyla eski hâline döner. Parça hâl değiştirmez.
   const kavusan = new Set<number>();
   const lotunaKavustu = (h: GecisHareketi): boolean => {
     if (kavusan.has(h.id)) return true;
     const es = (islemdekiler.get(h.islemKimligi ?? '') ?? []).find((x) => x.id !== h.id && !kavusan.has(x.id) && x.malzemeId === h.malzemeId && x.uretimEmriId === h.uretimEmriId
-      && x.miktar === h.miktar && (x.kaynak!.partiId === null) !== (h.kaynak!.partiId === null) && ayniHal(x.kaynak!, h.hedef!) && ayniHal(x.hedef!, h.kaynak!));
+      && x.miktar === h.miktar && (x.kaynak!.partiId === null) !== (h.kaynak!.partiId === null) && lotundakiHal(x.kaynak!, h.hedef!) && lotundakiHal(x.hedef!, h.kaynak!));
     if (es === undefined) return false;
     kavusan.add(h.id).add(es.id);
     return true;
