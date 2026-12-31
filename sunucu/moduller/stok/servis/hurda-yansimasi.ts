@@ -576,7 +576,7 @@ async function hurdaHmDus(
   }
   kalan = await yuvarlamasiz(kalan);
   await mirassiz();
-  kalan -= await elledenGelecek(db, y, { malzemeId: y.malzemeId, statuId: gelenHal, ...(miras === undefined ? {} : { miras }) }, kalan);
+  kalan -= await elledenGelecek(db, y, { malzemeId: y.malzemeId, statuId: gelenHal, ...(miras === undefined ? {} : { miras }) }, kalan, miktar - kalan);
   if (kardesten && kalan > 0n) {
     await eksiyeDus(db, { ...y, aciklama: y.aciklama + sorgular.KARDESTEN_BEKLENEN }, y.malzemeId, null, kalan, 'fire');
     return;
