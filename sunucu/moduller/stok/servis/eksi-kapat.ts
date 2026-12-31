@@ -3,7 +3,7 @@ import { kayitNoktasi, vtHataIzi, type Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { bolunmeAilesi, emirDurumlari, emirlerinKatildigi, kollarinDallari, emrinBirlesmisKollari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol, uretimEmriOzeti, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, eksiKapanisiCikisNotu, eksiKapanisiNotu, eksiKapanisPayi, etiketsizKalan, lotsuzSatirAcigi } from '../kurallar.ts';
+import { binde, bindenMetin, eksiKapanisiCikisNotu, eksiKapanisiNotu, eksiKapanisPayi, etiketsizKalan, kirmizidanOncekiEksi, lotsuzSatirAcigi } from '../kurallar.ts';
 import { birimlerinBiraktigi, type SatirHareketi } from '../birakilan-kurallar.ts';
 import { girisinEki, ONCEKI_KARARI_BEKLER, SARTLI_GELDI } from '../gecen-karar-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -247,11 +247,11 @@ async function kirmizidanOncekiler(db: Db, t: Gelen, k: EmirEksisi): Promise<big
     const birakilan = await lotlarinBirakilani(db, { emirler, konumId, malzemeId, statuId, kalite: 'karar_bekliyor' }, k.aile);
     for (const b of bekleyenler) if (b.konumId === konumId) gelecek += birakilan.get(b.partiId!) ?? 0n;
   }
-  // Kırmızı parça daha yokken sayılan, o gün üretilmiş sağlam parçadandır: işin başka istasyonda duran sağlamı kadarı onu bekler.
+  // Kırmızı parça daha yokken sayılıp açık kalan, o gün üretilmiş sağlam parçadandır: işin başka istasyonda duran sağlamı kadarı onu bekler.
   if (statuId !== null && t.partiId !== null) {
-    const once = binde(await sorgular.kirmizidanOnceSayilan(db, { emirler, malzemeId, statuId, partiId: t.partiId }));
+    const once = kirmizidanOncekiEksi((await sorgular.eksininAkisi(db, { emirler, malzemeId, statuId, partiId: t.partiId })).map((x) => ({ ...x, miktar: binde(x.miktar) })));
     const duran = once <= 0n ? 0n : await baskaIstasyondakiSaglam(db, { emirler, malzemeId, statuId }, yerler, k.aile);
-    gelecek += duran < once ? duran : once;
+    gelecek += enAzi(duran, once);
   }
   const oncekiler = emirler.filter((e) => e < k.uretimEmriId);
   if (gelecek <= 0n || oncekiler.length === 0) return gelecek;
