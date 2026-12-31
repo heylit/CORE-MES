@@ -19,9 +19,9 @@ const ENGELLER: Readonly<Record<UrunHesabiEngeli, string>> = {
 const n = (sayi: number): string => sayi.toLocaleString('tr-TR');
 type Parca = readonly [ad: string, sayi: number | string];
 // toplamsiz: parçaların ilki toplam değildir. Toplamı sıfır olan satırda kırılım yazılmaz.
-interface Satir { ad: string; not?: string; sayac: LotSayaci | null; parcalar: readonly Parca[]; toplamsiz?: true; ek?: ReactNode }
+export interface Satir { ad: string; not?: string; sayac: LotSayaci | null; parcalar: readonly Parca[]; toplamsiz?: true; ek?: ReactNode }
 
-function SayacSatiri({ satir: { ad, not, sayac, parcalar, toplamsiz, ek } }: { satir: Satir }) {
+export function SayacSatiri({ satir: { ad, not, sayac, parcalar, toplamsiz, ek } }: { satir: Satir }) {
   const yazilan = toplamsiz !== true && sayac?.sayi === 0 ? parcalar.slice(0, 1) : parcalar;
   return (
     <div className="tc-bilgi-satir tc-stok-sayac">

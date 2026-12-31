@@ -309,7 +309,7 @@ export async function duzeltmeYaz(
   if (tur === 'hurda') return hurdaNedeniId === null ? null : hurdaSayimiBildir(db, { ...olay, hurdaNedeniId, fark: adet });
   if (!bekler) await s.bitmisSaglamaEkle(db, sayim.emirId, isEmriId, adet);
   // Düzeltilebilen sağlam satır kalite kararsız olağan sayımdır (karar ve hatalı parça satırı kapsam dışı): stokta serbest yazılmıştı.
-  return saglamSayimiBildir(db, { ...olay, fark: adet, kaliteDurumu: bekler ? 'karar_bekliyor' : 'serbest', ...(yalnizKendiLotu ? { yalnizKendiLotu } : {}) });
+  return saglamSayimiBildir(db, { ...olay, fark: adet, kaliteDurumu: bekler ? 'karar_bekliyor' : 'serbest', ...(yalnizKendiLotu ? { yalnizKendiLotu } : {}), ...(ayirmaId === null ? {} : { ayirmaId }) });
 }
 
 export async function elleDuzelt(db: Db, kullanici: Kullanici, id: number, g: ElleDuzeltmeGirdisi): Promise<{ hareketId: number; uyari: string | null }> {

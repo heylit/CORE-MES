@@ -8,24 +8,26 @@ import { lotaDevret } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
 import { rezerveDegistir } from './rezerve.ts';
+import { artanGirisiBagla } from './tutan.ts';
 
 // Aynı konumda statü dönüşümü (statuDegistir'in transaction içi hâli; konum ve miktar çağıranda denetlenmiştir).
 export async function statuCevir(db: Db, kisiId: number, d: {
   malzemeId: number; konumId: number; partiId: number; kaynakStatuId: number | null; hedefStatuId: number | null; kaynakKalite?: KaliteDurumu; hedefKalite?: KaliteDurumu;
   miktar: bigint; aciklama: string; uretimEmriId: number;
-}): Promise<void> {
+}): Promise<number> {
   const kq = d.kaynakKalite ?? 'serbest', hq = d.hedefKalite ?? 'serbest';
   await siraliKilitle(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.kaynakStatuId, kaliteDurumu: kq }, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.hedefStatuId, kaliteDurumu: hq });
-  await sorgular.hareketYaz(db, hareket({
+  const id = await sorgular.hareketYaz(db, hareket({
     tur: 'transfer', malzemeId: d.malzemeId, miktar: bindenMetin(d.miktar), kisiId, partiId: d.partiId, partiSecimi: 'kisi', kaynakKonumId: d.konumId, hedefKonumId: d.konumId,
     kaynakStatuId: d.kaynakStatuId, hedefStatuId: d.hedefStatuId, kaynakKaliteDurumu: kq, hedefKaliteDurumu: hq, uretimEmriId: d.uretimEmriId, aciklama: d.aciklama,
   }));
   await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.kaynakStatuId, kaliteDurumu: kq, fark: -d.miktar });
   await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.hedefStatuId, kaliteDurumu: hq, fark: d.miktar, ilkGiris: new Date().toISOString() });
   // Ayrılan statüye göre tutulur; yalnız kalitesi değişen parça işe yeni bir ayırma yazmaz.
-  if (d.kaynakStatuId === d.hedefStatuId) return;
+  if (d.kaynakStatuId === d.hedefStatuId) return id;
   await rezerveDegistir(db, { malzemeId: d.malzemeId, statuId: d.kaynakStatuId, uretimEmriId: d.uretimEmriId, fark: -d.miktar });
   await rezerveDegistir(db, { malzemeId: d.malzemeId, statuId: d.hedefStatuId, uretimEmriId: d.uretimEmriId, fark: d.miktar });
+  return id;
 }
 
 // Sayım azalışı üretim girişinden düşülür: en son girişler bütün olarak geri alınır, fazlası yeniden girilir. Böylece emrin girilen
@@ -59,8 +61,9 @@ export async function uretimGirisiniDus(db: Db, kisiId: number, d: { malzemeId: 
   const son = secilen.at(-1);
   const fazlaPartisi = son?.ust === true ? son.partiId : d.partiId, ek = son?.kaliteDurumu === q ? girisinEki(son.aciklama) : '';
   if (son?.ust === true) await siraliKilitle(db, ...[d.partiId, ...new Set(secilen.map((h) => h.partiId))].map((partiId) => ({ malzemeId: d.malzemeId, konumId: d.konumId, partiId, statuId: d.statuId, kaliteDurumu: q })));
+  let artanId: number | null = null;
   if (fazla > 0n) {
-    await sorgular.hareketYaz(db, hareket({
+    artanId = await sorgular.hareketYaz(db, hareket({
       tur: 'giris', malzemeId: d.malzemeId, miktar: bindenMetin(fazla), kisiId, partiId: fazlaPartisi, partiSecimi: 'giris', hedefKonumId: d.konumId,
       hedefStatuId: d.statuId, hedefKaliteDurumu: q, girisKaynagi: 'uretim', uretimEmriId: d.uretimEmriId, aciklama: `${d.aciklama.slice(0, 200 - ek.length)}${ek}`,
     }));
@@ -70,11 +73,12 @@ export async function uretimGirisiniDus(db: Db, kisiId: number, d: { malzemeId: 
     // 4694 b: giriş lotun eski numarasındaysa parça önce oraya döner; geri alma girişin partisine yazılır, eski numarada stok kalmaz.
     const tasinan = h === son && h.ust ? binde(h.miktar) - fazla : binde(h.miktar);
     if (h.partiId !== d.partiId) await lotaDevret(db, kisiId, { ...d, statuId: d.statuId, kalite: q, kaynakParti: d.partiId, hedefParti: h.partiId, miktar: bindenMetin(tasinan), aciklama: d.aciklama });
-    await sorgular.hareketYaz(db, hareket({
+    const geriAlmaId = await sorgular.hareketYaz(db, hareket({
       tur: 'geri_alma', malzemeId: d.malzemeId, miktar: h.miktar, kisiId, partiId: h.partiId, partiSecimi: 'kisi', kaynakKonumId: d.konumId,
       kaynakStatuId: d.statuId, kaynakKaliteDurumu: q, uretimEmriId: d.uretimEmriId, geriAlinanId: h.id, aciklama: d.aciklama,
     }));
     await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: h.partiId, statuId: d.statuId, kaliteDurumu: q, fark: -binde(h.miktar) });
+    if (h === son && artanId !== null && q !== 'serbest') await artanGirisiBagla(db, { geriAlmaId, artanId, miktar: fazla });
   }
 }
 

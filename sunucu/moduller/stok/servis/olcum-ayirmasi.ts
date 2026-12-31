@@ -9,6 +9,7 @@ import { adimParcasi } from './dis-akis.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { korumali, siraliKilitle } from './ortak.ts';
 import { kararIsleyicisi } from './uygunsuzluk-karari.ts';
+import { olcumKaydi, tutmaHareketiniYaz } from './tutan.ts';
 
 // 4877 D3c: sınır dışı ölçüm yüzünden ayrılan parça yerinden oynamaz, kalitesi değişir. Emrin kendi parçasıdır: aynı satırda duran başka emrin
 // parçasına dokunulmaz.
@@ -82,7 +83,7 @@ export async function ayrilanBekleyenPartiMi(db: Db, partiId: number): Promise<b
   return false;
 }
 
-export interface ParcaKalitesiIstegi extends OlcumAyirmasiIstegi { kisiId: number; kaynak: KaliteDurumu; hedef: KaliteDurumu; aciklama: string }
+export interface ParcaKalitesiIstegi extends OlcumAyirmasiIstegi { ayirmaId: number; kisiId: number; kaynak: KaliteDurumu; hedef: KaliteDurumu; aciklama: string }
 // Adetler satırlar kilitlendikten sonra yeniden okunur: teslim ve sevk emri kilitlemeden parça alabilir. Emri çağıran kilitlemiştir.
 export async function parcaKalitesiniCevir(db: Db, g: ParcaKalitesiIstegi): Promise<AyrilabilirParca & { hareketIdler: number[] }> {
   return korumali(async () => {
@@ -99,10 +100,13 @@ export async function parcaKalitesiniCevir(db: Db, g: ParcaKalitesiIstegi): Prom
     const emirNo = (await uretimEmriOzeti(db, g.uretimEmriId))?.emirNo ?? String(g.uretimEmriId);
     const hareketIdler: number[] = [];
     for (const { satir, miktar } of son.paylar.flatMap((p) => p.alinan)) {
-      hareketIdler.push(await kaliteDegistir(db, g.kisiId, {
+      const hareketId = await kaliteDegistir(db, g.kisiId, {
         malzemeId, statuId, konumId: satir.konumId, partiId: satir.partiId, kaynak: g.kaynak, hedef: g.hedef, miktar, uretimEmriId: g.uretimEmriId,
         aciklama: `${g.aciklama} · emir ${emirNo}`,
-      }));
+      });
+      // Redde ayırmanın tutması biter: parçayı açılan uygunsuzluk tutar.
+      await tutmaHareketiniYaz(db, { ...olcumKaydi(g.ayirmaId), olay: g.hedef === 'karar_bekliyor' ? 'tut' : 'birak', hareketId, kisiId: g.kisiId });
+      hareketIdler.push(hareketId);
     }
     if (g.kaynak === 'karar_bekliyor' && g.hedef === 'serbest') await uygunsuzluktakineIsle(db, g, son, emirNo);
     return { ...son.durum, hareketIdler };
@@ -112,7 +116,7 @@ export async function parcaKalitesiniCevir(db: Db, g: ParcaKalitesiIstegi): Prom
 // 5383: sağlam denen parçanın uygunsuzlukta duranı kırmızı kalır, kapanışta serbest olur. Bulunamayan adet sonraki adımın kullandığı parça da olabilir:
 // uygunsuzluktan yalnız adımın kararı verilmemiş öteki bekleyenine yetenden artan işlenir.
 async function uygunsuzluktakineIsle(db: Db, g: ParcaKalitesiIstegi, { parca, olcek, kartlar, paylar }: Okuma, emirNo: string): Promise<void> {
-  const sahip = tekIsinPayi(g.uretimEmriId), isleyici = await kararIsleyicisi(db, { kisiId: g.kisiId, ...parca, sahip, emirNo, hedef: g.hedef, aciklama: g.aciklama });
+  const sahip = tekIsinPayi(g.uretimEmriId), isleyici = await kararIsleyicisi(db, { kisiId: g.kisiId, ...parca, sahip, emirNo, tutan: olcumKaydi(g.ayirmaId), hedef: g.hedef, aciklama: g.aciklama });
   if (!isleyici.uygunsuzlukVar) return;
   const istenen = Math.min(g.enCok, adetler(kartlar));
   const bekleyen = (await adimKararSayaclari(db, [g.uretimEmriId])).get(g.uretimEmriId)?.find((a) => a.isEmriId === g.isEmriId)?.kararBekliyor ?? 0;
@@ -131,7 +135,7 @@ async function uygunsuzluktakineIsle(db: Db, g: ParcaKalitesiIstegi, { parca, ol
 export async function bekleyeniTutanUygunsuzluklar(db: Db, uretimEmriId: number, isEmriId: number): Promise<string[]> {
   const parca = await adimParcasi(db, uretimEmriId, isEmriId, OLCEK_TABANI * 1000n);
   if (parca === null) return [];
-  const sahip = tekIsinPayi(uretimEmriId), isleyici = await kararIsleyicisi(db, { kisiId: 0, malzemeId: parca.malzemeId, statuId: parca.statuId, sahip, emirNo: '', hedef: 'serbest', aciklama: '' });
+  const sahip = tekIsinPayi(uretimEmriId), isleyici = await kararIsleyicisi(db, { kisiId: 0, malzemeId: parca.malzemeId, statuId: parca.statuId, sahip, emirNo: '', tutan: null, hedef: 'serbest', aciklama: '' });
   if (!isleyici.uygunsuzlukVar) return [];
   const { satirlar, netler, tasimalar } = await isleyici.oku(sahip);
   return isleyici.sahipleri(kararPayi(satirlar, netler, tasimalar, uretimEmriId, topla(satirlar.map((s) => binde(s.miktar)))).filter((a) => a.alinan > a.bekleyen));

@@ -12,7 +12,7 @@ import { ayrilanReddiAciklamasi } from '../red-paylari-kurallar.ts';
 import { ayrilanRedBulunamadi, ayrilanRedLotuBelirsiz, binde, bindenMetin, girdiSec, istasyondanBeklenen, raftaKalanRedler, satirBasinaTek } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { dusumAdaylari, eksikseKilitliSec, gorunenMiktar, kilitliPayYeter, type SecilenGirdi } from './girdi-secimi.ts';
-import { adimdakiParcaPayi, payiLotaTasi } from './hatali-pay.ts';
+import { adimdakiParcaPayi, hataliTutmasiniYaz, payiLotaTasi } from './hatali-pay.ts';
 import { reworktekiParcaPayi } from './hurda-yansimasi.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { korumali, siraliKilitle } from './ortak.ts';
@@ -217,13 +217,16 @@ async function kaydinLotu(db: Db, g: AyrilanRedIstegi, malzemeId: number): Promi
   return lottaki.length === 0 || lottaki.some((x) => x.malzemeId === malzemeId) ? lotId : null;
 }
 interface RedSatiri { malzemeId: number; statuId: number | null; konumId: number; partiId: number | null; miktar: bigint; kalite: KaliteDurumu }
-async function kirmiziyaYaz(db: Db, g: AyrilanRedIstegi, hataliLotId: number | null, a: RedSatiri): Promise<void> {
+// bekletenKayit: parçayı karar beklerken tutan kayıt; kısım kısım kararda reddedilen kayıt ondan bölünmüştür, tutması ondan geçer.
+async function kirmiziyaYaz(db: Db, g: AyrilanRedIstegi, hataliLotId: number | null, a: RedSatiri, bekletenKayit?: number): Promise<void> {
+  const tutan = { kayitId: g.hataliKaydiId, ...(bekletenKayit === undefined || bekletenKayit === g.hataliKaydiId ? {} : { eskiKayitId: bekletenKayit }) };
   const aciklama = ayrilanReddiAciklamasi(g.hataliKaydiId), { malzemeId, statuId } = a;
   if (a.partiId !== null && hataliLotId !== null) {
     const lot = (await sorgular.refakatPartisiBul(db, hataliLotId))!;
-    await payiLotaTasi(db, g.kisiId, { id: lot.id, lotNo: lot.uretimLotNo!, uretimEmriId: lot.uretimEmriId }, [{ ...a, partiId: a.partiId }], { hedefKalite: 'red', payKendi: sahibi(g), aciklama });
+    await payiLotaTasi(db, g.kisiId, { id: lot.id, lotNo: lot.uretimLotNo!, uretimEmriId: lot.uretimEmriId }, [{ ...a, partiId: a.partiId }], { hedefKalite: 'red', payKendi: sahibi(g), aciklama, tutan });
   } else {
-    await kaliteDegistir(db, g.kisiId, { malzemeId, konumId: a.konumId, partiId: a.partiId, statuId, kaynak: a.kalite, hedef: 'red', miktar: a.miktar, uretimEmriId: sahibi(g), aciklama, payKendi: sahibi(g) });
+    const hareketId = await kaliteDegistir(db, g.kisiId, { malzemeId, konumId: a.konumId, partiId: a.partiId, statuId, kaynak: a.kalite, hedef: 'red', miktar: a.miktar, uretimEmriId: sahibi(g), aciklama, payKendi: sahibi(g) });
+    await hataliTutmasiniYaz(db, { hareketId, kisiId: g.kisiId, ...tutan });
   }
   // Reddedilen parça işin ayrılanında kalmaz (135): kol kapanınca ayrılanı ana işe döner, ana iş onu sağlam parçası sanırdı.
   if (statuId !== null) await rezerveDegistir(db, { malzemeId, statuId, uretimEmriId: sahibi(g), fark: -a.miktar });
@@ -236,7 +239,7 @@ async function bekleyeniReddet(db: Db, g: AyrilanRedIstegi): Promise<void> {
     for (const b of bekleyenler) {
       if (b.statuId !== null) await ustPayiniGecir(db, { uretimEmriId: sahibi(g), isEmriId: g.isEmriId, kisiId: g.kisiId, ayrildigiEmirId: g.uretimEmriId }, [{ malzemeId: b.malzemeId, statuId: b.statuId, miktar: b.miktar }]);
       await siraliKilitle(db, { malzemeId: b.malzemeId, konumId: b.konumId, partiId: b.partiId, statuId: b.statuId, kaliteDurumu: 'karar_bekliyor' });
-      await kirmiziyaYaz(db, g, await kaydinLotu(db, g, b.malzemeId), { ...b, kalite: 'karar_bekliyor' });
+      await kirmiziyaYaz(db, g, await kaydinLotu(db, g, b.malzemeId), { ...b, kalite: 'karar_bekliyor' }, g.ilkKayitId ?? g.hataliKaydiId);
     }
   });
 }
