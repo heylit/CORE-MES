@@ -106,7 +106,7 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
   const veri: Satir[] = satirlar.map((s): Satir => {
     const b = eki.satir(s.opNo);
     // Parçanın rotası okunamazsa ad yalnız numaradır; iş emrinin kendi adı yazılır.
-    const adMetni = b.isEmri?.dal != null && s.adMetni === op(b.isEmri.dal.kaynakOpNo) ? b.isEmri.ad : s.adMetni;
+    const adMetni = b.isEmri?.dal?.kaynakOpNo != null && s.adMetni === op(b.isEmri.dal.kaynakOpNo) ? b.isEmri.ad : s.adMetni;
     return { opNo: s.opNo, sira: gruplar === null ? s.opNo : b.isEmri?.sira ?? Number.MAX_SAFE_INTEGER, parca: parcasi.get(s.opNo) ?? null, adMetni, yer: s.yer, a: adimlar.find((x) => x.opNo === s.opNo) ?? null, is: b.isEmri, sm: b.smartes };
   });
   if (gruplar !== null) veri.sort((x, y) => x.sira - y.sira);
@@ -147,8 +147,8 @@ export function IsEmriTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKay
       <span className="tc-iet-is">
         <b className="tc-emir-kod">{s.is?.dal?.kaynakOpNo ?? (s.parca ? kisaIsAdi(s) : s.opNo)}</b>
         <span className="tc-iet-ad">
-          <span>{s.is?.dal == null ? k?.ad : s.adMetni}</span>
-          {s.is?.dal != null && <small>iş {s.opNo}</small>}
+          <span>{s.is?.dal?.kaynakOpNo == null ? k?.ad : s.adMetni}</span>
+          {s.is?.dal?.kaynakOpNo != null && <small>iş {s.opNo}</small>}
           {s.is !== null && <OtomatikKontrolRozeti adim={s.is} />}
           {fason && <Rozet ton="pasif" gorunum="cizgi">Fason</Rozet>}
           {k?.ekEtiketi != null && <Rozet ton="bilgi" gorunum="cizgi">{k.ekEtiketi}</Rozet>}

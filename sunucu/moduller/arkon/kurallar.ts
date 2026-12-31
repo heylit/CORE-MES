@@ -711,12 +711,12 @@ export function partiKomutu(tur: ArkonKayitTuru, satir: Readonly<Record<string, 
 export interface RotaAnahtari { malzemeNo: number; revizyonId: number | null; opNo: number }
 export function rotaAnahtari(
   ie: { malzemeNo: number; opNo: number; kaynakRotaRevizyonId?: number | null | undefined },
-  dugum: { dugum: string; dugumMalzemeNo: number; kaynakOpNo: number; patlatmaId: number | null } | undefined,
+  dugum: { dugum: string; dugumMalzemeNo: number; kaynakOpNo: number | null; patlatmaId: number | null } | undefined,
   patlatmalar: ReadonlyMap<number, ReadonlyMap<string, { revizyonId: number }>>,
 ): RotaAnahtari {
   if (dugum === undefined) return { malzemeNo: ie.malzemeNo, revizyonId: ie.kaynakRotaRevizyonId ?? null, opNo: ie.opNo };
   const revizyonId = dugum.patlatmaId === null ? null : patlatmalar.get(dugum.patlatmaId)?.get(dugum.dugum)?.revizyonId ?? null;
-  return { malzemeNo: dugum.dugumMalzemeNo, revizyonId, opNo: dugum.kaynakOpNo };
+  return { malzemeNo: dugum.dugumMalzemeNo, revizyonId, opNo: dugum.kaynakOpNo ?? ie.opNo };
 }
 
 // Şablon: aynı malzeme kartının aynı revizyon ve operasyon numaralı, en son yayınlanmış iş emri paketi. Revizyon değişince resim ve kontrol

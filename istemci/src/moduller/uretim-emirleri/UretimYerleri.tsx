@@ -46,7 +46,7 @@ export function OtomatikKontrolRozeti({ adim }: { adim: KontrolAdimi }) {
   return etiket === null ? null : <> <Rozet ton="bilgi">{etiket}</Rozet> <small>{KONTROL_KALITEDEN}</small></>;
 }
 
-export const dalMetni = (d: NonNullable<IsEmri['dal']>): string => `${d.malzeme.kod ?? d.malzeme.ad} · rotada OP ${String(d.kaynakOpNo)}`;
+export const dalMetni = (d: NonNullable<IsEmri['dal']>): string => `${d.malzeme.kod ?? d.malzeme.ad} · ${d.kaynakOpNo === null ? 'ek adım' : `rotada OP ${String(d.kaynakOpNo)}`}`;
 
 // Sağlam yoksa "yok"; ilk parça kararı bekleyen sayım sağlama girmez, yanında ayrı yazılır (sıfır uydurulmaz).
 export function saglamMetni(a: Pick<IsEmri, 'saglamAdet' | 'kararBekliyor'>): string {

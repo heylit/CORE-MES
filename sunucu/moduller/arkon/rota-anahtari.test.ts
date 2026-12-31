@@ -18,6 +18,10 @@ describe('arkon rotaAnahtari', () => {
     assert.deepEqual(rotaAnahtari(ie, { dugum: '0.1', dugumMalzemeNo: 9, kaynakOpNo: 10, patlatmaId: 7 }, patlatmalar), { malzemeNo: 9, revizyonId: 200, opNo: 10 });
   });
 
+  test('5773: alt parçaya elle eklenen iş onun revizyonunda, emirdeki numarasıyla aranır; önündeki adımla eşlenmez', () => {
+    assert.deepEqual(rotaAnahtari({ malzemeNo: 5, opNo: 1015, kaynakRotaRevizyonId: 100 }, { dugum: '0.1', dugumMalzemeNo: 9, kaynakOpNo: null, patlatmaId: 7 }, patlatmalar), { malzemeNo: 9, revizyonId: 200, opNo: 1015 });
+  });
+
   test('çok katmanlı emrin kök adımı kök revizyonunda kalır', () => {
     assert.deepEqual(rotaAnahtari({ malzemeNo: 5, opNo: 10, kaynakRotaRevizyonId: 100 }, { dugum: '0', dugumMalzemeNo: 5, kaynakOpNo: 10, patlatmaId: 7 }, patlatmalar),
       { malzemeNo: 5, revizyonId: 100, opNo: 10 });
