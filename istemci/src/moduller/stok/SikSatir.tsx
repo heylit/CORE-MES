@@ -116,6 +116,7 @@ function Cizgi({ t, parca }: { t: Takip; parca?: TakipParcasi | undefined }) {
       {t.isteyen !== null && t.acilis !== null && <Sira simge="user" kim={kisiMetni(t.isteyen)} ne={`${miktarli(t, t.istenen ?? '0')} ${t.isteyen.ben ? 'istediniz' : 'istedi'}`} zaman={t.acilis} />}
       {olaylar.map(({ o, p }, i) => <Sira key={i} simge={o.simge} kim={o.kim} ne={cok ? `${miktarli(t, p.miktar)} ${o.ne}` : o.ne} zaman={o.zaman} hata={o.hata} />)}
       {!parca && !t.iptal && Number(t.bekleyen) > 0 && <Sira simge={t.stokYok ? 'alert' : 'clock'} kim={null} ne={t.stokYok ? 'Stokta yok, gelmesi bekleniyor' : `${miktarli(t, t.bekleyen)} için ${t.nereden} bekleniyor`} zaman={null} hata={t.stokYok} />}
+      {!parca && t.iptalKalan !== undefined && <Sira simge="x" kim={null} ne={`Kalan ${miktarli(t, t.iptalKalan)} iptal edildi${t.iptalNedeni ? `: ${t.iptalNedeni}` : ''}`} zaman={null} />}
     </ol>
   );
 }

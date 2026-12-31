@@ -41,14 +41,17 @@ function ciz(yollar: Record<string, (govde: unknown) => Response> = {}) {
   return istekler;
 }
 
-describe('Malzeme · Teslim kamera önce (809)', () => {
-  it('açılınca kamera kendiliğinden istenir; sekme şeridi yok, kutucuklar sayıyla, konum kutucukların üstünde', async () => {
+describe('Okut paneli açılışı (809, 5768)', () => {
+  it('kamera kendiliğinden açılmaz, "Kamerayı aç" ile istenir; sekme şeridi yok, kutucuklar sayıyla, konum kutucukların üstünde', async () => {
     const getUserMedia = vi.fn(() => Promise.reject(new Error('izin yok')));
     vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia } });
     ciz({ 'GET /stok/teslim-kutusu/sepet/gelecek': () => json(200, { satirlar: [] }) });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     const panel = await screen.findByRole('dialog', { name: 'Okut' });
-    await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+    const ac = within(panel).getByRole('button', { name: 'Kamerayı aç' });
+    expect(getUserMedia).not.toHaveBeenCalled();
+    fireEvent.click(ac);
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
     expect(within(panel).queryByRole('tablist')).toBeNull();
     expect(await within(panel).findByRole('button', { name: 'Bana gelen, 1' })).toBeTruthy();
     expect(await within(panel).findByRole('button', { name: 'Elimdekiler · Freze 2, 1' })).toBeTruthy();

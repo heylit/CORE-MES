@@ -36,17 +36,17 @@ describe('Taşıma sepeti bırakma (1338 a)', () => {
     Element.prototype.scrollIntoView = kaydir;
     ciz(OPERATOR, GOZ, [satir(1, '4.000')], {});
     expect(kaydir).toHaveBeenCalledTimes(1);
-    expect(kaydir.mock.contexts[0]).toBe(screen.getByRole('button', { name: '1 kalemi bırak' }).closest('form'));
+    expect(kaydir.mock.contexts[0]).toBe(screen.getByRole('form', { name: 'Buraya bırak: A-01-01 · Raf gözü' }));
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
   it('istasyona parçalı bırakma: azaltılan satır miktarla gider, işareti kaldırılan gitmez', async () => {
     const { istekler, bitti } = ciz(OPERATOR, ISTASYON, [satir(1, '4.000'), satir(2, '1.000')], {
       'POST /stok/sepet/gonder': () => json(200, { teslimler: [{ satirId: 1, teslimNo: 'TS-000009' }], kalanlar: [] }),
     });
-    fireEvent.change(within(satiri('Deneme 1')).getByRole('textbox', { name: /Miktar/ }), { target: { value: '1,5' } });
-    expect(within(satiri('Deneme 1')).getByText('Parçalı: kalan sepette kalır')).toBeTruthy();
+    fireEvent.change(within(satiri('Deneme 1')).getByRole('textbox', { name: /miktarı$/ }), { target: { value: '1,5' } });
+    expect(within(satiri('Deneme 1')).getByText('Kalanı sepette kalır')).toBeTruthy();
     fireEvent.click(within(satiri('Deneme 2')).getByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: '1 kalemi bırak' }));
+    fireEvent.click(screen.getByRole('button', { name: /: bırak/ }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sepet/gonder')?.govde).toMatchObject({
       satirlar: [{ satirId: 1, hedef: { istasyonId: 2 }, miktar: '1.5' }], aliciKodu: null,
     }));
@@ -58,8 +58,8 @@ describe('Taşıma sepeti bırakma (1338 a)', () => {
       'POST /stok/tasima': () => json(200, { hareketIdler: [3] }),
       'POST /stok/sepet/satirlar/1/degistir': () => json(200, { satirlar: [] }),
     });
-    fireEvent.change(screen.getByRole('textbox', { name: /Miktar/ }), { target: { value: '1,5' } });
-    fireEvent.click(screen.getByRole('button', { name: '1 kalemi bırak' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /miktarı$/ }), { target: { value: '1,5' } });
+    fireEvent.click(screen.getByRole('button', { name: /: bırak/ }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sepet/satirlar/1/degistir')?.govde).toEqual({ miktar: '2.5' }));
     expect(istekler.find((i) => i.yol === '/stok/tasima')?.govde).toMatchObject({ malzemeId: 901, kaynakKonumId: 5, hedefKonumId: 30, miktar: '1.5' });
     expect(istekler.some((i) => i.yol === '/stok/sepet/gonder')).toBe(false);
@@ -69,7 +69,7 @@ describe('Taşıma sepeti bırakma (1338 a)', () => {
     const { bitti } = ciz(OPERATOR, ISTASYON, [satir(1, '4.000')], {
       'POST /stok/sepet/gonder': () => json(200, { teslimler: [], kalanlar: [{ satirId: 1, neden: 'Kaynakta yetmez.' }] }),
     });
-    fireEvent.click(screen.getByRole('button', { name: '1 kalemi bırak' }));
+    fireEvent.click(screen.getByRole('button', { name: /: bırak/ }));
     expect(await screen.findByText('Deneme 1: Kaynakta yetmez.')).toBeTruthy();
     expect(bitti).not.toHaveBeenCalled();
   });
@@ -80,16 +80,16 @@ describe('4703: kartın kalanından fazlası', () => {
   it('bırakmada uyarır ve göndermeyi durdurmaz; miktar kalana inince uyarı kalkar', async () => {
     const { istekler } = ciz(OPERATOR, ISTASYON, [kartli], { 'POST /stok/sepet/gonder': () => json(200, { teslimler: [{ satirId: 1, teslimNo: 'TS-000009' }], kalanlar: [] }) });
     expect(screen.getByText('Kartta kalan 10; 30 fazla gidiyor.')).toBeTruthy();
-    fireEvent.change(screen.getByRole('textbox', { name: /Miktar/ }), { target: { value: '10' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /miktarı$/ }), { target: { value: '10' } });
     expect(screen.queryByText(/fazla gidiyor/)).toBeNull();
-    fireEvent.change(screen.getByRole('textbox', { name: /Miktar/ }), { target: { value: '12' } });
-    fireEvent.click(screen.getByRole('button', { name: '1 kalemi bırak' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /miktarı$/ }), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: /: bırak/ }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sepet/gonder')?.govde).toMatchObject({ satirlar: [{ satirId: 1, miktar: '12' }] }));
   });
   it('sepet bölmesinde kalemin altında görünür', () => {
     sunucuKur(DEPOCU, {});
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    render(<QueryClientProvider client={istemci}><BildirimSaglayici><SepetBolmesi satirlar={[kartli, satir(2, '1.000')]} acik degistir={() => {}} birakmaYeri={() => {}} /></BildirimSaglayici></QueryClientProvider>);
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><SepetBolmesi satirlar={[kartli, satir(2, '1.000')]} birakmaYeri={() => {}} /></BildirimSaglayici></QueryClientProvider>);
     expect(within(satiri('Deneme 1')).getByText('Kartta kalan 10; 30 fazla gidiyor.')).toBeTruthy();
     expect(within(satiri('Deneme 2')).queryByText(/fazla gidiyor/)).toBeNull();
   });
@@ -100,8 +100,8 @@ describe('Sepetim bölmesi (3921-6)', () => {
     sunucuKur(DEPOCU, {});
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const hedefli: SepetSatiri = { ...satir(1, '4.000'), hedef: { konumId: 21, kod: 'IST-2', ad: 'Torna 2', istasyonId: 2 } };
-    render(<QueryClientProvider client={istemci}><BildirimSaglayici><SepetBolmesi satirlar={[hedefli, satir(2, '1.000')]} acik degistir={() => {}} birakmaYeri={() => {}} /></BildirimSaglayici></QueryClientProvider>);
-    expect(within(satiri('Deneme 1')).getByText(/→ Torna 2/)).toBeTruthy();
-    expect(within(satiri('Deneme 2')).queryByText(/→/)).toBeNull();
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><SepetBolmesi satirlar={[hedefli, satir(2, '1.000')]} birakmaYeri={() => {}} /></BildirimSaglayici></QueryClientProvider>);
+    expect(within(satiri('Deneme 1')).getByText(/Torna 2/)).toBeTruthy();
+    expect(within(satiri('Deneme 2')).queryByText(/Torna 2/)).toBeNull();
   });
 });

@@ -84,8 +84,8 @@ test.describe('depoya girmiş hatalı', () => {
     await ac('/stok');
     await page.getByRole('button', { name: /^Okut(, \d+ gelen teslim)?$/ }).filter({ visible: true }).first().click();
     await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Okut/ }).click();
-    await page.getByRole('button', { name: /^Başka yere teslim et$/ }).click();
-    const panel = page.getByRole('dialog', { name: 'Elimdekiler' });
+    await page.getByRole('button', { name: /^Üretim emrine malzeme ver$/ }).click();
+    const panel = page.getByRole('dialog', { name: 'Malzeme ver' });
     const secim = async (etiket: string, secenek: RegExp) => {
       await panel.getByRole('button', { name: new RegExp(`^${etiket}: `) }).click();
       await panel.getByRole('group', { name: etiket }).getByRole('button', { name: secenek }).click();

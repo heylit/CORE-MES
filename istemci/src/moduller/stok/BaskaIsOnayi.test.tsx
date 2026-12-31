@@ -89,10 +89,10 @@ describe('başka iş için getirilen hammadde (5279)', () => {
     sunucuKur(DEPOCU, { [`POST ${GONDER}`]: (g) => ((g as { miktar: string }).miktar === '4' ? sorar('4') : json(200, {})) });
     const is = (anahtar: string, miktar: string) => ({ anahtar, ad: `ORN ${anahtar}`, is: null, miktar, nereden: 'ORN 1', nereye: 'ORN 2', yaz: () => korumaliPost(GONDER, { miktar }) });
     const isler = [is('a', '4'), is('b', '2')];
-    const Kutu = () => { const k = useKontrol({ baslik: 'Gönderiyor musun?', dugme: 'Gönder', isler }); return <><Dugme onClick={() => k.sor()}>Sor</Dugme>{k.pencere}</>; };
+    const Kutu = () => { const k = useKontrol({ baslik: 'Gönderiyor musunuz?', dugme: 'Gönder', isler }); return <><Dugme onClick={() => k.sor()}>Sor</Dugme>{k.pencere}</>; };
     ciz(<Kutu />);
     fireEvent.click(screen.getByRole('button', { name: 'Sor' }));
-    bas(await screen.findByRole('dialog', { name: 'Gönderiyor musun?' }), 'Gönder (2)');
+    bas(await screen.findByRole('dialog', { name: 'Gönderiyor musunuz?' }), 'Gönder (2)');
     expect((await screen.findByRole('alert')).textContent).toBe(`${metni('4')} Onay istiyor; kendi kartından yapın.`);
   });
 
@@ -146,7 +146,7 @@ describe('sepette başka iş için getirilen satır (5279)', () => {
     const istekler = sunucuKur(DEPOCU, { [`POST ${SEPET}`]: sepetUcu });
     const bitti = vi.fn();
     ciz(<Birakma hedef={TORNA} satirlar={satirlar} bitti={bitti} vazgec={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: /buraya bırak|kalemi bırak/ }));
+    fireEvent.click(screen.getByRole('button', { name: /: bırak/ }));
     return { istekler, bitti };
   };
 
@@ -179,7 +179,7 @@ describe('sepette başka iş için getirilen satır (5279)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(bitti).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('button', { name: '1 kalemi bırak' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /: bırak/ })).toBeTruthy();
   });
 
   it('depo sepeti: yalnız sorulan satır varken "Teslim edildi" denmez; onaylanınca denir', async () => {

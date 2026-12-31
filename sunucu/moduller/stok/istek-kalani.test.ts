@@ -6,25 +6,39 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import type { MalzemeTakibiCevabi } from '#paylasilan/sozlesme/stok-malzeme-takibi.ts';
 import type { MalzemeIstegiCevabi, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { acilacakKalan } from './kurallar.ts';
+import { malzemeIstekleri } from './disari.ts';
+import { acilacakKalan, binde, kalanlarinIstedigi } from './kurallar.ts';
+import { iptalinDurumu } from './malzeme-takibi-kurallar.ts';
 
-// 5769: eksik alınan teslim geri alınıp yeniden eksik alınınca kalan için yine istek açılır. Veriler uydurmadır (ORN-).
+// 5769: eksik alınan teslim geri alınıp yeniden eksik alınınca kalan için yine istek açılır. 5774: kalan duruyorken geri alınan istek yeniden
+// açılmaz, eksiğini yeni kalan ister; her dizide istenen 10 kalır. Veriler uydurmadır (ORN-).
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T & { mesaj?: string } }
 interface Satir { id: number; miktar: number; durum: string; surum: number }
 
-test('5769 açılacak kalan: iptal olan önceki kalan sayılmaz, duran sayılır; eksik kalmadıysa istek açılmaz', () => {
-  assert.equal(acilacakKalan('10', '6', []), '4');
-  assert.equal(acilacakKalan('10', '6', [{ durum: 'iptal', miktar: '4.000' }]), '4');
-  assert.equal(acilacakKalan('10', '3', [{ durum: 'iptal', miktar: '4' }, { durum: 'hazirlaniyor', miktar: '4' }]), '3');
-  assert.equal(acilacakKalan('10', '6', [{ durum: 'teslim', miktar: '4' }]), null);
-  assert.equal(acilacakKalan('10', '12', []), null);
+test('5769, 5774 açılacak kalan: duran kalanın istediği düşülür; iptal olanın yalnız gideni sayılır; eksik kalmadıysa istek açılmaz', () => {
+  const k = (durum: 'iptal' | 'hazirlaniyor' | 'teslim', miktar: string, giden = '0') => ({ durum, miktar, giden: binde(giden) });
+  const acilacak = (istenen: string, karsilanan: string, oncekiler: ReturnType<typeof k>[]) => acilacakKalan(istenen, karsilanan, kalanlarinIstedigi(oncekiler));
+  assert.equal(acilacak('10', '6', []), '4');
+  assert.equal(acilacak('10', '6', [k('iptal', '4.000')]), '4');
+  assert.equal(acilacak('10', '0', [k('iptal', '4', '3')]), '7');
+  assert.equal(acilacak('10', '3', [k('iptal', '4'), k('hazirlaniyor', '4')]), '3');
+  assert.equal(acilacak('10', '6', [k('teslim', '4', '4')]), null);
+  assert.equal(acilacak('10', '12', []), null);
+});
+test('5774 iptal görünen isteğin durumu: açık kalanı varsa onunki, hepsi alındıysa toplamı, kalanı yoksa iptal', () => {
+  const iptal = { durum: 'iptal', karsilanan: null } as const;
+  assert.deepEqual(iptalinDurumu(iptal, []), iptal);
+  assert.deepEqual(iptalinDurumu(iptal, [iptal]), iptal);
+  assert.deepEqual(iptalinDurumu(iptal, [{ durum: 'teslim', karsilanan: '4' }, { durum: 'stok_yok', karsilanan: null }]), { durum: 'stok_yok', karsilanan: null });
+  assert.deepEqual(iptalinDurumu(iptal, [{ durum: 'teslim', karsilanan: '4.000' }, iptal, { durum: 'teslim', karsilanan: '6.000' }]), { durum: 'teslim', karsilanan: '10' });
 });
 
 describe('stok: eksik alınan isteğin kalanı (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
@@ -87,6 +101,18 @@ describe('stok: eksik alınan isteğin kalanı (gerçek PostgreSQL)', { timeout:
   const kalanlar = async (k: Kurulum) => (await istekler(k)).filter((x) => x.id !== k.ana).map((x) => [x.miktar, x.durum]);
   const ana = async (k: Kurulum) => { const r = (await o().vt.tek<{ durum: string; karsilanan: string | null }>('SELECT durum, karsilanan::text AS karsilanan FROM stok_malzeme_istegi WHERE id = $1', [k.ana]))!; return [r.durum, r.karsilanan === null ? null : Number(r.karsilanan)]; };
   const sonKalan = async (k: Kurulum) => (await istekler(k)).at(-1)!;
+  // Kişiye gidecek toplam: açık istek miktarını, kapanan ve iptal olan yalnız gidenini tutar.
+  const toplam = async (k: Kurulum): Promise<number> => Number((await o().vt.tek<{ n: string }>(
+    `SELECT sum(CASE WHEN i.durum IN ('teslim', 'iptal') THEN t.giden ELSE greatest(i.miktar, t.giden) END)::text AS n FROM stok_malzeme_istegi i
+       CROSS JOIN LATERAL (SELECT COALESCE(sum(CASE durum WHEN 'yolda' THEN miktar WHEN 'teslim' THEN alinan END), 0) AS giden FROM stok_teslim WHERE istek_id = i.id) t WHERE i.malzeme_id = $1`, [k.h]))!.n);
+  const hazirla = async (r: Satir) => tamam(await istek('depo', 'POST', `/stok/malzeme-istekleri/${r.id}/hazirla`, { surum: r.surum }));
+  const hareketi = async (teslimId: number): Promise<number> => (await o().vt.tek<{ h: number }>('SELECT hareket_id::int AS h FROM stok_teslim WHERE id = $1', [teslimId]))!.h;
+  // İstek iki parçada alınır; dönen, parçaların hareketleri.
+  async function ikiParca(k: Kurulum, miktar: string, istekId = k.ana): Promise<[number, number]> {
+    const p = [await gonder(k, miktar, istekId), await gonder(k, miktar, istekId)] as const;
+    for (const t of p) tamam(await teslimAl(t, miktar));
+    return [await hareketi(p[0].id), await hareketi(p[1].id)];
+  }
 
   before(async () => {
     ortam = await testVeritabaniKur('stok_istek_kalani');
@@ -117,25 +143,39 @@ describe('stok: eksik alınan isteğin kalanı (gerçek PostgreSQL)', { timeout:
     assert.deepEqual([await ana(k), await kalanlar(k)], [['teslim', 7], [[4, 'iptal'], [4, 'iptal'], [3, 'acik']]]);
   });
 
-  test('K3, K4: hazırlanan kalan durur; yeniden eksik alınınca yalnız onun karşılamadığı kadar istek açılır', async () => {
-    for (const [alinan, beklenen] of [['6', [[4, 'hazirlaniyor']]], ['3', [[4, 'hazirlaniyor'], [3, 'acik']]]] as const) {
+  test('K3, K4 (D1-D3): hazırlanan kalan durur, ana isteğin eksiğini yeni kalan ister; o da eksik alınırsa yalnız onun eksiği açılır', async () => {
+    for (const [alinan, beklenen] of [['6', [[4, 'hazirlaniyor'], [6, 'teslim']]], ['5', [[4, 'hazirlaniyor'], [6, 'teslim'], [1, 'acik']]]] as const) {
       const k = await kurulum('10');
       const ilk = await al(k, '6');
-      const kalan = await sonKalan(k);
-      tamam(await istek('depo', 'POST', `/stok/malzeme-istekleri/${kalan.id}/hazirla`, { surum: kalan.surum }));
+      await hazirla(await sonKalan(k));
       await geriAl(ilk);
-      await al(k, alinan);
-      assert.deepEqual([await ana(k), await kalanlar(k)], [['teslim', Number(alinan)], beklenen]);
+      assert.deepEqual([await ana(k), await kalanlar(k), await toplam(k)], [['iptal', null], [[4, 'hazirlaniyor'], [6, 'acik']], 10]);
+      await al(k, alinan, (await sonKalan(k)).id);
+      assert.deepEqual([await kalanlar(k), await toplam(k)], [beklenen, 10]);
     }
   });
 
-  test('K5: teslim alınmış kalan sayılır; yeni istek açılmaz', async () => {
+  // Yayından önce doğan kayıtta ana istek duran kalanıyla birlikte açıktır; yeni kayıtta bu hâl doğmaz.
+  test('D22: ana istek hazırlanan kalanıyla birlikte açıksa eksik alınınca yalnız kalanın karşılamadığı kadar istek açılır', async () => {
+    for (const [alinan, beklenen] of [['6', [[4, 'hazirlaniyor']]], ['3', [[4, 'hazirlaniyor'], [3, 'acik']]]] as const) {
+      const k = await kurulum('10');
+      await geriAl(await al(k, '6'));
+      await o().sahip.sorgu("UPDATE stok_malzeme_istegi SET durum = 'hazirlaniyor', kapatan_kisi_id = NULL WHERE id = $1", [(await sonKalan(k)).id]);
+      await al(k, alinan);
+      assert.deepEqual([await ana(k), await kalanlar(k), await toplam(k)], [['teslim', Number(alinan)], beklenen, 10]);
+    }
+  });
+
+  test('K5 (D4, D7): teslim alınmış kalan sayılır; geri alınan kadar yeni istek açılır, o da geri alınırsa kendi miktarıyla açılır', async () => {
     const k = await kurulum('10');
     const ilk = await al(k, '6');
     await al(k, '4', (await sonKalan(k)).id);
     await geriAl(ilk);
-    await al(k, '6');
-    assert.deepEqual([await ana(k), await kalanlar(k)], [['teslim', 6], [[4, 'teslim']]]);
+    assert.deepEqual([await ana(k), await kalanlar(k), await toplam(k)], [['iptal', null], [[4, 'teslim'], [6, 'acik']], 10]);
+    const yeni = await al(k, '6', (await sonKalan(k)).id);
+    assert.deepEqual([await kalanlar(k), await toplam(k)], [[[4, 'teslim'], [6, 'teslim']], 10]);
+    await geriAl(yeni);
+    assert.deepEqual([await kalanlar(k), await toplam(k)], [[[4, 'teslim'], [6, 'acik']], 10]);
   });
 
   test('K6: geri almadan sonra tamamı alınırsa kalan yoktur', async () => {
@@ -192,8 +232,8 @@ describe('stok: eksik alınan isteğin kalanı (gerçek PostgreSQL)', { timeout:
     assert.deepEqual([await ana(k), await kalanlar(k)], [['teslim', 6], [[4, 'iptal']]]);
   });
 
-  test('K12-K14: kalanın teslimi yoldayken ana teslim geri alınırsa kalan durur; alınınca toplam 10, reddedilince tek açık istek', async () => {
-    for (const [alinmis, son, beklenen] of [['0', 'al', [[4, 'teslim']]], ['2', 'al', [[4, 'teslim']]], ['0', 'reddet', [[4, 'acik']]]] as const) {
+  test('K12-K14 (D5, D20): kalanın teslimi yoldayken ana teslim geri alınırsa kalan durur; alınınca, eksik alınınca ve reddedilince toplam 10', async () => {
+    for (const [alinmis, son, beklenen] of [['0', '4', [[4, 'teslim'], [6, 'teslim']]], ['2', '2', [[4, 'teslim'], [6, 'teslim']]], ['0', '3', [[4, 'teslim'], [6, 'teslim'], [1, 'acik']]], ['0', 'reddet', [[4, 'acik'], [6, 'teslim']]]] as const) {
       const k = await kurulum('10');
       const ilk = await al(k, '6');
       const kalan = (await sonKalan(k)).id;
@@ -201,35 +241,130 @@ describe('stok: eksik alınan isteğin kalanı (gerçek PostgreSQL)', { timeout:
       for (const m of alinmis === '0' ? ['4'] : ['2', '2']) parcalar.push(await gonder(k, m, kalan));
       if (alinmis !== '0') tamam(await teslimAl(parcalar.shift()!, '2'));
       await geriAl(ilk);
-      assert.deepEqual(await kalanlar(k), [[4, 'acik']], 'yoldaki kalan iptal olmaz');
-      await al(k, '6');
+      assert.deepEqual([await kalanlar(k), await toplam(k)], [[[4, 'acik'], [6, 'acik']], 10], 'yoldaki kalan iptal olmaz');
+      await al(k, '6', (await sonKalan(k)).id);
       const t = parcalar[0]!;
-      tamam(son === 'al' ? await teslimAl(t, alinmis === '0' ? '4' : '2') : await istek('operator', 'POST', `/stok/teslimler/${t.id}/reddet`, { surum: t.surum, neden: 'ORN neden' }));
-      assert.deepEqual([await ana(k), await kalanlar(k)], [['teslim', 6], beklenen]);
+      tamam(son !== 'reddet' ? await teslimAl(t, son) : await istek('operator', 'POST', `/stok/teslimler/${t.id}/reddet`, { surum: t.surum, neden: 'ORN neden' }));
+      assert.deepEqual([await ana(k), await kalanlar(k), await toplam(k)], [['iptal', null], beklenen, 10]);
     }
   });
 
-  test('K16: iki parça alınan kalanın bir parçası, sonra ana teslim geri alınırsa kalan durur; yeni istek açılmaz', async () => {
+  test('K16: iki parça alınan kalanın bir parçası, sonra ana teslim geri alınırsa kalan durur; eksiği yeni istek ister', async () => {
     const k = await kurulum('10');
     const ilk = await al(k, '6');
     const kalan = (await sonKalan(k)).id;
-    const [p1, p2] = [await gonder(k, '2', kalan), await gonder(k, '2', kalan)];
-    for (const p of [p1, p2]) tamam(await teslimAl(p, '2'));
+    const [, p2] = await ikiParca(k, '2', kalan);
     assert.deepEqual(await kalanlar(k), [[4, 'teslim']]);
-    await geriAl((await o().vt.tek<{ h: number }>('SELECT hareket_id::int AS h FROM stok_teslim WHERE id = $1', [p2.id]))!.h);
+    await geriAl(p2);
     await geriAl(ilk);
-    assert.deepEqual(await kalanlar(k), [[4, 'acik']], 'alınmış parçası olan kalan iptal olmaz');
-    await al(k, '6');
-    assert.deepEqual([await ana(k), await kalanlar(k)], [['teslim', 6], [[4, 'acik']]]);
+    assert.deepEqual([await kalanlar(k), await toplam(k)], [[[4, 'acik'], [6, 'acik']], 10], 'alınmış parçası olan kalan iptal olmaz');
+    await al(k, '6', (await sonKalan(k)).id);
+    assert.deepEqual([await ana(k), await kalanlar(k), await toplam(k)], [['iptal', null], [[4, 'acik'], [6, 'teslim']], 10]);
   });
 
-  test('K15: elle iptal edilen kalan, ana teslim geri alınıp yeniden eksik alınınca yeniden istenir', async () => {
+  test('K15 (D12): elle iptal edilen kalan, ana teslim geri alınıp yeniden eksik alınınca yeniden istenir', async () => {
     const k = await kurulum('10');
     const ilk = await al(k, '6');
     const kalan = await sonKalan(k);
     tamam(await istek('depo', 'POST', `/stok/malzeme-istekleri/${kalan.id}/iptal-et`, { surum: kalan.surum }));
     await geriAl(ilk);
+    assert.deepEqual([await ana(k), await toplam(k)], [['acik', null], 10]);
     await al(k, '6');
     assert.deepEqual([await ana(k), await kalanlar(k)], [['teslim', 6], [[4, 'iptal'], [4, 'acik']]]);
+  });
+
+  test('D6, D8: iki parçayla kapanan isteğin parçaları sırayla geri alınınca hep tek açık istek kalır', async () => {
+    const k = await kurulum('10');
+    const [p1, p2] = await ikiParca(k, '3');
+    await hazirla(await sonKalan(k));
+    await geriAl(p2);
+    assert.deepEqual([await ana(k), await kalanlar(k), await toplam(k)], [['teslim', 3], [[4, 'hazirlaniyor'], [3, 'acik']], 10]);
+    await geriAl(p1);
+    assert.deepEqual([await ana(k), await kalanlar(k), await toplam(k)], [['iptal', null], [[4, 'hazirlaniyor'], [3, 'iptal'], [6, 'acik']], 10]);
+  });
+
+  test('D15, D18, D19: kalanın da kalanı varken teslimler hangi sırayla ya da birlikte geri alınırsa alınsın toplam 10 kalır', async () => {
+    for (const sirasi of ['kalan', 'ana', 'birlikte'] as const) {
+      const k = await kurulum('10');
+      const ilk = await al(k, '6');
+      const ikinci = await al(k, '3', (await sonKalan(k)).id);
+      await al(k, '1', (await sonKalan(k)).id);
+      if (sirasi === 'birlikte') tamam(await istek('yonetici', 'POST', '/stok/hareketler/geri-al', { hareketIdler: [ilk, ikinci] }));
+      else for (const h of sirasi === 'ana' ? [ilk, ikinci] : [ikinci, ilk]) await geriAl(h);
+      const acik = (await istekler(k)).filter((x) => x.durum === 'acik').map((x) => x.miktar).sort();
+      assert.deepEqual([await ana(k), acik, await toplam(k)], [['iptal', null], [3, 6], 10], sirasi);
+    }
+  });
+
+  test('D16: bir kısmı alınmış, bir kısmı yoldaki kalanı depo iptal ederse ana teslim geri alınınca giden parçalar yeniden istenmez', async () => {
+    const k = await kurulum('10');
+    const ilk = await al(k, '6');
+    const kalan = (await sonKalan(k)).id;
+    const alinan = await gonder(k, '2', kalan);
+    await gonder(k, '1', kalan);
+    tamam(await teslimAl(alinan, '2'));
+    tamam(await istek('depo', 'POST', `/stok/malzeme-istekleri/${kalan}/iptal-et`, { surum: (await sonKalan(k)).surum }));
+    await geriAl(ilk);
+    assert.deepEqual([await ana(k), await kalanlar(k), await toplam(k)], [['iptal', null], [[4, 'iptal'], [7, 'acik']], 10]);
+  });
+
+  test('D23: kalan için istenenden fazla alındıysa fazlası düşülmez; geri alınan kadarı yeniden istenir', async () => {
+    const k = await kurulum('10');
+    const ilk = await al(k, '6');
+    await al(k, '5', (await sonKalan(k)).id);
+    await geriAl(ilk);
+    assert.deepEqual([await kalanlar(k), await toplam(k)], [[[4, 'teslim'], [6, 'acik']], 11]);
+  });
+
+  test('D10, D21: eş zamanlı geri almada ve kalan o sırada alınırken tek yeni istek açılır', async () => {
+    const k = await kurulum('10');
+    const ilk = await al(k, '6');
+    await al(k, '4', (await sonKalan(k)).id);
+    const iki = await Promise.all([1, 2].map(() => istek('yonetici', 'POST', `/stok/hareketler/${ilk}/geri-al`, {})));
+    assert.equal(iki.filter((x) => x.durum === 200).length, 1, JSON.stringify(iki));
+    assert.deepEqual([await kalanlar(k), await toplam(k)], [[[4, 'teslim'], [6, 'acik']], 10]);
+
+    const k2 = await kurulum('10');
+    const ilk2 = await al(k2, '6');
+    const yolda = await gonder(k2, '4', (await sonKalan(k2)).id);
+    const c = await Promise.all([istek('yonetici', 'POST', `/stok/hareketler/${ilk2}/geri-al`, {}), teslimAl(yolda, '3')]);
+    assert.deepEqual(c.map((x) => x.durum), [200, 200], JSON.stringify(c));
+    assert.deepEqual([(await kalanlar(k2)).map(String).sort(), await toplam(k2)], [['1,acik', '4,teslim', '6,acik'], 10]);
+
+    const k3 = await kurulum('10');
+    const parcalar = await ikiParca(k3, '3');
+    await al(k3, '4', (await sonKalan(k3)).id);
+    const d = await Promise.all(parcalar.map((h) => istek('yonetici', 'POST', `/stok/hareketler/${h}/geri-al`, {})));
+    assert.deepEqual(d.map((x) => x.durum), [200, 200], JSON.stringify(d));
+    assert.deepEqual([await ana(k3), (await istekler(k3)).filter((x) => x.durum === 'acik').map((x) => x.miktar), await toplam(k3)], [['iptal', null], [6], 10]);
+  });
+
+  test('D11: emri kapanmış isteğin kalanı duruyorken teslimi geri alınırsa yeni istek açılmaz', async () => {
+    const k = await kurulum('10');
+    const ilk = await al(k, '6');
+    await al(k, '4', (await sonKalan(k)).id);
+    const emir = await ekle("INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, durum, iptal) VALUES ('ORN-KL', 'ORN parca', 10, $1, $2, 'iptal', now()) RETURNING id", [k.a, id('yonetici')]);
+    await o().sahip.sorgu('UPDATE stok_malzeme_istegi SET uretim_emri_id = $2 WHERE id = $1', [k.ana, emir]);
+    await geriAl(ilk);
+    assert.deepEqual([await ana(k), await kalanlar(k)], [['iptal', null], [[4, 'teslim']]]);
+  });
+
+  test('D13, D14, D17: yeni kalan aynı kişiye, yere ve kaynağa açılır; izde tek istek, isteyen kayıtta bekliyor görünür', async () => {
+    const k = await kurulum('10');
+    const ilk = await al(k, '6');
+    await al(k, '4', (await sonKalan(k)).id);
+    const kaynak = await ekle('INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) SELECT kod || $2, ad, is_merkezi_id, true FROM istasyon WHERE id = $1 RETURNING id', [k.a, 'K']);
+    await o().sahip.sorgu('UPDATE stok_malzeme_istegi SET kaynak_istasyon_id = $2 WHERE id = $1', [k.ana, kaynak]);
+    await geriAl(ilk);
+    const alanlar = (i: number) => o().vt.tek<{ kisi: number; istasyon: number; kaynak: number; kimlik: string }>('SELECT kisi_id AS kisi, istasyon_id AS istasyon, kaynak_istasyon_id AS kaynak, kaynak_kimligi AS kimlik FROM stok_malzeme_istegi WHERE id = $1', [i]);
+    const { kimlik, ...eski } = (await alanlar(k.ana))!, { kimlik: _, ...yeni } = (await alanlar((await sonKalan(k)).id))!;
+    assert.deepEqual(yeni, eski);
+    const izler = tamam(await istek<MalzemeTakibiCevabi>('operator', 'GET', '/stok/teslim-kutusu/takip')).satirlar.filter((x) => x.malzemeAd === `ORN malzeme ${sira}`);
+    assert.deepEqual(izler.map((x) => [Number(x.istenen), Number(x.bekleyen), x.iptal, x.iptalKalan]), [[10, 6, false, undefined]]);
+    const durumu = async () => { const x = (await o().vt.tx((db) => malzemeIstekleri(db, [kimlik]))).get(kimlik)!; return [x.durum, x.karsilanan === null ? null : Number(x.karsilanan)]; };
+    assert.deepEqual(await durumu(), ['acik', null]);
+    const son = await sonKalan(k);
+    await o().sahip.sorgu("UPDATE stok_malzeme_istegi SET durum = 'teslim', karsilanan = 6, kapatan_kisi_id = $2 WHERE id = $1", [son.id, id('depo')]);
+    assert.deepEqual(await durumu(), ['teslim', 10]);
   });
 });

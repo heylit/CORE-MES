@@ -32,7 +32,7 @@ export const useGoturulecekler = (acik: boolean) =>
 
 type KutuEylemi = 'birak' | 'degistir' | 'devral';
 const KUTU: Record<KutuEylemi, { baslik: string; dugme: string }> = {
-  birak: { baslik: 'Buraya bırakıyor musun?', dugme: 'Bırak' },
+  birak: { baslik: 'Buraya bırakıyor musunuz?', dugme: 'Bırak' },
   degistir: { baslik: 'Sepetindeki sayı', dugme: 'Sayıyı kaydet' },
   devral: { baslik: 'Sen mi götürüyorsun?', dugme: 'Ben götüreyim' },
 };

@@ -77,7 +77,7 @@ describe('5349 Etiketler penceresinden kaliteye teslim', () => {
     const b = await bolum();
     expect(b.getAllByRole('listitem')).toHaveLength(1);
     fireEvent.click(b.getByRole('button', { name: 'ORN-LOT-1-H: kaliteye teslim et' }));
-    const soru = await kutu('Kaliteye teslim ediyor musun?');
+    const soru = await kutu('Kaliteye teslim ediyor musunuz?');
     expect(soru.getByRole('list', { name: 'Kontrol et' }).textContent).toMatch(/ORN-LOT-1-H.*2 adet.*ORN Torna.*Kalite/);
     expect(yazmalar(istekler)).toEqual([]);
     fireEvent.click(soru.getByRole('button', { name: 'Teslim et' }));
@@ -93,7 +93,7 @@ describe('5349 Etiketler penceresinden kaliteye teslim', () => {
     const istekler = kur({ ek: { 'POST /stok/hatali-parcalar/31/kaliteye-teslim': (g) => ((g as { hedefIstasyonId?: number }).hedefIstasyonId === undefined
       ? json(409, { kod: 'CAKISMA', mesaj: 'Hangi kalite istasyonuna gideceğini seçin.', ayrinti }) : json(200, { teslimler: [ornekTeslim()], yer: YOLDA.yer, uyari: null })) } });
     fireEvent.click((await bolum()).getByRole('button', { name: /kaliteye teslim et$/ }));
-    const soru = await kutu('Kaliteye teslim ediyor musun?');
+    const soru = await kutu('Kaliteye teslim ediyor musunuz?');
     fireEvent.click(soru.getByRole('button', { name: 'Teslim et' }));
     fireEvent.click(await soru.findByRole('button', { name: 'ORN Kalite 2' }));
     fireEvent.click(soru.getByRole('button', { name: 'Teslim et' }));
@@ -122,7 +122,7 @@ describe('5349 rework istasyonuna gönderme', () => {
   it('Etiketler penceresinde istasyonu belli parça sorularak gider', async () => {
     const istekler = kur({ isin: () => [{ ...HATALI, id: 44, lotNo: 'ORN-LOT-4-H', karar: 'rework', yer: null, sonraki }], ek: { 'POST /stok/hatali-parcalar/44/reworke-gonder': () => json(200, { teslimler: [ornekTeslim()], sonraki: null }) } });
     fireEvent.click(await (await bolum()).findByRole('button', { name: "ORN-LOT-4-H: ORN Freze 2'ye gönder" }));
-    fireEvent.click((await kutu('Gönderiyor musun?')).getByRole('button', { name: 'Gönder' }));
+    fireEvent.click((await kutu('Gönderiyor musunuz?')).getByRole('button', { name: 'Gönder' }));
     await waitFor(() => expect(yazmalar(istekler).map(([yol]) => yol)).toEqual(['/stok/hatali-parcalar/44/reworke-gonder']));
   });
 
@@ -132,11 +132,11 @@ describe('5349 rework istasyonuna gönderme', () => {
     acEkran(<ReworkeGonder parca={{ id: 44, ad: 'ORN-LOT-4-H', emirNo: 'ORN-UE-30', adet: 2, sonraki }} gonderildi={gonderildi} />);
     const ac = () => fireEvent.click(screen.getByRole('button', { name: "ORN-LOT-4-H: ORN Freze 2'ye gönder" }));
     ac();
-    fireEvent.click((await kutu('Gönderiyor musun?')).getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click((await kutu('Gönderiyor musunuz?')).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect([yazmalar(istekler), gonderildi.mock.calls]).toEqual([[], []]);
     ac();
-    fireEvent.click((await kutu('Gönderiyor musun?')).getByRole('button', { name: 'Gönder' }));
+    fireEvent.click((await kutu('Gönderiyor musunuz?')).getByRole('button', { name: 'Gönder' }));
     await waitFor(() => expect(gonderildi).toHaveBeenCalledTimes(1));
   });
 });
@@ -164,11 +164,11 @@ describe('5349 kalitenin aldığı satır', () => {
     const [hatali, saglam] = (await screen.findAllByRole('button', { name: /^Teslim al,/ }));
     expect(screen.getByText('ORN-UL-0202-H · hatalı parça')).toBeTruthy();
     fireEvent.click(hatali!);
-    const k = await kutu('Teslim alıyor musun?');
+    const k = await kutu('Teslim alıyor musunuz?');
     expect(k.getByRole('listitem').textContent).toContain('ORN-UL-0202-H · hatalı parça');
     expect(k.getByText('ORN-UL-0202-H').className).toBe('tc-stok-kontrol-lot');
     fireEvent.click(k.getByRole('button', { name: 'Vazgeç' }));
     fireEvent.click(saglam!);
-    expect((await kutu('Teslim alıyor musun?')).getByRole('listitem').textContent).toContain('ORN flanş');
+    expect((await kutu('Teslim alıyor musunuz?')).getByRole('listitem').textContent).toContain('ORN flanş');
   });
 });

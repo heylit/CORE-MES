@@ -28,6 +28,9 @@ export const takipteBaskaIstek = z.object({
 });
 export const TAKIPTE_BASKA_SINIRI = 20;
 export type TakipteBaskaIstek = z.output<typeof takipteBaskaIstek>;
+// Yeni istek yazılırken aynı malzemenin açık istekleri; istek henüz yoktur, yeri kıyaslanmaz.
+export const malzemeninIstekleri = z.object({ baskalari: z.array(takipteBaskaIstek.omit({ ayniYer: true })), baskaSayisi: z.number().int() });
+export type MalzemeninIstekleri = z.output<typeof malzemeninIstekleri>;
 export const malzemeTakibi = z.object({
   anahtar: z.string(), no: z.string().nullable(), malzemeAd: z.string(), tur: z.enum(KATALOG_TURLERI).nullable(), birim: z.string().nullable(),
   // istenen: ilk istenen miktar; kalanı yeni istekle süren istek tek izdir. bekleyen: henüz kimsenin almadığı kısım.
@@ -37,6 +40,8 @@ export const malzemeTakibi = z.object({
   parcalar: z.array(takipParcasi), baskalari: z.array(takipteBaskaIstek),
   // baskalari ilk satırlardır; sayı hepsinin.
   baskaSayisi: z.number().int(), iptal: z.boolean(), iptalNedeni: z.string().nullable(),
+  // Bir kısmı alındıktan sonra iptal edilen kalan; isteğin tamamı iptalse yazılmaz.
+  iptalKalan: ondalikMetinSemasi.optional(),
 });
 export type MalzemeTakibi = z.output<typeof malzemeTakibi>;
 // Listedeki satırın izi; parcaId, iz birden çok parçaysa satırın hangisi olduğudur.

@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { GoturulecekCevabi, MalzemeIstegi, SepetCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { TAKIPTE_BASKA_SINIRI, type MalzemeTakibi, type MalzemeTakibiCevabi, type TakipEki, type TakipKisisi, type TakipParcasi } from '#paylasilan/sozlesme/stok-malzeme-takibi.ts';
+import { TAKIPTE_BASKA_SINIRI, type MalzemeninIstekleri, type MalzemeTakibi, type MalzemeTakibiCevabi, type TakipEki, type TakipKisisi, type TakipParcasi } from '#paylasilan/sozlesme/stok-malzeme-takibi.ts';
 import { istasyonAdlari } from '../../istasyonlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
@@ -105,13 +105,20 @@ async function izleriOku(db: Db, g: Gorus, s: { istekler: readonly number[]; tes
     const parcalar = [...benim.map(teslimParcasi), ...elden, ...sepette.map(sepetParcasi)];
     const iptal = uyeler.every((u) => u.durum === 'iptal') && !parcalar.some((p) => p.hal === 'alindi' || p.hal === 'yolda' || p.hal === 'sepette');
     const son = acik.at(-1)?.durum;
+    const kapananlar = uyeler.filter((u) => u.durum === 'iptal');
+    const bekleyen = zincirinBekleyeni(uyeler.map((u) => ({ durum: u.durum, miktar: u.miktar, gonderilen: giden(u.id, 'yolda') + giden(u.id, 'teslim') })), sepette.reduce((n, x) => n + binde(x.miktar), 0n));
+    // Alma geri alınınca sistem kalanın ya da ilk isteğin kaydını kapatır, miktarı zincirin öteki isteği bekler; o iptal kişinin iptali değildir.
+    const karsiliksiz = parcalar.reduce((n, p) => (p.hal === 'alindi' || p.hal === 'yolda' || p.hal === 'sepette' ? n - binde(p.miktar) : n), binde(kok.miktar) - bekleyen);
+    const kapanan = iptal ? 0n : kapananlar.reduce((n, u) => { const k = binde(u.miktar) - giden(u.id, 'yolda') - giden(u.id, 'teslim'); return k > 0n ? n + k : n; }, 0n);
+    const iptalKalan = kapanan < karsiliksiz ? kapanan : karsiliksiz;
     return {
       anahtar: `i${String(kok.id)}`, no, ...malzeme(kok.malzemeId), istenen: metin(kok.miktar),
-      bekleyen: bindenMetin(zincirinBekleyeni(uyeler.map((u) => ({ durum: u.durum, miktar: u.miktar, gonderilen: giden(u.id, 'yolda') + giden(u.id, 'teslim') })), sepette.reduce((n, x) => n + binde(x.miktar), 0n))),
+      bekleyen: bindenMetin(bekleyen),
       stokYok: son === 'stok_yok', hazirlik: son === 'hazirlaniyor' || son === 'hazirlandi' ? son : null, isteyen: kisi(kok.kisiId), acilis: kok.acilis,
       nereden: kok.kaynakIstasyonId === null ? 'Depo' : istasyonlar.get(kok.kaynakIstasyonId) ?? '', nereye: kok.istasyonId === null ? kisiler.get(kok.kisiId) ?? '' : istasyonlar.get(kok.istasyonId) ?? '',
       depodan: kok.kaynakIstasyonId === null, depoya: false, ...isi(kok.uretimEmriId), op: kok.uretimEmriId === null ? null : opMetni(istegiAcanOplar(kok, kok, receteAdimlari(kok.uretimEmriId))),
-      parcalar, ...baskasi(kok.malzemeId, kok.istasyonId, uyeler), iptal, iptalNedeni: iptal ? uyeler.find((u) => u.redNedeni !== null)?.redNedeni ?? null : null,
+      parcalar, ...baskasi(kok.malzemeId, kok.istasyonId, uyeler), iptal, iptalNedeni: kapananlar.find((u) => u.redNedeni !== null)?.redNedeni ?? null,
+      ...(iptalKalan > 0n ? { iptalKalan: bindenMetin(iptalKalan) } : {}),
     };
   };
   const isteksiz = (anahtar: string, x: { malzemeId: number; kaynak: Uc | null; hedef: Uc | null }, emirId: number | null, op: string | null, parca: TakipParcasi, nereye: string | null): MalzemeTakibi => ({
@@ -131,6 +138,17 @@ async function izleriOku(db: Db, g: Gorus, s: { istekler: readonly number[]; tes
     })),
     sepet: new Map(sepetler.map((x) => { const ist = istegin(x.istekId); return [x.id, ist === undefined ? ek(isteksiz(`s${String(x.id)}`, x, x.kartEmirId, null, sepetParcasi(x), x.hedef === null ? null : yer(x.hedef))) : ek(ist, x.id)]; })),
   };
+}
+
+export async function malzemeninIstekleri(db: Db, k: Kullanici, malzemeId: number): Promise<MalzemeninIstekleri> {
+  const g = await gorusu(db, k);
+  const l = await sorgular.malzemeninAcikIstekleri(db, g, [malzemeId]), ilk = l.slice(0, TAKIPTE_BASKA_SINIRI);
+  const kisiler = await kisiAdlari(db, dolu(ilk.map((b) => b.kisiId)));
+  const istasyonlar = await istasyonAdlari(db, dolu(ilk.map((b) => b.istasyonId)));
+  const nolar = await emirNoHaritasi(db, ilk.map((b) => b.uretimEmriId));
+  return { baskaSayisi: l.length, baskalari: ilk.map((b) => ({
+    id: b.id, no: b.no, kisi: { ad: kisiler.get(b.kisiId) ?? '', ben: b.kisiId === g.kisiId }, nereye: b.istasyonId === null ? null : istasyonlar.get(b.istasyonId) ?? null,
+    emirNo: emirNoDe(nolar, b.uretimEmriId), miktar: bindenMetin(binde(b.miktar)), acilis: b.acilis })) };
 }
 
 export async function malzemeTakibi(db: Db, k: Kullanici): Promise<MalzemeTakibiCevabi> {

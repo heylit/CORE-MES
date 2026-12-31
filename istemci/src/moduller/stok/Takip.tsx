@@ -17,7 +17,12 @@ import { banaCikan } from './teslim-yeri.ts';
 
 const TAKIP = [...TESLIM_KUTUSU, 'takip'] as const;
 type TakipSatiri = MalzemeTakibiCevabi['satirlar'][number];
-export const useTakip = () => useQuery({ queryKey: TAKIP, queryFn: () => api.get<MalzemeTakibiCevabi>('/stok/teslim-kutusu/takip'), refetchInterval: 60_000 });
+export const useTakip = (acik = true) => useQuery({ queryKey: TAKIP, queryFn: () => api.get<MalzemeTakibiCevabi>('/stok/teslim-kutusu/takip'), refetchInterval: 60_000, enabled: acik });
+// Yalnız numarasını bilen listelerde isteğin yolu. Kişinin takibinde olmayan (kapsam dışı ya da eski) istekte null; liste kendi yazısını gösterir.
+export function useIstekYolu(acik: boolean): (no: string | null | undefined) => Takip | null {
+  const l = useTakip(acik);
+  return (no) => (no == null ? null : l.data?.satirlar.find((t) => t.no === no) ?? null);
+}
 type Suzgec = 'hepsi' | 'istedim' | 'istasyon' | 'gonderdim' | 'aldim';
 const SUZGEC: Record<Suzgec, { ad: string; uyar: (t: TakipSatiri) => boolean }> = {
   hepsi: { ad: 'Hepsi', uyar: () => true },
@@ -107,7 +112,7 @@ const geriCekler = (l: readonly TakipParcasi[]): ReactNode => { const c = l.filt
 // Gelen, istenenden azsa kaçının alınacağı düğmede yazar.
 function Al({ gelenler, t }: { gelenler: Teslim[]; t: Takip }) {
   const gelen = String(Math.round(gelenler.reduce((n, g) => n + Number(g.miktar), 0) * 1000) / 1000);
-  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: gelenler.map((g) => teslimAlIsi(g, g.miktar)) });
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musunuz?', dugme: 'Teslim al', isler: gelenler.map((g) => teslimAlIsi(g, g.miktar)) });
   return <><Dugme tur="birincil" aria-label={`Teslim al: ${t.malzemeAd}, ${miktarli(t, gelen)}`} onClick={() => kontrol.sor()}>{t.istenen !== null && Number(gelen) < Number(t.istenen) ? `${miktarli(t, gelen)} al` : 'Teslim al'}</Dugme>{kontrol.pencere}</>;
 }
 // Yanlış yere bırakan, süre içinde kendi bıraktığını geri alır.

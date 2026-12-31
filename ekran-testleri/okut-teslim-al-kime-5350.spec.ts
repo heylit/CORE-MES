@@ -87,7 +87,7 @@ test('5350: gönderende Takip yolda gösterir, Geri çek; istasyonda çalışand
   await expect(okutDugmesi(tornaci)).toHaveAccessibleName('Okut, 1 gelen teslim');
   await gelenAc(tornaci);
   await alinacak(tornaci).click();
-  await tornaci.getByRole('dialog', { name: 'Teslim alıyor musun?' }).getByRole('button', { name: /^Teslim al/ }).click();
+  await tornaci.getByRole('dialog', { name: 'Teslim alıyor musunuz?' }).getByRole('button', { name: /^Teslim al/ }).click();
   await expect(alinacak(tornaci)).toHaveCount(0);
   expect(yazilan).toEqual([`iptal-et ${cekilen!.no}`, `teslim-al ${alinan!.no}`]);
 

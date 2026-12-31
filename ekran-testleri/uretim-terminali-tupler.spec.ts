@@ -755,7 +755,7 @@ test.describe('5349 hatalı parçanın kaliteye teslimi', () => {
     expect(await pencere.evaluate((e) => [e, ...e.querySelectorAll('.tc-et, .tc-et-hatali li, .tc-et-hatali li *')].filter((c) => !(c instanceof SVGElement) && getComputedStyle(c).display !== 'inline' && c.scrollWidth > c.clientWidth + 1).length), 'pencere taşıyor').toBe(0);
 
     await bolum.getByRole('button', { name: 'UL-2600091-H03: kaliteye teslim et' }).click();
-    const kutu = page.getByRole('dialog', { name: 'Kaliteye teslim ediyor musun?' });
+    const kutu = page.getByRole('dialog', { name: 'Kaliteye teslim ediyor musunuz?' });
     await expect(kutu).toContainText('2 adet');
     expect(yazilan).toEqual([]);
     await kutu.getByRole('button', { name: 'Teslim et' }).click();
