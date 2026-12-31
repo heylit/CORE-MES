@@ -115,6 +115,21 @@ describe('Üretim emrine malzeme ver (5768)', () => {
     expect([secimDegeri('Nereden'), miktar()]).toEqual(['k:5', '7']);
   });
 
+  it('"Hangi raftan?" sorulurken listeden başka malzeme seçilirse soru biter: sonra okutulan raf bırakılacak yerdir', async () => {
+    ac({ 'LOT:8': malzeme([raftaki(5, '28.000'), raftaki(6, '3.000')]), 'LOC:6': YER(6, 'ORN Raf A2', null) }, {
+      'GET /stok/teslim-kutusu/yerdeki-stok?konumId=5': () => json(200, { satirlar: [stok(7, '6.000', { malzemeId: 950, ad: 'ORN levha' })] }) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Başka yere' }));
+    await sec('Nereden', 'k:5');
+    await waitFor(() => expect(secimMetinleri('Malzeme')).toHaveLength(1));
+    await okut('LOT:8');
+    await screen.findByRole('region', { name: 'Hangi raftan?' });
+    await sec('Malzeme', '0');
+    expect(screen.queryByRole('region', { name: 'Hangi raftan?' })).toBeNull();
+    await okut('LOC:6');
+    await waitFor(() => expect(secimDegeri('Nereye')).toBe('k:6'));
+    expect([secimDegeri('Nereden'), secimDegeri('Malzeme')]).toEqual(['k:5', '0']);
+  });
+
   it('aynı emir yeniden okutulunca elle seçilen operasyon kalır', async () => {
     ac();
     await emriSec();

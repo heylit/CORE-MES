@@ -39,6 +39,8 @@ async function ac(satirlar: object[] = [ACIK_SATIR, kapali('bitti')], kutu: Tesl
     'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: [] }), 'GET /uretim-emirleri': () => json(200, EMIRLER),
     'GET /adimli-emirler/60': () => json(200, adimlar('UE-000060', 'tamam')), 'GET /adimli-emirler/70': () => json(200, adimlar('UE-000070', 'bekliyor')),
     'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim() }),
+    'GET /stok/teslim-kutusu/kod-coz?kod=ORN-MLZ': () => json(200, { tur: 'malzeme', malzeme: { id: 950, kod: 'ORN-MLZ', ad: 'ORN levha', birim: null }, parti: null,
+      yerler: [5, 6].map((konumId) => ({ konumId, kod: `ORN-${String(konumId)}`, ad: null, tur: 'raf_gozu', istasyonId: null, partiId: 9, partiEtiketi: 'ORN-L9', statuId: null, miktar: '2.000' })) }),
     'GET /stok/teslim-kutusu/kod-coz?kod=KSI-3': () => json(200, { tur: 'kisi', kod: 'KSI-3', kisi: { id: 3, ad: 'ORN Alıcı' }, istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' } }),
   });
   const Dugme = ustEylemler[0]!.dugme;
@@ -106,6 +108,18 @@ describe('5000 bitmiş işin eksiğini kapatan parça', () => {
     fireEvent.submit(screen.getByLabelText(/Miktar/).closest('form')!);
     await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ uretimEmriId: 60, aliciKodu: 'KSI-3', hedef: { istasyonId: 2 } }));
+  });
+
+  it('"Hangi raftan?" sorulurken bitmiş iş seçilirse soru biter, işin satırı seçili kalır', async () => {
+    const { istekler } = await ac(undefined, { ...KUTU, depoKonumlari: [...KUTU.depoKonumlari, { id: 6, kod: 'A2', ad: 'ORN Raf A2' }] });
+    const form = screen.getByRole('form', { name: 'Malzeme ver' }).parentElement!;
+    const okut = (kod: string) => { fireEvent.change(within(form).getByRole('textbox', { name: /Kod/ }), { target: { value: kod } }); fireEvent.click(within(form).getByRole('button', { name: 'Bul' })); };
+    okut('ORN-MLZ');
+    await screen.findByRole('region', { name: 'Hangi raftan?' });
+    await sec('Üretim emri', '60');
+    await waitFor(() => expect(secimDegeri('Malzeme')).toBe('1'));
+    expect(screen.queryByRole('region', { name: 'Hangi raftan?' })).toBeNull();
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
   });
 
   it('K11: kaynak değişince bitmiş iş bırakılır ve listeden düşer; başka satır seçilince satırın işine döner', async () => {

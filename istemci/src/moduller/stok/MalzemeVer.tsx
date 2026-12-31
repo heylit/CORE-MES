@@ -105,7 +105,7 @@ export function MalzemeVer({ kutu, baslangic, buradaki, teslim, bitti }: {
     const k = kapaliIsler.find((x) => String(x.id) === v);
     emirSec(v);
     setKapaliSecili(k !== undefined);
-    if (k ? String(secili?.uretimEmriId) !== v : secili?.kapaliIs) { setSatir(k?.satir ?? ''); setYazilan(null); if (k?.sonraki && okutulan === null) hedefSec(yerDegeri({ istasyonId: k.sonraki.istasyonId })); }
+    if (k ? String(secili?.uretimEmriId) !== v : secili?.kapaliIs) { setSatir(k?.satir ?? ''); setYazilan(null); if (k) setRaflar(null); if (k?.sonraki && okutulan === null) hedefSec(yerDegeri({ istasyonId: k.sonraki.istasyonId })); }
   };
   // Hatalı bir operasyona değil istasyonuna döner: iş ve adım seçilmez.
   const hataliHedefi = (istasyonId: number) => { setEmreMi(false); emirSec(''); setKapaliSecili(false); hedefSec(yerDegeri({ istasyonId })); };
@@ -175,7 +175,8 @@ export function MalzemeVer({ kutu, baslangic, buradaki, teslim, bitti }: {
   const giden = secili && stokMiktari(miktar, enCokGiden!, olcu);
 
   const satirSec = (v: string) => {
-    setSatir(v); setYazilan(null);
+    // Satır seçilince "hangi raftan?" sorusu biter; yoksa sonra okutulan raf seçileni sessizce değiştirirdi.
+    setSatir(v); setYazilan(null); setRaflar(null);
     // Emirli satırda (4494) emre teslim aynı emirle açılır; depocu başka emir seçebilir.
     const x = satirlar[Number(v)];
     if (emreMi && x?.uretimEmriId != null && (emir === '' || kapaliSecili || x.kapaliIs)) { emirSec(String(x.uretimEmriId)); setKapaliSecili(x.kapaliIs !== undefined); } else if (emreMi) kapaliyiBirak();
