@@ -1,10 +1,10 @@
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4352: rota adımının çıktısında "YM kartı oluştur" Malzeme Ekle'yi önden dolu açar (ad "<ürün> OP <no> <operasyon>", çıktığı operasyon,
+// 4352: rota adımının çıktısında "YM kartı oluştur" Malzeme Ekle'yi ürünün kartından dolu açar (5784: ad ürünün adı, operasyon yazılmaz;
 // ait olduğu mamul). Kart burada kaydedilmez: ortak ekran veritabanına kart eklenmesin; kayıt ve rotaya dönüş istemci testlerindedir
 // (rota-donusu.test.tsx, YmDonusu4352.test.tsx). Rota içeriği de kaydedilmez (değişiklik yapılmaz). 360, 768 ve 1280'de yatay taşma yok.
 test.describe('4352 rotadan YM kartı oluştur', () => {
-  test('adım çıktısındaki düğme Malzeme Ekle\'yi tür YM, ad, operasyon ve mamulle açar', async ({ page, ag, ac }) => {
+  test('adım çıktısındaki düğme Malzeme Ekle\'yi tür YM, ürünün adı ve mamulle açar', async ({ page, ag, ac }) => {
     const kayitlar: string[] = [];
     page.on('request', (r) => { if (r.method() !== 'GET' && /\/api\/(rota|malzeme-katalogu-kartlari)\//.test(r.url())) kayitlar.push(r.url()); });
     await ac('/recete-rota/schema');
@@ -23,8 +23,9 @@ test.describe('4352 rotadan YM kartı oluştur', () => {
 
     await expect(page).toHaveURL(/\/malzemeler\/yeni/);
     const ad = page.getByLabel(/^Parça adı/);
-    await expect(ad).toHaveValue(/ OP \d+ /, { timeout: 15_000 });
-    await expect(page.getByRole('radiogroup', { name: 'Çıktığı operasyon' }).getByRole('radio', { checked: true })).toHaveCount(1);
+    await expect(ad).toHaveValue(/\S/, { timeout: 15_000 });
+    await expect(ad).not.toHaveValue(/ OP \d+/);
+    await expect(page.getByText('Çıktığı operasyon')).toHaveCount(0);
     await expect(page.getByLabel('Ait olduğu mamul')).toHaveValue(/\S/);
     await expect(page.getByRole('radiogroup', { name: 'Parça tipi' }).getByRole('radio', { name: 'Tornalanmış parça' })).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);

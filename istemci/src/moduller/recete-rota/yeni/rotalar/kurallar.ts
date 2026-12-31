@@ -889,13 +889,11 @@ export function ciktiAdaylari(liste: readonly Malzeme[], q: string, sahipId: str
 export const ciktiEngeli = (m: Malzeme, rotali: (id: string) => boolean): string | null =>
   (rotali(m.id) ? `${m.code} kartının kendi rotası var; çıktı olamaz. Bu kartı girenlere ekleyebilirsin.` : null);
 export const ciktiYaz = (a: Adim, id: string | null): Adim => ({ ...a, ciktiId: id });
-// 4352: adımın statü adı ("OP <no> <operasyon>", operasyonsuzsa "OP <no> Adım") ve rotadan YM kartı açan Malzeme Ekle adresi:
-// tür YM, ad "<ürün adı> <statü adı>", çıktığı operasyon, ait olduğu mamul; kayıttan sonra aynı ürün ve adıma döner (sayfa: rota adresi).
-export const statuAdi = (a: Pick<Adim, 'seq'>, opAdi: string | null): string => `OP ${String(statuNo(a))} ${opAdi ?? 'Adım'}`;
-export function ymOlusturYolu(sahip: Pick<Malzeme, 'id' | 'name' | 'code'>, a: Pick<Adim, 'id' | 'seq'>, opAdi: string | null, sayfa: string): string {
+// 4352, 5784: rotadan YM kartı açan Malzeme Ekle adresi: tür YM, ürünün adı ve kodu. Yarı mamul başka operasyonlara da girdiği için adına
+// operasyon ve numarası yazılmaz. Kayıttan sonra aynı ürün ve adıma döner (sayfa: rota adresi).
+export function ymOlusturYolu(sahip: Pick<Malzeme, 'id' | 'name' | 'code'>, a: Pick<Adim, 'id'>, sayfa: string): string {
   const donus = `${sayfa}?urun=${encodeURIComponent(sahip.id)}&adim=${encodeURIComponent(a.id)}`;
-  const q = new URLSearchParams({ tur: 'yarimamul', ad: `${sahip.name} ${statuAdi(a, opAdi)}`.trim(), mamul: sahip.code, ...(opAdi ? { op: opAdi } : {}), donus });
-  return `/malzemeler/yeni?${q.toString()}`;
+  return `/malzemeler/yeni?${new URLSearchParams({ tur: 'yarimamul', ad: sahip.name.trim(), mamul: sahip.code, donus }).toString()}`;
 }
 // 4248 R: adımın varsayılan giriş ve çıkış yeri (stok konumu); null istasyonun yeri.
 export const adimYeriYaz = (a: Adim, alan: 'girisYeriId' | 'cikisYeriId', id: string | null): Adim => ({ ...a, [alan]: id });
@@ -1027,6 +1025,8 @@ export function rotaHataMetni(ileti: string, alan: string | null, adimlar: reado
 
 // Malzeme seçici (Girenler, Yan ürünler): koda ve ada göre süzer, türe göre süzgeç; kodu yazılanla başlayan önce gelir.
 export const SECICI_TURLERI: readonly (readonly [string, string])[] = [['all', 'Tümü'], ['mamul', 'MM'], ['yari', 'YM'], ['ham', 'HM']];
+// Tablo önerisinin ikinci satırı: aynı üründen çıkan yarı mamullerin adı aynıdır, onları parça tipi ayırır (5784).
+export const malzemeEki = (m: Malzeme): string => [m.name, m.parcaTipi].filter(Boolean).join(' · ');
 export function malzemeAra(liste: readonly Malzeme[], q: string, tur: string, girdi: boolean, haricId: string | null): Malzeme[] {
   const s = kucuk(q.trim());
   return liste

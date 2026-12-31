@@ -16,6 +16,8 @@ export { malzemeKesiti } from './servis.ts';
 export { aktifMalzemelerSinirli, aktifMalzemeTurleri, malzemeOzetleri, malzemeAra, malzemeYerlilikOranlari, olcuBirimleri, satisBirimleri } from './servis.ts';
 // 4854: kart numaraları stok koduna göre sıralı (başka modülün listesini malzemeye göre dizmek için). Yetki denetlemez.
 export { malzemeKodSirasi } from './sorgular.ts';
+// 5784: aktif yarı mamul kartlarının parça tipi (kart no → tip; tipi boş kart yok). Yetki denetlemez.
+export { yariMamulTipleri } from './sorgular.ts';
 // 5361: bağlı kartını yazan listede arama; iptal ve deneme kartı dahil, kart numarası hariç. Yetki denetlemez.
 export { kodVeAdlaKartlar } from './sorgular.ts';
 // 4515 (2 a): Logo'dan alınmış onay bekleyen kartlar (satış kalemine uyarıyla girer) ve aramaları. Yetki denetlemez.

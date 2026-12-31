@@ -417,7 +417,7 @@ function acilisTaslagi(
   const metin = arama.get('metin')?.trim() ?? '';
   if (tur !== null || metin !== '') {
     const a = baslangicTaslagi(b, tur);
-    ymOnDolgu(a.taslak, arama);
+    ymOnDolgu(a.taslak, arama, kartlar);
     hizmetOnDolgu(a, hizmetKartiIstegi(arama));
     return metin === '' ? a : metindenAcilis(a, metin, b);
   }

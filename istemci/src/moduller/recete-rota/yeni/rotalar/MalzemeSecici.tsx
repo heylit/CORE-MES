@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Dugme, useMalzemeLogoSecimi } from '../../../../ortak/arayuz/index.ts';
 import { malzemeAra, SECICI_TURLERI, turKisa, type Malzeme } from './kurallar.ts';
+import { SeciciAdi } from './ortak.tsx';
 
 const SAYFA = 40;
 
@@ -28,7 +29,7 @@ export function MalzemeListesi({ liste, girdi, haricId, sec, etiket }: {
         {gor.map((m) => (
           <button key={m.id} type="button" role="option" aria-selected={false} className="tc-rr1-pick" onClick={() => { sec(m); }}>
             <span className={`tc-rr1-slot tc-rr1-slot-${m.type}`}>{turKisa(m.type)}</span>
-            <span className="tc-rr1-pn"><b>{m.code}</b> {m.name}</span>
+            <SeciciAdi m={m} />
           </button>
         ))}
         {gor.length === 0 && <p className="tc-rr1-ipucu">Bu aramada malzeme yok.</p>}
@@ -69,7 +70,7 @@ export function HizliEkle({ liste, girdi, haricId, ekle, etiket }: {
             {bulunan.map((m) => (
               <button key={m.id} type="button" role="option" aria-selected={false} className="tc-rr1-pick"
                 onMouseDown={(e) => { e.preventDefault(); }} onClick={() => { setSecili(m); setQ(`${m.code} ${m.name}`); setAcik(false); }}>
-                <span className={`tc-rr1-slot tc-rr1-slot-${m.type}`}>{turKisa(m.type)}</span><span className="tc-rr1-pn"><b>{m.code}</b> {m.name}</span>
+                <span className={`tc-rr1-slot tc-rr1-slot-${m.type}`}>{turKisa(m.type)}</span><SeciciAdi m={m} />
               </button>
             ))}
           </span>
