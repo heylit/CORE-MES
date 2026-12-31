@@ -26,8 +26,8 @@ const ac = (kod: string) => { rrAc(`/recete-rota/schema?urun=11&adim=o10&ciktiKo
 
 describe('4352 YM kartı oluştur: ad ve adres', () => {
   it('5784: ad ürünün adıdır, operasyon ve numarası yazılmaz; dönüş adresi adımı taşır', () => {
-    const q = new URLSearchParams(ymOlusturYolu({ id: '11', name: 'Örnek mil', code: 'MM-0001' }, { id: 'o30' }, '/recete-rota/schema').split('?').slice(1).join('?'));
-    expect(Object.fromEntries(q)).toEqual({ tur: 'yarimamul', ad: 'Örnek mil', mamul: 'MM-0001', donus: '/recete-rota/schema?urun=11&adim=o30' });
+    const q = new URLSearchParams(ymOlusturYolu({ id: '11', name: 'Örnek mil', code: 'MM-0001' }, { id: 'o30' }, 'TRN', '/recete-rota/schema').split('?').slice(1).join('?'));
+    expect(Object.fromEntries(q)).toEqual({ tur: 'yarimamul', ad: 'Örnek mil', mamul: 'MM-0001', op: 'TRN', donus: '/recete-rota/schema?urun=11&adim=o30' });
   });
 });
 

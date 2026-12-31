@@ -9,8 +9,8 @@ const LISTE_BOYU = 8;
 // Ara adımın çıktısı (3320 a): girenler gibi malzeme listesinden seçilir. Seçim yoksa adım statülü ara hâl çıkarır (bugünkü davranış);
 // seçilen kart adım bitince stoğa girer, sonraki adım onu tüketir. Son adımda bölüm yoktur (çıktı ürünün kendisidir).
 // 4352: "YM kartı oluştur" aday olsa da olmasa da durur; Malzeme Ekle önden dolu açılır, kayıttan sonra bu adıma döner.
-export function AdimCiktisi({ liste, sahip, adimlar, a, duzen, statuluBaslik, rotali, yaz }: {
-  liste: readonly Malzeme[]; sahip: Malzeme; adimlar: readonly Adim[]; a: Adim; duzen: boolean; statuluBaslik: string;
+export function AdimCiktisi({ liste, sahip, adimlar, a, duzen, statuluBaslik, opKodu, rotali, yaz }: {
+  liste: readonly Malzeme[]; sahip: Malzeme; adimlar: readonly Adim[]; a: Adim; duzen: boolean; statuluBaslik: string; opKodu: string | null;
   rotali: (id: string) => boolean; yaz: (f: (x: Adim) => Adim, metin: string) => void;
 }) {
   const git = useNavigate();
@@ -73,7 +73,7 @@ export function AdimCiktisi({ liste, sahip, adimlar, a, duzen, statuluBaslik, ro
       {duzen && adaylar.length === 0 && a.ciktiId == null && <p className="tc-rr1-ipucu">Uygun yarı mamul kartı yok.</p>}
       {duzen && a.ciktiId == null && (
         <Dugme tur="ikincil" simge="plus" title={`Malzeme Ekle açılır; adı, revizyonu, teknik resim ve müşteri parça numarası ${sahip.code} kartından dolu gelir. Kaydedince bu adımın çıktısı olur.`}
-          onClick={() => { void git(ymOlusturYolu(sahip, a, yer.pathname)); }}>
+          onClick={() => { void git(ymOlusturYolu(sahip, a, opKodu, yer.pathname)); }}>
           YM kartı oluştur
         </Dugme>
       )}

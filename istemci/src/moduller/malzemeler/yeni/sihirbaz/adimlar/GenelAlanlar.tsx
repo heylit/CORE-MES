@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fmt } from '../../bicim.ts';
 import * as K from '../../kurallar/index.ts';
 import * as S from '../../sabitler/index.ts';
@@ -79,6 +80,7 @@ export function GenelBaslangic() {
 // Seçimli alan (prototipte `gAlanHTML` sec/coklu kolu).
 export function GenelSecim({ a, yazilacak }: { a: Alan; yazilacak?: (secim: string[]) => unknown }) {
   const { taslak: d, b, degistir } = useSihirbaz();
+  const [grup, setGrup] = useState<string | null>(null);
   const gosterim = hizmetEtiketi(d, b);
   const v = d.g[a.k];
   // Çokluya çevrilmiş alanda eski kartın tek metni bir seçimdir.
@@ -103,13 +105,27 @@ export function GenelSecim({ a, yazilacak }: { a: Alan; yazilacak?: (secim: stri
       if (y === undefined) delete t.g[a.k]; else t.g[a.k] = y;
     });
   };
+  const cip = (x: string) => (
+    <Cip key={x} radyo={a.tip === 'sec'} basili={cur.includes(x)} ipucu={!!S.INFO[x]} baslik={S.INFO[x]?.split('||')[0]} tikla={() => { sec(x); }}>{gosterim(x)}</Cip>
+  );
+  const opts = a.opts ?? [];
+  // Uzun liste grup grup açılır: basılan grup, yoksa seçili değerinki, o da yoksa öne çıkan grup.
+  const tanimli = a.gruplar ?? [];
+  const gruplar = tanimli.length === 0 ? [] : [
+    ...tanimli.map((g) => ({ ad: g.ad, one: g.one === true, l: g.opts.filter((x) => opts.includes(x)) })),
+    { ad: 'Eklenen', one: false, l: opts.filter((x) => !tanimli.some((g) => g.opts.includes(x))) },
+  ].filter((g) => g.l.length > 0);
+  const gorunen = gruplar.find((g) => g.ad === grup) ?? gruplar.find((g) => g.l.some((x) => cur.includes(x))) ?? gruplar.find((g) => g.one) ?? gruplar[0];
   return (
     <SecenekGrubu baslik={etiket} ikon={K.gAlanIkon(a, d, b)} ikonAcik={cur.length > 0} sayac={a.tip === 'coklu' ? cur.length : undefined}>
-      <CipGrubu etiket={a.ad} radyo={a.tip === 'sec'}>
-        {(a.opts ?? []).map((x) => (
-          <Cip key={x} radyo={a.tip === 'sec'} basili={cur.includes(x)} ipucu={!!S.INFO[x]} baslik={S.INFO[x]?.split('||')[0]} tikla={() => { sec(x); }}>{gosterim(x)}</Cip>
-        ))}
-      </CipGrubu>
+      {gorunen && (
+        <div className="tc-my-cipsekmeleri" role="group" aria-label={`${a.ad} grupları`}>
+          {gruplar.map((g) => (
+            <button key={g.ad} type="button" aria-pressed={g === gorunen} onClick={() => { setGrup(g.ad); }}>{g.ad}</button>
+          ))}
+        </div>
+      )}
+      <CipGrubu etiket={a.ad} radyo={a.tip === 'sec'}>{(gorunen?.l ?? opts).map(cip)}</CipGrubu>
     </SecenekGrubu>
   );
 }

@@ -889,11 +889,11 @@ export function ciktiAdaylari(liste: readonly Malzeme[], q: string, sahipId: str
 export const ciktiEngeli = (m: Malzeme, rotali: (id: string) => boolean): string | null =>
   (rotali(m.id) ? `${m.code} kartının kendi rotası var; çıktı olamaz. Bu kartı girenlere ekleyebilirsin.` : null);
 export const ciktiYaz = (a: Adim, id: string | null): Adim => ({ ...a, ciktiId: id });
-// 4352, 5784: rotadan YM kartı açan Malzeme Ekle adresi: tür YM, ürünün adı ve kodu. Yarı mamul başka operasyonlara da girdiği için adına
+// 4352, 5784: rotadan YM kartı açan Malzeme Ekle adresi: tür YM, ürünün adı ve kodu, parça tipini öneren operasyon kodu. Yarı mamul başka operasyonlara da girdiği için adına
 // operasyon ve numarası yazılmaz. Kayıttan sonra aynı ürün ve adıma döner (sayfa: rota adresi).
-export function ymOlusturYolu(sahip: Pick<Malzeme, 'id' | 'name' | 'code'>, a: Pick<Adim, 'id'>, sayfa: string): string {
+export function ymOlusturYolu(sahip: Pick<Malzeme, 'id' | 'name' | 'code'>, a: Pick<Adim, 'id'>, opKodu: string | null, sayfa: string): string {
   const donus = `${sayfa}?urun=${encodeURIComponent(sahip.id)}&adim=${encodeURIComponent(a.id)}`;
-  return `/malzemeler/yeni?${new URLSearchParams({ tur: 'yarimamul', ad: sahip.name.trim(), mamul: sahip.code, donus }).toString()}`;
+  return `/malzemeler/yeni?${new URLSearchParams({ tur: 'yarimamul', ad: sahip.name.trim(), mamul: sahip.code, ...(opKodu ? { op: opKodu } : {}), donus }).toString()}`;
 }
 // 4248 R: adımın varsayılan giriş ve çıkış yeri (stok konumu); null istasyonun yeri.
 export const adimYeriYaz = (a: Adim, alan: 'girisYeriId' | 'cikisYeriId', id: string | null): Adim => ({ ...a, [alan]: id });

@@ -27,7 +27,8 @@ test.describe('4352 rotadan YM kartı oluştur', () => {
     await expect(ad).not.toHaveValue(/ OP \d+/);
     await expect(page.getByText('Çıktığı operasyon')).toHaveCount(0);
     await expect(page.getByLabel('Ait olduğu mamul')).toHaveValue(/\S/);
-    await expect(page.getByRole('radiogroup', { name: 'Parça tipi' }).getByRole('radio', { name: 'Tornalanmış parça' })).toBeVisible();
+    await expect(page.getByRole('radiogroup', { name: 'Parça tipi' }).getByRole('radio', { name: 'Tornalanmış parça', exact: true })).toBeChecked();
+    await expect(page.getByRole('group', { name: 'Parça tipi grupları' }).getByRole('button', { name: 'Talaşlı imalat' })).toHaveAttribute('aria-pressed', 'true');
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(kayitlar).toEqual([]);
     expect(ag.hatalar).toEqual([]);
