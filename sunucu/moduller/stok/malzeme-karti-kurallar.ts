@@ -28,7 +28,6 @@ export function girdiKalemleri(pay: readonly GirdiPayi[]): GirdiPayi[] {
 export interface LotSatiri { malzemeId: number; statuId: number | null; konumId: number; miktar: bigint }
 // Red stok yazmaz: parçanın girdisi lotta kalır. Öteki kararlar stoğu kendileri düzeltir ya da parçayı lota döndürür.
 export const hataliPayiLottaMi = (karar: string | null): boolean => karar === null || karar === 'red';
-// adet: payın kaç parçanın girdisi olduğu. geri: parça beklenen hâlinde yoksa sırayla aranacağı önceki hâller.
 // 5739: önceki operasyonu daha sayılmamış parçanın hurdası o operasyonun çıktısından eksiye yazılır; eksi açık durdukça parçanın malzemesi
 // lotta görünür ama kullanılamaz. Payın o kadarı lottadır. acik: işin malzeme başına açık eksisi; kullanılan düşülür.
 export function eksidekiPay(miktar: bigint, acik: Map<string, bigint>, anahtar: string): bigint {
@@ -36,6 +35,7 @@ export function eksidekiPay(miktar: bigint, acik: Map<string, bigint>, anahtar: 
   if (pay > 0n) acik.set(anahtar, kalan - pay);
   return pay;
 }
+// adet: payın kaç parçanın girdisi olduğu. geri: parça beklenen hâlinde yoksa sırayla aranacağı önceki hâller.
 export interface HataliPayi extends GirdiPayi { konumId: number | null; adet: number; geri?: readonly (number | null)[] }
 // 5348: önceki adımları sayılmamış hatalının girdisi stokta daha geridedir. Kalite kararı onu önce işlenmemiş malzemeden düşer; kart da aynı
 // sırayı izler, yoksa karardan sonra sayı değişir. Malzeme de kalmadıysa parça en yakın sayılmış önceki adımdadır. Beklenen hâli henüz
