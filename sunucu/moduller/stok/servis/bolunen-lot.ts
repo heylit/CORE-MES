@@ -8,6 +8,7 @@ import {
   adimdakiPay, type BolmeLotSecimi, bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinKatildigi, emirNolari, emirMalzemeIhtiyaci, emrinBirlesmisKollari, hataliKararlariGetir, hataliKolKararlari, type IsinHatalilari, isinHatalilari, uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import { bolunebilenler, enEskiden, kirmizisiDusulenler, kirmiziylaPaylar, type LotSatiri, type LotSecimi, secimTutuyor } from '../bolunen-lot-kurallar.ts';
+import { YUVARLAMA } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
@@ -247,7 +248,9 @@ async function payGruplari(db: Db, uretimEmriId: number, partiler: readonly Part
     const parca = g ?? (tam(malzemeId) ? { miktar: 1000n, adet: 1 } : null);
     const kabulEden = sinir === null || sinir.kabul === null ? -1 : partiler.findIndex((p) => p.soyu.includes(sinir.kabul!.uretimEmriId));
     // 5726: partinin kendi lotunda kalkan zaten onundur; üst işten yalnız üst işin lotunda kalkanı alır.
-    const usttenKalkan = kabulEden < 0 ? 0 : Math.floor(sinir!.kabul!.kalkan.reduce((t, x) => (partiler[kabulEden]!.soyu.includes(x.emirId) ? t : t + x.adet), 0) + 0.05);
+    // 5753: kalkan kilodan adede çevrilmiştir; küçük parçada birkaç binde, bir parçanın onda birini geçer.
+    const artik = parca === null ? 0.05 : Math.min(0.45, Math.max(0.05, Number(YUVARLAMA) * parca.adet / Number(parca.miktar)));
+    const usttenKalkan = kabulEden < 0 ? 0 : Math.floor(sinir!.kabul!.kalkan.reduce((t, x) => (partiler[kabulEden]!.soyu.includes(x.emirId) ? t : t + x.adet), 0) + artik);
     const yeniler = sinir?.yeniler, kirmizisi = kirmizi.get(a) ?? 0n;
     const alanlar = partiler.map((p) => ({ kalan: kalanPay(p, a), adet: p.adet, eski: yeniler?.includes(p.emirId) === false }));
     return {

@@ -47,6 +47,12 @@ export const konumdakiEmirKirmizisi = (
        LEFT JOIN n ON n.malzeme = b.malzeme_id AND n.parti = b.parti_id AND n.statu IS NOT DISTINCT FROM b.statu_id
       WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = 'red' AND b.miktar > 0
         AND (p.uretim_emri_id IS NULL OR p.uretim_emri_id = ANY($3::int[])) ORDER BY b.ilk_giris, b.id`, [malzemeIdler, konumId, emirler, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
+// İşlerin lotlarında bu hâldeki kırmızı parça; hatalı ayrılanlar (-H) girmez.
+export const aileninKirmizisi = async (db: Db, emirler: readonly number[], malzemeId: number, statuId: number | null): Promise<string> =>
+  (await db.sorgu<{ m: string }>(
+    `SELECT COALESCE(sum(b.miktar), 0)::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
+      WHERE b.malzeme_id = $2 AND b.statu_id IS NOT DISTINCT FROM $3::int AND b.kalite_durumu = 'red' AND b.miktar > 0 AND p.uretim_emri_id = ANY($1::int[]) AND NOT ${HATALI_LOTU('b.parti_id')}`,
+    [emirler, malzemeId, statuId]))[0]!.m;
 // 5383: verilen retle reddedilirken uygunsuzluktan çekilmiş parça ve ret kalkınca uygunsuzluğa geri verilmişi.
 export interface ReddeCekilen { id: number; partiId: number; statuId: number | null; uretimEmriId: number | null; miktar: string }
 export const reddeCekilenler = (db: Db, konumId: number, partiIdler: readonly number[], ret: string): Promise<ReddeCekilen[]> =>
