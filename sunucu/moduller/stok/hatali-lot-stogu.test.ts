@@ -59,13 +59,13 @@ describe('stok: hatalı lot kendi stoğunu taşır (gerçek PostgreSQL)', () => 
     });
   }
 
-  test('H3 iki girdili ve kesirli: lotun malzemesi miktarıyla ayrılır, lot dışı girdi yerinde kalır; son parça da hatalıysa lot kapanmaz', async () => {
+  test('H3 iki girdili ve kesirli: lotun malzemesi ve aynı operasyonun öteki girdisi miktarıyla birlikte ayrılır (5713); son parça da hatalıysa lot kapanmaz', async () => {
     const x = await kur({ adet: 4, girdiler: ['0.25', '2'] });
     await basla(x.e, x.lot.id);
     await say(x.e, 3, x.lot.id);
     const h = await hatali(x.e, 1, x.lot);
-    assert.equal(await lotStogu(x, h.hLot!), 'A/hm1/-/karar_bekliyor=0.25');
-    assert.ok((await stok(x)).includes('A/hm2/-/serbest=2'));
+    assert.equal(await lotStogu(x, h.hLot!), 'A/hm1/-/karar_bekliyor=0.25 A/hm2/-/karar_bekliyor=2');
+    assert.ok(!(await stok(x)).includes('A/hm2/-/serbest'));
     await defterTutar(x);
   });
 

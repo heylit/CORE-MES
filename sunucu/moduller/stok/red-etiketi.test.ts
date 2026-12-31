@@ -112,10 +112,11 @@ describe('reddedilen hatalı parçanın etiketi (5678; gerçek PostgreSQL)', () 
     await y.basla(x.e, x.lot.id);
     const h = await y.hatali(x.e, 5, x.lot);
     const satirlar = await y.o().vt.tx(async (db) => {
-      await payGeriKoy(db, y.kisiler.get('yonetici')!, h.hLot!.id, { id: x.lot.id, lotNo: x.lot.lotNo, uretimEmriId: x.e, malzemeId: x.mm });
+      // Karar, parçayı lotun bugünkü numarasına döndürür.
+      await payGeriKoy(db, y.kisiler.get('yonetici')!, h.hLot!.id, { ...h.lot, uretimEmriId: x.e, malzemeId: x.mm });
       return islemdeKalitesiDegisenler(db);
     });
-    assert.deepEqual(satirlar.map((s) => [s.lotNo, s.kaliteDurumu]), [[x.lot.lotNo, 'serbest']]);
+    assert.deepEqual(satirlar.map((s) => [s.lotNo, s.kaliteDurumu]), [[h.lot.lotNo, 'serbest']]);
   });
 
   // Listenin sınırı 500 kayıttır (uretim-emirleri HATALI_LISTE_SINIRI); test listeyi doldurduğu için sondadır.

@@ -5,6 +5,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { AYRILAN_REDDI, ayrilanReddiAciklamasi } from '../../red-paylari-kurallar.ts';
 import { TESLIM_SECIMI } from '../ortak/sorgular.ts';
 import type { TeslimHam } from '../teslim/sorgular.ts';
+import { BIRLIKTE_TUTULDU } from '../../hatali-pay-kurallar.ts';
 
 // 4620: üretim lotu = numaralı refakat partisi (lot_no dolu). Eski kartlar (lot_no boş) bu listeye girmez.
 export interface UretimLotuHam {
@@ -296,11 +297,12 @@ export const lotunHataliKaydi = async (db: Db, lotId: number): Promise<number | 
   (await db.tek<{ id: number | null }>('SELECT hatali_kaydi_id AS id FROM stok_refakat_partisi WHERE id = $1', [lotId]))?.id ?? null;
 // 5349: -H'deki payın ayrıldığı yer ve kalite, kalite başına ilki; bölünen -H'de zincirin başındaki ayırma. Kaynak ucu, zincirin dışından gelen ilk transferdir; ilk
 // satır ilk ayrılanındır, pay o an iki kaliteden alındıysa kötüsününki: dönen parça kararsız serbest kalmaz.
-export const hataliPayiKokeni = (db: Db, lotId: number): Promise<{ malzemeId: number; statuId: number | null; konumId: number; kalite: KaliteDurumu }[]> =>
+export const hataliPayiKokeni = (db: Db, lotId: number): Promise<{ malzemeId: number; statuId: number | null; konumId: number; kalite: KaliteDurumu; partiId: number; lotId: number | null; takilan: boolean }[]> =>
   db.sorgu(`WITH RECURSIVE z(id) AS (
       SELECT $1::int UNION SELECT r.bolunen_refakat_partisi_id FROM z JOIN stok_refakat_partisi r ON r.id = z.id WHERE r.bolunen_refakat_partisi_id IS NOT NULL),
     p AS (SELECT id FROM stok_parti WHERE refakat_partisi_id IN (SELECT id FROM z))
-    SELECT h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", h.kaynak_konum_id AS "konumId", h.kaynak_kalite_durumu AS kalite
+    SELECT h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", h.kaynak_konum_id AS "konumId", h.kaynak_kalite_durumu AS kalite, h.parti_id::int AS "partiId",
+           (SELECT k.refakat_partisi_id::int FROM stok_parti k WHERE k.id = h.parti_id) AS "lotId", coalesce(h.aciklama LIKE '%${BIRLIKTE_TUTULDU}', false) AS takilan
       FROM (SELECT DISTINCT ON (h.malzeme_id, h.hedef_statu_id, h.kaynak_kalite_durumu) h.* FROM stok_hareketi h WHERE h.tur = 'transfer' AND h.hedef_parti_id IN (SELECT id FROM p) AND h.parti_id NOT IN (SELECT id FROM p)
      ORDER BY h.malzeme_id, h.hedef_statu_id, h.kaynak_kalite_durumu, h.zaman, h.id) h
      ORDER BY h.zaman, array_position(ARRAY['red', 'karar_bekliyor', 'sartli', 'serbest'], h.kaynak_kalite_durumu), h.id`, [lotId]);
@@ -376,7 +378,7 @@ export const hataliPayYerleri = (db: Db, kayitIdler: readonly number[]): Promise
 // Reddedilmiş ve kendi lotunda duran payı bu konumda olan kayıtlar.
 export const konumdakiRedKayitlar = async (db: Db, konumId: number): Promise<number[]> => (await db.sorgu<{ id: number }>(
   `SELECT DISTINCT r.hatali_kaydi_id::int AS id FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
-    WHERE b.konum_id = $1 AND b.miktar > 0 AND b.kalite_durumu = 'red' AND r.kalite_karari = 'red' AND r.hatali_kaydi_id IS NOT NULL ORDER BY 1`, [konumId])).map((x) => x.id);
+    WHERE b.konum_id = $1 AND p.malzeme_id = r.malzeme_id AND b.miktar > 0 AND b.kalite_durumu = 'red' AND r.kalite_karari = 'red' AND r.hatali_kaydi_id IS NOT NULL ORDER BY 1`, [konumId])).map((x) => x.id);
 // Lotun, kararından sonra yola çıkmış ve alınmamış teslimleri (kararTeslimKimligi).
 export const kararYoldakiTeslimler = (db: Db, kayitId: number, lotId: number): Promise<TeslimHam[]> =>
   db.sorgu(`${TESLIM_SECIMI} WHERE t.durum = 'yolda' AND starts_with(t.kaynak_kimligi, 'karar:' || $1::int || ':')
@@ -386,7 +388,8 @@ export const reworkLotuBul = async (db: Db, kayitId: number): Promise<number | n
       WHERE r.hatali_kaydi_id = $1 ORDER BY s.id LIMIT 1`, [kayitId]))?.id ?? null;
 // Kararlı kaydın parçası: kararın açtığı son teslim ile parçayı taşıyan lotun (reworkte -W, redde -H) durduğu yer. Kabulde -H boştur, yer yoktur.
 // 5678: lotun (r) kırmızısından parça bırakıldı: uygunsuzluk serbest ya da şartlı bıraktı. Sonradan yeniden kırmızı olsa da hatalı kaydın reddi değildir.
-export const REDDI_BOZULDU = `EXISTS (SELECT 1 FROM stok_hareketi q JOIN stok_parti qp ON qp.id = q.parti_id WHERE qp.refakat_partisi_id = r.id
+// Parçaya takılan malzemenin sökülüp bırakılması kaydın reddini bozmaz (5713).
+export const REDDI_BOZULDU = `EXISTS (SELECT 1 FROM stok_hareketi q JOIN stok_parti qp ON qp.id = q.parti_id WHERE qp.refakat_partisi_id = r.id AND qp.malzeme_id = r.malzeme_id
               AND q.kaynak_kalite_durumu = 'red' AND q.hedef_konum_id IS NOT NULL AND q.hedef_kalite_durumu IS DISTINCT FROM 'red')`;
 export interface KararSonrasiYer {
   kayitId: number; konumAd: string | null; istasyonId: number | null; teslimNo: string | null; teslimId: number | null; reddiBozuldu: boolean; teslimDurumu: string | null; hedefAd: string | null; hedefIstasyonId: number | null; kaynakAd: string | null; kaynakIstasyonId: number | null;
@@ -399,7 +402,7 @@ export const kararSonrasiYerler = (db: Db, kayitIdler: readonly number[]): Promi
        LEFT JOIN LATERAL (SELECT w.id, w.uretim_emri_id FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi w ON w.id = s.alt_refakat_partisi_id
           WHERE s.ust_refakat_partisi_id = r.id AND s.tur = 'rework' ORDER BY s.id LIMIT 1) w ON true
        LEFT JOIN LATERAL (SELECT b.konum_id FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id AND b.miktar > 0
-          WHERE p.refakat_partisi_id = COALESCE(w.id, r.id) ORDER BY b.id LIMIT 1) y ON true
+          WHERE p.refakat_partisi_id = COALESCE(w.id, r.id) ORDER BY p.malzeme_id = r.malzeme_id DESC, b.id LIMIT 1) y ON true
        LEFT JOIN stok_konum k ON k.id = y.konum_id
        LEFT JOIN LATERAL (SELECT x.id, x.no, x.durum, x.hedef_konum_id, x.kaynak_konum_id FROM stok_teslim x
           WHERE x.uretim_emri_id IN (r.uretim_emri_id, w.uretim_emri_id) AND x.durum IN ('yolda', 'teslim') AND starts_with(x.kaynak_kimligi, 'karar:' || r.hatali_kaydi_id || ':') ORDER BY x.id DESC LIMIT 1) t ON true
