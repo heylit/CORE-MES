@@ -1585,6 +1585,7 @@ export const EK_ADIM_BASLAMIS = 'Ek adım yalnız başlamamış adımların ön�
 export const EK_ADIM_OP = 'Op numarası emirde tekil ve önceki ile sonraki adımın op numaraları arasında olmalı.';
 export const EK_ADIM_ROTA = 'Rotadan gelen adım koldan çıkarılmaz.';
 export const EK_ADIM_KALDIR_BASLAMIS = 'Yalnız başlamamış ek adım çıkarılır.';
+export const EK_ADIM_KALDIR_SON = 'Bu ek iş alt parçanın son işi ve önündeki iş başlamış; çıkarılırsa yapılan parça montaja geçemez. Ek işi sayarak bitirin.';
 export const BIRLESME_PLANI_KOLDA = 'Birleşme planı yalnız bölünmüş partide (kolda) olur.';
 // Dağıtılmış ana emir üretmez: ona katılan parti kalan adımları görmeden kapanırdı.
 export const BIRLESME_UST_KAYIT = 'Ana emir partilere dağıtıldı, kendisi üretmez; parti ona katılamaz, adımlarını kendisi bitirir.';

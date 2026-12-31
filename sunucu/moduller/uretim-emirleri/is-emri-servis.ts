@@ -117,6 +117,7 @@ import {
   DAGITIM_ACIK_KOL,
   DUZENLE_BEKLEYENDE,
   type DisZincirAdimi,
+  EK_ADIM_KALDIR_SON,
   EK_ADIM_OP,
   EMIR_TESLIM_BAGLI,
   EMIR_YOK,
@@ -3062,7 +3063,7 @@ async function ekAdimKoy(db: Db, kol: UstEmirSatiri, ek: EkAdim, tipler: Set<num
   if (ihlal !== null) throw cakisma(ihlal);
   const girdi: IsEmriGirdisi = {
     sira: 1, opNo: ek.opNo, ad: ek.ad, operasyonTipiId: ek.operasyonTipiId, kaynak: ek.kaynak, ayarSuresiDk: ek.ayarSuresiDk, birimSureDk: ek.birimSureDk,
-    terminGun: ek.terminGun, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+    terminGun: ek.terminGun, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], dugum: await ekIsinDugumu(db, kol.id, ek.oncekiOpNo, kendi),
   };
   girdiDenetle([girdi]);
   await adimiYerineKoy(db, kol.id, kendi, ek.oncekiOpNo, async (sira) => ({ ...(await yaziyaCevir(db, girdi, sira, tipler)), tur: ek.tur, ekAciklama: ek.aciklama }));
@@ -3463,6 +3464,26 @@ async function eklenenDugumu(db: Db, emirId: number, oncekiOpNo: number | null, 
   return d === undefined ? null : { ad: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani };
 }
 
+// 5773: elle eklenen iş de önündeki işin parçasındadır. Alt parçanın son işi başlamışsa (fasona gidiş de başlatır) çıkardığı parça bitmiş
+// alt parça olarak stoktadır; arkasına giren iş düğüm alırsa o parçayı ara statüde arar ve bulamaz, bu yüzden düğümsüz kalır (4297 gibi).
+async function ekIsinDugumu(db: Db, emirId: number, oncekiOpNo: number | null, kendi: readonly IsEmriSatiri[]): Promise<IsEmriGirdisi['dugum']> {
+  const dugumler = await s.dugumleriGetir(db, [emirId]);
+  // Başa giren iş bütün dalların öncülü olur; dallar ayrı parçalarınsa hiçbirinin değildir.
+  if (oncekiOpNo === null && new Set(dugumler.filter((d) => (kendi.find((i) => i.id === d.isEmriId)?.onculler ?? []).length === 0).map((d) => d.dugum)).size > 1) return null;
+  const onceki = kendi.find((i) => i.opNo === oncekiOpNo);
+  if (onceki !== undefined && onceki.durum !== 'bekliyor' && dugumler.some((d) => d.isEmriId === onceki.id && d.dugumSonu)) return null;
+  return eklenenDugumu(db, emirId, oncekiOpNo, kendi);
+}
+
+// 5773: alt parçanın son işi olan ek iş, önündeki iş başladıktan sonra çıkarılmaz: önündekinin çıkardığı parça ara statüdedir, bitmiş alt parçaya
+// ancak bu işin sayımıyla geçer.
+async function altParcaninSonIsiMi(db: Db, emirId: number, i: IsEmriSatiri, kendi: readonly IsEmriSatiri[]): Promise<boolean> {
+  const dugumler = await s.dugumleriGetir(db, [emirId]);
+  const bu = dugumler.find((d) => d.isEmriId === i.id);
+  if (bu?.dugumSonu !== true) return false;
+  return kendi.some((o) => o.durum !== 'bekliyor' && (i.onculler ?? []).some((x) => x.id === o.id) && dugumler.some((d) => d.isEmriId === o.id && d.dugum === bu.dugum));
+}
+
 export async function adimlariKoy(db: Db, kisiId: number, emirId: number, oncekiOpNo: number | null, adimlar: readonly EklenenAdim[]): Promise<number[]> {
   const tipler = await tipKimlikleri(db);
   const idler: number[] = [];
@@ -3698,6 +3719,7 @@ export async function ekAdimKaldir(db: Db, kullanici: Kullanici, id: number, g: 
   if (ihlal !== null) throw cakisma(ihlal);
   const kalan = [...kendi].sort((a, b) => a.sira - b.sira).filter((i) => i.opNo !== g.opNo);
   const silinen = kendi.find((i) => i.opNo === g.opNo);
+  if (silinen !== undefined && await altParcaninSonIsiMi(db, id, silinen, kendi)) throw cakisma(EK_ADIM_KALDIR_SON);
   await s.kollariKilitle(db, id);
   if (silinen !== undefined) await bekleyeniSil(db, silinen.id);
   for (const [n, i] of kalan.entries()) if (i.sira !== n + 1) await s.isEmriSirasiYaz(db, i.id, n + 1);
