@@ -95,6 +95,15 @@ const gonderilebilir = (d: Durum, e: Emir, i: Is): number => {
   const kendisinin = d.bakiyeler.filter((b) => b.istasyonId === o.istasyonId && b.statuId === statu && b.kalite === 'serbest').flatMap((b) => b.sahipler).filter((x) => aile.has(x.emirId)).reduce((t, x) => t + x.miktar, 0);
   return Math.floor(Math.min(duran - baskasinin, kendisinin) / PARCA_BASI);
 };
+// Payından çok sayan işin fazlası lotsuz eksi yazar. Ürün onu, ailede operasyonu son bitiren iş bitince üst işin duran parçasıyla kapatır (5785): önce
+// kapatsa üst işin sayacağı parçayı alırdı. Toplamda çıkandan çok sayılmışsa eksi bununla açıklanmaz.
+export function kardesiBekleyenEksi(d: Durum, emirId: number, statuId: number | null): boolean {
+  const e = d.emirler.find((x) => x.id === emirId);
+  const cikanOp = d.statuler.find((x) => x.id === statuId)?.opNo;
+  const i = e?.isler.find((x) => cikanOp !== undefined && x.opNo > cikanOp);
+  if (e === undefined || i === undefined || i.islenen <= e.adet) return false;
+  return ailesi(d, e).some((k) => k.id !== e.id && k.isler.some((x) => x.opNo === i.opNo && x.durum !== 'tamam' && x.durum !== 'iptal') && k.durum !== 'iptal') && oncekindenCikan(d, e, i) >= adimdaIslenen(d, e, i);
+}
 // Sayılacak parçası dururken bitirilen iş; sonraki adımlar parça bekler.
 export const eksikBitenler = (d: Durum): { e: Emir; i: Is }[] => isler(d, (i, e) => i.durum === 'tamam' && i.fasonFirmaId === null && kalan(d, e, i) >= 1);
 // Emir böyle bitince sayılmayan parçası istasyonda kalır ve kimsenin olur (ana emir no, en çok adet).

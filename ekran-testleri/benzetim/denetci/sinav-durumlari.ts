@@ -65,6 +65,12 @@ function kartliRota(v: OrnekVeri, revizyonId: number, ...operasyonlar: number[])
     ekle(v, 'rota_adim_ciktisi', { adim_id: i + 1, cikti_malzeme_id: 3 });
   }
 }
+// Biten emrin OP 10'u 9 adet sayıldı; OP 20'de ayrılan hurdanın hammaddesi tornadan, statüsüz çıktı.
+function hamdanHurda(v: OrnekVeri): void {
+  yaz(v, 'uretim_sayimi', 1, { adet: 9 });
+  for (const id of [5, 6]) yaz(v, 'stok_hareketi', id, { miktar: 22.5 });
+  yaz(v, 'stok_hareketi', 8, { kaynak_konum_id: 3, kaynak_statu_id: null });
+}
 // Biten emrin 1 adetlik kolu birleşmeden iptal edildi ya da sürüyor; taşlamada duran parça sayısı verilir.
 function iptalKolunParcasi(v: OrnekVeri, duran: number, durum = 'iptal'): void {
   ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-1/3', malzeme_no: 2, adet: 1, durum, ust_emir_id: 1 });
@@ -485,6 +491,19 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       yaz(v, 'stok_bakiye', 1, { miktar: 5 });
     },
     yanan: { K4: [b('emir BNZ-1, OP 10, BNZ-HAM', '25 (10 adet x 2.5)', '30')] },
+  },
+  {
+    ad: 'K3: OP 10 9 adetle bitirildi, OP 20 parçası hurda oldu ve hammaddeden harcandı (5739); harcama K4 değildir',
+    boz(v) { hamdanHurda(v); },
+    yanan: { K3: [b('emir BNZ-1, OP 20', 'en çok giren 9', '10 (sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)')] },
+  },
+  {
+    ad: 'K3, K4: aynı işte OP 10 sürüyor; sayılacak parça varken hurda hammaddeden düştü',
+    boz(v) { hamdanHurda(v); yaz(v, 'uretim_emirleri_is_emri', 11, { durum: 'calisiyor' }); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 20', 'en çok giren 9', '10 (sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)')],
+      K4: [b('emir BNZ-1, OP 10, BNZ-HAM', '22.5 (9 adet x 2.5)', '25')],
+    },
   },
   {
     ad: 'K4: emre elle verilen fazla malzeme ihlal değildir (K-1 a)',

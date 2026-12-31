@@ -7,7 +7,7 @@ import { BOZMALAR, bozulmus } from './bozmalar.ts';
 import { diziCoz, kayitliDiziler } from './diziler.ts';
 import type { Durum } from './durum.ts';
 import { DEPO_ISLEMLERI } from './depo-islemleri.ts';
-import { ISLEMLER, sayilmadanBiten, adimIstegi } from './islemler.ts';
+import { ISLEMLER, kardesiBekleyenEksi, sayilmadanBiten, adimIstegi } from './islemler.ts';
 import { beklenenFark, yeriDegisen } from './karsilik.ts';
 import { kopyaVtAc } from './kopya.ts';
 import { sunucuHatasiMi } from './kosucu.ts';
@@ -105,6 +105,18 @@ describe('Zorlama üreticisi', () => {
     const biten = { durum: 'tamam', saglam: 3, islenen: 3 };
     assert.equal(ustunSayacagi([is(32, 20, biten), is(33, 30, biten)]), 5);
     assert.equal(ustunSayacagi([is(33, 30, biten)]), 2);
+  });
+
+  test('payından çok sayan kolun eksisi, üst iş operasyonu bitirene kadar açıklanır; toplam çıkanı aşarsa açıklanmaz (5785)', () => {
+    const eksi = (ust: Partial<ReturnType<typeof is>>, kolSaydigi: number): boolean => {
+      const d = durum();
+      d.emirler = [
+        { id: 1, no: 'E1', adet: 9, durum: 'basladi', surum: 1, ustId: null, birlestigiId: null, isler: [is(11, 10, { durum: 'tamam', saglam: 10, islenen: 10 }), is(12, 20, ust)] },
+        { id: 3, no: 'E1/1', adet: 1, durum: 'basladi', surum: 1, ustId: 1, birlestigiId: null, isler: [is(32, 20, { durum: 'calisiyor', saglam: kolSaydigi, islenen: kolSaydigi })] },
+      ];
+      return kardesiBekleyenEksi(d, 3, 100);
+    };
+    assert.deepEqual([eksi({}, 2), eksi({}, 1), eksi({ durum: 'tamam', saglam: 8, islenen: 8 }, 2), eksi({ durum: 'calisiyor', saglam: 9, islenen: 9 }, 2)], [true, false, false, false]);
   });
 
   test('biten emirde sayılmayan parça emir başına, operasyonların en çoğuyla söylenir; süren emirde söylenmez', () => {
