@@ -55,7 +55,8 @@ export interface GeceGirdisi {
   // Bu gece satırları okunmayan malzemeler: onlara geçen bilinmeyen ertesi geceye saklanır.
   bakilmayan?: ReadonlySet<number>;
 }
-export interface GeceSonucu { farklar: GeceFarki[]; bilinen: BilinenSatir[]; bilinmeyen: Map<number, bigint>; acik: AcikSatir[] }
+// donusumden: kaydı olmayan girdiden doğduğu için nedeni bilinen sayılan ürün. Girdinin kaydı aynı gün eksik kalmışsa fark burada görünmez, adedi ayrıca yazılır.
+export interface GeceSonucu { donusumden: bigint; farklar: GeceFarki[]; bilinen: BilinenSatir[]; bilinmeyen: Map<number, bigint>; acik: AcikSatir[] }
 
 // Bilinen açık parça önce kendi satırında aranır; satırından ayrılanı malzemenin başka satırında, ancak oraya aynı lotlardan giren miktar kadar.
 function acikSatirlar(satirlar: readonly GeceSatiri[], g: NonNullable<GeceGirdisi['acik']>): Map<string, bigint> {
@@ -101,6 +102,7 @@ export function hataliPaylari(h: { kayit: string; adet: number; lotAdedi: number
 
 export function geceFarklari(g: GeceGirdisi): GeceSonucu {
   const farklar: GeceFarki[] = [], bilinen: BilinenSatir[] = [], bilinmeyen = new Map<number, bigint>();
+  let donusumden = 0n;
   const onceki = new Map((g.onceki?.satirlar ?? []).map((s) => [yerNo(s), s]));
   const giren = (yol: OlaysizGiris['yol']): ReadonlyMap<string | number, bigint> => topluca(g.girisler.filter((x) => x.yol === yol), yerNo, (x) => x.miktar);
   const olaysizlar = giren('olaysiz'), tasinanlar = giren('tasima'), donusenler = giren('donusum'), donenler = giren('donen');
@@ -126,7 +128,9 @@ export function geceFarklari(g: GeceGirdisi): GeceSonucu {
       const tasinan = enAz(enAz(e.kalan, tasinanlar.get(e.no) ?? 0n), sifirdan(ayrilan));
       ekle(tasinan);
       ayrilan -= tasinan;
-      ekle(enAz(e.kalan, donusenler.get(e.no) ?? 0n));
+      const donusen = enAz(e.kalan, donusenler.get(e.no) ?? 0n);
+      ekle(donusen);
+      if (!ilk) donusumden += donusen;
       kayitsizGiren -= once - e.kalan - tasinan;
       if (ilk) ekle(e.kalan);
       const { s } = e, yer: GeceYeri = { malzemeId, konumId: s.konumId, partiId: s.partiId, statuId: s.statuId, kalite: s.kalite };
@@ -170,7 +174,7 @@ export function geceFarklari(g: GeceGirdisi): GeceSonucu {
   for (const h of g.hatalilar) {
     if (h.pay !== h.dilim) farklar.push({ tur: 'hatali-adedi', yer: null, malzemeId: h.malzemeId, kayit: h.kayit, stokta: h.pay, kayitta: h.dilim, miktar: h.pay > h.dilim ? h.pay - h.dilim : h.dilim - h.pay });
   }
-  return { farklar, bilinen, bilinmeyen, acik };
+  return { donusumden, farklar, bilinen, bilinmeyen, acik };
 }
 
 // ---- Kapanış ---------------------------------------------------------------------------------------------------------------

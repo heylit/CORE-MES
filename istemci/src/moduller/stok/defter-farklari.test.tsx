@@ -232,7 +232,7 @@ describe('Tutulan parçaların kaydı (5563)', () => {
   type Sonuc = NonNullable<TutanKaydiKarti['sonuc']>;
   const SONUC: Sonuc = {
     durum: 'temiz', artArda: 3, gece: 5, kapanis: { esit: 4, kismi: 1, aciklanan: 0, bekleyen: 0, fark: 0, karsilastirilamadi: 0, birakmayan: 2 }, bekleyenKapanis: 0,
-    bakilanParca: '1240.000', kayitli: '1200.000', partisiz: '0.000', onceden: '38.000', olaysiz: '2.000', islenemeyen: 0, yutulan: 0, turler: [], farkSayisi: 0, farklar: [],
+    bakilanParca: '1240.000', kayitli: '1200.000', partisiz: '0.000', onceden: '38.000', olaysiz: '2.000', takaslanan: '0.000', donusumden: '0.000', islenemeyen: 0, yutulan: 0, turler: [], farkSayisi: 0, farklar: [],
   };
   const goster = (tutanKaydi: TutanKaydiKarti | null) => { sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, { ...LISTE, tutanKaydi }) }); ac('/stok/defter-farklari'); };
   const kart = async () => (await screen.findByText(/^Tutulan parçaların kaydı/)).closest('section')!;
@@ -248,8 +248,15 @@ describe('Tutulan parçaların kaydı (5563)', () => {
     expect(satir(k, 'Tutulan parça')).toEqual(['Stokta: 1.240', 'Kaydı olan: 1.200', 'Lotsuz: 0']);
     expect(satir(k, 'Kaydı olmayan, nedeni bilinen')).toEqual(['Kayıttan önce tutulmuş: 38', 'Sayımla ya da önceki kararla gelmiş: 2']);
     expect(satir(k, 'Açıklanamayan fark')).toEqual(['Fark: 0']);
+    expect(within(k).queryByText('Ayrıca sayılan')).toBeNull();
     expect(within(k).queryByRole('button')).toBeNull();
     expect(k.textContent).not.toMatch(/dilim|gölge|tutan-|undefined|null/i);
+  });
+  it('fark sayılmayan ama bakılacak parça ayrı satırda, yalnız varsa yazılır', async () => {
+    goster(gece({ donusumden: '3.000' }));
+    const k = await kart();
+    expect(satir(k, 'Ayrıca sayılan')).toEqual(['Kaydı olmayan girdiden doğan: 3']);
+    expect(within(k).getByText('Açıklanamayan fark yok')).toBeTruthy();
   });
   it('farkın yerini ve iki miktarını yazar; malzemesi olmayan fark da okunur', async () => {
     goster(gece({

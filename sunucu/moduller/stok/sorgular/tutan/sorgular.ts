@@ -250,11 +250,11 @@ export interface GeceKapanisi { olayId: number; satirlar: { konum: number; parti
 export const geceMalzemeYaz = (db: Db, m: { gun: string; malzemeId: number; sonuc: 'islendi' | 'atlandi' | 'dustu'; sureMs: number; sayilar: object; kapanislar: readonly GeceKapanisi[] }): Promise<unknown> => db.sorgu(
   'INSERT INTO stok_tutan_gece_malzeme (gun, malzeme_id, sonuc, sure_ms, sayilar, kapanislar) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)',
   [m.gun, m.malzemeId, m.sonuc, Math.max(0, Math.round(m.sureMs)), JSON.stringify(m.sayilar), JSON.stringify(m.kapanislar)]);
-export interface MalzemeToplami { malzemeId: number; tutmayaniBirakti: string; bilinmeyeniBirakti: string; oncedenBilinmeyen: string; tutanHareket: number }
+export interface MalzemeToplami { malzemeId: number; tutmayaniBirakti: string; bilinmeyeniBirakti: string; oncedenBilinmeyen: string; takaslanan: string; tutanHareket: number }
 // Malzemenin en son karşılaştırıldığı geceden sonra işlenenler; satırı yazılamadan yarıda kalmış gecenin işledikleri de içindedir.
 // son: o gecenin gördüğü son işleme satırı; kalanlar: son gece karşılaştırılamamış malzemelerin daha eski yeri.
 export const islenenToplamlari = (db: Db, g: { son: number; kalanlar: readonly { m: number; islenen: number }[] }): Promise<MalzemeToplami[]> => db.sorgu(
-  `SELECT malzeme_id AS "malzemeId", sum((sayilar->>'tutmayaniBirakti')::numeric)::text AS "tutmayaniBirakti", sum((sayilar->>'bilinmeyeniBirakti')::numeric)::text AS "bilinmeyeniBirakti", sum((sayilar->>'oncedenBilinmeyen')::numeric)::text AS "oncedenBilinmeyen", sum((sayilar->>'tutanHareket')::int)::int AS "tutanHareket"
+  `SELECT malzeme_id AS "malzemeId", sum((sayilar->>'tutmayaniBirakti')::numeric)::text AS "tutmayaniBirakti", sum((sayilar->>'bilinmeyeniBirakti')::numeric)::text AS "bilinmeyeniBirakti", sum((sayilar->>'oncedenBilinmeyen')::numeric)::text AS "oncedenBilinmeyen", COALESCE(sum((sayilar->>'takaslanan')::numeric), 0)::text AS takaslanan, sum((sayilar->>'tutanHareket')::int)::int AS "tutanHareket"
      FROM stok_tutan_gece_malzeme g LEFT JOIN unnest($2::int[], $3::bigint[]) k (m, islenen) ON k.m = g.malzeme_id
     WHERE sonuc = 'islendi' AND g.id > COALESCE(k.islenen, $1::bigint) GROUP BY 1`, [g.son, g.kalanlar.map((k) => k.m), g.kalanlar.map((k) => k.islenen)]);
 export const sonIslemeNo = async (db: Db): Promise<number> => (await db.tek<{ id: number }>('SELECT COALESCE(max(id), 0)::float8 AS id FROM stok_tutan_gece_malzeme'))!.id;

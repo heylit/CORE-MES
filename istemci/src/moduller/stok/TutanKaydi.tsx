@@ -37,6 +37,7 @@ function Farklar({ sonuc: { farklar, farkSayisi } }: { sonuc: Sonuc }) {
 function satirlar(s: Sonuc): Satir[] {
   const { kapanis: k } = s, bakilan = Object.values(k).reduce((t, x) => t + x, 0);
   const dolu = (l: readonly (readonly [string, number])[]): (readonly [string, number])[] => l.filter(([, sayi]) => sayi > 0);
+  const ayrica = ([['Başka işin reddiyle yer değiştiren', s.takaslanan], ['Kaydı olmayan girdiden doğan', s.donusumden]] as const).filter(([, m]) => Number(m) > 0).map(([ad, m]) => [ad, miktarMetni(m)] as const);
   return [
     { ad: 'Art arda farksız gece', not: 'Bakılacak parçası olmayan gece sayılmaz.', sayac: null, parcalar: [['Gece', s.artArda], ['Bakılan gece', s.gece]] },
     {
@@ -48,6 +49,7 @@ function satirlar(s: Sonuc): Satir[] {
     },
     { ad: 'Tutulan parça', sayac: null, parcalar: [['Stokta', miktarMetni(s.bakilanParca)], ['Kaydı olan', miktarMetni(s.kayitli)], ['Lotsuz', miktarMetni(s.partisiz)]] },
     { ad: 'Kaydı olmayan, nedeni bilinen', not: 'Hata değildir.', sayac: null, parcalar: [['Kayıttan önce tutulmuş', miktarMetni(s.onceden)], ['Sayımla ya da önceki kararla gelmiş', miktarMetni(s.olaysiz)]] },
+    ...(ayrica.length === 0 ? [] : [{ ad: 'Ayrıca sayılan', not: 'Stok adedi doğrudur.', sayac: null, parcalar: ayrica }]),
     {
       ad: 'Açıklanamayan fark', sayac: null, parcalar: s.turler.length === 0 ? [['Fark', 0]] : s.turler.map((t) => [TURLER[t.tur], miktarMetni(t.miktar)] as const),
       ek: s.farklar.length > 0 && <Farklar sonuc={s} />,

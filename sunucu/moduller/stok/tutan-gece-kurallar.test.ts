@@ -53,6 +53,9 @@ describe('5563 gece farkları', () => {
     assert.deepEqual(fark({ onceki, satirlar: [satir(1n, 0n), satir(4n, 0n, { konumId: 11 })], girisler: [tasindi] }), [['kayitsiz', 1n]]);
     // Kayıttan önceki malzemeden yapılan ürün ve geri dönen çıkış.
     assert.deepEqual(fark({ satirlar: [satir(2n, 0n)], girisler: [giris('donusum', 2n)] }), []);
+    // Fark değildir ama girdisinin kaydı aynı gün eksik kalmış olabilir: adedi ayrıca yazılır; ilk gecede sayılmaz.
+    const dogan = { ...BOS, satirlar: [satir(2n, 0n)], girisler: [giris('donusum', 2n)] };
+    assert.deepEqual([geceFarklari(dogan).donusumden, geceFarklari({ ...dogan, onceki: null }).donusumden], [2n, 0n]);
     assert.deepEqual(fark({ satirlar: [satir(2n, 0n)], girisler: [giris('donen', 1n)] }), [['kayitsiz', 1n]]);
   });
   test('kayıttan önce tutulmuş parçanın bırakılması ve geri dönmesi açıklanır, fazlası açıklanmaz', () => {

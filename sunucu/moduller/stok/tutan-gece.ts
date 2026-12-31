@@ -37,7 +37,10 @@ interface SaklananFark extends Partial<SaklananYer> { tur: GeceFarki['tur']; kay
 interface SaklananKapanis { olay: number; sinif: KapanisSinifi; birakilan: string; fazla: string; az: string; aciklanan: string; bekleyen: string }
 interface GeceSayilari {
   bakilanSatir: number; bakilanParca: string; kayitli: string; partisiz: string; onceden: string; olaysiz: string; turler: Partial<Record<GeceFarki['tur'], { satir: number; miktar: string }>>;
-  farkSayisi: number; tutanHareket: number; malzeme: number; atlanan: number; dusen: number; kalan: number; islenmemis: number; yutulan: number; bekleyenKapanis: number; islemeMs: number; enUzunMs: number;
+  farkSayisi: number; tutanHareket: number; malzeme: number;
+  // Fark sayılmaz; kayıt kullanıma açılmadan önce bakılır.
+  takaslanan: string; donusumden: string;
+  atlanan: number; dusen: number; kalan: number; islenmemis: number; yutulan: number; bekleyenKapanis: number; islemeMs: number; enUzunMs: number;
 }
 const topla = (l: readonly bigint[]): bigint => l.reduce((t, x) => t + x, 0n);
 // Karşılaştırılamayan malzemeye bu gece geçen, onun önceki gecelerden kalanına eklenir.
@@ -62,9 +65,9 @@ export async function tutanGeceIsi(vt: Pick<Veritabani, 'tx' | 'okumaTx'>, gunlu
 }
 
 interface Isleme { malzeme: number; atlanan: number; dusen: number; kalan: number; islemeMs: number; enUzunMs: number }
-const BOS_SAYILAR = { hareket: 0, tutanHareket: 0, belirsiz: '0', tutmayaniBirakti: '0', bilinmeyeniBirakti: '0', oncedenBilinmeyen: '0', gecKalanTasima: 0, bakiyeyiAsan: 0 };
+const BOS_SAYILAR = { hareket: 0, tutanHareket: 0, belirsiz: '0', tutmayaniBirakti: '0', bilinmeyeniBirakti: '0', oncedenBilinmeyen: '0', takaslanan: '0', gecKalanTasima: 0, bakiyeyiAsan: 0 };
 const ozetSayilari = (o: IslemeOzeti): typeof BOS_SAYILAR => ({
-  hareket: o.hareket, tutanHareket: o.tutanHareket, belirsiz: bindenMetin(o.belirsiz), tutmayaniBirakti: bindenMetin(o.tutmayaniBirakti), bilinmeyeniBirakti: bindenMetin(o.bilinmeyeniBirakti), oncedenBilinmeyen: bindenMetin(o.oncedenBilinmeyen),
+  hareket: o.hareket, tutanHareket: o.tutanHareket, belirsiz: bindenMetin(o.belirsiz), tutmayaniBirakti: bindenMetin(o.tutmayaniBirakti), bilinmeyeniBirakti: bindenMetin(o.bilinmeyeniBirakti), oncedenBilinmeyen: bindenMetin(o.oncedenBilinmeyen), takaslanan: bindenMetin(o.takaslanan),
   gecKalanTasima: o.gecKalanTasima, bakiyeyiAsan: o.bakiyeyiAsan,
 });
 const kapanisPayi = (m: IslenenMalzeme): tutan.GeceKapanisi[] => m.kapanislar.map((k) => ({
@@ -142,7 +145,7 @@ async function karsilastir(db: Db, son: tutan.GeceHam | null, i: Isleme & { yutu
   const oncekiSatirlar: BilinenSatir[] = (eski?.satirlar ?? []).map((x) => ({ ...yeri(x), onceden: binde(x.once), olaysiz: binde(x.olaysiz) }));
   const { kapanislar, bekleyen, acilanlar } = await kapanislariKiyasla(db), acikYerler: AcikSatir[] = [...(eski?.acik ?? []).map((x) => ({ ...yeri(x), miktar: binde(x.miktar) })), ...acilanlar];
   const acikGirisler = acikYerler.length === 0 ? [] : (await tutan.serbesteGirenler(db, { son: enEski, partiler: [...new Set(acikYerler.flatMap((x) => x.partiId ?? []))] })).filter((x) => x.id > okunanSon(x.malzemeId));
-  const { farklar, bilinen, bilinmeyen, acik: acikKalan } = geceFarklari({
+  const { farklar, bilinen, bilinmeyen, donusumden, acik: acikKalan } = geceFarklari({
     onceki: eski === null ? null : { satirlar: oncekiSatirlar.filter((x) => bakilir(x.malzemeId)), bilinmeyen: new Map(eski.bilinmeyen.filter((x) => bakilir(x.m)).map((x) => [x.m, binde(x.miktar)])) },
     satirlar, girisler, ilkler: new Set([...kalanlar.values()].filter((k) => k.ilk).map((k) => k.m)), islenen: new Map(toplamlar.map((t) => [t.malzemeId, { tutmayaniBirakti: binde(t.tutmayaniBirakti), bilinmeyeniBirakti: binde(t.bilinmeyeniBirakti), oncedenBilinmeyen: binde(t.oncedenBilinmeyen) }])),
     acik: { bilinen: acikYerler.filter((x) => bakilir(x.malzemeId)), girisler: acikGirisler.map((x) => ({ ...x, miktar: binde(x.miktar) })) },
@@ -155,6 +158,7 @@ async function karsilastir(db: Db, son: tutan.GeceHam | null, i: Isleme & { yutu
   const sayilar: GeceSayilari = {
     bakilanSatir: tutulan.length, bakilanParca: bindenMetin(topla(tutulan.map((s) => (s.bakiye > 0n ? s.bakiye : 0n)))), kayitli: bindenMetin(kayitli), partisiz: bindenMetin(topla(tutulan.filter((s) => s.partiId === null).map((s) => s.bakiye))),
     onceden: bindenMetin(topla(bilinen.map((b) => b.onceden))), olaysiz: bindenMetin(topla(bilinen.map((b) => b.olaysiz))), turler, farkSayisi: farklar.length, tutanHareket,
+    takaslanan: bindenMetin(topla(toplamlar.map((t) => binde(t.takaslanan)))), donusumden: bindenMetin(donusumden),
     malzeme: i.malzeme, atlanan: i.atlanan, dusen: i.dusen, kalan: i.kalan, islenmemis: islenmemis.size, yutulan: i.yutulan, bekleyenKapanis: bekleyen, islemeMs: i.islemeMs, enUzunMs: i.enUzunMs,
   };
   const yazilan: SaklananFark[] = [];
@@ -207,7 +211,7 @@ export async function tutanKaydiKarti(db: Db, saat = GECE_IS_KARSILASTIRMA_SAATI
     zaman: son.bitis, guncel: son.gun === (await sorgular.geceGunu(db, saat)).gun,
     sonuc: {
       durum: son.durum satisfies GeceDurumu, artArda: artArdaTemiz(geceler), gece: geceler.length, kapanis, bekleyenKapanis: s.bekleyenKapanis,
-      bakilanParca: s.bakilanParca, kayitli: s.kayitli, partisiz: s.partisiz, onceden: s.onceden, olaysiz: s.olaysiz, islenemeyen: Math.max(s.atlanan + s.dusen + s.kalan, s.islenmemis), yutulan: s.yutulan,
+      bakilanParca: s.bakilanParca, kayitli: s.kayitli, partisiz: s.partisiz, onceden: s.onceden, olaysiz: s.olaysiz, takaslanan: s.takaslanan, donusumden: s.donusumden, islenemeyen: Math.max(s.atlanan + s.dusen + s.kalan, s.islenmemis), yutulan: s.yutulan,
       turler: Object.entries(s.turler).map(([tur, x]) => ({ tur: tur as GeceFarki['tur'], ...x })), farkSayisi: s.farkSayisi,
       farklar: farklar.map((f): TutanKaydiFarki => ({
         tur: f.tur, malzemeId: f.m ?? null, malzemeKod: kartlar.get(f.m ?? 0)?.kod ?? null, malzemeAd: kartlar.get(f.m ?? 0)?.ad ?? null, birim: kartlar.get(f.m ?? 0)?.birim ?? null,

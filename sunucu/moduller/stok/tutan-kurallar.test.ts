@@ -223,6 +223,33 @@ describe('tutulan parçanın dilimleri (5563)', () => {
     assert.deepEqual(donusumEslestir([beklenen], giris).map((d) => [d.girisHareketId, d.urunMiktari]), [[21, 1000n], [20, 2000n]]);
   });
 
+  const redli = (no: number, kayit: string, konumId = 1, ek: readonly Tutan[] = []): Dilim => ({ no, yer: yer('red', konumId), miktar: 2000n, isEmriId: null, bilinmiyor: false, tutanlar: [{ tur: 'lot_reddi', kayit, hukum: null, kaldirildi: false }, ...ek] });
+  const retKalkti = (kayitlar: readonly string[], uretimEmriId: number): TutanHareketi =>
+    h({ kaynak: yer('red'), hedef: yer('serbest'), miktar: 2000n, uretimEmriId, olaylar: kayitlar.map((kayit) => ({ olay: 'birak', tur: 'lot_reddi', kayit })) });
+  test('kolun kendi reddi yoksa üst işlerden en yakınının parçası gider', () => {
+    assert.deepEqual(ozet(hareketiIsle([redli(1, '5/L-1'), redli(2, '17/L-2')], retKalkti(['5/L-1', '17/L-2'], 18), 9).dilimler), ['red@1 2000 [5/L-1:acik]']);
+  });
+  test('kalkan reddin parçası başka lotta, alınanı akraba işin reddi tutuyor: tutanlar yer değiştirir ve ayrıca sayılır', () => {
+    const s = hareketiIsle([redli(1, '7/L-2'), redli(2, '5/L-1', 2)], retKalkti(['5/L-1'], 8), 9);
+    assert.deepEqual([ozet(s.dilimler), s.takaslanan, s.tutmayaniBirakti], [['red@2 2000 [7/L-2:acik]'], 2000n, 0n]);
+  });
+  test('değişim yalnız iki yanı da yalnız lot reddi tutuyorsa: yoksa kaydın tutmadığı bırakılmış sayılır', () => {
+    const baska: Tutan = { tur: 'uygunsuzluk', kayit: 'a', hukum: null, kaldirildi: false };
+    for (const l of [[redli(1, '7/L-2')], [redli(1, '7/L-2'), redli(2, '5/L-1', 2, [baska])], [redli(1, '7/L-2', 1, [baska]), redli(2, '5/L-1', 2)]]) {
+      const s = hareketiIsle(l, retKalkti(['5/L-1'], 8), 9);
+      assert.deepEqual([s.takaslanan, s.tutmayaniBirakti], [0n, 2000n]);
+    }
+  });
+  test('kısmi kararda kırmızıya bırakılacak parça ayrılırken reddin de tuttuğu ayrılır, yoksa yalnız kaydın tuttuğu', () => {
+    const hatali = (kayit: string): Tutan => ({ tur: 'hatali', kayit, hukum: null, kaldirildi: false }), ret: Tutan = { tur: 'lot_reddi', kayit: '5/L-1', hukum: null, kaldirildi: false };
+    const d = (no: number, tutanlar: readonly Tutan[]): Dilim => ({ no, yer: yer('karar_bekliyor'), miktar: 1000n, isEmriId: null, bilinmiyor: false, tutanlar });
+    const ayrilan = (kirmizi: boolean): string[] => ozet(hareketiIsle([d(1, [hatali('1')]), d(2, [ret, hatali('1')])], h({
+      kaynak: yer('karar_bekliyor'), hedef: { ...yer('karar_bekliyor', 2), partiId: 4 }, miktar: 1000n, olaylar: [{ olay: 'birak', tur: 'hatali', kayit: '1' }, { olay: 'tut', tur: 'hatali', kayit: '2' }], ...(kirmizi ? { kirmiziyaAyriliyor: true as const } : {}),
+    }), 9).dilimler);
+    assert.deepEqual([ayrilan(true), ayrilan(false)], [
+      ['karar_bekliyor@1 1000 [1:acik]', 'karar_bekliyor@2 1000 [2:acik,5/L-1:acik]'], ['karar_bekliyor@1 1000 [1:acik,5/L-1:acik]', 'karar_bekliyor@2 1000 [2:acik]'],
+    ]);
+  });
   test('bölünen işin kabulü iki reddi de anar: önce kendi reddinin parçası gider, sonra üst işinki', () => {
     const red = (no: number, kayit: string): Dilim => ({ no, yer: yer('red'), miktar: 2000n, isEmriId: null, bilinmiyor: false, tutanlar: [{ tur: 'lot_reddi', kayit, hukum: null, kaldirildi: false }] });
     const kabul = (miktar: bigint): TutanHareketi => h({ kaynak: yer('red'), hedef: yer('serbest'), miktar, uretimEmriId: 7, olaylar: (['5/L-1', '7/L-1-A'] as const).map((kayit) => ({ olay: 'birak', tur: 'lot_reddi', kayit })) });

@@ -3047,7 +3047,7 @@ export const tutanKaydiKarti = z.object({
     durum: z.enum(TUTAN_GECE_DURUMLARI), artArda: lotSayisi, gece: lotSayisi,
     // Bütün gecelerin kapanışları. esit: bütünü bırakıldı ve satır satır aynı; ölçüte yalnız o girer.
     kapanis: z.object({ esit: lotSayisi, kismi: lotSayisi, aciklanan: lotSayisi, bekleyen: lotSayisi, fark: lotSayisi, karsilastirilamadi: lotSayisi, birakmayan: lotSayisi }), bekleyenKapanis: lotSayisi,
-    bakilanParca: ondalikMetinSemasi, kayitli: ondalikMetinSemasi, partisiz: ondalikMetinSemasi, onceden: ondalikMetinSemasi, olaysiz: ondalikMetinSemasi, islenemeyen: lotSayisi, yutulan: lotSayisi,
+    bakilanParca: ondalikMetinSemasi, kayitli: ondalikMetinSemasi, partisiz: ondalikMetinSemasi, onceden: ondalikMetinSemasi, olaysiz: ondalikMetinSemasi, takaslanan: ondalikMetinSemasi, donusumden: ondalikMetinSemasi, islenemeyen: lotSayisi, yutulan: lotSayisi,
     turler: z.array(z.object({ tur: z.enum(TUTAN_FARK_TURLERI), satir: lotSayisi, miktar: ondalikMetinSemasi })), farkSayisi: lotSayisi, farklar: z.array(tutanKaydiFarki),
   }).nullable(),
 });

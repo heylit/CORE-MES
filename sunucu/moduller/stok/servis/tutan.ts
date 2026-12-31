@@ -73,8 +73,8 @@ export const sayimDonusumleriniYaz = (db: Db, cikislar: readonly DonusenCikis[],
   return golgede(db, async () => { for (const d of satirlar) await sorgular.donusumYaz(db, { cikisHareketId: d.cikisHareketId, girisHareketId: d.girisHareketId, miktar: bindenMetin(d.miktar), urunMiktari: bindenMetin(d.urunMiktari) }); });
 };
 
-export interface IslemeOzeti { atlandi: boolean; hareket: number; belirsiz: bigint; tutmayaniBirakti: bigint; bilinmeyeniBirakti: bigint; gecKalanTasima: number; bakiyeyiAsan: number; tutanHareket: number; oncedenBilinmeyen: bigint; dustu?: true }
-const BOS: IslemeOzeti = { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, bilinmeyeniBirakti: 0n, gecKalanTasima: 0, bakiyeyiAsan: 0, tutanHareket: 0, oncedenBilinmeyen: 0n };
+export interface IslemeOzeti { atlandi: boolean; hareket: number; belirsiz: bigint; tutmayaniBirakti: bigint; bilinmeyeniBirakti: bigint; gecKalanTasima: number; bakiyeyiAsan: number; tutanHareket: number; oncedenBilinmeyen: bigint; takaslanan: bigint; dustu?: true }
+const BOS: IslemeOzeti = { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, bilinmeyeniBirakti: 0n, gecKalanTasima: 0, bakiyeyiAsan: 0, tutanHareket: 0, oncedenBilinmeyen: 0n, takaslanan: 0n };
 
 // Malzemenin işlenmemiş hareketlerini ve kapanışlarını dilimlere uygular. Bakiye kilitlemez; aynı malzemeyi başka işlem işliyorsa bu tur atlanır.
 // Kapanış, yazıldığı andaki son hareketten sonra işlenir: sonuç, işlemenin ne sıklıkta koştuğuna bağlı kalmaz.
@@ -143,6 +143,13 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
       olaylar: (await sorgular.hareketOlaylari(db, [asil.id])).flatMap((o) => olayi(o, asil.aciklama)),
     };
   };
+  // Kısmi hatalı parça kararında lot önce bölünür, karar aynı işlemde yeni lota yazılır: hangi parçanın ayrıldığını o kararın kalitesi söyler.
+  const kirmiziyaAyriliyor = (h: sorgular.IslenecekHareket): boolean => {
+    const yeni = olaylar.filter((o) => o.hareketId === h.id && o.olay === 'tut' && o.tur === 'hatali').map((o) => o.kayit);
+    if (yeni.length === 0 || h.hedefPartiId === null || h.kaynakKalite !== h.hedefKalite) return false;
+    const karari = hareketler.find((x) => x.id > h.id && x.zaman === h.zaman && x.partiId === h.hedefPartiId && olaylar.some((o) => o.hareketId === x.id && o.olay === 'birak' && o.tur === 'hatali' && yeni.includes(o.kayit)));
+    return karari?.hedefKalite === 'red';
+  };
   const gelenOzeti = (gelen: typeof gelenler, bilinmiyor: boolean): NonNullable<TutanHareketi['gelen']> => ({
     gruplar: [...new Set(gelen.map((g) => g.kaynakMalzemeId))].map((kaynak) => gelen.filter((g) => g.kaynakMalzemeId === kaynak)
       .map((g) => ({ urun: binde(g.urunMiktari), tutanlar: g.tutanlar, bilinmiyor: bilinmiyor || g.bilinmiyor, ...(g.aynen ? { aynen: true as const } : {}) }))),
@@ -189,11 +196,12 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
       ...(donusen.length > 0 && (h.hedefKonumId === null || h.geriAlinanId === null || donusen.every((d) => d.cikisin)) ? { donusuyor: true as const } : {}),
       ...(gelen.length === 0 ? {} : { gelen: gelenOzeti(gelen, false) }),
       ...(geriAlinan === null ? {} : { geriAlinan }),
+      ...(kirmiziyaAyriliyor(h) ? { kirmiziyaAyriliyor: true as const } : {}),
       ...(artanYeri === null ? {} : { artan: { miktar: binde(artanYeri.miktar), yer: yerleri(artanYeri).hedef! } }),
     };
     const s = hareketiIsle(dilimler, hareket, dilimNo(h.id, 0));
     dilimler = s.dilimler;
-    ozet.hareket += 1; ozet.belirsiz += s.belirsiz; ozet.tutmayaniBirakti += s.tutmayaniBirakti; ozet.bilinmeyeniBirakti += s.bilinmeyeniBirakti; ozet.oncedenBilinmeyen += s.oncedenBilinmeyen;
+    ozet.hareket += 1; ozet.belirsiz += s.belirsiz; ozet.tutmayaniBirakti += s.tutmayaniBirakti; ozet.bilinmeyeniBirakti += s.bilinmeyeniBirakti; ozet.oncedenBilinmeyen += s.oncedenBilinmeyen; ozet.takaslanan += s.takaslanan;
     if (hareket.olaylar.length > 0) ozet.tutanHareket += 1;
     for (const d of s.saklanan) await sorgular.saklananYaz(db, h.id, { miktar: bindenMetin(d.miktar), bilinmiyor: d.bilinmiyor, tutanlar: d.tutanlar, yas: d.no, isEmriId: d.isEmriId, uretimEmriId: d.uretimEmriId ?? null });
     if (gelen.length > 0) await sorgular.tasinanlariIsaretle(db, gelen.map((g) => g.id));

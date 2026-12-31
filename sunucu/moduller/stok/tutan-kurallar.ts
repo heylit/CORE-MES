@@ -42,6 +42,8 @@ export interface TutanHareketi {
   geriAlinan?: GeriAlinan;
   // Girişin bütün geri alınıp artanının yeniden yazıldığı azaltma: artan kadarı hiç çıkmamıştır, tutanıyla yerinde kalır.
   artan?: { miktar: bigint; yer: DilimYeri };
+  // Kendi lotuna ayrılan parça aynı işlemde kırmızıya bırakıldı: ayrılan, başka kaydın da tuttuğudur.
+  kirmiziyaAyriliyor?: true;
 }
 export interface IslemeSonucu {
   dilimler: Dilim[];
@@ -57,6 +59,8 @@ export interface IslemeSonucu {
   bilinmeyeniBirakti: bigint;
   // Kayıttan önceki bir hareketin geri alınmasıyla tutulan kaliteye dönen, kimin olduğu bilinmeyen miktar.
   oncedenBilinmeyen: bigint;
+  // Kalkan reddin değil, akraba işin reddinin parçasıyla bırakılan (reddiTakasla): stok adedi doğrudur, ayrıca sayılır.
+  takaslanan: bigint;
 }
 
 const ayniYer = (a: DilimYeri, b: DilimYeri): boolean =>
@@ -176,8 +180,9 @@ function kaynaktanAl(
   // Hareketin andığı kayıtlardan dilimde sürmeyenler: hepsini taşıyan önce gelir. Kaydın bıraktığı dilim başka kayıt tuttuğu için kırmızı kalabilir;
   // aynı kaydın sonraki bırakması henüz bırakmadığı dilimedir.
   const eksikKayit = (d: Dilim): number => aranan.filter((o) => !d.tutanlar.some((x) => kimlik(x) === kimlik(o) && tutuyorMu(x))).length;
-  // Bölünen işin kabulü üst işin reddini de anar; işin kendi reddinin parçası önce gider, üst işinki ona kalmadığında.
-  const kendiReddi = (d: Dilim): number => Number(!aranan.some((o) => o.tur === 'lot_reddi' && o.kayit.startsWith(`${String(h.uretimEmriId ?? '')}/`) && tutar(d, o)));
+  // Bölünen işin kabulü üst işlerin reddini de anar; işin kendi reddinin parçası önce gider, sonra en yakın üst işinki. İşin numarası üstününkinden büyüktür.
+  const retIsi = (o: { kayit: string }): number => Number(o.kayit.split('/')[0]);
+  const reddiYakin = (d: Dilim): number => aranan.reduce((n, o) => (o.tur === 'lot_reddi' && tutar(d, o) ? Math.max(n, retIsi(o) === h.uretimEmriId ? Number.MAX_SAFE_INTEGER : retIsi(o)) : n), 0);
   const vazgecme = h.olaylar.some((o) => o.olay === 'vazgec'), aykiri = (d: Dilim): number => Number(g === undefined && h.donusuyor !== true && !kaliteyeUyar(d, h, vazgecme));
   // Kaydın kendi parçası kalitesi değişmeden taşınırken (çoğu kez bırakılmak üzere) ya da stoktan çıkarken yazılan kalite seçmez. Önce yalnız o kaydın tuttuğu gider,
   // sonra başka kaydın hükmünü de taşıyan (o kayıt parçasını sonra bırakabilir), en son başka kaydın da tuttuğu.
@@ -185,11 +190,12 @@ function kaynaktanAl(
   const baskasinin = (d: Dilim): number => {
     if (g !== undefined || !(yerindeTasinan || kontroldenCikan)) return 0;
     const kendisinin = (x: Tutan): boolean => [...aranan, ...geriVerilen].some((o) => ayniKontrol(o, x)), suren = d.tutanlar.filter(tutuyorMu);
+    if (h.kirmiziyaAyriliyor === true) return Number(suren.every(kendisinin));
     if (suren.length === 0 || !suren.every(kendisinin)) return 2;
     return d.tutanlar.every(kendisinin) ? 0 : 1;
   };
   const adaylar = dilimler.filter((d) => ayniYer(d.yer, kaynak)).sort((a, b) =>
-    baskasinin(a) - baskasinin(b) || Number(bilinen(b)) - Number(bilinen(a)) || eksikKayit(a) - eksikKayit(b) || kendiReddi(a) - kendiReddi(b) || aykiri(a) - aykiri(b) || oncelik(a) - oncelik(b) || cekilmis(a) - cekilmis(b) || yon * (a.no - b.no));
+    baskasinin(a) - baskasinin(b) || Number(bilinen(b)) - Number(bilinen(a)) || eksikKayit(a) - eksikKayit(b) || reddiYakin(b) - reddiYakin(a) || aykiri(a) - aykiri(b) || oncelik(a) - oncelik(b) || cekilmis(a) - cekilmis(b) || yon * (a.no - b.no));
   const otekiler = dilimler.filter((d) => !ayniYer(d.yer, kaynak));
   const kalan: Dilim[] = [], alinan: Dilim[] = [];
   let istenen = h.miktar, belirsiz = 0n, tutmayaniBirakti = 0n, bilinmeyeniBirakti = 0n;
@@ -239,13 +245,39 @@ function oncekiHaline(h: TutanHareketi, g: GeriAlinan, hedef: DilimYeri, alinan:
   return { dilimler, belirsiz };
 }
 
+// Üst işin reddini kaldıran kol, kırmızı parçayı aradaki işin lotundan alabilir; o parçayı aradaki işin kendi reddi tutuyordur, kalkan reddin parçası başka lotta
+// kırmızı kalır. İkisi aynı kırmızı parçadır: tutanlar yer değiştirir.
+function reddiTakasla(alinan: readonly Dilim[], otekiler: readonly Dilim[], h: TutanHareketi): { alinan: Dilim[]; otekiler: Dilim[]; takaslanan: bigint } {
+  const kalkan = h.olaylar.filter((o) => o.olay === 'birak' && o.tur === 'lot_reddi');
+  if (h.geriAlinan !== undefined || kalkan.length === 0 || h.kaynak?.kaliteDurumu !== 'red') return { alinan: [...alinan], otekiler: [...otekiler], takaslanan: 0n };
+  const yalnizRet = (d: Dilim): boolean => { const suren = d.tutanlar.filter(tutuyorMu); return !d.bilinmiyor && suren.length > 0 && suren.every((t) => t.tur === 'lot_reddi'); };
+  const kalkani = (d: Dilim): boolean => kalkan.some((o) => d.tutanlar.some((t) => kimlik(t) === kimlik(o) && tutuyorMu(t)));
+  const acilir = (d: Dilim): boolean => sonrakiTutanlar(d.tutanlar, h).every((t) => !tutuyorMu(t));
+  const cikan: Dilim[] = [];
+  let duran = [...otekiler], takaslanan = 0n;
+  for (const d of alinan) {
+    let kalan = d.miktar;
+    while (kalan > 0n && yalnizRet(d) && !kalkani(d)) {
+      const e = duran.find((x) => x.yer.malzemeId === d.yer.malzemeId && x.yer.statuId === d.yer.statuId && x.yer.kaliteDurumu === 'red' && yalnizRet(x) && kalkani(x) && acilir(x));
+      if (e === undefined) break;
+      const m = e.miktar < kalan ? e.miktar : kalan;
+      cikan.push({ ...d, miktar: m, tutanlar: e.tutanlar });
+      duran = [...duran.filter((x) => x !== e), { ...e, miktar: e.miktar - m }, { ...e, miktar: m, tutanlar: d.tutanlar }].filter((x) => x.miktar > 0n);
+      kalan -= m; takaslanan += m;
+    }
+    if (kalan > 0n) cikan.push({ ...d, miktar: kalan });
+  }
+  return { alinan: cikan, otekiler: duran, takaslanan };
+}
+
 // Bir hareketin dilimlere etkisi. yeniNo: yeni doğan ilk dilime verilecek sıra (yaş).
 export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniNo: number): IslemeSonucu {
   const { hedef, geriAlinan: g } = h;
-  let simdiki: Dilim[] = [...dilimler], alinan: Dilim[] = [], belirsiz = 0n, tutmayaniBirakti = 0n, bilinmeyeniBirakti = 0n, oncedenBilinmeyen = 0n;
+  let simdiki: Dilim[] = [...dilimler], alinan: Dilim[] = [], belirsiz = 0n, tutmayaniBirakti = 0n, bilinmeyeniBirakti = 0n, oncedenBilinmeyen = 0n, takaslanan = 0n;
   if (h.kaynak !== null) {
     const a = kaynaktanAl(simdiki, h, h.kaynak);
-    simdiki = a.kalan; alinan = a.alinan; belirsiz = a.belirsiz; tutmayaniBirakti = a.tutmayaniBirakti; bilinmeyeniBirakti = a.bilinmeyeniBirakti;
+    const t = reddiTakasla(a.alinan, a.kalan, h);
+    simdiki = t.otekiler; alinan = t.alinan; belirsiz = a.belirsiz; tutmayaniBirakti = a.tutmayaniBirakti - t.takaslanan; takaslanan = t.takaslanan; bilinmeyeniBirakti = a.bilinmeyeniBirakti;
   }
   const sakla = (l: readonly Dilim[]): SaklananDilim[] => l.map(({ yer: _yer, ...s }) => s);
   if (hedef === null || h.donusuyor === true) {
@@ -258,11 +290,11 @@ export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniN
       artan -= m;
       return h.artan !== undefined && m > 0n ? [{ ...d, yer: h.artan.yer, miktar: m }] : [];
     });
-    return { dilimler: birlestir([...simdiki, ...kalanlar.filter(durur)]), tasinan, saklanan: g === undefined ? sakla(alinan) : [], belirsiz, tutmayaniBirakti, bilinmeyeniBirakti, oncedenBilinmeyen };
+    return { dilimler: birlestir([...simdiki, ...kalanlar.filter(durur)]), tasinan, saklanan: g === undefined ? sakla(alinan) : [], belirsiz, tutmayaniBirakti, bilinmeyeniBirakti, oncedenBilinmeyen, takaslanan };
   }
   if (g !== undefined && g.saklanan.length > 0) {
     const o = oncekiHaline(h, g, hedef, alinan);
-    return { dilimler: birlestir([...simdiki, ...o.dilimler.filter(durur)]), tasinan: [], saklanan: [], belirsiz: belirsiz + o.belirsiz, tutmayaniBirakti, bilinmeyeniBirakti, oncedenBilinmeyen };
+    return { dilimler: birlestir([...simdiki, ...o.dilimler.filter(durur)]), tasinan: [], saklanan: [], belirsiz: belirsiz + o.belirsiz, tutmayaniBirakti, bilinmeyeniBirakti, oncedenBilinmeyen, takaslanan };
   }
   const tasinanMiktar = alinan.reduce((t, d) => t + d.miktar, 0n), tutuyor = h.olaylar.some((o) => o.olay === 'tut');
   // Geri alınan hareket kayıttan önceyse tutulan kaliteye dönen parçanın kimin olduğu bilinmez.
@@ -308,7 +340,7 @@ export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniN
     return !ayniTutanlar(sonraki, d.tutanlar) || !durur({ yer: hedef, bilinmiyor: d.bilinmiyor, tutanlar: sonraki });
   }));
   const tutulmayan = degisti && h.miktar > tasinanMiktar ? [{ no: yeniNo, miktar: h.miktar - tasinanMiktar, isEmriId: h.isEmriId, uretimEmriId: h.uretimEmriId ?? null, bilinmiyor: false, tutanlar: [] }] : [];
-  return { dilimler: birlestir([...simdiki, ...gelenler.filter(durur)]), tasinan: [], saklanan: degisti ? [...sakla(alinan), ...tutulmayan] : [], belirsiz, tutmayaniBirakti, bilinmeyeniBirakti, oncedenBilinmeyen };
+  return { dilimler: birlestir([...simdiki, ...gelenler.filter(durur)]), tasinan: [], saklanan: degisti ? [...sakla(alinan), ...tutulmayan] : [], belirsiz, tutmayaniBirakti, bilinmeyeniBirakti, oncedenBilinmeyen, takaslanan };
 }
 
 // Hareketsiz kapanış (hurda kararı, başka kaydın da tuttuğu parçanın ilk parça kararı: parça yerinde kalır): kaydın tuttuğu bütün dilimlerde tutan hükmüyle kapanır.
