@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { sayilanReddiniYaz } from './ayrilan-reddi.ts';
 import { type AdimGecisi, isEmriOzetleri, stogaYansiyanlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import {
   baskaKarariBeklerIletisi, BEKLEMEYEN_PARCA, type HalHesabi, ilerideRedIletisi, kararDagilimi, KUSKULU_PARCA, kuskuluIletisi, malzemesiniBeklerIletisi, reddiBulunamayanIletisi, serbesttenRedIletileri, stogaGirmeyenAdet, stoktaDuran,
@@ -131,6 +132,7 @@ async function onaydanSonra(db: Db, g: { uretimEmriId: number; isEmriId: number 
   await onaylananlaEksiyiKapat(db, g.kisiId, g.uretimEmriId);
   const parca = await adimParcasi(db, g.uretimEmriId, g.isEmriId, adet);
   if (parca !== null) await onaylananiPartilereAyir(db, g, parca);
+  await sayilanReddiniYaz(db, g.kisiId, g.uretimEmriId);
 }
 // Stokla uzlaştırılmış hesap, sırası bozuk işte stoktaki kaymayı da taşır: ürünün reddi sayımların kendisinden okunur.
 function rettenSonra(db: Db, gecis: AdimGecisi, g: { uretimEmriId: number; kisiId: number }, isEmriId: number): () => Promise<number> {

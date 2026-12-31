@@ -447,14 +447,14 @@ export const emrinDepodakiPaylari = (
 // 4700: emirlerin statülü serbest satırlardaki parçası, satırın anahtarıyla: `net` emrin orada duran (yoldaki teslimi dahil) parçası,
 // `yolda` emrin oradan yola çıkardığı, `gelen` başka yerden aynı hâlde getirdiği (4980).
 export interface EmirSatirNeti { malzemeId: number; konumId: number; partiId: number | null; statuId: number; uretimEmriId: number; net: string; yolda: string; gelen: string }
-export const emirlerinSatirNetleri = (db: Db, malzemeIdler: readonly number[], emirIdler: readonly number[]): Promise<EmirSatirNeti[]> =>
+export const emirlerinSatirNetleri = (db: Db, malzemeIdler: readonly number[], emirIdler: readonly number[], kaliteler: readonly KaliteDurumu[] = ['serbest']): Promise<EmirSatirNeti[]> =>
   db.sorgu(
     `SELECT a.malzeme AS "malzemeId", a.konum AS "konumId", a.parti AS "partiId", a.statu AS "statuId", a.emir AS "uretimEmriId",
             COALESCE(sum(a.m) FILTER (WHERE a.id IS NOT NULL), 0)::text AS net, COALESCE(-sum(a.m) FILTER (WHERE a.id IS NULL), 0)::text AS yolda,
             COALESCE(sum(a.m) FILTER (WHERE a.tasima), 0)::text AS gelen
        FROM (${EMIRLI_AKIS_SQL}) a
-      WHERE a.emir = ANY($2::int[]) AND a.statu IS NOT NULL AND a.kalite = 'serbest'
-      GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler, emirIdler]);
+      WHERE a.emir = ANY($2::int[]) AND a.statu IS NOT NULL AND a.kalite = ANY($3::text[])
+      GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler, emirIdler, [...kaliteler]]);
 // 5252: işin, teslim yola çıktıktan sonra kaynaktaki lotsuz satırdan saydığı (sarf, hurda ve ürüne çevirme). Geri alınan ve başka teslimle yerine
 // dönmüş olan düşülür: bir sayım iki teslimi karşılamaz.
 export const yoldaykenSayilan = async (db: Db, t: { id: number; emirler: readonly number[]; malzemeId: number; statuId: number | null; konumId: number }): Promise<string> => (await db.tek<{ miktar: string }>(
