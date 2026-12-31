@@ -121,6 +121,16 @@ describe('istasyonda bekleyen lot kabul edilir', { timeout: 600_000 }, () => {
     assert.equal(await t.parcalar(e), 'OP20 serbest 1, ürün serbest 2');
     await t.defter();
   });
+  for (const once of ['sayım', 'teslim']) test(`uygunsuzluk, kendi kararını bekleyen ürünü beklemeye bırakır, önce ${once}`, async () => {
+    const { e, g3, kapat } = await uygunsuzluk();
+    if (once === 'teslim') await t.al(g3);
+    await t.yurut(e, '20+3 30?2');
+    if (once === 'sayım') await t.al(g3);
+    assert.equal(await t.parcalar(e), 'OP20 red 1, ürün red 2');
+    await kapat('Olduğu gibi kullan (müşteri onaylı)', null);
+    assert.equal(await t.parcalar(e), 'OP20 serbest 1, ürün karar_bekliyor 2');
+    await t.defter();
+  });
 
   // Eksi satırı başka işlemde kilitliyken karar beklemez: eksi açık kalır, dakikalık iş kapatır.
   test('kararda kapanamayan eksiyi dakikalık iş kapatır', async () => {
