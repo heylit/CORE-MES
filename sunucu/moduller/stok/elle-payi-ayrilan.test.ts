@@ -57,13 +57,13 @@ function ortam(ad: string, lotlu: boolean) {
 
 for (const lotlu of [true, false]) describe(`elle verilmiş bölünen iş, üst iş parça ayırır, lot akışı ${lotlu ? 'açık' : 'kapalı'} (gerçek PostgreSQL)`, { timeout: 280_000 }, () => {
   const t = ortam(`stok_elle_ayrilan_${lotlu ? 'l' : 'x'}`, lotlu);
-  // 65 kg'nin kg kadarı elle verilir; OP 10 biter, 4'lük parti ayrı ilerler.
-  const bolunmus = async (kg: number, stok = 65): Promise<{ x: Dizi; b: number }> => {
+  // 65 kg'nin kg kadarı elle verilir; OP 10 biter, parti ayrı ilerler.
+  const bolunmus = async (kg: number, stok = 65, parti = 4): Promise<{ x: Dizi; b: number }> => {
     const x = await t.kur({ stok: String(stok) });
     await t.verildi(x, String(kg));
     await t.say(x.id, 10, 9);
     await t.bitir(x.id, 10);
-    const b = await t.kolAyir(x.id, 2, 4);
+    const b = await t.kolAyir(x.id, 2, parti);
     const surum = (await t.sql<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [b]))[0]!.surum;
     const c = await t.istek('yonetici', 'POST', `/adimli-emirler/${String(b)}/birlesme-plani`, { birlesmeOpNo: null, surum });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -90,6 +90,20 @@ for (const lotlu of [true, false]) describe(`elle verilmiş bölünen iş, üst 
     await t.say(b, 20, 2);
     await t.say(x.id, 30, 4);
     await t.say(b, 30, 4);
+    assert.deepEqual(await t.duran(x), kalan);
+  });
+  test('önceki hâlden verilen, sonraki hâlin verileni sayılmaz', async () => {
+    const { x, b } = await bolunmus(40, 65, 5);
+    await t.say(x.id, 20, 1);
+    await t.say(x.id, 30, 1);
+    await t.say(x.id, 20, 2);
+    await t.say(b, 20, 2);
+    await t.say(b, 20, 3);
+    await t.say(b, 30, 5);
+    const h = await t.ayir(x.id, 30, 2);
+    await t.say(x.id, 20, 1);
+    await t.karar(h.kayit, 'hurda');
+    await t.say(x.id, 30, 1);
     assert.deepEqual(await t.duran(x), kalan);
   });
 });
