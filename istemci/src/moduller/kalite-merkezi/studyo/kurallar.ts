@@ -1,5 +1,6 @@
 import { aqlMetni } from '../yeni/aql.ts';
 import { balonOlcumleri } from '#paylasilan/olcum-gecerliligi.ts';
+import type { KmCmmSatiri } from '#paylasilan/sozlesme/kalite-merkezi-cmm.ts';
 import type { KmBalon, KmBalonlarGovdesi, KmNumune, KmNumuneKurali, KmOlcum, KmOlcumGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { Balon, Olcum } from '../../../ortak/cizim/kurallar.ts';
 import type { YaziKutusu } from '../../../ortak/cizim/okuma.ts';
@@ -130,6 +131,18 @@ export const CMM_DURUMU = {
   degerYok: { ad: 'Değer yok', ton: 'pasif' },
   nitelBalon: { ad: 'Geçer/geçmez', ton: 'pasif' },
 } as const satisfies Record<string, { ad: string; ton: 'tamam' | 'uyari' | 'pasif' }>;
+
+// Yazılan satır ve yazılmayan sınır dışı satır; kural sunucunundur (cmm-kurallar.ts yazilacakSatirlar), ekran nedenini yazmadan önce gösterir.
+export const cmmYazilir = (s: Pick<KmCmmSatiri, 'satir' | 'durum'>, onay: ReadonlySet<number>): boolean => s.durum === 'eslesti' || (s.durum === 'nominalFarki' && onay.has(s.satir));
+export function cmmAtlananlar(satirlar: readonly KmCmmSatiri[], onay: ReadonlySet<number>) {
+  const atlanan = satirlar.filter((s) => !cmmYazilir(s, onay));
+  const kirmizi = atlanan.filter((s) => s.uygun === false);
+  return {
+    atlanan: atlanan.length, balonsuz: atlanan.filter((s) => s.balonId === null).length, kirmizi: kirmizi.length,
+    balonlar: [...new Set(kirmizi.map((s) => s.balonNo!))].sort((a, b) => a - b),
+    nominal: kirmizi.some((s) => s.durum === 'nominalFarki'), yinelenen: kirmizi.some((s) => s.durum === 'yinelenen'),
+  };
+}
 
 // 4061 d: çalışma alanındaki tablo satırının balon numarası. Matris ve Cp/Cpk satırı balon no'dur, kontrol planı ürün satırı "b<no>-<sıra>";
 // proses satırı ("p<sıra>") ve başka anahtar balona bağlı değildir.
