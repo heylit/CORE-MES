@@ -273,7 +273,7 @@ export async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, 
     if (ek.yalnizEmrinBiraktigi.has(konumId)) adaylar.push(...(g.tekIs !== true || statuId === null || satirlar.length === 0 ? satirlar : await onculdekiKendiPayi(db, y, malzemeId, statuId, satirlar, await kalanKendiPayi(statuId))));
     else adaylar.push(...(g.baskaEmrinkiDahil === true ? satirlar : await emrinAdaylari(db, y, malzemeId, statuId, satirlar, kollar, g)));
   }
-  const sirali = statuId === null ? (g.musteri === undefined ? adaylar : await musteriyeGore(db, adaylar, g.musteri)) : !adaylar.some((a) => a.konumId !== y.konumId) ? adaylar : await kendiParcasiOnce(db, adaylar, malzemeId, statuId, [y.uretimEmriId, ...kollar]);
+  const sirali = statuId === null ? (g.musteri === undefined ? adaylar : await musteriyeGore(db, adaylar, g.musteri)) : !adaylar.some((a) => a.konumId !== y.konumId) ? adaylar : await kendiParcasiOnce(db, adaylar, malzemeId, statuId, y.uretimEmriId, kollar);
   // Kartın satırı kolun adaylarında da olabilir; aynı parça iki kez sayılırsa eksik görülmez, öteki lottaki pay aranmadan karar reddedilir.
   if (y.kart?.ustLotu === true) {
     for (const k of await sorgular.kartPartiKaynaklari(db, malzemeId, statuId, y.konumId, y.kart.partiler)) {
@@ -332,12 +332,24 @@ async function onculdekiKendiPayi(db: Db, y: UretimYazimi, malzemeId: number, st
 // 4753: emrin önceki istasyonda ya da ara alanda duran kendi parçası, istasyondaki hiçbir emre ait olmayan parçadan önce düşer; yoksa sahipsiz
 // parça emrin yerine harcanır, emrinki geride kalır. Kendi parçası: partisi emrin ya da emir onu oraya bırakmış. Rezerv payına bakılmaz:
 // ayrılanın sahipsiz satıra düşen payı emrin oraya bıraktığı parça olmayabilir. Aynı gruptakilerin sırası (önce istasyon) değişmez.
-async function kendiParcasiOnce(db: Db, adaylar: readonly DusumAdayi[], malzemeId: number, statuId: number, emirler: readonly number[]): Promise<DusumAdayi[]> {
-  const kendi = new Set<string>();
-  for (const konumId of new Set(adaylar.map((a) => a.konumId))) {
-    for (const n of await sorgular.emrinKonumdakiNeti(db, emirler, [], konumId, malzemeId, statuId)) kendi.add(`${konumId}:${String(n.partiId)}`);
-  }
-  const sira = (a: DusumAdayi): number => (emrinMi(a, emirler) || kendi.has(`${a.konumId}:${String(a.partiId)}`) ? 0 : 1);
+// 5801: kolun istasyonunda duran üst iş parçası (geri alınan sayımdan dönen) kolun önceki istasyondaki kendi lotundan sonra gelir; yoksa kol onu
+// sayar, üst iş kendi parçasını bulamaz, kolun lotu da geride kalır.
+async function kendiParcasiOnce(db: Db, adaylar: readonly DusumAdayi[], malzemeId: number, statuId: number, emir: number, kollar: readonly number[]): Promise<DusumAdayi[]> {
+  const kendi = new Set<string>(), emirler = [emir, ...kollar];
+  const birakti = async (hedef: Set<string>, l: readonly number[]): Promise<void> => {
+    for (const konumId of new Set(adaylar.map((a) => a.konumId))) {
+      for (const n of await sorgular.emrinKonumdakiNeti(db, l, [], konumId, malzemeId, statuId)) hedef.add(`${konumId}:${String(n.partiId)}`);
+    }
+  };
+  await birakti(kendi, emirler);
+  const ustler = adaylar.some((a) => a.partiEmriId !== null && a.partiEmriId !== emir) ? (await emirAilesi(db, [emir])).ustleri(emir) : [];
+  const ustun = (a: DusumAdayi): boolean => a.partiEmriId !== null && ustler.includes(a.partiEmriId);
+  const kendiAdiyla = new Set<string>();
+  if (adaylar.some(ustun)) await birakti(kendiAdiyla, [emir, ...kollar.filter((e) => !ustler.includes(e))]);
+  const sira = (a: DusumAdayi): number => {
+    const yer = `${a.konumId}:${String(a.partiId)}`;
+    return !emrinMi(a, emirler) && !kendi.has(yer) ? 2 : ustun(a) && !kendiAdiyla.has(yer) ? 1 : 0;
+  };
   return [...adaylar].sort((a, b) => sira(a) - sira(b));
 }
 // 4719: ortak istasyonda duran başka emrin payı bu emrin sayımında düşülmez. Emrin bütün satırlardaki kendi payı önce, ayrılmamış kalan sonra
