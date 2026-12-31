@@ -108,6 +108,22 @@ describe('5729 şartlı kabul, kenar durumlar (gerçek PostgreSQL)', { timeout: 
       assert.equal((await t.o().sahip.tek<{ m: number }>('SELECT sum(miktar)::float AS m FROM stok_bakiye WHERE konum_id = $1 AND malzeme_id = $2', [id, t.yer.hm]))!.m, 6);
     }
   });
+  test('K9: öteki partinin yola çıkmış şartlısı alınmaz', async () => {
+    const { e, p } = await kabulluKur([10, 16], { ...akis, sartli: 9 }), { partiId } = (await t.o().vt.tek<{ partiId: number }>(
+      "SELECT parti_id::int AS \"partiId\" FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND kalite_durumu = 'sartli' AND miktar = 6", [t.yer.hm, t.statu.get(10)]))!;
+    await t.gonder({ ...e, id: p[1]!.id }, 6, { partiId, kaliteDurumu: 'sartli', kaynak: { istasyonId: t.yer.freze.id }, hedef: { istasyonId: t.yer.kalite.id } });
+    assert.match(await say(p[0]!, 20, 16), /istasyonda 3 eksik; eksiye düştü/);
+    assert.equal((await halde(10))[3], 6);
+  });
+  test('K12: başka işin şartlı parçasına dokunulmaz', async () => {
+    const { p } = await kabulluKur([10, 16], { ...akis, sartli: 9 }), baska = await t.ac({ ...akis, baslat: 10, ortak: p[0]! });
+    await yurut(baska, '10+20');
+    assert.equal(await araCevir(baska, 10, 'sartli', 5), 5);
+    for (const [i, n] of [[0, 10], [1, 28]] as const) await say(p[i]!, 20, n);
+    const { m } = (await t.o().vt.tek<{ m: number }>(
+      `SELECT sum(b.miktar)::float AS m FROM stok_bakiye b JOIN stok_parti x ON x.id = b.parti_id WHERE x.uretim_emri_id = $1 AND b.statu_id = $2 AND b.kalite_durumu = 'sartli'`, [baska.id, t.statu.get(10)]))!;
+    assert.equal(m, 5);
+  });
   test('partinin kendi parçası yoldaysa kardeşin şartlısı alınmaz, uyarı nedeni söyler', async () => {
     const { e, p } = await kabulluKur([10, 16], { ...akis, sartli: 9 }), { partiId } = (await t.o().vt.tek<{ partiId: number }>(
       "SELECT parti_id::int AS \"partiId\" FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND kalite_durumu = 'serbest' AND miktar = 10", [t.yer.hm, t.statu.get(10)]))!;
