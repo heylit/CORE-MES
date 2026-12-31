@@ -2419,7 +2419,8 @@ export function fasonBeklemesi(
   return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false });
 }
 // 4366 a: motora giden fason beklemesi. Rota adımının adımdan sonraki beklemesini motor kendisi kurar (bekleme işlemi; bitmiş adımda kalanı
-// emir diliminden, opBekleme): burada sayılmaz, iki kez beklenmez. Ek adımın (rework, tamir, ek) beklemesini motor bilmez, sayılır.
+// emir diliminden, opBekleme): burada sayılmaz, iki kez beklenmez. Ek adımın (rework, tamir, ek) beklemesini motor bilmez, sayılır. Ek adıma
+// bitmiş öncülü gitmez (plandan düşmüştür): bitmiş rota adımının kalanı onun önünde burada sayılır (5792).
 export function motorFasonBeklemesi(
   emrinIsEmirleri: readonly BeklemeAdimi[], sira: number,
   tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null = () => null, simdi?: number,
@@ -2562,8 +2563,10 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
 }): number {
   const { tahmin, simdi, siparisGelisi, varsayilanGun } = o;
   // 4366 a: öncülün adımdan sonraki beklemesi onun ardında beklenir. Muayene payında ve motorun kendi kurduğu (rota adımı) beklemede yok.
+  const rotada = (x: BeklemeAdimi | undefined): boolean => x?.tur === undefined || x.tur === 'rota';
+  const hedef = emrinIsEmirleri.find((x) => x.sira === sira);
   const sonra = (x: BeklemeAdimi): number =>
-    o.yalnizMuayene || (o.motorda === true && (x.tur === undefined || x.tur === 'rota')) ? 0 : adimBeklemesiGun(x, simdi);
+    o.yalnizMuayene || (o.motorda === true && rotada(x) && (x.durum !== 'tamam' || rotada(hedef))) ? 0 : adimBeklemesiGun(x, simdi);
   const bekleme = (a: Pick<BeklemeAdimi, 'sira' | 'onculler'>): number => Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => sonra(x) + oncul(x)));
   const oncul = (x: BeklemeAdimi): number => {
     // Otomatik GKK plana girmez (süresiz, kaynaksız): fasonun beklemesi arkasındaki adıma geçer.
@@ -2596,7 +2599,7 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
     const gecen = simdi !== undefined && x.baslama ? Math.max(0, (simdi - Date.parse(x.baslama)) / GUN_MS) : 0;
     return Math.max(0, sure + kontrol - gecen) + bekleme(x);
   };
-  return bekleme(emrinIsEmirleri.find((x) => x.sira === sira) ?? { sira });
+  return bekleme(hedef ?? { sira });
 }
 
 // Hazırlık durdurucuları (120-122 a, denetim #14). Madde emirde seçiliyse (sahibi modül söyler) ve tamam değilse, muafiyeti yoksa iş emri

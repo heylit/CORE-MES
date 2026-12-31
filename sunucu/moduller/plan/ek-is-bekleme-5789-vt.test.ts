@@ -1,0 +1,70 @@
+import { afterEach, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { MotorYerlesimiCevabi, PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
+import { planTestOrtami } from './plan-ortak.test.ts';
+
+// Elle eklenen iş rotada yoktur; motor onu ve arkasındaki beklemeyi yalnız sunucunun gönderdiği bağlardan bilir.
+describe('plan (gerçek PostgreSQL): elle eklenen işin önü ve arkası (5789, 5792)', () => {
+  const o = planTestOrtami();
+  const { c, tamam, durum } = o;
+  const GUN = 86_400_000;
+  // Makinenin kuyruğu önceki denemenin işini de taşır; her deneme boş makineyle başlar.
+  afterEach(() => o.vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '9 days', bitis = now() - interval '9 days', saglam_adet = 5 WHERE durum <> 'tamam'")));
+  const oku = (emir: number) => o.vt().tx((db) => db.sorgu<{ id: number; n: number; tip: number }>(
+    'SELECT id, op_no AS n, operasyon_tipi_id AS tip FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [emir]));
+  const adim = (makine: number, x = {}) => o.yeniAdim({ kaynak: { tur: 'makine', id: makine }, ayarSuresiDk: 10, birimSureDk: 1, ...x });
+  const ac = async (rota: ReturnType<typeof adim>[], cokKatmanli = false) => {
+    const rev = await o.yururlugeAlinmisRota(await o.mamulAc(), rota);
+    const k = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { projeId: durum().denemeProjeId, adet: 5, teslim: null, cokKatmanli });
+    return (await o.vt().tx((db) => db.tek<{ u: number }>('SELECT uretim_emri_id AS u FROM uretim_emirleri_is_emri WHERE id = $1', [k.isEmriIdleri[0]])))!.u;
+  };
+  const ekle = async (emir: number, oncekiOpNo: number | null, opNo: number, x: object = { kaynak: { tur: 'makine', id: durum().makineB }, ayarSuresiDk: '30', birimSureDk: '1' }) => {
+    const { emir: e } = await tamam<{ emir: { surum: number } }>(c.planlama, 'GET', `/adimli-emirler/${String(emir)}`);
+    await tamam(c.planlama, 'POST', `/adimli-emirler/${String(emir)}/ek-adim`, { surum: e.surum, oncekiOpNo, opNo, ad: 'Ek iş', operasyonTipiId: (await oku(emir))[0]!.tip, tur: 'ek', aciklama: null, ayarSuresiDk: null, birimSureDk: null, terminGun: null, ...x });
+    return (await oku(emir)).find((y) => y.n === opNo)!.id;
+  };
+  const fason = async () => {
+    const firma = (await o.vt().tx((db) => db.tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('Deneme Fason ' || (SELECT count(*) FROM musteri_tedarikci_firma), 'tedarikci', $1, true) RETURNING id", [durum().yoneticiId])))!.id;
+    return { kaynak: { tur: 'fason', id: firma }, terminGun: 5 };
+  };
+  const yerleri = async () => [(await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi')).yerlesimler, (await o.taslaktaOner() as PlanCevabi).yerlesimler]
+    .map((l) => (id: number) => { const y = l.find((x) => x.isEmriId === id); assert.ok(y, `iş ${String(id)} yerleşmedi`); return { bas: Date.parse(y.baslangic), bit: Date.parse(y.bitis) }; });
+
+  for (const [ad, isli, fasonlu] of [['iş', true, false], ['iş ve ardına fason', true, true], ['yalnız fason', false, true]] as const) {
+    test(`emrin en başına eklenen ${ad}: bütün alt parçaların ilk işi bekler (5789)`, async () => {
+      const { makineA, makineB } = durum();
+      const altlar = [await o.kartAc('yarimamul'), await o.kartAc('yarimamul')];
+      for (const [i, x] of altlar.entries()) await o.yururlugeAlinmisRota(x, [adim(i === 0 ? makineA : makineB)]);
+      const emir = await ac([adim(makineA, { bilesenler: altlar.map((malzemeId) => ({ malzemeId, miktar: 1, fireYuzde: 0 })) })], true);
+      const [a1, a2, kok] = await oku(emir);
+      const ek = isli ? await ekle(emir, null, a1!.n - 5, { kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: '90', birimSureDk: '1' }) : null;
+      const once = Date.now();
+      if (fasonlu) await ekle(emir, isli ? a1!.n - 5 : null, a1!.n - 3, await fason());
+      for (const yer of await yerleri()) {
+        const taban = (ek === null ? once - 60_000 : yer(ek).bit) + (fasonlu ? 5 * GUN : 0);
+        for (const x of [a1!, a2!]) assert.ok(yer(x.id).bas >= taban && yer(x.id).bas < taban + 2 * GUN, `${String(x.n)}: ${new Date(yer(x.id).bas).toISOString()}`);
+        assert.ok(yer(kok!.id).bas >= Math.max(yer(a1!.id).bit, yer(a2!.id).bit));
+      }
+    });
+  }
+
+  for (const [ad, sayi] of [['rotada iş kalmışsa', 2], ['rotası bitmişse', 1]] as const) {
+    test(`bitmiş işin süren beklemesini arkasına eklenen iş de bekler; ${ad} (5792)`, async () => {
+      const { makineA } = durum();
+      const emir = await ac([adim(makineA, { beklemeDk: 3000 }), ...(sayi === 2 ? [adim(makineA, { bilesenler: [] })] : [])]);
+      const ilk = (await oku(emir))[0]!;
+      const bitir = (once: string) => o.vt().tx((db) => db.sorgu(`UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '${once}', bitis = now() - interval '${once}', saglam_adet = 5 WHERE id = $1`, [ilk.id]));
+      const ek = await ekle(emir, ilk.n, ilk.n + 5);
+      await bitir('1 hour');
+      const kalan = Date.now() + 49 * 3_600_000 - 60_000;
+      for (const yer of await yerleri()) {
+        assert.ok(yer(ek).bas >= kalan && yer(ek).bas < kalan + GUN, new Date(yer(ek).bas).toISOString());
+        if (sayi === 2) { const son = (await oku(emir)).at(-1)!.id; assert.ok(yer(son).bas >= yer(ek).bit && yer(son).bas < yer(ek).bit + GUN, 'bekleme iki kez sayılmaz'); }
+      }
+      await bitir('51 hours');
+      const [motor] = await yerleri();
+      assert.ok(motor!(ek).bas < Date.now() + GUN, 'süresi geçen bekleme sayılmaz');
+    });
+  }
+});

@@ -4769,7 +4769,8 @@ async function acikAdimlar<R extends number | null>(
     const revizyon = e.kaynakRotaRevizyonId;
     if (e.malzemeNo === null || !revizyonUyar(revizyon)) return [];
     const emrin = butun.filter((x) => x.uretimEmriId === e.id);
-    const motorBekleGun = motorFasonBeklemesi(emrin, i.sira, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, simdi, (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun);
+    // Öncül listesi olmayan bağımsız adım sırasındaki öncekini beklemez; listesi olan (alt parçanın ilk işi) listesindekini bekler (5789).
+    const motorBekleGun = i.bagimlilik === 'bagimsiz' && i.onculler == null ? 0 : motorFasonBeklemesi(emrin, i.sira, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, simdi, (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun);
     const fasonlu = motorBekleGun > 0 ? fasonOnculleri(emrin, i) : [];
     const makine = fiiliMakine(i);
     const kaynak: AtanabilirKaynak | null = i.makineId !== null ? { tur: 'makine', id: i.makineId } : i.kisiId !== null ? { tur: 'kisi', id: i.kisiId } : null;
