@@ -21,8 +21,8 @@ const DENEMELER: readonly (readonly [string, string, string, BasIsi?])[] = [
   ['sayılan, kabul edilenden çok', '10+5 B3 Gb3 G2 20+5 A b>k3', 'OP10 lotsuz serbest -2, OP10 serbest 2, OP20 lotsuz serbest 2, OP20 serbest 3'],
   ['kabulden sonra lotun kalanı reddedilir', '10+3 B3 Gb3 20+1 A b>k3 k>r2', 'OP10 red 2, OP20 serbest 1'],
   ['önceden serbest lotun kalanı reddedilir: aynısı', '10+3 G3 20+1 A k>r2', 'OP10 red 2, OP20 serbest 1'],
-  ['kırmızıdan kabul', '10+3 R3 Gr3 20+1 A r>k3', 'OP10 serbest 2, OP20 serbest 1'],
-  ['bekleyen lot reddedilir: eksi açık kalır', '10+3 B3 Gb3 20+2 A b>r3', 'OP10 lotsuz serbest -2, OP10 red 3, OP20 lotsuz serbest 2'],
+  ['kırmızının kalanı kabul edilir: sayılan, teslim alınınca kırmızı olmuştur (5771)', '10+3 R3 Gr3 20+1 A r>k2', 'OP10 serbest 2, OP20 red 1'],
+  ['bekleyen lot reddedilir: sayılan da kırmızıdır (5771)', '10+3 B3 Gb3 20+2 A b>r3', 'OP10 red 1, OP20 red 2'],
   ['azaltılır ve yeniden sayılır', '10+3 B3 Gb3 20+1 A b>k3 20-1 20+3 30+3', 'ürün serbest 3'],
   ['hurda ham maddeden düşmüştür, lot tam kalır', '10+3 B3 Gb3 20h1 A b>s3', 'OP10 sartli 3'],
   ['1,3333 kg', '10+3 B4 Gb4 20+1 A b>k4', 'OP10 serbest 2.666, OP20 serbest 1.334', { birim: '1.3333' }],
@@ -89,7 +89,7 @@ describe('istasyonda bekleyen lot kabul edilir', { timeout: 600_000 }, () => {
     assert.equal(await t.parcalar(e), 'OP10 lotsuz serbest 10, OP10 serbest 40');
     await t.gecisler();
   });
-  test('uygunsuzluk 2 parçayı bırakarak kapanır: bırakılan kadar eksi kapanır, kalan kırmızıdır', async () => {
+  test('uygunsuzluk 2 parçayı bırakarak kapanır: sayılanın bırakılan kadarı serbest, kalanı kırmızıdır', async () => {
     const { e } = await t.kos('10+3'), kimlik = `orn-bk-${String(e.id)}`;
     const lot = (await t.o().vt.tek<{ no: string }>('SELECT lot_no AS no FROM stok_refakat_partisi WHERE uretim_emri_id = $1 ORDER BY id LIMIT 1', [e.id]))!.no;
     const govde = { no: kimlik.toUpperCase(), durum: 'Açık', lot, emir: '' };
@@ -101,7 +101,7 @@ describe('istasyonda bekleyen lot kabul edilir', { timeout: 600_000 }, () => {
     const yol = `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`, g = { govde: { ...b.govde, durum: 'Kapalı', mrb: 'Olduğu gibi kullan (müşteri onaylı)', mrbGerekce: 'ORN' }, surum: b.surum };
     const soru = await t.istek<{ ayrinti: { karantinaPartileri: { partiId: number; redMiktar: string }[] } }>('yonetici', 'POST', yol, g);
     await t.olur(t.istek('yonetici', 'POST', yol, { ...g, serbestMiktarlar: soru.govde.ayrinti.karantinaPartileri.map((p) => ({ partiId: p.partiId, miktar: '2' })) }));
-    assert.equal(await t.parcalar(e), 'OP10 lotsuz serbest -1, OP10 red 1, OP20 lotsuz serbest 1, OP20 serbest 2');
+    assert.equal(await t.parcalar(e), 'OP20 red 1, OP20 serbest 2');
     await t.gecisler();
   });
 
