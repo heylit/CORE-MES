@@ -9,7 +9,7 @@ import { ButceAlanlari } from './ButceAlanlari.tsx';
 import { KAT_KOD, sayi, TEVKIFATLAR, yuvarla } from './donustur.ts';
 import { faturaOzeti, faturaTutari, type FaturaTutari } from './fatura-ozeti.ts';
 import {
-  CekAlanlari, FirmaAlani, FirmaIpucu, GONDER_ETIKETI, hesapSecenekleri, ParaBirimiAlani, Serit, useKayitFormu, useOlaySec, type GovdeOzellikleri, type KayitFormuOzellikleri,
+  CekAlanlari, FirmaAlani, FirmaIpucu, GONDER_ETIKETI, hesapSecenekleri, ParaBirimiAlani, paraBirimiYamasi, Serit, useKayitFormu, useOlaySec, type GovdeOzellikleri, type KayitFormuOzellikleri,
 } from './kayit-formu-ortak.tsx';
 import { addDays } from './motor.ts';
 import { tutarHatasi, tutarSayisi } from './sayi-alani.ts';
@@ -75,6 +75,7 @@ export function FaturaFormu({ tur, ...o }: KayitFormuOzellikleri & { tur: 'satis
               <TutarNotlari d={d} tutar={tutar} logoFarki={logoFarki} firmaId={gelir ? firmaId : null} />
             </div>
             <ParaBirimiAlani {...p} />
+            {gelir && <ParaBirimiFarki d={d} firmaId={firmaId} />}
             <div data-yarim=""><Secim etiket="Tevkifat" secenekler={TEVKIFATLAR.map(([deger, baslik]) => ({ deger, baslik }))} {...form.alan('tevk')} /></div>
             {!gelir && <ButceAlanlari kategori={KAT_KOD[d.cat] ?? ''} birim={d.birim} kalem={d.kalem} degis={dg} hata={form.hata} />}
           </div>
@@ -138,6 +139,13 @@ function SiparisAsimi({ d, firmaId, toplam }: { d: AkisDegerleri; firmaId: numbe
   );
 }
 
+// Sipariş seçilince para birimi ona uyar; kişi sonradan değiştirirse ya da para birimi Logo'dan geldiyse fark söylenir, kayıt engellenmez.
+function ParaBirimiFarki({ d, firmaId }: { d: AkisDegerleri; firmaId: number | null }) {
+  const pb = useSatisSiparisleri(firmaId).data?.siparisler.find((x) => String(x.id) === d.siparis)?.faturaKalani?.paraBirimi;
+  if (pb === undefined || pb === d.pb) return null;
+  return <p data-tam="" className="tc-fy-not" role="status"><Rozet ton="uyari">Para birimi farklı</Rozet> Sipariş {pb}, fatura {d.pb}. Alacak {d.pb} olarak yazılır.</p>;
+}
+
 const SIPARIS_DURUMU: Record<string, string> = { onayli: 'Onaylı', kapandi: 'Kapandı' };
 const SEVK_DURUMU: Record<string, string> = { havuzda: 'Bekliyor', planlandi: 'Planlandı', yolda: 'Yolda', tamamlandi: 'Teslim edildi' };
 // 4720: firmanın depodan aldığı ürünün işi yoktur; faturası kalemine bağlanır.
@@ -153,9 +161,13 @@ function SiparisAlanlari({ d, dg, V, firmaId }: Pick<GovdeOzellikleri, 'd' | 'dg
   const sevkler = useQuery({ queryKey: ['finans', 'yeni', 'satis-sevkleri', siparisId], queryFn: () => satisSevkleriOku(siparisId!), enabled: siparisId !== null });
   const sevkFaturasi = (s: { id: number | null; kalemId: number | null }) =>
     V.belgeler.find((b) => b.tur === 'fatura' && b.durum !== 'iptal' && (s.id === null ? b.sevkKalemiId === s.kalemId : b.sevkiyatIsiId === s.id)) ?? null;
+  const siparisSec = (id: string) => {
+    const pb = siparisler.data?.siparisler.find((s) => String(s.id) === id)?.faturaKalani?.paraBirimi;
+    dg({ siparis: id, sevk: '', ...(pb === undefined || pb === d.pb || d.logo !== undefined ? {} : paraBirimiYamasi(V, pb)) });
+  };
   return (
     <>
-      <div><Secim etiket="Sipariş (isteğe bağlı)" value={d.siparis} bosSecenek="Siparişsiz" onChange={(e) => dg({ siparis: e.target.value, sevk: '' })}
+      <div><Secim etiket="Sipariş (isteğe bağlı)" value={d.siparis} bosSecenek="Siparişsiz" onChange={(e) => siparisSec(e.target.value)}
         secenekler={(siparisler.data?.siparisler ?? []).map((s) => ({
           deger: String(s.id), baslik: `${s.no} · ${SIPARIS_DURUMU[s.durum] ?? s.durum} · ${kisaTarih(s.siparisTarihi)}${s.musteriSiparisNo ? ' · ' + s.musteriSiparisNo : ''}`,
         }))} /></div>
