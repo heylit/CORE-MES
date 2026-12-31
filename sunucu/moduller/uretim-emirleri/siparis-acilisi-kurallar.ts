@@ -139,6 +139,9 @@ export function yenidenEsle<P extends { malzemeNo: number; emirTuru: EmirTuru }>
   return { bagla, ac, iptal: bos.map((e) => e.id) };
 }
 
+export const essizKalanUyarisi = (emirNo: string): string =>
+  `${emirNo} siparişte karşılıksız kaldı; satın alması, stok hareketi ya da partisi olduğu için iptal edilmedi. Gerekmiyorsa emri kendiniz iptal edin.`;
+
 // "Rework" türünde yeni emir açılmaz; bu çeşitte kayıtlı eski siparişin onayı bu yüzden durmaz, partisi emirsiz geçer.
 export const reworkPartisiUyarisi = (kalemSira: number, adet: number): string =>
   `Kalem ${String(kalemSira)}: ${String(adet)} adet Rework partisi için emir açılmadı.`;
