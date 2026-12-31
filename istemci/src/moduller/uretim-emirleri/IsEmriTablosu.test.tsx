@@ -107,6 +107,17 @@ describe('5661 iş emirleri: durum, hazırlık ve kontrol sütunda', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
   });
 
+  it('sütunda durumun kısa adı, pencerede tam adı yazar; elle yazılanda da', async () => {
+    const { tablo } = await kur();
+    expect(hucre(tablo, 40, 'durum').textContent).toContain('Otomatik: Önceki adım');
+    expect(hucre(tablo, 40, 'durum').textContent).not.toContain('Önceki adımı bekliyor');
+    fireEvent.click(await dugme(/^OP 40 hazırlık: /));
+    const p = await screen.findByRole('dialog', { name: 'OP 40 Örnek iş 40' });
+    const durum = within(p).getByRole('button', { name: /: durum / });
+    expect(durum.textContent).toContain('Malzeme bekliyor');
+    expect(durum.textContent).toContain('Otomatik: Önceki adımı bekliyor');
+  });
+
   it('kontrol hücresi biten maddeyi sayar; maddesi olmayan işte de basılır; muayene işinde eksik belge hücrede yazar', async () => {
     const { tablo } = await kur({ uclar: { 'GET /adimli-emirler/5/is-emirleri/53/muayene-belgeleri': () => json(200, { belgeler: [], eksik: ['ORN sertifika'] }) } });
     await waitFor(() => { expect(hucre(tablo, 30, 'kontrol').textContent).toContain('1 belge eksik'); });

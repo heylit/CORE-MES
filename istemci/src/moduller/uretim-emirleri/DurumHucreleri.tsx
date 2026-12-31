@@ -37,6 +37,8 @@ export interface StatuHucresiOzellikleri {
   yazilir: boolean;
   // Pencerenin başındaki bilgi (neden, süre, geçmiş). Verilirse hücreye yazma yetkisi olmayan da basar; pencere ona yalnız gösterir.
   ayrinti?: ReactNode;
+  // Sütun darlığı olmayan yerde (iş emri penceresi) durumun tam adı yazar.
+  uzunAd?: boolean;
 }
 
 const adimAdi = (emirNo: string, adim: StatuAdimi | null): string => (adim === null ? emirNo : `${emirNo} · ${isAdi(adim, adim.ad)}`);
@@ -59,14 +61,15 @@ export function StatuHucresi(o: StatuHucresiOzellikleri) {
   const otomatik: DurumGosterimi = adim === null ? o.otomatik ?? EMIR_DURUMU[emirDurumu] : { etiket: STATU[adim.sistemStatusu].ad, ton: STATU[adim.sistemStatusu].ton };
   const { yaz, kaldirilir } = yazmaDurumu(o);
   // Hücrede matristeki kısa ad yazar (sütun dar kalsın); tam ad düğmenin adında ve ipucundadır.
-  const otomatikKisa = adim === null ? otomatik.etiket : STATU[adim.sistemStatusu].kisa;
+  const adBicimi = o.uzunAd === true ? 'ad' : 'kisa';
+  const otomatikAdi = adim === null ? otomatik.etiket : STATU[adim.sistemStatusu][adBicimi];
   const gorunum = (
     <span className={elle === null ? 'tc-dh-otomatik' : 'tc-dh'}>
-      {elle === null ? o.rozetler ?? <Rozet ton={otomatik.ton}>{otomatikKisa}</Rozet> : (
+      {elle === null ? o.rozetler ?? <Rozet ton={otomatik.ton}>{otomatikAdi}</Rozet> : (
         <>
-          <Rozet ton={STATU[elle.statu].ton}>{STATU[elle.statu].kisa}</Rozet>
+          <Rozet ton={STATU[elle.statu].ton}>{STATU[elle.statu][adBicimi]}</Rozet>
           <small className="tc-dh-alt tc-dh-elle">elle · {elle.kisiAdi ?? 'kişi'}</small>
-          <small className="tc-dh-alt">Otomatik: {otomatikKisa}</small>
+          <small className="tc-dh-alt">Otomatik: {otomatikAdi}</small>
           {elle.not !== null && <small className="tc-dh-alt tc-dh-notu">{elle.not}</small>}
           {o.uyarilar}
         </>

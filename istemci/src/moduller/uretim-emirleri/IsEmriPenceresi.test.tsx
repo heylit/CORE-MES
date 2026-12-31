@@ -259,6 +259,8 @@ describe('5767 iş emri penceresi: yetki, hata ve okuma sırası', () => {
     const b = await bolum(p, 'Son hareketler');
     expect((await within(b).findByRole('link', { name: 'Kayıtlar’da aç' })).getAttribute('href')).toBe('/uretim-emirleri/5?sekme=kayitlar');
     expect(b.textContent).toContain('tek seferde okunamayacak kadar çok');
+    konu(p, /^Hareketler/);
+    expect(within(await bolum(p, 'Hareketler')).getAllByRole('link', { name: 'Kayıtlar’da aç' })).toHaveLength(1);
   });
 
   it('malzeme gelmeden cümle kurulmaz', async () => {
