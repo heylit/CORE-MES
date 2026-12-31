@@ -209,6 +209,20 @@ describe('stok: eksik alınan isteğin kalanı (gerçek PostgreSQL)', { timeout:
     }
   });
 
+  test('K16: iki parça alınan kalanın bir parçası, sonra ana teslim geri alınırsa kalan durur; yeni istek açılmaz', async () => {
+    const k = await kurulum('10');
+    const ilk = await al(k, '6');
+    const kalan = (await sonKalan(k)).id;
+    const [p1, p2] = [await gonder(k, '2', kalan), await gonder(k, '2', kalan)];
+    for (const p of [p1, p2]) tamam(await teslimAl(p, '2'));
+    assert.deepEqual(await kalanlar(k), [[4, 'teslim']]);
+    await geriAl((await o().vt.tek<{ h: number }>('SELECT hareket_id::int AS h FROM stok_teslim WHERE id = $1', [p2.id]))!.h);
+    await geriAl(ilk);
+    assert.deepEqual(await kalanlar(k), [[4, 'acik']], 'alınmış parçası olan kalan iptal olmaz');
+    await al(k, '6');
+    assert.deepEqual([await ana(k), await kalanlar(k)], [['teslim', 6], [[4, 'acik']]]);
+  });
+
   test('K15: elle iptal edilen kalan, ana teslim geri alınıp yeniden eksik alınınca yeniden istenir', async () => {
     const k = await kurulum('10');
     const ilk = await al(k, '6');

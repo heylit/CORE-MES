@@ -733,12 +733,13 @@ async function kalanlari(db: Db, i: IstekHam): Promise<IstekHam[]> {
     kalanlar.push(x);
   }
 }
-// Ana istek yeniden bütün miktarla açılınca kalanı iptal olur. Teslimi yolda olan kalan durur: iptal edilse parça yine alınır, kalan bir
-// daha istenirdi. Kilit, aynı anda gönderilen teslimi bekler.
+// Ana istek yeniden bütün miktarla açılınca kalanı iptal olur. Teslimi yolda ya da bir kısmı alınmış kalan
+// durur: iptal edilse o parça sayılmaz, bir daha istenirdi. Kilit, aynı anda gönderilen teslimi bekler.
 export async function kalanlariniIptalEt(db: Db, i: IstekHam, kisiId: number): Promise<void> {
   for (const { id } of await kalanlari(db, i)) {
     const x = (await sorgular.istekBul(db, id, true))!;
-    if (binde((await sorgular.istegeTeslimler(db, id)).yolda) > 0n) continue;
+    const t = await sorgular.istegeTeslimler(db, id);
+    if (binde(t.yolda) > 0n || binde(t.alinan) > 0n) continue;
     await sorgular.istekGecir(db, id, x.surum, { kaynaklar: ['acik', 'stok_yok'], durum: 'iptal', karsilanan: null, kapatanKisiId: kisiId });
   }
 }
