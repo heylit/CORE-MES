@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { kararAlanEngeli, serbestOlmayanEksiEngeli, sonradanKararAlan, type KaliteHareketi } from './kurallar.ts';
+import { type EksiOlayi, kararAlanEngeli, kirmizidanOncekiEksi, serbestOlmayanEksiEngeli, sonradanKararAlan, type KaliteHareketi } from './kurallar.ts';
 
 test('serbest olmayan satır: yeterse ve serbestte engel yok; eksi satır sıfır yazılır', () => {
   const e = (kalite: 'serbest' | 'red' | 'sartli' | 'karar_bekliyor', mevcut: string, miktar: string, birim: string | null = null) => serbestOlmayanEksiEngeli({ kalite, mevcut, miktar, birim, eylem: 'çıkarılamaz' });
@@ -34,4 +34,17 @@ test('sonradan karar alan: hareketten sonra serbestlikten çıkıp dönmeyen mik
 test('ileti miktarı ve birimi yazar; sıfırda engel yok', () => {
   assert.equal(kararAlanEngeli(0n, null), null);
   assert.match(kararAlanEngeli(2500n, 'kg')!, /^Bu hareketten sonra bu lottan 2,5 kg reddedildi, .* Eksi onayı kalite kararını aşmaz/);
+});
+
+test('kırmızıdan önce sayılıp açık kalan eksi: sağlam parça eskiyi, kırmızı parça ve geri alınan sayım yeniyi kapatır', () => {
+  const n = (...l: [EksiOlayi, number, boolean][]): number => Number(kirmizidanOncekiEksi(l.map(([tur, miktar, sonra]) => ({ tur, miktar: BigInt(miktar), sonra }))));
+  assert.equal(n(), 0);
+  assert.equal(n(['eksi', 2, false], ['eksi', 3, true]), 2);
+  assert.equal(n(['eksi', 2, false], ['kapanis', 2, false], ['eksi', 2, true]), 0, 'kırmızıdan önce kapanmış');
+  assert.equal(n(['eksi', 1, false], ['geri', 1, false], ['eksi', 2, true]), 0, 'kırmızıdan önce geri alınmış');
+  assert.equal(n(['eksi', 2, false], ['eksi', 3, true], ['kapanis', 1, true]), 1);
+  assert.equal(n(['eksi', 2, false], ['eksi', 3, true], ['geri', 3, true]), 2);
+  assert.equal(n(['eksi', 2, false], ['eksi', 3, true], ['geri', 4, true]), 1);
+  assert.equal(n(['eksi', 2, false], ['eksi', 3, true], ['kirmizi', 3, true]), 2);
+  assert.equal(n(['eksi', 2, false], ['kapanis', 5, true]), 0, 'fazlası eksiye çevrilmez');
 });
