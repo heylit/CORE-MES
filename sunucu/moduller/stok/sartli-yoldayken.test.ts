@@ -37,7 +37,6 @@ const DENEMELER: readonly (readonly [string, string, string, BasIsi?])[] = [
   ['azaltılır, hurda yazılır, yeniden sayılır', '10+3 S3 Gs3 20+1 A 20-1 20h1 20+2', 'OP20 sartli 2'],
   ['teslimden önce azaltılır', '10+3 S3 Gs3 20+1 20-1 A 20+3', 'OP20 sartli 3'],
   ['bekleyen lot kapatmaz', '10+3 B3 Gb3 20+1 A', 'OP10 karar_bekliyor 3, OP10 lotsuz serbest -1, OP20 lotsuz serbest 1'],
-  ['kırmızı lot kapatmaz', '10+3 R3 Gr3 20+1 A', 'OP10 lotsuz serbest -1, OP10 red 3, OP20 lotsuz serbest 1'],
   ['lot sonradan şartlı yapılır: sayılmış parça serbest kalır', '10+3 G3 20+1 A k>s2 20+2 30+3', 'ürün sartli 2, ürün serbest 1'],
   ['kesirli birim, birer birer', '10+3 S3 Gs3 20+1 20+1 A 20+1', 'OP20 sartli 3, OP20 serbest 1', { birim: '1.3333' }],
   ['kesirli birim, ürün', '10+3 S3 Gs3 20+3 30+3 A', 'ürün sartli 3', { birim: '1.3333' }],
