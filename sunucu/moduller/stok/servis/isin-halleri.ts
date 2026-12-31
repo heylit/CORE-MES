@@ -8,8 +8,7 @@ import { OLCEK_TABANI, type ParcaOlcegi, parcaOlcegi } from '../olcum-ayirmasi-k
 import { ayniLot, ILK_PARCA_RETI, type LotYeri, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { kirmiziNedenleri, type KirmiziNedenleri } from '../uygunsuzluk-kapanisi-kurallar.ts';
-import { alinanKusurlular, altParcaGirdileri } from './alt-parca-bugun.ts';
-import { altIsleri } from './girdi-kaynaklari.ts';
+import { alinanKusurlular } from './alt-parca-bugun.ts';
 import { hesabinPayi, type PaySahibi, teslimleriyle } from './aile-payi.ts';
 import { adimParcasiBirimi, type AdimParcasi } from './dis-akis.ts';
 import { butunNetler, duranPay, HEPSI, isinEksisi, type ParcaHali } from './isin-payi.ts';
@@ -69,19 +68,6 @@ export async function disaridanGirenler(
   });
   const orayaKadar = (hangi: 'bekleyen' | 'sartli' | 'sonraSartli'): number[] => haller.map((h) => parcalar.reduce((t, p) => (p.yeri <= Math.max(...h.adimlar.map((a) => sira.indexOf(a))) ? t + p[hangi] : t), 0));
   return { bekleyenVar: girenler.some((x) => Number(x.bekleyen) > 0), bekleyen: orayaKadar('bekleyen'), sartli: orayaKadar('sartli'), sonraSartli: orayaKadar('sonraSartli') };
-}
-// Her hâle kadar girmiş, kararını beklerken alınıp sonradan reddedilmiş alt parçanın düştüğü adet.
-export async function reddedilenAltParca(db: Db, g: { emirler: readonly number[]; haller: readonly Hal[]; gecis: AdimGecisi }): Promise<number[]> {
-  const sira = g.gecis.adimlar(), girenler: { yeri: number; adet: number }[] = [];
-  const butun = await isinHalleri(db, g.gecis, null, g.gecis.butunAdimlar());
-  for (const malzemeId of await sorgular.beklerkenAlinanlar(db, g.emirler)) {
-    const isler = await altIsleri(db, g.emirler, malzemeId);
-    for (const x of isler.length === 0 ? [] : await altParcaGirdileri(db, g.emirler, malzemeId, isler)) {
-      const adim = x.isEmriId === null ? butun.find((h) => ayniHal(h, { malzemeId, statuId: x.hedefStatuId }))?.adimlar[0] : g.gecis.asilAdim(x.isEmriId);
-      if (adim !== undefined && x.red > 0n) girenler.push({ yeri: sira.indexOf(adim), adet: Math.ceil(g.gecis.sayilani(g.gecis.esleri(adim)) * Number(x.red) / Number(x.hepsi) - 1e-9) });
-    }
-  }
-  return g.haller.map((h) => girenler.reduce((t, x) => (x.yeri <= Math.max(...h.adimlar.map((a) => sira.indexOf(a))) ? t + x.adet : t), 0));
 }
 // Şartlı malzemenin girdiği hâl (yeri) ve orada sağlam malzemeden yapılmış olabilecek adet.
 export function sartliGirenler(alinanlar: readonly sorgular.KusurluAlinan[], haller: readonly Hal[], gecis: AdimGecisi): { yeri: number; saglam: number }[] {
