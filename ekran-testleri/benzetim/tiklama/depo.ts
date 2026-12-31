@@ -61,7 +61,12 @@ export class DepoIsleri {
     const p = await bekleGorunsun('Teslim penceresi', this.sayfa.getByRole('dialog'));
     // Pencere depoya gelen bütün teslimleri dizer; yalnız bu parçanın kartı alınır.
     const al = p.getByRole('listitem').filter({ hasText: parcaAdi }).getByRole('button', { name: AL_DUGMESI });
-    await yazmayiBekle('Teslim al', this.sayfa, /\/stok\/teslimler\/\d+\/teslim-al$/, async () => { await tikla('Teslim al', al.first()); await teslimiOnayla(this.sayfa); });
+    await bekleGorunsun('Teslim al', al.first());
+    // Partileri birleşen işte her lot ayrı teslimdir; hepsi alınır.
+    for (let kalan = await al.count(); kalan > 0; kalan -= 1) {
+      await yazmayiBekle('Teslim al', this.sayfa, /\/stok\/teslimler\/\d+\/teslim-al$/, async () => { await tikla('Teslim al', al.first()); await teslimiOnayla(this.sayfa); });
+      await sayiyiBekle('Alınmayı bekleyen teslim', kalan - 1, () => al.count(), BULMA_SURESI);
+    }
   }
 
   // Son çıkış: sevke düşen ürün depodan çıkar.

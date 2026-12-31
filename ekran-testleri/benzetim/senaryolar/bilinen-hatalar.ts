@@ -157,12 +157,17 @@ async function sayIsEmri(b: SenaryoBaglami, emirId: number, isEmriId: number, op
 
 interface Teslim { id: number; surum: number; miktar: string }
 // Üretim lotu akışında işin parçası depodaki lotla değil kendi lotlarıyla durur: istasyondan çıkan her lot ayrı teslimdir.
-async function parcayiGonder(b: SenaryoBaglami, h: Hazirlik, e: Emir, ad: string, adet: number, statuId: number, kaynak: Istasyon | undefined, hedef: Istasyon | undefined): Promise<Teslim[]> {
+// Bölünmüş işte kolun payı kolun kendi lotunda ve sepetindedir; ana emirden gönderilen adet kolların payıyla tamamlanır.
+async function parcayiGonder(b: SenaryoBaglami, h: Hazirlik, e: Emir, ad: string, adet: number, statuId: number, kaynak: Istasyon | undefined, hedef: Istasyon | undefined, kollar: readonly Emir[] = []): Promise<Teslim[]> {
   const yer = { istasyonId: kaynak?.id };
   if (!lotAkisiOku()) return [await gonder(b, h, e, ad, adet, statuId, yer, hedef, OPERATOR)];
-  const s = gerek(await b.bekle(OPERATOR, 'istasyon sepetini oku', 'GET', `/api/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(kaynak?.id)}&uretimEmriId=${String(e.id)}`, 200));
+  const cikan: unknown[] = [];
+  for (const x of [e, ...kollar]) {
+    const s = gerek(await b.bekle(OPERATOR, 'istasyon sepetini oku', 'GET', `/api/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(kaynak?.id)}&uretimEmriId=${String(x.id)}`, 200));
+    cikan.push(...liste(s, 'cikan'));
+  }
   const teslimler: Teslim[] = [];
-  for (const p of cikanPaylar(liste(s, 'cikan'), adet * PARCA_BASI)) {
+  for (const p of cikanPaylar(cikan, adet * PARCA_BASI)) {
     teslimler.push(await gonder(b, h, { ...e, id: p.uretimEmriId ?? e.id, parti: p.partiId ?? e.parti }, ad, p.miktar / PARCA_BASI, p.statuId, yer, hedef, OPERATOR));
   }
   return teslimler;
@@ -215,7 +220,7 @@ async function koluAyir(b: SenaryoBaglami, h: Hazirlik): Promise<void> {
   const kol = await emirOku(b, taslak.id, ana.parti);
   await hazirligiYayinla(b, kol);
   await say(b, h, ana, 'ana', 10, 10);
-  await teslimAl(b, 'ana 10 adet', ...await parcayiGonder(b, h, ana, 'ana 10 adet', 10, await cikanStatu(b, h, ana), torna, freze));
+  await teslimAl(b, 'ana 10 adet', ...await parcayiGonder(b, h, ana, 'ana 10 adet', 10, await cikanStatu(b, h, ana), torna, freze, [kol]));
   await say(b, h, kol, 'kol', 20, 4);
   await say(b, h, ana, 'ana', 20, 6);
 }
