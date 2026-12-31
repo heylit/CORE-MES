@@ -7,6 +7,8 @@ export interface KaliteBalonu { id: number; no: number; kritik: boolean; sinif: 
 export interface ParcaOlcumu { parti: number | null; sira: number; balonId: number; deger: string | null; nitel: 'gecer' | 'gecmez' | null }
 export interface SirasizOlcum { parti: number | null; balonId: number; adet: number }
 export interface LotKarariOzeti { parti: number | null; no: string; sonuc: 'Kabul' | 'Ret'; kisi: string | null; tarih: string | null }
+// Lotun son kararı, reddedildiği anlar ve (yeniden sunulan lotta) karara sunulan adet.
+export interface LotGecmisi { karar: LotKarariOzeti; retler: string[]; adet: number | null }
 export interface AdimPartisi { no: number | null; adet: number; sayilan: number | null }
 
 // Bölünmüş adımın sayımı partisini taşımayabilir (makinesiz sayım). Bitmiş adımda her parti o kadar fazla sayılmış olabilir: ölçülmemiş parçası
@@ -24,6 +26,14 @@ export const balonSinifi = (b: Pick<KaliteBalonu, 'kritik' | 'sinif'>): AqlSinif
 
 export const kuralinBalonlari = (k: Pick<KmNumuneKurali, 'balonlar'>, balonlar: readonly KaliteBalonu[]): KaliteBalonu[] =>
   balonlar.filter((b) => k.balonlar === 'hepsi' || (k.balonlar === 'kritik' ? b.kritik : k.balonlar.includes(b.no)));
+
+// Kontrol lotunda ölçülecek ölçüler: emrin ya da parçanın lot kuralının seçimi. Adımda karşılığı kalmamış seçim hiçbir ölçüyü çıkarmaz;
+// sıkılaştırılmış muayenede seçim geçmez, bütün ölçüler istenir.
+export function lotOlcuSecimi(kural: Pick<KmNumuneKurali, 'balonlar'> | undefined, siki: boolean, balonlar: readonly KaliteBalonu[]): { balonlar: readonly KaliteBalonu[]; cikarilan: boolean } {
+  const secilen = kural === undefined ? [] : kuralinBalonlari(kural, balonlar);
+  if (secilen.length === 0 || secilen.length === balonlar.length) return { balonlar, cikarilan: false };
+  return siki ? { balonlar, cikarilan: true } : { balonlar: secilen, cikarilan: false };
+}
 
 type Numuneler = Pick<KmEmirPartisi, 'kumeler'> & { numuneler: { sira: number; kume: number }[] };
 function kumele(parcalar: ReadonlyMap<number, ReadonlySet<number>>, balonlar: readonly KaliteBalonu[]): Numuneler {
@@ -56,6 +66,8 @@ export function lotNumuneleri(plan: MuayenePlani | null, balonlar: readonly Kali
 
 export interface PartiGirdisi {
   parti: AdimPartisi; numuneler: Numuneler; plan: MuayenePlani | null; kalite: boolean; basladi: boolean;
+  // Kontrol lotunun numunesinde istenen ölçüler.
+  istenen?: readonly KaliteBalonu[];
   balonlar: ReadonlyMap<number, KaliteBalonu>; olcumler: readonly ParcaOlcumu[]; sirasiz: readonly SirasizOlcum[]; karar: LotKarariOzeti | null;
 }
 // Uygunluk balonun bugünkü sınırından hesaplanır: sınır değiştiyse kayıttaki eski sonuç taşınmaz (ilk parça ölçüsüyle aynı).
@@ -79,15 +91,18 @@ export function partiHesabi(g: PartiGirdisi): KmEmirPartisi {
   const eksikBalon = new Map<number, number>();
   for (const n of eksikler) for (const id of g.numuneler.kumeler[n.kume]!) if (olculen.get(n.sira)?.get(id) === undefined) eksikBalon.set(id, (eksikBalon.get(id) ?? 0) + 1);
   for (const s of g.sirasiz) if (eksikBalon.has(s.balonId)) eksikBalon.set(s.balonId, eksikBalon.get(s.balonId)! - s.adet);
-  const siniflar = g.plan === null ? null : g.plan.siniflar.map((s) => ({
-    sinif: s.sinif, n: Math.min(s.n, g.parti.adet), ac: s.ac,
+  const siniflar = g.plan === null ? null : g.plan.siniflar.map((s) => {
+    const sinifta = (b: KaliteBalonu): boolean => balonSinifi(b) === s.sinif;
+    // Adımda ölçüsü olup hiçbiri seçilmemiş sınıf ölçülmüş ve kusursuz görünmesin.
+    const istenmedi = g.istenen !== undefined && !g.istenen.some(sinifta) && [...g.balonlar.values()].some(sinifta);
     // Bir parçada aynı sınıftan birkaç ölçü sınır dışıysa parça o sınıfta bir kez sayılır.
-    bulunan: [...olculen.values()].filter((p) => [...p].some(([id, uygun]) => !uygun && balonSinifi(g.balonlar.get(id)!) === s.sinif)).length,
-  }));
+    const bulunan = [...olculen.values()].filter((p) => [...p].some(([id, uygun]) => !uygun && sinifta(g.balonlar.get(id)!))).length;
+    return { sinif: s.sinif, n: istenmedi ? null : Math.min(s.n, g.parti.adet), ac: s.ac, bulunan: istenmedi && bulunan === 0 ? null : bulunan };
+  });
   const { parti: _p, ...karar } = g.karar ?? { parti: null };
   return {
     ...g.parti, siniflar, kumeler: g.numuneler.kumeler, numuneler, yapilan: numuneler.filter(tam).length, sinirDisi: numuneler.filter((n) => n.hal === 'bozuk').length,
-    olculecek: Math.min(eksikler.length, Math.max(0, ...eksikBalon.values())), karar: g.karar === null ? null : karar as KmEmirPartisi['karar'],
+    olculecek: Math.min(eksikler.length, Math.max(0, ...eksikBalon.values())), karar: g.karar === null ? null : karar as KmEmirPartisi['karar'], yeniden: null,
   };
 }
 
@@ -148,15 +163,19 @@ export function kararinPaketi(kaynakAnahtari: unknown): { isEmriId: number; part
   return m === null ? null : { isEmriId: Number(m[1]), parti: m[2] === undefined ? null : Number(m[2]) };
 }
 // Aynı partinin son kararı geçerlidir (reddedilen lot ayıklanıp yeniden sunulabilir); numara yıl içinde artar.
-export function sonLotKararlari(govdeler: readonly Record<string, unknown>[]): Map<number, LotKarariOzeti[]> {
+export function lotGecmisleri(govdeler: readonly Record<string, unknown>[]): Map<number, LotGecmisi[]> {
   const metin = (v: unknown): string => (typeof v === 'string' ? v : '');
-  const son = new Map<string, { isEmriId: number; karar: LotKarariOzeti }>();
+  const son = new Map<string, LotGecmisi & { isEmriId: number }>();
   for (const g of [...govdeler].sort((x, y) => metin(x['tarih']).localeCompare(metin(y['tarih'])) || metin(x['no']).localeCompare(metin(y['no']), 'tr', { numeric: true }))) {
     const p = kararinPaketi(g['kaynakAnahtari']);
     if (p === null || (g['karar'] !== 'Kabul' && g['karar'] !== 'Ret')) continue;
-    son.set(`${String(p.isEmriId)}:${String(p.parti)}`, { isEmriId: p.isEmriId, karar: { parti: p.parti, no: metin(g['no']), sonuc: g['karar'], kisi: metin(g['muayeneci']) || null, tarih: metin(g['tarih']) || null } });
+    const anahtar = `${String(p.isEmriId)}:${String(p.parti)}`, an = metin(g['kararAni']) || metin(g['yazildi']);
+    const retler = [...(son.get(anahtar)?.retler ?? []), ...(g['karar'] === 'Ret' && an !== '' ? [an] : [])];
+    son.set(anahtar, { isEmriId: p.isEmriId, retler, adet: g['yenidenSunum'] === true && typeof g['N'] === 'number' ? g['N'] : null, karar: { parti: p.parti, no: metin(g['no']), sonuc: g['karar'], kisi: metin(g['muayeneci']) || null, tarih: metin(g['tarih']) || null } });
   }
-  const sonuc = new Map<number, LotKarariOzeti[]>();
-  for (const { isEmriId, karar } of son.values()) sonuc.set(isEmriId, [...(sonuc.get(isEmriId) ?? []), karar]);
+  const sonuc = new Map<number, LotGecmisi[]>();
+  for (const { isEmriId, ...l } of son.values()) sonuc.set(isEmriId, [...(sonuc.get(isEmriId) ?? []), l]);
   return sonuc;
 }
+// Son kararın dayandığı ölçüm turu; reddedilen lot yeniden sunulunca ölçüm bir sonraki turda yazılır.
+export const kararinTuru = (l: LotGecmisi | undefined): number => (l === undefined ? 0 : l.retler.length - (l.karar.sonuc === 'Ret' && l.retler.length > 0 ? 1 : 0));

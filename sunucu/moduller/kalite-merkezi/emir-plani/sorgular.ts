@@ -9,11 +9,11 @@ const SUTUNLAR = `id, uretim_emri_id AS "uretimEmriId", is_emri_id AS "isEmriId"
 export const adimPlanlari = (db: Db, isEmriIdleri: readonly number[]): Promise<EmirPlaniSatiri[]> =>
   db.sorgu(`SELECT ${SUTUNLAR} FROM kalite_merkezi_emir_plani WHERE is_emri_id = ANY($1::int[])`, [isEmriIdleri]);
 
-// Adımı silinmiş ama kuralı duran planlar, yeniden eskiye; emir verilmezse hepsi.
-export const bostaPlanlar = (db: Db, uretimEmriId: number | null = null): Promise<EmirPlaniSatiri[]> =>
+// Adımı silinmiş ama kuralı duran planlar, yeniden eskiye.
+export const bostaPlanlar = (db: Db, uretimEmriIdleri: readonly number[]): Promise<EmirPlaniSatiri[]> =>
   db.sorgu(
-    `SELECT ${SUTUNLAR} FROM kalite_merkezi_emir_plani WHERE is_emri_id IS NULL AND kurallar IS NOT NULL AND ($1::int IS NULL OR uretim_emri_id = $1) ORDER BY id DESC`,
-    [uretimEmriId],
+    `SELECT ${SUTUNLAR} FROM kalite_merkezi_emir_plani WHERE is_emri_id IS NULL AND kurallar IS NOT NULL AND uretim_emri_id = ANY($1::int[]) ORDER BY id DESC`,
+    [uretimEmriIdleri],
   );
 
 export const planEkle = (

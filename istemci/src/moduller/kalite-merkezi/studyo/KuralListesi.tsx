@@ -54,7 +54,7 @@ function KuralSatiri({ k, sira, gruplar, olculer, zamanlar, yaz, sil }: Omit<Sat
         ) : null}
         <button type="button" className="km-np-sil" aria-label={`${String(sira)}. kuralı sil`} onClick={sil}><Simge ad="trash" boyut="k" /></button>
       </div>
-      <div className="km-np-satir">
+      <div className="km-np-satir km-np-kim">
         <select className="km-np-secim" aria-label={`${String(sira)}. kural kim ölçer`} value={olceniOku(k.kim)} onChange={(e) => { yaz({ ...k, kim: olceniYaz(e.target.value as Olcen) }); }}>
           {OLCENLER.map((o) => <option key={o.deger} value={o.deger}>{o.ad}</option>)}
         </select>

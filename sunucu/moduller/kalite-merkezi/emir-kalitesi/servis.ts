@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
 import type { KmEmirAdimi, KmEmirKalitesi, KmEmirKaliteListesi, KmEmirKaliteSatiri, KmEmirKaliteSorgusu, KmEmirKilidi, KmParcaOlcumu } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
+import type { KmNumunePlani } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { turkceKarsilastir } from '#paylasilan/siralama.ts';
 import { sayfaliListe, uygulananSayfaBoyu } from '#cekirdek/liste.ts';
 import { denemeIsaretliKimlikler } from '../../ayarlar/disari.ts';
@@ -9,19 +10,19 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirlerinTakipLotlari } from '../../stok/disari.ts';
 import {
-  acikEmirKimlikleri, adimHedefleri, adimUretilenleri, bitenEmirKimlikleri, emirAdimlari, gizliAdimlar, kapanisSonuclari, uretimEmriOzetleri, type EmirAdimi, type UretimEmriOzeti,
+  acikEmirKimlikleri, adimHedefleri, adimUretilenleri, bitenEmirKimlikleri, emirAdimlari, gizliAdimlar, isEmriOzeti, kapanisSonuclari, uretimEmriOzetleri, type EmirAdimi, type UretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import { adimTerminalHalleri, type AdimTerminalHali } from '../adim-terminali.ts';
 import { ilkParcaResimleri } from '../ilk-parca-olcusu/servis.ts';
 import { opunBalonlari } from '../ilk-parca-olcusu/kurallar.ts';
-import { STUDYO_ILETILER, lotAnahtari, lotSikiligi, type MuayenePlani } from '../kurallar.ts';
+import { AQL_SIKI, STUDYO_ILETILER, lotAnahtari, lotSikiligi, type AqlSinifi, type MuayenePlani } from '../kurallar.ts';
 import { bostaPlanlar } from '../emir-plani/sorgular.ts';
 import { adimPlanlari } from '../numune-plani/servis.ts';
 import { etkinAqlKurallari, muayenePlaniOner, topluMuayeneOkumasi } from '../servis.ts';
 import { balonKarakteristikleri } from '../sorgular.ts';
 import { gosterilenRevizyonlar } from '../studyo.ts';
 import {
-  adimHali, kaliteIsiVar, kuralinBalonlari, lotHali, lotNumuneleri, parcaYeriVar, partiHesabi, partiSayimlari, planEksigi, planKilidi, siradakiKaliteIsi, sonLotKararlari, uretimNumuneleri, type AdimPartisi, type KaliteBalonu,
+  adimHali, kaliteIsiVar, lotHali, lotNumuneleri, lotOlcuSecimi, parcaYeriVar, partiHesabi, partiSayimlari, planEksigi, planKilidi, kararinTuru, lotGecmisleri, siradakiKaliteIsi, uretimNumuneleri, type AdimPartisi, type KaliteBalonu, type LotGecmisi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -39,6 +40,15 @@ const grupla = <T>(l: readonly T[], anahtar: (x: T) => number): Map<number, T[]>
 const adiminPartileri = (hal: AdimTerminalHali | undefined, adet: number, sayilan: number | null): AdimPartisi[] =>
   (hal !== undefined && hal.partiler.length > 0 ? hal.partiler.map((p) => ({ no: p.no, adet: p.adet, sayilan: p.sayilan })) : [{ no: null, adet, sayilan }]);
 
+const lotRetleri = (lotlar: ReadonlyMap<number, readonly LotGecmisi[]>): sorgular.LotReddi[] =>
+  [...lotlar].flatMap(([isEmriId, l]) => l.flatMap((x) => x.retler.map((an) => ({ isEmriId, parti: x.karar.parti, an }))));
+// Reddedilen lotun yeniden karara sunulan adedi; ret yoksa ya da terminal başka bir reti gösteriyorsa null.
+function sunulanAdet(p: Pick<AdimPartisi, 'no' | 'adet'>, lot: LotGecmisi | undefined, hal: AdimTerminalHali | undefined): number | null {
+  if (lot?.karar.sonuc !== 'Ret') return null;
+  const s = hal?.sunumlar?.find((x) => x.parti === p.no && x.onceki === lot.karar.no);
+  return s === undefined ? null : Math.max(0, p.adet - s.dusen);
+}
+
 // Emirlerin kalite hesabı, verilen sırayla; emir ve adım sayısından bağımsız sayıda sorgu (liste bütün açık emirleri hesaplar).
 async function hesapla(db: Db, emirIdleri: readonly number[]): Promise<EmirHesabi[]> {
   const ozetler = await uretimEmriOzetleri(db, emirIdleri);
@@ -49,7 +59,7 @@ async function hesapla(db: Db, emirIdleri: readonly number[]): Promise<EmirHesab
   const nolar = [...new Set([...ozetler.values()].flatMap((e) => (e.malzemeNo === null ? [] : [e.malzemeNo])))];
   const parcalar = await malzemeOzetleri(db, nolar);
   const istasyonHaritasi = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i]));
-  const { rota, kimlikler, gecerli, emir: emrinPlanlari } = await adimPlanlari(db, adimlar.flatMap((a) => {
+  const { rota, kimlikler, gecerli, parca: parcaninPlanlari, emir: emrinPlanlari } = await adimPlanlari(db, adimlar.flatMap((a) => {
     const malzemeNo = ozetler.get(a.uretimEmriId)!.malzemeNo;
     return malzemeNo === null ? [] : [{ isEmriId: a.isEmriId, malzemeNo, opNo: a.opNo }];
   }));
@@ -58,9 +68,9 @@ async function hesapla(db: Db, emirIdleri: readonly number[]): Promise<EmirHesab
   const hedefler = await adimHedefleri(db, [...ozetler.keys()]);
   const uretilen = await adimUretilenleri(db, isEmriIdleri);
   const terminal = await adimTerminalHalleri(db, isEmriIdleri);
-  const olcumler = grupla(await sorgular.parcaOlcumleri(db, isEmriIdleri), (o) => o.isEmriId);
-  const sirasizlar = grupla(await sorgular.sirasizOlcumler(db, isEmriIdleri), (o) => o.isEmriId);
-  const kararlar = sonLotKararlari(await sorgular.terminalLotKararlari(db, [...ozetler.keys()]));
+  const lotlar = lotGecmisleri(await sorgular.terminalLotKararlari(db, [...ozetler.keys()])), retler = lotRetleri(lotlar);
+  const olcumler = grupla(await sorgular.parcaOlcumleri(db, isEmriIdleri, retler), (o) => o.isEmriId);
+  const sirasizlar = grupla(await sorgular.sirasizOlcumler(db, isEmriIdleri, retler), (o) => o.isEmriId);
 
   const kaliteMi = (a: EmirAdimi): boolean => !a.fason && a.istasyonId !== null && istasyonHaritasi.get(a.istasyonId)?.tip === 'kalite';
   const kaliteAdimlari = adimlar.filter(kaliteMi);
@@ -85,20 +95,29 @@ async function hesapla(db: Db, emirIdleri: readonly number[]): Promise<EmirHesab
     const balonlar: KaliteBalonu[] = !olculur || malzemeNo === null ? [] : (resimler.get(malzemeNo) ?? []).flatMap((r) => opunBalonlari(r, etkinOperasyon)).map((b) => ({ ...b, sinif: siniflar.get(b.id) ?? null }));
     const balonHaritasi = new Map(balonlar.map((b) => [b.id, b]));
     const numunePlani = gecerli.get(a.isEmriId), kurallar = numunePlani?.kurallar ?? [];
-    const lotKurali = numunePlani?.emreOzel === true ? kurallar.find((k) => k.ne === 'aql') : undefined;
-    const lotBalonlari = lotKurali === undefined ? balonlar : kuralinBalonlari(lotKurali, balonlar);
+    const lotKurali = (l: KmNumunePlani['kurallar'] | null | undefined) => l?.find((k) => k.ne === 'aql');
+    const emrinLotKurali = lotKurali(emrinPlanlari.get(a.isEmriId)?.kurallar), gecenLotKurali = emrinLotKurali ?? lotKurali(parcaninPlanlari.get(a.isEmriId)?.kurallar);
     const uretildi = uretilen.get(a.isEmriId), sayilan = uretildi === undefined ? null : uretildi.saglam + uretildi.hatali;
     const adet = hedefler.get(a.isEmriId) ?? e.adet;
     const hal = terminal.get(a.isEmriId), basladi = a.durum !== 'bekliyor';
     const { partiler, partisiz } = !olculur ? { partiler: [], partisiz: 0 } : partiSayimlari(adiminPartileri(hal, adet, sayilan), sayilan, a.durum === 'tamam');
     const aql = aqlKurallari.get(String(a.isEmriId));
-    const adiminOlcumleri = olcumler.get(a.isEmriId) ?? [], adiminSirasizlari = sirasizlar.get(a.isEmriId) ?? [], adiminKararlari = kararlar.get(a.isEmriId) ?? [];
+    const adiminOlcumleri = olcumler.get(a.isEmriId) ?? [], adiminSirasizlari = sirasizlar.get(a.isEmriId) ?? [], adiminLotlari = lotlar.get(a.isEmriId) ?? [];
     let durduruldu = false, tabanGecti = false, aqlPlani: MuayenePlani | null = null;
     const satirlar: KmEmirAdimi['partiler'] = [];
+    const lotPlani = (N: number, yenidenSunum: boolean) =>
+      muayenePlaniOner(db, { parcaNo: parca?.kod ?? '', N, ayar: null, aqlKurali: aql?.ayar ?? null, ...(yenidenSunum ? { yenidenSunum: true as const } : {}) }, okuma);
+    const lotOlculeri = async (plan: MuayenePlani | null) =>
+      lotOlcuSecimi(gecenLotKurali, (plan?.siddet ?? lotSikiligi(await okuma.lotlar(), lotAnahtari(parca?.kod ?? '', ''))) === AQL_SIKI, balonlar);
+    const hesap = (parti: AdimPartisi, lot: LotGecmisi | undefined, tur1: number, plan: MuayenePlani | null, numuneler: ReturnType<typeof lotNumuneleri>, istenen?: readonly KaliteBalonu[]) => partiHesabi({
+      parti, numuneler, plan, ...(istenen === undefined ? {} : { istenen }), kalite: tur === 'kalite', basladi, balonlar: balonHaritasi, olcumler: adiminOlcumleri.filter((o) => o.parti === parti.no && o.tur === tur1),
+      sirasiz: adiminSirasizlari.filter((o) => o.parti === parti.no && o.tur === tur1), karar: lot?.karar ?? null,
+    });
     for (const p of partiler) {
+      const lot = adiminLotlari.find((l) => l.karar.parti === p.no), lotAdedi = lot?.adet ?? p.adet;
       let plan: MuayenePlani | null = null;
       if (tur === 'kalite') {
-        const oneri = await muayenePlaniOner(db, { parcaNo: parca?.kod ?? '', N: p.adet, ayar: null, aqlKurali: aql?.ayar ?? null }, okuma);
+        const oneri = await lotPlani(lotAdedi, lot?.adet != null);
         if ('durduruldu' in oneri) durduruldu = true;
         if ('plan' in oneri) {
           plan = oneri.plan;
@@ -106,11 +125,16 @@ async function hesapla(db: Db, emirIdleri: readonly number[]): Promise<EmirHesab
           if (aql?.kaynak === 'emir' && !ayniAql(oneri.plan.ayar, aql.ayar)) { tabanGecti = true; aqlPlani = oneri.plan; }
         }
       }
-      const numuneler = tur === 'kalite' ? (durduruldu ? { kumeler: [], numuneler: [] } : lotNumuneleri(plan, lotBalonlari, p.adet)) : uretimNumuneleri(kurallar, balonlar, p.adet);
-      satirlar.push(partiHesabi({
-        parti: p, numuneler, plan, kalite: tur === 'kalite', basladi, balonlar: balonHaritasi, olcumler: adiminOlcumleri.filter((o) => o.parti === p.no),
-        sirasiz: adiminSirasizlari.filter((o) => o.parti === p.no), karar: adiminKararlari.find((k) => k.parti === p.no) ?? null,
-      }));
+      const lotunkiler = tur === 'kalite' ? await lotOlculeri(plan) : undefined;
+      if (lotunkiler?.cikarilan === true && emrinLotKurali !== undefined) tabanGecti = true;
+      const numuneler = lotunkiler === undefined ? uretimNumuneleri(kurallar, balonlar, p.adet) : durduruldu ? { kumeler: [], numuneler: [] } : lotNumuneleri(plan, lotunkiler.balonlar, lotAdedi);
+      const satir = hesap(p, lot, kararinTuru(lot), plan, numuneler, lotunkiler?.balonlar);
+      // Ayıklanan lot yeniden karara sunulur: numunesi ve ölçümü kalan adet için baştan alınır, reddedilen turun ölçümü durur.
+      const sunulan = a.durum === 'tamam' ? null : sunulanAdet(p, lot, hal);
+      if (sunulan === null || lot === undefined) { satirlar.push(satir); continue; }
+      const oneri = await lotPlani(sunulan, true), yeniPlan = 'plan' in oneri ? oneri.plan : null, yeniOlculer = (await lotOlculeri(yeniPlan)).balonlar;
+      const { siniflar: s, kumeler, numuneler: n, yapilan, sinirDisi, olculecek } = hesap({ ...p, adet: sunulan }, undefined, lot.retler.length, yeniPlan, lotNumuneleri(yeniPlan, yeniOlculer, sunulan), yeniOlculer);
+      satirlar.push({ ...satir, yeniden: { onceki: lot.karar.no, adet: sunulan, siniflar: s, kumeler, numuneler: n, yapilan, sinirDisi, olculecek } });
     }
     const { taban: _taban, ...aqlAyari } = aql?.ayar ?? { taban: null };
     const lotAyari = aqlPlani?.ayar ?? (aql === undefined ? null : aqlAyari as MuayenePlani['ayar']);
@@ -187,7 +211,7 @@ export async function emirKalitesi(db: Db, uretimEmriId: number): Promise<KmEmir
   const kilit: KmEmirKilidi | null = kapandi ? 'kapandi' : emir.durum === 'iptal' ? 'iptal' : emir.ustKayit ? 'partilerde' : null;
   const resimler = await sorgular.resimKunyeleri(db, h.resimler);
   const revizyonlar = await gosterilenRevizyonlar(db, resimler);
-  const bosta = (await bostaPlanlar(db, uretimEmriId)).filter((p) => !h.bagliPlanlar.has(p.id));
+  const bosta = (await bostaPlanlar(db, [uretimEmriId])).filter((p) => !h.bagliPlanlar.has(p.id));
   const hammadde = (await emirlerinTakipLotlari(db, [uretimEmriId])).get(uretimEmriId)?.hammadde ?? [];
   return {
     id: emir.id, emirNo: emir.emirNo, malzemeNo: emir.malzemeNo, parcaNo: satir.parcaNo, parcaAdi: satir.parcaAdi, adet: emir.adet, termin: emir.teslim, durum: emir.durum,
@@ -197,20 +221,37 @@ export async function emirKalitesi(db: Db, uretimEmriId: number): Promise<KmEmir
   };
 }
 
-export async function parcaninOlcumleri(db: Db, g: { uretimEmriId: number; isEmriId: number; parti: number | null; sira: number }): Promise<KmParcaOlcumu[]> {
+export async function parcaninOlcumleri(db: Db, g: { uretimEmriId: number; isEmriId: number; parti: number | null; sira: number; yeniden: boolean }): Promise<KmParcaOlcumu[]> {
   if (!(await emirAdimlari(db, [g.uretimEmriId])).some((a) => a.isEmriId === g.isEmriId)) throw bulunamadi(STUDYO_ILETILER.isEmriEmirDisi);
-  const satirlar = await sorgular.parcaninOlcumleri(db, g);
+  const lotlar = lotGecmisleri(await sorgular.terminalLotKararlari(db, [g.uretimEmriId])), lot = lotlar.get(g.isEmriId)?.find((l) => l.karar.parti === g.parti);
+  const satirlar = await sorgular.parcaninOlcumleri(db, { ...g, tur: g.yeniden ? lot?.retler.length ?? 0 : kararinTuru(lot), retler: lotRetleri(lotlar) });
   const adlar = await kisiAdlari(db, satirlar.map((o) => o.kisiId));
   return satirlar.map(({ kisiId, ...o }) => ({ ...o, kisi: adlar.get(kisiId) ?? null }));
 }
 
-// Kontrol lotunun kararı verildikten sonra o lotun parçasına ölçüm yazılmaz ve düzeltilmez: karar bu ölçümlere dayanır.
-export async function lotuKararliMi(db: Db, g: { uretimEmriId: number; isEmriId: number; parti: number | null }): Promise<boolean> {
-  return (sonLotKararlari(await sorgular.terminalLotKararlari(db, [g.uretimEmriId])).get(g.isEmriId) ?? []).some((k) => k.parti === g.parti);
+// Kontrol lotunun kararı verildikten sonra o lotun parçasına ölçüm yazılmaz ve düzeltilmez: karar bu ölçümlere dayanır. Reddedilen lot yeniden
+// sunuluyorsa ölçüm, sunulan adedin parçasına yeni turla yazılır.
+export async function lotuKararliMi(db: Db, g: { uretimEmriId: number; isEmriId: number; parti: number | null; sira: number }): Promise<boolean> {
+  const lot = lotGecmisleri(await sorgular.terminalLotKararlari(db, [g.uretimEmriId])).get(g.isEmriId)?.find((l) => l.karar.parti === g.parti);
+  if (lot === undefined) return false;
+  if (lot.karar.sonuc === 'Kabul' || (await isEmriOzeti(db, g.isEmriId))?.durum === 'tamam') return true;
+  const hal = (await adimTerminalHalleri(db, [g.isEmriId])).get(g.isEmriId);
+  const parti = adiminPartileri(hal, await adiminAdedi(db, g), null).find((p) => p.no === g.parti);
+  const sunulan = parti === undefined ? null : sunulanAdet(parti, lot, hal);
+  return sunulan === null || g.sira > sunulan;
+}
+
+// Emir sayfasından verilen lot kararı, o lotta ölçülüp sınır dışı çıkan parçadan az kusurlu yazamaz.
+export async function kontrolLotuKusurlari(db: Db, g: { uretimEmriId: number; isEmriId: number; parti: number | null }): Promise<Record<AqlSinifi, number>> {
+  const [h] = await hesapla(db, [g.uretimEmriId]);
+  const parti = h?.adimlar.find((a) => a.isEmriId === g.isEmriId)?.partiler.find((p) => p.no === g.parti);
+  const bulunan = new Map((parti?.yeniden ?? parti)?.siniflar?.map((s) => [s.sinif, s.bulunan]));
+  return { Kritik: bulunan.get('Kritik') ?? 0, Majör: bulunan.get('Majör') ?? 0, Minör: bulunan.get('Minör') ?? 0 };
 }
 
 // Ölçüm silinemez: pencere açıkken yeniden bölünen işin eski partisine ya da adedini aşan sıraya yazılmaz.
 export async function olcumYeriVar(db: Db, g: { uretimEmriId: number; isEmriId: number; parti: number | null; sira: number }): Promise<boolean> {
-  const adet = (await adimHedefleri(db, [g.uretimEmriId])).get(g.isEmriId) ?? (await uretimEmriOzetleri(db, [g.uretimEmriId])).get(g.uretimEmriId)?.adet ?? 0;
-  return parcaYeriVar(adiminPartileri((await adimTerminalHalleri(db, [g.isEmriId])).get(g.isEmriId), adet, null), g.parti, g.sira);
+  return parcaYeriVar(adiminPartileri((await adimTerminalHalleri(db, [g.isEmriId])).get(g.isEmriId), await adiminAdedi(db, g), null), g.parti, g.sira);
 }
+const adiminAdedi = async (db: Db, g: { uretimEmriId: number; isEmriId: number }): Promise<number> =>
+  (await adimHedefleri(db, [g.uretimEmriId])).get(g.isEmriId) ?? (await uretimEmriOzetleri(db, [g.uretimEmriId])).get(g.uretimEmriId)?.adet ?? 0;

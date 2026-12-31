@@ -78,7 +78,7 @@ describe('Listenin Arşiv süzgeci', () => {
     ['uygunsuzluklar', { capa: [{ _id: 'x', no: 'ORN-X', durum: 'Kapalı', kapanis: '2020-01-01' }] }],
     ['uygunsuzluklar', { vir: [{ _id: 'x', no: 'ORN-X', durum: 'Kapalı', _degisti: ESKI }] }],
     ['kayitlar', { insp: [{ _id: 'x', no: 'ORN-X', sonuc: 'Kabul', _degisti: ESKI }] }],
-    ['lot-kabul', { lot: [{ _id: 'x', no: 'ORN-X', karar: 'Kabul', _degisti: ESKI }] }],
+    ['kayitlar', { lot: [{ _id: 'x', no: 'ORN-X', karar: 'Kabul', _degisti: ESKI }] }],
     ['kayitlar', { frm: [{ _id: 'x', ad: 'ORN-X', kod: 'F1', durum: 'Onaylandı', _degisti: ESKI }] }],
   ] as const)('%s listesinde de vardır; satırdan ve bağlantıyla açılır', async (gorunum, kayitlar) => {
     kmAc(gorunum, MUAYENECI, kayitlar as unknown as TestKayitlari);
@@ -87,8 +87,6 @@ describe('Listenin Arşiv süzgeci', () => {
     fireEvent.click(cip);
     fireEvent.click((await screen.findAllByText('ORN-X'))[0]!);
     expect((await screen.findAllByRole('dialog')).length).toBe(1);
-    // Yazma yetkilisi neden düzenleyemediğini okur; ötekilerin kendi görüntüleme penceresi vardır.
-    if (gorunum === 'lot-kabul') expect(screen.getByText('Kayıt kapalı; değiştirilemez.').closest('.tc-km-onizleme')).toBeNull();
     cleanup();
     // Bağlantıyla gelinen kayıt da açılır; listede görünmese de.
     kmAc(`${gorunum}?ac=x`, MUAYENECI, kayitlar as unknown as TestKayitlari);

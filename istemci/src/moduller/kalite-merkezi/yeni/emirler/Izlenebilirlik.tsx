@@ -6,7 +6,7 @@ import { emirBaglari, izlenebilirlik, type IzSatiri } from './hesap.ts';
 
 export const durumTonu = (d?: string) => (d === 'Kapalı' ? 'tamam' : 'bilgi');
 const sonucTonu = (s?: string) => (s === 'Kabul' || s === 'Kapalı' ? 'tamam' : s === 'Ret' || s === 'Açık' ? 'hata' : 'uyari');
-const IZ_GORUNUMU: Record<IzSatiri['kol'], KmGorunum> = { lot: 'lot-kabul', insp: 'kayitlar', ncr: 'uygunsuzluklar' };
+const IZ_GORUNUMU: Record<IzSatiri['kol'], KmGorunum> = { lot: 'kayitlar', insp: 'kayitlar', ncr: 'uygunsuzluklar' };
 const SUTUNLAR: Sutun<IzSatiri>[] = [
   { anahtar: 'tarih', baslik: 'Tarih', hucre: (r) => trd(r.tarih), kirilmaz: true },
   { anahtar: 'no', baslik: 'Kayıt', hucre: (r) => r.no ?? '', mono: true },

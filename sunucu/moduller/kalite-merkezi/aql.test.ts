@@ -9,10 +9,11 @@ import type { Lot } from '../../../istemci/src/moduller/kalite-merkezi/yeni/tipl
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { lotKarariYaz, muayenePlaniOner, topluMuayeneOkumasi } from './disari.ts';
+import { lotuYenidenBaslat } from './servis.ts';
 import type { MuayenePlaniSonucu } from './servis.ts';
 import type { LotKarariIstegi } from './disari.ts';
 import {
-  AQL_DEGERLERI, AQL_NORMAL, AQL_SEVIYELERI, AQL_SIKI, AQL_YUZDE_YUZ, aqlPlani, lotAnahtari, lotIstegiReddi, lotKarari, lotSikiligi, muayenePlani, siradakiLotNo, varsayilanAqlAyari,
+  AQL_DEGERLERI, AQL_DURDURULDU, AQL_NORMAL, AQL_SEVIYELERI, AQL_SIKI, AQL_YUZDE_YUZ, aqlPlani, lotAnahtari, lotIstegiReddi, lotKarari, lotSikiligi, muayenePlani, siradakiLotNo, varsayilanAqlAyari, yenidenBaslatmaGovdesi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -44,6 +45,16 @@ describe('Kalite Merkezi AQL planı (564 2 a, 4 a)', () => {
     const yenidenSunum = [lot('Ret', 1), lot('Ret', 2, { yenidenSunum: true })];
     assert.equal(lotSikiligi(yenidenSunum as unknown as Record<string, unknown>[], 'P1|IC'), AQL_NORMAL, 'yeniden sunum sayılmaz');
     assert.equal(lotAnahtari(' p-1 ', ''), 'P-1|IC');
+  });
+
+  test('5682 önceki gün durdurulup bugün yeniden başlatılan parçada aynı günün lotları sıkılığa sayılır; sunucu ve ekran aynı', () => {
+    const lot = (karar: string, i: number, tarih: string): Lot => ({ _id: `l${String(i)}`, anahtar: 'P1|IC', tarih, no: `LOT-2026-${String(i).padStart(4, '0')}`, karar });
+    const sikilik = (lotlar: Lot[]) => [lotSikiligi(lotlar as unknown as Record<string, unknown>[], 'P1|IC'), gecisDurumu(lotlar, 'P1|IC').st];
+    const eski = Array.from({ length: 7 }, (_x, i) => lot('Ret', i, '2026-12-20'));
+    const reset: Lot = { _id: 'r', ...yenidenBaslatmaGovdesi(eski as unknown as Record<string, unknown>[], { parcaNo: 'P1', anahtar: 'P1|IC', gun: '2026-12-31', kisi: 'Deneme' }) };
+    const bugun = (karar: string, n: number) => [...eski, reset, ...Array.from({ length: n }, (_x, i) => lot(karar, 10 + i, '2026-12-31'))];
+    const D = AQL_DURDURULDU;
+    assert.deepEqual([eski, bugun('Ret', 0), bugun('Ret', 4), bugun('Ret', 5), bugun('Kabul', 4), bugun('Kabul', 5)].map(sikilik), [D, AQL_SIKI, AQL_SIKI, D, AQL_SIKI, AQL_NORMAL].map((s) => [s, s]));
   });
 
   test('KM-K564a muayene planı: numune örneklemeli sınıfların en büyüğü, karar yalnız sayısı verilen sınıflarda; sıfır uydurulmaz', () => {
@@ -164,6 +175,25 @@ describe('Kalite Merkezi lot kararı (564 6 a, gerçek PostgreSQL)', () => {
     await o().vt.tx((db) => lotKarariYaz(db, muayeneci, istek({ kaynakAnahtari: 'n:1', parcaNo: 'P-NOR', yenidenSunum: true, bulunan: { Kritik: null, Majör: 9, Minör: null } })));
     const normal = await o().vt.tx((db) => muayenePlaniOner(db, { parcaNo: 'P-NOR', N: 500, ayar: null, yenidenSunum: true }));
     assert.equal('plan' in normal ? normal.plan.siddet : null, AQL_NORMAL, 'durdurulmamış parçada olağan sıkılık');
+  });
+
+  test('5682 yeniden başlatma yalnız durdurulmuş parçada; aynı anda iki basış tek kayıt; aynı gün sonraki lot sıkılığa sayılır', async () => {
+    const baslat = (parcaNo: string) => o().vt.tx((db) => lotuYenidenBaslat(db, muayeneci, parcaNo));
+    const lot = (i: number, majör: number) => o().vt.tx((db) => lotKarariYaz(db, muayeneci, istek({ kaynakAnahtari: `yb:${String(i)}`, parcaNo: 'P-YB', bulunan: { Kritik: null, Majör: majör, Minör: null } })));
+    const siddet = async () => { const s = await o().vt.tx((db) => muayenePlaniOner(db, { parcaNo: 'P-YB', N: 500, ayar: null })); return 'plan' in s ? s.plan.siddet : 'durduruldu'; };
+    await assert.rejects(baslat('P-YB'), { kod: 'CAKISMA' });
+    for (let i = 0; i < 7; i++) await lot(i, 50);
+    assert.equal(await siddet(), 'durduruldu');
+    const iki = await Promise.allSettled([baslat(' p-yb '), baslat('P-YB')]);
+    assert.deepEqual(iki.map((x) => x.status).sort(), ['fulfilled', 'rejected']);
+    const resetler = (await o().vt.tx((db) => sorgular.koleksiyonKayitlari(db, 'lot'))).filter((l) => l.govde['tip'] === 'reset' && l.govde['anahtar'] === 'P-YB|IC');
+    assert.equal(resetler.length, 1);
+    assert.equal(resetler[0]!.govde['muayeneci'], muayeneci.ad);
+    assert.equal(await siddet(), AQL_SIKI);
+    for (let i = 10; i < 15; i++) await lot(i, 0);
+    assert.equal(await siddet(), AQL_NORMAL, 'aynı gün beş kabul normale döndürür');
+    const lotlar = (await o().vt.tx((db) => sorgular.koleksiyonKayitlari(db, 'lot'))).map((l) => ({ _id: l.kimlik, ...l.govde }));
+    assert.equal(gecisDurumu(lotlar as unknown as Parameters<typeof gecisDurumu>[0], 'P-YB|IC').st, AQL_NORMAL, 'ekran da aynı hesabı yapar');
   });
 
   // 5193: paket listesi ayarı ve lotları bir kez okur; parçaların sıkılığı birbirine karışmaz, sonraki liste yeni lotu görür.

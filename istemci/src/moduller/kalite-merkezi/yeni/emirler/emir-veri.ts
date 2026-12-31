@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { KmEmirKalitesi, KmEmirKaliteListesi, KmEmirPlani, KmEmirPlaniGovdesi, KmEmirSuzgeci, KmParcaOlcumu } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
+import type { KontrolLotu, KontrolLotuKararCevabi, KontrolLotuKararGovdesi } from '#paylasilan/sozlesme/kontrol-lotu.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { sayfaDegisirkenTut, sorguMetni, type ListeDurumuSorgusu } from '../../../../ortak/veri/liste-durumu.ts';
 import { studyoAnahtari } from '../../studyo/veri.ts';
+import { KM_SORGU_ANAHTARI } from '../veri.ts';
 
 export type EmirListesiSorgusu = ListeDurumuSorgusu<{ goster: KmEmirSuzgeci; ara: string }>;
 const YOL = '/kalite-merkezi/uretim-emirleri';
@@ -19,11 +21,11 @@ export function useEmirKalitesi(uretimEmriId: number) {
   return useQuery({ queryKey: [...studyoAnahtari.emirKalitesi, 'emir', uretimEmriId], queryFn: () => api.get<KmEmirKalitesi>(`${YOL}/${String(uretimEmriId)}`), staleTime: TAZE });
 }
 
-export interface ParcaYeri { uretimEmriId: number; isEmriId: number; parti: number | null; sira: number }
+export interface ParcaYeri { uretimEmriId: number; isEmriId: number; parti: number | null; sira: number; yeniden: boolean }
 export function useParcaOlcumleri(y: ParcaYeri) {
   return useQuery({
     queryKey: [...studyoAnahtari.emirKalitesi, 'parca', y],
-    queryFn: () => api.get<{ olcumler: KmParcaOlcumu[] }>(`${YOL}/${String(y.uretimEmriId)}/adimlar/${String(y.isEmriId)}/olcumler${sorguMetni({ sira: y.sira, parti: y.parti ?? undefined })}`),
+    queryFn: () => api.get<{ olcumler: KmParcaOlcumu[] }>(`${YOL}/${String(y.uretimEmriId)}/adimlar/${String(y.isEmriId)}/olcumler${sorguMetni({ sira: y.sira, parti: y.parti ?? undefined, yeniden: y.yeniden ? '1' : undefined })}`),
     staleTime: TAZE,
   });
 }
@@ -42,5 +44,28 @@ export function useEmirPlaniYaz({ id, malzemeNo }: Pick<KmEmirKalitesi, 'id' | '
       if (malzemeNo === null) return;
       for (const queryKey of [studyoAnahtari.parca(malzemeNo), studyoAnahtari.ilkParca(malzemeNo), ['kalite-merkezi', 'studyo', 'plan-gecmisi', malzemeNo]]) void istemci.invalidateQueries({ queryKey });
     },
+  });
+}
+
+const lotYolu = (uretimEmriId: number, isEmriId: number): string => `/arkon/kontrol-lotlari/${String(uretimEmriId)}/${String(isEmriId)}`;
+export function useKontrolLotlari(uretimEmriId: number, isEmriId: number) {
+  return useQuery({ queryKey: [...studyoAnahtari.emirKalitesi, 'lot', isEmriId], queryFn: () => api.get<{ lotlar: KontrolLotu[] }>(lotYolu(uretimEmriId, isEmriId)), staleTime: TAZE });
+}
+// Karar reddedilirse de sayfa tazelenir: ret, ekranın eskidiğini söylüyor olabilir. Kalite Merkezi'nin kayıtları değişiklik akışından gelir.
+export function useLotKarariVer(uretimEmriId: number, isEmriId: number) {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: (govde: KontrolLotuKararGovdesi) => tekrarKorumaliGonder((d) => api.post<KontrolLotuKararCevabi>(`${lotYolu(uretimEmriId, isEmriId)}/karar`, govde,
+      { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
+    onSettled: () => istemci.invalidateQueries({ queryKey: studyoAnahtari.emirKalitesi }),
+  });
+}
+export function useLotuYenidenBaslat() {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: (parcaNo: string) => tekrarKorumaliGonder((d) => api.post<{ siddet: string }>('/kalite-merkezi/lotlar/yeniden-baslat', { parcaNo },
+      { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
+    // İşler'deki "durduruldu" satırı kayıt akışından gelir; o da yenilenmezse satır bir sonraki okumaya kadar durur.
+    onSettled: () => Promise.all([studyoAnahtari.emirKalitesi, KM_SORGU_ANAHTARI].map((queryKey) => istemci.invalidateQueries({ queryKey }))),
   });
 }

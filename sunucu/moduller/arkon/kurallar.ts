@@ -1,3 +1,4 @@
+import type { KontrolLotuEngeli } from '#paylasilan/sozlesme/kontrol-lotu.ts';
 import type { AdimPayHatalilari } from '../uretim-emirleri/disari.ts';
 import { arkonBelgeAlanlari } from '#paylasilan/sozlesme/arkon.ts';
 import type { ANOMALI_DONEM_ADLARI, ArkonDeposu, ArkonKayitTuru, ArkonRolu, MerkezDurumu, OzetDonemi } from '#paylasilan/sozlesme/arkon.ts';
@@ -61,6 +62,11 @@ export const ILETILER = {
   lotKarariVar: 'Bu lotun kararı verildi; değiştirmek Kalite Merkezi\'ndedir.',
   yenidenLotAdedi: 'Lottaki parça sayısı değişti; numuneye yeni adetle bakıp kararı yeniden verin.',
   lotKarariTutmadi: 'Bulunan kusurlu sayıları AQL planına göre başka karar veriyor; sayıları ya da kararı düzeltin.',
+  lotEngeli: 'Bu lota şu an karar verilemez; sayfayı yenileyip nedenine bakın.',
+  lotOlcumu: 'Ölçümlerde bulunan kusurlu parça sayısı değişti; sayıları yeniden gözden geçirin.',
+  lotSayilamadi: 'Kabul edilen parça sayılamadı, karar kaydedilmedi.',
+  lotIzni: 'Lot kararı için kalite onayı ve terminal kalite yetkisi birlikte gerekir.',
+  emirMesgul: 'Emir şu an başka bir işlemde; biraz sonra yeniden deneyin.',
   lotPaketi: 'Lot kararı yalnız kalite istasyonundaki CORE iş emri paketinde verilir.',
   kaliteKarari: 'Bu kayıt karara bağlanmış ya da kapanmış: değiştirmek yalnız kararı veren ya da kapatan role ve yöneticiye açıktır.',
   ilkParcaKaynagi: 'İlk parça onayı Kalite Merkezi numune planından gelir (plan yoksa rotadaki seçimden); Hazırlık\'tan değiştirilemez.',
@@ -2940,6 +2946,42 @@ function yeniLotKarari(lk: Record<string, unknown>): LotKarariGirdisi | 'lotKara
   if (karar === 'ret' && (not === null || !Object.values(sayilar).some((x) => x !== null && x > 0))) return 'lotKarariGecersiz';
   return { istenen: karar === 'kabul' ? 'Kabul' : 'Ret', bulunan: sayilar, not, anahtar: String(at) };
 }
+// 5682: emir sayfasının gösterdiği karar; sonuç belgesinin damgasından okunur. Kaydı daha yazılmamış karar yoktur.
+export function lotKararlariOku(sonuc: unknown): { no: string; karar: 'Kabul' | 'Ret'; kisi: string | null; bulunan: Record<LotSinifi, number | null>; not: string | null; redde: string | null; serbest: string | null; uyari: string | null }[] {
+  const metin = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+  const sayi = (v: unknown): number | null => (typeof v === 'number' ? v : null);
+  return [...oncekiLotKararlari(sonuc), alanOku(sonuc, 'lotKarari')].flatMap((k) => {
+    const kayit = alanOku(k, 'kayit'), no = metin(alanOku(kayit, 'no')), karar = alanOku(kayit, 'karar'), b = alanOku(k, 'bulunan');
+    if (no === null || (karar !== 'Kabul' && karar !== 'Ret')) return [];
+    return [{
+      no, karar, kisi: metin(alanOku(k, 'by')), bulunan: { Kritik: sayi(alanOku(b, 'Kritik')), Majör: sayi(alanOku(b, 'Majör')), Minör: sayi(alanOku(b, 'Minör')) },
+      not: metin(alanOku(k, 'not')), redde: metin(alanOku(kayit, 'redde')), serbest: metin(alanOku(kayit, 'serbest')), uyari: metin(alanOku(kayit, 'uyari')),
+    }];
+  });
+}
+// Son kararın verildiği andaki lot adedi; eski kayıtta yoktur.
+export function sonLotKarariAdedi(sonuc: unknown): number | null {
+  const adet = alanOku(alanOku(alanOku(sonuc, 'lotKarari'), 'kayit'), 'adet');
+  return typeof adet === 'number' ? adet : null;
+}
+export const lotSayildiIletisi = (kalan: number): string => (kalan === 0
+  ? 'Lot Kalite Merkezi\'nden kabul edildi ve parçaları sayıldı; bu sayım yazılmadı.'
+  : `Lot Kalite Merkezi'nden kabul edildi ve parçaları sayıldı; sayılacak ${String(kalan)} parça kaldı. Bu sayım yazılmadı, en çok ${String(kalan)} parça girin.`);
+// Terminalin karar vermediği hiçbir lota emir sayfasından da karar verilmez. Bitmiş adımın lotu reddedildiyse yeniden sunulmaz.
+export function kontrolLotuEngeli(g: {
+  kapandi: boolean; emirDurumu: string; ustKayit: boolean; adimDurumu: string; terminalde: boolean; adet: number; sunum: { adet: number } | null; reddedildi: boolean;
+}): KontrolLotuEngeli | null {
+  if (g.kapandi) return 'kapandi';
+  if (g.emirDurumu === 'iptal' || g.adimDurumu === 'iptal') return 'iptal';
+  if (g.ustKayit) return 'partilerde';
+  if (!g.terminalde) return 'gonderilmedi';
+  if (g.adimDurumu === 'bekliyor') return 'baslamadi';
+  if (g.reddedildi && g.adimDurumu === 'tamam') return 'bitti';
+  return (g.sunum?.adet ?? g.adet) < 2 ? 'tek-parca' : null;
+}
+// Ölçümde sınır dışı çıkan parça kusurlu sayısından düşülemez; ölçü dışı kusur (çizik, çapak) üstüne eklenir.
+export const olcumdenAzMi = (bulunan: Readonly<Record<LotSinifi, number | null>>, olculen: Readonly<Record<LotSinifi, number>>): boolean =>
+  (Object.keys(olculen) as LotSinifi[]).some((s) => (bulunan[s] ?? 0) < olculen[s]);
 // Yeniden sunulan lotun kaydına düşen iz: önceki kayıt ve ayıklamada kusurlu ayrılmadıysa bu.
 export const yenidenSunumNotu = (not: string | null, y: NonNullable<LotKarariGirdisi['yeniden']>): string =>
   [not, `Yeniden sunulan lot; önceki karar ${y.onceki} (${y.kabulden ? 'Kabul' : 'Ret'}).`, y.oncekiAdet !== null && y.N >= y.oncekiAdet ? 'Retten sonra kusurlu parça ayrılmadı.' : null].filter((x) => x !== null).join(' ');

@@ -36,7 +36,7 @@ describe('5682 emrin numune planı düzenleyicisi', () => {
     const balon = (id: number, no: number, ek: Partial<KmBalon> = {}) => ({ id, no, nominal: `Ø${String(no)}0`, tolerans: null, alt: '9.9', ust: '10.1', kritik: false, ...ek }) as KmBalon;
     const resim = (aktif: boolean, balonlar: KmBalon[]) => ({ aktif, balonlar }) as KmResim;
     const veri = { resimler: [resim(true, [balon(101, 1, { kritik: true }), balon(102, 2), balon(103, 3)]), resim(false, [balon(104, 4)])] };
-    expect(secilebilirOlculer(veri, [101], [HER])).toEqual([{ no: 1, metin: 'Ø10 9,9 – 10,1', kritik: true }, { no: 2, metin: 'Ø20 9,9 – 10,1', kritik: false }]);
+    expect(secilebilirOlculer(veri, [101], [HER])).toEqual([{ no: 1, metin: 'Ø10 · 9,9 – 10,1', kritik: true }, { no: 2, metin: 'Ø20 · 9,9 – 10,1', kritik: false }]);
     expect(resimdeOlmayan(veri, [{ ...HER, balonlar: [2, 4] }])).toEqual([4]);
     expect([kaydetEngeli(veri, [{ ...HER, balonlar: [2, 4] }]), kaydetEngeli(veri, [HER])]).toEqual(['Ölçü 4 resimde yok; işaretini kaldırın.', null]);
     expect(kaydetEngeli(veri, [{ ...HER, balonlar: [] }])).toMatch(/en az bir ölçü/);

@@ -188,6 +188,42 @@ describe('üretim emrinin kalite sayfası (5682, gerçek PostgreSQL)', () => {
     assert.equal((await olc(e, is, undefined, ['10.01'])).durum, 200);
   });
 
+  test('reddedilen lot ayıklanınca kalan adet yeniden ölçülür: eski ölçüm rette kalır, yenisi yeni karara sayılır; kabulden sonra ölçüm kapanır', async () => {
+    const e = await emirAc(), is = e.isler[1]!;
+    await gonder(is);
+    await baslat(e, 10);
+    await tx((db) => emirBaslat(db, kisi, e.id, [kaliteMakinesi], undefined, is));
+    await olcOlur(e, is, 1, ['10.30', '10']);
+    const satir = async () => (await sayfa(e.id)).adimlar[1]!.partiler[0]!;
+    assert.deepEqual([(await satir()).sinirDisi, (await satir()).yeniden], [1, null]);
+    const sonuc = async (k: { no: string; karar: string }) => o().sahip.sorgu(`INSERT INTO arkon_belge (depo, kimlik, govde, surum, degistiren_id) VALUES ('results', $1, $2, 1, $3)
+      ON CONFLICT (depo, kimlik) DO UPDATE SET govde = EXCLUDED.govde`, [paket(is), JSON.stringify({ id: paket(is), lotKarari: { kayit: k } }), kisi.id]);
+    const ret = await karar(e, paket(is), 1, 10);
+    // Terminal kararı daha göstermiyorsa lot yeniden sunulmuş değildir.
+    assert.equal((await satir()).yeniden, null);
+    assert.equal((await olc(e, is, 2, ['10', '10'])).durum, 409);
+    await sonuc(ret);
+    await o().sahip.sorgu("INSERT INTO uretim_sayimi (emir_id, is_emri_id, istasyon_id, tur, adet, kisi_id) SELECT $1, $2, istasyon_id, 'red', 2, $3 FROM makine WHERE id = $4", [e.id, is, kisi.id, kaliteMakinesi]);
+    const y = (await satir()).yeniden!;
+    assert.deepEqual([y.onceki, y.adet, y.yapilan, y.sinirDisi, y.siniflar!.map((s) => s.bulunan)], [ret.no, 8, 0, 0, y.siniflar!.map(() => 0)]);
+    assert.ok(y.numuneler.every((n) => n.sira <= 8 && n.hal === 'bos'), JSON.stringify(y.numuneler));
+    assert.equal((await olc(e, is, 9, ['10', '10'])).durum, 409, 'ayıklanan lotta 9. parça yok');
+    await olcOlur(e, is, 1, ['10', '10']);
+    const s = await satir();
+    assert.deepEqual([s.karar?.sonuc, s.yapilan, s.sinirDisi, s.yeniden!.yapilan, s.yeniden!.sinirDisi], ['Ret', 1, 1, 1, 0]);
+    const olcumleri = async (ek: string) => kmParcaOlcumleriCevabi.parse(await oku(`${YOL}/${String(e.id)}/adimlar/${String(is)}/olcumler?sira=1${ek}`)).olcumler.map((x) => Number(x.deger));
+    assert.deepEqual([await olcumleri(''), await olcumleri('&yeniden=1')], [[10.3, 10], [10, 10]]);
+
+    const kabul = await tx((db) => lotKarariYaz(db, kisi, {
+      kaynak: 'arkon', kaynakAnahtari: `${paket(is)}:${randomUUID()}`, uretimEmriId: e.id, parcaNo: `ORN-${paket(is)}`, parcaAdi: null, N: 8, ayar: null, bulunan: { Kritik: 0, Majör: 0, Minör: 0 }, not: null, yenidenSunum: true,
+    }));
+    await sonuc(kabul);
+    const son = await satir();
+    assert.deepEqual([son.karar?.no, son.karar?.sonuc, son.yapilan, son.sinirDisi, son.yeniden], [kabul.no, 'Kabul', 1, 0, null]);
+    assert.ok(son.numuneler.every((n) => n.sira <= 8), 'numune sunulan adettendir');
+    assert.equal((await olc(e, is, 2, ['10', '10'])).durum, 409);
+  });
+
   test('makineler arasında bölünmüş adım: her partinin kendi adedi, sayımı, ölçümü ve kararı vardır', async () => {
     const e = await emirAc(), is = e.isler[0]!, kalite = e.isler[1]!;
     await baslat(e, 0);

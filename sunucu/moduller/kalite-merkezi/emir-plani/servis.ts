@@ -3,8 +3,10 @@ import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { KmEmirAdimi, KmEmirKalitesi, KmEmirPlani, KmEmirPlaniGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
 import type { KmNumunePlani } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { acikEmirKimlikleri, emirAdimlari, isEmriOperasyonKimlikleri, isEmriOzetleri } from '../../uretim-emirleri/disari.ts';
+import { acikEmirKimlikleri, emirAdimlari, emriStoktanOnceKilitle, isEmriOperasyonKimlikleri, isEmriOzetleri } from '../../uretim-emirleri/disari.ts';
+import { lotOlcuSecimi } from '../emir-kalitesi/kurallar.ts';
 import { emirKalitesi } from '../emir-kalitesi/servis.ts';
+import { ilkParcaResimleri } from '../ilk-parca-olcusu/servis.ts';
 import { AQL_SIKI, STUDYO_ILETILER, aqlGevsek, numunePlaniReddi, varsayilanAqlAyari, type StudyoIletisi } from '../kurallar.ts';
 import { adimPlanlari, emirPlanlari, type AdimPlanlari } from '../numune-plani/servis.ts';
 import { etkinAqlKurallari } from '../servis.ts';
@@ -59,14 +61,18 @@ const ADIM_KILIDI = { ret: 'planLotRet', kararli: 'planLotKararli', bitti: 'plan
 
 // Sıkılaştırılmış muayenedeki parçada emre özel lot kuralı, emir olmasa geçecek kuraldan gevşek olamaz.
 async function gevsekse(db: Db, b: PlanBaglami, kurallar: KmNumunePlani['kurallar']): Promise<void> {
-  const aql = kurallar.find((k) => k.ne === 'aql')?.aql;
+  const lotKurali = kurallar.find((k) => k.ne === 'aql'), aql = lotKurali?.aql;
   if (aql === undefined || b.adim.tur !== 'kalite' || b.adim.plan?.siddet !== AQL_SIKI) return;
   const kural = (await etkinAqlKurallari(db, [{ anahtar: '', isEmriId: b.adim.isEmriId, malzemeNo: b.emir.malzemeNo, opNo: b.adim.opNo, uretimEmriId: b.emir.id }])).get('');
   const taban = (kural?.kaynak === 'emir' ? kural.ayar.taban : kural?.ayar) ?? varsayilanAqlAyari(await kayitGovdesi(db, 'settings', 'genel'));
   if (b.adim.partiler.some((p) => aqlGevsek(p.adet, aql, taban))) throw cakisma(STUDYO_ILETILER.planSikiGevsek);
+  const balonlar = ((await ilkParcaResimleri(db, [b.emir.malzemeNo])).get(b.emir.malzemeNo) ?? []).flatMap((r) => r.balonlar).filter((x) => b.adim.balonlar.includes(x.id));
+  if (lotOlcuSecimi(lotKurali, true, balonlar.map((x) => ({ ...x, sinif: null }))).cikarilan) throw cakisma(STUDYO_ILETILER.planSikiGevsek);
 }
 
 export async function emirPlaniYaz(db: Db, kisiId: number, uretimEmriId: number, isEmriId: number, g: KmEmirPlaniGovdesi): Promise<KmEmirPlani> {
+  // Lot kararı da emri kilitler: karar verilirken yazılan plan ya karardan önce görülür ya da reddedilir.
+  await emriStoktanOnceKilitle(db, uretimEmriId);
   const b = await baglam(db, uretimEmriId, isEmriId);
   if (b.emir.kilit !== null) throw cakisma(STUDYO_ILETILER[EMIR_KILIDI[b.emir.kilit]]);
   if (b.adim.planKilidi !== null) throw cakisma(STUDYO_ILETILER[ADIM_KILIDI[b.adim.planKilidi]]);

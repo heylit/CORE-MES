@@ -11,7 +11,7 @@ export const suzgecOku = (ham: string | null): Suzgec => SUZGECLER.find((s) => s
 export const KATEGORILER = {
   olcum: { ad: 'Ölçüm', grup: 'olcum', ton: 'bilgi' },
   gkk: { ad: 'Giriş kontrolü', grup: 'giris', ton: 'bilgi' },
-  'lot-kabul': { ad: 'Lot kabul', grup: 'giris', ton: 'uyari' },
+  'kontrol-lotu': { ad: 'Kontrol lotu', grup: 'karar', ton: 'uyari' },
   ayrilan: { ad: 'Ayrılan parça', grup: 'hatali', ton: 'uyari' },
   hatali: { ad: 'Hatalı parça', grup: 'hatali', ton: 'uyari' },
   'ilk-parca': { ad: 'İlk parça', grup: 'karar', ton: 'bilgi' },

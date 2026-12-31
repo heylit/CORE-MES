@@ -37,6 +37,7 @@ import { projeAdlari } from '../projeler/disari.ts';
 import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisilerinIslemleri, kisilerinRolIslemleri, kullaniciYukle } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, lotStoktaIzleniyorMu, uretimGirdiUyarisi, yenidenKabulDurumu, yenidenSunulanLotuKabulEt } from '../stok/disari.ts';
+import { lotuAsanSayim, sunulanAdet } from './lot-adedi.ts';
 import { yayiniOnayliIsler } from './terminal-hali.ts';
 import { bekleyenSiralar, canliPaylar, canliSira, canliYerlerAraligi, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
 import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonKunyeleri, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
@@ -50,7 +51,7 @@ import type { BagSiniri, SaklananTur } from '../dosya/disari.ts';
 import { isEmriHazirlikDurumlari } from '../cnc-kurulum/disari.ts';
 import {
   acikEmir, acikEmirler, bitisEksigi, emriUstleriyleKilitle, emirAyar, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, hazirlikDevam, hazirlikDurdur, hazirlikHali, hazirligiDuranAdimlar, emirDurumlari, emirOzeti, emirSayim, isEmriOzeti, isEmriOzetleri, katil, katilimAyril, katilimDuraklat, katilimlar, operatorTerminaliyle,
-  adimAdetleriniOku, bitmisAdimHedefleri, calismaDevral, payBaslat, payBirak, payCalismasiDevral, payDurusunuBitir, payHalleri, payHatalilari, payinKolaAyrilani, type AdimPayHatalilari, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlamaKollari, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, adimKararSayaclari, aralikAdetleri, emriStoktanOnceKilitle, katilimSureleri, sonGirisler,
+  adimAdetleriniOku, bitmisAdimHedefleri, calismaDevral, payBaslat, payBirak, payCalismasiDevral, payDurusunuBitir, payHalleri, payHatalilari, payinKolaAyrilani, type AdimPayHatalilari, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlamaKollari, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, aralikAdetleri, emriStoktanOnceKilitle, katilimSureleri, sonGirisler,
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, isEmriZamanlari,
   elleDurdurmaNedeni, adimOnculBilgileri, emirAdimlari, adimUretimBilgileri, adimSaglamlari, ayariYapilanAdimlar,
@@ -67,7 +68,7 @@ import {
   adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, payYolu, payinDurduguYer, payinHali, payinKisisi, paySayimMakineleri, PARCA_OTEKI_CALISIYOR, makineSecimi, type PayBaglami, type PayKaydi, type PayYolu, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
   ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinKapali, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
   KUYRUK_ILETILERI, SAHA_ATAMASI_ILETILERI, eksiAlaniniEkle, ayarAlaniniEkle, hazirlikDurusuAlaniniEkle, hataliAlaniniEkle, parcaHatalisiEkle, saglamAlaniniEkle, halAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
-  plansizKaynak, rotaAnahtari, sablonPaket, devamAlaniniEkle, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, oncekiLotKararlari, yenidenSunumNotu, yenidenSunumAlaniniEkle, type YenidenSunum, lotKarariKoru, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
+  plansizKaynak, rotaAnahtari, sablonPaket, devamAlaniniEkle, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, oncekiLotKararlari, yenidenSunumNotu, yenidenSunumAlaniniEkle, type YenidenSunum, lotKarariKoru, lotSayildiIletisi, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
   icerikSurumu, devirNotuIstasyonu, planYokDamgala, gonderimDamgala, eksikleReddi, gondermeDenetimi, yeniYayinMi, gondermeDurdurIletisi, gondermeIziniKoru, gondermeUyarisiDamgala, uyariBirlestir, baslatmaKaydiKarti, kayittakiKuralGecisi, KURAL_GECISI_ALANI, KURAL_GECISI_KAYDI_YOK, KURAL_GECISI_BASKASININ, KURAL_GECISI_COZULDU, guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hazirVeriyiBol, hazirVeriyiDoldur, hazirIsaretKaynagi, gelenIsaretiAt, acikIstekMi, alanOku, istekKmPlani, istekKarari, kmKarariniAynala, periyodikNumuneler, periyodikRetAcik, numuneTeslimKaynagi, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, ilkParcaGereksinimi, ilkParcaSecimiCoz, ilkParcaKuraliDegisti, ilkParcaKuraliOku, tmiAqlPlani, iletiKonumu, kapsamdaMiKisitli, konumBosMu, kayitKonumu, kayitSutunlari, konumKimlikleri, ikinciKontrolEksik, ilkParcaOlculeri, gizliYansimaTuru, gecikmeliSayimReddi, tmiRetIletisi, ilkParcaSayimiAsildi, kararBekleyenAdet, KARAR_BEKLIYOR_ALANI, yenidenIlkParcaAni, yenidenIlkParcaTabani, ILK_PARCA_ADEDI, ilkParcaYenidenSorulur, yenidenIlkParcaAcik, yenidenKarariDamgala, yenidenKarariDegisti, kodlarAyir, konumCoz, okuyabilirMi, paketEmri, paketIstasyonuReddi, paketKonumu, paketMakinesi, tesisHaritasiKur, baskasininKaydi, kayitGovdesi, kayitReddi, gunlukSatirlari, iptalKapanisi, iptalKapanisiniKoru, olcuIzleriniKoru, IPTAL_KAPANIS_NEDENI, silmeCakisiyorMu, sunucuIletisiMi, tesisKur, tmiAyariMi, yazimCakisiyorMu, arkonVardiyalari, arkonTatilleri, arkonAletleri, TMI_AYARLARI,
   BITMIS_BITIR, DOSYA_KOTASI, olcumAletleri, operatorAleti, islemImzasi, yoklamaDenetimiGecerli, katilimYolu, tmidekiDurum, ZATEN_CALISIYOR, GIZLI_YANSIMA_TURLERI, SAYIM_BEKLIYOR_UYARISI, ILETI_HIZI, ISTEK_KILIT_BUTCESI_MS, KILIT_BEKLEME_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_BITTI, HAZIRLIK_DEGISIKLIK_YOK, arizaCagrisi, SAYIM_ERTELEME, yansimaNedeni, yansimaSirasi, YANSIYAN_KAYITLAR, yansimaKarari, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, alanYetkisiReddi, belgeRoluReddi, eskiOnayiKoru, bekletmeAlaniniEkle, sayimKaynagiAlaniniEkle, smartesCalismaAlaniniEkle, type SmartesCalismaAlani, adayMakineleriAlaniniEkle, ayniIstasyonAdayKodlari, calisilanMakineKodlari, calisilanMakinelerAlaniniEkle, bitisYazilmadiAlaniniEkle, TEK_MAKINE, bitenEmirIsareti, bitmisIsReddi, hizSiniriAsildi, iletiReddi, kayitRoluReddi, kisiAlanlariniDoldur, yazmaReddi, yayinEksigi, yerelPaketReddi, yeniSurum, yetkiMatrisi, yuklemeKotasiHatasi,
   cizimRevizyonuReddi, malzemeCizimleri, merkezDosyaAdi, merkezDosyaTipi, merkezDurumu, paketMerkezDosyalari, merkezTuruMu, merkezdenAlabilirMi, merkezDurumunuOkuyabilirMi,
@@ -662,7 +663,7 @@ function tmiIleBirlestir<T extends KayitliPaket>(b: T, isEmri: ReadonlyMap<strin
 }
 
 // Tek paketin okuması: liste okumasıyla aynı TMI alanları ve sürüm (yazım ve silme tabanı buna göre denetlenir).
-async function tmiyleOku<T extends KayitliPaket>(db: Db, b: T, taslak: Record<string, unknown> | null): Promise<T> {
+export async function tmiyleOku<T extends KayitliPaket>(db: Db, b: T, taslak: Record<string, unknown> | null): Promise<T> {
   const kaynak = new Map(taslak === null ? [] : [[b.kimlik, taslak]]);
   return tmiIleBirlestir(b, kaynak, await bitmisAdimSayilari(db, [b], kaynak));
 }
@@ -694,7 +695,7 @@ async function paketYeri(db: Db, kimlik: string): Promise<{ machine: string; mc:
 }
 
 // Tek iş emri paketinin (ya da parçasının) taslağı (kayıtlı olsa da); iş emri açık değilse ya da parça artık yoksa null.
-async function isEmriTaslagi(db: Db, kimlik: string): Promise<Record<string, unknown> | null> {
+export async function isEmriTaslagi(db: Db, kimlik: string): Promise<Record<string, unknown> | null> {
   const isEmriId = paketIsEmri(kimlik);
   if (isEmriId === null) return null;
   return (await tmiTaslaklari(db, await sorgular.belgeler(db, 'pkgs'), undefined, isEmriId)).isEmri.get(kimlik) ?? null;
@@ -1038,6 +1039,7 @@ export async function belgeYaz(
   // yollarla aynı); adedi değişen emirle yayın sıraya girer. Geçiş kilitsiz okumayla bulunur, yarışan yazım sürüm denetiminde çakışır.
   const yayinaGecen = depo === 'pkgs' ? paketYayinGecisi(kimlik, (await sorgular.belge(db, depo, kimlik))?.govde, g.govde) : null;
   if (yayinaGecen?.yayinda === true) await yayinIcinUstEmriKilitle(db, yayinaGecen.isEmriId);
+  if (depo === 'results') await lotunEmriniKilitle(db, kimlik, g.govde);
   const mevcut = await sorgular.surumKilitle(db, depo, kimlik);
   if (yerelPaketReddi(depo, kimlik, mevcut)) throw yetkiYok(ILETILER.yerelPaket);
   const guncel = mevcut === null ? null : await sorgular.belge(db, depo, kimlik);
@@ -1298,6 +1300,14 @@ async function emrinKaliteIstasyonu(db: Db, uretimEmriId: number, isEmriId: numb
 // 564 6 a, 600 a: kalite istasyonunun lot kararı Kalite Merkezi'nin lot kaydıdır (lotKarariYaz; kararı AQL planı ve bulunan sayılar verir,
 // terminalin Kabul/Red'i onunla tutmazsa yazım durur). Ret, emrin istasyondaki parçasını stokta redde geçirir (stok.istasyonLotKarari).
 // Lot büyüklüğü paketin hedefidir (TMI alanı); kayıt anahtarı paket ve terminalin karar anıdır, yeniden gönderim ikinci kayıt açmaz.
+// Emir, sonuç belgesinden ve Kalite Merkezi'nden önce kilitlenir: sayım ve hatalı parça kararı da önce emri kilitler.
+async function lotunEmriniKilitle(db: Db, kimlik: string, govde: unknown): Promise<void> {
+  const isEmriId = paketIsEmri(kimlik);
+  // Belge kilitsiz okunur: yalnız yeni karar emri kilitler, kararı taşıyan her sonuç yazımı değil.
+  if (isEmriId === null || lotKarariGirdisi(govde, (await sorgular.belge(db, 'results', kimlik))?.govde) === null) return;
+  const emirId = (await isEmriOzeti(db, isEmriId))?.uretimEmriId;
+  if (emirId !== undefined) await emriUstleriyleKilitle(db, emirId);
+}
 async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kimlik: string, govde: unknown, onceki: unknown): Promise<unknown> {
   const girdi = lotKarariGirdisi(govde, onceki);
   if (girdi === null) return lotKarariKoru(govde, onceki);
@@ -1310,11 +1320,12 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
   const emirId = paketEmri(kimlik) ?? (isEmriId === null ? null : (await isEmriOzeti(db, isEmriId))?.uretimEmriId ?? null);
   const istasyon = lot === null ? undefined : (await istasyonlar(db, { pasiflerDahil: false })).find((i) => i.kod === lot.istasyonKodu);
   if (lot === null || emirId === null || istasyon === undefined || istasyon.tip !== 'kalite') throw dogrulama(ILETILER.lotPaketi, 'lotKarari');
-  const { N } = lot;
   const { yeniden } = girdi;
   // Bölünmüş işin parçaları aynı adımın ayrı lotlarıdır: sayılan adımdan değil lotun kendi paketinden okunur (4823).
   const payNo = paketParcasi(kimlik)?.no ?? null;
-  const lottaki = () => lottakiAdet(db, kimlik, belge, isEmriId, payNo, N);
+  const lottaki = () => lottakiAdet(db, kimlik, belge, isEmriId, payNo, lot.N);
+  // Numune planı terminalin ve emir sayfasının gösterdiği bugünkü adedindir; yayından sonra emrin adedi değişmiş olabilir.
+  const N = belge === null || isEmriId === null ? lot.N : await bugunkuHedef(db, kimlik, belge, lot.N);
   const redler = [...oncekiLotKararlari(onceki), alanOku(onceki, 'lotKarari')].map((k) => alanOku(alanOku(k, 'kayit'), 'no')).filter((no) => typeof no === 'string');
   // Karar paketin yeniden sunum alanını değiştirir; terminal paketi yeniden okur.
   await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, paketKayitIletisi(kimlik, [istasyon.kod]));
@@ -1356,26 +1367,15 @@ const KALKACAK_YOK = { kalkacak: 0, engel: null } as const;
 const lotunStogu = async (db: Db, kimlik: string, uretimEmriId: number, isEmriId: number | null, istasyonId: number, payNo: number | null, adet: number) => ({
   uretimEmriId, isEmriId, istasyonId, adet: String(adet), ...(payNo !== null ? { sayilan: await sorgular.paketSayilani(db, kimlik) } : {}),
 });
-// 4816: lotun yeniden sunulan adedi: bugün lotta duran parça, hurdası ve ilk parça kararı ret çıkan ya da bekleyen parçası dışında. Sayılmış
-// sağlam lotun içindedir (ret onu da redde geçirir).
-async function sunulanAdet(db: Db, kimlik: string, emirId: number, isEmriId: number | null, payNo: number | null, lottaki: number): Promise<number> {
-  if (payNo !== null) return Math.max(0, lottaki - (await sorgular.paketSayilani(db, kimlik)).hurda);
-  if (isEmriId === null) return lottaki;
-  const hurda = (await aralikAdetleri(db, 'is_emri', [isEmriId], '-infinity', 'infinity')).get(isEmriId)?.hurda ?? 0;
-  return Math.max(0, lottaki - hurda - ((await ilkParcaDisi(db, [emirId])).get(isEmriId) ?? 0));
-}
-async function ilkParcaDisi(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> {
-  const sayaclar = [...(await adimKararSayaclari(db, [...new Set(emirIdleri)])).values()].flat();
-  return new Map(sayaclar.flatMap((x) => (x.isEmriId === null ? [] : [[x.isEmriId, x.kararBekliyor + x.red] as const])));
-}
-
 // 4823: reddedilen adet, lotta bugün duran parçadır. Kayıtlı paketin hedefi yayının anındaki adettir; hatalı ayrılınca düşen adet terminalin
 // gösterdiği hedeften, bölünmüş işte payın kola ayrılanından okunur.
 async function lottakiAdet(db: Db, kimlik: string, belge: { surum: number; govde: unknown } | null, isEmriId: number | null, payNo: number | null, N: number): Promise<number> {
   if (belge === null || isEmriId === null) return N;
-  const bugun = lotPaketi((await tmiyleOku(db, { kimlik, surum: belge.surum, govde: belge.govde }, await isEmriTaslagi(db, kimlik))).govde)?.N ?? N;
+  const bugun = await bugunkuHedef(db, kimlik, belge, N);
   return payNo === null ? bugun : Math.max(0, bugun - await payinKolaAyrilani(db, isEmriId, payNo));
 }
+const bugunkuHedef = async (db: Db, kimlik: string, belge: { surum: number; govde: unknown }, N: number): Promise<number> =>
+  lotPaketi((await tmiyleOku(db, { kimlik, surum: belge.surum, govde: belge.govde }, await isEmriTaslagi(db, kimlik))).govde)?.N ?? N;
 
 // İstek formunun malzeme seçicisi: stoklanan, aktif kartlar (hizmet stoklanmaz).
 export async function malzemeler(db: Db, kullanici: Kullanici, metin: string | null) {
@@ -2300,7 +2300,7 @@ function hataOzeti(hata: unknown): string {
 
 // Emir başına işleme kilidi işlem sonuna kadar tutulur; sorgu bekletmez: kilit yoklanır (en çok KILIT_BEKLEME_MS), alınamazsa false döner.
 // Kilit alma hatası isteği düşürmez (alınamamış sayılır).
-async function emirKilidiniDene(db: Db, emirId: number, beklemeMs: number, gunluk: Gunluk): Promise<boolean> {
+export async function emirKilidiniDene(db: Db, emirId: number, beklemeMs: number, gunluk: Gunluk): Promise<boolean> {
   const bitis = Date.now() + beklemeMs;
   for (;;) {
     try {
@@ -2881,6 +2881,8 @@ export async function kayitEkle(
       const ret = parcaSayimReddi(satir, parcaBilgisi, await sorgular.parcaSaglami(db, String(satir['pkgId']), cid));
       if (ret !== null) throw cakisma(ret);
     }
+    const lottaSayilacak = tur === 'counts' ? await lotuAsanSayim(db, satir) : null;
+    if (lottaSayilacak !== null) throw cakisma(lotSayildiIletisi(lottaSayilacak));
     // Parti kuralı (kol önceki adım bitmeden, birleşme adımı kol gelmeden) kayıttan önce sorulur: kayıt yazılmaz, operatör nedeni hemen görür.
     const parti = isEmriId === null ? null : partiKomutu(tur, satir);
     const partiRet = parti === null || isEmriId === null ? null : await partiKomutuReddi(db, isEmriId, parti);

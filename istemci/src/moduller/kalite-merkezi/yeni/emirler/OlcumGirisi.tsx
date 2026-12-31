@@ -16,19 +16,22 @@ import { KAYNAK_ADI, olculenMetni, olcuSiniri } from '../bugun/olcum-kurallari.t
 import { aletKimligi } from '../cizim-ortami.tsx';
 import { gorunenNumuneler, mastarMi, NUMUNE_SINIRI, NUMUNE_YAZISI, olcuyuOku, parcaSayildi, sonrakiParca, type OlcumTaslagi } from './emir-metinleri.ts';
 import { useParcaOlcumleri, type ParcaYeri } from './emir-veri.ts';
+import { etkinParti } from './lot-karari.ts';
 
 export interface OlcuYeri { balon: KmBalon; resim: KmResim }
 
 // Yazılıp kaydedilmeyen değer başka parçaya, operasyona ya da listeye geçince durur; sayfa kapanana dek bu cihazdadır.
 const TASLAKLAR = new Map<string, OlcumTaslagi>();
 const adimAdi = (uretimEmriId: number, isEmriId: number): string => `${String(uretimEmriId)}|${String(isEmriId)}|`;
-const taslakAdi = (y: ParcaYeri): string => `${adimAdi(y.uretimEmriId, y.isEmriId)}${String(y.parti ?? '')}|${String(y.sira)}`;
+// Yeniden sunulan lotun parçası başka turdadır: reddedilen turda yazılıp kaydedilmeyen değer ona geçmez.
+const partiAdi = (no: number | null, yeniden: boolean): string => `${String(no ?? '')}${yeniden ? 'y' : ''}`;
+const taslakAdi = (y: ParcaYeri): string => `${adimAdi(y.uretimEmriId, y.isEmriId)}${partiAdi(y.parti, y.yeniden)}|${String(y.sira)}`;
 export const taslakVar = (uretimEmriId: number, isEmriId?: number): boolean =>
   [...TASLAKLAR.keys()].some((k) => k.startsWith(isEmriId === undefined ? `${String(uretimEmriId)}|` : adimAdi(uretimEmriId, isEmriId)));
 // Parçası işin şimdiki partilerinde kalmayan taslaklar: iş yeniden bölündü ya da numune planı değişti.
 export const yersizTaslaklar = (uretimEmriId: number, adim: Pick<KmEmirAdimi, 'isEmriId' | 'partiler'>): { ad: string; parti: number | null }[] => {
-  const bas = adimAdi(uretimEmriId, adim.isEmriId), yerler = new Set(adim.partiler.flatMap((p) => p.numuneler.map((n) => `${String(p.no ?? '')}|${String(n.sira)}`)));
-  return [...TASLAKLAR.keys()].filter((k) => k.startsWith(bas) && !yerler.has(k.slice(bas.length))).map((ad) => { const no = ad.slice(bas.length).split('|')[0]!; return { ad, parti: no === '' ? null : Number(no) }; });
+  const bas = adimAdi(uretimEmriId, adim.isEmriId), yerler = new Set(adim.partiler.map(etkinParti).flatMap((p) => p.numuneler.map((n) => `${partiAdi(p.no, p.yeniden !== null)}|${String(n.sira)}`)));
+  return [...TASLAKLAR.keys()].filter((k) => k.startsWith(bas) && !yerler.has(k.slice(bas.length))).map((ad) => { const no = ad.slice(bas.length).split('|')[0]!.replace('y', ''); return { ad, parti: no === '' ? null : Number(no) }; });
 };
 export const taslakSil = (adlar: readonly string[]): void => { for (const a of adlar) TASLAKLAR.delete(a); };
 export const taslaklariBirak = (): void => { TASLAKLAR.clear(); };
@@ -57,7 +60,7 @@ export function OlcumGirisi({ emir, adim, parti, olculer, engel }: {
   const alet = secilebilir.find((a) => a.id === aletSecimi);
 
   const numune = parti.numuneler.find((n) => n.sira === sira) ?? parti.numuneler[0]!;
-  const yer: ParcaYeri = { uretimEmriId: emir.id, isEmriId: adim.isEmriId, parti: parti.no, sira: numune.sira };
+  const yer: ParcaYeri = { uretimEmriId: emir.id, isEmriId: adim.isEmriId, parti: parti.no, sira: numune.sira, yeniden: parti.yeniden !== null };
   const ad = taslakAdi(yer);
   const taslak = TASLAKLAR.get(ad) ?? {};
   const taslakYaz = (t: OlcumTaslagi) => {

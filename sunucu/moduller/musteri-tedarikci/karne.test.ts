@@ -12,7 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { karneOlayiYaz, karneOzetleri, lotAdediCozucusuKaydet } from './disari.ts';
+import { karneOlayiYaz, karneOzetleri, lotAdediCozucusuKaydet, tedarikciHataliParcalari } from './disari.ts';
 
 // Örnek firmalar uydurmadır. Olaylar satın alma ve Kalite Merkezi'nin disari.ts çağrısının yerine doğrudan yazılır.
 const PAROLA = 'dogru-parola-1';
@@ -260,6 +260,7 @@ describe('tedarikçi karnesi (gerçek PostgreSQL, 1259 c, 1260 a)', () => {
       const m = (await matris('okuyan')).govde.satirlar;
       assert.deepEqual(m.find((s) => s.firmaId === id)?.hataliParca, beklenen);
       assert.equal(m.filter((s) => s.firmaId !== id).every((s) => s.hataliParca === null), true);
+      assert.deepEqual(await vt().tx((db) => tedarikciHataliParcalari(db)), [{ firmaId: id, ...beklenen }], 'Kalite Merkezi göstergesi aynı sayıyı okur; oranı olmayan firma yoktur');
     } finally { lotAdediCozucusuKaydet(null); }
   });
 

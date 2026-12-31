@@ -31,7 +31,7 @@ describe('rollerin hazır dizilimi (T1, P1)', () => {
   it.each([
     ['vardiya_sorumlusu', ['Makineler', 'Bugün dikkat', 'Üretim durumu', 'Tesis OEE', 'Duruş nedenleri'], ['Makineye ver', 'Hazırlık', 'Fazla mesai', 'Planlı duruş']],
     ['planlama_proje', ['Bugün dikkat', 'Planlama işleri', 'Hafta doluluğu', 'Terminler', 'Makineler'], ['Yeni emir', 'Plan sırası', 'Siparişler', 'Eksik malzeme']],
-    ['kalite', ['Bugün dikkat', 'Karar bekleyen', 'Açık uygunsuzluk', 'Hurda oranı'], ['Hatalı karar', 'Giriş kontrol', 'Uygunsuz parça', 'Lot kabul']],
+    ['kalite', ['Bugün dikkat', 'Karar bekleyen', 'Açık uygunsuzluk', 'Hurda oranı'], ['Hatalı karar', 'Giriş kontrol', 'Uygunsuz parça', 'Emir kontrolü']],
     ['depo', ['Bugün dikkat', 'Malzeme isteği', 'Mal kabul', 'Kritik stok', 'Stok hareketi'], ['Mal kabul', 'İstek hazırla', 'Malzeme taşı', 'Sayım']],
     ['satin_alma', ['Bugün dikkat', 'Satın alma işleri', 'Tedarik akışı', 'Kritik stok', 'Stok hareketi'], ['Talep aç', 'Sipariş ver', 'Geciken teslim', 'Teklifler']],
     ['operator', ['Çalışan işlerim'], []],

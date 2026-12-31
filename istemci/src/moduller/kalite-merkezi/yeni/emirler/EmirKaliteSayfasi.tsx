@@ -71,10 +71,7 @@ export function EmirKaliteSayfasi({ uretimEmriId, veri, yetki, git, geri }: Pick
           { anahtar: 'olcum', baslik: 'Ölçüm raporu', simge: 'file', sec: () => { acikRaporYaz('olcum'); } },
           { anahtar: 'fai', baslik: 'İlk parça raporu', simge: 'file', sec: () => { acikRaporYaz('fai'); } },
           { anahtar: 'uygunluk', baslik: 'Uygunluk belgesi', simge: 'file', sec: () => { acikRaporYaz('uygunluk'); } },
-          ...(yetki.yaz ? [
-            { anahtar: 'ncr', baslik: 'Uygunsuzluk bildir', simge: 'alert' as const, sec: () => { git('uygunsuzluklar', { ac: 'yeni', on: { emir: e.emirNo } }); } },
-            { anahtar: 'lot', baslik: 'Lot kabul kaydı', simge: 'plus' as const, sec: () => { git('lot-kabul', { ac: 'yeni', on: { parcaNo: parcaNo ?? '', parcaAdi: e.parcaAdi ?? '', tedarikci: '', emir: e.emirNo } }); } },
-          ] : []),
+          ...(yetki.yaz ? [{ anahtar: 'ncr', baslik: 'Uygunsuzluk bildir', simge: 'alert' as const, sec: () => { git('uygunsuzluklar', { ac: 'yeni', on: { emir: e.emirNo } }); } }] : []),
         ]}
       />
       <dl className="km-ek-kunye">{kunye.map(([ad, deger]) => <div key={ad}><dt>{ad}</dt><dd>{deger}</dd></div>)}</dl>
@@ -89,7 +86,7 @@ export function EmirKaliteSayfasi({ uretimEmriId, veri, yetki, git, geri }: Pick
       {adim && <AdimPenceresi key={adim.isEmriId} emir={e} adim={adim} yetki={yetki} git={git} kapat={() => { acikAdimYaz(null); }} />}
       {Rapor && <Rapor uretimEmriId={e.id} emirNo={e.emirNo} cikarabilir={yetki.yaz || yetki.onayla} kapat={() => { acikRaporYaz(null); }} />}
       <section>
-        <Izlenebilirlik veri={veri} no={e.emirNo} git={git} bosMesaj="Bu emre bağlı lot kabul, muayene formu ya da NCR kaydı yok. Operasyonlarda girilen ölçümler yukarıdaki tablodadır." />
+        <Izlenebilirlik veri={veri} no={e.emirNo} git={git} bosMesaj="Bu emre bağlı lot kararı, muayene formu ya da uygunsuzluk yok. Operasyonlarda girilen ölçümler yukarıdaki tablodadır." />
         <EmrinMuayeneleri emirId={e.id} cerceve={(icerik) => <section aria-label="Kaynağında muayene"><h3 className="tc-km2-bolum">Kaynağında muayene</h3>{icerik}</section>} />
         <div className="tc-km2-ekler">
           <Ekler veri={veri} yetki={yetki} kol="emir" kimlik={`ue-${String(e.id)}`} eskiKimlikler={kayit?.eskiKimlikler} no={e.emirNo} parcaNo={parcaNo ?? undefined} tur="Uygunluk sertifikası (CoC)" />
