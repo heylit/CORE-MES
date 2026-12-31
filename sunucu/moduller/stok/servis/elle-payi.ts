@@ -440,7 +440,9 @@ async function ayiraninGecirdigi(db: Db, z: ElleZinciri, havuz: number, urunNo: 
   const v = veren === null || !z.ustler.includes(veren) ? null : await zinciriKur(db, veren, urunNo, { malzemeId: z.malzemeId, kilitle: false, yalnizOku, ...dalEki(z) });
   const besleyen = v?.adimlar.find((a) => a.zincirde && a.hedef === havuz && a.kaynak !== havuz);
   if (v === null || besleyen === undefined) return sinirsiz;
-  return { veren, gecirdigi: sifirdan(parcaMiktari(v, besleyen, v.sayilan.get(besleyen.opNo)?.saglam ?? 0n) - havuzSayilani(v, havuz) - (v.giden.get(havuz) ?? 0n)) };
+  // 5779: ayıran işin bu hâlde stokta duran parçası karara stoktan gider; elle verilenden ikinci kez karşılanmaz.
+  const stokta = havuzAkisi((await sorgular.emrinHavuzAkisi(db, v.birim, z.malzemeId)).map((x) => ({ ...x, miktar: binde(x.miktar) })), havuz);
+  return { veren, gecirdigi: sifirdan(parcaMiktari(v, besleyen, v.sayilan.get(besleyen.opNo)?.saglam ?? 0n) - havuzSayilani(v, havuz) - (v.giden.get(havuz) ?? 0n) - sifirdan(stokta.giren - stokta.cekilen)) };
 }
 // Üst emirlerin bu hâldeki kullanılmamış elle verileni, en yakından.
 async function usttekiKullanilmayan(db: Db, z: ElleZinciri, havuz: number, urunNo: number, yalnizOku: boolean, yalnizSayilan = false): Promise<{ emirId: number; olan: bigint }[]> {
