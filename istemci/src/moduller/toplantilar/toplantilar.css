@@ -4,13 +4,18 @@
 .tc-top-hata { margin: 0; color: var(--stop); font-weight: 700; }
 .tc-top-uyari { margin: 0; color: var(--uyari-ink); font-weight: 700; }
 /* Yapışkan öge ızgarada kendi satırından çıkamaz; form tek sütun olduğundan esnek kutu aynı düzeni verir. */
-.tc-fpencere-form:has(> .tc-top-cakisma) { display: flex; flex-direction: column; }
-.tc-top-cakisma { position: sticky; bottom: 0; z-index: 1; padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--uyari-ink); border-radius: var(--yari-2); background: var(--panel-solid); font-size: var(--yazi-s); }
+.tc-ozf-ana:has(> .tc-top-cakisma) { display: flex; flex-direction: column; }
+.tc-ozf-ana:has(> .tc-top-cakisma) > * { flex: none; }
+/* Alttaki satır, uyarı ile çubuk arasındaki iç boşlukta görünmesin. */
+.tc-top-cakisma { position: sticky; bottom: calc(-1 * var(--b-2)); z-index: 1; padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--uyari-ink); border-radius: var(--yari-2); background: var(--panel-solid); font-size: var(--yazi-s); }
 .tc-top-uyari p, .tc-top-uyari ul { margin: 0; }
 .tc-top-uyari ul { padding: 0; list-style: none; font-weight: 400; }
 .tc-pencere-govde > .tc-top-uyari { margin-block-start: var(--b-2); }
+/* Alçak ekranda uyarı alanları örtmesin: adların yerine sayı yazar. */
+.tc-top-cakisma-sayi { display: none; }
+@media (max-height: 480px) { .tc-top-cakisma > ul { display: none; } .tc-top-cakisma-sayi { display: inline; } }
 /* Odaklanan alan yapışkan uyarının altında kalmasın. */
-.tc-pencere-govde:has(.tc-top-cakisma) { scroll-padding-block-end: calc(var(--dokunma-ana) * 3); }
+.tc-ozf-ana:has(> .tc-top-cakisma) { scroll-padding-block-end: calc(var(--dokunma-ana) * 3); }
 .tc-top-ipucu { margin: 0; font-size: var(--yazi-xs); color: var(--muted); }
 .tc-top-soluk { color: var(--muted); font-size: var(--yazi-s); }
 .tc-top-iptal { margin: 0; color: var(--muted); }
@@ -36,6 +41,8 @@ ol.tc-top-satirlar { list-style: decimal inside; }
 }
 .tc-top-ad { flex: 1 1 12ch; min-width: 0; overflow-wrap: anywhere; }
 .tc-top-grup { display: inline-flex; flex-wrap: wrap; gap: var(--b-2); }
+/* Seçili olan (Zorunlu ya da Bilgi için) görünür; ikisi aynı boyalıydı. */
+.tc-top-grup > .tc-dugme[aria-pressed="true"] { border-color: var(--secili-zemin); background: var(--secili-zemin); color: var(--secili-yazi); }
 .tc-top-gundem { margin: 0; padding-left: var(--b-5); display: flex; flex-direction: column; gap: var(--b-2); overflow-wrap: anywhere; }
 
 .tc-top-aksiyonlar { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -43,9 +50,13 @@ ol.tc-top-satirlar { list-style: decimal inside; }
 .tc-top-aksiyon-ust, .tc-top-aksiyon-alt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
 .tc-top-aksiyon-alt { color: var(--muted); font-size: var(--yazi-s); }
 
-.tc-top-saatler { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--b-3); }
+/* Telefonda tarih tam satırdır, iki saat eşit yarım. */
+@container ozetli-form (max-width: 40rem) { .tc-ozf .tc-ozf-alanlar > .tc-top-saat[data-ucte][data-ucte] { grid-column: span 6; } }
+.tc-ozf .tc-ozf-alanlar > .tc-top-gecmis:empty { display: none; }
+.tc-top-kayitsiz { align-self: center; }
+.tc-ozf .tc-top-ilgili-ekle { align-items: end; }
 .tc-top-kume { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
-.tc-top-kume legend { font-weight: 700; margin-bottom: var(--b-2); }
+.tc-top-kume legend { padding: 0; font-weight: 700; margin-bottom: var(--b-2); }
 .tc-top-ekle { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); }
 .tc-top-ekle > :first-child { flex: 1 1 20ch; min-width: 0; }
 

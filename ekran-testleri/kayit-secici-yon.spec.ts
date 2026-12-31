@@ -14,7 +14,7 @@ async function olc(page: Page) {
     const k = document.querySelector('.tc-ksecici-acilir')!.getBoundingClientRect();
     const l = document.querySelector('.tc-ksecici-liste')!.getBoundingClientRect();
     const ilk = document.querySelector('.tc-ksecici-secenek')!.getBoundingClientRect();
-    const dugmeler = [...document.querySelectorAll<HTMLElement>('.tc-pencere-alt > .tc-dugme, .tc-pencere-alt button')];
+    const dugmeler = [...document.querySelectorAll<HTMLElement>('.tc-ozf-dugmeler > .tc-dugme')];
     const acik = dugmeler.map((d) => { const r = d.getBoundingClientRect(); return d.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
     return { dugmeSayisi: dugmeler.length, acik, listeBoyu: l.height, satirBoyu: ilk.height, ekranda: k.top >= 0 && k.bottom <= window.innerHeight };
   });

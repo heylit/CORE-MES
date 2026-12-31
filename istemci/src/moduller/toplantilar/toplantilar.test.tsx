@@ -427,12 +427,15 @@ describe('Şablonlu toplantı (3842 a)', () => {
     expect(screen.getByText('Diğer ilgili kayıtlar (1)')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^Konu$/), { target: { value: 'serbest' } });
     expect(screen.queryByText(/Diğer ilgili kayıtlar/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(2));
+    expect(gonderilen[1]).toMatchObject({ konu: { tur: 'serbest' }, ilgililer: [] });
   });
 
   it('göremediği ana kayıt formda değişmez: konu seçici yok, "gizli" gider, öteki kayıtlar eklenebilir (4142-2)', async () => {
     const gonderilen: unknown[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_adres: string, init?: RequestInit) => {
-      if (init?.method === 'PUT') { gonderilen.push(JSON.parse(String(init.body))); return json(200, toplanti()); }
+      if (init?.method === 'PUT') { gonderilen.push(JSON.parse(String(init.body))); return gonderilen.length === 1 ? json(200, toplanti()) : json(400, { kod: 'DOGRULAMA', mesaj: 'ORN konu reddi.', alan: 'konu.tur' }); }
       return json(200, { sonuclar: [], dahaVar: false });
     }));
     ac(<ToplantiFormu toplanti={toplanti({
@@ -448,6 +451,9 @@ describe('Şablonlu toplantı (3842 a)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]).toMatchObject({ konu: { tur: 'gizli' }, ilgililer: [{ tur: 'firma', id: 8 }] });
+    // Kutusu olmayan konunun reddi kaybolmaz, genel iletide yazar.
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText(/ORN konu reddi\./)).toBeTruthy();
   });
 
   it('ayrıntıda öteki ilgili kayıtlar bağlantıyla, okuyamadığı kayıt "Kayıt gizli" diye görünür (4142-2)', () => {

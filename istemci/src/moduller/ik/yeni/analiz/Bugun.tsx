@@ -55,6 +55,7 @@ export function Bugun(o: IkEkranOzellikleri) {
     { anahtar: 'park', baslik: 'Ertelenen ve gizlenen işler', simge: 'clock', aciklama: null, sozcukler: ['ertele', 'gizle', 'geri al'], calistir: () => { suzgecYaz('park'); } },
   ]);
 
+  // Her dönüşte aynı yerde çizilir: ilk personel yazılınca ekran değişir, form ve geçici PIN penceresi kalır.
   const personelFormu = yetki.personelYaz && (
     <PersonelFormPenceresi
       acik={pencere === 'personel'} depo={depo} motor={motor} kayit={null} bolum={null} kapat={kapat}
@@ -64,7 +65,7 @@ export function Bugun(o: IkEkranOzellikleri) {
 
   if (!depo.tur('emp').length) {
     return (
-      <div className="tc-ikr">
+      <>{personelFormu}<div className="tc-ikr">
         <SayfaBasligi baslik="Bugün" simge="bell" />
         <Kart>
           <div className="tc-ikr-karsilama">
@@ -78,11 +79,10 @@ export function Bugun(o: IkEkranOzellikleri) {
             )}
           </div>
         </Kart>
-        {personelFormu}
-      </div>
+      </div></>
     );
   }
-  if (!tum || !ozet) return <div className="tc-ikr"><SayfaBasligi baslik="Bugün" simge="bell" /><DurumKutusu durum="yukleniyor" mesaj={MOTOR_HAZIRLANIYOR} /></div>;
+  if (!tum || !ozet) return <>{personelFormu}<div className="tc-ikr"><SayfaBasligi baslik="Bugün" simge="bell" /><DurumKutusu durum="yukleniyor" mesaj={MOTOR_HAZIRLANIYOR} /></div></>;
 
   const acik = acikGorevler(tum);
   const park = tum.filter((x) => x.gizli || x.ertelendi);
@@ -163,7 +163,7 @@ export function Bugun(o: IkEkranOzellikleri) {
   };
 
   return (
-    <div className="tc-ikr">
+    <>{personelFormu}<div className="tc-ikr">
       <SayfaBasligi
         baslik="Bugün" simge="bell" alt={`${uzunTarih(T)}. ${isSayisi ? `${isSayisi} iş bekliyor.` : 'Bekleyen iş yok.'}`}
         birincil={yetki.izinYaz ? { etiket: 'İzin gir', simge: 'plus', yap: () => { pencereYaz('izin'); } } : undefined}
@@ -234,10 +234,9 @@ export function Bugun(o: IkEkranOzellikleri) {
         </div>
       </div>
       {yetki.izinYaz && <IzinFormu o={o} acik={pencere === 'izin'} kayit={null} onDolu={{}} kapat={kapat} />}
-      {personelFormu}
       {pencere === 'donem' && motor && (
         <DonemPenceresi o={o} m={motor} secili={donemTarihte(motor, T)} kapat={kapat} olustu={(id) => { git('ayarlar', id); }} />
       )}
-    </div>
+    </div></>
   );
 }
