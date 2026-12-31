@@ -76,7 +76,7 @@ export function BelgeBilgisiPenceresi({ dosya, tur, kapat, kaydet }: { dosya: Fi
 
 // Belgeyi görüntüleme: resim yerinde, PDF yeni sekmede açılır; silme onay işlemiyle de (260 a).
 export function BelgeGoruntule({ belge, veri, yetki, kapat }: { belge: BelgeKaydi; veri: KmVerisi; yetki: KmYetkisi; kapat: () => void }) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const [soruyor, soruyorYaz] = useState(false);
   const adres = belge.assetId ? komut.dosyaAdresi(belge.assetId) : null;
@@ -132,7 +132,7 @@ interface EkOzellikleri {
 
 // Kayda bağlı fotoğraf ve belgeler (uygulamadaki attachHTML): küçük resimler, fotoğraf çek, belge ekle.
 export function Ekler({ veri, yetki, kol, kimlik, eskiKimlikler = [], no = '', parcaNo = '', tur, balon = null, sadeceFoto = false }: EkOzellikleri) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const [bekleyen, bekleyenYaz] = useState<File | null>(null);
   const [acik, acikYaz] = useState<BelgeKaydi | null>(null);

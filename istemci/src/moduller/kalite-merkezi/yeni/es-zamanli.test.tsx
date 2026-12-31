@@ -6,9 +6,7 @@ import { taslakOku } from './AdimliForm.tsx';
 import { lotAnahtari } from './aql.ts';
 import { cizilsin, surumluSunucu, type SurumluSunucu } from './surumlu-sunucu-test-ortak.ts';
 import { kmAc, YONETICI, type SunucuSecenegi, type TestKayitlari } from './test-ortak.tsx';
-import { yedekBelgeleri } from './ayarlar/yedek.ts';
-import { izFarki } from './kurallar.ts';
-import { KM_SORGU_ANAHTARI, KmDeposu } from './veri.ts';
+import { KM_SORGU_ANAHTARI } from './veri.ts';
 
 // Aynı kaydı iki kişi açar: ikinci Kaydet ilkinin yazdığını silmemelidir. Veri uydurmadır.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -138,20 +136,6 @@ describe('Pencere açıkken kayıt değişir', () => {
     await waitFor(() => { expect(s.yazmalar('capa').map((x) => x.durum)).toEqual([409, 200]); });
   });
 
-  it('K11 ayarlar: başka yöneticinin yazdığı silinmez; "Kaydı yenile" formu onunla doldurur', async () => {
-    const { s, yenilensin } = kur('ayarlar', { settings: [{ _id: 'genel', firma: 'ORN firma', adres: 'ORN eski', terimKapali: true }] });
-    fireEvent.change(await screen.findByLabelText(/Firma adı/), { target: { value: 'ORN yazılan' } });
-    s.baskasiYazar('settings', 'genel', { adres: 'ORN yeni' });
-    await yenilensin();
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
-    expect((screen.getByLabelText(/Adres/) as HTMLInputElement).value).toBe('ORN yeni');
-    fireEvent.change(screen.getByLabelText(/Firma adı/), { target: { value: 'ORN ikinci' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    await waitFor(() => { expect(s.yazmalar('settings').map((x) => x.durum)).toEqual([409, 200]); });
-    expect(s.govde('settings', 'genel')).toMatchObject({ firma: 'ORN ikinci', adres: 'ORN yeni', terimKapali: true });
-    expect(s.yazmalar('settings').every((x) => !('_surum' in x.govde))).toBe(true);
-  });
 });
 
 describe('K8 DÖF adımları listeden art arda işaretlenir', () => {
@@ -238,33 +222,7 @@ describe('K9 iki kayıt yazan form yarım kalır', () => {
   });
 });
 
-describe('K12 arşivleme', () => {
-  it('arada değişen kayıtta durur; yeniden çalıştırınca yalnız kalanlar yazılır, gövdede sürüm yoktur', async () => {
-    const lotlar = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ _id: `l${String(n)}`, no: `ORN-LOT-${String(n)}`, tarih: '2020-01-01', karar: 'Kabul' }));
-    const { s } = kur('arsiv', { lot: lotlar });
-    const calistir = async (n: number) => {
-      fireEvent.click(await screen.findByRole('button', { name: `${String(n)} kaydı arşive al` }));
-      fireEvent.click((await pencerede('Arşive al')).getByRole('button', { name: 'Arşivle' }));
-    };
-    await screen.findByRole('button', { name: '7 kaydı arşive al' });
-    s.baskasiYazar('lot', 'l6', { not: 'ORN başkası' });
-    await calistir(7);
-    expect(await screen.findByText(ESKI_SURUM_ILETISI)).toBeTruthy();
-    await calistir(2);
-    expect(await screen.findByText('2 kayıt arşive alındı')).toBeTruthy();
-    expect(s.yazmalar('lot').map((x) => [x.id, x.durum])).toEqual([['l1', 200], ['l2', 200], ['l3', 200], ['l4', 200], ['l5', 200], ['l6', 409], ['l6', 200], ['l7', 200]]);
-    expect(s.govde('lot', 'l6')).toMatchObject({ not: 'ORN başkası', arsiv: true });
-    expect(s.yazmalar('lot').every((x) => !('_surum' in x.govde))).toBe(true);
-  });
-});
-
 describe('Sürüm kaydın içeriği değildir', () => {
-  it('K13 yedek dosyasında, K14 değişiklik izinde görünmez', () => {
-    const veri = { ...new KmDeposu().goruntu(''), ncr: [{ ...NCR, _surum: 4 }], ayarlar: { firma: 'ORN', _surum: 7 } };
-    expect(JSON.stringify(yedekBelgeleri(veri))).not.toContain('_surum');
-    expect(izFarki({ no: 'ORN' }, { no: 'ORN', _surum: 5 })).toEqual([]);
-  });
-
   it('K15 tedarikçi: listenin hesapladığı alanlar kayda yazılmaz', async () => {
     const kayit = { _id: 's1', kod: 'ORN-T1', ad: 'ORN firma', onay: 'Onaylı' };
     const { s } = kur('tedarikciler', { sup: [kayit], ncr: [{ ...NCR, tedarikci: 's1' }] });
@@ -300,7 +258,7 @@ describe('K18 kaydın cevabı kaybolur', () => {
     expect(s.kimlikler('ncr')).toHaveLength(1);
     expect(s.yazmalar('ncr')).toHaveLength(1);
     expect(s.govde('ncr', s.kimlikler('ncr')[0]!)?.no).toMatch(/-0001$/);
-    await waitFor(() => { expect(s.yazmalar('iz').map((x) => x.govde.islem)).toEqual(['oluşturma']); });
+    expect(s.yazmalar('iz')).toEqual([]);
   });
 
   it.each([false, true])('arada kişi bir alan daha yazdıysa son yazdığı kaydolur, sunucunun eklediği alan durur (akış yenilendi: %s)', async (yenilendi) => {

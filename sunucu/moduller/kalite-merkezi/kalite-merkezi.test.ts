@@ -66,6 +66,8 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
   const akis = (cerezi: string, sonra = 0) => tamam<KmDegisiklikCevabi>(cerezi, 'GET', `/kalite-merkezi/degisiklikler?sonra=${sonra}`);
   const govdesi = (a: KmDegisiklikCevabi, koleksiyon: string, kimlik: string) =>
     a.degisiklikler.filter((d) => d.koleksiyon === koleksiyon && d.kimlik === kimlik).map((d) => d.govde);
+  // Her yazmanın izi aynı işlemde bir sonraki sürümü alır (5364).
+  const izi = async (kimlik: string) => (await vt().sorgu<{ govde: Record<string, unknown> }>("SELECT govde FROM kalite_merkezi_belge WHERE koleksiyon = 'iz' AND kimlik = $1", [kimlik])).map((x) => x.govde);
 
   before(async () => {
     ortam = await testVeritabaniKur('kalite_merkezi');
@@ -114,15 +116,18 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(tum.surum, ikinci.surum);
     const baska = await yaz(c.kal, 'dev', 'd_a1', { kod: 'CHZ-1' });
     const yeni = await akis(c.kal, ikinci.surum);
-    assert.deepEqual(yeni.degisiklikler, [{ koleksiyon: 'dev', kimlik: 'd_a1', govde: { kod: 'CHZ-1' }, surum: baska.surum }]);
+    const [{ degisti, ...satir }] = yeni.degisiklikler as [KmDegisiklikCevabi['degisiklikler'][number]];
+    assert.deepEqual([yeni.degisiklikler.length, satir], [1, { koleksiyon: 'dev', kimlik: 'd_a1', govde: { kod: 'CHZ-1' }, surum: baska.surum }]);
+    assert.ok(Math.abs(Date.parse(degisti) - Date.now()) < 600_000, 'son yazılışı da gelir (5364)');
     assert.equal(yeni.surum, baska.surum);
     const silindi = await sil(c.yon, 'dev', 'd_a1', baska.surum);
-    assert.deepEqual((await akis(c.kal, baska.surum)).degisiklikler, [{ koleksiyon: 'dev', kimlik: 'd_a1', govde: null, surum: silindi.surum }]);
+    assert.deepEqual((await akis(c.kal, baska.surum)).degisiklikler.map(({ degisti: _d, ...d }) => d), [{ koleksiyon: 'dev', kimlik: 'd_a1', govde: null, surum: silindi.surum }]);
+    const son = silindi.surum + 1;
     // Olmayan kaydı silmek satır açmaz, akışı değiştirmez.
     const bos = await sil(c.yon, 'dev', 'olmayan', null);
-    assert.equal(bos.surum, silindi.surum);
-    assert.deepEqual((await akis(c.kal, silindi.surum)).degisiklikler, []);
-    assert.equal((await akis(c.kal, silindi.surum)).surum, silindi.surum);
+    assert.equal(bos.surum, son);
+    assert.deepEqual((await akis(c.kal, son)).degisiklikler, []);
+    assert.equal((await akis(c.kal, son)).surum, son);
   });
 
   // 3926 a: kullanıcı ve rol kayıtları yalnız yöneticiye gider; ayarlar ve geri kalanı herkese bugünkü gibi. İmleç süzülmeden önceki son sürümdür.
@@ -132,6 +137,7 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
     const kul = await yaz(c.yon, 'kullanici', 'u_3926', { ad: 'ORN-Kişi', rol: 'Kalite mühendisi' });
     const yon = await akis(c.yon, once);
     assert.deepEqual(govdesi(yon, 'kullanici', 'u_3926'), [{ ad: 'ORN-Kişi', rol: 'Kalite mühendisi' }]);
+    assert.ok(!yon.degisiklikler.some((d) => d.koleksiyon === 'iz'), '5364: iz akışta yoktur, yöneticide de');
     for (const cerez of [c.kal, c.mud]) {
       const a = await akis(cerez, once);
       assert.deepEqual(govdesi(a, 'kullanici', 'u_3926'), []);
@@ -181,12 +187,12 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
   });
 
   test('değişiklik izi: ilk yazım kabul, aynı kimliğe ikinci yazım 409, silme 403; satır veritabanında da değişmez', async () => {
-    await yaz(c.kal, 'iz', 'iz_1', { islem: 'oluşturma', col: 'ncr', id: 'n1' });
-    await ret(409, 'CAKISMA', c.kal, 'POST', '/kalite-merkezi/kayitlar/iz/iz_1/yaz', { govde: { islem: 'değişiklik', col: 'ncr', id: 'n1' }, surum: null });
+    await yaz(c.kal, 'iz', 'iz_1', { islem: 'FAI paketi oluşturma', col: 'insp', id: 'n1' });
+    await ret(409, 'CAKISMA', c.kal, 'POST', '/kalite-merkezi/kayitlar/iz/iz_1/yaz', { govde: { islem: 'FAI paketi oluşturma', col: 'insp', id: 'n1' }, surum: null });
     await ret(403, 'YETKI_YOK', c.kal, 'POST', '/kalite-merkezi/kayitlar/iz/iz_1/sil', { surum: null });
     await assert.rejects(vt().sorgu("UPDATE kalite_merkezi_belge SET govde = '{}' WHERE koleksiyon = 'iz' AND kimlik = 'iz_1'"), /değiştirilemez/);
     await assert.rejects(vt().sorgu("DELETE FROM kalite_merkezi_belge WHERE koleksiyon = 'iz' AND kimlik = 'iz_1'"), /değiştirilemez/);
-    assert.deepEqual(govdesi(await akis(c.kal), 'iz', 'iz_1').map((g) => [g?.['islem'], g?.['col'], g?.['id']]), [['oluşturma', 'ncr', 'n1']]);
+    assert.deepEqual((await izi('iz_1')).map((g) => [g?.['islem'], g?.['col'], g?.['id']]), [['FAI paketi oluşturma', 'insp', 'n1']]);
   });
 
   test('biçim: tanınmayan koleksiyon, bozuk kimlik ve nesne olmayan gövde 400; kısıt da veritabanında durur', async () => {
@@ -202,24 +208,6 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       vt().sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('ncr', 'n9', '[1]', $1)", [kisi]),
       /kalite_merkezi_belge_govde_nesne/,
     );
-  });
-
-  test('geri yükleme: ayrı işlem ister; son parçaya kadar eski kayıt silinmez, son parça yedekte olmayanı siler, iz korunur, yedekteki iz alınmaz', async () => {
-    await yaz(c.kal, 'iz', 'iz_gy', { islem: 'oluşturma', col: 'sup', id: 's_eski' });
-    await yaz(c.kal, 'sup', 's_eski', { ad: 'Eski tedarikçi' });
-    const govde = { baslangic: null, son: false, belgeler: [{ koleksiyon: 'sup', kimlik: 's_yeni', govde: { ad: 'Yeni' } }, { koleksiyon: 'iz', kimlik: 'iz_gy', govde: { islem: 'sahte' } }] };
-    await ret(403, 'YETKI_YOK', c.kal, 'POST', '/kalite-merkezi/geri-yukle', govde);
-    const ilk = await tamam<{ baslangic: number }>(c.yon, 'POST', '/kalite-merkezi/geri-yukle', govde);
-    // Sonraki parça gelmeden (düşen geri yükleme) eski kayıt yerinde durur.
-    assert.deepEqual(govdesi(await akis(c.kal), 'sup', 's_eski'), [{ ad: 'Eski tedarikçi' }]);
-    // Geri yükleme sürerken başkasının yazdığı kayıt son parçada silinmez.
-    await yaz(c.kal, 'sup', 's_arada', { ad: 'Arada' });
-    await tamam(c.yon, 'POST', '/kalite-merkezi/geri-yukle', { baslangic: ilk.baslangic, son: true, belgeler: [{ koleksiyon: 'ncr', kimlik: 'n_yeni', govde: { no: 'NCR-9' } }] });
-    const a = await akis(c.kal);
-    const dolu = a.degisiklikler.filter((d) => d.govde !== null).map((d) => `${d.koleksiyon}/${d.kimlik}`).sort();
-    assert.deepEqual(dolu.filter((k) => !k.startsWith('iz/')), ['ncr/n_yeni', 'sup/s_arada', 'sup/s_yeni']);
-    assert.deepEqual(govdesi(a, 'iz', 'iz_gy').map((g) => g?.['islem']), ['oluşturma']);
-    assert.deepEqual(govdesi(a, 'sup', 's_eski'), [null]);
   });
 
   test('dosya: ortak depoya yüklenen içerik uygulamanın dosya kimliğine bağlanır, ikili döner, yeniden bağlama eskisini kaldırır, silinince 404', async () => {
@@ -521,7 +509,7 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
   });
 
   // Kullanıcı kararı 16.10.2026 ("Gövdesiz"): kaydın içeriği ve fotoğrafı denetim defterine kopyalanmaz; kim, ne zaman, hangi kayıt kalır.
-  test('denetim: yazma ve geri yükleme satırı kişi, kayıt ve sürümü taşır; kaydın içeriği deftere girmez', async () => {
+  test('denetim: yazma satırı kişi, kayıt ve sürümü taşır; kaydın içeriği deftere girmez', async () => {
     const gizli = `FOTO-${'x'.repeat(2000)}`;
     const ilk = await yaz(c.kal, 'ncr', 'ncr_dn1', { no: 'NCR-DN1', foto: gizli });
     await yaz(c.kal, 'ncr', 'ncr_dn1', { no: 'NCR-DN1', foto: gizli }, ilk.surum);
@@ -534,12 +522,5 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       [true, { koleksiyon: 'ncr', kimlik: 'ncr_dn1' }, ['_ozet', '_secilen'], { surum: ilk.surum }],
     ]);
     assert.equal(satirlar.some((d) => d.metin.includes('FOTO-') || d.metin.includes('NCR-DN1')), false);
-
-    await tamam(c.yon, 'POST', '/kalite-merkezi/geri-yukle', { baslangic: null, son: false, belgeler: [{ koleksiyon: 'ncr', kimlik: 'ncr_dn2', govde: { no: 'NCR-DN2', foto: gizli } }] });
-    const [geri] = await vt().sorgu<{ govde: Record<string, unknown>; metin: string }>(
-      "SELECT govde, row_to_json(d)::text AS metin FROM denetim_kaydi d WHERE yol = '/kalite-merkezi/geri-yukle' ORDER BY id DESC LIMIT 1",
-    );
-    assert.deepEqual(geri?.govde['_secilen'], { baslangic: null, son: false, belge: 1 });
-    assert.equal(geri?.metin.includes('FOTO-'), false);
   });
 });

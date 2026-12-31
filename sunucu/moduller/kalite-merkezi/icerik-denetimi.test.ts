@@ -214,21 +214,17 @@ describe('Kalite Merkezi kayıt içeriği denetimi (gerçek PostgreSQL)', () => 
     await yaz(yonetici, 'insp', 'insp_m2', { no: 'MUA-M2', muayeneci: 'Başka Kişi' });
   });
 
-  test('KM-3 değişiklik izi: kişi, rol ve zaman sunucudan; işlem ve kayıt ekranın listesinden; kilit açma onay, arşivleme yönetici ister', async () => {
+  test('KM-3, 5364 tarayıcının izi: yalnız FAI paketi yazılır, kişi, rol ve zaman sunucudan; öteki iz cevap alır, satır açılmaz', async () => {
     const once = Date.now();
-    await yaz(muayeneci, 'iz', 'iz_c1', { islem: 'değişiklik', col: 'ncr', id: 'ncr_n1', kim: 'Sahte', rol: 'Kalite yöneticisi', t: '2020-01-01T00:00:00.000Z' });
-    const g = (await govde('iz', 'iz_c1'))!;
-    assert.deepEqual([g['kim'], g['rol'], g['islem'], g['col'], g['id']], [muayeneci.ad, 'Muayeneci', 'değişiklik', 'ncr', 'ncr_n1']);
-    assert.ok(Date.parse(String(g['t'])) >= once - 1000, String(g['t']));
-    await yaz(kaliteci, 'iz', 'iz_c2', { islem: 'kilit açma', col: 'insp', id: 'insp_c1' });
-    assert.equal((await govde('iz', 'iz_c2'))?.['rol'], 'Kalite mühendisi');
-    await yaz(yonetici, 'iz', 'iz_c3', { islem: 'arşivleme', col: 'ncr', id: 'ncr_n1' });
-    assert.equal((await govde('iz', 'iz_c3'))?.['rol'], 'Kalite yöneticisi');
-    await reddedilir(yaz(kaliteci, 'iz', 'iz_c4', { islem: 'sahte', col: 'ncr', id: 'ncr_n1' }), 'DOGRULAMA', 'islem');
-    await reddedilir(yaz(kaliteci, 'iz', 'iz_c4', { islem: 'oluşturma', col: 'iz', id: 'iz_c1' }), 'DOGRULAMA', 'col');
-    await reddedilir(yaz(kaliteci, 'iz', 'iz_c4', { islem: 'oluşturma', col: 'ncr' }), 'DOGRULAMA', 'id');
-    await reddedilir(yaz(muayeneci, 'iz', 'iz_c4', { islem: 'kilit açma', col: 'ncr', id: 'ncr_n1' }), 'DOGRULAMA', 'islem');
-    await reddedilir(yaz(kaliteci, 'iz', 'iz_c4', { islem: 'arşivleme', col: 'ncr', id: 'ncr_n1' }), 'DOGRULAMA', 'islem');
+    await yaz(muayeneci, 'iz', 'iz_c1', { islem: 'FAI paketi oluşturma', col: 'insp', id: 'insp_c1', no: 'MUA-C1', kim: 'Sahte', rol: 'Kalite yöneticisi', t: '2020-01-01T00:00:00.000Z', degisen: [{ alan: 'Karar', eski: 'Ret', yeni: 'Kabul' }], gerekce: 'uydurma' });
+    const { t, ...g } = (await govde('iz', 'iz_c1'))!;
+    assert.deepEqual(g, { islem: 'FAI paketi oluşturma', col: 'insp', id: 'insp_c1', no: 'MUA-C1', kim: muayeneci.ad, rol: 'Muayeneci' });
+    assert.ok(Date.parse(String(t)) >= once - 1000, String(t));
+    await reddedilir(yaz(kaliteci, 'iz', 'iz_c4', { islem: 'FAI paketi oluşturma', col: 'iz', id: 'iz_c1' }), 'DOGRULAMA', 'col');
+    await reddedilir(yaz(kaliteci, 'iz', 'iz_c4', { islem: 'FAI paketi oluşturma', col: 'insp' }), 'DOGRULAMA', 'id');
+    for (const k of [muayeneci, kaliteci, yonetici]) for (const islem of ['değişiklik', 'oluşturma', 'silme', 'kilit açma', 'arşivleme', 'sahte']) {
+      assert.ok((await yaz(k, 'iz', 'iz_c4', { islem, col: 'ncr', id: 'ncr_n1' })).surum > 0);
+    }
     assert.equal(await govde('iz', 'iz_c4'), null);
   });
 

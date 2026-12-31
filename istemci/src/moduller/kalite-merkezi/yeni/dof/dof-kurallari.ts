@@ -53,13 +53,6 @@ export function adimDegistir(d: DofAlanlari, adim: number): number | null {
   return adimSayisi(d) === adim ? adim - 1 : adim;
 }
 
-export const ILK_SUZGEC = 'Açık';
-
-export function dofSuz<T extends DofAlanlari>(liste: readonly T[], durum: string, arsivliGoster: boolean): T[] {
-  const l = liste.filter((x) => arsivliGoster || !x.arsiv).sort((a, b) => (a.termin ?? '').localeCompare(b.termin ?? ''));
-  return durum ? l.filter((c) => c.durum === durum) : l;
-}
-
 const gunFarki = (iso: string | undefined, simdi: string): number | null => gunKaldi(iso, simdi);
 
 // capaOverdue

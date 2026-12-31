@@ -10,7 +10,7 @@ const KARARLAR = ['Onayla', 'Düzeltme için iade et'] as const;
 // Uygulamada Bugün'deki "Onayla" form listesine gitmeden onay penceresini açar (Soru 275); karar ve not Formlar'daki onayla aynıdır.
 // Onaylayan ve onay günü sunucuda oturumdaki kişi ve tesisin günüdür; istemci göndermez.
 export function FormOnayi({ kayit, rol, kapat }: { kayit: FormKaydi; rol: KmRolu; kapat: () => void }) {
-  const komut = useKmKomutu(rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const [karar, kararYaz] = useState<string>(KARARLAR[0]);
   const [not, notYaz] = useState('');

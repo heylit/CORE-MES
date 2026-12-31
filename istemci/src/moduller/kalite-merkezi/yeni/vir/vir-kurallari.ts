@@ -149,7 +149,7 @@ export function bekleyenGun(v: VirAlanlari, bugun: string): number | null {
 
 // Rozet: müşteride bekleyen VIR sayısı; 14 günden uzun bekleyen varsa kötü ton.
 export function virSayisi(l: readonly Vir[], bugun: string): { n: number; kotu: boolean } | null {
-  const bekleyen = l.filter((v) => !v.arsiv && v.durum === 'Müşteride');
+  const bekleyen = l.filter((v) => v.durum === 'Müşteride');
   if (!bekleyen.length) return null;
   return { n: bekleyen.length, kotu: bekleyen.some((v) => (bekleyenGun(v, bugun) ?? 0) > 14) };
 }

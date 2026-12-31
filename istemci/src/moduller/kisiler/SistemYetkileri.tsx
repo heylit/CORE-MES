@@ -137,7 +137,8 @@ export function SistemYetkileri() {
           <span>
             Harfler rol yetkilerinden okunur.{duzenler
               ? ' Harfe basmak o rolün yetkisini verir ya da alır, açık oturumlarda da geçerli olur; Geri al ile döner.'
-              : ' Yetkiyi yalnız bütün yetkileri veren role sahip kişi değiştirir.'} Elle yazılan C ve I Sorumluluk sekmesindedir.
+              : ' Yetkiyi yalnız bütün yetkileri veren role sahip kişi değiştirir.'} Elle yazılan C ve I Sorumluluk sekmesindedir.{' '}
+            <Link to="/ayarlar?bolum=yetki&konu=roller">Aynı yetkileri rolden başlayarak: Sistem Ayarları › Rol yetkileri</Link>
           </span>
         </p>
         <div className="tc-sy-arac">

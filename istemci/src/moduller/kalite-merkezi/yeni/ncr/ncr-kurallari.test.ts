@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { etkilenenMiktarHatasi, hataParetosu, ncrSayisi, ncrSorunlari, ncrSuz, serbestMiktarHatasi, tespitYerleri, yetkiGereken } from './ncr-kurallari.ts';
+import { etkilenenMiktarHatasi, hataParetosu, ncrSayisi, ncrSorunlari, serbestMiktarHatasi, tespitYerleri, yetkiGereken } from './ncr-kurallari.ts';
 import type { Ncr } from '../tipler.ts';
 
 describe('NCR kuralları', () => {
@@ -15,17 +15,6 @@ describe('NCR kuralları', () => {
     expect(yetkiGereken({ mrb: 'Hurda' }, null)).toBe(true);
     expect(yetkiGereken({ mrb: 'Hurda', durum: 'Açık' }, { mrb: 'Hurda' })).toBe(false);
     expect(yetkiGereken({ mrb: 'Karar bekliyor' }, null)).toBe(false);
-  });
-
-  it('süzgeç: varsayılan kapalı olmayanlar, arşiv gizli, aramada Türkçe küçük harf', () => {
-    const L = [
-      { no: 'NCR-1', tarih: '2026-10-01', durum: 'Açık', parcaNo: 'IŞIK' },
-      { no: 'NCR-2', tarih: '2026-10-02', durum: 'Kapalı' },
-      { no: 'NCR-3', tarih: '2026-10-03', durum: 'Açık', arsiv: true },
-    ];
-    expect(ncrSuz(L, { q: '', d: 'açık', s: '' }, false).map((x) => x.no)).toEqual(['NCR-1']);
-    expect(ncrSuz(L, { q: '', d: '', s: '' }, true).map((x) => x.no)).toEqual(['NCR-3', 'NCR-2', 'NCR-1']);
-    expect(ncrSuz(L, { q: 'ışık', d: '', s: '' }, false).map((x) => x.no)).toEqual(['NCR-1']);
   });
 
   it('sayaç kritik açık kaydı kötü sayar', () => {

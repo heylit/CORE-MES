@@ -42,7 +42,8 @@ export const kmDosyaParametresi = z.object({ kimlik });
 // sürümü, yazarken beklenen sürüm olarak geri gönderilir.
 export const kmDegisiklikSorgusu = z.object({ sonra: z.coerce.number<number>().int().nonnegative().prefault(0) });
 const kayitSurumu = z.number().int().positive();
-const degisiklik = z.object({ koleksiyon: z.string(), kimlik: z.string(), govde: govde.nullable(), surum: kayitSurumu });
+// degisti: kaydın son yazılışı; listenin Arşiv süzgeci kapanış günü olmayan kayıtta buna bakar (5364).
+const degisiklik = z.object({ koleksiyon: z.string(), kimlik: z.string(), govde: govde.nullable(), surum: kayitSurumu, degisti: zamanSemasi });
 export const kmDegisiklikCevabi = z.object({ surum: z.number().int().nonnegative(), degisiklikler: z.array(degisiklik) });
 
 // Beklenen sürüm zorunludur: istemcinin gördüğü kayıt sürümü, kaydı yok (ya da silinmiş) biliyorsa null. Arada başkası
@@ -105,15 +106,6 @@ export const kmSurumCevabi = z.object({ surum: z.number().int().nonnegative() })
 // ayrıldıysa ne ayrıldığı. İkisi tek satırdır; kayıt yazılmıştır.
 export const kmOnaylaCevabi = kmSurumCevabi.extend({ uyari: z.string().optional(), bilgi: z.string().optional() });
 export type KmOnaylaCevabi = z.infer<typeof kmOnaylaCevabi>;
-
-// Yedekten geri yükleme parça parça gelir (gövde sınırı 1 MB). İlk parçanın cevabı geri yüklemenin başladığı sürümü verir;
-// sonraki parçalar onu taşır. Yedekte olmayan kayıtlar yalnız son parçada silinir: bir parça düşerse eski kayıtlar yerinde kalır.
-export const kmGeriYukleGovdesi = z.object({
-  baslangic: z.number().int().nonnegative().nullable(),
-  son: z.boolean(),
-  belgeler: z.array(z.object({ koleksiyon, kimlik, govde })).max(5000),
-});
-export const kmGeriYukleCevabi = z.object({ surum: z.number().int().nonnegative(), baslangic: z.number().int().nonnegative() });
 
 // Dosya içeriği ortak dosya deposuna (`/dosyalar`) yüklenir; bu uç onu uygulamanın dosya kimliğine bağlar.
 export const kmDosyaBaglaGovdesi = z.object({ ozet: dosyaOzeti, ad: z.string().trim().min(1).max(200) });
@@ -234,8 +226,6 @@ export type KmYazGovdesi = z.input<typeof kmYazGovdesi>;
 export type KmSilGovdesi = z.input<typeof kmSilGovdesi>;
 export type KmOnaylaGovdesi = z.input<typeof kmOnaylaGovdesi>;
 export type KmSurumCevabi = z.output<typeof kmSurumCevabi>;
-export type KmGeriYukleGovdesi = z.input<typeof kmGeriYukleGovdesi>;
-export type KmGeriYukleCevabi = z.output<typeof kmGeriYukleCevabi>;
 export type KmDosyaCevabi = z.output<typeof kmDosyaCevabi>;
 export type KmOzetCevabi = z.output<typeof kmOzetCevabi>;
 export type KmKimlikCevabi = z.output<typeof kmKimlikCevabi>;

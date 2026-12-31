@@ -131,7 +131,6 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'kalibrasyon.yaz': 'Ölçü aleti ve kalibrasyon kaydı',
   'kalite-merkezi.oku': 'Kalite merkezini görme',
   'kalite-merkezi.yaz': 'Kalite kaydı girme',
-  'kalite-merkezi.geri-yukle': 'Kalite yedeğini geri yükleme',
   'kalite-merkezi.onayla': 'Kalite kaydını onaylama ve kapatma',
   'kalite-merkezi.tedarikci-gor': 'Tedarikçi değerlendirmesini görme',
   'kalite-merkezi.tedarikci-degerlendir': 'Tedarikçi değerlendirme formu girme',

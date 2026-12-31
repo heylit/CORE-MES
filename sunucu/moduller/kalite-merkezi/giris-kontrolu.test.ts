@@ -21,6 +21,7 @@ import { GIRIS_KARNE_ANAHTARI, GIRIS_NCR_KAYNAGI } from './kurallar.ts';
 import { girisLotAdetleri } from './disari.ts';
 import * as sorgular from './sorgular.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { izleriDenetle } from './izler/iz-tam-ortak.test.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -620,5 +621,9 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     const tam = await gonder(hm3.malKabulSatirId, { kabul: '1', hatali: '0', kontrol: kirk });
     assert.equal(tam.statusCode, 200, tam.body);
     assert.equal((await oku(hm3.malKabulSatirId)).ayrinti.kontrol?.olcumler.length, 40);
+  });
+
+  test('5364: bu dosyadaki her kayıt yazmasının izi vardır, izi yazan kaydı yazandır', async () => {
+    assert.ok(await izleriDenetle(ortam!, ['tpl/gkk-dnm-sablon']) > 0);
   });
 });

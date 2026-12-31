@@ -42,6 +42,7 @@ describe('Kalite bilgisi uçları ve eski kayıt kilidi (gerçek PostgreSQL, ger
     app.inject({ method: govde === undefined ? 'GET' : 'POST', url: `/api${url}`, headers: { cookie: cerez }, ...(govde === undefined ? {} : { payload: govde as object }) });
   const sup = (kimlik: string, govde: Record<string, unknown>, surum: number | null = null) =>
     istek(kalite, `/kalite-merkezi/kayitlar/sup/${kimlik}/yaz`, { govde, surum });
+  const surumu = (r: LightMyRequestResponse): number => (r.json() as { surum: number }).surum;
   async function girisYap(kullaniciAdi: string, rolKodu: string | null): Promise<{ id: number; cerez: string }> {
     const rol = async (kod: string) => (await vt().tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [kod]))!.id;
     const id = await vt().tx(async (db) => {
@@ -106,14 +107,15 @@ describe('Kalite bilgisi uçları ve eski kayıt kilidi (gerçek PostgreSQL, ger
     const yeni = await sup('sup_k1', { ad: 'Deneme Eski', kod: 'ORN-E1', kritik: 'Önemli', serts: ['ISO 9001'], iletisim: 'ORN irtibat' });
     assert.equal(yeni.statusCode, 200, yeni.body);
     // Firmaya bağlanınca kalite bilgisi firmaya geçer, kayıt kaynağa yazılır.
-    const bag = await sup('sup_k1', { ad: 'Deneme Eski', kod: 'ORN-E1', kritik: 'Önemli', serts: ['ISO 9001'], iletisim: 'ORN irtibat', firmaId: f }, 1);
+    const bag = await sup('sup_k1', { ad: 'Deneme Eski', kod: 'ORN-E1', kritik: 'Önemli', serts: ['ISO 9001'], iletisim: 'ORN irtibat', firmaId: f }, surumu(yeni));
     assert.equal(bag.statusCode, 200, bag.body);
     const okunan = (await istek(kalite, `/kalite-merkezi/firmalar/${f}/kalite-bilgisi`)).json() as KmKaliteBilgisiCevabi;
     assert.deepEqual([okunan.bilgi?.kritiklik, okunan.bilgi?.sertifikalar, okunan.bilgi?.kaliteIrtibati, okunan.bilgi?.kaynak], ['Önemli', ['ISO 9001'], 'ORN irtibat', 'gecis']);
     assert.deepEqual(okunan.eskiKayitlar, [{ kimlik: 'sup_k1', ad: 'ORN-E1' }]);
-    const red = await sup('sup_k1', { ad: 'Deneme Eski', kod: 'ORN-E1', kritik: 'Kritik', firmaId: f }, 2);
+    const red = await sup('sup_k1', { ad: 'Deneme Eski', kod: 'ORN-E1', kritik: 'Kritik', firmaId: f }, surumu(bag));
     assert.equal(red.statusCode, 409, red.body);
-    const izin = await sup('sup_k1', { ad: 'Deneme Eski Yeni Ad', kod: 'ORN-E1', kritik: 'Önemli', serts: ['ISO 9001'], iletisim: 'ORN irtibat', firmaId: f }, 2);
+    assert.match(red.body, /artık Müşteriler ve Tedarikçiler/);
+    const izin = await sup('sup_k1', { ad: 'Deneme Eski Yeni Ad', kod: 'ORN-E1', kritik: 'Önemli', serts: ['ISO 9001'], iletisim: 'ORN irtibat', firmaId: f }, surumu(bag));
     assert.equal(izin.statusCode, 200, izin.body);
     // Onaylı liste firma geneli alanları firma kartından okur: kartta değişen kritiklik listede görünür, eski kayıttaki değil.
     await istek(kalite, `/kalite-merkezi/firmalar/${f}/kalite-bilgisi/kaydet`, { ...BOS, kritiklik: 'Standart', surum: okunan.bilgi!.surum });

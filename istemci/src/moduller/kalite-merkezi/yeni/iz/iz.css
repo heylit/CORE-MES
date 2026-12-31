@@ -1,0 +1,10 @@
+.tc-kmiz { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
+.tc-kmiz-suzgec { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); }
+.tc-kmiz-suzgec > * { flex: 1 1 auto; min-width: 0; }
+.tc-kmiz-suzgec-ac { display: none; }
+@media (max-width: 599px) {
+  .tc-kmiz-suzgec-ac { display: inline-flex; }
+  .tc-kmiz-suzgec-kapali { display: none; }
+}
+.tc-kmiz-bag { color: var(--done); text-decoration: underline; }
+.tc-kmiz-alt { display: block; color: var(--muted); font-size: var(--yazi-s); }

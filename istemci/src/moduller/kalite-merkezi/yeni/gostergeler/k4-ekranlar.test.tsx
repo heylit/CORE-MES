@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { ayEkle, bugun } from '../kurallar.ts';
-import { kayitYazmalari, kmAc, kmAdresi, kmGit, MUAYENECI, MUHENDIS, OKUYAN, YONETICI } from '../test-ortak.tsx';
+import { kayitYazmalari, kmAc, kmAdresi, MUAYENECI, MUHENDIS, OKUYAN, YONETICI } from '../test-ortak.tsx';
 
 // K4 ekranları: görünüm ve yetkiye göre gizleme (229 a, 260 a, 261 a). Veri uydurmadır.
 // jsdom tuval çizmez; grafik kurulmaz, ekranın kendisi sınanır.
@@ -99,69 +99,5 @@ describe('Kalite göstergeleri', () => {
     kmAc('gostergeler', MUAYENECI, {});
     fireEvent.click(await screen.findByRole('button', { name: /Muayene kaydet/ }));
     await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/muayeneler'); });
-  });
-});
-
-describe('Değişiklik izi', () => {
-  it('kişiye göre süzer', async () => {
-    kmAc('degisiklik-izi', YONETICI, { iz: [
-      { _id: 'i1', t: `${BUGUN}T08:00:00Z`, kim: 'Deneme A', islem: 'oluşturma', col: 'ncr', no: 'NCR-1' },
-      { _id: 'i2', t: `${BUGUN}T09:00:00Z`, kim: 'Deneme B', islem: 'silme', col: 'sup', no: 'TED-9' },
-    ] });
-    expect(await screen.findByText('2 iz')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Kişi'), { target: { value: 'Deneme B' } });
-    expect(screen.getByText('1 iz')).toBeTruthy();
-    expect(screen.queryByText('NCR-1')).toBeNull();
-  });
-});
-
-describe('Arşiv', () => {
-  const ESKI = { _id: 'n1', no: 'NCR-1', durum: 'Kapalı', tarih: ayEkle(BUGUN, -30) };
-  it('yönetici arşive alır', async () => {
-    const { yazmalar } = kmAc('arsiv', YONETICI, { ncr: [ESKI] });
-    fireEvent.click(await screen.findByRole('button', { name: '1 kaydı arşive al' }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Arşivle' }));
-    await waitFor(() => expect(kayitYazmalari(yazmalar, 'ncr')[0]?.govde).toMatchObject({ govde: { arsiv: true } }));
-  });
-
-  it('genel anahtar arşivlenmiş kaydı listelerde gösterir', async () => {
-    kmAc('arsiv', MUHENDIS, { belge: [{ ...BELGE, arsiv: true }], sup: [TED] });
-    fireEvent.click(await screen.findByLabelText('Listelerde arşivlenmiş kayıtları göster'));
-    kmGit('belgeler');
-    expect((await screen.findAllByText('sertifika.pdf')).length).toBeGreaterThan(0);
-  });
-
-  it('mühendise arşiv düğmesi çıkmaz', async () => {
-    kmAc('arsiv', MUHENDIS, { ncr: [ESKI] });
-    await screen.findByText('Arşivlenebilecek kayıtlar');
-    expect(screen.queryByRole('button', { name: /arşive al/ })).toBeNull();
-  });
-});
-
-describe('Ayarlar ve yedek', () => {
-  it('yönetici ayarı kaydeder ve geri yükleyebilir', async () => {
-    const { yazmalar } = kmAc('ayarlar', YONETICI, { settings: [{ _id: 'genel', firma: 'Deneme Firma' }] });
-    expect(await screen.findByDisplayValue('Deneme Firma')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Yedekten geri yükle/ })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(/Adres/), { target: { value: 'Deneme adres' } });
-    fireEvent.click(screen.getByRole('button', { name: /Kaydet/ }));
-    await waitFor(() => expect(yazmalar.some((y) => y.yol === '/kalite-merkezi/kayitlar/settings/genel/yaz')).toBe(true));
-    expect(yazmalar.find((y) => y.yol.endsWith('settings/genel/yaz'))?.govde).toMatchObject({ govde: { firma: 'Deneme Firma', adres: 'Deneme adres' } });
-  });
-
-  it('mühendise ayar penceresi açılmaz', async () => {
-    kmAc('ayarlar', MUHENDIS, { settings: [{ _id: 'genel', firma: 'Deneme Firma' }] });
-    expect(await screen.findByText(/Bu işlem için yetkiniz yok \(ayarları değiştirme\)/)).toBeTruthy();
-    expect(screen.queryByDisplayValue('Deneme Firma')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Yedek/ })).toBeNull();
-  });
-});
-
-describe('Kullanıcılar', () => {
-  it('rol tablosunu ve oturumdaki rolü gösterir, kişi eklenmez', async () => {
-    kmAc('kullanicilar', MUHENDIS, {});
-    expect(await screen.findByText('Rollerin yetkileri')).toBeTruthy();
-    expect(screen.getByText('Kalite mühendisi', { selector: 'b' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Kullanıcı ekle/ })).toBeNull();
   });
 });

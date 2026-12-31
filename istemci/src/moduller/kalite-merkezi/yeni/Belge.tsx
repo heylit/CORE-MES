@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useKurumAdi } from '../../../ortak/veri/kurum.ts';
 import { trd } from './bicim.ts';
 import { BAGLI_FORMLAR } from './sabitler.ts';
 import type { KmVerisi } from './veri.ts';
@@ -14,6 +15,12 @@ export function sablonBilgisi(veri: Pick<KmVerisi, 'ayarlar' | 'tpl'>, kod: stri
   return { rev: '00', yurur: g.yururluk || '' };
 }
 
+// Firma adı ortak form başlığı ayarında boşsa Firma bilgileri'ndeki addır (5364).
+export function BelgeFirmasi({ veri }: { veri: Pick<KmVerisi, 'ayarlar'> }) {
+  const kurum = useKurumAdi();
+  return <b>{veri.ayarlar.firma?.trim() || kurum || 'FİRMA ADI'}</b>;
+}
+
 export function BelgeBasi({ veri, kod, ad }: { veri: Pick<KmVerisi, 'ayarlar' | 'tpl'>; kod: string; ad: string }) {
   const { rev, yurur } = sablonBilgisi(veri, kod);
   const g = veri.ayarlar;
@@ -21,7 +28,7 @@ export function BelgeBasi({ veri, kod, ad }: { veri: Pick<KmVerisi, 'ayarlar' | 
     <table className="dh">
       <tbody>
         <tr>
-          <td className="dh-f" rowSpan={2}><b>{g.firma || 'FİRMA ADI'}</b>{g.adres && <><br /><small>{g.adres}</small></>}</td>
+          <td className="dh-f" rowSpan={2}><BelgeFirmasi veri={veri} />{g.adres && <><br /><small>{g.adres}</small></>}</td>
           <td className="dh-t" rowSpan={2}>{ad}</td>
           <td className="dh-m">Doküman no: <b>{kod}</b></td>
         </tr>

@@ -35,7 +35,7 @@ export function ParcaFormu(p: Ozellikler) {
 }
 
 function ParcaIcerigi({ veri, parca, kart, rol, kapat, kaydedildi, acik }: Ozellikler & { acik: AcikKayitDegeri<ParcaKarti> }) {
-  const komut = useKmKomutu(rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const [secici, seciciYaz] = useState<((alan: string, deger: unknown) => void) | null>(null);
   const meta = acik.kayit;

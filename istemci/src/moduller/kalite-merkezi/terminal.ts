@@ -102,8 +102,7 @@ export interface KaliteKarari {
 
 export function useKaliteKarari(): KaliteKarari {
   const istemci = useQueryClient();
-  const yetki = useKmYetkisi();
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const yenile = (anahtar: readonly string[]) => { void istemci.invalidateQueries({ queryKey: anahtar }); };
   const m = useMutation({
     mutationFn: (f: () => Promise<unknown>) => f(),
@@ -232,7 +231,7 @@ export interface TerminalFormlari {
 
 export function useTerminalFormlari(): TerminalFormlari {
   const yetki = useKmYetkisi();
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { veri } = useKmVerisi();
   const formlar = useMemo(() => (veri ? terminalFormlari(formListesi(veri.tpl, veri.ayarlar)) : []).map((form): TerminalFormu => ({
     kod: form.kod, ad: form.ad, rev: form.rev, std: form.std, dsl: form.dsl, bolumler: dslCoz(form.dsl), form,

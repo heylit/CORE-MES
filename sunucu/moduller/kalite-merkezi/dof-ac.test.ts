@@ -7,6 +7,7 @@ import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { dofAc, dofDurumlari } from './disari.ts';
 import type { DofAcIstegi } from './disari.ts';
 import * as servis from './servis.ts';
+import { izleriDenetle } from './izler/iz-tam-ortak.test.ts';
 
 // T4 (155 a): DÖF'ün tek sahibi Kalite Merkezi'dir; denetim hazırlığı bulgusundan DÖF'ü buradan açar ve durumunu buradan okur.
 describe('Kalite Merkezi DÖF açma ve durumu (gerçek PostgreSQL)', () => {
@@ -36,6 +37,8 @@ describe('Kalite Merkezi DÖF açma ve durumu (gerçek PostgreSQL)', () => {
     const id = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Denetci', kullaniciAdi: 'denetci', parola: 'dogru-parola-1' }));
     kisi = (await ortam.vt.tx((db) => kullaniciYukle(db, id)))!;
   });
+  // Denemenin SQL ile değiştirdiği ve silinip aynı kimlikle yeniden açılan DÖF (geçmiş tablosu boş hâli tutmaz).
+  const izDenetlenmeyen: string[] = [];
   after(async () => { await ortam?.kaldir(); });
 
   test('T4 DÖF açma: uygulamanın DÖF biçiminde açık kayıt, kalıptan numara, kaynak bağı; aynı anahtar ikinci DÖF açmaz', async () => {
@@ -85,6 +88,7 @@ describe('Kalite Merkezi DÖF açma ve durumu (gerçek PostgreSQL)', () => {
     const acik = await ac(istek('audits.a3.b0'));
     const kapanacak = await ac(istek('audits.a3.b1'));
     const silinecek = await ac(istek('audits.a3.b2'));
+    izDenetlenmeyen.push(`capa/${silinecek.kimlik}`);
     const k = await govde(kapanacak.kimlik);
     await o().vt.tx(async (db) => {
       const y = await servis.yaz(db, kisi, 'capa', kapanacak.kimlik, { ...k.govde, adim: 8, kokNeden: 'Bağlama', aksiyon: 'Aparat', etkinlik: 'Etkin', etkinlikKanit: 'Ölçüm' }, k.surum);
@@ -110,6 +114,7 @@ describe('Kalite Merkezi DÖF açma ve durumu (gerçek PostgreSQL)', () => {
     const d = await govde((await ac(istek('d9|1', { sorumlu: { id: kisi.id, ad: kisi.ad }, termin: '2030-01-20' }))).kimlik);
     assert.deepEqual([d.govde.sorumlu, d.govde.sorumluKisi, d.govde.termin], [kisi.ad, { id: kisi.id, ad: kisi.ad }, '2030-01-20']);
     const yabanci = await ac(istek('d9|2'));
+    izDenetlenmeyen.push(`capa/${yabanci.kimlik}`);
     const y = await govde(yabanci.kimlik);
     await o().sahip.sorgu("UPDATE kalite_merkezi_belge SET govde = govde - 'kaynak' - 'kaynakAnahtari' WHERE koleksiyon = 'capa' AND kimlik = $1", [yabanci.kimlik]);
     await reddedilir(ac(istek('d9|2')), 'CAKISMA');
@@ -120,5 +125,9 @@ describe('Kalite Merkezi DÖF açma ve durumu (gerçek PostgreSQL)', () => {
     const sonuclar = await Promise.all(Array.from({ length: 6 }, () => ac(istek('audits.a4.b0'))));
     assert.equal(sonuclar.filter((s) => s.yeni).length, 1);
     assert.equal(new Set(sonuclar.map((s) => `${s.kimlik}|${s.no}`)).size, 1);
+  });
+
+  test('5364: bu dosyadaki her kayıt yazmasının izi vardır, izi yazan kaydı yazandır', async () => {
+    assert.ok(await izleriDenetle(ortam!, izDenetlenmeyen) > 0);
   });
 });

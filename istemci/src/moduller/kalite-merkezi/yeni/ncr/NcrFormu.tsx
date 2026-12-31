@@ -64,7 +64,7 @@ export function NcrFormu(p: Ozellikler) {
 }
 
 function NcrIcerigi({ veri, yetki, acik, on, kapat }: Omit<Ozellikler, 'rec'> & { acik: AcikKayitDegeri<Ncr> }) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const sorular = useKarantinaSorulari();
   const { kayit: rec, kimlik: rid } = acik;

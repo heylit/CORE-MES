@@ -57,7 +57,7 @@ function BagSecimi({ secenekler, kapat, sec }: { secenekler: { bagi: BelgeBagi; 
 }
 
 export function Belgeler({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const dosyaGirdisi = useRef<HTMLInputElement>(null);
   const [acik, acikYaz] = useState<BelgeKaydi | null>(null);

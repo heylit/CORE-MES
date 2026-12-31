@@ -14,8 +14,15 @@ export function partiPaylari(bosta: bigint, partiler: readonly { kalan: bigint; 
   if (bosta <= 0n) return partiler.map(() => 0n);
   if (!g.hepsi && istenen <= bosta) return kalanlar;
   const adetler = partiler.map((p) => p.adet);
-  if (g.parca === null || g.parca.miktar <= 0n) return rezervePaylari(bosta, istenen > 0n ? kalanlar.map(Number) : adetler, false);
+  if (g.parca === null || g.parca.miktar <= 0n) return istenen > bosta ? yetmeyenPaylar(bosta, kalanlar, istenen) : rezervePaylari(bosta, istenen > 0n ? kalanlar.map(Number) : adetler, false);
   return tamParcalar(bosta, kalanlar, adetler, istenen > bosta, g.parca);
+}
+// Yetmeyen miktar kalanla oranlı bölünür, küsurat sondan başa birer binde dağılır: kalanını aşan pay, malzemenin gerisi gelince ötekini eksik bırakırdı.
+function yetmeyenPaylar(bosta: bigint, kalanlar: readonly bigint[], istenen: bigint): bigint[] {
+  const paylar = kalanlar.map((k) => (bosta * k) / istenen);
+  let artan = bosta - paylar.reduce((t, x) => t + x, 0n);
+  for (let i = paylar.length - 1; i >= 0 && artan > 0n; i -= 1) if (paylar[i]! < kalanlar[i]!) { paylar[i]! += 1n; artan -= 1n; }
+  return paylar;
 }
 // Reddedilmiş lot bölünürse her iş kendi parçasının kararını ayrı verir: kabul edilen önce kabul edenin payıdır, lotta kalan kırmızı kararı
 // verilmemiş partilerin payı sayılır. Partiler ancak bekledikleri kırmızıdan çoksa serbest parça alır.

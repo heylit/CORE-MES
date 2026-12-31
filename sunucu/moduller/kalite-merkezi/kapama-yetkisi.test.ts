@@ -8,6 +8,7 @@ import type { KmKimlikCevabi, KmSurumCevabi } from '#paylasilan/sozlesme/kalite-
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { izleriDenetle } from './izler/iz-tam-ortak.test.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -92,5 +93,9 @@ describe('Kalite Merkezi kapama ve MRB yetkisi (gerçek PostgreSQL, gerçek giri
     assert.equal(red['alan'], 'onay');
     const kararli = await tamam(kalite, yol('ncr_k3', 'onayla'), { govde: karar, surum: ilk.surum });
     await tamam(kalite, yol('ncr_k3', 'onayla'), { govde: { ...karar, durum: 'Kapalı' }, surum: kararli.surum });
+  });
+
+  test('5364: bu dosyadaki her kayıt yazmasının izi vardır, izi yazan kaydı yazandır', async () => {
+    assert.ok(await izleriDenetle(ortam!) > 0);
   });
 });
