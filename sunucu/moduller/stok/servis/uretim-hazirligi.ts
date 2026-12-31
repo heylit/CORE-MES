@@ -65,7 +65,7 @@ import {
 } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
+import { kolunKonumdakiNeti, uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import { sinirAilesi } from './sinir-ailesi.ts';
 import { akisAraAlanlari } from '../sorgular/uretim-akisi/sorgular.ts';
 import { type AdimRotaYeri, adimRotaYerleri } from './rota-yeri.ts';
@@ -640,9 +640,10 @@ export async function konumAdaylari(
   const satirlar = (await uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, tumKalite, kollar)).filter((k) => k.konumId === konumId);
   if (satirlar.length === 0) return [];
   // Risk n1 (4335): üste birleşmiş kolun öncül istasyona bıraktığı parça da emrinkidir. 4728: kardeş kolun aldığı ikinci kez alınamaz.
-  const emrinki = new Map((await sorgular.emrinKonumdakiNeti(db, [uretimEmriId, ...kollar], await sinirAilesi(db, uretimEmriId, [uretimEmriId, ...kollar]), konumId, malzemeId, statuId)).map((n) => [`${String(n.partiId)}:${n.kaliteDurumu}`, binde(n.miktar)]));
+  const emirler = [uretimEmriId, ...kollar], ustler = (await emirAilesi(db, [uretimEmriId])).ustleri(uretimEmriId).filter((e) => !emirler.includes(e));
+  const emrinki = await kolunKonumdakiNeti(db, { malzemeId, statuId, konumId, emirler, aile: await sinirAilesi(db, uretimEmriId, emirler), ustler });
   return satirlar.flatMap((k) => {
-    const anahtar = `${String(k.partiId)}:${k.kaliteDurumu}`;
+    const anahtar = `${String(k.partiId)}|${k.kaliteDurumu}`;
     const kalan = emrinki.get(anahtar) ?? 0n;
     const al = binde(k.serbest) < kalan ? binde(k.serbest) : kalan;
     if (al <= 0n) return [];

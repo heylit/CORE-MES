@@ -1174,6 +1174,17 @@ export const emrinKonumdakiNeti = (
      SELECT e.parti_id AS "partiId", e.kalite AS "kaliteDurumu", sum(CASE WHEN e.birim IS NULL THEN e.miktar ELSE LEAST(e.miktar, 0) END)::text AS miktar
        FROM e GROUP BY e.parti_id, e.kalite HAVING sum(CASE WHEN e.birim IS NULL THEN e.miktar ELSE LEAST(e.miktar, 0) END) > 0`,
     [emirler, konumId, malzemeId, statuId, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
+// Üst işlerin lotu ayrılınca konumda bir partiden ötekine aynı kaliteyle geçen parça, geçtiği sırayla; duran: eski partide kalan.
+export const lotunaGecenler = (
+  db: Db, y: { malzemeId: number; statuId: number | null; konumId: number; ustler: readonly number[] },
+): Promise<{ eskiPartiId: number; partiId: number; kaliteDurumu: KaliteDurumu; miktar: string; duran: string }[]> =>
+  db.sorgu(
+    `SELECT h.parti_id AS "eskiPartiId", h.hedef_parti_id AS "partiId", h.hedef_kalite_durumu AS "kaliteDurumu", h.miktar::text AS miktar,
+            COALESCE((SELECT b.miktar FROM stok_bakiye b WHERE b.malzeme_id = h.malzeme_id AND b.konum_id = h.hedef_konum_id AND b.parti_id = h.parti_id
+              AND b.statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND b.kalite_durumu = h.hedef_kalite_durumu), 0)::text AS duran
+       FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.kaynak_konum_id = $3 AND h.hedef_konum_id = $3 AND h.hedef_parti_id <> h.parti_id
+        AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int AND h.kaynak_kalite_durumu = h.hedef_kalite_durumu
+      ORDER BY h.id`, [y.ustler, y.malzemeId, y.konumId, y.statuId]);
 // 5771: istasyona yoldaki, emirlerin kullanılabilir parçası ve o parça alınmadan sayılmış olanı (istasyonun lotsuz eksisindeki payları).
 export const yoldakiKullanilabilir = async (db: Db, y: { malzemeId: number; statuId: number; konumId: number; emirler: readonly number[] }): Promise<{ yolda: string; eksi: string }> =>
   (await db.tek<{ yolda: string; eksi: string }>(
