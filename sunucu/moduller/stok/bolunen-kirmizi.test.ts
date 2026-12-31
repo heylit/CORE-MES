@@ -72,6 +72,19 @@ describe('bölünen işte üst işin kırmızı parçası', { timeout: 420_000 }
     await t.defter();
   });
 
+  test('kolda parça hatalı ayrılınca kolun saydığı bekleyen parça beklemede kalır', async () => {
+    const { ust, kol } = await t.bol(false, async (e) => {
+      const { id } = await t.kisi('yonetici');
+      await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId: e.parti, hedef: 'karar_bekliyor', aciklama: 'ORN karar' }));
+    });
+    await t.olur(t.istek('yonetici', 'POST', `/adimli-emirler/${String(kol.id)}/birlesme-plani`, { birlesmeOpNo: null, surum: await t.surumu(kol.id) }));
+    await t.say(kol, 20, 3);
+    await t.olur(t.istek('operator', 'POST', `/uretim-emirleri/${String(kol.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: 1, isEmriId: await t.isEmriNo(kol.id, 20) }));
+    await t.say(kol, 30, 3);
+    assert.equal(await t.parcalar(ust, kol), 'OP10 karar_bekliyor 32, ürün karar_bekliyor 3');
+    await t.defter();
+  });
+
   test('yoldaki kırmızıyı sayan kol "Bakılacak işler"e yazılır', async () => {
     const { kol } = await t.bol(true);
     await t.gonder(kol, 35);
