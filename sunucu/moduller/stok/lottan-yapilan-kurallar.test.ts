@@ -1,7 +1,7 @@
 // Reddedilen lottan yapılmış ürünün adedi (5838, saf) ve taşınmış alt parçadan kaçının kararını beklediği.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { type AileSarfi, type AileUrunu, lottanUrun } from './lottan-yapilan-kurallar.ts';
+import { aradaDuran, type AileSarfi, type AileUrunu, lottanUrun } from './lottan-yapilan-kurallar.ts';
 import { tasinaninKararsizi } from './ust-ise-karar-kurallar.ts';
 
 const b = (adet: number): bigint => BigInt(adet) * 1000n;
@@ -23,6 +23,18 @@ describe('lottanUrun', () => {
     assert.equal(lottanUrun([sarf(6, 12, { halden: false, islenen: b(12) })], urun(3))?.adet, 3, 'sayılanın yarısı bu lottan, üçü ürün: üçü de ondan olabilir');
     assert.equal(lottanUrun([sarf(1, 6), sarf(3, 6, { malzemeId: 2 })], urun(6))?.adet, 3);
   });
+});
+
+describe('aradaDuran', () => {
+  const g = (lottan: number, hepsi: number, duran: number, sonradan: { miktar: bigint; islenen: bigint }[] = [], yapilan = 0): Parameters<typeof aradaDuran>[0] => ({ lottan: b(lottan), hepsi: b(hepsi), duran: b(duran), yapilan: b(yapilan), sonradan });
+  for (const [ad, girdi, beklenen] of [
+    ['yalnız bu lottan', g(6, 6, 3), { miktar: b(3), enCok: false }],
+    ['hepsi ürün olmuş', g(6, 6, 0), null],
+    ['başka lottan 4 de alınmış, 10\'un 7\'si arada', g(6, 10, 7), { miktar: b(6), enCok: true }],
+    ['başka lottan da alınmış ama hiçbiri bitmemiş', g(6, 10, 10), { miktar: b(6), enCok: false }],
+    ['sonraki operasyonda giren: 6 sayılmış, 2\'si ürün', g(6, 6, 0, [{ miktar: b(6), islenen: b(6) }], 2), { miktar: b(4), enCok: true }],
+    ['sonraki operasyonda giren, hepsi ürün', g(6, 6, 0, [{ miktar: b(6), islenen: b(6) }], 6), null],
+  ] as const) test(ad, () => { assert.deepEqual(aradaDuran(girdi), beklenen); });
 });
 
 describe('tasinaninKararsizi', () => {

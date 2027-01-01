@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { type AyirmaDurumu, ayirmaIletisi, type AyirmaLotu, ayirmaSoylenir, type AyrilanParca, bosDoganlarsiz, yapilanUrunCumlesi, type YapilanUrunSozu } from './ayirma-iletisi-kurallar.ts';
+import { type AyirmaDurumu, ayirmaIletisi, type AyirmaLotu, ayirmaSoylenir, type AyrilanParca, bosDoganlarsiz, yapilanUrunCumlesi, type YapilanUrunSozu, yerindeOlanlar } from './ayirma-iletisi-kurallar.ts';
 
 // 5399: açık uygunsuzluk kaydedilince stokta ne ayrıldığını söyleyen ileti (saf). K numaraları planın kabul tablosudur. Miktarlar binde tam sayıdır.
 const adet = (n: number): bigint => BigInt(Math.round(n * 1000));
@@ -163,6 +163,14 @@ describe('bosDoganlarsiz (5504): alış lotundan doğmuş lotlar varken parças�
   test('ayrılmamış, yolda, sayılmış, başkasının kırmızısı, iade ve hatalı lot boş değildir', () => {
     const l: Lot[] = [{ kalan: [parca(1)] }, { yolda: 1 }, { sayilan: 1 }, { baskaKirmizi: 1 }, { iade: true }, { hatali: true }];
     for (const x of l) assert.deepEqual(nolar([bos, lot({ lotNo: 'UL-1', ...x })], [false, true]), ['UL-1'], Object.keys(x)[0]);
+  });
+});
+
+describe('yerindeOlanlar (5838): lotta duruyor görünen ama üst işte olan', () => {
+  const ozet = (l: AyirmaLotu): number[] => [toplam(l.kalan), l.baskaKirmizi, l.sayilan, l.ayrilan].map((x) => Number(x) / 1000);
+  test('önce kırmızı olmayandan, en son ayrılandan düşülür', () => {
+    const l = lot({ ayrilan: 2, sayilan: 1, baskaKirmizi: 1, kalan: [parca(4), parca(3, 'OP 10')] });
+    for (const [yok, beklenen] of [[0, [7, 1, 1, 2]], [3, [4, 1, 1, 2]], [5, [3, 0, 1, 2]], [7, [3, 0, 0, 1]], [9, [3, 0, 0, 0]]] as const) assert.deepEqual(ozet(yerindeOlanlar(l, adet(yok))), beklenen, String(yok));
   });
 });
 
