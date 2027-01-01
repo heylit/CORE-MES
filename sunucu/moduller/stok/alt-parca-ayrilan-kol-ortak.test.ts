@@ -11,7 +11,7 @@ import type { Is } from './malzemesiz-ilk-adim-ortak.test.ts';
 
 const SON = '20:9 30:9', KARAR = { k: 'kabul', s: 'sartli_kabul', r: 'red', w: 'rework', h: 'hurda' } as const;
 // Taşınmadan sayım yalnız açık akışta denenir: kapalı akışta bu ortam terminal dışından sayar, istasyonda olmayan malzemeyi reddeder.
-const TASINMADAN = /t40:\S+ A3/;
+const TASINMADAN = /t40:\S+ A\d/;
 const IKI_KAT: readonly (readonly [string, string])[] = [
   [`t40:+9 G A3 Kk3 ${SON}`, '0/0/9/0'], [`t40:+9 G A3 Kk3 ${SON} t40:R`, '0/0/0/9'], [`t40:+9 G A3 Kk3 ${SON} t40:O`, '9/0/0/0'], [`t40:+9 A3 Kk3 ${SON} t40:R`, '0/0/0/9'],
   [`t40:+9 G A3 Kk3 t40:R ${SON}`, '0/0/0/9'], [`t40:+9 G A3 Kk3 t40:O ${SON}`, '9/0/0/0'], [`t40:+9 G A3 Kw3 w ${SON} t40:R`, '0/0/0/9'],
