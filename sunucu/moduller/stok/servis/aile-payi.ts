@@ -32,6 +32,10 @@ export function girisiAyri(sahip: PaySahibi, donusler: readonly (LotYeri & { ure
   if (donusler.length === 0) return sahip;
   return { ...sahip, koku: async (isler) => { const koku = await sahip.koku(isler); return (is, yer) => (yer !== undefined && donusler.some((d) => d.uretimEmriId === is && ayniLot(d, yer)) ? -is : koku(is)); } };
 }
+// Ayrılıp bu işe dönmüş kolların adına duran da işin payıdır.
+export const kollariyla = (sahip: PaySahibi, kollar: readonly number[]): PaySahibi => (kollar.length === 0 ? sahip : {
+  ...sahip, uyeler: [...sahip.uyeler, ...kollar], koku: async (isler) => { const koku = await sahip.koku(isler); return (is, yer) => (is !== null && kollar.includes(is) ? sahip.kok : koku(is, yer)); },
+});
 export const tekIsinPayi = (is: number): PaySahibi => ({ is, kok: is, uyeler: [is], koku: () => Promise.resolve((e) => e) });
 // Çevrilecek parça önce işin kendi adına duranda, sonra hesabını paylaşanlarınkinde aranır: kararı verilmemiş kolun parçası yerinde kalır.
 export const kendisiOnce = (sahip: PaySahibi): PaySahibi[] => (sahip.uyeler.length === 1 ? [sahip] : [tekIsinPayi(sahip.is), sahip]);

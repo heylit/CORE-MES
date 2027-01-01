@@ -6,8 +6,9 @@ const enAz = (...l: bigint[]): bigint => l.reduce((a, b) => (b < a ? b : a));
 const sifirdan = (x: bigint): bigint => (x < 0n ? 0n : x);
 
 // Taşınmadan sayılmış: parça hâlâ alt işte durur görünür. duran: oradakiler; bilinen: aynı yoldan sağlam, şartlı ve kırmızı alındığı zaten yazılı olan.
+// Alt işte şartlısı olmadığı hâlde şartlı yazılan, üst işin kendi kararıyla şart almış sağlamdır.
 export function tasinmayaninKarari(bekleyen: bigint, duran: { serbest: bigint; sartli: bigint; bekleyen: bigint; red: bigint }, bilinen: Kararli): Kararli {
-  const serbest = sifirdan(duran.serbest - bilinen.kabul), sartli = sifirdan(duran.sartli - bilinen.sartli), red = sifirdan(duran.red - bilinen.red);
+  const ustunSarti = sifirdan(bilinen.sartli - duran.sartli), serbest = sifirdan(duran.serbest - bilinen.kabul - ustunSarti), sartli = sifirdan(duran.sartli - bilinen.sartli), red = sifirdan(duran.red - bilinen.red);
   const kesin = (kendisi: bigint, otekiler: bigint): bigint => enAz(sifirdan(bekleyen - otekiler), kendisi);
   return { kabul: kesin(serbest, sartli + red + duran.bekleyen), sartli: kesin(sartli, serbest + red + duran.bekleyen), red: kesin(red, serbest + sartli + duran.bekleyen) };
 }

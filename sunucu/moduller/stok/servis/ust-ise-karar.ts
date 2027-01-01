@@ -7,7 +7,7 @@ import { binde } from '../kurallar.ts';
 import { KALITE_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { bulunamayanUrunIletisi } from '../ust-ise-karar-kurallar.ts';
-import { hesabinPayi, type PaySahibi } from './aile-payi.ts';
+import { hesabinPayi, kollariyla, type PaySahibi } from './aile-payi.ts';
 import { alanIsler, alinanKusurlular, altParcaGirdileri, katilanKollar, tasinanKararsiz } from './alt-parca-bugun.ts';
 import { bekleyenSartli } from './bekleyen-sarti.ts';
 import { kararaBagla } from './gecen-karar.ts';
@@ -54,7 +54,7 @@ async function usteIsle(db: Db, kisiId: number, altEmri: number, { malzemeId, us
     if (gecis === null || hesaplar.has(gecis.kok)) continue;
     hesaplar.add(gecis.kok);
     const ustteki = await ustIsiHazirla(db, ust);
-    iletiler.push(...await korumali(() => isle(db, { kisiId, ust, malzemeId, gecis, altNo })));
+    iletiler.push(...await korumali(() => isle(db, { kisiId, ust, malzemeId, gecis, altNo, usteGecen: ustteki.gecen })));
     await korumali(() => sirasizinKalitesiniYaz(db, { uretimEmriId: ust, kisiId }));
     iletiler.push(...await ustteki.isle(kisiId));
   }
@@ -69,26 +69,31 @@ export async function alinanKararlariniYaz(db: Db, { uretimEmriId: ust, kisiId }
   }
 }
 
-async function isle(db: Db, g: { kisiId: number; ust: number; malzemeId: number; gecis: AdimGecisi; altNo: string }): Promise<string[]> {
-  const { kisiId, ust, malzemeId, gecis } = g, sahip = await hesabinPayi(db, ust, gecis), emir = (await uretimEmriOzeti(db, sahip.kok))!;
+async function isle(db: Db, g: { kisiId: number; ust: number; malzemeId: number; gecis: AdimGecisi; altNo: string; usteGecen?: bigint }): Promise<string[]> {
+  const { kisiId, ust, malzemeId, gecis } = g, hesap = await hesabinPayi(db, ust, gecis), kollar = await katilanKollar(db, hesap.uyeler), emir = (await uretimEmriOzeti(db, hesap.kok))!;
+  // Dönen parça yeniden sayılana kadar stokta kolunun adına durur.
+  const sahip = kollariyla(hesap, kollar);
   const haller = await isinHalleri(db, gecis, null, gecis.butunAdimlar()), teslimler = await halleriKilitle(db, haller), karantina = await karantinayiOku(db, sahip);
-  const kollar = await katilanKollar(db, sahip.uyeler), butun = await altParcaGirdileri(db, [...sahip.uyeler, ...kollar], malzemeId, await altIsleri(db, sahip.uyeler, malzemeId));
+  const butun = await altParcaGirdileri(db, sahip.uyeler, malzemeId, await altIsleri(db, hesap.uyeler, malzemeId));
   const girdiler = butun.filter((x) => !kollar.includes(x.emirId)), kolunki = butun.filter((x) => kollar.includes(x.emirId));
   const yeri = (x: { malzemeId: number; isEmriId: number | null; hedefStatuId: number | null }, kol = false): number =>
     haller.findIndex((h) => (x.isEmriId === null || kol ? h.malzemeId === x.malzemeId && h.statuId === x.hedefStatuId : h.adimlar.includes(gecis.asilAdim(x.isEmriId))));
   const bas = Math.min(...[...girdiler.map((x) => yeri(x)), ...kolunki.map((x) => yeri(x, true))].filter((y) => y >= 0));
   if (!Number.isFinite(bas)) return [];
-  // Alınanın adedi: bir üründe birden çok parça varsa kusurlusu ayrı ürüne düşer, yarım ürün serbest kalmaz.
-  const adedi = (x: Parameters<typeof yeri>[0], miktar: bigint, hepsi: bigint): number => {
-    const y = yeri(x), sayilan = y < 0 || hepsi <= 0n ? 0 : gecis.sayilani(haller[y]!.adimlar.flatMap((a) => gecis.esleri(a)));
-    return Math.ceil(sayilan * Number(miktar) / Number(hepsi) - 1e-9);
+  // Alınanın adedi: bir üründe birden çok parça varsa kusurlusu ayrı ürüne düşer, yarım ürün serbest kalmaz. Aynı operasyonda alan partiler bir arada
+  // sayılır: operasyonun sayılanı partilerin toplamıdır.
+  const adedi = <X extends Parameters<typeof yeri>[0]>(l: readonly X[], ne: (x: X) => bigint, hepsi: (x: X) => bigint): number => {
+    const yerler = new Map<string, X[]>();
+    for (const x of l) { const y = `${String(yeri(x))}|${String(x.malzemeId)}`; yerler.set(y, [...(yerler.get(y) ?? []), x]); }
+    return [...yerler.values()].reduce((t, k) => {
+      const h = haller[yeri(k[0]!)], alinan = topla(k, hepsi), sayilan = h === undefined || alinan <= 0n ? 0 : gecis.sayilani(h.adimlar.flatMap((a) => gecis.esleri(a)));
+      return t + (sayilan === 0 ? 0 : Math.ceil(sayilan * Number(topla(k, ne)) / Number(alinan) - 1e-9));
+    }, 0);
   };
-  // Kolun parçalarından hangisinin döndüğü bilinmez: en çok katılan kadarı.
-  const katilan = gecis.disaridanKatilan(gecis.butunAdimlar());
-  const kolAdedi = (ne: 'red' | 'bekleyen' | 'sartli'): number => Math.min(katilan, kolunki.reduce((t, x) => { const h = haller[yeri(x, true)]; return h === undefined ? t : t + Math.ceil(h.olcek.adede(x[ne]) - 1e-9); }, 0));
-  const say = (ne: 'red' | 'bekleyen' | 'sartli'): number => girdiler.reduce((t, x) => t + adedi(x, x[ne], x.hepsi), 0) + kolAdedi(ne);
-  const otekiler = (await alinanKusurlular(db, sahip.uyeler)).filter((x) => x.malzemeId !== malzemeId && !haller.some((h) => h.malzemeId === x.malzemeId && h.statuId === x.statuId))
-    .reduce((t, x) => t + adedi(x, binde(x.bekleyen), binde(x.hepsi)), 0);
+  const kolAdedi = (ne: 'red' | 'bekleyen' | 'sartli'): number => kolunki.reduce((t, x) => { const h = haller[yeri(x, true)]; return h === undefined ? t : t + Math.ceil(h.olcek.adede(x[ne]) - 1e-9); }, 0);
+  const say = (ne: 'red' | 'bekleyen' | 'sartli'): number => adedi(girdiler, (x) => x[ne], (x) => x.hepsi) + kolAdedi(ne);
+  const otekiler = adedi((await alinanKusurlular(db, hesap.uyeler)).filter((x) => x.malzemeId !== malzemeId && !haller.some((h) => h.malzemeId === x.malzemeId && h.statuId === x.statuId)),
+    (x) => binde(x.bekleyen), (x) => binde(x.hepsi));
   const okunan: { h: Hal; bekleyen: number; miktar: bigint; red: number; sartli: number }[] = [];
   const isleyicisi = async (h: Hal, hedef: KaliteDurumu) => {
     const i = await kararIsleyicisi(db, {
@@ -125,5 +130,7 @@ async function isle(db: Db, g: { kisiId: number; ust: number; malzemeId: number;
   const cozulen = Math.max(0, toplam('bekleyen') - kendi('bekleyen') - otekiler - say('bekleyen') - kalan);
   const { urun } = await cevir('serbest', cozulen, say('sartli') - toplam('sartli'));
   if (urun > 0n) await besledigiEmreAyir(db, kisiId, emir.besledigiEmirId, emir.malzemeNo!, urun);
-  return kalan > 0 ? [bulunamayanUrunIletisi(emir.emirNo, kalan)] : [];
+  // Bir üst işe geçmiş ürüne karar orada işler.
+  const gecen = okunan.find((x) => x.h.malzemeId === emir.malzemeNo)?.h.olcek.adede(g.usteGecen ?? 0n) ?? 0;
+  return kalan > gecen ? [bulunamayanUrunIletisi(emir.emirNo, kalan - gecen)] : [];
 }

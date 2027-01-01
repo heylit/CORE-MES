@@ -1,7 +1,7 @@
 // 5834: işin aldığı kusurlu malzeme, alt parçada bugünkü kararıyla. Üst işe bakan bütün kurallar kararı buradan okur.
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { type AdimGecisi, adimGecisi, bolunmeAilesi, emirlerinBirlesmisKollari, emirlerinKatildigi } from '../../uretim-emirleri/disari.ts';
+import { type AdimGecisi, adimGecisi, bolunmeAilesi, emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import { KALITE_KARARI, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -80,12 +80,9 @@ async function altIstekiler(db: Db, malzemeId: number, altIsler: readonly number
   const yerdeki = (cikti: boolean) => { const k = kaliteleri(yerler.filter((y) => y.cikti === cikti)); return { kullanilabilir: k.serbest + k.sartli, bekleyen: k.karar_bekliyor, red: k.red }; };
   return { duran: yerdeki(false), cikan: yerdeki(true) };
 }
-// 5845: alt parçayı alan bütün işler: bölünmenin işleri ve ayrılıp onlara dönmüş kollar. Dönen parça işindir ama alt parçayı kolu almıştır.
-export async function alanIsler(db: Db, emirler: readonly number[]): Promise<number[]> {
-  const kokler = [...(await emirlerinKatildigi(db, emirler)).values()].map((x) => x.emirId);
-  const aile = [...new Set([...emirler, ...kokler, ...(await bolunmeAilesi(db, kokler[0] ?? emirler[0]!)).map((x) => x.emirId)])];
-  return [...new Set([...aile, ...await katilanKollar(db, aile)])];
-}
+// 5845: alt parçayı alan bütün işler: bölünmenin işleri, hatalı ayrılıp dönmüş kollar dahil. Dönen parça işindir ama alt parçayı kolu almıştır.
+export const alanIsler = async (db: Db, emirler: readonly number[]): Promise<number[]> =>
+  [...new Set([...emirler, ...(await bolunmeAilesi(db, emirler[0]!)).map((x) => x.emirId)])];
 // Ayrılıp bu işlere dönmüş kollardan kendileri arasında olmayan.
 export const katilanKollar = async (db: Db, emirler: readonly number[]): Promise<number[]> =>
   [...new Set([...(await emirlerinBirlesmisKollari(db, emirler)).values()].flat())].filter((k) => !emirler.includes(k));

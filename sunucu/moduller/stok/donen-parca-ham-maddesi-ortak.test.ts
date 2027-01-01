@@ -37,17 +37,19 @@ export function donenParcaOrtami(ad: string, lotlu: boolean) {
     if (H > 0) await hamaYaz(x, 'serbest', 'karar_bekliyor', H * 5);
     return x;
   };
-  const olay = async (x: Is, o: string, acilan: Set<string>, emir = x.id): Promise<void> => {
+  // Kararın uyarısı döner.
+  const olay = async (x: Is, o: string, acilan: Set<string>, emir = x.id): Promise<string> => {
     const [op, a] = o.split(':') as [string, string];
-    if (op === 'M') return hamaYaz(x, 'karar_bekliyor', MALZEME[a as keyof typeof MALZEME]);
+    if (op === 'M') { await hamaYaz(x, 'karar_bekliyor', MALZEME[a as keyof typeof MALZEME]); return ''; }
     const adim = (await t.o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [emir, Number(op)]))!.id;
-    if (a === 'O' || a === 'R') { await t.tx((db) => kararliSayimiSonuclandir(db, t.yonetici(), emir, a === 'O' ? 'onay' : 'ret', adim)); return; }
+    if (a === 'O' || a === 'R') return (await t.tx((db) => kararliSayimiSonuclandir(db, t.yonetici(), emir, a === 'O' ? 'onay' : 'ret', adim))).uyari ?? '';
     if (!acilan.has(`${String(emir)}|${op}`)) {
       acilan.add(`${String(emir)}|${op}`);
       await t.makineVer(emir);
       await t.tx((db) => emirBaslat(db, t.kim('operator'), emir, undefined, undefined, adim));
     }
     await t.tx((db) => emirSayim(db, t.kim('operator'), emir, { tur: 'saglam', adet: Number(a.replace('b', '')) }, { isEmriId: adim, ...(a.startsWith('b') ? { kararBekliyor: true } : {}), ilkParca: a.startsWith('+') ? 'gerekli' : 'gerekmez' }));
+    return '';
   };
   // İşin parçası ve ürünü: serbest/şartlı/bekler/kırmızı; ham madde sayılmaz, hiçbir satır eksi değildir.
   const sonuc = async (x: Is): Promise<string> => {
