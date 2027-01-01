@@ -67,6 +67,19 @@ export async function kusurluGecisiYaz(db: Db, g: Isi): Promise<string[]> {
   }
   return iletiler;
 }
+// Sırasız sayılan iş, kusurlu malzemesinin kalitesini sayımın sonunda bütün hâllerine yazar (sirasizinKalitesiniYaz). Satırlar o zaman kilitlense, aynı lottan
+// sayan iki iş birbirinin sayımda tuttuğunu beklerdi: sayımın dokunacağı her satırla (işlenmemiş malzeme, istasyonun boş satırı) birlikte önceden kilitlenir.
+export async function sirasizinSatirlariniKilitle(db: Db, { uretimEmriId, konumId, hamlar }: { uretimEmriId: number; konumId: number; hamlar: readonly number[] }): Promise<void> {
+  const alinanlar = await alinanKusurlular(db, [uretimEmriId]);
+  let kusurlu = (await eksidenAlinanlar(db, uretimEmriId)).length > 0;
+  for (const m of kusurlu ? [] : hamlar) kusurlu ||= (await sorgular.kaliteBakiyeleri(db, m, null, ['karar_bekliyor', 'sartli'], null)).some((x) => x.konumId === konumId);
+  if (!kusurlu && alinanlar.length === 0) return;
+  const gecis = await adimGecisi(db, uretimEmriId, { kararsiz: true });
+  if (gecis === null || !gecis.duzRota() || !gecis.siraDisi()) return;
+  const haller = await isinHalleri(db, gecis, null, gecis.butunAdimlar());
+  if (kusurlu || bekleyenGirenler(alinanlar, haller, gecis).length > 0) await halleriKilitle(db, [...haller, ...hamlar.map((malzemeId) => ({ malzemeId, statuId: null }))], konumId);
+}
+const bekleyenGirenler = (...x: Parameters<typeof kusurluGirenler>): ReturnType<typeof kusurluGirenler> => kusurluGirenler(...x).filter((g) => g.bekleyen > 0 || g.sartli);
 // 5831: sırasız sayımda ürün, parçası gelmeden serbest ya da bekler girer; kalitesi sonradan gelen parçanındır. İşte duran, alınan malzemeden çıkabilecekten iyi
 // olamaz: fazlası üründe kırmızıya (taşınmadan sayılmış alt parça, 5830), beklere ya da şartlıya alınır. Kalitenin elle iyileştirdiği düşülür.
 export async function sirasizinKalitesiniYaz(db: Db, g: Isi): Promise<void> {
@@ -76,7 +89,7 @@ export async function sirasizinKalitesiniYaz(db: Db, g: Isi): Promise<void> {
   if (gecis === null || !gecis.duzRota() || !gecis.siraDisi() || (await emirAilesi(db, [g.uretimEmriId])).uyeler.length > 1) return;
   const haller = await isinHalleri(db, gecis, null, gecis.butunAdimlar()), sahip = tekIsinPayi(g.uretimEmriId), urun = haller.at(-1);
   // İşin kendi bekleyeni buranın işi değildir: girende kusur yoksa satırları kilitlenmez, aynı lottan sayan başka işle kilitlenme olmaz.
-  const girenler = kusurluGirenler(alinanlar, haller, gecis).filter((x) => x.bekleyen > 0 || x.sartli);
+  const girenler = bekleyenGirenler(alinanlar, haller, gecis);
   if (girenler.length + eksiden.length === 0) return;
   // Son operasyon henüz sayılmadıysa hesabın sonu ara parçadır: ona dokunulmaz, ürünü yoktur.
   if (urun === undefined || urun.malzemeId !== (await uretimEmriOzeti(db, g.uretimEmriId))?.malzemeNo) return;
