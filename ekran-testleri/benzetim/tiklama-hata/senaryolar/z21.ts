@@ -91,7 +91,7 @@ export const z21: TiklamaSenaryosu = {
       await sayfaAc(sayfa, `/uretim-emirleri/${String(emirId)}?sekme=adimlar`);
       const tablo = sayfa.locator('table').filter({ has: sayfa.getByRole('columnheader', { name: /^Sağlam/ }) }).first();
       await bekleGorunsun('İş emirleri tablosu', tablo, 30_000);
-      await s.esit('Emir sayfasındaki adım satırı', 6, () => tablo.locator('tbody tr').count(), 10_000);
+      await s.esit('Emir sayfasındaki adım satırı', 6, () => tablo.locator('tbody tr[data-satir]').count(), 10_000);
     });
     await s.adim(SEVIYE, async () => {
       await formDoldur(sayfa, mamulKod, projeKod);
