@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { KAPALI } from '../sabitler.ts';
 import { kayitYazmalari, kmAc, kmBildirimDuzenle, kmGit, MUAYENECI, MUHENDIS, OKUYAN, YONETICI, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
 
+// Kayıt numarası yılın son sırasından türer; örnek kayıtlar 2026'dadır, saat de orada durur.
+const SABIT_AN = Date.parse('2026-10-02T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const ACIK = { _id: 'n1', no: 'NCR-2026-0001', tarih: '2026-10-01', durum: 'Açık', parcaNo: 'P-1', tanim: 'Çap ölçü dışı', mrb: 'Karar bekliyor' };
@@ -165,7 +168,7 @@ describe('Uygunsuzluk kaydı', () => {
         fireEvent.change(screen.getByLabelText(/^Ne gördünüz/), { target: { value: 'ORN çizik' } });
       }
       fireEvent.change(await screen.findByLabelText(/Lot \/ seri no/), { target: { value: 'LT-000001' } });
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true, now: SABIT_AN });
       fireEvent.click(screen.getByRole('button', { name: ac.rec ? 'Kaydet' : 'Bildir' }));
     };
     const gecer = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
