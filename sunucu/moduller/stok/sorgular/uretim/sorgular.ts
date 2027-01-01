@@ -1397,22 +1397,21 @@ export const partininBugunkuleri = async (db: Db, a: { malzemeId: number; statuI
   for (const b of duran) if (b.partiId === a.partiId || (b.partiId !== null && a.partiId !== null && (await eskiPartileriyle(db, b.partiId)).includes(a.partiId))) sonuc.push(b);
   return sonuc;
 };
-// Sayım düşünce geri çevrilecek parçanın eski kalitesi (1214 O-1): emrin bu istasyonda kaynak statüden adım statüsüne çevirdiği hareketler
-// (en yenisi önce) ve o kaliteden geri çevrilen toplam. Geri çevirme en yenisinden düştüğü için önceki geri çevirmeler en yenilerden düşülür.
+// Sayım düşünce geri çevrilecek parçanın eski kalitesi (1214 O-1): emrin bu istasyonda kaynak statüden adım statüsüne o kaliteyle çevirdiği ve o
+// kaliteden geri çevirdiği hareketler, eskiden yeniye. kalite: parçanın kaynak statüdeki kalitesi.
 export async function emrinStatuCevirmeleri(
   db: Db, a: { uretimEmriId: number; malzemeId: number; konumId: number; partiId: number | null; kaynakStatuId: number | null; hedefStatuId: number | null; hedefKalite: KaliteDurumu },
-): Promise<{ ileri: { miktar: string; kaynakKalite: KaliteDurumu }[]; geriCevrilen: string }> {
-  const p = [a.uretimEmriId, a.malzemeId, a.konumId, a.partiId === null ? null : await eskiPartileriyle(db, a.partiId), a.kaynakStatuId, a.hedefStatuId, a.hedefKalite];
-  const kosul = `h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.hedef_konum_id = $3
-    AND CASE WHEN $4::int[] IS NULL THEN h.parti_id IS NULL ELSE h.parti_id = ANY($4::int[]) END`;
-  const ileri = await db.sorgu<{ miktar: string; kaynakKalite: KaliteDurumu }>(
-    `SELECT h.miktar::text AS miktar, COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaynakKalite" FROM stok_hareketi h
-      WHERE ${kosul} AND h.kaynak_statu_id IS NOT DISTINCT FROM $5::int AND h.hedef_statu_id IS NOT DISTINCT FROM $6::int AND COALESCE(h.hedef_kalite_durumu, 'serbest') = $7
-      ORDER BY h.id DESC`, p);
-  const geri = await db.tek<{ m: string }>(
-    `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
-      WHERE ${kosul} AND h.kaynak_konum_id = $3 AND h.kaynak_statu_id IS NOT DISTINCT FROM $6::int AND h.hedef_statu_id IS NOT DISTINCT FROM $5::int AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $7`, p);
-  return { ileri, geriCevrilen: geri!.m };
+): Promise<{ ileri: boolean; miktar: string; kalite: KaliteDurumu }[]> {
+  return db.sorgu(
+    `SELECT * FROM (
+       SELECT h.id, true AS ileri, h.miktar::text AS miktar, COALESCE(h.kaynak_kalite_durumu, 'serbest') AS kalite FROM stok_hareketi h
+        WHERE h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.hedef_konum_id = $3 AND CASE WHEN $4::int[] IS NULL THEN h.parti_id IS NULL ELSE h.parti_id = ANY($4::int[]) END
+          AND h.kaynak_statu_id IS NOT DISTINCT FROM $5::int AND h.hedef_statu_id IS NOT DISTINCT FROM $6::int AND COALESCE(h.hedef_kalite_durumu, 'serbest') = $7
+       UNION ALL
+       SELECT h.id, false, h.miktar::text, COALESCE(h.hedef_kalite_durumu, 'serbest') FROM stok_hareketi h
+        WHERE h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.hedef_konum_id = $3 AND CASE WHEN $4::int[] IS NULL THEN h.parti_id IS NULL ELSE h.parti_id = ANY($4::int[]) END
+          AND h.kaynak_konum_id = $3 AND h.kaynak_statu_id IS NOT DISTINCT FROM $6::int AND h.hedef_statu_id IS NOT DISTINCT FROM $5::int AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $7) x
+      ORDER BY x.id`, [a.uretimEmriId, a.malzemeId, a.konumId, a.partiId === null ? null : await eskiPartileriyle(db, a.partiId), a.kaynakStatuId, a.hedefStatuId, a.hedefKalite]);
 }
 // 4883: konumda bu hâldeki parçadan her emrin payı: emrin buraya getirdiği (çevirme, taşıma, geri alma) eksi buradan çıkardığı ve yola verdiği.
 // Aynı lot birden çok emrin olabilir; bakiye payı söylemez. partiler: emrin burada hâlâ payı olan partiler (bütünü çıkmış parti emrin değildir:

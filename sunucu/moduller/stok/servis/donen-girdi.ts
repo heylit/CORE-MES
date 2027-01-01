@@ -65,6 +65,7 @@ export async function azaltmadaDonenler(db: Db, { uretimEmriId, isEmriId }: { ur
     return {
       ...adetler, ...(alindigiGibi || burasi === undefined ? {} : { miktar: burasi.miktari(BigInt(Math.round(toplami(adetler) * 1000))) }),
       ...(!malzemesinde && gecis?.kalanKarar() === 'yok' ? { kararBitti: true as const } : {}),
+      ...(alindigiGibi && !malzemesinde ? { bilinmez: true as const } : {}),
       gec: { serbest: cozulmus || (gecti && (!malzemesinde || toplami(alinan) > 0)), red: gecis?.gecKarar.ret === true },
       tamamla: burasi === undefined ? async () => undefined : tamamla(burasi),
     };
