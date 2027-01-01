@@ -1,7 +1,7 @@
 // 5834: işin aldığı kusurlu malzeme, alt parçada bugünkü kararıyla. Üst işe bakan bütün kurallar kararı buradan okur.
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { type AdimGecisi, adimGecisi, bolunmeAilesi } from '../../uretim-emirleri/disari.ts';
+import { type AdimGecisi, adimGecisi, bolunmeAilesi, emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import { KALITE_KARARI, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -25,7 +25,8 @@ export interface AltParcaGirdisi { emirId: number; malzemeId: number; isEmriId: 
 // Alt işlerin bitmiş parçasının sayım hesabındaki kararı. null: hesabı yok. once: karar yazılırken, o karardan önceki hesap.
 async function altIsinKarari(db: Db, malzemeId: number, altIsler: readonly number[], once: AdimGecisi | null = null): Promise<AltIsinKarari | null> {
   const sonuc = { toplam: 0n, bekleyen: { enAz: 0n, enCok: 0n }, red: { enAz: 0n, enCok: 0n } };
-  const hesaplar = new Set<number>();
+  // Ayrılıp işe dönmüş kolun parçası işin hesabındadır, ikinci kez sayılmaz; aldığı ham madde yalnız kendi kaydındadır.
+  const hesaplar = new Set<number>(), donmus = new Set([...(await emirlerinBirlesmisKollari(db, altIsler)).values()].flat());
   for (const is of altIsler) {
     const bugun = await adimGecisi(db, is, { kararsiz: true }), gecis = bugun !== null && once?.kok === bugun.kok ? once : bugun;
     if (gecis === null) return null;
@@ -43,12 +44,19 @@ async function altIsinKarari(db: Db, malzemeId: number, altIsler: readonly numbe
       if (altinki.length === 0) malzemesiBilinir = false;
       if (alinan > 0n) malzemesiRed = enAzi(toplam, malzemesiRed + (toplam * topla(l, (x) => x.red) + alinan - 1n) / alinan);
     }
+    if (donmus.has(is) && gecis.kok === is) {
+      sonuc.bekleyen.enCok += enAzi(toplam, topla(malzemeden, orani));
+      sonuc.red.enCok += malzemesiRed;
+      continue;
+    }
     sonuc.toplam += toplam;
     sonuc.bekleyen.enAz += adet('bekleyen');
     sonuc.bekleyen.enCok += enAzi(toplam, adet('bekleyen') + topla(malzemeden, orani));
     sonuc.red.enAz += adet('red') > malzemesiRed ? adet('red') : malzemesiRed;
     sonuc.red.enCok += await sorgular.baskaKusurVar(db, { uretimEmriId: is, urunNo: malzemeId, basliklar: ISIN_KARARLARI, malzemesiHaric: malzemesiBilinir }) ? toplam : enAzi(toplam, adet('red') + malzemesiRed);
   }
+  sonuc.red.enCok = enAzi(sonuc.toplam, sonuc.red.enCok);
+  sonuc.bekleyen.enCok = enAzi(sifirdan(sonuc.toplam - sonuc.red.enAz), sonuc.bekleyen.enCok);
   return sonuc;
 }
 
