@@ -17,10 +17,14 @@ const DIZILER: readonly (readonly [string, string])[] = [
   ['g10 u10?10 u20+10 d10 k10,0,0', '0/0/10/0'], ['g10 u10?10 u20+10 d10 k10,0,0 Uonay', '10/0/0/0'],
   // Azaltılıp yeniden sayılan, kararın son hâlini alır.
   ['g10 s10 u20-3 u10-3 d10 k10,0,0 u10+3 u20+3', '10/0/0/0'], ['g10 s10 u20-3 u10-3 d10 k0,0,10 u10+3 u20+3', '0/0/0/10'],
+  // Bilinen sınır: iki kalitede karar almış ürün azaltılıp yeniden sayılınca sağlamı da kırmızı olur (güvenli yön); dönüşten sonra sayılanda da böyledir.
+  ['g10 u10+10 d10 k5,0,5 u20+10', '5/0/0/5'], ['g10 u10+10 d10 k5,0,5 u10-5 u10+5 u20+10', '0/0/0/10'], ['g10 d10 u10+10 k5,0,5 u10-10 u10+10 u20+10', '0/0/0/10'],
   // Bir bölümü dönüp kabul edilmiş, gerisi fasonda.
   ['g6 d6 k6,0,0 g4 s10', '6/0/4/0'], ['g6 d6 k6,0,0 g4 s10 d4 k0,0,4', '6/0/0/4'],
   // Kararı verilmiş parça varken bekleyecek bir şey yoktur.
   ['g10 d10 k10,0,0 s10', '10/0/0/0'],
+  // Alt işin adedinden fazla sayılan, alt iş sürerken gelecek parçayı bekler.
+  ['g10 d10 k10,0,0 s11', '10/0/1/0'],
 ];
 export const donmedenSayilanDenemeleri = (lotlu: boolean): void => { describe(`fasondan dönmeden sayılan alt parça, lot akışı ${lotlu ? 'açık' : 'kapalı'}`, { timeout: 280_000 }, () => {
   const t = fasonAltParcaOrtami(`fason_donmeden_${lotlu ? 'l' : 'k'}`);
@@ -28,6 +32,14 @@ export const donmedenSayilanDenemeleri = (lotlu: boolean): void => { describe(`f
     const c = await t.kur(lotlu), son = await t.kos(c, dizi);
     await t.sonuc(c, beklenen);
     assert.equal(son?.uyari, undefined);
+  });
+  test('alt işin fasonu kapandıktan sonra fazla sayılan beklemez', async () => {
+    const c = await t.kur(lotlu);
+    await t.kos(c, 'g10 d10 k10,0,0');
+    await t.bitir(c.alt.is.id, await t.isEmriNo(c.alt.is.id, 10));
+    await t.olur(t.istek('yonetici', 'POST', `/adimli-emirler/${String(c.alt.is.id)}/is-emirleri/${String(await t.isEmriNo(c.alt.is.id, 20))}/fason-tamamla`));
+    await t.kos(c, 's11');
+    await t.sonuc(c, '11/0/0/0');
   });
   test('dönüşünde yalnız adet ve hasara bakılan parça beklemez', async () => {
     const c = await t.kur(lotlu, { yalnizHasar: true });
@@ -38,9 +50,12 @@ export const donmedenSayilanDenemeleri = (lotlu: boolean): void => { describe(`f
   });
   // Bu emirlerde ürün stoğa kararla girmez, karar ürüne bağlanamaz: bekletilseydi kabulde de açılmazdı.
   for (const [ad, g] of [['ayrı giriş kontrolü adımı', { model: 'rota', kontrolAdimi: 'GKK' }], ['eski emrin kendiliğinden konan kontrol adımı', { model: 'eski' }]] as const) test(`sınır: fasonun ardında ${ad} varsa beklemez`, async () => {
-    const c = await t.kur(lotlu, g);
-    await t.kos(c, 'g10 s10 d10 k10,0,0');
-    await t.sonuc(c, '10/0/0/0');
+    // Kabul ve ret: reddedilen parçanın ürünü serbest kalır, giriş kararından önce sayılmamalıdır.
+    for (const karar of ['k10,0,0', 'k0,0,10']) {
+      const c = await t.kur(lotlu, g);
+      await t.kos(c, `g10 s10 d10 ${karar}`);
+      await t.sonuc(c, '10/0/0/0', karar);
+    }
   });
   // Ürünün lotuna açılan uygunsuzluk "Olduğu gibi kullan" ile kapanır.
   const uygunsuzluklaAc = async (c: Cift): Promise<void> => {
