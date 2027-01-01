@@ -10,7 +10,7 @@ import * as sorgular from '../sorgular.ts';
 import { ayrilaniBirak } from './ayrilan-birak.ts';
 import { kokeni, malzemeAdlari, takilanKokenleri, takilanlar, takilanPartiyeDondu, takilanYok } from './takilan-pay.ts';
 import { kaliteDegistir } from './hareket.ts';
-import { ayrilanKirmizidanMi } from './lot-reddi.ts';
+import { ayrilanKirmizidanMi, takilaniKirmizida } from './lot-reddi.ts';
 import { ayrilanaKalan } from './miras.ts';
 import { partiRevizyonu, siraliKilitle, uretimPartisi } from './ortak.ts';
 import { hataliKaydi, tutmaHareketiniYaz, tutmayiDevret } from './tutan.ts';
@@ -136,11 +136,13 @@ export async function payAyir(
   if ('kalemler' in pay) {
     // Ayrılan parça artık hatalının işinindir (5247).
     const yer = { ...g, konumId };
-    let takilan = pay.kalemler.length === 0 ? { kalemler: [], yetmeyen: [] } : await takilanlar(db, yer, otekiler);
+    const [ana] = pay.kalemler, kirmizida = ana !== undefined && otekiler.length > 0 && pay.kalemler.every((k) => k.kalite === 'red') ? await takilaniKirmizida(db, yer, ana) : () => false;
+    const serbestten = otekiler.filter((k) => !kirmizida(k));
+    let takilan = ana === undefined ? { kalemler: [], yetmeyen: [] } : await takilanlar(db, yer, serbestten);
     if (takilan.kalemler.length > 0) {
       // Lotsuz malzemeyi başka işler de alır: satırlar birlikte kilitlenir, seçim kilitten sonra yinelenir.
       await siraliKilitle(db, ...[...pay.kalemler, ...takilan.kalemler].map((t) => ({ malzemeId: t.malzemeId, konumId: t.konumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kalite })));
-      takilan = await takilanlar(db, yer, otekiler);
+      takilan = await takilanlar(db, yer, serbestten);
     }
     await payiLotaTasi(db, g.kisiId, hatali, [...pay.kalemler, ...takilan.kalemler], { hedefKalite: g.karar === 'red' ? 'red' : 'karar_bekliyor', ...(g.hedefEmirId === undefined ? {} : { payKendi: g.hedefEmirId }), ...(g.hataliKaydiId === null ? {} : { tutan: { kayitId: g.hataliKaydiId } }) }, takilan.kalemler);
     if (takilan.yetmeyen.length === 0) return null;
