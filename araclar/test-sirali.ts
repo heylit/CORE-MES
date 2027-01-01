@@ -1,5 +1,6 @@
-import { createWriteStream } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { createWriteStream, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, resolve } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { run } from 'node:test';
 import { spec as Spec, tap } from 'node:test/reporters';
@@ -42,5 +43,13 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   const karantina = gecerliKarantina();
   if (karantina.length > 0) console.error(karantinaOzeti(karantina));
   process.exitCode = 1;
-  if (await siraliKos(dosyalar, eszamanliOku(process.env['TMIV2_TEST_ESZAMANLI']), rapor, uyarilar ?? null, dugumAtlamaDesenleri(karantina))) process.exitCode = 0;
+  // Her dosya kendi sürecinde bütün modülleri baştan yükler. Derlenmiş hâli bu koşuya özgü klasörde paylaşılır: ilk süreç yazar, ötekiler
+  // okur; node her kaydı kaynağın özetiyle eşler, okuyamadığını yeniden derler. Klasör koşuyla silinir, önceki koşudan bir şey taşınmaz.
+  const derleme = mkdtempSync(join(tmpdir(), 'tmiv2-derleme-'));
+  process.env['NODE_COMPILE_CACHE'] = derleme;
+  try {
+    if (await siraliKos(dosyalar, eszamanliOku(process.env['TMIV2_TEST_ESZAMANLI']), rapor, uyarilar ?? null, dugumAtlamaDesenleri(karantina))) process.exitCode = 0;
+  } finally {
+    rmSync(derleme, { recursive: true, force: true, maxRetries: 3 });
+  }
 }

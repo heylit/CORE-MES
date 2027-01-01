@@ -56,6 +56,21 @@ describe('sıralı test koşucusu (5331)', () => {
     assert.deepEqual(r.cikti.match(/^(bitti|DÜŞTÜ): \S+/gm), ['DÜŞTÜ: kisa.test.mjs', 'bitti: uzun.test.mjs']);
   });
 
+  test('dosyalar derlenmiş modülleri koşuya özgü tek klasörde paylaşır; klasör koşu bitince kalmaz, sonraki koşu yenisini açar', () => {
+    const yaz = "import { getCompileCacheDir } from 'node:module';\nappendFileSync('iz.txt', `klasor ${getCompileCacheDir()}\\n`);\n" + GECEN;
+    const klasorler = () => {
+      const r = kos({ 'a.test.mjs': yaz, 'b.test.mjs': yaz }, ['a.test.mjs', 'b.test.mjs']);
+      assert.equal(r.kod, 0, r.cikti);
+      return [...r.iz.matchAll(/^klasor (.+)$/gm)].map((m) => m[1]!);
+    };
+    const ilk = klasorler(), ikinci = klasorler();
+    assert.equal(ilk.length, 2);
+    assert.match(ilk[0]!, /tmiv2-derleme-/);
+    assert.equal(ilk[0], ilk[1]);
+    assert.notEqual(ilk[0], ikinci[0]);
+    for (const k of [ilk[0]!, ikinci[0]!]) assert.ok(!existsSync(k), k);
+  });
+
   test('karantinadaki ad atlanır, ötekiler koşar', () => {
     const kosucu = JSON.stringify(new URL('./test-sirali.ts', import.meta.url).href);
     const klasor = mkdtempSync(join(tmpdir(), 'tmiv2-sirali-'));
