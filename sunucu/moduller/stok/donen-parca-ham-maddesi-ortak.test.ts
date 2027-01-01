@@ -3,7 +3,7 @@
 // Olaylar: 20:+6 ilk parça sayımı, 20:3 sayım, 20:b-4 bekleyeni azaltma, 20:O onay, 20:R ret, D sıradaki kolun kararı (yazılmazsa dizinin başında verilir),
 // M:K M:S M:R ham maddenin elde kalan bekleyenine kabul, şartlı kabul, ret.
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { before, describe, test } from 'node:test';
 import { emirBaslat, emirBitir, hataliKarariVer, emirSayim, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
 import { partiKaliteDurumuYap } from './disari.ts';
 import { DUZ, gecKararOrtami, ONCULLU } from './gec-karar-ortak.test.ts';
@@ -94,11 +94,18 @@ const DIZILER: readonly (readonly [DonenDizi, string | readonly [string, string]
 
 export const donenParcaDenemeleri = (lotlu: boolean): void => { describe(`dönen parçanın ham maddesi bekliyor, lot akışı ${lotlu ? 'açık' : 'kapalı'}`, { timeout: 280_000 }, () => {
   const t = donenParcaOrtami(`donen_parca_${lotlu ? 'l' : 'k'}`, lotlu);
-  const olaylar = async (x: Is, l: string, emir = x.id, acilan = new Set<string>()): Promise<void> => { for (const o of l.split(' ')) await t.olay(x, o, acilan, emir); };
   for (const [d, beklenen, not] of DIZILER) test(`${(d.rota ?? DUZ).ad}, S${d.S.join('+')} H${String(d.H)} ${(d.karar ?? ['sartli_kabul']).join('+')}: ${d.olaylar}${not === undefined ? '' : `, ${not}`}`, async () => {
     const { x, iz } = await t.dizi(d);
     assert.equal(await t.sonuc(x), typeof beklenen === 'string' ? beklenen : beklenen[lotlu ? 0 : 1], iz.join(' | '));
   });
+}); };
+
+// Yeniden işlenen, kısmen dönen ya da bölünen iş ve ürün olduktan sonraki karar.
+export const donenParcaYollari = (lotlu: boolean): void => { describe(`dönen parçanın ham maddesi bekliyor, öteki yollar, lot akışı ${lotlu ? 'açık' : 'kapalı'}`, { timeout: 280_000 }, () => {
+  const t = donenParcaOrtami(`donen_yol_${lotlu ? 'l' : 'k'}`, lotlu);
+  const olaylar = async (x: Is, l: string, emir = x.id, acilan = new Set<string>()): Promise<void> => { for (const o of l.split(' ')) await t.olay(x, o, acilan, emir); };
+  const adimi = async (x: Is, op: number): Promise<number> => (await t.o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [x.id, op]))!.id;
+  before(async () => { await t.o().sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-HN', 'ORN neden', 995)"); });
   for (const [H, beklenen] of [[3, SONUNDA], [9, '0/0/9/0'], [0, '9/0/0/0']] as const) {
     test(`yeniden işlenip dönen parça, H${String(H)}`, async () => {
       const x = await t.ac(DUZ, H), [a] = await t.hataliylaBitir(x.id, 6, 3);
@@ -132,6 +139,38 @@ export const donenParcaDenemeleri = (lotlu: boolean): void => { describe(`dönen
     await olaylar(x, '20:+8 20:O');
     assert.equal(await t.sonuc(x), '6/0/2/0');
   });
+  // Kol ham maddeyi OP 20'de almıştır, katılan parçadan çoğuna yeter: bekleyen, katılan kadardır.
+  for (const [red, op10, beklenen] of [[0, 'O', SONUNDA], [1, 'O', '6/0/2/0'], [1, 'R', '0/0/2/6']] as const) {
+    test(`OP 10 kararını beklerken OP 20'de ayrılıp dönen parça, ${String(red)} kırmızı, sonra OP 10 ${op10}`, async () => {
+      const x = await t.ac(HAM_IKINCIDE, 3), acilan = new Set<string>();
+      await olaylar(x, '10:+9 20:6', x.id, acilan);
+      const h = await t.istek<{ kayitId: number }>('operator', 'POST', `/uretim-emirleri/${String(x.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: 3, isEmriId: await adimi(x, 20), sayilmayanNedeni: 'ORN önceki operasyonun kararı' });
+      assert.equal(h.durum, 200, JSON.stringify(h.govde));
+      for (const [karar, adet, beklenenAdet] of [...(red === 0 ? [] : [['red', red, 3]] as const), ['kabul', 3 - red, 3 - red]] as const) {
+        await t.tx((db) => hataliKarariVer(db, t.kim('yonetici'), h.govde.kayitId, { karar, not: 'ORN not', ncrKimlik: null, adet, beklenenAdet }));
+      }
+      await olaylar(x, `10:${op10}`, x.id, acilan);
+      assert.equal(await t.sonuc(x), beklenen);
+    });
+  }
+  // Ürün olduktan sonra ham lotun kararı ona işlemez; ürünün lotuna açılan uygunsuzluk işler. Ayırmadaki şart bu yolda kaybolur (sınır).
+  for (const [d, acik] of [['20:+9 20:O', '6/0/0/3'], ['20:+9 20:b-4 20:O 20:4', '3/0/0/6']] as const) for (const [mrb, beklenen] of [['Olduğu gibi kullan (müşteri onaylı)', '9/0/0/0'], ['Hurda', acik]] as const) {
+    test(`${d}, ürün olduktan sonra uygunsuzluk: ${mrb}`, async () => {
+      const { x } = await t.dizi({ ...UC, olaylar: `${d} 30:9 40:9` }), kimlik = `orn-dp-${String(x.id)}`, yol = `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`;
+      const { lot, miktar } = (await t.o().sahip.tek<{ lot: string; miktar: number }>("SELECT p.lot_no AS lot, sum(b.miktar)::float8 AS miktar FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id JOIN uretim_emri e ON e.malzeme_no = b.malzeme_id WHERE e.id = $1 AND b.kalite_durumu = 'karar_bekliyor' AND b.miktar > 0 GROUP BY 1", [x.id]))!;
+      // Lotta serbest parça da vardır: açarken hangilerinin etkilendiği sorulur, yalnız bekleyenler seçilir.
+      const yaz = (ek: object) => t.istek<{ ayrinti?: { etkilenenParcalar: { satirlar: { anahtar: string; hal: string; enCok: string }[] } } }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde: { no: kimlik.toUpperCase(), durum: 'Açık', lot, emir: '', miktar: String(miktar) }, surum: null, ...ek });
+      const olur = async (c: Promise<{ durum: number; govde: unknown }>): Promise<void> => { const s = await c; assert.equal(s.durum, 200, JSON.stringify(s.govde)); };
+      const satirlar = (await yaz({})).govde.ayrinti!.etkilenenParcalar.satirlar;
+      await olur(yaz({ etkilenenParcalar: satirlar.map((r) => ({ anahtar: r.anahtar, miktar: r.hal === 'karar_bekliyor' ? r.enCok : '0' })) }));
+      assert.equal(await t.sonuc(x), acik);
+      const b = (await t.o().sahip.tek<{ govde: object; surum: number }>("SELECT govde, surum FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = $1", [kimlik]))!;
+      const g = { govde: { ...b.govde, durum: 'Kapalı', mrb, mrbGerekce: 'ORN' }, surum: b.surum };
+      const c = await t.istek<{ ayrinti?: { karantinaPartileri: { partiId: number; redMiktar: string }[] } }>('yonetici', 'POST', yol, g);
+      if (c.durum !== 200) await olur(t.istek('yonetici', 'POST', yol, { ...g, serbestMiktarlar: c.govde.ayrinti!.karantinaPartileri.map((p) => ({ partiId: p.partiId, miktar: p.redMiktar })) }));
+      assert.equal(await t.sonuc(x), beklenen);
+    });
+  }
   test('bölünmüş işin kolundan ayrılıp dönen parça', async () => {
     const x = await t.ac(DUZ, 3), k = await t.kolAyir(x.id, 1, 4, 30), [a] = await t.hataliylaBitir(k, 1, 3);
     await t.karar(a!, 'kabul');
