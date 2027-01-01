@@ -10,6 +10,8 @@
   display: block; max-inline-size: 12ch; white-space: normal; text-align: start; text-wrap: balance; line-height: 1.25;
 }
 .tc-tablo-kap[data-sikisik]:not([data-kip]) .tc-tablo th.tc-tablo-sag .tc-tablo-baslik-yazi { text-align: end; }
+/* Sıralanmayan başlığın yazısı kutudur: değerlerin hizasına sağa itilir. */
+.tc-tablo-kap[data-sikisik]:not([data-kip]) .tc-tablo th.tc-tablo-sag > .tc-tablo-baslik-yazi { margin-inline-start: auto; }
 .tc-tablo-kap[data-sikisik]:not([data-kip]) .tc-tablo .tc-tablo-sinir { max-inline-size: calc(var(--tablo-sutun-encok) * .6); }
 /* Fareyle: ok ve seçim sütunu, başlık menüsü daralır; sıralanmamış sütunun simgesi üstüne gelince çıkar (sıralanan sütunda hep görünür).
    Dokunmatikte basılan yerler 44 piksel kalır. */

@@ -611,6 +611,12 @@ const BAGLI_IS_EMRI = {
   proje_maliyet_defteri_is_emri: IS_EMRI_MALIYETI_DONDURULMUS, uretim_emri_smartes_salt_okunur: IS_EMRI_SMARTESE_BAGLI,
   uretim_emirleri_muayene_onayi_is_emri: IS_EMRI_MUAYENE_KAYITLI, uretim_emirleri_muayene_randevusu_is_emri: IS_EMRI_MUAYENE_KAYITLI,
 };
+// 5837: açık kontrol lotları adımla birlikte sessizce kaybolurdu; adımı kaldıran kişi önce lotları birleştirir. Kapanışta parçası kalmayan adımın
+// lotunun anlamı kalmaz, aranmaz.
+async function lotluAdimKalkmasin(db: Db, adimlar: readonly { id: number; opNo: number }[]): Promise<void> {
+  const lotlu = new Set((await s.acikKontrolLotlari(db, adimlar.map((i) => i.id))).map((l) => l.isEmriId));
+  if (lotlu.size > 0) throw cakisma(`${adimlar.filter((i) => lotlu.has(i.id)).map((i) => `OP ${String(i.opNo)}`).join(', ')} kontrol lotlarına bölünmüş, kaldırılamaz. Önce emrin kalite sayfasından tek lot yapın.`);
+}
 export const bekleyeniSil = async (db: Db, id: number): Promise<void> => {
   await listeIsaretsiz(db, id);
   await silinenBaginiDevret(db, id);
@@ -1148,6 +1154,7 @@ export async function isEmirleriniYenile(
   const korunan = [...parcaliOp, ...muayeneliOp, ...onculsuz.filter((op) => plan.guncelle.includes(op))];
   const onde = oneDusenYeniAdimlar(plan, g.isEmirleri);
   if (onde.length > 0) throw cakisma(yeniAdimOndeIletisi(onde));
+  await lotluAdimKalkmasin(db, mevcut.filter((i) => plan.sil.includes(i.opNo)));
   await s.kollariKilitle(db, uretimEmriId);
   const korunanIds = mevcut.filter((i) => plan.koru.includes(i.opNo)).map((i) => i.id);
   const parcalar = await s.girilmisParcalar(db, mevcut.map((i) => i.id));
@@ -3813,7 +3820,10 @@ export async function ekAdimKaldir(db: Db, kullanici: Kullanici, id: number, g: 
   const silinen = kendi.find((i) => i.opNo === g.opNo);
   if (silinen !== undefined && await altParcaninSonIsiMi(db, id, silinen, kendi)) throw cakisma(EK_ADIM_KALDIR_SON);
   await s.kollariKilitle(db, id);
-  if (silinen !== undefined) await bekleyeniSil(db, silinen.id);
+  if (silinen !== undefined) {
+    await lotluAdimKalkmasin(db, [silinen]);
+    await bekleyeniSil(db, silinen.id);
+  }
   for (const [n, i] of kalan.entries()) if (i.sira !== n + 1) await s.isEmriSirasiYaz(db, i.id, n + 1);
   await kolYerleriniTasi(db, id, kendi);
   if ((await s.surumArtir(db, id, e.surum)) === null) throw eskiSurum();
@@ -3930,7 +3940,10 @@ export async function rotasizAdimSil(db: Db, kullanici: Kullanici, id: number, g
   rotasizIhlali(rotasizAdimDegisimIhlali(rotasizDurumu(e, kendi), g.opNo));
   const silinen = kendi.find((i) => i.opNo === g.opNo);
   await s.kollariKilitle(db, id);
-  if (silinen !== undefined) await bekleyeniSil(db, silinen.id);
+  if (silinen !== undefined) {
+    await lotluAdimKalkmasin(db, [silinen]);
+    await bekleyeniSil(db, silinen.id);
+  }
   const kalan = [...kendi].sort((a, b) => a.sira - b.sira).filter((i) => i.opNo !== g.opNo);
   for (const [n, i] of kalan.entries()) if (i.sira !== n + 1) await s.isEmriSirasiYaz(db, i.id, n + 1);
   await kolYerleriniTasi(db, id, kendi);
@@ -3986,6 +3999,7 @@ export async function birlesmePlani(db: Db, kullanici: Kullanici, id: number, g:
     if (ihlal !== null) throw cakisma(ihlal);
     const sirali = [...kendi].sort((a, b) => a.sira - b.sira);
     const kesim = sirali.findIndex((i) => i.opNo === g.birlesmeOpNo);
+    await lotluAdimKalkmasin(db, sirali.slice(kesim));
     await adimlariBildir(sirali.slice(kesim), true);
     for (const i of sirali.slice(kesim)) await bekleyeniSil(db, i.id);
   }
