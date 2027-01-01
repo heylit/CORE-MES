@@ -36,6 +36,8 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
   'stok.sevkiyat-alani-cizili-degil',
   // 5453: planlama öneriyi adımını doldurarak açar; satırı Üretim Emirleri'nin Bekleyen işler listesindedir.
   'uretim-emirleri.rework-onay-bekliyor',
+  // 5818: dönen parçanın yenisi gönderilecek mi kararı satışın iş görevidir, onay değil; bütün iadelerin kararı verilince kapanır.
+  'siparisler.iade-karari-bekliyor',
 ];
 
 // Alıcısı onay işlemi taşımayan, kayda bağlı kişiye giden onay türleri (4445 form kaydı onayı).
