@@ -53,6 +53,37 @@ export const donmedenSayilanDenemeleri = (lotlu: boolean): void => { describe(`f
     await t.kos(b!, 'd4 k0,0,4');
     await t.sonuc(c, '6/0/0/4');
   });
+  // Aynı parçayı yapan ikinci alt iş içeride bitirmiştir; sağlamı önce sayılır, yetmeyen fasondakidir.
+  test('iki alt iş: ötekinin sağlamı beklemez, yalnız fasondan gelecek olan bekler', async () => {
+    const c = await t.kur(lotlu);
+    await t.kardes(c.alt.is, c.ust, 4);
+    await t.kos(c, 'g10 s10');
+    await t.sonuc(c, '4/0/6/0');
+  });
+  test('bölünmüş üst iş: kolun ürünü de bekler ve kararı alır', async () => {
+    const c = await t.kur(lotlu, { opler: 3 }), ust = c.ust.is;
+    await t.kos(c, 'g10 u10+10');
+    await t.bitir(ust.id, await t.isEmriNo(ust.id, 10));
+    const kol = { ...ust, id: await t.kolAyir(ust.id, 4, 30, 2, ust.ist) };
+    for (const [e, adet] of [[kol, 4], [ust, 6]] as const) {
+      await t.kolMakinesi(e.id, 20, ust.ist);
+      await t.adimaBasla(e, 20);
+      await t.adimaSay(e, 20, adet);
+      await t.bitir(e.id, await t.isEmriNo(e.id, 20));
+    }
+    await t.adimaBasla(ust, 30);
+    await t.adim(c, 'u30+10');
+    await t.sonuc(c, '0/0/10/0', 'dönmeden');
+    await t.kos(c, 'd10 k0,0,10');
+    await t.sonuc(c, '0/0/0/10');
+  });
+  test('uyarı ayarı açıkken sayan kişiye söylenir', async () => {
+    const c = await t.kur(lotlu);
+    await t.kos(c, 'g10');
+    await t.ayarla('uretim-emirleri.uyari-istasyonda-red', true);
+    assert.match(await t.adimaSay(c.ust.is, 10, 10) ?? '', /Alt parçanın 10 adedi kalite kararını bekliyor; ürün de bekler\./);
+    await t.ayarla('uretim-emirleri.uyari-istasyonda-red', null);
+  });
   test('iki katlı montaj: karar en üst ürüne ulaşır', async () => {
     await t.ayarla('stok.uretim-lotu-akisi', lotlu ? true : null);
     const alt = await t.altKur(), ust = await t.ustKur(alt, { tur: 'yarimamul' }), c: Cift = { alt, ust };
