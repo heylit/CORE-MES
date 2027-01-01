@@ -12,6 +12,8 @@ export const ONCEKI_KARARI_BEKLER = ' · önceki adımın kararını bekler';
 export const MALZEMENIN_KARARINI_BEKLER = ' · malzemenin kararını bekler';
 // Lotsuz eksiden, reddedilmiş alt parçanın yerine alınmış parça (5830): eksinin satırı serbesttir, reddi yalnız bu söyler.
 export const MALZEMESI_REDDEDILMIS = ' · malzemesi reddedilmiş';
+// Lotsuz eksiden alınan parçanın kalitesini açıklamasının sonu söyler; sarfın bölünüp yeniden yazılan kalanı onu taşır.
+export const alinaninEki = (aciklama: string | null): string => [MALZEMENIN_KARARINI_BEKLER, MALZEMESI_REDDEDILMIS].find((ek) => aciklama?.endsWith(ek) === true) ?? '';
 // Karar bekler giren ürünün önceki operasyonda şartlı kabul edilmiş kadarı: onay onu serbest değil şartlı bırakır (5538).
 export const SARTLI_GELDI = ' · şartlı kabul edilmiş';
 // Rette, hiçbir kararı beklemediği hâlde bekler duran parçanın serbest bırakılması. "Kalite kararı: ret" ile başlamaz: işlenmiş ret sayılmasın.

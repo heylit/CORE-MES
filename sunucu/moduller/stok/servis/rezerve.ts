@@ -46,7 +46,7 @@ import {
   sahipsizStatuluHesapla,
   teslimAdimiBul,
 } from '../kurallar.ts';
-import { DONEN_PARCA_ONAYI, DONEN_PARCA_RETI, type DonenCikis, donenMiktari, donenPaylari } from '../gecen-karar-kurallar.ts';
+import { alinaninEki, DONEN_PARCA_ONAYI, DONEN_PARCA_RETI, type DonenCikis, donenMiktari, donenPaylari } from '../gecen-karar-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { sahibininEmirleri, sahibininIsineVer } from './musteri-mali.ts';
 import { biraktigiPay } from './birakilan-parca.ts';
@@ -737,7 +737,7 @@ export async function cikislariGeriAl(
     if (m > kalan) {
       kalanCikis = await sorgular.hareketYaz(db, hareket({
         tur: 'cikis', malzemeId, miktar: bindenMetin(m - kalan), kisiId: y.kisiId, partiId: h.partiId, partiSecimi: h.partiId === null ? null : 'en_eski',
-        kaynakKonumId: h.konumId, kaynakStatuId: h.statuId, kaynakKaliteDurumu: q, cikisNedeni, uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, aciklama: y.aciklama,
+        kaynakKonumId: h.konumId, kaynakStatuId: h.statuId, kaynakKaliteDurumu: q, cikisNedeni, uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, aciklama: `${y.aciklama}${h.partiId === null ? alinaninEki(h.aciklama ?? null) : ''}`,
         // 4492: onaylı eksi çıkışın kalanı da onaylı eksidir; işaret düşerse sonraki düzeltme açık eksiyi göremez.
         onayliEksi: istisna || h.onayliEksi,
       }));

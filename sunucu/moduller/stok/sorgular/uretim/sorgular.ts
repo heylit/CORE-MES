@@ -1507,7 +1507,7 @@ export const emrinNetCevirmeleri = (
         AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int) c
     GROUP BY c.konum`, [a.uretimEmriId, a.malzemeId, a.kaynakStatuId, a.hedefStatuId]);
 // Sayım düşünce geri alınabilecek çıkış; onayliEksi: istasyonda yetmeyen girdinin onaylı eksi çıkışı (4492: açık eksi önce kapanır).
-export interface GeriAlinacakCikis { id: number; isEmriId?: number | null; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; onayliEksi: boolean }
+export interface GeriAlinacakCikis { id: number; isEmriId?: number | null; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; onayliEksi: boolean; aciklama?: string | null }
 // 4492: emrin bu istasyonda kaynak statüden adım statüsüne onaylı eksiyle çevirdiği partisiz miktar, sonradan aynı yerde partisiz geri çevrilen
 // düşülmüş (en az 0; eksiden önceki geri çevirme onu kapatmaz). Partisiz gerçek stokun geri çevirmesi de düşülür: pay eksik çıkabilir, fazla
 // çıkmaz. konumId null: bütün istasyonlar.
@@ -1661,7 +1661,7 @@ export const birimLotsuzCikislari = (db: Db, a: { birim: readonly number[]; malz
 export const geriAlinmamisSarflar = (db: Db, uretimEmriId: number, malzemeId: number): Promise<GeriAlinacakCikis[]> =>
   db.sorgu(
     `SELECT h.id, h.is_emri_id AS "isEmriId", h.miktar::text AS miktar, h.kaynak_konum_id AS "konumId", h.parti_id AS "partiId", h.kaynak_statu_id AS "statuId",
-            COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu", h.onayli_eksi AS "onayliEksi" FROM stok_hareketi h
+            COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu", h.onayli_eksi AS "onayliEksi", h.aciklama FROM stok_hareketi h
       WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.is_emri_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND NOT ${devreyeFisiSql('h')}
       ORDER BY h.id DESC`, [uretimEmriId, malzemeId]);
