@@ -18,7 +18,7 @@ export default kural({
         SELECT g.ana_id, g.malzeme_no, min(g.op_no) AS op, sum(s.saglam + s.hurda + s.bekleyen + s.red + z.adet)::int AS adet, max(g.miktar) AS birim,
           sum((s.saglam + s.hurda + s.bekleyen + s.red + z.adet) * g.miktar) AS miktar
         FROM girdi g JOIN op_sayi s ON s.ana_id = g.ana_id AND s.op_no = g.op_no CROSS JOIN LATERAL (
-          SELECT COALESCE(max(LEAST(a.hurda, a.toplam - s.saglam - s.hurda - s.bekleyen - s.red)) FILTER (WHERE a.toplam > s.saglam + s.hurda + s.bekleyen + s.red), 0) AS adet
+          SELECT COALESCE(max(LEAST(COALESCE(a.hurda, 0), a.toplam - s.saglam - s.hurda - s.bekleyen - s.red)) FILTER (WHERE a.toplam > s.saglam + s.hurda + s.bekleyen + s.red), 0) AS adet
           FROM (
             SELECT sum(h.adet) FILTER (WHERE h.karar = 'hurda') AS hurda, max(n.saglam + n.hurda + n.bekleyen + n.red) AS toplam
             FROM hatali h JOIN op_sayi n ON n.ana_id = h.ana_id AND n.op_no = h.op_no WHERE h.ana_id = g.ana_id AND h.op_no > g.op_no GROUP BY h.op_no

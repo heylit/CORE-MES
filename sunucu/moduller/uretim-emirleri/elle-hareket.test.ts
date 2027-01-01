@@ -821,6 +821,19 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     `SELECT duzeltilen_sayim_id AS sayim, saglam_adet AS saglam, hurda_adet AS hurda, neden FROM uretim_emirleri_elle_hareket
       WHERE uretim_emri_id = $1 AND tur = 'duzeltme' ORDER BY id`, [id]);
 
+  test('5854 düzelt reddi: bitmiş operasyonun kapanış adedini eksiye indiren düzeltme nedeniyle reddedilir, hiçbir şey yazılmaz', async () => {
+    const { id, a1, saglam } = await elleAdimi();
+    // Sağlamın bir bölümü terminalde geri sayılmış: asıl satır 100 dururken operasyonun toplamı ve kapanış adedi 4.
+    await kopya(saglam.id, -96, true, 'terminal');
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET saglam_adet = saglam_adet - 96 WHERE id = $1', [a1]);
+    const once = await sayimlar(a1);
+    const r = await duzelt(id, { sayimId: saglam.id, adet: 0, hurdaNedeniId: null, neden: 'ORN-' });
+    assert.deepEqual([r.durum, r.govde.mesaj], [409, DUZELT_EKSI]);
+    assert.deepEqual([await saglamAdedi(id, a1), await sayimlar(a1)], [4, once]);
+    assert.equal((await duzelt(id, { sayimId: saglam.id, adet: 96, hurdaNedeniId: null, neden: 'ORN-' })).durum, 200, 'toplam kadar azaltılır');
+    assert.equal(await saglamAdedi(id, a1), 0);
+  });
+
   test('4401 D1 nötrle sağlam: adımdan ve stok olayından -n, defterde adet 0 nedenli satır, akışta notr; aynı istek kimliği ikinci kez yazmaz', async () => {
     const { id, a1, saglam } = await elleAdimi();
     assert.equal(await akisNotru(saglam.id), null, 'nötrden önce akış satırı notr değil');
