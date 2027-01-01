@@ -22,5 +22,6 @@ export const altParcaDizileri = (lotlu: boolean, ad: string, opler: number, dizi
       iz.push(`${o} ${await t.hal(c)}`);
     }
     assert.equal((await t.hal(c)).split(' ')[0], beklenen, iz.join(' | '));
+    await t.defter();
   });
 }); };

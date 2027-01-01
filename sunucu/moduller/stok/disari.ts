@@ -433,10 +433,12 @@ export const uretimSayimiYansit = async (db: Db, g: servis.UretimSayimiYansimasi
 export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimasi): Promise<{ uyari: string | null }> =>
   cozumKapsaminda(db, () => akistan(db, 'terminal', async () => {
     await emirOzetiniTazele(db, g.uretimEmriId);
+    const usteIsle = await servis.sonradanSayilaniHazirla(db, g);
     const dusulen = await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId);
     const sonuc = await donenAyrilansiz(db, dusulen, () => servis.uretimSayimiYansit(db, g));
     await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
-    return maliyla(sonuc, await sayimMaliUyarisi(db, g, 'saglam'));
+    const ustten = await usteIsle?.() ?? [];
+    return maliyla(ustten.length === 0 ? sonuc : { uyari: [...(sonuc.uyari === null ? [] : [sonuc.uyari]), ...ustten].join(' ') }, await sayimMaliUyarisi(db, g, 'saglam'));
   }));
 // 4531 D3c2: SmartES emrinin açılış devri (uretim-emirleri çözücüsü; kablolama bağlar).
 export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAcilisDevri>[1]): Promise<boolean> => akistan(db, 'terminal', () => servis.smartesAcilisDevri(db, g));

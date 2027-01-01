@@ -5,7 +5,7 @@ import { type AdimGecisi, adimGecisi, bolunmeAilesi, emirlerinBirlesmisKollari }
 import { binde, bindenMetin } from '../kurallar.ts';
 import { KALITE_KARARI, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { type AltIsinKarari, type Kararli, tasinaninKarari, tasinaninKararsizi, tasinmayaninKarari, YOK } from '../ust-ise-karar-kurallar.ts';
+import { type AltIsinKarari, hepsiAlinaninKarari, type Kararli, tasinaninKarari, tasinaninKararsizi, tasinmayaninKarari, YOK } from '../ust-ise-karar-kurallar.ts';
 import { altIsleri } from './girdi-kaynaklari.ts';
 
 const topla = <T>(l: readonly T[], f: (x: T) => bigint): bigint => l.reduce((t, x) => t + f(x), 0n);
@@ -95,6 +95,16 @@ export async function tasinanKararsiz(db: Db, g: { ustler: readonly number[]; ma
   const { duran, cikan } = await altIstekiler(db, g.malzemeId, altIsler, aile);
   return tasinaninKararsizi(bekleyen, is, duran, cikan, { kullanilabilir: sifirdan(k.serbest) + sifirdan(k.sartli), bekleyen: 0n, red: sifirdan(k.red) });
 }
+// Taşınmadan sayılanın kararı ve alt işin elinde duran. Duran alınandan çok değilse alt işin yaptığının hepsi aranır: fireye ayrılan da oradadır.
+export async function eksideninKarari(db: Db, malzemeId: number, altIsler: readonly number[], aile: readonly number[], alinan: Kaliteler): Promise<{ karar: Kararli; duran: Kaliteler }> {
+  const hepsi = (k: Kaliteler): bigint => k.serbest + k.sartli + k.karar_bekliyor + k.red, bilinen = { kabul: alinan.serbest, sartli: alinan.sartli, red: alinan.red };
+  const duran = kaliteleri((await sorgular.besleyeninDuranlari(db, malzemeId, altIsler, -1)).map((x) => ({ kalite: x.kaliteDurumu, miktar: x.serbest })));
+  if (hepsi(alinan) >= hepsi(duran)) {
+    const yapilan = kaliteleri(await sorgular.altParcaninYerleri(db, { malzemeId, altIsler, ustIsler: aile }));
+    if (hepsi(alinan) >= hepsi(yapilan)) return { karar: hepsiAlinaninKarari(alinan.karar_bekliyor, yapilan, bilinen), duran: yapilan };
+  }
+  return { karar: tasinmayaninKarari(alinan.karar_bekliyor, { ...duran, bekleyen: duran.karar_bekliyor }, bilinen), duran };
+}
 // İşlerin bir alt parçadan aldığı; karar bölünmenin bütün işlerinin aldığı üstünden okunur, işlere aldıkları sırayla düşer.
 export async function altParcaGirdileri(db: Db, emirler: readonly number[], malzemeId: number, altIsler: readonly number[]): Promise<AltParcaGirdisi[]> {
   const aile = await alanIsler(db, emirler);
@@ -107,8 +117,7 @@ export async function altParcaGirdileri(db: Db, emirler: readonly number[], malz
   const eksiden = (ne: KaliteDurumu): bigint => topla(girdiler, (g) => g.eksiden[ne]), lottan = (ne: KaliteDurumu): bigint => topla(girdiler, (g) => sifirdan(g.lottan[ne]));
   let tasinmayan: Kararli = YOK, tasinan: Pick<Kararli, 'kabul' | 'red'> = YOK;
   if (eksiden('karar_bekliyor') > 0n) {
-    const d = kaliteleri((await sorgular.besleyeninDuranlari(db, malzemeId, altIsler, -1)).map((x) => ({ kalite: x.kaliteDurumu, miktar: x.serbest })));
-    tasinmayan = tasinmayaninKarari(eksiden('karar_bekliyor'), { ...d, bekleyen: d.karar_bekliyor }, { kabul: eksiden('serbest'), sartli: eksiden('sartli'), red: eksiden('red') });
+    ({ karar: tasinmayan } = await eksideninKarari(db, malzemeId, altIsler, aile, { serbest: eksiden('serbest'), sartli: eksiden('sartli'), karar_bekliyor: eksiden('karar_bekliyor'), red: eksiden('red') }));
   }
   const is = lottan('karar_bekliyor') > 0n ? await altIsinKarari(db, malzemeId, altIsler) : null;
   if (is !== null) {

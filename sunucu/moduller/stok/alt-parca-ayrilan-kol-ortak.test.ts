@@ -40,10 +40,19 @@ const UC_KAT: typeof IKI_KAT = [
   [`t40:6 t40:b3 G A3 Kk3 ${SON} G2 u10:9 t40:R`, '6/0/0/3'], [`t40:6 t40:b3 G A3 Kk3 ${SON} G2 u10:9 t40:O`, '9/0/0/0'], [`t40:+4 G t40:5 G A3 Kk3 ${SON} G2 u10:9 t40:R`, '5/0/0/4'],
   ['t40:6 t40:b3 G A3 Kk3 20:9 30:+9 G2 u10:9 30:O t40:R', '6/0/0/3'], ['t40:6 t40:b3 G A3 Kk3 20:9 30:+9 G2 u10:9 t40:R 30:O', '6/0/0/3'],
 ];
+// 5843: alt iş 4 yapmışken üst iş 9'unu saymış, alt iş 5'ini sonradan kararını bekler diye saymıştır.
+const SONRADAN: typeof IKI_KAT = [
+  [`t40:4 A3 Kk3 ${SON} t40:b5`, '4/0/5/0'], [`t40:4 A3 Kk3 ${SON} t40:b5 t40:R`, '4/0/0/5'], [`t40:4 A3 Kk3 ${SON} t40:b5 t40:O`, '9/0/0/0'], [`t40:4 A3 t40:b5 Kk3 ${SON} t40:R`, '4/0/0/5'],
+  [`t40:4 A3 t40:b5 t40:R Kk3 ${SON}`, '4/0/0/5'], ['t40:4 A3 Kr3 20:6 30:6 t40:b5 t40:R', '4/0/0/2'], [`t40:4 A3 Kw3 w ${SON} t40:b5 t40:R`, '4/0/0/5'],
+  // Ayırmada verilen şart: bekletilir, onayda geri gelir.
+  [`t40:4 A3 Ks3 ${SON} t40:b5 t40:R`, '1/3/0/5'], [`t40:4 A3 Ks3 ${SON} t40:b5 t40:O`, '6/3/0/0'],
+  // Üst işin kendi ilk parça kararı da bekler.
+  ['t40:4 A3 Kk3 20:9 30:+9 t40:b5 t40:O', '0/0/9/0'], ['t40:4 A3 Kk3 20:9 30:+9 t40:b5 30:O', '4/0/5/0'], ['t40:4 A3 Kk3 20:9 30:+9 t40:b5 t40:O 30:O', '9/0/0/0'],
+];
 
-export const ayrilanKolDenemeleri = (lotlu: boolean, hangi: 'bütünü' | 'bir bölümü'): void => { describe(`üst işin ayrılıp dönen parçası ve alt parçanın ${hangi} bekler, lot akışı ${lotlu ? 'açık' : 'kapalı'}`, { timeout: 280_000 }, () => {
-  const t = montajOrtami(`ayrilan_kol_${hangi === 'bütünü' ? 'a' : 'b'}${lotlu ? 'l' : 'k'}`, lotlu);
-  for (const [dizi, beklenen] of hangi === 'bütünü' ? IKI_KAT : [...BIR_BOLUMU, ...UC_KAT]) if (lotlu || !TASINMADAN.test(dizi)) test(dizi, async () => {
+export const ayrilanKolDenemeleri = (lotlu: boolean, hangi: 'bütünü' | 'bir bölümü' | 'sonradan sayılanı'): void => { describe(`üst işin ayrılıp dönen parçası ve alt parçanın ${hangi} bekler, lot akışı ${lotlu ? 'açık' : 'kapalı'}`, { timeout: 280_000 }, () => {
+  const t = montajOrtami(`ayrilan_kol_${hangi === 'bütünü' ? 'a' : hangi === 'bir bölümü' ? 'b' : 's'}${lotlu ? 'l' : 'k'}`, lotlu);
+  for (const [dizi, beklenen] of hangi === 'bütünü' ? IKI_KAT : hangi === 'sonradan sayılanı' ? SONRADAN : [...BIR_BOLUMU, ...UC_KAT]) if (lotlu || !TASINMADAN.test(dizi)) test(dizi, async () => {
     const alt = await t.ac(DUZ, 0), altUrun = await t.urunu(alt.id), acilan = new Map<Is, Set<string>>(), iz: string[] = [], iletiler: string[] = [], kollar: number[] = [];
     for (const op of [10, 20, 30]) await t.say(alt.id, op, 9);
     const ust = await t.ustAc(alt, altUrun), ustUrun = await t.urunu(ust.id), tepe = dizi.includes('G2') ? await t.ustAc(ust, ustUrun) : null;

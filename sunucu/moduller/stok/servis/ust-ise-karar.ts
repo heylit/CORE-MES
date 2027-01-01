@@ -4,6 +4,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { type AdimGecisi, adimGecisi, bolunmeAilesi, emirlerinKatildigi, emirleriStoktanOnceKilitle, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde } from '../kurallar.ts';
+import { MALZEMENIN_KARARINI_BEKLER } from '../gecen-karar-kurallar.ts';
 import { KALITE_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { bulunamayanUrunIletisi } from '../ust-ise-karar-kurallar.ts';
@@ -13,7 +14,7 @@ import { bekleyenSartli } from './bekleyen-sarti.ts';
 import { kararaBagla } from './gecen-karar.ts';
 import { altIsleri } from './girdi-kaynaklari.ts';
 import { giristekiler, type Hal, halleriKilitle, isinHalleri, karantinasiz, karantinayiOku, stoktaOku } from './isin-halleri.ts';
-import { duranPay } from './isin-payi.ts';
+import { duranPay, serbestteniCevir } from './isin-payi.ts';
 import { sirasizinKalitesiniYaz } from './kusurlu-gecis.ts';
 import { korumali } from './ortak.ts';
 import { besledigiEmreAyir } from './rezerve.ts';
@@ -32,7 +33,7 @@ export async function kararsizAlanlar(db: Db, altEmri: number): Promise<{ malzem
   const katildigi = await emirlerinKatildigi(db, alinanlar.map((x) => x.emirId));
   return alinanlar.length === 0 ? null : { malzemeId: alt.malzemeNo, ustler: [...new Set(alinanlar.map((x) => katildigi.get(x.emirId)?.emirId ?? x.emirId))], tasinan: topla(alinanlar.filter((x) => x.partiId !== null), (x) => binde(x.miktar)) };
 }
-async function kokununBesledigi(db: Db, emirId: number): Promise<number | null> {
+export async function kokununBesledigi(db: Db, emirId: number): Promise<number | null> {
   for (const { emirId: e } of await bolunmeAilesi(db, emirId)) { const b = (await uretimEmriOzeti(db, e))?.besledigiEmirId ?? null; if (b !== null) return b; }
   return null;
 }
@@ -69,7 +70,7 @@ export async function alinanKararlariniYaz(db: Db, { uretimEmriId: ust, kisiId }
   }
 }
 
-async function isle(db: Db, g: { kisiId: number; ust: number; malzemeId: number; gecis: AdimGecisi; altNo: string; usteGecen?: bigint }): Promise<string[]> {
+export async function isle(db: Db, g: { kisiId: number; ust: number; malzemeId: number; gecis: AdimGecisi; altNo: string; usteGecen?: bigint; beklet?: bigint }): Promise<string[]> {
   const { kisiId, ust, malzemeId, gecis } = g, hesap = await hesabinPayi(db, ust, gecis), kollar = await katilanKollar(db, hesap.uyeler), emir = (await uretimEmriOzeti(db, hesap.kok))!;
   // Dönen parça yeniden sayılana kadar stokta kolunun adına durur.
   const sahip = kollariyla(hesap, kollar);
@@ -126,9 +127,18 @@ async function isle(db: Db, g: { kisiId: number; ust: number; malzemeId: number;
     }
     return { kalan, urun };
   };
+  const beklet = async (istenen: number): Promise<void> => {
+    let kalan = istenen;
+    for (const { h } of [...okunan].reverse()) {
+      if (kalan <= 1e-9) return;
+      const cevrilenler = await serbestteniCevir(db, h, 'karar_bekliyor', { kisiId, sahip, miktar: h.miktari(BigInt(Math.round(kalan * 1000))), aciklama: `${KALITE_KARARI}: alt parça bekliyor · ${g.altNo}${MALZEMENIN_KARARINI_BEKLER}`, tutan: null });
+      kalan -= h.olcek.adede(topla(cevrilenler, (x) => x.miktar));
+    }
+  };
   const { kalan } = await cevir('red', red, 0);
   const cozulen = Math.max(0, toplam('bekleyen') - kendi('bekleyen') - otekiler - say('bekleyen') - kalan);
   const { urun } = await cevir('serbest', cozulen, say('sartli') - toplam('sartli'));
+  if (g.beklet !== undefined) await beklet(Math.min(kendi('bekleyen') + otekiler + say('bekleyen') - toplam('bekleyen'), Math.ceil(say('bekleyen') * Number(g.beklet) / Number(topla(butun, (x) => x.bekleyen)) - 1e-9)));
   if (urun > 0n) await besledigiEmreAyir(db, kisiId, emir.besledigiEmirId, emir.malzemeNo!, urun);
   // Bir üst işe geçmiş ürüne karar orada işler.
   const gecen = okunan.find((x) => x.h.malzemeId === emir.malzemeNo)?.h.olcek.adede(g.usteGecen ?? 0n) ?? 0;
