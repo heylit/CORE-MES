@@ -36,7 +36,7 @@ export function altParcaSona<T extends Satir>(satirlar: readonly T[], g: { altIs
 // Yerinde bulunamayan alt parçanın kararı, alt işin başka yerde duran parçasındandır: önce sağlam, sonra şartlı, kararı beklenen, reddedilen. onceki: aynı
 // yoldan daha önce sayılmış olan, yazıldığı kaliteyle; sayımı azaltılan parça sıranın ortasından eksilmiş olabilir. Alt işte karşılığı olmayan sağlam sayılır.
 const PAY_SIRASI = ['serbest', 'sartli', 'karar_bekliyor', 'red'] as const;
-export function altParcaPaylari(duranlar: readonly { kalite: KaliteDurumu; miktar: bigint }[], onceki: Record<KaliteDurumu, bigint>, eksik: bigint): { kalite: KaliteDurumu; miktar: bigint }[] {
+export function altParcaPaylari(duranlar: readonly { kalite: KaliteDurumu; miktar: bigint }[], onceki: Record<KaliteDurumu, bigint>, eksik: bigint, gelecegi: KaliteDurumu = 'serbest'): { kalite: KaliteDurumu; miktar: bigint }[] {
   const paylar: { kalite: KaliteDurumu; miktar: bigint }[] = [], acik = { serbest: 0n, sartli: 0n, karar_bekliyor: 0n, red: 0n };
   const enAz = (a: bigint, b: bigint): bigint => (a < b ? a : b);
   for (const d of duranlar) acik[d.kalite] += d.miktar;
@@ -52,7 +52,7 @@ export function altParcaPaylari(duranlar: readonly { kalite: KaliteDurumu; mikta
     atla -= atlanan; kalan -= miktar;
     if (miktar > 0n) paylar.push({ kalite, miktar });
   }
-  return kalan > 0n ? [...paylar, { kalite: 'serbest', miktar: kalan }] : paylar;
+  return kalan > 0n ? [...paylar, { kalite: gelecegi, miktar: kalan }] : paylar;
 }
 export function altParcaIletileri(g: { bekleyen: string | null; red: string | null }): string[] {
   return [
