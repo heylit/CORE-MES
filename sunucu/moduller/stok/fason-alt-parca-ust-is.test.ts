@@ -13,6 +13,8 @@ const DIZILER: readonly (readonly [string, string])[] = [
   ['g10 d10 k0,0,10 s10', '0/0/0/10'], ['g10 d10 k10,0,0 s10', '10/0/0/0'],
   ['g10 d10 u10?10 u20+10 k10,0,0', '0/0/10/0'], ['g10 d10 u10?10 u20+10 k10,0,0 Uonay', '10/0/0/0'], ['g10 d10 u10?10 u20+10 k0,0,10', '0/0/0/10'],
   ['g10 d6 s6 k0,0,6 d4 s4 k4,0,0', '4/0/0/6'],
+  // Şartlı kabul iki karara bölünür: sayılırken şartlı girmiş parça, sonradan şartlı olanın yerine geçmez.
+  ['g10 d10 k0,5,0 s10 k0,5,0', '0/10/0/0'], ['g10 d10 k0,3,0 s10 k4,3,0', '4/6/0/0'], ['g10 d10 k2,2,2 s10 k2,1,1', '4/3/0/3'], ['g10 d10 k0,5,0 u10+10 k0,5,0 u20+10', '0/10/0/0'],
 ];
 describe('fason alt parçanın kararı üst işin ürününe', { timeout: 280_000 }, () => {
   const t = fasonAltParcaOrtami('fason_alt_ust');

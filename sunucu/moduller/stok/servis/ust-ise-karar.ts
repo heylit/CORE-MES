@@ -81,7 +81,7 @@ async function isle(db: Db, g: { kisiId: number; ust: number; malzemeId: number;
     const y = yeri(x), sayilan = y < 0 || hepsi <= 0n ? 0 : gecis.sayilani(haller[y]!.adimlar.flatMap((a) => gecis.esleri(a)));
     return Math.ceil(sayilan * Number(miktar) / Number(hepsi) - 1e-9);
   };
-  const say = (ne: 'red' | 'bekleyen' | 'sonraSartli'): number => girdiler.reduce((t, x) => t + adedi(x, x[ne], x.hepsi), 0);
+  const say = (ne: 'red' | 'bekleyen' | 'sartli'): number => girdiler.reduce((t, x) => t + adedi(x, x[ne], x.hepsi), 0);
   const otekiler = (await alinanKusurlular(db, sahip.uyeler)).filter((x) => x.malzemeId !== malzemeId && !haller.some((h) => h.malzemeId === x.malzemeId && h.statuId === x.statuId))
     .reduce((t, x) => t + adedi(x, binde(x.bekleyen), binde(x.hepsi)), 0);
   const okunan: { h: Hal; bekleyen: number; miktar: bigint; red: number; sartli: number }[] = [];
@@ -118,7 +118,7 @@ async function isle(db: Db, g: { kisiId: number; ust: number; malzemeId: number;
   };
   const { kalan } = await cevir('red', red, 0);
   const cozulen = Math.max(0, toplam('bekleyen') - kendi('bekleyen') - otekiler - say('bekleyen') - kalan);
-  const { urun } = await cevir('serbest', cozulen, say('sonraSartli') - toplam('sartli'));
+  const { urun } = await cevir('serbest', cozulen, say('sartli') - toplam('sartli'));
   if (urun > 0n) await besledigiEmreAyir(db, kisiId, emir.besledigiEmirId, emir.malzemeNo!, urun);
   return kalan > 0 ? [bulunamayanUrunIletisi(emir.emirNo, kalan)] : [];
 }

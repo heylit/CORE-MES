@@ -38,7 +38,7 @@ const EMIR: KmIlkParcaBekleyenCevabi['emirler'][number] = {
   olcu: { durum: 'tam', beklenen: 0, girilen: 0, sinirDisi: 0, gerekceGerekli: false, olcen: null, sonOlcumId: 90 },
 };
 
-interface Durum { ayrinti?: KmGirisAyrintisi; hatalilar?: KmHataliSatiri[]; giris?: KmGirisKaydi[]; fason?: KmFasonGkkSatiri[]; emirler?: typeof EMIR[]; kararOncesi?: (v: Durum) => Response | null; yazici?: () => Response }
+interface Durum { ayrinti?: KmGirisAyrintisi; hatalilar?: KmHataliSatiri[]; giris?: KmGirisKaydi[]; fason?: KmFasonGkkSatiri[]; fasonUyarisi?: string; emirler?: typeof EMIR[]; kararOncesi?: (v: Durum) => Response | null; yazici?: () => Response }
 // Karar yazılınca kayıt listeden düşer; `kararOncesi` araya giren öteki kişidir.
 function ac(v: Durum, ekIslem: string[] = []) {
   const s = kmAc('', { ...MUHENDIS, kullanici: { ...MUHENDIS.kullanici, islemler: [...MUHENDIS.kullanici.islemler, ...ekIslem] } } as TestKullanicisi, {}, {
@@ -62,7 +62,7 @@ function ac(v: Durum, ekIslem: string[] = []) {
       if (yol === '/kalite-merkezi/giris/11/gkk') {
         return yaz(() => { v.giris = [{ ...GKK, durum: 'kapandi', gkkNo: 'GKK-2026-0002', kabulMiktar: '10.000', hataliMiktar: '0.000' }]; return { kayit: v.giris[0], ayrinti: AYRINTI }; });
       }
-      if (yol === '/kalite-merkezi/giris/fason/71/karar') return yaz(() => { v.fason = []; return { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null }; });
+      if (yol === '/kalite-merkezi/giris/fason/71/karar') return yaz(() => { v.fason = []; return { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null, uyari: v.fasonUyarisi }; });
       if (yol === '/kalite-merkezi/ilk-parca/bekleyenler') return json(200, { emirler: v.emirler ?? [] });
       if (yol.startsWith('/kalite-merkezi/ilk-parca/6/olculer')) return json(200, { malzemeNo: 5, opNo: 20, numuneId: 41, olculer: [], sonOlcumId: 90 });
       if (yol === '/kalite-merkezi/ilk-parca/6/karar') return yaz(() => { v.emirler = []; return { adet: 6 }; });
@@ -543,6 +543,16 @@ describe('çift dokunuş sıradaki işe karar yazmaz', () => {
 
 describe('gelen malzeme ve dış işlem dönüşü', () => {
   const kabul = (p: HTMLElement) => within(p).getByRole('button', { name: /^Kabul/ }).getAttribute('aria-pressed');
+
+  it('5839: reddedilen parçadan yapılmış, bulunamayan ürün sıradaki işe geçince de söylenir', async () => {
+    const fasonUyarisi = 'Reddedilen alt parçadan ORN-UE-0009 işinde 2 adet yapılmıştı, bekleyenler arasında bulunamadı; bakın.';
+    ac({ fason: [FASON], fasonUyarisi });
+    await isAc('ORN-UE-0007');
+    const f = await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
+    bas(f, 'Tamamı serbest (10)');
+    bas(f, 'Kararı yaz (10 adet)');
+    expect(await screen.findByText((m) => m.includes(fasonUyarisi))).toBeTruthy();
+  });
 
   it('bütün maddeler uygun ve sertifika varsa Kabul seçili gelir; kayıttan sonra dış işlem dönüşü açılır', async () => {
     const s = ac({ giris: [GKK], fason: [FASON] });
