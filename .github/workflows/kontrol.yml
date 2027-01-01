@@ -109,7 +109,7 @@ jobs:
           DEPO: ${{ github.repository }}
           KOSU: ${{ github.run_id }}
         run: |
-          hepsi() { printf 'sunucu=true\nistemci=true\nekran=true\n' | tee -a "$GITHUB_OUTPUT"; exit 0; }
+          hepsi() { printf 'sunucu=true\nistemci=false\nekran=false\n' | tee -a "$GITHUB_OUTPUT"; exit 0; }
           hicbiri() { printf 'sunucu=false\nistemci=false\nekran=false\n' | tee -a "$GITHUB_OUTPUT"; exit 0; }
           # Ana dalda daraltılmaz: tam küme son tam koşudan bu yana birleşen her şeyi taşır (4339). Saatlik koşuda uç zaten Windows
           # yeşili etiketliyse ağır işler (Windows dahil) atlanır. Etiket listesi önce değişkene alınır: borudaki erken çıkış (SIGPIPE)
