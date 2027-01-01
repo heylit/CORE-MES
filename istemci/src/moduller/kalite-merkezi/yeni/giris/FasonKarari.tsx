@@ -43,12 +43,13 @@ export function FasonKarari({ satir, kapat, bitti }: { satir: KmFasonGkkSatiri; 
       if (bitti !== undefined) {
         void istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI });
         const yazilan = ALANLAR.flatMap((a) => (g[a.ad] ? [`${String(g[a.ad])} ${a.etiket.toLocaleLowerCase('tr')}`] : [])).join(', ');
-        await bitti({ ileti: `${satir.emirNo} · Op ${String(satir.opNo)}: ${yazilan}${c.bekleyenAdet > 0 ? `, ${String(c.bekleyenAdet)} adet bekliyor` : ''}${c.acikKaldi === null ? '' : `. Operasyon açık kaldı: ${c.acikKaldi}.`}`, ...etiket.panele(c.etiketler) });
+        await bitti({ ileti: `${satir.emirNo} · Op ${String(satir.opNo)}: ${yazilan}${c.bekleyenAdet > 0 ? `, ${String(c.bekleyenAdet)} adet bekliyor` : ''}${c.acikKaldi === null ? '' : `. Operasyon açık kaldı: ${c.acikKaldi}.`}${c.uyari === undefined ? '' : `${c.acikKaldi === null ? '.' : ''} ${c.uyari}`}`, ...etiket.panele(c.etiketler) });
         return;
       }
       etiket.bildirimle(c.etiketler);
       await Promise.all([istemci.invalidateQueries({ queryKey: GIRIS_ANAHTARI }), istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI })]);
       if (c.acikKaldi !== null) bildir('tamam', `Karar yazıldı. Op ${String(satir.opNo)} açık kaldı: ${c.acikKaldi}.`);
+      if (c.uyari !== undefined) bildir('uyari', c.uyari);
       kapat();
     },
     onSettled: tek.birak,

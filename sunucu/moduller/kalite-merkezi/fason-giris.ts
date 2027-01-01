@@ -11,7 +11,7 @@ import { malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
 import { kararinEtiketleri } from './karar-etiketi/kurallar.ts';
 import { fasonGkkBildir } from './gkk-bildirimi.ts';
 import { isKunyeleri } from './giris-kunyesi.ts';
-import { fasonGkkDurumu, fasonGkkKarari, fasonGkkKararHareketleri, fasonGkkOzeti, fasonGkkSatirlari, kararHareketlerininSatirlari } from '../stok/disari.ts';
+import { fasonGkkDurumu, fasonGkkKarari, fasonGkkKararHareketleri, fasonGkkOzeti, fasonGkkSatirlari, kapanisUyarilariAl, kararHareketlerininSatirlari } from '../stok/disari.ts';
 import {
   donenParcaHali, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, fasonParcaHalleri, karantinaGkkAdimiMi, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla,
 } from '../uretim-emirleri/disari.ts';
@@ -65,7 +65,8 @@ export async function fasonGkkKarariVer(
   if (son === null) throw dogrulama('Karar adedi sıfırdan büyük olmalı.', 'serbest');
   const adim = await fasonGkkKarariniIsle(db, kullanici.id, isEmriId, { saglamToplam: son.kabulAdet, bekleyen: son.bekleyenAdet });
   if (son.bekleyenAdet === 0) await fasonGkkBildir(db, kullanici, isEmriId);
-  return { bekleyenAdet: son.bekleyenAdet, adimKapandi: adim.kapandi, acikKaldi: adim.acikKaldi };
+  const uyari = [...new Set(kapanisUyarilariAl(db))].join(' ');
+  return { bekleyenAdet: son.bekleyenAdet, adimKapandi: adim.kapandi, acikKaldi: adim.acikKaldi, ...(uyari === '' ? {} : { uyari }) };
 }
 
 // Fason adımı "Fasonu tamamla" ile kapandı: dönüşlerin hepsine karar önceden verildiyse (bekleyen 0) arkadaki GKK adımı burada kapanır.

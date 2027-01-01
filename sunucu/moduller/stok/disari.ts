@@ -26,6 +26,7 @@ import {
   type KartDagilimi,
   emirlerinBirlesmisKollari,
   emirlerinKatildigi,
+  isEmriOzeti,
   isEmriPlanBilgileri,
   refakatKartiSayimlari,
 } from '../uretim-emirleri/disari.ts';
@@ -178,7 +179,11 @@ export const fasonGkkOzeti = (db: Db, isEmriId: number) => servis.fasonGkkOzeti(
 export type { FasonGkkSatiri, FasonGkkSonucu } from './servis.ts';
 export const fasonGkkKararHareketleri = (db: Db, a: { baslangic: string; bitis: string; sinir: number }) => servis.fasonGkkKararHareketleri(db, a);
 export const fasonGkkKarari = (db: Db, kisiId: number, g: Parameters<typeof servis.fasonGkkKarari>[2]) =>
-  cozumKapsaminda(db, () => servis.kaliteAkisinda(db, kisiId, () => servis.fasonGkkKarari(db, kisiId, g)));
+  cozumKapsaminda(db, () => servis.kaliteAkisinda(db, kisiId, async () => {
+    const isi = await isEmriOzeti(db, g.isEmriId), ust = isi === null ? null : await servis.ustIsiHazirla(db, isi.uretimEmriId), sonuc = await servis.fasonGkkKarari(db, kisiId, g);
+    if (ust !== null) servis.kapanisUyarisiEkle(db, await ust.isle(kisiId));
+    return sonuc;
+  }));
 export const girisKontroluUygula = (db: Db, kisiId: number, g: Parameters<typeof servis.girisKontroluUygula>[2]) => servis.kaliteAkisinda(db, kisiId, () => servis.girisKontroluUygula(db, kisiId, g));
 // Kalite Merkezi'nin serbest bırakma seçimi için konumlar ve karantina defterindeki hareketten partiye geçiş.
 export const karantinaDisiKonumlar = (db: Db) => sorgular.karantinaDisiKonumlar(db);
