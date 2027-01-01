@@ -10,11 +10,17 @@ export interface FasonCevabi { bekleyenAdet: number; uyari?: string }
 export function fasonAltParcaOrtami(onek: string) {
   const t = kararliAltParcaOrtami(onek);
   let firma = 0;
+  // Kontrolü ayrı adımda olan işte fasondan dönen, işlenmiş ham maddedir.
+  const donenler = new Map<number, number>();
   before(async () => { testAcilisKontrolModeli('karantina'); await t.yeniFreze(); firma = await t.fasonFirma(); });
+  // model: emrin kontrol modeli; kontrolAdimi: fasonun ardındaki ayrı kontrol adımı.
   // ic: iç operasyonun parçası ilk parça kararını bekler. sayilmamis: alt iş başlamamıştır.
-  const altKur = async (g: { ic?: true; yalnizHasar?: true; sayilmamis?: true } = {}): Promise<Cift['alt']> => {
+  const altKur = async (g: { ic?: true; yalnizHasar?: true; sayilmamis?: true; model?: 'eski' | 'rota'; kontrolAdimi?: 'GKK' | 'KYM' } = {}): Promise<Cift['alt']> => {
+    testAcilisKontrolModeli(g.model ?? 'karantina');
     const hm = await t.kart('hammadde'), adet = 10;
-    const { is, mamul } = await t.ustAc(hm, adet, { opler: 2, fason: firma, ...(g.yalnizHasar === undefined ? {} : { yalnizHasar: true }) });
+    const { is, mamul } = await t.ustAc(hm, adet, { opler: 2, fason: firma, ...(g.yalnizHasar === undefined ? {} : { yalnizHasar: true }), ...(g.kontrolAdimi === undefined ? {} : { kontrolAdimi: g.kontrolAdimi }) });
+    testAcilisKontrolModeli('karantina');
+    if (g.model !== undefined) donenler.set(is.id, hm);
     await t.olur(t.istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: hm, miktar: '40', konumId: is.ist.konum }] }));
     if (g.sayilmamis !== true) {
       await t.adimaBasla(is, 10);
@@ -39,7 +45,7 @@ export function fasonAltParcaOrtami(onek: string) {
   const adim = async (c: Cift, o: string): Promise<FasonCevabi | null> => {
     const sayilar = o.slice(1).split(',').map(Number);
     if (o[0] === 'g') await t.fasonaGonder(c.alt.is.id, sayilar[0]!);
-    else if (o[0] === 'd') await t.olur(t.fasondanDondu(c.alt.is.id, sayilar[0]!, c.alt.urun));
+    else if (o[0] === 'd') await t.olur(t.fasondanDondu(c.alt.is.id, sayilar[0]!, donenler.get(c.alt.is.id) ?? c.alt.urun));
     else if (o[0] === 'k') return karar(c.alt.is.id, sayilar[0]!, sayilar[1]!, sayilar[2]!);
     else if (o[0] === 's') for (const op of [10, 20]) await t.adim(c, `u${String(op)}+${String(sayilar[0])}`);
     else await t.adim(c, o);

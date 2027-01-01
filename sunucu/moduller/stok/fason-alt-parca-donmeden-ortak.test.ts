@@ -2,6 +2,9 @@
 // operasyonu da sayar. Ürün: serbest/şartlı/bekler/red. Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { kilitlenmedeYinele } from '#cekirdek/kilitlenme.ts';
+import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { emirSayim, operatorTerminaliyle } from '../uretim-emirleri/disari.ts';
 import type { Cift } from './alt-parca-ortak.test.ts';
 import { fasonAltParcaOrtami } from './fason-alt-parca-ortak.test.ts';
 
@@ -12,6 +15,10 @@ const DIZILER: readonly (readonly [string, string])[] = [
   ['g10 s10 d4 k4,0,0', '4/0/6/0'], ['g10 s10 d5 k5,0,0 d5 k0,0,5', '5/0/0/5'], ['g10 s4 d10 k0,0,10 s6', '0/0/0/10'], ['g10 s5 d10 k5,0,5 s5', '5/0/0/5'],
   ['g10 u10+10 d10 k0,0,10 u20+10', '0/0/0/10'], ['g10 u10+10 u10-4 d10 k0,0,10 u10+4 u20+10', '0/0/0/10'],
   ['g10 u10?10 u20+10 d10 k10,0,0', '0/0/10/0'], ['g10 u10?10 u20+10 d10 k10,0,0 Uonay', '10/0/0/0'],
+  // Azaltılıp yeniden sayılan, kararın son hâlini alır.
+  ['g10 s10 u20-3 u10-3 d10 k10,0,0 u10+3 u20+3', '10/0/0/0'], ['g10 s10 u20-3 u10-3 d10 k0,0,10 u10+3 u20+3', '0/0/0/10'],
+  // Bir bölümü dönüp kabul edilmiş, gerisi fasonda.
+  ['g6 d6 k6,0,0 g4 s10', '6/0/4/0'], ['g6 d6 k6,0,0 g4 s10 d4 k0,0,4', '6/0/0/4'],
   // Kararı verilmiş parça varken bekleyecek bir şey yoktur.
   ['g10 d10 k10,0,0 s10', '10/0/0/0'],
 ];
@@ -27,6 +34,29 @@ export const donmedenSayilanDenemeleri = (lotlu: boolean): void => { describe(`f
     await t.kos(c, 'g10 s10');
     await t.sonuc(c, '10/0/0/0', 'dönmeden');
     await t.kos(c, 'd10');
+    await t.sonuc(c, '10/0/0/0');
+  });
+  // Bu emirlerde ürün stoğa kararla girmez, karar ürüne bağlanamaz: bekletilseydi kabulde de açılmazdı.
+  for (const [ad, g] of [['ayrı giriş kontrolü adımı', { model: 'rota', kontrolAdimi: 'GKK' }], ['eski emrin kendiliğinden konan kontrol adımı', { model: 'eski' }]] as const) test(`sınır: fasonun ardında ${ad} varsa beklemez`, async () => {
+    const c = await t.kur(lotlu, g);
+    await t.kos(c, 'g10 s10 d10 k10,0,0');
+    await t.sonuc(c, '10/0/0/0');
+  });
+  // Ürünün lotuna açılan uygunsuzluk "Olduğu gibi kullan" ile kapanır.
+  const uygunsuzluklaAc = async (c: Cift): Promise<void> => {
+    const kimlik = `orn-fd-${String(c.ust.is.id)}`, yol = `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`;
+    const { lot } = (await t.sql<{ lot: string }>('SELECT lot_no AS lot FROM stok_parti WHERE malzeme_id = $1 ORDER BY id DESC LIMIT 1', [c.ust.mamul]))[0]!;
+    await t.olur(t.istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde: { no: kimlik.toUpperCase(), durum: 'Açık', lot, emir: '' }, surum: null }));
+    const b = (await t.sql<{ govde: object; surum: number }>("SELECT govde, surum FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = $1", [kimlik]))[0]!;
+    const g = { govde: { ...b.govde, durum: 'Kapalı', mrb: 'Olduğu gibi kullan (müşteri onaylı)', mrbGerekce: 'ORN' }, surum: b.surum };
+    const soru = await t.istek<{ ayrinti: { karantinaPartileri: { partiId: number; redMiktar: string }[] } }>('yonetici', 'POST', yol, g);
+    await t.olur(t.istek('yonetici', 'POST', yol, { ...g, serbestMiktarlar: soru.govde.ayrinti.karantinaPartileri.map((p) => ({ partiId: p.partiId, miktar: p.redMiktar })) }));
+  };
+  test('fasondan gelmeyecek parçanın ürünü bekler kalır, uygunsuzlukla açılır', async () => {
+    const c = await t.kur(lotlu);
+    await t.kos(c, 'g10 s10 d8 k8,0,0');
+    await t.sonuc(c, '8/0/2/0');
+    await uygunsuzluklaAc(c);
     await t.sonuc(c, '10/0/0/0');
   });
   const SONU = { iptal: "durum = 'iptal', iptal = now(), bitis = NULL, saglam_adet = NULL", bitti: "durum = 'bitti', baslama = COALESCE(baslama, now()), bitis = now(), saglam_adet = 0" };
@@ -99,7 +129,9 @@ export const donmedenSayilanDenemeleri = (lotlu: boolean): void => { describe(`f
     for (let tur = 0; tur < 4; tur += 1) {
       const c = await t.kur(lotlu);
       await t.kos(c, 'g10 u10+5');
-      await Promise.all([t.kos(c, 'd10'), t.adim(c, 'u10+5')]);
+      const operator = await t.kisi('operator'), isEmriId = await t.isEmriNo(c.ust.is.id, 10);
+      const say = (): Promise<unknown> => kilitlenmedeYinele(t.o().vt, (db) => operatorTerminaliyle(db, () => emirSayim(db, operator, c.ust.is.id, sayimGovdesi.parse({ tur: 'saglam', adet: 5 }), { ilkParca: 'gerekmez', isEmriId })));
+      await Promise.all(tur % 2 === 0 ? [t.kos(c, 'd10'), say()] : [say(), t.kos(c, 'd10')]);
       await t.kos(c, 'u20+10 k0,0,10');
       await t.sonuc(c, '0/0/0/10', `tur ${String(tur)}`);
     }

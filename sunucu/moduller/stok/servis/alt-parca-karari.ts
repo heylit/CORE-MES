@@ -28,7 +28,8 @@ export async function teslimsizAltParca(db: Db, g: { uretimEmriId: number; konum
   }
   return altParcaPaylari(duranlar.map((d) => ({ kalite: d.kaliteDurumu, miktar: binde(d.serbest) })), onceki, eksik, gelecegi);
 }
-// Son operasyonu fasonda olan alt işin dönecek parçası giriş kontrolünün kararını bekleyecektir.
+// Son operasyonu fasonda olan alt işin dönecek parçası giriş kontrolünün kararını bekleyecektir. Kontrolü ayrı adımda olan emirde karar ürüne
+// bağlanmaz (ürün stoğa kararla girmez): beklenen çözülemezdi, orada aranmaz.
 async function donusuKararBekler(db: Db, altIsler: readonly number[]): Promise<boolean> {
   const sonlar = new Map<number, Awaited<ReturnType<typeof emirAdimlari>>[number]>();
   for (const a of await emirAdimlari(db, altIsler)) if (a.opNo >= (sonlar.get(a.uretimEmriId)?.opNo ?? 0)) sonlar.set(a.uretimEmriId, a);
