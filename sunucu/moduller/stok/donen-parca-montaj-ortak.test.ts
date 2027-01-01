@@ -18,8 +18,9 @@ const DIZILER: readonly (readonly [number, number, string, string])[] = [
   [3, 3, '20:+9 30:9 40:9 G u10:9 20:O', '6/0/3/0'],
 ];
 
-export const donenParcaMontajDenemeleri = (lotlu: boolean): void => { describe(`dönen parçalı alt işin kararı üst işe, lot akışı ${lotlu ? 'açık' : 'kapalı'}`, { timeout: 280_000 }, () => {
-  const t = donenParcaOrtami(`donen_montaj_${lotlu ? 'l' : 'k'}`, lotlu);
+// Bir işin ürününü hammadde yapan üst iş; sonuc ürünlerin stoktaki toplamıdır, istasyondaki alt parça sayılmaz.
+export function montajOrtami(ad: string, lotlu: boolean) {
+  const t = donenParcaOrtami(ad, lotlu);
   const sec = async <T extends object>(s: string, p: readonly unknown[]): Promise<T> => (await t.o().sahip.tek<T>(s, [...p]))!;
   const urunu = async (id: number): Promise<number> => (await sec<{ u: number }>('SELECT malzeme_no::int AS u FROM uretim_emri WHERE id = $1', [id])).u;
   const ustAc = async (alt: Is, altUrun: number): Promise<Is> => {
@@ -45,6 +46,12 @@ export const donenParcaMontajDenemeleri = (lotlu: boolean): void => { describe(`
     assert.ok(l.every((s) => !s.eksi), JSON.stringify(l));
     return ['serbest', 'sartli', 'karar_bekliyor', 'red'].map((k) => l.find((s) => s.k === k)?.m ?? 0).join('/');
   };
+  return { ...t, sec, urunu, ustAc, tasi, montajSonucu: sonuc };
+}
+
+export const donenParcaMontajDenemeleri = (lotlu: boolean): void => { describe(`dönen parçalı alt işin kararı üst işe, lot akışı ${lotlu ? 'açık' : 'kapalı'}`, { timeout: 280_000 }, () => {
+  const t = montajOrtami(`donen_montaj_${lotlu ? 'l' : 'k'}`, lotlu);
+  const { urunu, ustAc, tasi, montajSonucu: sonuc } = t;
   for (const [S, H, olaylar, beklenen] of DIZILER) test(`S${String(S)} H${String(H)}: ${olaylar}`, async () => {
     const alt = await t.ac(DUZ, H), altUrun = await urunu(alt.id), acilan = new Set<string>(), iz: string[] = [];
     if (S === 0) await t.say(alt.id, 10, 9);
