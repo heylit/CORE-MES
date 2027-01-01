@@ -310,7 +310,11 @@ export async function duzeltmeYaz(
   });
   const olay = { uretimEmriId: sayim.emirId, isEmriId, istasyonId: sayim.istasyonId, kisiId: sayim.kisiId, refakatPartisiId: sayim.refakatPartisiId };
   if (tur === 'hurda') return hurdaNedeniId === null ? null : hurdaSayimiBildir(db, { ...olay, hurdaNedeniId, fark: adet });
-  if (!bekler) await s.bitmisSaglamaEkle(db, sayim.emirId, isEmriId, adet);
+  if (!bekler) {
+    // Bitmiş operasyonun kapanış adedi burada değişir: eksiye inerse veritabanı, adım toplamı denetiminden önce nedensiz reddederdi.
+    const r = await kayitNoktasi(db, () => s.bitmisSaglamaEkle(db, sayim.emirId, isEmriId, adet));
+    if (!r.tamam) throw r.kisit?.pgKodu === '23514' ? cakisma(DUZELT_EKSI) : r.hata;
+  }
   // Düzeltilebilen sağlam satır kalite kararsız olağan sayımdır (karar ve hatalı parça satırı kapsam dışı): stokta serbest yazılmıştı.
   return saglamSayimiBildir(db, { ...olay, fark: adet, kaliteDurumu: bekler ? 'karar_bekliyor' : 'serbest', ...(yalnizKendiLotu ? { yalnizKendiLotu } : {}), ...(ayirmaId === null ? {} : { ayirmaId }) });
 }
