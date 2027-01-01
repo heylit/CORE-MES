@@ -105,7 +105,7 @@ export const lottanYapilanDenemeleri = (lotlu: boolean): void => { describe(`red
     assert.ok(metin.includes('lotundan 2 adet.') && metin.endsWith(await cumlesi(c, '3 ürün')), metin);
   });
   for (const g of ['G ', '']) test(`K13 bölünmüş üst iş tek iş gibi söylenir (${g === '' ? 'taşınmamış' : 'taşınmış'})`, async () => {
-    const c = await t.temelKur(lotlu, { ayniYer: true }), ust = c.ust.is;
+    const c = await t.temelKur(lotlu, g === '' ? {} : { ayniYer: true }), ust = c.ust.is;
     await t.adimaBasla(ust, 10);
     await adimlar(c, 'u10+6');
     await t.bitir(ust.id, await t.isEmriNo(ust.id, 10));
@@ -120,6 +120,20 @@ export const lottanYapilanDenemeleri = (lotlu: boolean): void => { describe(`red
     await adimlar(c, 'u30+6');
     const metin = await reddet(await lotNo(c.alt.parti));
     assert.match(metin, new RegExp(`yapılmış ürün var: ${await t.emirNo(ust.id)} işinde 6 ürün \\(`));
+  });
+  test('K13 kol OP 10\'u taşımadan kendisi sayar: onun aldığı da üründedir', async () => {
+    const c = await t.temelKur(lotlu), ust = c.ust.is, kol = { ...ust, id: await t.kolAyir(ust.id, 2, 30, 1, ust.ist) };
+    for (const [e, adet] of [[kol, 2], [ust, 4]] as const) for (const op of [10, 20]) {
+      await t.kolMakinesi(e.id, op, ust.ist);
+      await t.adimaBasla(e, op);
+      await t.adimaSay(e, op, adet);
+      await t.bitir(e.id, await t.isEmriNo(e.id, op));
+    }
+    await t.adimaBasla(ust, 30);
+    await adimlar(c, 'u30+6');
+    const metin = await reddet(await lotNo(c.alt.parti));
+    assert.match(metin, new RegExp(`${await t.emirNo(ust.id)} işinde 6 ürün \\(`));
+    assert.match(metin, /parça kalmamış/);
   });
   test('K17 ürünün 4\'ü zaten kırmızıysa kalan 2 söylenir, hepsi kırmızıysa söylenmez', async () => {
     const c = await kur('G u10+6 u20+6 u30+6'), alt = await lotNo(c.alt.parti), u = await urunLotu(c.ust.mamul), kisi = (await t.kisi('yonetici')).id;
