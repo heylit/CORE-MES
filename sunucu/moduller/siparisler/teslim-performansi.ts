@@ -8,28 +8,15 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
+import { yerineGidensizSevkler } from './iade/okuma.ts';
 import { performansAnahtariCoz, teslimBirimleri } from './kurallar.ts';
+import { teslimSevkleriniOku } from './teslim-sevkleri.ts';
 import { kokNedenSil, kokNedenYaz, kokNedenleriOku, performansBirimiBul, performansKalemleri } from './sorgular.ts';
 
-// 4324 a (D1): müşteri siparişi teslim performansı. Fiili sevk depo çıkışıdır (sevkiyat); ürün çıkışı emrin satırına ve takvim satırına,
-// sipariş kalemi çıkışı kendi satırına bağlanır. Sevkiyat ve üretim emirleri siparişleri ithal eder; okuma çözücüyle gelir (kablolama.ts).
-export interface TeslimSevki { satirId: number; takvimId: number | null; adet: string; gun: string }
-export type TeslimSevkiCozucusu = (db: Db, satirIdleri: readonly number[]) => Promise<TeslimSevki[]>;
-
-let cozucu: TeslimSevkiCozucusu | null = null;
-export function teslimSevkiCozucusuKaydet(c: TeslimSevkiCozucusu | null): void { cozucu = c; }
-// 4895: adedin alt sınırı aynı depo çıkışlarından okunur.
-export async function teslimSevkleriniOku(db: Db, satirIdleri: readonly number[]): Promise<TeslimSevki[]> {
-  if (cozucu === null) throw new Error('Siparişin depo çıkışları için sevk çözücüsü kayıtlı değil (kablolama.ts).');
-  return cozucu(db, satirIdleri);
-}
-
-
 export async function teslimPerformansi(db: Db, q: TeslimPerformansiSorgusu, simdi: number = Date.now()): Promise<TeslimPerformansiCevabi> {
-  if (cozucu === null) throw new Error('Teslim performansı için sevk çözücüsü kayıtlı değil (kablolama.ts).');
   const rapor = q.rapor ?? tesisGunu(simdi);
   const kalemler = await performansKalemleri(db, { baslangic: q.baslangic, bitis: q.bitis, firmaId: q.firmaId ?? null });
-  const sevkler = await cozucu(db, kalemler.map((k) => k.id));
+  const sevkler = await yerineGidensizSevkler(db, kalemler.map((k) => ({ id: k.id, malzemeNo: k.malzemeNo })), await teslimSevkleriniOku(db, kalemler.map((k) => k.id)));
   const firmalar = await firmaAdlari(db, kalemler.map((k) => k.firmaId));
   const kartlar = await malzemeOzetleri(db, kalemler.map((k) => k.malzemeNo));
   const kokler = new Map((await kokNedenleriOku(db, kalemler.map((k) => k.siparisId))).map((x) => [`${String(x.siparisId)}:${String(x.kalemSira)}:${String(x.takvimSira)}`, x]));

@@ -8,7 +8,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { ayniBildirimler, FAZLA_DEGISTI, FAZLA_YOK } from '../satin-alma/disari.ts';
-import { siparisSatiriOzetleri, type SiparisSatiriOzeti } from '../siparisler/disari.ts';
+import { iadeEkli, satirIadeleri, siparisSatiriOzetleri, type SiparisSatiriOzeti } from '../siparisler/disari.ts';
 import { emirNolari, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import { satirlarinSayilanSevkleri, satisSatirlariniKilitle } from './fazla-sevk.ts';
 import { artanFazlalar, fazlaOnayliMi, sevkDuzeltmeEngeli, type ArtanFazla, type SayilanSevk } from './kurallar.ts';
@@ -24,23 +24,26 @@ export async function satisFazlalari(db: Db, satirIdleri: readonly number[]): Pr
   const sayilanlar = await satirlarinSayilanSevkleri(db, idler);
   if (sayilanlar.size === 0) return new Map();
   const satirlar = await siparisSatiriOzetleri(db, [...sayilanlar.keys()]);
+  const iadeler = await satirIadeleri(db, [...sayilanlar.keys()]);
   const fazlalilar = [...satirlar.values()].flatMap((satir) => {
     const sayilan = sayilanlar.get(satir.id)!;
-    const fazlalar = artanFazlalar({ miktar: satir.miktar, takvim: satir.teslimTakvimi }, sayilan, new Set(sayilan.map((k) => k.id)));
-    return fazlalar.length === 0 ? [] : [{ satir, sayilan, fazlalar }];
+    const siparisin = { miktar: satir.miktar, takvim: satir.teslimTakvimi };
+    const hedef = iadeEkli(siparisin, iadeler.get(satir.id));
+    const fazlalar = artanFazlalar(hedef, sayilan, new Set(sayilan.map((k) => k.id)), siparisin);
+    return fazlalar.length === 0 ? [] : [{ satir, sayilan, fazlalar, istenen: hedef.miktar }];
   });
   if (fazlalilar.length === 0) return new Map();
   const onaylar = await sorgu.fazlaOnaylari(db, fazlalilar.map((x) => x.satir.id));
   const birimler = await malzemeOzetleri(db, fazlalilar.map((x) => x.satir.malzemeNo));
   const kisiler = await kisiAdlari(db, [...new Set(onaylar.map((o) => o.kisiId))]);
-  return new Map(fazlalilar.map(({ satir, sayilan, fazlalar }) => {
+  return new Map(fazlalilar.map(({ satir, sayilan, fazlalar, istenen }) => {
     const onaylari = onaylar.filter((o) => o.satirId === satir.id);
     const acik = fazlalar.filter((f) => !fazlaOnayliMi(f, onaylari));
     const son = onaylari.at(-1);
     return [satir.id, {
       satir, sayilan, fazlalar, acik,
       ozet: {
-        istenen: String(Number(satir.miktar)), gerceklesen: String(topla(sayilan.map((k) => k.adet))), birim: birimler.get(satir.malzemeNo)?.birim ?? 'adet',
+        istenen: String(Number(istenen)), gerceklesen: String(topla(sayilan.map((k) => k.adet))), birim: birimler.get(satir.malzemeNo)?.birim ?? 'adet',
         fazla: String(topla(fazlalar.map((f) => f.fazla))), bildirilen: 0, durum: acik.length > 0 ? 'acik' : 'kabul',
         kabul: acik.length > 0 || son === undefined ? null : { kisiAd: kisiler.get(son.kisiId) ?? null, zaman: son.zaman, aciklama: son.aciklama },
       },
@@ -89,7 +92,7 @@ export async function satisFazlaAyrintisi(db: Db, satirId: number): Promise<Fazl
   const { satir } = f;
   const kart = (await malzemeOzetleri(db, [satir.malzemeNo])).get(satir.malzemeNo);
   const teslimler = f.fazlalar.flatMap((x) => (x.takvimId === null ? [] : [{
-    teslim: `${String(x.sira)}/${String(satir.teslimTakvimi.length)}`, istenen: String(x.siparis), gerceklesen: String(x.simdiki), fazla: String(x.fazla),
+    teslim: `${String(x.sira)}/${String(satir.teslimTakvimi.length)}`, istenen: String(x.hedef), gerceklesen: String(x.simdiki), fazla: String(x.fazla),
   }]));
   return {
     belgeNo: satir.siparisNo, kalemAdi: kart?.ad ?? null, firmaAd: (await firmaAdlari(db, [satir.firmaId])).get(satir.firmaId) ?? null, ozet: f.ozet,

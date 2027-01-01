@@ -52,7 +52,7 @@ export const etiketKaliteDegisimleri = (db: Db, baslangic: string): Promise<Etik
    )
    SELECT b.id::int AS "bakiyeId", p.lot_no AS "lotNo", b.malzeme_id AS "malzemeId", k.kod AS "konumKod", b.miktar::text AS miktar,
           b.kalite_durumu AS "kaliteDurumu", ${zamanMetni('d.z')} AS degisim,
-          (SELECT r.hatali_kaydi_id::int FROM stok_refakat_partisi r WHERE r.id = p.refakat_partisi_id AND ${REDDI_DURUYOR}) AS "reddedilenKayitId"
+          (SELECT r.hatali_kaydi_id::int FROM stok_refakat_partisi r WHERE r.id = p.refakat_partisi_id AND b.kalite_durumu = 'red' AND ${REDDI_DURUYOR}) AS "reddedilenKayitId"
      FROM d JOIN stok_bakiye b ON b.parti_id = d.parti_id AND b.konum_id = d.konum AND b.statu_id IS NOT DISTINCT FROM d.statu AND b.kalite_durumu = d.kalite
      JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
     WHERE b.miktar > 0
@@ -75,7 +75,7 @@ export const islemdeKalitesiDegisenler = (db: Db): Promise<Omit<EtiketKaliteDegi
       WHERE coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest') AND ${KENDI_KAGIDI_YOK}
      UNION ALL SELECT h.parti_id, h.kaynak_konum_id, h.kaynak_statu_id, h.kaynak_kalite_durumu, 1 FROM h WHERE h.kaynak_kalite_durumu IN ('karar_bekliyor', 'red'))
    SELECT b.id::int AS "bakiyeId", p.lot_no AS "lotNo", k.kod AS "konumKod", b.miktar::text AS miktar, b.kalite_durumu AS "kaliteDurumu",
-          (SELECT r.hatali_kaydi_id::int FROM stok_refakat_partisi r WHERE r.id = p.refakat_partisi_id AND ${REDDI_DURUYOR}) AS "reddedilenKayitId"
+          (SELECT r.hatali_kaydi_id::int FROM stok_refakat_partisi r WHERE r.id = p.refakat_partisi_id AND b.kalite_durumu = 'red' AND ${REDDI_DURUYOR}) AS "reddedilenKayitId"
      FROM (SELECT parti, konum, statu, kalite, min(sira) AS sira FROM y GROUP BY 1, 2, 3, 4) y
      JOIN stok_bakiye b ON b.parti_id = y.parti AND b.konum_id = y.konum AND b.statu_id IS NOT DISTINCT FROM y.statu AND b.kalite_durumu = y.kalite
      JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id

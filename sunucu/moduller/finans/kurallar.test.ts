@@ -302,6 +302,8 @@ test('302 a: satış formu siparişin iptal edilmemiş sevk işlerini iş başı
   ]);
   assert.deepEqual(satisSevkleri([satir(null, { kalemId: 41 }), satir(null, { kalemId: 42, adet: '3.0000' })]).map((s) => [s.id, s.kalemId, s.adet]), [[null, 41, '2.0000'], [null, 42, '3.0000']],
     'firmanın aldığı kalemler işsizdir ve ayrı satırdır');
+  assert.deepEqual(satisSevkleri([satir(null, { kalemId: 41, iadeYerine: 2 }), satir(5), satir(5, { kalemId: 43, iadeYerine: 1.5 }), satir(7, { iadeYerine: null })]).map((s) => s.iadeYerine), [2, 1.5, undefined],
+    '5818: müşteriden dönenin yerine giden adet yazar; işin öteki kalemindeki de');
   assert.deepEqual(satisSevkleri([]), []);
 });
 

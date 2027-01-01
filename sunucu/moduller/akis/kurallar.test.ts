@@ -513,6 +513,9 @@ describe('satış siparişi akışı (3429-1)', () => {
     assert.equal(siparisAsamasi('iptal', [kalem()], 'tam'), 'iptal');
     assert.equal(siparisAsamasi('kapandi', [kalem()], 'yok'), 'kapandi');
     assert.equal(siparisAsamasi('onayli', [kalem({ sevkEdilen: 2 })], 'tam'), 'faturalandi');
+    // 5818: kararı verilmemiş ya da yenisi gitmemiş iade varken fatura tam olsa da sipariş bitmiş görünmez.
+    const iadeli = (bekleyen: number, yerineBekleyen: number) => kalem({ sevkEdilen: 10, iade: { donen: 2, bekleyen, gonderilecek: 2 - bekleyen, yerineBekleyen, ek: 2 - bekleyen } });
+    assert.deepEqual([iadeli(2, 0), iadeli(0, 2), iadeli(0, 0)].map((k) => siparisAsamasi('onayli', [k], 'tam')), ['kismi-sevk', 'kismi-sevk', 'faturalandi']);
     assert.equal(siparisAsamasi('onayli', [kalem({ sevkEdilen: 10 }), kalem({ uretilir: false, miktar: 1, sevkEdilen: 1 })], 'yok'), 'sevk-tamam');
     assert.equal(siparisAsamasi('onayli', [kalem({ yolda: 1 })], 'kismi'), 'kismi-sevk');
     assert.equal(siparisAsamasi('onayli', [kalem({ uretilir: false })], 'yok'), 'onayli');

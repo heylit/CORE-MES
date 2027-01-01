@@ -5,6 +5,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { AYRILAN_REDDI, ayrilanReddiAciklamasi } from '../../red-paylari-kurallar.ts';
 import { TESLIM_SECIMI } from '../ortak/sorgular.ts';
 import type { TeslimHam } from '../teslim/sorgular.ts';
+import { BIRLIKTE_TUTULDU } from '../../hatali-pay-kurallar.ts';
 
 // 4620: üretim lotu = numaralı refakat partisi (lot_no dolu). Eski kartlar (lot_no boş) bu listeye girmez.
 export interface UretimLotuHam {
@@ -296,11 +297,12 @@ export const lotunHataliKaydi = async (db: Db, lotId: number): Promise<number | 
   (await db.tek<{ id: number | null }>('SELECT hatali_kaydi_id AS id FROM stok_refakat_partisi WHERE id = $1', [lotId]))?.id ?? null;
 // 5349: -H'deki payın ayrıldığı yer ve kalite, kalite başına ilki; bölünen -H'de zincirin başındaki ayırma. Kaynak ucu, zincirin dışından gelen ilk transferdir; ilk
 // satır ilk ayrılanındır, pay o an iki kaliteden alındıysa kötüsününki: dönen parça kararsız serbest kalmaz.
-export const hataliPayiKokeni = (db: Db, lotId: number): Promise<{ malzemeId: number; statuId: number | null; konumId: number; kalite: KaliteDurumu }[]> =>
+export const hataliPayiKokeni = (db: Db, lotId: number): Promise<{ malzemeId: number; statuId: number | null; konumId: number; kalite: KaliteDurumu; partiId: number; lotId: number | null; takilan: boolean }[]> =>
   db.sorgu(`WITH RECURSIVE z(id) AS (
       SELECT $1::int UNION SELECT r.bolunen_refakat_partisi_id FROM z JOIN stok_refakat_partisi r ON r.id = z.id WHERE r.bolunen_refakat_partisi_id IS NOT NULL),
     p AS (SELECT id FROM stok_parti WHERE refakat_partisi_id IN (SELECT id FROM z))
-    SELECT h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", h.kaynak_konum_id AS "konumId", h.kaynak_kalite_durumu AS kalite
+    SELECT h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", h.kaynak_konum_id AS "konumId", h.kaynak_kalite_durumu AS kalite, h.parti_id::int AS "partiId",
+           (SELECT k.refakat_partisi_id::int FROM stok_parti k WHERE k.id = h.parti_id) AS "lotId", coalesce(h.aciklama LIKE '%${BIRLIKTE_TUTULDU}', false) AS takilan
       FROM (SELECT DISTINCT ON (h.malzeme_id, h.hedef_statu_id, h.kaynak_kalite_durumu) h.* FROM stok_hareketi h WHERE h.tur = 'transfer' AND h.hedef_parti_id IN (SELECT id FROM p) AND h.parti_id NOT IN (SELECT id FROM p)
      ORDER BY h.malzeme_id, h.hedef_statu_id, h.kaynak_kalite_durumu, h.zaman, h.id) h
      ORDER BY h.zaman, array_position(ARRAY['red', 'karar_bekliyor', 'sartli', 'serbest'], h.kaynak_kalite_durumu), h.id`, [lotId]);
@@ -322,18 +324,20 @@ export const payiAyrilanKayitlar = async (db: Db, kayitIdler: readonly number[])
     `SELECT r.hatali_kaydi_id::int AS id FROM stok_refakat_partisi r
       WHERE r.hatali_kaydi_id = ANY($1::int[]) AND EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = r.id)`, [[...kayitIdler]])).map((x) => x.id);
 // 5717: hatalı kaydının payından serbestten çıkmış olan, malzeme ve hâl başına. ayrildi: pay hatalı parça ayrılırken kendi lotuna bütünüyle geçmiş.
-// kirmizi: reddedilince serbestten kırmızıya alınan. Şimdi duran kırmızıya bakılmaz: parça sonradan çıkmış olabilir.
-export interface AyrilanCikani { kayitId: number; malzemeId: number; statuId: number | null; ayrildi: boolean; kirmizi: string }
+// kirmizi: reddedilince serbestten kırmızıya alınan; lotunda: onun hatalı parçanın kendi lotuna geçeni. Şimdi duran kırmızıya bakılmaz: parça sonradan çıkmış olabilir.
+export interface AyrilanCikani { kayitId: number; malzemeId: number; statuId: number | null; ayrildi: boolean; kirmizi: string; lotunda: string }
 export const ayrilanReddiCikanlari = (db: Db, kayitIdler: readonly number[], malzemeIdler: readonly number[]): Promise<AyrilanCikani[]> =>
   kayitIdler.length === 0 || malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
     `WITH k AS (SELECT * FROM unnest($1::int[], $3::text[]) AS k(id, aciklama)),
       x AS (
-        SELECT k.id, h.malzeme_id, h.kaynak_statu_id AS statu_id, false AS ayrildi, h.miktar FROM k JOIN stok_hareketi h ON h.aciklama = k.aciklama
+        SELECT k.id, h.malzeme_id, h.kaynak_statu_id AS statu_id, false AS ayrildi, h.miktar,
+               EXISTS (SELECT 1 FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE p.id = h.hedef_parti_id AND r.hatali_kaydi_id = k.id) AS lotunda FROM k JOIN stok_hareketi h ON h.aciklama = k.aciklama
          WHERE h.malzeme_id = ANY($2::int[]) AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
         UNION ALL
-        SELECT k.id, h.malzeme_id, h.hedef_statu_id, true, 0 FROM k JOIN stok_refakat_partisi r ON r.hatali_kaydi_id = k.id JOIN stok_parti p ON p.refakat_partisi_id = r.id
+        SELECT k.id, h.malzeme_id, h.hedef_statu_id, true, 0, false FROM k JOIN stok_refakat_partisi r ON r.hatali_kaydi_id = k.id JOIN stok_parti p ON p.refakat_partisi_id = r.id
           JOIN stok_hareketi h ON h.hedef_parti_id = p.id AND h.aciklama <> k.aciklama WHERE p.malzeme_id = ANY($2::int[]))
-     SELECT id AS "kayitId", malzeme_id AS "malzemeId", statu_id AS "statuId", bool_or(ayrildi) AS ayrildi, sum(miktar)::text AS kirmizi FROM x GROUP BY 1, 2, 3`,
+     SELECT id AS "kayitId", malzeme_id AS "malzemeId", statu_id AS "statuId", bool_or(ayrildi) AS ayrildi, sum(miktar)::text AS kirmizi,
+            COALESCE(sum(miktar) FILTER (WHERE lotunda), 0)::text AS lotunda FROM x GROUP BY 1, 2, 3`,
     [[...kayitIdler], [...malzemeIdler], kayitIdler.map(ayrilanReddiAciklamasi)]);
 // 5736: verilenlerden, hatalı parçanın kendi lotunda olanlar.
 export const hatalininPartileri = async (db: Db, partiIdler: readonly number[]): Promise<number[]> => (partiIdler.length === 0 ? [] : (await db.sorgu<{ id: number }>(
@@ -376,7 +380,7 @@ export const hataliPayYerleri = (db: Db, kayitIdler: readonly number[]): Promise
 // Reddedilmiş ve kendi lotunda duran payı bu konumda olan kayıtlar.
 export const konumdakiRedKayitlar = async (db: Db, konumId: number): Promise<number[]> => (await db.sorgu<{ id: number }>(
   `SELECT DISTINCT r.hatali_kaydi_id::int AS id FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
-    WHERE b.konum_id = $1 AND b.miktar > 0 AND b.kalite_durumu = 'red' AND r.kalite_karari = 'red' AND r.hatali_kaydi_id IS NOT NULL ORDER BY 1`, [konumId])).map((x) => x.id);
+    WHERE b.konum_id = $1 AND p.malzeme_id = r.malzeme_id AND b.miktar > 0 AND b.kalite_durumu = 'red' AND r.kalite_karari = 'red' AND r.hatali_kaydi_id IS NOT NULL ORDER BY 1`, [konumId])).map((x) => x.id);
 // Lotun, kararından sonra yola çıkmış ve alınmamış teslimleri (kararTeslimKimligi).
 export const kararYoldakiTeslimler = (db: Db, kayitId: number, lotId: number): Promise<TeslimHam[]> =>
   db.sorgu(`${TESLIM_SECIMI} WHERE t.durum = 'yolda' AND starts_with(t.kaynak_kimligi, 'karar:' || $1::int || ':')
@@ -386,7 +390,8 @@ export const reworkLotuBul = async (db: Db, kayitId: number): Promise<number | n
       WHERE r.hatali_kaydi_id = $1 ORDER BY s.id LIMIT 1`, [kayitId]))?.id ?? null;
 // Kararlı kaydın parçası: kararın açtığı son teslim ile parçayı taşıyan lotun (reworkte -W, redde -H) durduğu yer. Kabulde -H boştur, yer yoktur.
 // 5678: lotun (r) kırmızısından parça bırakıldı: uygunsuzluk serbest ya da şartlı bıraktı. Sonradan yeniden kırmızı olsa da hatalı kaydın reddi değildir.
-export const REDDI_BOZULDU = `EXISTS (SELECT 1 FROM stok_hareketi q JOIN stok_parti qp ON qp.id = q.parti_id WHERE qp.refakat_partisi_id = r.id
+// Parçaya takılan malzemenin sökülüp bırakılması kaydın reddini bozmaz (5713).
+export const REDDI_BOZULDU = `EXISTS (SELECT 1 FROM stok_hareketi q JOIN stok_parti qp ON qp.id = q.parti_id WHERE qp.refakat_partisi_id = r.id AND qp.malzeme_id = r.malzeme_id
               AND q.kaynak_kalite_durumu = 'red' AND q.hedef_konum_id IS NOT NULL AND q.hedef_kalite_durumu IS DISTINCT FROM 'red')`;
 export interface KararSonrasiYer {
   kayitId: number; konumAd: string | null; istasyonId: number | null; teslimNo: string | null; teslimId: number | null; reddiBozuldu: boolean; teslimDurumu: string | null; hedefAd: string | null; hedefIstasyonId: number | null; kaynakAd: string | null; kaynakIstasyonId: number | null;
@@ -399,7 +404,7 @@ export const kararSonrasiYerler = (db: Db, kayitIdler: readonly number[]): Promi
        LEFT JOIN LATERAL (SELECT w.id, w.uretim_emri_id FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi w ON w.id = s.alt_refakat_partisi_id
           WHERE s.ust_refakat_partisi_id = r.id AND s.tur = 'rework' ORDER BY s.id LIMIT 1) w ON true
        LEFT JOIN LATERAL (SELECT b.konum_id FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id AND b.miktar > 0
-          WHERE p.refakat_partisi_id = COALESCE(w.id, r.id) ORDER BY b.id LIMIT 1) y ON true
+          WHERE p.refakat_partisi_id = COALESCE(w.id, r.id) ORDER BY p.malzeme_id = r.malzeme_id DESC, b.id LIMIT 1) y ON true
        LEFT JOIN stok_konum k ON k.id = y.konum_id
        LEFT JOIN LATERAL (SELECT x.id, x.no, x.durum, x.hedef_konum_id, x.kaynak_konum_id FROM stok_teslim x
           WHERE x.uretim_emri_id IN (r.uretim_emri_id, w.uretim_emri_id) AND x.durum IN ('yolda', 'teslim') AND starts_with(x.kaynak_kimligi, 'karar:' || r.hatali_kaydi_id || ':') ORDER BY x.id DESC LIMIT 1) t ON true
@@ -454,6 +459,22 @@ export const konumdakiEmirLotlari = async (db: Db, emirler: number[], konumId: n
         AND EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id
                      WHERE p.refakat_partisi_id = r.id AND ($2::int IS NULL OR b.konum_id = $2) AND b.miktar > 0)
       ORDER BY r.id`, [emirler, konumId])).map((r) => r.id);
+// Emirlerin kendi üretim lotlarında bu hâlde duran, her yerde; toplam her kalitede, hatalı lotu (-H) da içinde.
+export const emrinLotundaSerbest = async (db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<string> =>
+  (await db.tek<{ m: string }>(`SELECT COALESCE(sum(b.miktar), 0)::text AS m
+              FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+             WHERE b.malzeme_id = $1 AND b.statu_id = $2 AND b.kalite_durumu = 'serbest' AND b.miktar > 0 AND r.lot_no IS NOT NULL AND r.uretim_emri_id = $3`, [malzemeId, statuId, uretimEmriId]))!.m;
+// konumdakiEmirLotlari'nın her yerdeki biçimi.
+export const emirlerinDoluLotlari = async (db: Db, emirler: number[]): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `SELECT r.id FROM stok_refakat_partisi r
+      WHERE r.uretim_emri_id = ANY($1::int[]) AND r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.hatali_kaydi_id IS NULL
+        AND EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id WHERE p.refakat_partisi_id = r.id AND b.miktar > 0)
+      ORDER BY r.id`, [emirler])).map((r) => r.id);
+// Lotun bu konumda duran bütün parçası, kalitesi ne olursa olsun.
+export const konumdakiLotMiktarlari = (db: Db, lotlar: number[], konumId: number): Promise<{ id: number; miktar: string }[]> =>
+  db.sorgu(`SELECT p.refakat_partisi_id::int AS id, sum(b.miktar)::text AS miktar FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id
+             WHERE p.refakat_partisi_id = ANY($1::bigint[]) AND b.konum_id = $2 AND b.miktar > 0 GROUP BY 1`, [lotlar, konumId]);
 
 // ---- D6: elle birleştirme ------------------------------------------------------------------------------------------------------
 // Kilitsiz okuma: çağıran kökleri ve lotları önceden kilitler (kök artan, lot artan). toplamaId kökün doğduğu hazırlık listesi.

@@ -253,6 +253,9 @@ const ELLE_TANIMLI_TURLER = {
   'malzemeler.degisiklik-talebi-onaylandi': { baslik: 'Malzeme kartı değişiklik talebin onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: false } },
   'malzemeler.degisiklik-talebi-reddedildi': { baslik: 'Malzeme kartı değişiklik talebin reddedildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: false } },
   'siparisler.siparis-onayi-geri-alindi': { baslik: 'Açtığın siparişin onayı geri alındı', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: false } },
+  // 5818: siparişten dönen parça için siparişi açanın kararı beklenir; bütün iadelerin kararı verilince ya da iade kalkınca siparişler kapatır.
+  'siparisler.iade-karari-bekliyor': { baslik: 'Siparişten dönen parça karar bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: false } },
+  'siparisler.iade-yerine-gonderim-dustu': { baslik: 'Dönen parça müşteriye geri gönderildi', onem: 'bilgi', alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: false } },
   'siparisler.teklif-reddedildi': { baslik: 'Verdiğin teklif reddedildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.oneri-onaylandi': { baslik: 'Satın alma önerin onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.oneri-reddedildi': { baslik: 'Satın alma önerin reddedildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
@@ -666,6 +669,7 @@ const KAYDA_BAGLI_TURLER: readonly string[] = [
   'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi', 'finans.onaylandi', 'finans.reddedildi', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
   'stok.teslim-yolda', 'stok.teslim-alindi', 'stok.teslim-reddedildi', 'stok.istek-hazir', 'stok.istek-teslim-edildi', 'stok.araba-devralindi',
   'malzemeler.degisiklik-talebi-onaylandi', 'malzemeler.degisiklik-talebi-reddedildi', 'siparisler.siparis-onayi-geri-alindi', 'siparisler.teklif-reddedildi',
+  'siparisler.iade-karari-bekliyor', 'siparisler.iade-yerine-gonderim-dustu',
   'satin-alma.oneri-onaylandi', 'satin-alma.oneri-reddedildi', 'stok.istek-reddedildi',
   'idari-isler.talep-reddedildi', 'idari-isler.arac-talebi-onaylandi', 'idari-isler.arac-talebi-reddedildi', 'ortak-dosyalar.silme-onaylandi',
   'ortak-dosyalar.silme-reddedildi', 'kalite-merkezi.degerlendirme-onaylandi', 'kalite-merkezi.degerlendirme-geri-gonderildi', 'kalite-merkezi.muafiyet-onaylandi',

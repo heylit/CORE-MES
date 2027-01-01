@@ -14,10 +14,14 @@ describe('5401 birleşen dallarda önceki adımın kararı (gerçek PostgreSQL)'
   };
   const karar = async (x: Dizi, op: number, ne: 'onay' | 'ret'): Promise<void> => { const isEmriId = await adimi(x, op); await tx((db) => kararliSayimiSonuclandir(db, yonetici(), x.id, ne, isEmriId)); };
   // A dalı parça başına 5, B dalı 2 birim malzemedendir. A'nın 5 parçasından 3'ü, B'ninkinden 2'si kararını bekler; bütün adımlar açıktır.
-  const ac = async (...sonrakiler: DalAdimi[]): Promise<Dizi> => {
+  const bos = async (...sonrakiler: DalAdimi[]): Promise<Dizi> => {
     const adimlar: DalAdimi[] = [{ op: 10, dal: 'A', oncul: [], ham: '5' }, { op: 30, dal: 'B', oncul: [], ikinci: '2' }, ...sonrakiler].sort((a, b) => a.op - b.op);
     const x = await kur({ adet: 5, stok: '25', adimlar });
     for (const a of adimlar) { const isEmriId = await adimi(x, a.op); await tx((db) => emirBaslat(db, kim('operator'), x.id, undefined, undefined, isEmriId)); }
+    return x;
+  };
+  const ac = async (...sonrakiler: DalAdimi[]): Promise<Dizi> => {
+    const x = await bos(...sonrakiler);
     await say(x, 10, 2);
     await say(x, 10, 3, true);
     await say(x, 30, 3);
@@ -51,6 +55,19 @@ describe('5401 birleşen dallarda önceki adımın kararı (gerçek PostgreSQL)'
       assert.deepEqual((await nerede(x)).urun, ikinciden);
     });
   }
+  // Ürün iki dalın parçası gelmeden sayılmıştır. İki dalın reddi aynı ürünlere düşer: sonra reddedilen parça onları kırmızı bırakır, sağlam ürün kırmızı olmaz.
+  for (const [ad, ilk, son] of [['A dalı', 10, 30], ['B dalı', 30, 10]] as const) test(`iki dalda da ret, ürün önce sayılmış, önce ${ad}`, async () => {
+    const x = await bos({ op: 50, oncul: [10, 30] });
+    await say(x, 50, 4);
+    for (const [op, urun] of [[ilk, [2, 0, 2]], [son, [2, 0, 2]]] as const) {
+      await say(x, op, 2, true);
+      await karar(x, op, 'ret');
+      assert.deepEqual((await nerede(x)).urun, urun);
+    }
+    for (const op of [10, 30]) await say(x, op, 3);
+    await say(x, 50, 1);
+    assert.deepEqual(await nerede(x), { a: HIC, b: HIC, ara: HIC, urun: [3, 0, 2] });
+  });
   test('G40: birleşmeden sonra bir adım daha varsa karar parçayı birleşme adımında da son üründe de bulur', async () => {
     const x = await ac({ op: 20, dal: 'A', oncul: [10] }, { op: 50, oncul: [20, 30] }, { op: 60, oncul: [50] });
     await say(x, 20, 5);

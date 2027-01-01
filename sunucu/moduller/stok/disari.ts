@@ -92,8 +92,9 @@ export const emirlerinGecerliLotlari = async (db: Db, emirIdler: readonly number
 // Bağı `sunucu/kablolama.ts` kurar; yetkiyi çağıran korur.
 export const lotunEmri = async (db: Db, lotNo: string): Promise<number | null> => (await sorgular.lotNoylaParti(db, lotNo))?.uretimEmriId ?? null;
 // Satır verilirse (320 a) yalnız o bakiyeler çevrilir; `enCok` verilirse (KM-11 a) bakiyeler sırayla o toplama kadar; `karantinadanBirak` sonucunun `hedefKonumId`, `statuId`, `kaliteDurumu`, `miktar` alanları verilir.
-export const partiKaliteDurumuYap = (db: Db, kisiId: number, g: Parameters<typeof servis.partiKaliteDurumuYap>[2]) =>
-  servis.kaliteAkisinda(db, kisiId, () => servis.partiKaliteDurumuYap(db, kisiId, g));
+// araAdim: aynı parçanın kalitesi hemen ardından yine değişir; istasyondaki eksi onunla kapatılmaz.
+export const partiKaliteDurumuYap = (db: Db, kisiId: number, { araAdim, ...g }: Parameters<typeof servis.partiKaliteDurumuYap>[2] & { araAdim?: boolean }) =>
+  servis.kaliteAkisinda(db, kisiId, () => servis.partiKaliteDurumuYap(db, kisiId, g), { araAdim });
 // Denetim #15: karantinadaki partiyi serbest bırakma yalnız Kalite Merkezi'nin kararıyla; yetkiyi çağıran korur.
 // KM-11 a (kart 1848): NCR'nin parça nosu partinin malzemesiyle eşlenir; yetki denetlemez.
 export const partilerinMalzemeleri = (db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> => servis.partilerinMalzemeleri(db, partiIdler);
@@ -108,6 +109,9 @@ export const lotlarinRedPaylari = (db: Db, partiIdler: readonly number[]): Promi
 // 5398: lotların kırmızı parçasından yapılmış ya da onu almış lotlar.
 export { birakilanUrunuAyir, kirmizidanYapilanLotlar, urunuBekleyenIsler } from './servis/kirmizi-soyu.ts';
 export const birakilacakHaller = (...g: Parameters<typeof servis.birakilacakHaller>): ReturnType<typeof servis.birakilacakHaller> => servis.birakilacakHaller(...g);
+// 5754: kabulle kapanan eksinin şartı yazılamayan ürünü; karar bütün yazmalarından sonra bir kez okunur.
+export const kapanisUyarilariAl = (db: Db): string[] => servis.kapanisUyarilariAl(db);
+const uyariyla = (db: Db, uyari: string | null): string | null => [uyari, ...kapanisUyarilariAl(db)].filter((u) => u !== null).join(' ') || null;
 export const uygunsuzluktanBirak = (...g: Parameters<typeof servis.uygunsuzluktanBirak>): ReturnType<typeof servis.uygunsuzluktanBirak> =>
   akistan(g[0], 'kalite', () => servis.uygunsuzluktanBirak(...g));
 // 5399: defterdeki hareketlerinden uygunsuzluğun kendi ayırdığı (kapanışta bırakılan eksi); lotlarda ayrılmadan kalan; yazılışı farklı aynı lot no.
@@ -139,6 +143,8 @@ export type { GirisKontroluSatiri, GirisKontroluSonucu } from './servis.ts';
 export { yenidenGirisMetinleri } from './servis/yeniden-giris.ts';
 // 4892: müşteri iadesinin müşterisi, nedeni ve geldiği sevk (giriş kontrolü gösterir); kabul ve düzeltme olayını Kalite Merkezi dinler.
 export const iadeSatirlari = (db: Db, satirIdler: readonly number[]) => servis.iadeSatirlari(db, satirIdler);
+// 5818: verilen kartların müşteri iadeleri, geldikleri sevkin sipariş kalemiyle; yetkiyi çağıran korur.
+export { siparisIadeleri } from './servis/iade-siparisi.ts';
 export const musteriIadesiDinle = (d: servis.MusteriIadesiDinleyicisi | null): void => servis.musteriIadesiDinleyicisiKaydet(d);
 export const partilerinIadeSatirlari = (db: Db, partiIdler: readonly number[]) => servis.partilerinIadeSatirlari(db, partiIdler);
 // Kararı bitmemiş iade lotları; karantinadan elle çıkış onları almaz.
@@ -471,7 +477,7 @@ export async function karantinaKarari(db: Db, g: servis.KarantinaKarariIstegi): 
   return {
     ...sonuc,
     ilerlet: {
-      yerineKoy: (d) => akistan(d, 'kalite', () => ilerlet.yerineKoy(d)), yolla: (d, y) => servis.kaliteAkisinda(d, g.kisiId, () => ilerlet.yolla(d, y)), 
+      yerineKoy: (d) => akistan(d, 'kalite', () => ilerlet.yerineKoy(d)), yolla: (d, y) => servis.kaliteAkisinda(d, g.kisiId, () => ilerlet.yolla(d, y)).then((s) => [s, ...kapanisUyarilariAl(d)].filter((x) => x !== null).join(' · ') || null),
       hurdaya: async (d) => {
         await akistan(d, 'kalite', () => ailedeEksileriKapat(d, g.kisiId, [g.uretimEmriId]));
         return ilerlet.hurdaya(d);
@@ -490,7 +496,7 @@ export type { AyrilabilirParca } from './servis.ts';
 export const ayrilanBekleyenPartiMi = (db: Db, partiId: number): Promise<boolean> => servis.ayrilanBekleyenPartiMi(db, partiId);
 export const ayrilabilirParca = (db: Db, g: servis.OlcumAyirmasiIstegi, kalite?: KaliteDurumu): ReturnType<typeof servis.ayrilabilirParca> => servis.ayrilabilirParca(db, g, kalite);
 export const parcaKalitesiniCevir = (db: Db, g: servis.ParcaKalitesiIstegi): ReturnType<typeof servis.parcaKalitesiniCevir> => servis.kaliteAkisinda(db, g.kisiId, () => servis.parcaKalitesiniCevir(db, g));
-export const ayrilanOnayiniYansit = (db: Db, g: servis.AyrilanOnayi): ReturnType<typeof servis.ayrilanOnayiniYansit> => servis.kaliteAkisinda(db, g.kisiId, () => servis.ayrilanOnayiniYansit(db, g));
+export const ayrilanOnayiniYansit = (db: Db, g: servis.AyrilanOnayi): ReturnType<typeof servis.ayrilanOnayiniYansit> => servis.kaliteAkisinda(db, g.kisiId, () => servis.ayrilanOnayiniYansit(db, g)).then((s) => ({ ...s, uyari: uyariyla(db, s.uyari) }));
 // 5383: adımın kararını bekleyen parçasını tutan uygunsuzluklar (kimlik); salt okur.
 export const bekleyeniTutanUygunsuzluklar = (db: Db, uretimEmriId: number, isEmriId: number): Promise<string[]> => servis.bekleyeniTutanUygunsuzluklar(db, uretimEmriId, isEmriId);
 // Kalite Merkezi'nin yazdığı kararın başlıkları; kırmızı parçanın nedeni açıklamanın bu başlığından tanınır.
@@ -525,7 +531,7 @@ export const istasyonLotKarari = (db: Db, g: servis.IstasyonLotKarari): Promise<
 export const lotStoktaIzleniyorMu = (db: Db, g: Parameters<typeof servis.lotStoktaIzleniyorMu>[1]): Promise<boolean> => servis.lotStoktaIzleniyorMu(db, g);
 export const lotunDurani = (db: Db, g: Parameters<typeof servis.lotunDurani>[1]): Promise<number | null> => servis.lotunDurani(db, g);
 export const yenidenSunulanLotuKabulEt = (db: Db, g: servis.YenidenKabul): Promise<{ serbest: string; uyari: string | null }> =>
-  servis.kaliteAkisinda(db, g.kisiId, () => servis.yenidenSunulanLotuKabulEt(db, g), (s) => ({ uretimEmriId: g.uretimEmriId, kalkan: s.kalkan })).then(({ serbest, uyari }) => ({ serbest, uyari }));
+  servis.kaliteAkisinda(db, g.kisiId, () => servis.yenidenSunulanLotuKabulEt(db, g), { kabul: (s) => ({ uretimEmriId: g.uretimEmriId, kalkan: s.kalkan }) }).then(({ serbest, uyari }) => ({ serbest, uyari: uyariyla(db, uyari) }));
 // 5572: kabul edilmiş ama parçası kırmızı kalmış lotun bugün yeniden kabulle kalkacak parçası. Yalnız okur.
 export const yenidenKabulDurumu = (db: Db, g: Parameters<typeof servis.yenidenKabulDurumu>[1]): Promise<{ kalkacak: number; engel: string | null }> => servis.yenidenKabulDurumu(db, g);
 export const istasyondanTeslimEdilen = (db: Db, g: { uretimEmriId: number; istasyonId: number }): Promise<string | null> => servis.istasyondanTeslimEdilen(db, g);

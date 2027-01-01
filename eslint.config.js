@@ -30,6 +30,7 @@ const ZODSUZ = [
   'gkk-sonucu',
   'hata',
   'iade-beklentisi',
+  'iade-yerine-emri',
   'ik-motor/arayuz',
   'ik-motor/bicim',
   'ik-motor/motor',

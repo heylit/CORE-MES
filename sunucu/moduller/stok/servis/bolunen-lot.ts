@@ -8,13 +8,14 @@ import {
   adimdakiPay, type BolmeLotSecimi, bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinKatildigi, emirNolari, emirMalzemeIhtiyaci, emrinBirlesmisKollari, hataliKararlariGetir, hataliKolKararlari, type IsinHatalilari, isinHatalilari, uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import { bolunebilenler, enEskiden, kirmizisiDusulenler, kirmiziylaPaylar, type LotSatiri, type LotSecimi, secimTutuyor } from '../bolunen-lot-kurallar.ts';
+import { YUVARLAMA } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
 import { hurdaLotuMu, karantinaLotuMu, sonrakiEk } from '../uretim-lotu-kurallar.ts';
 import { cozumKapsaminda, hesapKapsaminda } from './adim-okumasi.ts';
 import { birimPaylariOku, tamBolunenler } from './elle-payi.ts';
-import { lotlaEksiyiKapat } from './eksi-kapat.ts';
+import { kararVerilenleEksiyiKapat, lotlaEksiyiKapat } from './eksi-kapat.ts';
 import { ailedeEksileriKapat } from './kardes-kapanisi.ts';
 import { akistan, karariCikanlariAl, siraliKilitle } from './ortak.ts';
 import { adimGirdiPayi, adimStatusu, degismeyenParca, statuler, ustPayiniGecir } from './uretim.ts';
@@ -97,10 +98,11 @@ async function partileriHesapla(db: Db, uretimEmriId: number): Promise<Parti[]> 
   return partiler;
 }
 
-// Partinin lotlarına geçen ile 5719: hatalı ayrılan parça. O parça partinin ihtiyacındadır ama payını partinin lotundan geçmeden almıştır; sayılmazsa
-// parti, üst işin sonradan kabul edilen parçasını eksiği sanır. Partinin kendi lotundan ayrılan zaten lotuna geçendedir.
+// Partinin lotlarına geçen ile lotuna geçmeden aldığı: üst işin lotunda dururken saydığı (5795) ve hatalı ayrılan parça (5719). O parça partinin
+// ihtiyacındadır; sayılmazsa parti, üst işin sonradan kabul edilen parçasını eksiği sanır. Partinin kendi lotundan ayrılan zaten lotuna geçendedir.
 async function partininAldigi(db: Db, soyu: readonly number[], gereken: ReadonlyMap<string, Gereken>): Promise<Map<string, bigint>> {
   const gecen = new Map((await sorgular.lotlaraGecen(db, soyu)).map((x) => [anahtar(x), binde(x.miktar)]));
+  for (const x of await sorgular.baskaLottanIslenen(db, soyu)) gecen.set(anahtar(x), (gecen.get(anahtar(x)) ?? 0n) + binde(x.miktar));
   const kararlar = new Map((await hataliKararlariGetir(db, soyu)).filter((h) => soyu.includes(h.uretimEmriId) && h.karar !== 'rework').map((h) => [h.id, h]));
   for (const k of await sorgular.ayrilanPayKaynaklari(db, [...kararlar.keys()])) {
     const h = kararlar.get(k.kayitId)!, g = gereken.get(anahtar(k));
@@ -247,7 +249,9 @@ async function payGruplari(db: Db, uretimEmriId: number, partiler: readonly Part
     const parca = g ?? (tam(malzemeId) ? { miktar: 1000n, adet: 1 } : null);
     const kabulEden = sinir === null || sinir.kabul === null ? -1 : partiler.findIndex((p) => p.soyu.includes(sinir.kabul!.uretimEmriId));
     // 5726: partinin kendi lotunda kalkan zaten onundur; üst işten yalnız üst işin lotunda kalkanı alır.
-    const usttenKalkan = kabulEden < 0 ? 0 : Math.floor(sinir!.kabul!.kalkan.reduce((t, x) => (partiler[kabulEden]!.soyu.includes(x.emirId) ? t : t + x.adet), 0) + 0.05);
+    // 5753: kalkan kilodan adede çevrilmiştir; küçük parçada birkaç binde, bir parçanın onda birini geçer.
+    const artik = parca === null ? 0.05 : Math.min(0.45, Math.max(0.05, Number(YUVARLAMA) * parca.adet / Number(parca.miktar)));
+    const usttenKalkan = kabulEden < 0 ? 0 : Math.floor(sinir!.kabul!.kalkan.reduce((t, x) => (partiler[kabulEden]!.soyu.includes(x.emirId) ? t : t + x.adet), 0) + artik);
     const yeniler = sinir?.yeniler, kirmizisi = kirmizi.get(a) ?? 0n;
     const alanlar = partiler.map((p) => ({ kalan: kalanPay(p, a), adet: p.adet, eski: yeniler?.includes(p.emirId) === false }));
     return {
@@ -468,9 +472,20 @@ export async function lotunPaylariniAyir(db: Db, kisiId: number, partiIdler: rea
 
 // Kalite kararı: karar bekleyen ya da kırmızı satırı azalan lotun işi, aynı işlemde partilerinin payını ayırır.
 // kabul: reddedilmiş lotu yeniden kabul eden işin serbest bıraktığı; önce onun payıdır.
-export const kaliteAkisinda = <T>(db: Db, kisiId: number, yaz: () => Promise<T>, kabul?: (sonuc: T) => LotKabulu): Promise<T> => akistan(db, 'kalite', async () => {
+export const kaliteAkisinda = <T>(db: Db, kisiId: number, yaz: () => Promise<T>, g: { kabul?: (sonuc: T) => LotKabulu; araAdim?: boolean } = {}): Promise<T> => akistan(db, 'kalite', async () => {
   const sonuc = await yaz();
   const partiler = karariCikanlariAl(db);
-  if (partiler.length > 0) await lotunPaylariniAyir(db, kisiId, partiler, kabul?.(sonuc) ?? null);
+  if (partiler.length > 0) {
+    await lotunPaylariniAyir(db, kisiId, partiler, g.kabul?.(sonuc) ?? null);
+    const uyarilar = g.araAdim === true ? [] : await kararVerilenleEksiyiKapat(db, kisiId, partiler);
+    if (uyarilar.length > 0) kapanisUyarilari.set(db, [...kapanisUyarilari.get(db) ?? [], ...uyarilar]);
+  }
   return sonuc;
 });
+// Kapanışın uyarıları kararın kendi cevabına buradan eklenir; okunan silinir.
+const kapanisUyarilari = new WeakMap<Db, string[]>();
+export function kapanisUyarilariAl(db: Db): string[] {
+  const uyarilar = kapanisUyarilari.get(db) ?? [];
+  kapanisUyarilari.delete(db);
+  return uyarilar;
+}

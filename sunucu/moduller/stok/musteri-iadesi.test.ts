@@ -571,8 +571,9 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     const izler = await o().vt.tx((db) => sevkIzleri(db, [
       { anahtar: 1, kalemId, isId: null, uretimEmriId: null }, { anahtar: 2, kalemId: null, isId, uretimEmriId: null }, { anahtar: 3, kalemId: null, isId: null, uretimEmriId: null },
     ]));
+    const satisSatirId = await tek('SELECT satis_siparis_satiri_id AS id FROM sevkiyat_bekleyen WHERE id = $1', [kalemId]);
     assert.deepEqual([izler.get(1), izler.get(2), izler.has(3)],
-      [{ firmaIdler: [firmaId], belgeNo: 'ORN-IRS-77', siparisNo }, { firmaIdler: [firmaId], belgeNo: 'ORN-IRS-77', siparisNo: null }, false]);
+      [{ firmaIdler: [firmaId], belgeNo: 'ORN-IRS-77', siparisNo, satisSatirId, satisTakvimId: null, emirId: null }, { firmaIdler: [firmaId], belgeNo: 'ORN-IRS-77', siparisNo: null, satisSatirId: null, satisTakvimId: null, emirId: null }, false]);
     assert.equal((await sevkler(m))[0]?.irsaliyeNo, 'ORN-IRS-77');
   });
 

@@ -169,6 +169,8 @@ export const fazlaSevkSatiri = z.object({
   satirId: z.number().int(), takvimId: z.number().int().nullable(), siparisNo: z.string(), kalemSira: z.number().int(),
   teslimSira: z.number().int().nullable(), teslimSayisi: z.number().int(), birim: z.string().nullable(),
   siparis: z.number(), onceki: z.number(), simdiki: z.number(), satirdaSayilan: z.number(), fazla: z.number(),
+  // 5818: siparişin üstüne, iadenin yerine gidecek adet; ve kararı verilmemiş iade. Yoksa alan yoktur.
+  iadeYerine: z.number().positive().optional(), bekleyenIade: z.number().positive().optional(),
 });
 export const fazlaSevkAyrintisi = z.object({ fazlaSevk: z.array(fazlaSevkSatiri).min(1) });
 // Onay görülen fazlaya bağlıdır: sunucu yazarken yeniden hesaplar, fazla büyüdüyse yeniden sorar.

@@ -471,7 +471,7 @@ test('4819: artanFazlalar yalnız bu komutun artırdığı fazlayı verir; önce
   const takvimsiz = { miktar: '10', takvim: [] };
   const k = (id: number, adet: number, takvimId: number | null = null) => ({ id, adet, takvimId });
   assert.deepEqual(artanFazlalar(takvimsiz, [k(1, 6), k(2, 6)], new Set([2])),
-    [{ takvimId: null, sira: null, fazla: 2, siparis: 10, onceki: 6, simdiki: 6, satirdaSayilan: 0, sayilanlar: [1, 2], simdikiler: [2] }]);
+    [{ takvimId: null, sira: null, fazla: 2, siparis: 10, hedef: 10, onceki: 6, simdiki: 6, satirdaSayilan: 0, sayilanlar: [1, 2], simdikiler: [2] }]);
   assert.deepEqual(ozet(artanFazlalar(takvimsiz, [k(1, 6), k(2, 4)], new Set([2]))), [], 'tam sipariş');
   assert.deepEqual(ozet(artanFazlalar(takvimsiz, [k(1, 12), k(2, 1)], new Set([2]))), [[null, 10, 12, 1, 3, 0]], 'eski fazlanın üstüne gelen');
   assert.deepEqual(ozet(artanFazlalar(takvimsiz, [k(1, 5.0001), k(2, 5)], new Set([2]))), [[null, 10, 5.0001, 5, 0.0001, 0]], 'dört basamak');
@@ -480,6 +480,8 @@ test('4819: artanFazlalar yalnız bu komutun artırdığı fazlayı verir; önce
   assert.deepEqual(ozet(artanFazlalar(takvimli, [k(1, 6, 1), k(2, 4, null)], new Set([1, 2]))), [[1, 4, 0, 6, 2, 0]], 'kalem aşımı satırınkinden büyük değilse bir kez');
   assert.deepEqual(ozet(artanFazlalar(takvimli, [k(1, 6, 1), k(2, 5, null)], new Set([1, 2]))), [[1, 4, 0, 6, 2, 0]], 'toplam 11: ikisi satırda sayıldı');
   assert.deepEqual(ozet(artanFazlalar(takvimli, [k(1, 6, 1), k(2, 6, null)], new Set([1, 2]))), [[1, 4, 0, 6, 2, 0], [null, 9, 0, 12, 1, 2]]);
+  // 5818: iadenin yerine gidecek 2 adetle hedef 12'dir; sipariş adedi 10 olarak kalır.
+  assert.deepEqual(artanFazlalar({ miktar: '12', takvim: [] }, [k(1, 7), k(2, 6)], new Set([2]), takvimsiz).map((f) => [f.siparis, f.hedef, f.fazla]), [[10, 12, 1]]);
 });
 
 test('4819: onay, görülen fazla ve sayılan kalemler için geçerlidir; büyüyen fazla, yeni kalem ve değişen sipariş adedi kapsam dışı', () => {

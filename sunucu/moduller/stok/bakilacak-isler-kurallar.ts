@@ -1,6 +1,6 @@
 import type { BakilacakIs, BakilacakIsNedeni } from '#paylasilan/sozlesme/stok.ts';
 import type { EksikDal } from '../uretim-emirleri/disari.ts';
-import type { IsEksisi, DonusAkisi, DonusHareketi, DuranKirmizi, EksikTeslim, GecenIs, GecenIsYeri, GirmeyenUrun, IslemeyenLot, KarisanIs } from './sorgular/bakilacak-isler/sorgular.ts';
+import type { IsEksisi, DonusAkisi, DonusHareketi, DuranKirmizi, EksikTeslim, GecenIs, GecenIsYeri, GirmeyenUrun, IslemeyenLot, KarisanIs, KirmizisizUrun } from './sorgular/bakilacak-isler/sorgular.ts';
 
 // 5515: hesabın satırlarından ekranın satırları. Miktar her zaman "en çok"tur; bilinmiyorsa null kalır.
 type Satir = Omit<BakilacakIs, 'emirNo' | 'birim' | 'once'>;
@@ -145,6 +145,12 @@ export const atlananSatirlari = (kirmizilar: readonly DuranKirmizi[], eksiler: r
     anahtar: `atlanan-kirmizi-${String(e.emirId)}-${String(e.statuId)}`, neden: 'atlanan-kirmizi', emirId: e.emirId, opNo: e.opNo, miktar: String(miktar / 1000), malzemeId: e.malzemeId, sevkEdildi: false, elde: true,
     ayrinti: [`Lot ${adlar((k) => k.lotlar)}, kırmızı parçanın durduğu yer ${adlar((k) => k.yerler)}`, 'Sevk edildiyse kalite değerlendirsin', 'Satır, işin serbest parçası kalmayınca ya da istasyondaki kırmızı kayıt hurdaya ayrılınca kalkar'],
   }];
+});
+
+// 5771: istasyonda kırmızı kalmamıştır; ürün kırmızıya alınana kadar durur.
+export const kirmizisizUrunSatiri = (u: KirmizisizUrun): Satir => ({
+  anahtar: `atlanan-kirmizi-${String(u.emirId)}-urun`, neden: 'atlanan-kirmizi', emirId: u.emirId, opNo: null, miktar: u.miktar, malzemeId: null, sevkEdildi: false, elde: true,
+  ayrinti: [...(u.lotlar.length === 0 ? [] : [`Ürünün lotu ${u.lotlar.join(', ')}`]), 'Ürün, reddedilmiş parça teslim alınırken sevke ayrılmış ya da stoktan çıkmıştı; kırmızıya alınamadı', 'Sevk edildiyse kalite değerlendirsin'],
 });
 
 export const eksikDalSatiri = (d: EksikDal & { engel: string | null }): Satir => ({

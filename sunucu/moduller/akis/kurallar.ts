@@ -1,4 +1,5 @@
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import type { KalemIadesiOzeti } from '#paylasilan/sozlesme/siparis-iadesi.ts';
 import type {
   AdimOlcusu, FaturaDurumu, SiparisAkisEmri, SiparisAsamasi, Bolum, BolumTuru, EmirAkisiCevabi, HammaddePartisi, KartAni, KartKonumu, KartRotasi, ListeOzeti, Olcu, Serit, StatuKalisi,
 } from '#paylasilan/sozlesme/akis.ts';
@@ -671,6 +672,7 @@ export interface SevkSatiri { uretimEmriId: number | null; satisSiparisSatiriId?
 export interface FaturaSatiri { tur: 'fatura' | 'iade'; paraBirimi: string; tutar: string }
 export interface AkisKalemi {
   sira: number; miktar: number; uretilir: boolean; karsilama?: 'uret' | 'stok' | 'satin-al'; emirler: readonly SiparisAkisEmri[]; sevkEdilen: number; yolda: number;
+  birim?: string | null; iade?: KalemIadesiOzeti | undefined;
 }
 // Sevki ölçülen kalem: üretilen ya da emirsiz yolu seçilmiş kalem.
 export const sevkiOlculur = (k: Pick<AkisKalemi, 'uretilir' | 'karsilama'>): boolean => k.uretilir || k.karsilama === 'stok' || k.karsilama === 'satin-al';
@@ -735,11 +737,15 @@ export function faturaDurumu(araToplam: string | null, paraBirimi: string, fatur
   return net >= kurus(araToplam) ? 'tam' : 'kismi';
 }
 
+// 5818: müşteriye gidecek adet, iadenin yerine gidecekle birlikte. Kararı verilmemiş iade varken kalem tamam sayılmaz.
+export const sevkHedefi = (k: Pick<AkisKalemi, 'miktar' | 'iade'>): number => Math.round((k.miktar + (k.iade?.ek ?? 0)) * 10_000) / 10_000;
+const sevkiTamam = (k: AkisKalemi): boolean => k.sevkEdilen >= sevkHedefi(k) && (k.iade?.bekleyen ?? 0) <= 0;
+
 export function siparisAsamasi(durum: string, kalemler: readonly AkisKalemi[], fatura: FaturaDurumu): SiparisAsamasi {
   if (durum === 'taslak' || durum === 'iptal') return durum;
   if (durum === 'kapandi') return 'kapandi';
-  if (fatura === 'tam') return 'faturalandi';
-  if (kalemler.length > 0 && kalemler.every((k) => k.sevkEdilen >= k.miktar)) return 'sevk-tamam';
+  if (fatura === 'tam' && kalemler.every((k) => k.iade === undefined || (k.iade.bekleyen <= 0 && k.iade.yerineBekleyen <= 0))) return 'faturalandi';
+  if (kalemler.length > 0 && kalemler.every(sevkiTamam)) return 'sevk-tamam';
   if (kalemler.some((k) => k.sevkEdilen > 0 || k.yolda > 0)) return 'kismi-sevk';
   const uretilen = kalemler.filter((k) => k.uretilir);
   if (uretilen.length === 0) return 'onayli';
@@ -762,8 +768,13 @@ export const FATURA_EKSIGI: Readonly<Record<Exclude<FaturaDurumu, 'tam'>, string
 // 3429-3 F3 (Risk N1): "Satın al" kalemine bağlı açık (iptal ya da teslim alınmamış) satın alma talebi de eksiktir; gerekçesiz kapanmaz.
 export const ACIK_TALEP_EKSIGI = 'Açık satın alma talebi';
 export function kapanisEksikleri(kalemler: readonly AkisKalemi[], fatura: FaturaDurumu, acikTalepler: readonly string[] = []): string[] {
-  const eksik = kalemler.filter((k) => sevkiOlculur(k) && k.sevkEdilen < k.miktar)
-    .map((k) => `Kalem ${k.sira}: teslim edilen ${sayiMetni(k.sevkEdilen)} / ${sayiMetni(k.miktar)}${k.yolda > 0 ? `, ${sayiMetni(k.yolda)} yolda` : ''}.`);
+  const eksik = kalemler.flatMap((k) => {
+    const [iade, hedef, l] = [k.iade, sevkHedefi(k), [] as string[]];
+    if (sevkiOlculur(k) && k.sevkEdilen < hedef) l.push(`Kalem ${k.sira}: teslim edilen ${sayiMetni(k.sevkEdilen)} / ${sayiMetni(hedef)}${hedef > k.miktar ? ` (sipariş ${sayiMetni(k.miktar)}, iade için ${sayiMetni(hedef - k.miktar)})` : ''}${k.yolda > 0 ? `, ${sayiMetni(k.yolda)} yolda` : ''}.`);
+    if (iade !== undefined && iade.yerineBekleyen > 0) l.push(`Kalem ${k.sira}: ${sayiMetni(iade.yerineBekleyen)} ${k.birim ?? 'adet'} iadenin yenisi gönderilmedi.`);
+    if (iade !== undefined && iade.bekleyen > 0) l.push(`Kalem ${k.sira}: ${sayiMetni(iade.bekleyen)} ${k.birim ?? 'adet'} iade için karar verilmedi.`);
+    return l;
+  });
   if (acikTalepler.length > 0) eksik.push(`${ACIK_TALEP_EKSIGI}: ${acikTalepler.join(', ')}.`);
   return fatura === 'tam' ? eksik : [...eksik, FATURA_EKSIGI[fatura]];
 }

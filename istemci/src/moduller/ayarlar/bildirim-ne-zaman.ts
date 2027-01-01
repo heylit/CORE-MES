@@ -158,6 +158,8 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'malzemeler.degisiklik-talebi-onaylandi': 'Malzeme kartı değişiklik talebi onaylanınca, talebi açana',
   'malzemeler.degisiklik-talebi-reddedildi': 'Malzeme kartı değişiklik talebi reddedilince, talebi açana',
   'siparisler.siparis-onayi-geri-alindi': 'Onaylı siparişin onayı geri alınınca, siparişi açana',
+  'siparisler.iade-karari-bekliyor': 'Siparişe bağlı müşteri iadesi kabul edilince, siparişi açana (bütün iadelerin kararı verilince kapanır)',
+  'siparisler.iade-yerine-gonderim-dustu': 'Yenisi gönderilecek iade müşteriye geri gönderilince, siparişi açana',
   'siparisler.teklif-reddedildi': 'Teklif reddedildi olarak kapatılınca, son sürümü verene',
   'satin-alma.oneri-onaylandi': 'Sipariş önerisi ya da sipariş değişikliği onaylanınca, önerene',
   'satin-alma.oneri-reddedildi': 'Tedarikçi seçimi, sipariş önerisi ya da sipariş değişikliği reddedilince, önerene',
