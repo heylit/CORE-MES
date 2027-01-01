@@ -16,8 +16,8 @@ export const TUMU = [...KARARLAR, 'red'] as const;
 type Karar = (typeof TUMU)[number];
 export type Kart = 'lotsuz' | 'öteki dalın kartı' | 'kendi kartı' | 'SmartES';
 interface Cevap { kayitId: number; hedefEmir: { id: number }; kolAcildi: boolean; uyari: string | null; karantinaLotu: { lotNo: string } | null; ayrinti?: HataliLotSecimi }
-export function dalliHataliLotuOrtami(sema: string) {
-  const t = bolunenKararOrtami(sema, true);
+export function dalliHataliLotuOrtami(sema: string, lotlu = true) {
+  const t = bolunenKararOrtami(sema, lotlu);
   const { o, istek } = t;
   // Malzeme ve kalite başına parça adedi.
   const hal = async (x: Is): Promise<Record<string, number>> => Object.fromEntries((await o().sahip.sorgu<{ k: string; m: number }>(
