@@ -158,7 +158,7 @@ describe('5401 kararın hâllere dağıtımı', () => {
     test('onay serbest bırakmaz, ret kırmızıya alır', () => {
       assert.deepEqual(dagit(sira, 10, false, stok, undefined, [0, 5]).haller, [HIC, { ...HIC, malzemesiniBekler: 2 }]);
       assert.deepEqual(dagit(sira, 10, true, stok, undefined, [0, 5]).haller, [HIC, { ...HIC, kararlar: karara(2) }]);
-      assert.deepEqual(malzemesiniBeklerIletisi(2, true), ['2 adet ürün serbest kalmadı: malzemesi karar beklerken sayılmış. Malzeme kabul edilince sayımını azaltıp yeniden girin.']);
+      assert.deepEqual(malzemesiniBeklerIletisi(2, true), ['2 adet ürün serbest kalmadı: malzemesi karar beklerken sayılmış. Malzeme kabul edilince sayımını azaltıp yeniden girin; kabul yazılamıyorsa ürünün lotuna uygunsuzluk açın.']);
     });
     test('malzemesi bekleyenden çoksa fazlası onayla serbest kalır', () => {
       const cok = [...sira, bekler(10, 3), saglam(20, 3)];

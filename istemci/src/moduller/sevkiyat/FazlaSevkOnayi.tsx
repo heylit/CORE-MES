@@ -14,11 +14,16 @@ export function fazlaSevkOku(hata: unknown): FazlaSevkSatiri[] | null {
   return Array.isArray(satirlar) && satirlar.length > 0 ? satirlar : null;
 }
 
+const asimNotu = (f: FazlaSevkSatiri): string => [
+  f.iadeYerine === undefined ? null : `Siparişin üstüne ${miktarMetni(String(f.iadeYerine), f.birim)} iadenin yerine gider; fazlaya girmez.`,
+  f.bekleyenIade === undefined ? null : `Bu kalemde ${miktarMetni(String(f.bekleyenIade), f.birim)} iade var; yenisi gönderiliyorsa önce siparişte karar verin.`,
+  f.satirdaSayilan > 0 ? `Teslim satırlarındaki ${miktarMetni(String(f.satirdaSayilan), f.birim)} fazla bu sayıya girmez.` : null,
+].filter((x) => x !== null).join(' ');
 const asimSatiri = (f: FazlaSevkSatiri): AsimSatiri => ({
   anahtar: `${String(f.satirId)}:${String(f.takvimId)}`, ad: `${f.siparisNo} kalem ${String(f.kalemSira)}`,
   ...(f.teslimSira === null ? {} : { alt: `Teslim ${String(f.teslimSira)}/${String(f.teslimSayisi)}` }),
   siparis: f.siparis, onceki: f.onceki, simdiki: f.simdiki, fazla: f.fazla, birim: f.birim,
-  ...(f.satirdaSayilan > 0 ? { not: `Teslim satırlarındaki ${miktarMetni(String(f.satirdaSayilan), f.birim)} fazla bu sayıya girmez.` } : {}),
+  ...(asimNotu(f) === '' ? {} : { not: asimNotu(f) }),
 });
 
 // Kaydedilmiş onayların iş ayrıntısındaki gösterimi; eskiden yeniye.

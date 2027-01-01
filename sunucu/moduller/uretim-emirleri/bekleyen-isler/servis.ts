@@ -5,7 +5,7 @@ import type { BekleyenIs } from '#paylasilan/sozlesme/bekleyen-isler.ts';
 import { denemeIsaretliKimlikler } from '../../ayarlar/disari.ts';
 import { hurdaNedenleriniListele } from '../../durus-nedenleri/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { siparisSatiriOzetleri } from '../../siparisler/disari.ts';
+import { satirIadeleri, siparisSatiriOzetleri } from '../../siparisler/disari.ts';
 import { isGunuSayaci } from '../bekleme-kademe.ts';
 import { REWORK_ADIMI } from '../hatali-parca.ts';
 import { bekleyenIsSirasi, telafiBekler, telafiKalani } from '../kurallar.ts';
@@ -43,7 +43,8 @@ async function siparisiEksikler(db: Db, satirIdleri: readonly number[]): Promise
   const tekil = [...new Set(satirIdleri)];
   if (tekil.length === 0) return new Set();
   const cikan = (await sevkEdilen?.(db, tekil)) ?? new Map<number, number>();
-  return new Set([...(await siparisSatiriOzetleri(db, tekil)).values()].flatMap((k) => (telafiBekler({ siparis: k.siparisDurumu, miktar: Number(k.miktar), sevk: cikan.get(k.id) ?? 0 }) ? [k.id] : [])));
+  const iadeler = await satirIadeleri(db, tekil);
+  return new Set([...(await siparisSatiriOzetleri(db, tekil)).values()].flatMap((k) => (telafiBekler({ siparis: k.siparisDurumu, miktar: Number(k.miktar) + (iadeler.get(k.id)?.ek ?? 0), sevk: cikan.get(k.id) ?? 0 }) ? [k.id] : [])));
 }
 
 async function telafiler(db: Db, gizli: ReadonlySet<number>): Promise<Is[]> {

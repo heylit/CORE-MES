@@ -5,7 +5,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { cakisma, onayGerekli } from '#cekirdek/hata.ts';
 import type { FazlaSevkOnayi, FazlaSevkSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
+import { iadeEkli, satirIadeleri, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { siparisSatirlarininEmirTakvimleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { artanFazlalar, fazlaOnayliMi, fazlaSevkIletisi, iptalSiparisReddi } from './kurallar.ts';
 import type { ArtanFazla, SayilanSevk } from './kurallar.ts';
@@ -58,12 +58,14 @@ export async function fazlaSevkDenetle(db: Db, kisiId: number, kalemIdleri: read
   const iptal = iptalSiparisReddi(satirlar.values());
   if (iptal !== null) throw cakisma(iptal);
   const sayilan = await satirlarinSayilanSevkleri(db, satirIdleri);
+  const iadeler = await satirIadeleri(db, satirIdleri);
   const simdiki = new Set(kalemIdleri);
   const bulunan: { satirId: number; f: ArtanFazla }[] = [];
   for (const satirId of satirIdleri) {
     const satir = satirlar.get(satirId);
     if (satir === undefined) continue;
-    bulunan.push(...artanFazlalar({ miktar: satir.miktar, takvim: satir.teslimTakvimi }, sayilan.get(satirId) ?? [], simdiki).map((f) => ({ satirId, f })));
+    const siparisin = { miktar: satir.miktar, takvim: satir.teslimTakvimi };
+    bulunan.push(...artanFazlalar(iadeEkli(siparisin, iadeler.get(satirId)), sayilan.get(satirId) ?? [], simdiki, siparisin).map((f) => ({ satirId, f })));
   }
   if (bulunan.length === 0) return;
   const onaylar = await sorgu.fazlaOnaylari(db, satirIdleri);
@@ -72,10 +74,11 @@ export async function fazlaSevkDenetle(db: Db, kisiId: number, kalemIdleri: read
   if (sorulan.some(({ satirId, f }) => !gorulen.some((g) => g.satirId === satirId && g.takvimId === f.takvimId && g.fazla >= f.fazla))) {
     const birimler = await malzemeOzetleri(db, sorulan.map(({ satirId }) => satirlar.get(satirId)!.malzemeNo));
     const fazlaSevk = sorulan.map(({ satirId, f }): FazlaSevkSatiri => {
-      const s = satirlar.get(satirId)!;
+      const s = satirlar.get(satirId)!, bekleyen = iadeler.get(satirId)?.bekleyen ?? 0;
       return {
         satirId, takvimId: f.takvimId, siparisNo: s.siparisNo, kalemSira: s.sira, teslimSira: f.sira, teslimSayisi: s.teslimTakvimi.length, birim: birimler.get(s.malzemeNo)?.birim ?? null,
         siparis: f.siparis, onceki: f.onceki, simdiki: f.simdiki, satirdaSayilan: f.satirdaSayilan, fazla: f.fazla,
+        ...(f.hedef > f.siparis ? { iadeYerine: Math.round((f.hedef - f.siparis) * 10_000) / 10_000 } : {}), ...(bekleyen > 0 ? { bekleyenIade: bekleyen } : {}),
       };
     });
     throw onayGerekli(fazlaSevkIletisi(fazlaSevk), { fazlaSevk });

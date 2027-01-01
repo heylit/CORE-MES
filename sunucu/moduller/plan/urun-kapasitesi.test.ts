@@ -322,6 +322,19 @@ describe('plan (gerçek PostgreSQL): ürün kapasite planı (5548)', () => {
     assert.deepEqual(talep(await urunu(m2)), [60, 100], 'açık emrin üretip sevk edilen adedi');
   });
 
+  test('5818: müşteriden dönenin yerine açılan emir siparişin istediği adedi karşılamaz, kendi yükü sayılır', async () => {
+    const m = await mamulAc();
+    const rota = await yururlugeAlinmisRota(m, iki());
+    const proje = (await sahip().tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORN.PROJE6', 'ORN proje', $1) RETURNING id", [yoneticiId]))!.id;
+    const s = await siparisAc([{ malzemeNo: m, miktar: 100 }], gunu(1), 'onayli', proje);
+    const e = await emirAc(rota, 20, gunu(1), null, proje);
+    assert.deepEqual(talep(await urunu(m)), [20, 80]);
+    await sahip().sorgu('UPDATE uretim_emri SET iade_siparis_satiri_id = $1 WHERE id = $2', [s.satirlar[0], e.emir]);
+    assert.deepEqual(talep(await urunu(m)), [20, 100]);
+    await emriKapat(e.emir, 'bitti', 20);
+    assert.deepEqual(talep(await urunu(m)), [0, 100]);
+  });
+
   test('projeye bağlı telafi emri kalemi ikinci kez karşılamaz', async () => {
     const m = await mamulAc();
     const rota = await yururlugeAlinmisRota(m, iki());

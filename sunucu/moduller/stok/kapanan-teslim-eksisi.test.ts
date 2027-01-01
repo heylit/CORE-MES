@@ -88,16 +88,17 @@ describe('stok: yola çıkıp geri dönen parçanın eksisi (gerçek PostgreSQL)
     await kapat(digerinin, 'iptal-et');
     assert.deepEqual((await satirlar(yer.freze.konum)).filter((m) => m < 0), []);
   });
-  test('5208: kaliteden kalmış parça geri dönünce eksiyi kapatmaz', async () => {
+  test('5771: reddedilmiş parça geri dönünce eksiyi kapatır, sayılan parça kırmızı olur', async () => {
     const e = await frezede();
     const { id: kisiId } = await kisi('yonetici');
     await tx((db) => kaliteDegistir(db, kisiId, { malzemeId: yer.hm, konumId: yer.freze.konum, partiId: e.parti, statuId: statu.get(10)!, kaynak: 'serbest', hedef: 'red', miktar: 1000n, uretimEmriId: e.id, aciklama: 'ORN' }));
     const yanlis = await gonder(e, 1, { kaynak: { istasyonId: yer.freze.id }, hedef: { istasyonId: yer.depo.id }, kaliteDurumu: 'red' });
     await adim(e);
     await kapat(yanlis, 'iptal-et');
-    const red = await o().vt.sorgu<{ m: number }>("SELECT miktar::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND kalite_durumu = 'red' AND miktar <> 0", [yer.hm]);
-    assert.deepEqual(red, [{ m: 1 }]);
-    assert.equal((await satirlar(yer.freze.konum)).filter((m) => m < 0).length, 1);
+    const kalanlar = await o().vt.sorgu<{ op10: boolean; q: string; m: number }>(
+      `SELECT statu_id = $2 AS "op10", kalite_durumu AS q, sum(miktar)::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND kalite_durumu = 'red' AND miktar <> 0 GROUP BY 1, 2`, [yer.hm, statu.get(10)]);
+    assert.deepEqual(kalanlar, [{ op10: false, q: 'red', m: 1 }]);
+    assert.deepEqual((await satirlar(yer.freze.konum)).filter((m) => m < 0), []);
   });
   for (const [ad, yap] of yollar) test(`5208: lotsuz ürün ${ad} eksi açık kalır ve ürün yeniden gönderilebilir; ürün ilerleyince kapanır`, async () => {
     const e = await emirAc(3);

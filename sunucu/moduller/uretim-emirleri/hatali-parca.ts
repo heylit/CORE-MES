@@ -60,6 +60,8 @@ export interface KarantinaKarariIstegi {
   tekrarIsEmriId: number | null;
   // 4823: parçanın hatalı bulunduğu adım ve istasyonu; kabul, şartlı kabul ve rework oradaki lot reddini stokta kaldırır.
   parcaninAdimi: { isEmriId: number; istasyonId: number | null };
+  // Karar sayımının yazıldığı kalite adımı.
+  kaliteIsEmriId: number;
   // Kısmi kararda bölünen kaydın geldiği ilk kayıt; bölünmemişse kendisi.
   ilkKayitId: number;
 }
@@ -516,7 +518,7 @@ async function kararUygula(
     hataliKaydiId: kayit.id, uretimEmriId: kayit.uretimEmriId, ustEmirId: (await s.ustEmirBul(db, kayit.uretimEmriId))?.ustEmirId ?? null,
     adet: kayit.adet, zaman: kayit.zaman, karar: g.karar, kisiId, hedefEmirId: hedef.id,
     tekrarIsEmriId: g.karar !== 'rework' ? null : await tekrarAdimi(db, kayit, hedef.id),
-    parcaninAdimi: { isEmriId: kayit.isEmriId, istasyonId: parcaIstasyonu }, ilkKayitId: await ilkKayit(db, kayit),
+    parcaninAdimi: { isEmriId: kayit.isEmriId, istasyonId: parcaIstasyonu }, kaliteIsEmriId: kalite.id, ilkKayitId: await ilkKayit(db, kayit),
   });
   await s.isEmriBaslat(db, kalite.id, an);
   let uyari: string | null = null;

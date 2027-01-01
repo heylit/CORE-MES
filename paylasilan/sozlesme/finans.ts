@@ -662,6 +662,8 @@ export const satisSevkiSemasi = z.object({
   id: z.number().int().nullable(), kalemId: z.number().int().nullable(), tarih: tarihSemasi, belgeNo: z.string().nullable(), durum: z.string(), adet: numerik.nullable(),
   // 4935: aynı irsaliyeyle giden iki sevk kalemiyle ayırt edilir.
   malzemeAd: z.string().nullable(), birim: z.string().nullable(), bizimArac: z.boolean().optional(),
+  // 5818: adedin, müşteriden dönenin yerine giden kısmı; ikinci kez faturalanmaz.
+  iadeYerine: z.number().positive().optional(),
 });
 export const satisSevkleriCevabi = z.object({ sevkler: z.array(satisSevkiSemasi) });
 export type SatisSevki = z.output<typeof satisSevkiSemasi>;

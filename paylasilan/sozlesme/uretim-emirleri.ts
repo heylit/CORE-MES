@@ -1162,7 +1162,8 @@ export const adimliEmirAyrintisi = adimliEmirOzeti.extend({
   // takvimsiz, iptal ya da bitmiş emirde null. İsteğe bağlı; sunucu her ayrıntıda doldurur.
   dagitilmamisTakvim: dagitilmamisTakvimSemasi.nullable().optional(),
   // 5819: emrin bağlı olduğu müşteri siparişi ve bugünkü durumu; bağsız emirde null. İsteğe bağlı: yalnız emir sayfasının okuması doldurur.
-  bagliSiparis: z.object({ no: z.string(), durum: z.enum(['taslak', 'onayli', 'kapandi', 'iptal']) }).nullable().optional(),
+  // iadeKalemi: emir, siparişin bu kaleminden müşteriden dönenin yerine açılmıştır (5818).
+  bagliSiparis: z.object({ no: z.string(), durum: z.enum(['taslak', 'onayli', 'kapandi', 'iptal']), iadeKalemi: z.number().int().optional() }).nullable().optional(),
   // İsteğe bağlı; sunucu her ayrıntıda doldurur.
   kilitler: emirKilitleriSemasi.optional(),
 });

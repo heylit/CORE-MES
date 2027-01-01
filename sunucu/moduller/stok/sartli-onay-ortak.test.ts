@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emirBaslat, emirSayim, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirDuraklat, emirSayim, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
 import { DUZ, gecKararOrtami, ONCULLU } from './gec-karar-ortak.test.ts';
 import type { Is, Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
 import { MALZEMESIZ, MALZEMESIZ_ONCULLU } from './sartli-urun-ortak.test.ts';
@@ -26,7 +26,7 @@ const AZALANLAR: [string, number, string[]][] = [
   ['iki karar bekler, hepsi bekleyenden azalır', 3, ['+9', '>', '+8', 'b-4', 'O<', 'O', '5']], ['iki karar bekler, önceki onaydan sonra bekleyenden azalır', 3, ['+9', '>', '+8', 'O<', 'b-4', 'O', '5']],
 ];
 // OP 20 ve OP 40 birlikte karar bekler, operasyonlar iç içe sayılır, OP 40 bekleyenden azalır. Şartlı, yazılmamışsa 5. [operasyon, +n / n / b-n / O]
-const IC_ICE: [string, [number, string][], number?][] = [
+const IC_ICE: [string, [number, string][], number?, { sartli: number; red: number }?][] = [
   ['azalan son sayımdan çok', [[20, '+6'], [20, '3'], [30, '7'], [40, '+4'], [30, '1'], [40, '2'], [40, 'b-2'], [30, '1'], [20, 'O'], [40, 'O']]],
   ['ilk sayımın bir bölümü azalır', [[20, '+6'], [20, '3'], [30, '9'], [40, '+4'], [40, 'b-2'], [20, 'O'], [40, 'O']]],
   ['önceki kararı bekleyen parça da sayılmışken azalır', [[20, '+6'], [20, '3'], [30, '9'], [40, '+4'], [40, '2'], [40, 'b-2'], [20, 'O'], [40, 'O']]],
@@ -34,7 +34,25 @@ const IC_ICE: [string, [number, string][], number?][] = [
   ['önceki kararı bekleyen parça da sayılmışken 3 şartlı', [[20, '+6'], [20, '3'], [30, '9'], [40, '+4'], [40, '2'], [40, 'b-2'], [20, 'O'], [40, 'O']], 3],
   ['önceki kararı bekleyen parça da sayılmışken bekleyenin hepsi azalır', [[20, '+6'], [20, '3'], [30, '9'], [40, '+4'], [40, '2'], [40, 'b-4'], [20, 'O'], [40, 'O']]],
 ];
-export function sartliOnayDenemeleri(sema: string, lotlu: boolean, bolum: 'yerinde, düz' | 'yerinde, öncüllü' | 'malzemesiz' | 'ilerleyen' | 'iç içe'): void {
+// 5558, 5582: bekleyenden parça parça azaltılan sayım. Kararı kalmayan parça bekler kalmaz, şartlısı şartlı döner; azaltıp yeniden sayınca da.
+const AZALTMALAR: typeof IC_ICE = [
+  ['birer birer hepsi azalır, 1 şartlı', [[20, '+9'], [20, 'b-6'], [20, 'b-1'], [20, 'b-1'], [20, 'b-1']], 1],
+  ['birer birer hepsi azalır, 3 şartlı', [[20, '+9'], [20, 'b-6'], [20, 'b-1'], [20, 'b-1'], [20, 'b-1']], 3],
+  ['bir bölümü ilerlemişken azalır', [[20, '+9'], [30, '6'], [20, 'b-1'], [20, 'O']], 3],
+  ['azaltılıp yeniden sayılır', [[20, '+7'], [20, 'b-4'], [20, 'b-3'], [20, '+1'], [20, 'b-1'], [20, '+2'], [20, '+6'], [20, 'O']], 3],
+  ['iki operasyonda azaltılıp yeniden sayılır', [[20, '+9'], [30, '+4'], [30, 'b-3'], [20, 'b-1'], [20, 'b-3'], [20, 'b-4'], [20, '+5'], [20, 'b-4'], [20, 'O'], [30, 'O']], 3],
+  ['üç operasyonun kararı beklerken azalır', [[20, '+7'], [30, '+5'], [20, 'b-1'], [30, 'b-4'], [30, '+4'], [20, 'b-1'], [20, 'O'], [20, '3'], [30, '+3'], [40, '+5'], [30, 'O'], [40, 'O']]],
+  ['son operasyonda ürün birer birer azalır', [[20, '9'], [30, '9'], [40, '+9'], [40, 'b-6'], [40, 'b-1'], [40, 'b-1'], [40, 'b-1']], 3],
+  ['önceki operasyon onaylandıktan sonra birer birer azalır', [[20, '+9'], [30, '+9'], [20, 'O'], [30, 'b-6'], [30, 'b-1'], [30, 'b-1'], [30, 'b-1']], 3],
+  ['önceki operasyon reddedildikten sonra azalır', [[20, '+9'], [30, '+9'], [20, 'R'], [30, 'b-6'], [30, 'b-3']], 3, { sartli: 0, red: 9 }],
+  ['bir bölümü azaldıktan sonra kalanı reddedilir', [[20, '+9'], [20, 'b-3'], [20, 'R']], 3, { sartli: 3, red: 6 }],
+];
+// İş şartlı kabulden sonra 4 ve 5 parçalık iki partiye bölünür: [parti, adım], hepsi OP 20'de. Azaltma öteki partinin bekleyenine dokunmaz.
+const BOLUNEN_AZALTMALAR: [string, [number, string][]][] = [
+  ['tek parti birer birer azalır, sonra sayılır', [[0, '+4'], [0, 'b-1'], [0, 'b-1'], [0, 'b-1'], [0, 'b-1'], [0, '4'], [1, '5']]],
+  ['iki parti birlikte beklerken karışık azalır', [[0, '+4'], [1, '+5'], [1, 'b-3'], [0, 'b-2'], [1, 'b-1'], [1, 'b-1'], [0, 'O'], [0, '2'], [1, '5']]],
+];
+export function sartliOnayDenemeleri(sema: string, lotlu: boolean, bolum: 'yerinde, düz' | 'yerinde, öncüllü' | 'malzemesiz' | 'ilerleyen' | 'iç içe' | 'azaltma' | 'bölünen azaltma'): void {
   const t = gecKararOrtami(sema, lotlu);
   const izlenen = (r: Rota): boolean => r === DUZ || r === ONCULLU;
   const adimi = async (x: Is, op: number): Promise<number> => (await t.o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [x.id, op]))!.id;
@@ -43,6 +61,10 @@ export function sartliOnayDenemeleri(sema: string, lotlu: boolean, bolum: 'yerin
     assert.deepEqual(l.filter((s) => s.m < 0), []);
     for (const s of l) sonuc[s.kalite]! += s.kart === 'ürün' ? s.m : s.m / 5;
     return sonuc;
+  };
+  const okuBolunen = async (x: Is): Promise<Record<string, number>> => {
+    const l = await t.o().sahip.sorgu<{ k: string; m: number }>('SELECT kalite_durumu AS k, sum(miktar)::float8 / 5 AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NOT NULL GROUP BY 1', [x.ham]);
+    return { serbest: 0, sartli: 0, karar_bekliyor: 0, red: 0, ...Object.fromEntries(l.map((s) => [s.k, s.m])) };
   };
   // S parça, operasyondan bir önce şartlı kabul edilir; 9 parça operasyona gelir.
   const gelsin = async (r: Rota, S: number, yer: number): Promise<Is> => {
@@ -82,19 +104,46 @@ export function sartliOnayDenemeleri(sema: string, lotlu: boolean, bolum: 'yerin
     for (const r of [DUZ, ONCULLU]) for (const [yer, l] of [[20, ILERLEYENLER], [30, AZALANLAR]] as const) for (const [ad, S, dizi] of l) test(`${r.ad} rota: ${ad}`, async () => { await yurut(await gelsin(r, S, yer), S, yer, dizi); });
     return;
   }
-  if (bolum === 'iç içe') {
-    for (const r of [DUZ, ONCULLU]) for (const [ad, adimlar, S = 5] of IC_ICE) test(`${r.ad} rota, iki karar iç içe: ${ad}`, async () => {
+  if (bolum === 'iç içe' || bolum === 'azaltma') {
+    for (const r of [DUZ, ONCULLU]) for (const [ad, adimlar, S = 5, son = { sartli: S, red: 0 }] of bolum === 'azaltma' ? AZALTMALAR : IC_ICE) test(`${r.ad} rota, ${bolum === 'azaltma' ? 'bekleyenden azaltma' : 'iki karar iç içe'}: ${ad}`, async () => {
       const x = await gelsin(r, S, 20), acilan = new Set<number>();
       for (const [op, a] of adimlar) {
         const isEmriId = await adimi(x, op);
         if (!acilan.has(op)) { acilan.add(op); await t.makineVer(x.id); await t.tx((db) => emirBaslat(db, t.kim('operator'), x.id, undefined, undefined, isEmriId)); }
-        if (a === 'O') await t.tx((db) => kararliSayimiSonuclandir(db, t.yonetici(), x.id, 'onay', isEmriId));
+        if (/^[OR]$/.test(a)) await t.tx((db) => kararliSayimiSonuclandir(db, t.yonetici(), x.id, a === 'O' ? 'onay' : 'ret', isEmriId));
         else await t.tx((db) => emirSayim(db, t.kim('operator'), x.id, { tur: 'saglam', adet: Number(a.replace('b', '')) } as never,
           { isEmriId, ...(a.startsWith('b') ? { kararBekliyor: true } : {}), ilkParca: a.startsWith('+') ? 'gerekli' : 'gerekmez' }));
         const s = await oku(x);
-        assert.ok(s['sartli']! <= S && s['sartli']! + s['karar_bekliyor']! >= S, `OP ${String(op)} ${a} ${JSON.stringify(s)}`);
+        assert.ok(s['sartli']! <= S && s['sartli']! + s['karar_bekliyor']! + s['red']! >= S, `OP ${String(op)} ${a} ${JSON.stringify(s)}`);
       }
-      assert.deepEqual(await oku(x), { serbest: 9 - S, sartli: S, karar_bekliyor: 0, red: 0 });
+      assert.deepEqual(await oku(x), { serbest: 9 - son.sartli - son.red, ...son, karar_bekliyor: 0 });
+    });
+    return;
+  }
+  if (bolum === 'bölünen azaltma') {
+    for (const r of [DUZ, ONCULLU]) for (const S of [2, 5]) for (const [ad, adimlar] of BOLUNEN_AZALTMALAR) test(`${r.ad} rota, bölünen iş, ${String(S)} şartlı: ${ad}`, async () => {
+      const x = await gelsin(r, S, 20), bekleyen = [0, 0];
+      const { surum } = (await t.o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [x.id]))!;
+      const c = await t.istek<{ altEmirIdleri: number[] }>('yonetici', 'POST', `/adimli-emirler/${String(x.id)}/partilere-dagit`, { surum, partiler: [{ adet: 4 }, { adet: 5 }] });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      const partiler = await Promise.all(c.govde.altEmirIdleri.map(async (id) => ({ id, isEmriId: await adimi({ ...x, id }, 20), acik: false })));
+      for (const [i, a] of adimlar) {
+        const { id, isEmriId, acik } = partiler[i]!, oteki = partiler[1 - i]!;
+        if (!acik) {
+          if (oteki.acik) await t.tx((db) => emirDuraklat(db, t.kim('operator'), oteki.id, undefined, oteki.isEmriId));
+          partiler[i]!.acik = true;
+          await t.makineVer(id);
+          await t.tx((db) => emirBaslat(db, t.kim('operator'), id, undefined, undefined, isEmriId));
+        }
+        if (a === 'O') await t.tx((db) => kararliSayimiSonuclandir(db, t.yonetici(), id, 'onay', isEmriId));
+        else await t.tx((db) => emirSayim(db, t.kim('operator'), id, { tur: 'saglam', adet: Number(a.replace('b', '')) } as never,
+          { isEmriId, ...(a.startsWith('b') ? { kararBekliyor: true } : {}), ilkParca: a.startsWith('+') ? 'gerekli' : 'gerekmez' }));
+        bekleyen[i] = a === 'O' ? 0 : /^(b|\+)/.test(a) ? bekleyen[i]! + Number(a.replace('b', '')) : bekleyen[i]!;
+        const s = await okuBolunen(x), ne = `${String(i + 1)}. parti ${a} ${JSON.stringify(s)}`;
+        assert.equal(s['karar_bekliyor'], bekleyen[0]! + bekleyen[1]!, ne);
+        assert.ok(s['sartli']! <= S && s['sartli']! + s['karar_bekliyor']! >= S, ne);
+      }
+      assert.deepEqual(await okuBolunen(x), { serbest: 9 - S, sartli: S, karar_bekliyor: 0, red: 0 });
     });
     return;
   }

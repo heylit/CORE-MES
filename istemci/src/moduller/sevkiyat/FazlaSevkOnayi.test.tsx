@@ -52,6 +52,13 @@ describe('4819: siparişten fazla sevkin onayı', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('5818: iadenin yerine gidecek adet ve karar bekleyen iade satırda yazar', async () => {
+    ac(vi.fn<Gonder>().mockRejectedValue(ret({ iadeYerine: 2, bekleyenIade: 1 })));
+    const satir = within(await pencere()).getByRole('listitem').textContent;
+    expect(satir).toContain('Siparişin üstüne 2 adet iadenin yerine gider; fazlaya girmez.');
+    expect(satir).toContain('Bu kalemde 1 adet iade var; yenisi gönderiliyorsa önce siparişte karar verin.');
+  });
+
   it('vazgeçilince komut yinelenmez', async () => {
     const gonder = vi.fn<Gonder>().mockRejectedValue(ret({}));
     ac(gonder);

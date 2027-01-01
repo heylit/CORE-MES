@@ -43,9 +43,9 @@ export const telafiAdaylari = (db: Db): Promise<TelafiAdayi[]> =>
            ON u.id = COALESCE(y.birlestigi_emir_id, y.ust_emir_id) AND (y.birlestigi_emir_id IS NOT NULL OR NOT u.ust_kayit)
         WHERE y.derinlik < 50
      )
-     SELECT e.id, e.durum = 'bitti' AS bitti, e.siparis_satiri_id AS "siparisSatiriId", ${zamanMetni('max(y.son)')} AS "sonKayip"
+     SELECT e.id, e.durum = 'bitti' AS bitti, COALESCE(e.siparis_satiri_id, e.iade_siparis_satiri_id) AS "siparisSatiriId", ${zamanMetni('max(y.son)')} AS "sonKayip"
        FROM yol y JOIN uretim_emri e ON e.id = y.id
-      WHERE NOT e.arsiv AND e.durum <> 'iptal' AND e.malzeme_no IS NOT NULL AND e.kaynak_rota_revizyonu_id IS NOT NULL AND (e.durum <> 'bitti' OR e.siparis_satiri_id IS NOT NULL)
+      WHERE NOT e.arsiv AND e.durum <> 'iptal' AND e.malzeme_no IS NOT NULL AND e.kaynak_rota_revizyonu_id IS NOT NULL AND (e.durum <> 'bitti' OR COALESCE(e.siparis_satiri_id, e.iade_siparis_satiri_id) IS NOT NULL)
         AND (e.birlestigi_emir_id IS NULL AND (e.ust_emir_id IS NULL OR (SELECT u.ust_kayit FROM uretim_emri u WHERE u.id = e.ust_emir_id)))
       GROUP BY e.id ORDER BY e.id`);
 

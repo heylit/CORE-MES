@@ -3,7 +3,7 @@ import type { Db, Veritabani } from '#cekirdek/db.ts';
 import type { BakilacakIs, BakilacakIslerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { acikHatalilar, aileSayimKayitlari, butunKokler, eksikKalanDallar, emirNolari } from '../uretim-emirleri/disari.ts';
-import { atlananSatirlari, donenMalzemeSatiri, eksikDalSatiri, eksikTeslimSatiri, gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, kararBekleyeniDus, karisanSatiri, onceMi, satirSirasi } from './bakilacak-isler-kurallar.ts';
+import { atlananSatirlari, donenMalzemeSatiri, eksikDalSatiri, eksikTeslimSatiri, gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, kararBekleyeniDus, karisanSatiri, kirmizisizUrunSatiri, onceMi, satirSirasi } from './bakilacak-isler-kurallar.ts';
 import { GECE_IS_KARSILASTIRMA_SAATI } from './gece-karsilastirma.ts';
 import { emirAilesi } from './servis/kol-emri.ts';
 import * as sorgular from './sorgular.ts';
@@ -30,7 +30,7 @@ export async function bakilacakIsleriHesapla(db: Db, grup = GRUP): Promise<Bakil
   const donenler = (await sorgular.donusAkislari(db)).flatMap((d) => donenMalzemeSatiri(d, yanlisDusulen(d)) ?? []);
   const satirlar: Satir[] = [...(await sorgular.islemeyenLotlar(db, kayitlar)).map(islemeyenLotSatiri), ...eksikler.map(eksikTeslimSatiri), ...donenler];
   satirlar.push(...(await eksikKalanDallar(db)).map(eksikDalSatiri));
-  satirlar.push(...await atlananlar(db));
+  satirlar.push(...await atlananlar(db), ...await kirmizisizUrunler(db));
   for (let i = 0; i < kokler.length; i += grup) {
     const grubun = kokler.slice(i, i + grup), aileler = await aileSayimKayitlari(db, grubun);
     satirlar.push(...(await sorgular.karisanIsler(db, aileler)).map(karisanSatiri));
@@ -62,6 +62,14 @@ export async function bakilacakIsler(db: Db, saat = GECE_IS_KARSILASTIRMA_SAATI)
 }
 export function bakilacakIsleriUnut(): void { sonuc = null; }
 
+// Aile bir kez yazılır: ürün, eksinin kapandığı kolun katıldığı işte olabilir.
+async function kirmizisizUrunler(db: Db): Promise<Satir[]> {
+  const kapananlar = await sorgular.kirmiziylaKapananlar(db);
+  if (kapananlar.length === 0) return [];
+  const { uyeler, ustleri } = await emirAilesi(db, kapananlar), koku = (e: number): number => ustleri(e).at(-1) ?? e;
+  const aileler = new Map(kapananlar.map((emirId) => [koku(emirId), emirId]));
+  return (await sorgular.kirmiziyaAlinamayanlar(db, [...aileler].map(([kok, emirId]) => ({ emirId, emirler: [...new Set([kok, ...kapananlar, ...uyeler])].filter((e) => koku(e) === kok) })))).map(kirmizisizUrunSatiri);
+}
 async function atlananlar(db: Db): Promise<ReturnType<typeof atlananSatirlari>> {
   const kirmizilar = await sorgular.duranKirmizilar(db);
   if (kirmizilar.length === 0) return [];

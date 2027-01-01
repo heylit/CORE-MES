@@ -19,6 +19,8 @@ import { SiparisCrmUyarisi, SiparisLogoRozeti } from './MusteriCrm.tsx';
 import { SiparisCarpani } from './SiparisCarpani.tsx';
 import { SiparisProjeleri } from './SiparisProjeleri.tsx';
 import { AkisTablosu, AsamaRozeti, KalemFazlasi, SEVKI_BILINMEYEN, SiparisFazlasi, adimlar, sevkiIzlenir, teslimatBiliniyor, useSiparisAkisi, type FazlaKalem } from './SiparisAkisi.tsx';
+import { IadeRozetleri, iadeSayisi, iadeYerineGiden, sevkKalani, sevkiTamam } from './iade.tsx';
+import { SiparisIadeleri } from './SiparisIadeleri.tsx';
 import { IptalEngeli } from './IptalEngeli.tsx';
 import { SiparisSurumleri, useSiparisSurumleri } from './SiparisSurumleri.tsx';
 import { SiparisFormuPenceresi } from './SiparisFormuPenceresi.tsx';
@@ -263,7 +265,7 @@ export function SiparisAyrinti() {
   const logodakiHal = logodaki.data?.logodaki ?? null;
   // Esas sayı CORE'unkidir. Kalem başka birimle girildiyse iki sayı aynı birimde değildir, fark aranmaz.
   const logodakiSevk = (m: SiparisSatiri, coreSevk: number | null) =>
-    logoSatiri.size > 0 && <LogodakiSatirBilgisi satir={logoSatiri.get(m.id) ?? null} coreSevk={m.siparisBirimi === null ? coreSevk : null} />;
+    logoSatiri.size > 0 && <LogodakiSatirBilgisi satir={logoSatiri.get(m.id) ?? null} coreSevk={m.siparisBirimi === null ? coreSevk : null} iadeYerine={iadeYerineGiden(akisKalemi.get(m.id)?.iade)} />;
   const sevkSutunlari: Sutun<SiparisSatiri>[] = [
     {
       anahtar: 'sevk', baslik: 'Sevk edilen', hizala: 'sag', kirilmaz: true,
@@ -273,19 +275,23 @@ export function SiparisAyrinti() {
           <span className="tc-sp-birimli">
             {k !== null && <span>{birimli(k.sevkEdilen, m)}</span>}
             {k !== null && k.yolda > 0 && <span className="tc-sp-ipucu">{`${miktarMetni(String(k.yolda))} yolda`}</span>}
+            {k !== null && iadeSayisi(k.iade) !== null && <span className="tc-sp-ipucu">{iadeSayisi(k.iade)}</span>}
             {logodakiSevk(m, k?.sevkEdilen ?? null)}
           </span>
         );
       },
     },
-    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', kirilmaz: true, hucre: (m) => { const k = sevki(m); return k === null ? null : birimli(Math.max(0, Number(m.miktar) - k.sevkEdilen), m); } },
+    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', kirilmaz: true, hucre: (m) => { const k = sevki(m); return k === null ? null : birimli(sevkKalani(Number(m.miktar), k.sevkEdilen, k.iade), m); } },
   ];
   // 4827: siparişten fazla sevke alınan kalemler. Rozet kalem adının altındadır: ayrı sütun tabloyu masaüstünde kart kipine düşürür.
   const fazlalar = s.satirlar.flatMap((m): FazlaKalem[] => { const f = akisKalemi.get(m.id)?.fazla; return f == null ? [] : [{ satirId: m.id, ad: m.malzemeAdi ?? `Kalem ${String(m.sira)}`, ozet: f }]; });
   const kalemSutunlari = sutunlar.flatMap((k) => (k.anahtar === 'miktar' ? [k, ...sevkSutunlari] : k.anahtar !== 'ad' ? [k] : [{
-    ...k, hucre: (m: SiparisSatiri) => { const f = fazlalar.find((x) => x.satirId === m.id); return f === undefined ? k.hucre(m) : <span className="tc-sp-kalem-termin">{k.hucre(m)}<KalemFazlasi f={f} /></span>; },
+    ...k, hucre: (m: SiparisSatiri) => {
+      const [f, iade] = [fazlalar.find((x) => x.satirId === m.id), s.durum === 'onayli' ? akisKalemi.get(m.id)?.iade : undefined];
+      return f === undefined && iade === undefined ? k.hucre(m) : <span className="tc-sp-kalem-termin">{k.hucre(m)}{f !== undefined && <KalemFazlasi f={f} />}{iade !== undefined && <span className="tc-sp-parti-cipleri"><IadeRozetleri iadeler={[iade]} /></span>}</span>;
+    },
   }]));
-  const sevkEdilenKalem = s.satirlar.filter((m) => { const k = sevki(m); return k !== null && k.sevkEdilen >= Number(m.miktar); }).length;
+  const sevkEdilenKalem = s.satirlar.filter((m) => { const k = sevki(m); return k !== null && sevkiTamam(Number(m.miktar), k.sevkEdilen, k.iade); }).length;
   const olculenKalem = s.satirlar.filter((m) => sevki(m) !== null).length;
 
   // Aşama şeridi: onaydan faturaya (sipariş akışının adımları). Taslakta sıradaki adım Onay'dır; üretilen kalem yoksa emir, plan ve
@@ -402,6 +408,7 @@ export function SiparisAyrinti() {
       {(() => {
         // Sekme gövdesi zemine düz yazı gibi dökülmesin: her bölüm başlıklı kartta durur (talep sayfasının kart dili).
         const kalemler = (
+        <div className="tc-sp-yigin">
         <Kart baslik="Sipariş kalemleri" simge="list" sag={<GecmisDugmesi kayitlar={s.satirlar.map((m) => ({ tablo: 'siparisler_siparis_satiri', anahtar: { id: m.id } }))} />}>
         <div className="tc-sp-yigin">
           {!fiyatGorur && <KilitliSutunNotu ne="Birim fiyat ve tutar sütunları" yetki={YETKI_ADI.siparisFiyati} />}
@@ -425,6 +432,8 @@ export function SiparisAyrinti() {
           )}
         </div>
         </Kart>
+        <SiparisIadeleri siparis={s} />
+        </div>
         );
         const uretim = (
         <div className="tc-sp-yigin">

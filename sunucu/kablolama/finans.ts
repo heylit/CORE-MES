@@ -5,7 +5,7 @@ import * as malzemeler from '../moduller/malzemeler/disari.ts';
 import { projedeSayilanBelgeler } from '../moduller/proje-maliyet/disari.ts';
 import { alimButceDagilimi, belgeGenelGiderOranlari, butceKaydiAl, malzemeBirimFiyatlari } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
-import { siparisAyrintisi, siparisListesi } from '../moduller/siparisler/disari.ts';
+import { siparisAyrintisi, siparisListesi, yerineGidenKalemler } from '../moduller/siparisler/disari.ts';
 import * as rota from '../moduller/rota/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
@@ -39,7 +39,11 @@ export function finansBaglari(): Bag[] {
     bag('sipariş sevkleri -> finans satış formu', satisSevkleriCozucusu, async (db: Db, siparisId: number) => {
       const sevkler = await sevkiyat.siparisinSevkleri(db, siparisId);
       const kartlar = await malzemeler.malzemeOzetleri(db, sevkler.flatMap((s) => (s.malzemeNo === null ? [] : [s.malzemeNo])));
-      return sevkler.map((s) => { const k = s.malzemeNo === null ? undefined : kartlar.get(s.malzemeNo); return { ...s, malzemeAd: k?.ad ?? null, birim: k?.birim ?? null }; });
+      const yerine = await yerineGidenKalemler(db, (await siparisAyrintisi(db, siparisId)).satirlar.map((k) => k.id));
+      return sevkler.map((s) => {
+        const k = s.malzemeNo === null ? undefined : kartlar.get(s.malzemeNo);
+        return { ...s, malzemeAd: k?.ad ?? null, birim: k?.birim ?? null, iadeYerine: yerine.get(s.kalemId) ?? null };
+      });
     }),
     // Satış formu firmanın onaylı ve kapanmış son 200 siparişini gösterir (iki durum ayrı sorgulanır, birlikte tarihe dizilir).
     bag('satış siparişleri -> finans satış formu', satisSiparisleriCozucusu, siparisListesi && (async (db: Db, firmaId: number) => {

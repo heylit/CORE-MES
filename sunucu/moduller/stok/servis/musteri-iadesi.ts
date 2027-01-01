@@ -50,8 +50,9 @@ export async function iadeMusterisiniDenetle(db: Db, tur: string, musteriFirmaId
 type KabulSatiri = MalKabulKomutu['satirlar'][number];
 export interface IadeYazimi { bilgi: { sevkHareketId: number | null; neden: NonNullable<KabulSatiri['iade']>['neden']; aciklama: string | null } | null; parcaRevizyonu: string | null }
 // Belgenin sevkleri baştan ve tek sırayla kilitlenir; aynı sevke yazılan iki iade ve sevkin geri alınması sıraya girer.
-export const iadeSevkleriniKilitle = (db: Db, satirlar: readonly KabulSatiri[]): Promise<void> =>
-  sorgular.sevkCikislariniKilitle(db, satirlar.flatMap((s) => (s.iade?.sevkHareketId == null || binde(s.miktar) === 0n ? [] : [Number(s.iade.sevkHareketId)])));
+export const iadeSevkNolari = (satirlar: readonly KabulSatiri[]): number[] =>
+  satirlar.flatMap((s) => (s.iade?.sevkHareketId == null || binde(s.miktar) === 0n ? [] : [Number(s.iade.sevkHareketId)]));
+export const iadeSevkleriniKilitle = (db: Db, satirlar: readonly KabulSatiri[]): Promise<void> => sorgular.sevkCikislariniKilitle(db, iadeSevkNolari(satirlar));
 export async function iadeSatiriniDenetle(db: Db, tur: string, musteriFirmaId: number | null, s: KabulSatiri, alan: string): Promise<IadeYazimi> {
   const engel = iadeBilgisiEngeli(tur, s.iade === undefined ? null : { ...s.iade, sevkHareketId: s.iade.sevkHareketId === null ? null : Number(s.iade.sevkHareketId) });
   if (engel) throw dogrulama(engel.ileti, `${alan}.${engel.alan}`);

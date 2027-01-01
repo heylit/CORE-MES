@@ -160,6 +160,14 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
   const yetkisiz = (h: unknown): boolean => h instanceof UygulamaHatasi && h.kod === 'YETKI_YOK';
   // Başlatma, devam, durdurma, bitirme ve sayımın ekranı Arkon'dur ve disari.ts'ten girer (Arkon sayımı sözleşmeden geçirir);
   // test bunları operatörün yetkisiyle kendi işleminde çağırır, hatayı uç cevabı gibi okur. Öbür terminal komutları uçtadır.
+  // 5837: adım kontrol lotlarına bölünmüşken is koşar, sonra lotlar birleştirilir.
+  const lotluRet = (op: number): string => `OP ${String(op)} kontrol lotlarına bölünmüş, kaldırılamaz. Önce emrin kalite sayfasından tek lot yapın.`;
+  const lotlaraBol = async (emirId: number, op: number, is: () => Promise<void>): Promise<void> => {
+    const isEmriId = (await ayrinti(emirId)).isEmirleri.find((i) => i.opNo === op)!.id;
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_kontrol_lotu (is_emri_id, lot_no, adet, acan_id) VALUES ($1, 1001, 1, $2)', [isEmriId, yoneticiId]);
+    await is();
+    await o().sahip.sorgu('UPDATE uretim_emirleri_kontrol_lotu SET kapandi = now() WHERE is_emri_id = $1', [isEmriId]);
+  };
   const terminal = async (yol: string, govde?: unknown, kisi = 'operator'): Promise<Cevap<{ emir: Emir } & Hata>> => {
     const [, kimlik, komut] = /^\/(\d+)\/([a-z-]+)$/.exec(yol) ?? [];
     if (komut === undefined || !['baslat', 'devam', 'durdur', 'bitir', 'sayim'].includes(komut)) {
@@ -1502,6 +1510,10 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.deepEqual((await ayrinti(kol)).isEmirleri.map((i) => i.opNo), [15, 20, 30, 40], 'plan kalkınca kalan adımlar kola döner');
     const ilerledi = await yaz(`${kol}/birlesme-plani`, { birlesmeOpNo: 20, surum: (await ayrinti(kol)).surum });
     assert.equal(ilerledi.durum, 400, 'birleşme adımı bölünme adımından sonra olmalı');
+    await lotlaraBol(kol, 30, async () => {
+      const lotlu = await yaz(`${kol}/birlesme-plani`, { birlesmeOpNo: 30, surum: (await ayrinti(kol)).surum });
+      assert.deepEqual([lotlu.durum, lotlu.govde.mesaj], [409, lotluRet(30)]);
+    });
     assert.equal((await yaz(`${kol}/birlesme-plani`, { birlesmeOpNo: 30, surum: (await ayrinti(kol)).surum })).durum, 200);
     assert.deepEqual((await ayrinti(kol)).isEmirleri.map((i) => i.opNo), [15, 20]);
 
@@ -1725,7 +1737,8 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const kokEk = await yaz(`${id}/ek-adim`, { ...ek(10, 15), surum: await surum(id) });
     assert.equal(kokEk.durum, 200, JSON.stringify(kokEk.govde));
     assert.deepEqual(kokEk.govde.emir.isEmirleri.map((i) => [i.opNo, i.tur]), [[10, 'rota'], [15, 'tamir'], [20, 'rota'], [30, 'rota']]);
-    assert.equal((await yaz(`${id}/ek-adim-kaldir`, { opNo: 15, surum: await surum(id) })).durum, 200);
+    await lotlaraBol(id, 15, async () => { assert.equal((await yaz(`${id}/ek-adim-kaldir`, { opNo: 15, surum: await surum(id) })).govde.mesaj, lotluRet(15)); });
+    assert.equal((await yaz(`${id}/ek-adim-kaldir`, { opNo: 15, surum: await surum(id) })).durum, 200, 'birleştirilmiş lot durdurmaz');
     const b = await istek<PartiBolCevabi & Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/bol`, { adimSira: 2, adet: 2, surum: await surum(id), birlesmeOpNo: 30 }, randomUUID());
     assert.equal(b.durum, 200, JSON.stringify(b.govde));
     const kol = b.govde.altEmirId;
@@ -1866,6 +1879,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.equal((await yaz(`${id}/adim-sil`, { opNo: 5, surum: await surum(id) })).govde.mesaj, ROTASIZ_ADIM_BASLAMIS);
 
     // UE-RA-3: silme; son adım da silinir.
+    await lotlaraBol(id, 10, async () => { assert.equal((await yaz(`${id}/adim-sil`, { opNo: 10, surum: await surum(id) })).govde.mesaj, lotluRet(10)); });
     const sil = await yaz(`${id}/adim-sil`, { opNo: 10, surum: await surum(id) });
     assert.deepEqual(sil.govde.emir.isEmirleri.map((i) => [i.opNo, i.sira]), [[5, 1], [20, 2]]);
     const tek = (await ac2({ projeId: denemeProjeId, malzemeNo: urunNo, adet: 1, teslim: null })).govde.uretimEmriId;

@@ -214,7 +214,7 @@ describe('5642 ölçümle ayrılan hatalı parçanın kararı (gerçek PostgreSQ
     await yurut(e, '30+3');
     assert.deepEqual([await halde(20), await urun(e)], [[0, 0, 0, 0], [9, 0, 0, 0]]);
   });
-  // Lotunda ikinci malzemesi kalmamış işin hatalı lotu paysız doğar: ayrılan parça lotun yeni numarasında, yerinde bekler.
+  // Lotundaki ikinci malzemesi yetmeyen işin hatalı lotu paysız doğar: ayrılan parça lotun yeni numarasında, yerinde bekler.
   for (const ilkKarar of ['kabul', 'red', null] as const) test(`lot akışı açık, hatalı lotu paysız: ${ilkKarar ?? 'pay kararsız ayrılınca'} yalnız kendi parçasını bulur`, async () => {
     const e = await ac({ es: true, baslat: 10, lotlu: true });
     await yurut(e, '10+9');
@@ -223,7 +223,9 @@ describe('5642 ölçümle ayrılan hatalı parçanın kararı (gerçek PostgreSQ
     const is = await isEmri(e.id, 20), eksik = (await o().vt.tek<{ m: number }>('SELECT malzeme_no::int AS m FROM uretim_emri WHERE id = $1', [e.id]))!.m;
     await o().sahip.sorgu("INSERT INTO stok_parti (malzeme_id, lot_no, refakat_partisi_id, acan_kisi_id, uretim_emri_id) SELECT $1, 'ORN-BOS-' || id, refakat_partisi_id, acan_kisi_id, uretim_emri_id FROM stok_parti WHERE id = $2", [eksik, e.parti]);
     await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar) VALUES ($1, $2, 1)', [is.id, eksik]);
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) SELECT p.malzeme_id, b.konum_id, p.id, 'serbest', 1, b.ilk_giris FROM stok_parti p, stok_bakiye b WHERE p.lot_no = 'ORN-BOS-' || $1::int AND b.parti_id = $1 AND b.miktar > 0 LIMIT 1", [e.parti]);
     const ilk = await ayrilan(e, 20, 3);
+    await o().sahip.sorgu("DELETE FROM stok_bakiye b USING stok_parti p WHERE p.id = b.parti_id AND p.lot_no = 'ORN-BOS-' || $1::int", [e.parti]);
     await o().sahip.sorgu('DELETE FROM uretim_emirleri_is_emri_bileseni WHERE is_emri_id = $1 AND malzeme_no = $2', [is.id, eksik]);
     assert.equal(new Set((await lotlar(10)).map(([p]) => p)).size, 1, 'parça hatalı lotuna geçmedi');
     assert.deepEqual(await halde(10), [6, 3, 0, 0]);

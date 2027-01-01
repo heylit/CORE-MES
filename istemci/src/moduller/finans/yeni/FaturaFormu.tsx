@@ -150,8 +150,9 @@ const SIPARIS_DURUMU: Record<string, string> = { onayli: 'Onaylı', kapandi: 'Ka
 const SEVK_DURUMU: Record<string, string> = { havuzda: 'Bekliyor', planlandi: 'Planlandı', yolda: 'Yolda', tamamlandi: 'Teslim edildi' };
 // 4720: firmanın depodan aldığı ürünün işi yoktur; faturası kalemine bağlanır.
 // 4935: aynı irsaliyeyle giden iki sevk, miktarı ve kalemiyle ayırt edilir; dar ekranda satırın sonu kesilir, ikisi başta yazar.
-const sevkKalemi = (s: { adet: string | null; malzemeAd: string | null; birim: string | null }) => [
+const sevkKalemi = (s: { adet: string | null; malzemeAd: string | null; birim: string | null; iadeYerine?: number | undefined }) => [
   s.adet === null ? null : `${Number(s.adet).toLocaleString('tr-TR', { maximumFractionDigits: 4 })} ${s.birim ?? 'adet'}`, s.malzemeAd,
+  s.iadeYerine === undefined ? null : s.iadeYerine === Number(s.adet) ? 'iade yerine' : `${s.iadeYerine.toLocaleString('tr-TR', { maximumFractionDigits: 4 })} ${s.birim ?? 'adet'} iade yerine`,
 ].filter(Boolean).map((x) => ` · ${x}`).join('');
 
 // 260 a ve 302 a: satış faturası firmanın siparişine ve o siparişin sevkine bağlanabilir; faturalı sevk seçilemez (FNS-68).

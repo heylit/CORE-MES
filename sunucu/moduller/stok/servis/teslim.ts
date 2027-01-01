@@ -43,7 +43,7 @@ import { elleCikisDenetle, sahibininIsineVer } from './musteri-mali.ts';
 import { oneriIsaretleri } from './parti-sahibi.ts';
 import { baskaIsiSorarak, baskaIstenEksilen, sarftaEksilen, sorulaninAyrilaniDus, type BaskaIsSorusu } from './baska-is-payi.ts';
 import { birakanaGore } from './birakilan-parca.ts';
-import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
+import { donenleEksiyiKapat, kararVerilenleEksiyiKapat } from './eksi-kapat.ts';
 import { konumunAcikEtiketleri } from './etiket-payi.ts';
 import { hataliyiKoru, hatalisiDusulmus, type HataliDenetimi, type SatirHatalisi } from './hatali-koruma.ts';
 import { istasyondakiHatalilar, teslimBekleyenHatalilar } from './hatali-parcalar.ts';
@@ -2176,7 +2176,9 @@ export async function suresiDolanTeslimleriIptal(db: Db): Promise<number> {
 // 5208: kaynağında kalan parça, yoldayken yazılan eksiyi kapatır; teslimi kapatan işlem satırı kısa sürede kilitleyemezse iş bitmiş olabilir,
 // başka ilerleyiş gelmez. Kapanıştan sonraki on dakika boyunca dakikada bir yeniden denenir; süresi dolan teslimin eksisi yalnız burada kapanır.
 export async function donenlerinEksisiniKapat(db: Db): Promise<void> {
-  for (const x of await sorgular.kaynagindaKalanTeslimler(db, 10)) await ilerleyinceEksiyiKapat(db, x.kisiId, x.uretimEmriId, x.malzemeId);
+  for (const x of await sorgular.kaynagindaKalanTeslimler(db, 10)) await donenleEksiyiKapat(db, x.kisiId, x.uretimEmriId, x.malzemeId);
+  // 5754, 5771: kabul ya da reddedilen lot da kararın içinde kapatamamış olabilir.
+  for (const x of await sorgular.kararVerilenPartiler(db, 10)) await kararVerilenleEksiyiKapat(db, x.kisiId, [x.partiId]);
 }
 // Telafi 3: kaynak istasyonun kapsamındaki kişi süre içinde bir kez itiraz eder. İtiraz geri almaz: malzeme alanın istasyonunda serbestse
 // alan kişiden kaynağa iade teslimi açılır (kaynak taraf teslim alır); kullanılmışsa yalnız itiraz kalır, alan kişi ve depo görür.

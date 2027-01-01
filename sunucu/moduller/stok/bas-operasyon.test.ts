@@ -215,7 +215,7 @@ describe('5487 malzemesiz operasyondan sonra başlayan parçanın kararı (gerç
     assert.deepEqual(await halde(20), [0, 0, 4, 16], 'c');
     const d = await kur('karar_bekliyor');
     assert.deepEqual(await halde(20), [0, 20, 0, 0], 'd');
-    assert.deepEqual(await yurut(d, '10onay'), ['4 adet parça serbest kalmadı: malzemesi karar beklerken sayılmış. Malzeme kabul edilince sayımını azaltıp yeniden girin.']);
+    assert.deepEqual(await yurut(d, '10onay'), ['4 adet parça serbest kalmadı: malzemesi karar beklerken sayılmış. Malzeme kabul edilince sayımını azaltıp yeniden girin; kabul yazılamıyorsa ürünün lotuna uygunsuzluk açın.']);
     assert.deepEqual(await halde(20), [0, 20, 0, 0], 'd: malzemesi bekliyor');
     const f = await kur('red', 4);
     assert.deepEqual(await halde(20), [12, 4, 4, 0], 'kırmızı ham madde');

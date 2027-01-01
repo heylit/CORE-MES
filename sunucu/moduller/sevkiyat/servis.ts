@@ -25,7 +25,7 @@ import { firmaAdlari, firmaAra, firmaKonumlari, firmaOzeti, firmaOzetleri, firma
 import type { FirmaDegistiOlayi, FirmaKonumu } from '../musteri-tedarikci/disari.ts';
 import type { AyarDegistiOlayi } from '../ayarlar/disari.ts';
 import { sevkEdilecekKalemler, siparisinSatirOzetleri, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { donmusFasonGidisleri, emirNolari, fasonHareketiOzeti, siparisSatirlarininEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { donmusFasonGidisleri, emirNolari, fasonHareketiOzeti, siparisSatirlarininEmirleri, uretimEmriOzeti, uretimEmriOzetleri, iadeYerineKalemleri } from '../uretim-emirleri/disari.ts';
 import type { EmirBittiOlayi, FasonHareketiOlayi, FasonTamamlandiOlayi } from '../uretim-emirleri/disari.ts';
 import { talepNolari } from '../satin-alma/disari.ts';
 import type { AlimOlayi } from '../satin-alma/disari.ts';
@@ -668,7 +668,11 @@ export async function siparisDegistiYansit(db: Db, olay: { siparisId: number; ku
   if (satirlar.length === 0) return;
   // Satır kilidi (Risk N1): aynı anda bırakılan kalem eski durumu görüp açılmasın.
   for (const id of satirlar.map((x) => x.id).sort((a, b) => a - b)) await sorgu.siparisKalemiKilidi(db, id);
-  const gecerli = new Set((await sevkEdilecekKalemler(db, satirlar.map((s) => s.id))).map((k) => k.siparisSatiriId));
+  const kalemler = await sevkEdilecekKalemler(db, satirlar.map((s) => s.id));
+  // 5818: iadenin yerine bırakılmış ama işe girmemiş adet, karar ya da iade azalınca kalkar; kalanı yeniden aday olur.
+  const acik = new Map<number, number>();
+  for (const x of await sorgu.siparisTakvimAdetleri(db, kalemler.flatMap((k) => (k.karsilama === 'uret' ? [k.siparisSatiriId] : [])))) acik.set(x.satirId, (acik.get(x.satirId) ?? 0) + Number(x.adet));
+  const gecerli = new Set(kalemler.filter((k) => k.karsilama !== 'uret' || (acik.get(k.siparisSatiriId) ?? 0) <= Number(k.miktar) + 1e-9).map((k) => k.siparisSatiriId));
   await sorgu.siparisKalemleriniKaldir(db, satirlar.map((s) => s.id).filter((id) => !gecerli.has(id)), olay.kullanici.id);
 }
 
@@ -687,7 +691,8 @@ export const kalemdenCikanAdet: CikanAdetCozucusu = (db, uretimEmriId, kalemId) 
 // 4695: adedi yazılmış kalemi olan emir yeniden bitmiştir; yalnız fark yazılır.
 export async function emirBittiYansit(db: Db, olay: EmirBittiOlayi): Promise<void> {
   const emir = await uretimEmriOzeti(db, olay.uretimEmriId);
-  if (emir === null) return;
+  // 5818: müşteriden dönenin yerine açılan emrin ürünü siparişin satırından gider, ikinci kez listelenmez.
+  if (emir === null || (await iadeYerineKalemleri(db, [emir.id])).size > 0) return;
   const istenenTarih = emir.teslim === null ? null : emir.teslim.slice(0, 10);
   const kalemler = await sorgu.emrinUrunKalemleri(db, emir.id);
   for (const k of kalemler.filter((x) => x.cikti && x.adet === null)) {
