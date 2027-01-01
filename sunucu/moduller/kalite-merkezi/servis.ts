@@ -42,7 +42,7 @@ import { reworkSecenekleri } from '../rota/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
   type KapanisEnCok, ayrilanBekleyenPartiMi, kapanisUyarilariAl, birakilacakHaller, firmadakiniRedYap, firmadakiRediBirak, serbestKalanAdet, fasonAcikKaldi, fasonDonusunuIsle, GIRIS_KONTROLU, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, kirmizisiDuranLotlar, lotlarinGkkSatirlari, lotlarinRedPaylari, type LotunRedi, type RedPayi, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, iadeSatirlari, partilerinIadeSatirlari, uygunsuzlukLotlariniKilitle, uygunsuzluktanBirak,
-  benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, lottanDoganlar, sonStokHareketi, urunuBekleyenIsler, ustIstekiKirmizilar, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
+  benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, lottanDoganlar, lottanYapilanlar, sonStokHareketi, urunuBekleyenIsler, ustIstekiKirmizilar, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
 } from '../stok/disari.ts';
 import {
   type FirmadaRetIslemi, muayeneninFasonAdimi, muayeneRetiSerbest,
@@ -54,7 +54,7 @@ import {
   OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisDenetimDofuMu, kapanmisKayitMi, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz, izGosterilir, kayitIziHami,
 } from './kurallar.ts';
 import { DEGISIKLIK_NCR_KAYNAGI } from './degisiklik-uygunsuzlugu-kurallar.ts';
-import { type AyirmaIletisi, ayirmaIletisi, ayirmaSoylenir, bosDoganlarsiz, type EslesmemeNedeni } from './ayirma-iletisi-kurallar.ts';
+import { type AyirmaIletisi, ayirmaIletisi, ayirmaSoylenir, bosDoganlarsiz, type EslesmemeNedeni, yerindeOlanlar } from './ayirma-iletisi-kurallar.ts';
 import { etkilenenAdaylar, etkilenenSecimi, etkilenenSorusu, kaydaSayilir, sayilanaEkle, sayilaniKapat, sayilaniYaz, sayilanKirmizilar, siraylaSecim, type EtkilenenCevabi, type SayilanKirmizi, type SecilenParca } from './etkilenen-parca-kurallar.ts';
 import { type KapanisPayi, type SayanMiktar, dogrudanSahipler, paySahipKimlikleri, sayanEngeli, type SayaninKapsami, sayanKayitlar, sayilaniAyir, tasinanSayilan } from './sayilan-kirmizi-kurallar.ts';
 import { adetSorusu, baskasindanBirakilabilen, birakmaAciklamasi, birakmaDagilimi, enCokBirakilir, enCokDokumu, kapanisUyarilari, type KapanisLotu, lotAdi, lotCumleleri, payCumleleri, sorulacakLotlar, type UygunsuzlukAdi } from './karantina-kurallar.ts';
@@ -557,18 +557,20 @@ async function ayirmaIletisiOku(db: Db, kimlik: string, govde: Govde, ilk: boole
   const sayilmayan = (partiId: number): bigint => { const m = baskaKirmizi(partiId) - sayilani(partiId); return m > 0n ? m : 0n; };
   const kalani = (partiId: number) => (uretimLotlari.includes(partiId) ? pay(partiId).filter((s) => s.kalite !== 'red').map((s) => ({ partiId, parca: s.statuAdi, miktar: s.miktar - s.yolda, yolda: s.yolda }))
     : kalanlar.filter((k) => k.partiId === partiId));
+  // Ürünün lotuna bakan kayıt varsa söylenecek iş kalmamıştır; bu kaydın kendi lotu da öyle.
+  const { urunler, yerindeOlmayan, aradakiler } = await lottanYapilanlar(db, partiler), acik = urunler.length === 0 ? new Set<number>() : await acikNcrPartileri(db, urunler.flatMap((u) => u.partiler));
   const ayrilmayan = miktarBos ? uretimdeki.satirlar.filter((s) => s.kalite !== 'red') : [], ayrilmayanBirimi = basliklar.get(ayrilmayan[0]?.partiId ?? 0)?.birim ?? '';
   return ayirmaIletisi({
-    ilk, ...anahtar, miktar: govde.miktar, ustIstekiler: ayrilanlar.length === 0 ? [] : await ustIstekiKirmizilar(db), uretimde: ayrilmayan.length === 0 ? null : { miktar: topla(ayrilmayan), birim: ayrilmayanBirimi },
+    ilk, ...anahtar, miktar: govde.miktar, aradakiler: aradakiler.map((a) => ({ emirNo: a.emirNo, miktar: a.miktar, birim: basliklar.get(a.partiId)?.birim ?? '', enCok: a.enCok })), yapilanlar: urunler.filter((u) => !u.partiler.every((p) => acik.has(p) || partiler.includes(p))), ustIstekiler: ayrilanlar.length === 0 ? [] : await ustIstekiKirmizilar(db), uretimde: ayrilmayan.length === 0 ? null : { miktar: topla(ayrilmayan), birim: ayrilmayanBirimi },
     neden: uyan || (anahtar.lotNo === null && anahtar.emirNo === null) ? null : ayrilmayan.length > 0 ? { tur: 'miktar_bos' } : await eslesmemeNedeni(db, anahtar, uretimEmriId),
     emirTaninmadi: uyan && anahtar.emirNo !== null && uretimEmriId === null,
     parcaTaninmadi: uyan && anahtar.parcaNo !== null && (await malzemeNoKoddan(db, anahtar.parcaNo)) === null,
     lotlar: bosDoganlarsiz(partiler.map((partiId) => {
       const lotun = ayirmalar.filter((a) => a.partiId === partiId && sayilir(a)), kalan = kalani(partiId);
-      return {
+      return yerindeOlanlar({
         ...basliklar.get(partiId)!, iade: iadeler.has(partiId), hatali: hatalilar.has(partiId) && topla(lotun) === 0n, uretimde: uretimLotlari.includes(partiId), ayrilan: topla(lotun), simdi: lotun.filter((a) => ayrilanlar.includes(a.hareketId)),
         kalan: kalan.filter((k) => k.miktar > 0n), yolda: kalan.reduce((t, k) => t + k.yolda, 0n), sayilan: sayilani(partiId), baskaKirmizi: sayilmayan(partiId),
-      };
+      }, yerindeOlmayan.get(partiId) ?? 0n);
     }), partiler.map((p) => doganlar.includes(p))),
     eskiler: hepsi.map((partiId) => ({ ...basliklar.get(partiId)!, ayrilan: kirmizi(partiId, true, (x) => !partiler.includes(partiId) || !sayilir(x)) })).filter((e) => e.ayrilan > 0n),
   });

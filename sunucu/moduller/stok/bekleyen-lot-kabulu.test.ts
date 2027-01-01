@@ -172,7 +172,7 @@ describe('istasyonda bekleyen lot kabul edilir', { timeout: 600_000 }, () => {
     const { id } = await t.kisi('yonetici');
     for (let i = 0; i < 8; i += 1) {
       const { e } = await t.kos('10+3 B3 Gb3 20+1 A'), { partiId } = (await t.o().vt.tek<{ partiId: number }>("SELECT parti_id::int AS \"partiId\" FROM stok_bakiye WHERE malzeme_id = $1 AND kalite_durumu = 'karar_bekliyor' AND miktar > 0", [t.yer.hm]))!;
-      const sayim = (): Promise<unknown> => t.yurut(e, '20+1');
+      const sayim = (): Promise<unknown> => kilitlenmedeYinele({ tx: (is) => is(t.o().vt) }, () => t.yurut(e, '20+1'));
       const karar = (): Promise<unknown> => kilitlenmedeYinele(t.o().vt, (db) => partiKaliteDurumuYap(db, id, { partiId, hedef: 'sartli', aciklama: 'ORN karar', uretimEmriId: e.id }));
       const r = await Promise.allSettled(i % 2 === 0 ? [sayim(), karar()] : [karar(), sayim()]), once = await t.parcalar(e);
       assert.deepEqual(r.flatMap((x) => x.status === 'rejected' ? [String(x.reason)] : []), [], `tur ${String(i)}`);

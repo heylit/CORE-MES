@@ -478,12 +478,15 @@ export const kaliteAkisinda = <T>(db: Db, kisiId: number, yaz: () => Promise<T>,
   if (partiler.length > 0) {
     await lotunPaylariniAyir(db, kisiId, partiler, g.kabul?.(sonuc) ?? null);
     const uyarilar = g.araAdim === true ? [] : await kararVerilenleEksiyiKapat(db, kisiId, partiler);
-    if (uyarilar.length > 0) kapanisUyarilari.set(db, [...kapanisUyarilari.get(db) ?? [], ...uyarilar]);
+    kapanisUyarisiEkle(db, uyarilar);
   }
   return sonuc;
 });
 // Kapanışın uyarıları kararın kendi cevabına buradan eklenir; okunan silinir.
 const kapanisUyarilari = new WeakMap<Db, string[]>();
+export function kapanisUyarisiEkle(db: Db, uyarilar: readonly string[]): void {
+  if (uyarilar.length > 0) kapanisUyarilari.set(db, [...kapanisUyarilari.get(db) ?? [], ...uyarilar]);
+}
 export function kapanisUyarilariAl(db: Db): string[] {
   const uyarilar = kapanisUyarilari.get(db) ?? [];
   kapanisUyarilari.delete(db);

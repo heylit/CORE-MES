@@ -1,13 +1,13 @@
 // 5830: üst işin, kararı verilmemiş ya da reddedilmiş alt parçası.
 import type { Db } from '#cekirdek/db.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
-import { bolunmeAilesi, operatorUyarisiAcik } from '../../uretim-emirleri/disari.ts';
+import { bolunmeAilesi, emirAdimlari, fasonYoluOku, operatorUyarisiAcik } from '../../uretim-emirleri/disari.ts';
 import { altParcaIletileri, altParcaPaylari, kullanilabilirMi } from '../alis-sirasi-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { lotDogmazNedeni } from '../uretim-lotu-kurallar.ts';
+import { eksidenDuran } from './alt-parca-bugun.ts';
 import { altIsleri, besleyeninPartisiMi, reddedilensiz } from './girdi-kaynaklari.ts';
-import { isinEksisi } from './isin-payi.ts';
 
 type Paylar = ReturnType<typeof altParcaPaylari>;
 // İstasyona taşınmadan sayılan alt parça lotsuz eksiye düşer; kararı alt işte duran parçadan bilinir. null: malzeme bir alt işin ürünü değil.
@@ -18,9 +18,23 @@ export async function teslimsizAltParca(db: Db, g: { uretimEmriId: number; konum
   const altIsler = await altIsleri(db, uyeler, g.malzemeId);
   if (altIsler.length === 0) return null;
   const duranlar = await reddedilensiz(db, g.malzemeId, null, await sorgular.besleyeninDuranlari(db, g.malzemeId, altIsler, g.konumId));
-  if (duranlar.every((d) => d.kaliteDurumu === 'serbest')) return [{ kalite: 'serbest', miktar: eksik }];
-  const onceki = await isinEksisi(db, { malzemeId: g.malzemeId, statuId: null }, { is: g.uretimEmriId, kok: g.uretimEmriId, uyeler, koku: () => Promise.resolve((e) => (uyeler.includes(e) ? g.uretimEmriId : e)) });
-  return altParcaPaylari(duranlar.map((d) => ({ kalite: d.kaliteDurumu, miktar: binde(d.serbest) })), onceki, eksik);
+  const gelecegi = await donusuKararBekler(db, altIsler) ? 'karar_bekliyor' as const : 'serbest' as const;
+  if (gelecegi === 'serbest' && duranlar.every((d) => d.kaliteDurumu === 'serbest')) return [{ kalite: 'serbest', miktar: eksik }];
+  const onceki = await eksidenDuran(db, uyeler, g.malzemeId);
+  // Beklerken alınanın kararı sonradan verilmiş olabilir: önce karar verilmiş duranlardan düşer.
+  for (const ne of ['serbest', 'sartli', 'red'] as const) {
+    const varOlan = duranlar.filter((d) => d.kaliteDurumu === ne).reduce((t, d) => t + binde(d.serbest), 0n) - onceki[ne], m = varOlan < onceki.karar_bekliyor ? varOlan : onceki.karar_bekliyor;
+    if (m > 0n) { onceki[ne] += m; onceki.karar_bekliyor -= m; }
+  }
+  return altParcaPaylari(duranlar.map((d) => ({ kalite: d.kaliteDurumu, miktar: binde(d.serbest) })), onceki, eksik, gelecegi);
+}
+// Son operasyonu fasonda olan alt işin dönecek parçası giriş kontrolünün kararını bekleyecektir. Kontrolü ayrı adımda olan emirde karar ürüne
+// bağlanmaz (ürün stoğa kararla girmez): beklenen çözülemezdi, orada aranmaz.
+async function donusuKararBekler(db: Db, altIsler: readonly number[]): Promise<boolean> {
+  const sonlar = new Map<number, Awaited<ReturnType<typeof emirAdimlari>>[number]>();
+  for (const a of await emirAdimlari(db, altIsler)) if (a.opNo >= (sonlar.get(a.uretimEmriId)?.opNo ?? 0)) sonlar.set(a.uretimEmriId, a);
+  for (const a of sonlar.values()) if (a.fason && a.durum !== 'tamam' && a.emirDurumu !== 'bitti' && a.emirDurumu !== 'iptal' && (await fasonYoluOku(db, a.uretimEmriId, a.isEmriId)).malKabul === 'gkk') return true;
+  return false;
 }
 
 // Bir sayımda alt işten alınan kararsız ve reddedilmiş miktar.

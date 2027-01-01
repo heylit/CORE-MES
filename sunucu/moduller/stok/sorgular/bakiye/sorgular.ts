@@ -194,12 +194,12 @@ export const bakiyeleriKilitle = (db: Db, a: readonly BakiyeAnahtari[]): Promise
   [a.map((x) => x.malzemeId), a.map((x) => x.konumId), a.map((x) => x.partiId), a.map((x) => x.statuId), a.map((x) => x.kaliteDurumu)],
 );
 // Birkaç parçanın bütün satırları tek kimlik sırasıyla: parçalar ayrı ayrı kilitlenseydi iki iş birbirini ters sırada beklerdi. konumlar null: her yer.
-export const parcaSatirlariniKilitle = (db: Db, parcalar: readonly { malzemeId: number; statuId: number | null }[], konumlar: readonly number[] | null): Promise<unknown[]> => db.sorgu(
+export const parcaSatirlariniKilitle = (db: Db, parcalar: readonly { malzemeId: number; statuId: number | null }[], konumlar: readonly number[] | null, bosu: number | null = null): Promise<unknown[]> => db.sorgu(
   `SELECT b.id FROM stok_bakiye b
     WHERE EXISTS (SELECT 1 FROM unnest($1::int[], $2::int[]) AS a(m, s) WHERE b.malzeme_id = a.m AND b.statu_id IS NOT DISTINCT FROM a.s)
-      AND ($3::int[] IS NULL OR b.konum_id = ANY($3)) AND (b.miktar <> 0 OR $3::int[] IS NOT NULL)
+      AND ($3::int[] IS NULL OR b.konum_id = ANY($3)) AND (b.miktar <> 0 OR $3::int[] IS NOT NULL OR b.konum_id = $4)
     ORDER BY b.id FOR UPDATE OF b`,
-  [parcalar.map((p) => p.malzemeId), parcalar.map((p) => p.statuId), konumlar === null ? null : [...konumlar]],
+  [parcalar.map((p) => p.malzemeId), parcalar.map((p) => p.statuId), konumlar === null ? null : [...konumlar], bosu],
 );
 // 5235: emirlerin lotlarındaki parçanın dolu satırları, her yerde, kimlik sırasıyla.
 export const lotSatirlariniKilitle = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<unknown[]> => db.sorgu(

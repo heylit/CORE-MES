@@ -70,12 +70,13 @@ import {
   kararBorclari,
   kararEksisiniKapat,
 } from './hurda-yansimasi.ts';
-import { kusurluGecisiYaz, sirasizinKalitesiniYaz } from './kusurlu-gecis.ts';
+import { kusurluGecisiYaz, sirasizinKalitesiniYaz, sirasizinSatirlariniKilitle } from './kusurlu-gecis.ts';
 import { enAzi, kararsiz } from './miras.ts';
 import { besledigiEmreAyir, karsiliksiziDus, SAYIMI_AZALDI, ustIstekiKirmizilar } from './rezerve.ts';
 import { verileniGeriAl } from './alt-parca.ts';
 import { uretimGirisiniDus } from './statu-cevirme.ts';
 import { ilkParcaKaydi, olcumKaydi, tutmaHareketiniYaz } from './tutan.ts';
+import { alinanKararlariniYaz } from './ust-ise-karar.ts';
 import { sayilaniReddeden, sayimdaRedineYetistir, urunHesabi } from './urun-hesabi.ts';
 import {
   type HurdaYansimasi,
@@ -191,6 +192,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     const z = bilgi === null ? null : await elleZinciri(db, g.uretimEmriId, malzemeId, parca === undefined ? bilgi : await emrindekiKarsiligi(db, g.uretimEmriId, bilgi));
     await korumali(async () => {
       if (fark > 0n) {
+        if (g.isEmriId !== null && parca === undefined) await sirasizinSatirlariniKilitle(db, { uretimEmriId: g.uretimEmriId, konumId, hamlar: plan.sarflar.filter((x) => x.statuId === null && x.tasinan !== true).map((x) => x.malzemeId) });
         const ondenGelen = bilgi === null || g.isEmriId === null ? null : await ondenGelenKusur(db, bilgi, plan, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir });
         const hesap = bilgi === null || g.isEmriId === null || parca !== undefined ? null : await urunHesabi(db, bilgi, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir });
         await uretimAdiminiYaz(db, { ...y, ondenGelen, hesaptan: hesap?.kusur ?? null, ...(parca === undefined ? {} : await kararinParcasi(db, konumId, plan, { uretimEmriId: parcaEmri, isEmriId: parca.isEmriId })) }, plan, z);
@@ -262,6 +264,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     if (fark > 0n && statuId !== null) await ayrilanlarinEksisiniKapat(db, g.kisiId, g.uretimEmriId);
     if (fark > 0n) for (const ileti of [...await korumali(() => kusurluGecisiYaz(db, g)), ...await ustIstekiKirmizilar(db)]) y.uyarilar!.add(ileti);
     if (fark > 0n) for (const ileti of await korumali(() => sayilanReddiniYaz(db, g.kisiId, g.uretimEmriId, statuId))) y.uyarilar!.add(ileti);
+    await korumali(() => alinanKararlariniYaz(db, g));
     if (fark > 0n) await korumali(() => sirasizinKalitesiniYaz(db, g));
     return { uyari: y.uyarilar!.size === 0 ? null : [...y.uyarilar!].join(' ') };
   }

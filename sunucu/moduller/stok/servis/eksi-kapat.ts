@@ -685,7 +685,7 @@ export async function kararVerilenleEksiyiKapat(db: Db, kisiId: number, partiIdl
   // Yeniden yazılan çıkışı terminaldeki sayım yazmıştı; kalite akışı parça tüketmez.
   for (const x of eksiler) {
     // Eksi, kararı verilen lotun işinin olmayabilir: o iş o anda sayılıyorsa donenlerinEksisiniKapat bir dakika içinde yeniden dener.
-    if (!await emirleriBeklemedenPaylas(db, (await bolunmeAilesi(db, x.uretimEmriId)).map((y) => y.emirId))) continue;
+    if (!await emirleriBeklemedenPaylas(db, [x.uretimEmriId])) continue;
     const secenek = { ...await kararinSecenegi(db, x.uretimEmriId), uyarilar };
     await icAkista(db, 'terminal', () => ilerleyinceEksiyiKapat(db, kisiId, x.uretimEmriId, x.malzemeId, secenek));
   };

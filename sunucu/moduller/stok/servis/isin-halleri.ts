@@ -1,6 +1,6 @@
 // İşin parçasının stoktaki hâlleri ve oralarda duran payı (5401). Yalnız okur: kararı gecen-karar.ts işler, uygunsuzluğu uygunsuzluk-kapanisi.ts kapatır.
 import type { Db } from '#cekirdek/db.ts';
-import { adimGecisi, type AdimGecisi, isEmriOzetleri } from '../../uretim-emirleri/disari.ts';
+import { adimGecisi, type AdimGecisi, emirlerinBirlesmisKollari, isEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { kokuyle, netleriTopla } from '../aile-payi-kurallar.ts';
 import { DONEN_PARCA_RETI, KUSKULU_PARCA, MALZEMENIN_KARARINI_BEKLER, ONCEKI_KARARI_BEKLER, stoktaDuran, type StoktakiPay } from '../gecen-karar-kurallar.ts';
 import { binde, fasonGkkBekleyeni, kararinTeslimleri, type KararNeti, kararPayi } from '../kurallar.ts';
@@ -8,6 +8,7 @@ import { OLCEK_TABANI, type ParcaOlcegi, parcaOlcegi } from '../olcum-ayirmasi-k
 import { ayniLot, ILK_PARCA_RETI, type LotYeri, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { kirmiziNedenleri, type KirmiziNedenleri } from '../uygunsuzluk-kapanisi-kurallar.ts';
+import { alinanKusurlular } from './alt-parca-bugun.ts';
 import { hesabinPayi, type PaySahibi, teslimleriyle } from './aile-payi.ts';
 import { adimParcasiBirimi, type AdimParcasi } from './dis-akis.ts';
 import { butunNetler, duranPay, HEPSI, isinEksisi, type ParcaHali } from './isin-payi.ts';
@@ -42,9 +43,15 @@ export async function isinHalleri(db: Db, gecis: AdimGecisi, isEmriId: number | 
   return haller;
 }
 const isinHaliMi = (haller: readonly Hal[]) => (x: ParcaHali): boolean => haller.some((h) => ayniHal(h, x) || h.sonrasi.some((a) => ayniHal(a, x)));
+const BIRIM_ADEDI = 1_000;
+// Hatalı ayrılıp kabul edilen (ya da yeniden işlenen) parça işe döner, ham maddesini kolu almıştır. Dönmemiş ve reddedilmiş kol katılmamıştır.
+const donenKollar = async (db: Db, emirler: readonly number[]): Promise<sorgular.KusurluAlinan[]> => {
+  const kollar = [...new Set([...(await emirlerinBirlesmisKollari(db, emirler)).values()].flat())].filter((k) => !emirler.includes(k));
+  return kollar.length === 0 ? [] : alinanKusurlular(db, kollar);
+};
 // İşin aldığı malzeme hâlâ karar bekliyor ya da alındıktan sonra şartlı kabul edilmiş mi: ilk parça onayı o parçayı serbest yapamaz (5787).
 export async function malzemesiSerbestDegil(db: Db, emirler: readonly number[], gecis: AdimGecisi): Promise<boolean> {
-  const alinanlar = (await sorgular.kusurluAlinanlar(db, emirler)).filter((x) => Number(x.bekleyen) > 0 || Number(x.sonraSartli) > 0);
+  const alinanlar = [...await alinanKusurlular(db, emirler), ...await donenKollar(db, emirler)].filter((x) => Number(x.bekleyen) > 0 || Number(x.sonraSartli) > 0);
   if (alinanlar.length === 0) return false;
   const isinki = isinHaliMi(await isinHalleri(db, gecis, null, gecis.butunAdimlar()));
   return alinanlar.some((x) => !isinki(x));
@@ -57,32 +64,48 @@ export async function disaridanGirenler(
   db: Db, g: { sahip: PaySahibi; isEmriId: number | null; haller: readonly Hal[]; gecis: AdimGecisi; retMi?: boolean },
 ): Promise<{ bekleyenVar: boolean; bekleyen: number[]; sartli: number[]; sonraSartli: number[] }> {
   const { haller, gecis } = g, isinki = isinHaliMi(haller), butun = await isinHalleri(db, gecis, null, gecis.butunAdimlar()), oncekiHali = isinHaliMi(butun);
-  const girenler = (await sorgular.kusurluAlinanlar(db, g.sahip.uyeler)).filter((x) => !isinki(x)), sira = gecis.adimlar(), kararin = g.isEmriId === null ? -1 : sira.indexOf(gecis.asilAdim(g.isEmriId));
-  const parcalar = girenler.flatMap((x) => {
+  const kendi = (await alinanKusurlular(db, g.sahip.uyeler)).filter((x) => !isinki(x)), sira = gecis.adimlar(), kararin = g.isEmriId === null ? -1 : sira.indexOf(gecis.asilAdim(g.isEmriId));
+  const donenler = (await donenKollar(db, g.sahip.uyeler)).filter((x) => !isinki(x));
+  const hali = (x: sorgular.KusurluAlinan): Hal | undefined => [...haller, ...butun].find((h) => ayniHal(h, { malzemeId: x.malzemeId, statuId: x.hedefStatuId }));
+  const parcasi = (x: sorgular.KusurluAlinan, adim: number | undefined, adedi: (miktar: number) => (son: number) => number) => {
+    const yeri = adim === undefined ? -1 : sira.indexOf(adim), onceki = yeri < kararin || (yeri === kararin && g.retMi !== true);
+    return adim === undefined || (onceki && (g.retMi === true || oncekiHali(x))) ? [] : [{ yeri, bekleyen: adedi(Number(x.bekleyen)), sartli: adedi(onceki ? 0 : Number(x.sartli) - Number(x.sonraSartli)), sonraSartli: adedi(Number(x.sonraSartli)) }];
+  };
+  const parcalar = [...kendi.flatMap((x) => {
     // Adımı yazılmamış girdi kararın hemen ardındaki adımda girmiş sayılır.
-    const adim = x.isEmriId === null ? [...haller, ...butun].find((h) => ayniHal(h, { malzemeId: x.malzemeId, statuId: x.hedefStatuId }))?.adimlar[0] ?? sira[kararin + 1] : gecis.asilAdim(x.isEmriId), yeri = adim === undefined ? -1 : sira.indexOf(adim);
-    const adedi = (miktar: number): number => (miktar <= 0 ? 0 : gecis.birebir() ? Math.ceil(gecis.sayilani(x.isEmriId === null ? gecis.esleri(adim!) : [x.isEmriId]) * miktar / Number(x.hepsi) - 1e-9) : Infinity);
-    const onceki = yeri < kararin || (yeri === kararin && g.retMi !== true);
-    return adim === undefined || (onceki && (g.retMi === true || oncekiHali(x))) ? [] : [{ yeri, bekleyen: adedi(Number(x.bekleyen)), sartli: onceki ? 0 : adedi(Number(x.sartli) - Number(x.sonraSartli)), sonraSartli: adedi(Number(x.sonraSartli)) }];
+    const adim = x.isEmriId === null ? hali(x)?.adimlar[0] ?? sira[kararin + 1] : gecis.asilAdim(x.isEmriId);
+    const sayilan = adim === undefined ? 0 : gecis.sayilani(x.isEmriId === null ? gecis.esleri(adim) : [x.isEmriId]);
+    return parcasi(x, adim, (miktar) => () => (miktar <= 0 ? 0 : gecis.birebir() ? Math.ceil(sayilan * miktar / Number(x.hepsi) - 1e-9) : Infinity));
+  }), ...donenler.flatMap((x) => {
+    // Ayrılıp dönen parçanın girdisini kol almıştır, hangi kolun parçası olduğu bilinmez: en çok katılan kadarı. Katılma girdinin adımından sonra da olabilir.
+    const h = hali(x), butunSira = gecis.butunAdimlar(), adim = h?.adimlar[0] ?? butunSira[0], ilk = butunSira.indexOf(adim!);
+    const katilan = (son: number): number => gecis.disaridanKatilan(butunSira.slice(ilk, butunSira.indexOf(sira[son]!) + 1));
+    const birim = h === undefined ? Number(x.hepsi) / Math.max(1, gecis.disaridanKatilan(butunSira)) : Number(h.olcek.birim(BIRIM_ADEDI)) / BIRIM_ADEDI / 1000;
+    return parcasi(x, adim, (miktar) => (son) => (miktar <= 0 ? 0 : gecis.birebir() ? Math.min(katilan(son), Math.ceil(miktar / birim - 1e-9)) : Infinity));
+  })];
+  const orayaKadar = (hangi: 'bekleyen' | 'sartli' | 'sonraSartli'): number[] => haller.map((h) => {
+    const son = Math.max(...h.adimlar.map((a) => sira.indexOf(a)));
+    return parcalar.reduce((t, p) => (p.yeri <= son ? t + p[hangi](son) : t), 0);
   });
-  const orayaKadar = (hangi: 'bekleyen' | 'sartli' | 'sonraSartli'): number[] => haller.map((h) => parcalar.reduce((t, p) => (p.yeri <= Math.max(...h.adimlar.map((a) => sira.indexOf(a))) ? t + p[hangi] : t), 0));
-  return { bekleyenVar: girenler.some((x) => Number(x.bekleyen) > 0), bekleyen: orayaKadar('bekleyen'), sartli: orayaKadar('sartli'), sonraSartli: orayaKadar('sonraSartli') };
+  return { bekleyenVar: [...kendi, ...donenler].some((x) => Number(x.bekleyen) > 0), bekleyen: orayaKadar('bekleyen'), sartli: orayaKadar('sartli'), sonraSartli: orayaKadar('sonraSartli') };
 }
-// Şartlı malzemenin girdiği hâl (yeri) ve orada sağlam malzemeden yapılmış olabilecek adet.
-export function sartliGirenler(alinanlar: readonly sorgular.KusurluAlinan[], haller: readonly Hal[], gecis: AdimGecisi): { yeri: number; saglam: number }[] {
+// Şartlı ya da kararını bekleyen malzemenin girdiği hâl (yeri), orada sayılan, bekleyenden yapılmış ve sağlamdan yapılmış olabilecek adet.
+export function kusurluGirenler(alinanlar: readonly sorgular.KusurluAlinan[], haller: readonly Hal[], gecis: AdimGecisi): { yeri: number; sayilan: number; bekleyen: number; saglam: number; sartli: boolean }[] {
   const isinki = isinHaliMi(haller);
   return alinanlar.filter((x) => !isinki(x)).flatMap((x) => {
     const adim = x.isEmriId === null ? undefined : gecis.asilAdim(x.isEmriId);
     const yeri = haller.findIndex((h) => (adim === undefined ? ayniHal(h, { malzemeId: x.malzemeId, statuId: x.hedefStatuId }) : h.adimlar.includes(adim)));
-    return yeri < 0 ? [] : [{ yeri, saglam: Math.floor(gecis.sayilani(haller[yeri]!.adimlar.flatMap((a) => gecis.esleri(a))) * (1 - Number(x.sartli) / Number(x.hepsi)) + 1e-9) }];
+    if (yeri < 0) return [];
+    const sayilan = gecis.sayilani(haller[yeri]!.adimlar.flatMap((a) => gecis.esleri(a)));
+    return [{ yeri, sayilan, bekleyen: Math.ceil(sayilan * Number(x.bekleyen) / Number(x.hepsi) - 1e-9), saglam: Math.floor(sayilan * (1 - Number(x.sartli) / Number(x.hepsi)) + 1e-9), sartli: Number(x.sartli) > 0 }];
   });
 }
 // Hepsi kilitlenir: bekleyen teslimler, sonra satırlar; aynı işin iki kararı birbirini ters sırada beklemez. Aynı malzemeyi o anda yazan başka iş ters
 // sırada beklerse veritabanı birini keser, komut yeniden denenir (kilitlenmedeYinele).
-export async function halleriKilitle(db: Db, haller: readonly Hal[]): Promise<Map<Hal, YoldakiBekleyen[]>> {
-  const teslimler = new Map<Hal, YoldakiBekleyen[]>();
+export async function halleriKilitle<T extends ParcaHali>(db: Db, haller: readonly T[], bosu: number | null = null): Promise<Map<T, YoldakiBekleyen[]>> {
+  const teslimler = new Map<T, YoldakiBekleyen[]>();
   for (const h of [...haller].sort((a, b) => a.malzemeId - b.malzemeId || (a.statuId ?? 0) - (b.statuId ?? 0))) teslimler.set(h, await sorgular.kararBekleyenTeslimler(db, h.malzemeId, h.statuId));
-  await sorgular.parcaSatirlariniKilitle(db, haller, null);
+  await sorgular.parcaSatirlariniKilitle(db, haller, null, bosu);
   return teslimler;
 }
 // Karantina konumunda bekleyen, fason dönüşünün giriş kontrolünü bekler; ilk parça kararı ona işlemez. Kararı verilen adımın kendi hâlinde yalnız dönen

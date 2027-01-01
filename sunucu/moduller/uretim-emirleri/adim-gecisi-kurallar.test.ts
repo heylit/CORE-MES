@@ -761,3 +761,10 @@ describe('ürünün sayım geçmişinden hesabı (5494)', () => {
     assert.deepEqual(bak(30, saglam(10, 4), ayir(10, 7, 2), ayrilanKarari(10, 7, 2, 'red'), saglam(20, 4), saglam(30, 4)), { isEmriId: 10, ayirmaId: 7 });
   });
 });
+
+// 5841: ayrılıp kabul edilen parça, ayrıldığı adımdan sonraki adımın öncülüne katılır.
+test('dışarıdan katılan, iki ardılı olan adımda bir kez sayılır', () => {
+  const rota: GecisAdimi[] = [{ id: 10, onculler: [] }, { id: 20, onculler: [oncul(10, { giren: 3 })] }, { id: 30, onculler: [oncul(10, { giren: 3 })] }, { id: 40, onculler: [oncul(20), oncul(30, { giren: 2 })] }];
+  const g = kur(rota, saglam(10, 6));
+  assert.deepEqual([[10], [20], [30], [40], [10, 20, 30]].map((a) => g.disaridanKatilan(a)), [3, 0, 2, 0, 5]);
+});

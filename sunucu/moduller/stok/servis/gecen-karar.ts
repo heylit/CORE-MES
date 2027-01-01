@@ -34,6 +34,8 @@ export interface KaliteKarariYansimasi {
   partiler: readonly { refakatPartisiId: number | null; adet: string }[];
   // İşin parçalarının geçtiği adımlar, karar satırları yazılmadan önce. Yoksa karar yalnız adımın kendi parçasınındır.
   gecis?: AdimGecisi | null;
+  // Kararını beklerken üst işlerde işlenmiş miktar (5834): karar ona orada işler, burada bulunamamış sayılmaz.
+  usteGecen?: bigint;
 }
 type Kart = { id: number; partiler: number[] } | undefined;
 interface KartKalani { kart: Kart; kalan: bigint }
@@ -63,7 +65,7 @@ interface Sart {
   bekleyen: (kimin: PaySahibi) => Promise<bigint>; malzemesi?: bigint; sonradan?: bigint;
   yerinde?: (yer: { konumId: number; partiId: number | null; bekleyen: bigint }, miktar: bigint, kimin: PaySahibi) => Promise<bigint>;
 }
-async function kararaBagla(
+export async function kararaBagla(
   db: Db, isleyici: KararIsleyici, hedef: KaliteDurumu, teslimler: readonly YoldakiBekleyen[], kalanlar: readonly KartKalani[], sahip: PaySahibi, sart: Sart | null, hurdada = 0n,
 ): Promise<{ cevrilmeyen: YoldakiBekleyen[]; aranmayan: bigint }> {
   let aranmayan = 0n, cevrilmeyen = [...teslimler], malzemesi = sart?.malzemesi ?? 0n, sonradan = sart?.sonradan ?? 0n;
@@ -226,7 +228,7 @@ async function adimdakiKarar(db: Db, g: KaliteKarariYansimasi): Promise<string[]
   if (g.karar === 'onay' && parca.malzemeId === urunun?.malzemeNo) {
     await besledigiEmreAyir(db, g.kisiId, urunun.besledigiEmirId, parca.malzemeId, parca.miktar - aranmayan - kalan - isleyici.uygunsuzluktan());
   }
-  const uygunsuzlukta = adedi(isleyici.uygunsuzluktan()), yolda = adedi(yoldaKalan), bulunamayan = adedi(kalan - yoldaKalan);
+  const uygunsuzlukta = adedi(isleyici.uygunsuzluktan()), yolda = adedi(yoldaKalan), bulunamayan = adedi(kalan - yoldaKalan - (g.usteGecen ?? 0n));
   return [
     uygunsuzlukta === null ? [] : uygunsuzluktaKararIletisi(g.karar, uygunsuzlukta), yolda === null ? [] : yoldaKararsizIletisi(yolda), bulunamayan === null ? [] : bulunamayanKararIletisi(bulunamayan),
   ].flat();
@@ -243,6 +245,7 @@ interface GecenKarar {
   isle: () => Promise<void> | void; kendiHaric?: true;
   // Ürün satırları işlendikten sonra: ürünün eksik kalan reddini serbestten alır, aldığı adedi döner (5494). İzlenmeyen işte sorulmaz.
   urunuYetistir?: () => Promise<number>;
+  usteGecen?: bigint;
 }
 async function stogaGirmeyen(db: Db, gecis: AdimGecisi, haller: readonly Hal[]): Promise<number> {
   const adimlar = haller.flatMap((h) => h.adimlar).map((a) => gecis.esleri(a).map((id) => ({ id, sayilan: gecis.sayilanlar(id).reduce((t, x) => t + x.adet, 0) })));
@@ -348,6 +351,7 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
   if (sahip.uyeler.length > 1) {
     for (const malzemeId of new Set(haller.map((h) => h.malzemeId))) if (malzemeId !== urunun.malzemeNo) await ilerleyinceEksiyiKapat(db, kisiId, uretimEmriId, malzemeId);
   }
+  if (urunHali !== undefined && g.usteGecen !== undefined) bulunamayan = Math.max(0, bulunamayan - urunHali.olcek.adede(g.usteGecen));
   if (ret) return [...ilerideRedIletisi(ilerideRed), ...iletiler, ...reddiBulunamayanIletisi(bulunamayan)];
   // Bu kararı da bekleyip serbest kalmayan: öteki adımın kararını bekliyor.
   const toplam = (l: typeof once, uyar: (y: (typeof once)[number]) => boolean): number => l.reduce((t, y) => t + (uyar(y) ? y.adet : 0), 0);

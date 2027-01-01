@@ -27,7 +27,7 @@ export function altParcaOrtami(onek: string) {
   before(() => { adimStatusuCozucusuKaydet(async (_db, g) => statuler.get(g.malzemeNo)?.get(g.opNo) ?? null); });
   const sql = <T extends object>(s: string, p: readonly unknown[]): Promise<T[]> => t.o().vt.sorgu<T>(s, [...p]);
   // Girdisi ilk operasyonda olan yeni ürünün işi; ürün her çağrıda yenidir, denemeler birbirinin stoğunu görmez.
-  const ustAc = async (girdi: number, adet: number, g: { birim?: string; opler?: number; yer?: Yer; mamul?: number; tur?: 'mamul' | 'yarimamul'; dalli?: true } = {}): Promise<UstIs> => {
+  const ustAc = async (girdi: number, adet: number, g: { birim?: string; opler?: number; yer?: Yer; mamul?: number; tur?: 'mamul' | 'yarimamul'; dalli?: true; fason?: number; yalnizHasar?: true; kontrolAdimi?: 'GKK' | 'KYM' } = {}): Promise<UstIs> => {
     const yer = g.yer ?? await t.istasyon('talasli'), mamul = g.mamul ?? await t.kart(g.tur ?? 'mamul'), opler = [10, 20, 30].slice(0, g.opler ?? 3), planlamaci: Kullanici = await t.kisi('planlama_proje');
     const tip = await t.ekle("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'KE-TIP'"), sahip = t.o().sahip;
     const rev = g.mamul !== undefined ? await t.ekle('SELECT id FROM rota_revizyonu WHERE malzeme_id = $1', [mamul]) : await t.ekle("INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, acan_kisi_id) VALUES ($1, 'mamul', 'A', $2) RETURNING id", [mamul, planlamaci.id]);
@@ -41,7 +41,13 @@ export function altParcaOrtami(onek: string) {
     for (const [i, op] of opler.entries()) isEmirleri.push({
       sira: i + 1, opNo: op, ad: `Adım ${String(op)}`, operasyonTipiId: tip, kaynak: { tur: 'makine', id: await t.makineEkle(yer.id) }, bilesenler: i === 0 ? [{ malzemeNo: girdi, miktar: g.birim ?? '1' }] : [],
       ayarSuresiDk: '1', birimSureDk: '1', terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+      // fason: son operasyon bu firmadadır; yalnizHasar: dönüşünde giriş kontrolü yoktur.
+      ...(g.fason === undefined || i < opler.length - 1 ? {} : { kaynak: { tur: 'fason' as const, id: g.fason }, ayarSuresiDk: null, birimSureDk: null, terminGun: 1, ...(g.yalnizHasar === true ? { donusKontrolu: 'adet_hasar' as const } : { kontrolBeklemeGun: 2 }) }),
       ...(g.dalli === undefined ? {} : i < 2 ? { dal: i === 0 ? 'A' : 'B', onculler: [] } : { onculler: [10, 20].map((opNo) => ({ opNo, tur: 'bekleyen' as const, devirAdedi: null })) }),
+    });
+    // kontrolAdimi: fasonun ardında, kararı Kalite Merkezi'nin verdiği ayrı kontrol adımı.
+    if (g.kontrolAdimi !== undefined) isEmirleri.push({
+      ...isEmirleri.at(-1)!, sira: opler.length + 1, opNo: opler.at(-1)! + 10, ad: 'Dış kontrol', operasyonTipiId: await t.ekle("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = $1 AND grup = 'KAL'", [g.kontrolAdimi]), kaynak: null, terminGun: 1, kontrolDisi: true,
     });
     const proje = await t.ekle('SELECT max(id)::int AS id FROM projeler_proje');
     const { uretimEmriId: id } = await t.tx((db) => uretimEmriAc(db, planlamaci, { projeId: proje, malzemeNo: mamul, adet, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri }));

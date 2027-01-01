@@ -40,7 +40,14 @@ export interface AyirmaDurumu {
   eskiler: readonly { lotNo: string; birim: string; ayrilan: bigint }[];
   // 5629: bu kayıtta ayrılanlardan üst işin yanında duranlar, söylenecek cümleyle.
   ustIstekiler?: readonly string[];
+  // 5838: lotlardan yapılmış, uygunsuzluğu açılmamış ürün, iş iş.
+  yapilanlar?: readonly YapilanUrunSozu[];
+  // 5838: lottan taşınmadan sayılıp üst işin ara operasyonunda duran; bu kayıtla ayrılmaz.
+  aradakiler?: readonly AradakiSozu[];
 }
+export interface AradakiSozu { emirNo: string; miktar: bigint; birim: string; enCok: boolean }
+// stokta: kullanılabilir duran; cikmis: sevk edilmiş ya da başka yerde kullanılmış. enCok: ürün başka lottan da yapılmış.
+export interface YapilanUrunSozu { emirNo: string; adet: number; enCok: boolean; stokta: number; cikmis: number; lotlar: readonly string[]; baskaIste: boolean }
 // Sorun yoksa bilgi, varsa uyari; ikisi birlikte dolmaz.
 export type AyirmaIletisi = { bilgi: string } | { uyari: string };
 
@@ -95,6 +102,28 @@ export function bosDoganlarsiz(lotlar: readonly AyirmaLotu[], dogmus: readonly b
   return dolu.length > 0 ? dolu : yazili.length > 0 ? yazili : [...lotlar];
 }
 
+// Taşınmadan sayılmış parça lotta duruyor görünür ama üst iştedir. Önce kırmızı olmayandan düşülür: kırmızıya alınan, gerçekten duran olabilir.
+export function yerindeOlanlar(l: AyirmaLotu, yok: bigint): AyirmaLotu {
+  let acik = yok;
+  const dus = (m: bigint): bigint => { const d = enAz(m, acik); acik -= d; return m - d; };
+  const kalan = l.kalan.map((k) => (k.parca === null ? { ...k, miktar: dus(k.miktar) } : k)).filter((k) => k.miktar > 0n);
+  const baskaKirmizi = dus(l.baskaKirmizi), sayilan = dus(l.sayilan);
+  return { ...l, kalan, baskaKirmizi, sayilan, ayrilan: dus(l.ayrilan) };
+}
+
+const EN_COK_IS = 3;
+function urunSozu(u: YapilanUrunSozu): string {
+  const ek = [u.lotlar.slice(0, EN_COK_LOT).join(', '), ...(u.cikmis === 0 ? [] : u.stokta === 0 ? ['hepsi stoktan çıkmış'] : [`stokta ${u.stokta}, çıkmış ${u.cikmis}`]), ...(u.baskaIste ? ['bu ürün de başka işte kullanılmış'] : [])].filter((x) => x !== '');
+  return `${u.emirNo} işinde ${u.enCok ? 'en çok ' : ''}${u.adet} ürün${ek.length === 0 ? '' : ` (${ek.join('; ')})`}`;
+}
+// Ürün kendiliğinden kırmızı olmaz: hangi ürünün kusurlu olduğu bilinmeyebilir, karar kişinindir.
+export function yapilanUrunCumlesi(urunler: readonly YapilanUrunSozu[], tekLot: boolean): string | null {
+  if (urunler.length === 0) return null;
+  const ilk = [...urunler].sort((a, b) => b.adet - a.adet).slice(0, EN_COK_IS).map(urunSozu).join(', ');
+  const toplam = urunler.length <= EN_COK_IS ? ilk : `${urunler.length} işte toplam ${urunler.some((u) => u.enCok) ? 'en çok ' : ''}${urunler.reduce((t, u) => t + u.adet, 0)} ürün: ${ilk} ve ötekiler`;
+  return `${tekLot ? 'Bu lottan' : 'Bu lotlardan'} yapılmış ürün var: ${toplam}. Uygunsuzluğu ürünün lotuna da açın.`;
+}
+
 export function ayirmaIletisi(d: AyirmaDurumu): AyirmaIletisi | null {
   const cumleler: string[] = [];
   let sorun = false;
@@ -110,6 +139,7 @@ export function ayirmaIletisi(d: AyirmaDurumu): AyirmaIletisi | null {
   const nerede = (tek: string, cok: string): string => (tekLot ? `${olagan[0]!.lotNo} ${tek}` : `${olagan.length} ${cok}`);
 
   const istenen = ncrKarantinaMiktari(d.miktar), yoldaKaldi = `${adet(yolda)} yolda, ayrılmadı; teslim alınınca ayrı uygunsuzluk açın.`;
+  const aradakiler = d.aradakiler ?? [];
   const ayrilmadi = `Stoktan ${d.eskiler.length === 0 ? 'hiçbir' : 'yeni'} parça ayrılmadı`;
   if (d.lotNo === null && d.emirNo === null) { if (d.ilk) bilgi('Lot ve iş emri boş, stoktan parça ayrılmadı.'); }
   else if (d.neden !== null) uyar(`${ayrilmadi}: ${nedenMetni(d, d.neden)}`);
@@ -119,12 +149,13 @@ export function ayirmaIletisi(d: AyirmaDurumu): AyirmaIletisi | null {
       uyar(`${ayrilmadi}: ${tekLot ? 'lottan' : 'lotlardan'} parça seçilmedi.`);
       if (yolda > 0n) uyar(yoldaKaldi);
     } else if (yolda > 0n) uyar(`${ayrilmadi}: ${adet(yolda)} yolda. Teslim alınınca ayrı uygunsuzluk açın.`);
+    else if (aradakiler.length > 0) uyar(`${ayrilmadi}.`);
     else bilgi(`${nerede('lotunda', 'lotta')} stokta parça kalmamış (sevk edilmiş ya da kullanılmış).`);
   } else if (olagan.length > 0) {
     if (ayrilan > 0n) bilgi(`Stokta bu kayıtla ayrılan: ${ayrilanlar(ayiran, birim)}.`);
     if (sayilan > 0n) bilgi(`${ayrilan > 0n ? '' : `${nerede('lotundaki', 'lottaki')} `}${adet(sayilan)} zaten kırmızıydı, bu kayda sayıldı${ayrilan > 0n ? '' : '; stok değişmedi'}.`);
     const eksik = istenen === null || birim === null ? 0n : istenen - ayrilan - sayilan;
-    const lotta = tekLot ? 'lotta' : 'lotlarda', hepsi = `${yolda > 0n ? `${lotta} duranın` : tekLot ? 'lotun' : 'lotların'} hepsi ayrıldı`;
+    const lotta = tekLot ? 'lotta' : 'lotlarda', hepsi = `${yolda > 0n || aradakiler.length > 0 ? `${lotta} duranın` : tekLot ? 'lotun' : 'lotların'} hepsi ayrıldı`;
     if (istenen === null) {
       if (kalan > 0n) uyar(`Miktar boş ama ${lotta} kalan ${adet(kalan)} ayrılmadı; onlar için ayrı uygunsuzluk açın.`);
       else if (ayrilan > 0n) bilgi(`Miktar boş, ${hepsi}.`);
@@ -147,6 +178,9 @@ export function ayirmaIletisi(d: AyirmaDurumu): AyirmaIletisi | null {
   if (d.parcaTaninmadi) uyar(`${d.parcaNo ?? ''} parça no'su Malzemeler'de yok, lotun hepsine bakıldı.`);
   for (const e of d.eskiler) uyar(`${e.lotNo} lotundan önce ayrılan ${sayi(e.ayrilan)} ${e.birim} kırmızı kaldı, kapanışta sorulur.`);
   for (const cumle of d.ustIstekiler ?? []) uyar(cumle);
+  for (const a of aradakiler) uyar(`${a.emirNo} işinde ara operasyonda duran ${a.enCok ? 'en çok ' : ''}${sayi(a.miktar)} ${a.birim} ayrılmadı; sayıma devam etmeden o parçalara bakın.`);
+  const yapilan = yapilanUrunCumlesi(d.yapilanlar ?? [], d.lotlar.length <= 1);
+  if (yapilan !== null) uyar(yapilan);
 
   if (cumleler.length === 0) return null;
   return sorun ? { uyari: cumleler.join(' ') } : { bilgi: cumleler.join(' ') };

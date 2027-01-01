@@ -721,6 +721,10 @@ export class AdimGecisi {
   }
   // Adımlarda sayılmış adet, hurdası ve hatalısı da içinde.
   sayilani(isEmriIdleri: readonly number[]): number { return this.satirlar.reduce((t, s) => (isEmriIdleri.includes(s.isEmriId) ? t + s.adet : t), 0); }
+  // Adımlardan sonra, hesabın dışındaki koldan (ayrılıp kabul edilen) onların parçası yerine katılan. Birden çok ardıla giden adımda bir kez.
+  disaridanKatilan(adimlar: readonly number[]): number {
+    return adimlar.reduce((t, adim) => t + Math.max(0, ...this.tanim.flatMap((a) => a.onculler.filter((o) => o.id === adim)).map((o) => [o, ...o.kollar ?? []].reduce((n, p) => n + p.giren, 0))), 0);
+  }
   // Aynı sayımların, ürünün stoktaki adedine göre hesabı; sonradan verilen karar ve uzlaştırma işlenmemiştir. Son adımın hurdası stokta ürünü eksiltmez,
   // öncülün parçasındandır (sonradan sayılacak olsa da).
   stoktakiUrune(): AdimGecisi { return new AdimGecisi(this.tanim, this.satirlar, false, this.aile, true); }

@@ -34,7 +34,7 @@ import {
   parcaninHammaddesi,
   sayimAzalisPlani,
 } from '../kurallar.ts';
-import { beklerDonenler, type DonenKalite, donenMiktari, kirmiziDonenler, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, MALZEMESI_REDDEDILMIS, ONCEKI_KARARI_BEKLER, sartliDonen, serbestiAyir, urunGirisleri } from '../gecen-karar-kurallar.ts';
+import { beklerDonenler, type DonenKalite, donenMiktari, kirmiziDonenler, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, MALZEMESI_REDDEDILMIS, ONCEKI_KARARI_BEKLER, SARTLI_GELDI, sartliDonen, serbestiAyir, urunGirisleri } from '../gecen-karar-kurallar.ts';
 import { kullanilabilirMi } from '../alis-sirasi-kurallar.ts';
 import type { OndekiKarar } from '../bas-operasyon-kurallar.ts';
 import { KARARINI_BEKLER, kendiKararini, SARTLI_KABUL_EDILDI } from '../red-paylari-kurallar.ts';
@@ -403,7 +403,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
         ?? (alt ?? [{ kalite: 'serbest' as const, miktar: eksik }]).flatMap((p) => ayir({ miktar: p.miktar }).map((x) => ({ ...x, altta: p.kalite, kalite: enKotuKalite(enKotuKalite(eksigin, p.kalite), x.karar ?? 'serbest') })));
       for (const x of eksiler) {
         const hedefKalite = enKotuKalite(eksigin, x.kalite);
-        const aciklama = x.altta === 'karar_bekliyor' ? `${y.aciklama}${MALZEMENIN_KARARINI_BEKLER}` : x.altta === 'red' && y.kalite === 'serbest' ? `${y.aciklama}${MALZEMESI_REDDEDILMIS}` : t === null && x.karar == null && x.altta !== 'red' ? y.aciklama : cevirmeNotu(x.karar ?? x.kalite, true);
+        const aciklama = x.altta === 'sartli' && y.kalite === 'karar_bekliyor' ? `${y.aciklama}${SARTLI_GELDI}` : x.altta === 'karar_bekliyor' ? `${y.aciklama}${MALZEMENIN_KARARINI_BEKLER}` : x.altta === 'red' && y.kalite === 'serbest' ? `${y.aciklama}${MALZEMESI_REDDEDILMIS}` : t === null && x.karar == null && x.altta !== 'red' ? y.aciklama : cevirmeNotu(x.karar ?? x.kalite, true);
         giren = await statuTasi(db, y.kisiId, {
           malzemeId: c.malzemeId, partiId: null, kaynakKonumId: y.konumId, hedefKonumId: y.konumId, kaynakStatuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId,
           kaynakKalite: 'serbest', hedefKalite, miktar: x.miktar, aciklama, uretimEmriId: y.uretimEmriId, eksiden: true,
