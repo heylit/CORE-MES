@@ -21,5 +21,11 @@ export function tasinaninKarari(bekleyen: bigint, is: AltIsinKarari, duran: Yerd
   const enCokRed = sifirdan(is.red.enCok - dusulen('red')), enCokKabul = sifirdan(is.toplam - is.red.enAz - is.bekleyen.enAz - dusulen('kullanilabilir'));
   return { kabul: enAz(sifirdan(cozulen - enCokRed), enCokKabul), red: enAz(sifirdan(cozulen - enCokKabul), enCokRed) };
 }
+// Taşınmıştan en az kaçı kararını bekliyor: elde duran ve çıkan içinde hesabın kararıyla açıklanamayan, bekleyenden elle çevrilmiştir.
+export function tasinaninKararsizi(bekleyen: bigint, is: AltIsinKarari, duran: Yerdeki, cikan: Yerdeki, bilinen: Yerdeki): bigint {
+  const fazla = (ne: 'kullanilabilir' | 'red', kararli: bigint): bigint => sifirdan(duran[ne] + cikan[ne] + bilinen[ne] - kararli);
+  const baskaYerde = duran.bekleyen + cikan.bekleyen + fazla('kullanilabilir', is.toplam - is.bekleyen.enAz - is.red.enAz) + fazla('red', is.red.enAz);
+  return enAz(bekleyen, sifirdan(is.bekleyen.enAz - baskaYerde));
+}
 // Reddedilen alt parçayla yapılmış ama üst işin elinde bekler bulunamayan: sevk edilmiş, başka işe verilmiş ya da kalitenin elle çevirdiği.
 export const bulunamayanUrunIletisi = (emirNo: string, adet: number): string => `Reddedilen alt parçadan ${emirNo} işinde ${String(adet)} adet yapılmıştı, bekleyenler arasında bulunamadı; bakın.`;

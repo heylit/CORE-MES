@@ -85,6 +85,8 @@ export const emirsizCikisTutari = (db: Db, ay: string): Promise<{ tutar: number;
 export const partileriBul = (db: Db, a: { lotNo?: string; uretimEmriId?: number }) => sorgular.partileriBul(db, a);
 // 5504: lottan doğmuş ve lotun geldiği üretim lotları. Salt okur.
 export { lotlarinGeldigi, lottanDoganlar } from './servis/lot-soyu.ts';
+// 5838: reddedilen lottan yapılmış ürün, işi ve lotlarıyla; taşınmadan sayıldığı için lotta duruyor görünen parça. Salt okur.
+export { type LottanYapilanlar, lottanYapilanlar, type YapilanUrun } from './servis/lottan-yapilan.ts';
 // Müşteriye giden belgenin lotları: karar bekleyen, hurda ya da red lotu girmez; kabul edilen hatalı lotu girer. Yetkiyi çağıran korur.
 export const emirlerinGecerliLotlari = async (db: Db, emirIdler: readonly number[]): Promise<string[]> =>
   (await sorgular.emirPartiLotlari(db, emirIdler)).filter((l) => calisilanLotEngeli(l.lotNo, l.kaliteKarari) === null).map((l) => l.lotNo);
@@ -491,7 +493,7 @@ export async function karantinaKarari(db: Db, g: servis.KarantinaKarariIstegi): 
 }
 // İlk parça kararı (131 b): emrin karar bekleyen parçası serbest ya da red olur.
 export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<{ uyari: string | null }> => servis.kaliteAkisinda(db, g.kisiId, async () => {
-  const ust = await servis.ustIsiHazirla(db, g.uretimEmriId), sonuc = await servis.kaliteKarariYansit(db, { ...g, usteGecen: ust.gecen });
+  const ust = await servis.ustIsiHazirla(db, g.uretimEmriId, g.gecis), sonuc = await servis.kaliteKarariYansit(db, { ...g, usteGecen: ust.gecen });
   if (g.karar === 'ret') await partilerinKirmizisiniGeriKoy(db, { uretimEmriId: g.uretimEmriId, isEmriId: null, kisiId: g.kisiId });
   const iletiler = [...(sonuc.uyari === null ? [] : [sonuc.uyari]), ...await ust.isle(g.kisiId)];
   return { uyari: iletiler.length === 0 ? null : iletiler.join(' ') };

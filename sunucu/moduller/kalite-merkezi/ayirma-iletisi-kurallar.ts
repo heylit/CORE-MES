@@ -40,7 +40,11 @@ export interface AyirmaDurumu {
   eskiler: readonly { lotNo: string; birim: string; ayrilan: bigint }[];
   // 5629: bu kayıtta ayrılanlardan üst işin yanında duranlar, söylenecek cümleyle.
   ustIstekiler?: readonly string[];
+  // 5838: lotlardan yapılmış, uygunsuzluğu açılmamış ürün, iş iş.
+  yapilanlar?: readonly YapilanUrunSozu[];
 }
+// stokta: kullanılabilir duran; cikmis: sevk edilmiş ya da başka yerde kullanılmış. enCok: ürün başka lottan da yapılmış.
+export interface YapilanUrunSozu { emirNo: string; adet: number; enCok: boolean; stokta: number; cikmis: number; lotlar: readonly string[]; baskaIste: boolean }
 // Sorun yoksa bilgi, varsa uyari; ikisi birlikte dolmaz.
 export type AyirmaIletisi = { bilgi: string } | { uyari: string };
 
@@ -95,6 +99,19 @@ export function bosDoganlarsiz(lotlar: readonly AyirmaLotu[], dogmus: readonly b
   return dolu.length > 0 ? dolu : yazili.length > 0 ? yazili : [...lotlar];
 }
 
+const EN_COK_IS = 3;
+function urunSozu(u: YapilanUrunSozu): string {
+  const ek = [u.lotlar.slice(0, EN_COK_LOT).join(', '), ...(u.cikmis === 0 ? [] : u.stokta === 0 ? ['hepsi stoktan çıkmış'] : [`stokta ${u.stokta}, çıkmış ${u.cikmis}`]), ...(u.baskaIste ? ['bu ürün de başka işte kullanılmış'] : [])].filter((x) => x !== '');
+  return `${u.emirNo} işinde ${u.enCok ? 'en çok ' : ''}${u.adet} ürün${ek.length === 0 ? '' : ` (${ek.join('; ')})`}`;
+}
+// Ürün kendiliğinden kırmızı olmaz: hangi ürünün kusurlu olduğu bilinmeyebilir, karar kişinindir.
+export function yapilanUrunCumlesi(urunler: readonly YapilanUrunSozu[], tekLot: boolean): string | null {
+  if (urunler.length === 0) return null;
+  const ilk = [...urunler].sort((a, b) => b.adet - a.adet).slice(0, EN_COK_IS).map(urunSozu).join(', ');
+  const toplam = urunler.length <= EN_COK_IS ? ilk : `${urunler.length} işte toplam ${urunler.some((u) => u.enCok) ? 'en çok ' : ''}${urunler.reduce((t, u) => t + u.adet, 0)} ürün: ${ilk} ve ötekiler`;
+  return `${tekLot ? 'Bu lottan' : 'Bu lotlardan'} yapılmış ürün var: ${toplam}. Uygunsuzluğu ürünün lotuna da açın.`;
+}
+
 export function ayirmaIletisi(d: AyirmaDurumu): AyirmaIletisi | null {
   const cumleler: string[] = [];
   let sorun = false;
@@ -147,6 +164,8 @@ export function ayirmaIletisi(d: AyirmaDurumu): AyirmaIletisi | null {
   if (d.parcaTaninmadi) uyar(`${d.parcaNo ?? ''} parça no'su Malzemeler'de yok, lotun hepsine bakıldı.`);
   for (const e of d.eskiler) uyar(`${e.lotNo} lotundan önce ayrılan ${sayi(e.ayrilan)} ${e.birim} kırmızı kaldı, kapanışta sorulur.`);
   for (const cumle of d.ustIstekiler ?? []) uyar(cumle);
+  const yapilan = yapilanUrunCumlesi(d.yapilanlar ?? [], d.lotlar.length <= 1);
+  if (yapilan !== null) uyar(yapilan);
 
   if (cumleler.length === 0) return null;
   return sorun ? { uyari: cumleler.join(' ') } : { bilgi: cumleler.join(' ') };

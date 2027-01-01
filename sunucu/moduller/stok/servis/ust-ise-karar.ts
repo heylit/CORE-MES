@@ -8,7 +8,7 @@ import { KALITE_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { bulunamayanUrunIletisi } from '../ust-ise-karar-kurallar.ts';
 import { hesabinPayi, type PaySahibi } from './aile-payi.ts';
-import { alinanKusurlular, altParcaGirdileri } from './alt-parca-bugun.ts';
+import { alinanKusurlular, altParcaGirdileri, tasinanKararsiz } from './alt-parca-bugun.ts';
 import { bekleyenSartli } from './bekleyen-sarti.ts';
 import { kararaBagla } from './gecen-karar.ts';
 import { altIsleri } from './girdi-kaynaklari.ts';
@@ -38,12 +38,13 @@ async function kokununBesledigi(db: Db, emirId: number): Promise<number | null> 
 
 export const partininIsi = async (db: Db, partiId: number): Promise<number | null> => (await sorgular.partiBul(db, partiId))?.uretimEmriId ?? null;
 // Karar yazılmadan önce çağrılır: üst işler stok satırlarından önce kilitlenir. isle, karar yazıldıktan sonra çağrılır. gecen: parçanın
-// üst işlerde işlenmiş, artık alt işin stoğunda aranmayacak miktarı.
-export async function ustIsiHazirla(db: Db, altEmri: number): Promise<{ isle: (kisiId: number) => Promise<string[]>; gecen: bigint }> {
+// üst işlerde işlenmiş, artık alt işin stoğunda aranmayacak miktarı; önceden karar almış olanı sayılmaz. once: alt işin bu karardan önceki hesabı.
+export async function ustIsiHazirla(db: Db, altEmri: number, once: AdimGecisi | null = null): Promise<{ isle: (kisiId: number) => Promise<string[]>; gecen: bigint }> {
   const alanlar = await kararsizAlanlar(db, altEmri);
   if (alanlar === null) return { isle: () => Promise.resolve([]), gecen: 0n };
   await emirleriStoktanOnceKilitle(db, alanlar.ustler);
-  return { isle: (kisiId) => usteIsle(db, kisiId, altEmri, alanlar), gecen: alanlar.tasinan };
+  const gecen = once === null ? alanlar.tasinan : await tasinanKararsiz(db, { ...alanlar, altEmri, once });
+  return { isle: (kisiId) => usteIsle(db, kisiId, altEmri, alanlar), gecen };
 }
 async function usteIsle(db: Db, kisiId: number, altEmri: number, { malzemeId, ustler }: { malzemeId: number; ustler: readonly number[] }): Promise<string[]> {
   const altNo = (await uretimEmriOzeti(db, altEmri))!.emirNo, iletiler: string[] = [], hesaplar = new Set<number>();

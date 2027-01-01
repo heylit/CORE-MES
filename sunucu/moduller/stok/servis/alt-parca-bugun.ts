@@ -1,11 +1,11 @@
 // 5834: işin aldığı kusurlu malzeme, alt parçada bugünkü kararıyla. Üst işe bakan bütün kurallar kararı buradan okur.
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { adimGecisi, bolunmeAilesi } from '../../uretim-emirleri/disari.ts';
+import { type AdimGecisi, adimGecisi, bolunmeAilesi } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import { KALITE_KARARI, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { type AltIsinKarari, type Kararli, tasinaninKarari, tasinmayaninKarari, YOK } from '../ust-ise-karar-kurallar.ts';
+import { type AltIsinKarari, type Kararli, tasinaninKarari, tasinaninKararsizi, tasinmayaninKarari, YOK } from '../ust-ise-karar-kurallar.ts';
 import { altIsleri } from './girdi-kaynaklari.ts';
 
 const topla = <T>(l: readonly T[], f: (x: T) => bigint): bigint => l.reduce((t, x) => t + f(x), 0n);
@@ -22,12 +22,12 @@ const kaliteleri = (l: readonly { kalite: KaliteDurumu; miktar: string }[]): Kal
 // Bir yere girmiş alt parça; bekleyen: kararı bugün de verilmemiş olan. sonraSartli: beklerken alınıp sonradan şartlı kabul edilmiş.
 export interface AltParcaGirdisi { emirId: number; malzemeId: number; isEmriId: number | null; hedefStatuId: number | null; red: bigint; bekleyen: bigint; sartli: bigint; sonraSartli: bigint; hepsi: bigint }
 
-// Alt işlerin bitmiş parçasının sayım hesabındaki kararı. null: hesabı yok.
-async function altIsinKarari(db: Db, malzemeId: number, altIsler: readonly number[]): Promise<AltIsinKarari | null> {
+// Alt işlerin bitmiş parçasının sayım hesabındaki kararı. null: hesabı yok. once: karar yazılırken, o karardan önceki hesap.
+async function altIsinKarari(db: Db, malzemeId: number, altIsler: readonly number[], once: AdimGecisi | null = null): Promise<AltIsinKarari | null> {
   const sonuc = { toplam: 0n, bekleyen: { enAz: 0n, enCok: 0n }, red: { enAz: 0n, enCok: 0n } };
   const hesaplar = new Set<number>();
   for (const is of altIsler) {
-    const gecis = await adimGecisi(db, is, { kararsiz: true });
+    const bugun = await adimGecisi(db, is, { kararsiz: true }), gecis = bugun !== null && once?.kok === bugun.kok ? once : bugun;
     if (gecis === null) return null;
     if (hesaplar.has(gecis.kok)) continue;
     hesaplar.add(gecis.kok);
@@ -67,6 +67,21 @@ function acikKalan(k: Kaliteler): Kaliteler {
 }
 // Taşınmadan sayılmış, parçası hâlâ gelmemiş olan; yazıldığı kaliteyle.
 export const eksidenDuran = async (db: Db, emirler: readonly number[], malzemeId: number): Promise<Kaliteler> => acikKalan(kaliteleri((await sorgular.altParcaAlinanlari(db, emirler, malzemeId)).filter((x) => x.partiId === null)));
+// Alt işin yaptığı parçadan elinde duran ve üst işlerden başka yere çıkan.
+async function altIstekiler(db: Db, malzemeId: number, altIsler: readonly number[], ustIsler: readonly number[]) {
+  const yerler = await sorgular.altParcaninYerleri(db, { malzemeId, altIsler, ustIsler });
+  const yerdeki = (cikti: boolean) => { const k = kaliteleri(yerler.filter((y) => y.cikti === cikti)); return { kullanilabilir: k.serbest + k.sartli, bekleyen: k.karar_bekliyor, red: k.red }; };
+  return { duran: yerdeki(false), cikan: yerdeki(true) };
+}
+// 5838: karar yazılırken, o ana kadar kararını beklediği için üst işte aranacak taşınmış parça; önceden karar almış olan sayılmaz.
+export async function tasinanKararsiz(db: Db, g: { ustler: readonly number[]; malzemeId: number; altEmri: number; once: AdimGecisi }): Promise<bigint> {
+  const aile = [...new Set([...g.ustler, ...(await bolunmeAilesi(db, g.ustler[0]!)).map((x) => x.emirId)])], altIsler = await altIsleri(db, g.ustler, g.malzemeId);
+  const k = kaliteleri((await sorgular.altParcaAlinanlari(db, aile, g.malzemeId)).filter((x) => x.partiId !== null)), bekleyen = sifirdan(k.karar_bekliyor);
+  const is = await altIsinKarari(db, g.malzemeId, altIsler.length === 0 ? [g.altEmri] : altIsler, g.once);
+  if (is === null) return bekleyen;
+  const { duran, cikan } = await altIstekiler(db, g.malzemeId, altIsler, aile);
+  return tasinaninKararsizi(bekleyen, is, duran, cikan, { kullanilabilir: sifirdan(k.serbest) + sifirdan(k.sartli), bekleyen: 0n, red: sifirdan(k.red) });
+}
 // İşlerin bir alt parçadan aldığı; karar bölünmenin bütün işlerinin aldığı üstünden okunur, işlere aldıkları sırayla düşer.
 export async function altParcaGirdileri(db: Db, emirler: readonly number[], malzemeId: number, altIsler: readonly number[]): Promise<AltParcaGirdisi[]> {
   const aile = [...new Set([...emirler, ...(await bolunmeAilesi(db, emirler[0]!)).map((x) => x.emirId)])];
@@ -87,9 +102,8 @@ export async function altParcaGirdileri(db: Db, emirler: readonly number[], malz
     // İşin kararından sonra kalitenin elle yeniden karara aldığı parça, işin sayım hesabında görünmez.
     const elle = (await sorgular.altParcaninElleBekletileni(db, { malzemeId, altIsler, ustIsler: aile, basliklar: ISIN_KARARLARI })).reduce((n, x) => sifirdan(n + binde(x.miktar)), 0n);
     is.bekleyen.enCok = enAzi(is.toplam, is.bekleyen.enCok + elle);
-    const yerler = await sorgular.altParcaninYerleri(db, { malzemeId, altIsler, ustIsler: aile });
-    const yerdeki = (cikti: boolean) => { const k = kaliteleri(yerler.filter((y) => y.cikti === cikti)); return { kullanilabilir: k.serbest + k.sartli, bekleyen: k.karar_bekliyor, red: k.red }; };
-    tasinan = tasinaninKarari(lottan('karar_bekliyor'), is, yerdeki(false), yerdeki(true), { kullanilabilir: lottan('serbest') + lottan('sartli'), bekleyen: 0n, red: lottan('red') });
+    const { duran, cikan } = await altIstekiler(db, malzemeId, altIsler, aile);
+    tasinan = tasinaninKarari(lottan('karar_bekliyor'), is, duran, cikan, { kullanilabilir: lottan('serbest') + lottan('sartli'), bekleyen: 0n, red: lottan('red') });
   }
   const kalan = { tasinmayan: { ...tasinmayan }, tasinan: { ...tasinan, sartli: 0n } };
   const pay = (k: Kararli, bekleyen: bigint): Kararli => {

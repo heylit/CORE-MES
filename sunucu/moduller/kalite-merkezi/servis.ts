@@ -42,7 +42,7 @@ import { reworkSecenekleri } from '../rota/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
   ayrilanBekleyenPartiMi, kapanisUyarilariAl, birakilacakHaller, firmadakiniRedYap, firmadakiRediBirak, serbestKalanAdet, fasonAcikKaldi, fasonDonusunuIsle, GIRIS_KONTROLU, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, kirmizisiDuranLotlar, lotlarinGkkSatirlari, lotlarinRedPaylari, type LotunRedi, type RedPayi, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, iadeSatirlari, partilerinIadeSatirlari, uygunsuzlukLotlariniKilitle, uygunsuzluktanBirak,
-  benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, lottanDoganlar, sonStokHareketi, urunuBekleyenIsler, ustIstekiKirmizilar, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
+  benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, lottanDoganlar, lottanYapilanlar, sonStokHareketi, urunuBekleyenIsler, ustIstekiKirmizilar, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
 } from '../stok/disari.ts';
 import {
   type FirmadaRetIslemi, muayeneninFasonAdimi, muayeneRetiSerbest,
@@ -556,16 +556,20 @@ async function ayirmaIletisiOku(db: Db, kimlik: string, govde: Govde, ilk: boole
   const sayilmayan = (partiId: number): bigint => { const m = baskaKirmizi(partiId) - sayilani(partiId); return m > 0n ? m : 0n; };
   const kalani = (partiId: number) => (uretimLotlari.includes(partiId) ? pay(partiId).filter((s) => s.kalite !== 'red').map((s) => ({ partiId, parca: s.statuAdi, miktar: s.miktar - s.yolda, yolda: s.yolda }))
     : kalanlar.filter((k) => k.partiId === partiId));
+  // Ürünün lotuna bakan kayıt varsa söylenecek iş kalmamıştır; bu kaydın kendi lotu da öyle.
+  const { urunler, yerindeOlmayan } = await lottanYapilanlar(db, partiler), acik = urunler.length === 0 ? new Set<number>() : await acikNcrPartileri(db, urunler.flatMap((u) => u.partiler));
   const ayrilmayan = miktarBos ? uretimdeki.satirlar.filter((s) => s.kalite !== 'red') : [], ayrilmayanBirimi = basliklar.get(ayrilmayan[0]?.partiId ?? 0)?.birim ?? '';
+  // Taşınmadan sayılmış parça lotta duruyor görünür ama üründedir: ayrılmış sayılmaz.
+  const yerinde = (partiId: number, m: bigint): bigint => { const yok = yerindeOlmayan.get(partiId) ?? 0n; return m > yok ? m - yok : 0n; };
   return ayirmaIletisi({
-    ilk, ...anahtar, miktar: govde.miktar, ustIstekiler: ayrilanlar.length === 0 ? [] : await ustIstekiKirmizilar(db), uretimde: ayrilmayan.length === 0 ? null : { miktar: topla(ayrilmayan), birim: ayrilmayanBirimi },
+    ilk, ...anahtar, miktar: govde.miktar, yapilanlar: urunler.filter((u) => !u.partiler.every((p) => acik.has(p) || partiler.includes(p))), ustIstekiler: ayrilanlar.length === 0 ? [] : await ustIstekiKirmizilar(db), uretimde: ayrilmayan.length === 0 ? null : { miktar: topla(ayrilmayan), birim: ayrilmayanBirimi },
     neden: uyan || (anahtar.lotNo === null && anahtar.emirNo === null) ? null : ayrilmayan.length > 0 ? { tur: 'miktar_bos' } : await eslesmemeNedeni(db, anahtar, uretimEmriId),
     emirTaninmadi: uyan && anahtar.emirNo !== null && uretimEmriId === null,
     parcaTaninmadi: uyan && anahtar.parcaNo !== null && (await malzemeNoKoddan(db, anahtar.parcaNo)) === null,
     lotlar: bosDoganlarsiz(partiler.map((partiId) => {
       const lotun = ayirmalar.filter((a) => a.partiId === partiId && sayilir(a)), kalan = kalani(partiId);
       return {
-        ...basliklar.get(partiId)!, iade: iadeler.has(partiId), hatali: hatalilar.has(partiId) && topla(lotun) === 0n, uretimde: uretimLotlari.includes(partiId), ayrilan: topla(lotun), simdi: lotun.filter((a) => ayrilanlar.includes(a.hareketId)),
+        ...basliklar.get(partiId)!, iade: iadeler.has(partiId), hatali: hatalilar.has(partiId) && topla(lotun) === 0n, uretimde: uretimLotlari.includes(partiId), ayrilan: yerinde(partiId, topla(lotun)), simdi: lotun.filter((a) => ayrilanlar.includes(a.hareketId)),
         kalan: kalan.filter((k) => k.miktar > 0n), yolda: kalan.reduce((t, k) => t + k.yolda, 0n), sayilan: sayilani(partiId), baskaKirmizi: sayilmayan(partiId),
       };
     }), partiler.map((p) => doganlar.includes(p))),

@@ -78,6 +78,23 @@ describe('alt parçanın kararı, ayrı kaydı olan parça', { timeout: 280_000 
       assert.equal((await t.hal(c)).split(' ')[0], '0/0/0/3');
       await t.defter();
     });
+    // Önce karar almış parça üst işte işlenmiş diye, sonradan kaybolan bulunmuş sayılmaz.
+    for (const g of ['G ', '']) test(`K22 kararı verilmişten sonraki 3 parça kaybolunca ret bulunamadı der (${ad}, ${g === '' ? 'taşınmamış' : 'taşınmış'})`, async () => {
+      const c = await t.temelKur(lotlu, { uretilen: 1, adet: 12 });
+      for (const op of [20, 10]) await t.adimaSay(c.alt.is, op, -1);
+      for (const op of [10, 20, 30]) await t.adimaBasla(c.ust.is, op);
+      await t.adimaSay(c.alt.is, 10, 6);
+      await t.adimaSay(c.alt.is, 20, 3, true);
+      await kos(c, `${g}u10+3 u20+3 u30+3`);
+      assert.doesNotMatch(await t.kararVer(c.alt.is, 20, 'onay'), /bulunamadı/);
+      await t.adimaSay(c.alt.is, 20, 3, true);
+      const kisi = (await t.kisi('yonetici')).id;
+      await t.tx((db) => partiKaliteDurumuYap(db, kisi, { partiId: c.alt.parti, hedef: 'red', aciklama: 'ORN elle', satirlar: [{ konumId: c.alt.konum, statuId: null, kaliteDurumu: 'karar_bekliyor', miktar: '3' }] }));
+      await t.olur(t.istek('yonetici', 'POST', '/stok/cikis', { malzemeId: c.alt.urun, konumId: c.alt.konum, partiId: c.alt.parti, miktar: '3', cikisNedeni: 'fire', aciklama: 'ORN çıkış', kaliteDurumu: 'red' }));
+      assert.match(await t.kararVer(c.alt.is, 20, 'ret'), /^3 adet stokta bulunamadı/);
+      assert.equal((await t.hal(c)).split(' ')[0], '3/0/0/0');
+      await t.defter();
+    });
     for (const g of ['G ', '']) for (const karar of ['onay', 'ret'] as const) test(`üst işte işlenen parça bulunamadı denmez (${ad}, ${karar}, ${g === '' ? 'taşınmamış' : 'taşınmış'})`, async () => {
       const c = await t.kur(lotlu, 0);
       await kos(c, `${g}u10+6 u20+6 u30+6`);
