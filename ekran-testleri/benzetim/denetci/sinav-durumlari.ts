@@ -73,6 +73,13 @@ function hamdanHurda(v: OrnekVeri): void {
 }
 // Aynı kol; taşlamadaki parça artıda değil eksidedir.
 function kolunEksisi(v: OrnekVeri, eksik: number, durum: string): void { iptalKolunParcasi(v, -eksik, durum); }
+// Süren kolun 1 parçası L4 lotuyla, üst işin eksisiyle aynı ya da başka yerde.
+function surenKolunArtisi(v: OrnekVeri, konum: number): void {
+  kolunEksisi(v, 1, 'planli');
+  ekle(v, 'stok_parti', { id: 4, malzeme_id: 1, lot_no: 'L4' });
+  ekle(v, 'stok_hareketi', { id: 106, tur: 'giris', giris_kaynagi: 'sayim', malzeme_id: 1, parti_id: 4, hedef_konum_id: konum, hedef_statu_id: 2, hedef_kalite_durumu: S, miktar: 2.5, onayli_eksi: false, uretim_emri_id: 5, zaman: '2026-01-07T06:00:00Z' });
+  ekle(v, 'stok_bakiye', { id: 13, malzeme_id: 1, konum_id: konum, parti_id: 4, statu_id: 2, kalite_durumu: S, miktar: 2.5 });
+}
 // Biten emrin 1 adetlik kolu birleşmeden iptal edildi ya da sürüyor; taşlamada duran parça sayısı verilir.
 function iptalKolunParcasi(v: OrnekVeri, duran: number, durum = 'iptal'): void {
   ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-1/3', malzeme_no: 2, adet: 1, durum, ust_emir_id: 1 });
@@ -985,6 +992,25 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: {
       K1: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, serbest', '0 ya da fazlası', '-2.500')],
       K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta -1')],
+      K6: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, emir BNZ-1', 'en çok 22.500 (kendi parçası) + 0 (emirsiz)', '25.000')],
+    },
+    denenmeyen: ['K24'],
+  },
+  {
+    ad: 'K1, K5, K6: kol sürüyor ama parçası üst işin eksisiyle aynı istasyon ve statüde, başka lotta; kol eksiyi açıklamaz (5851)',
+    boz(v) { surenKolunArtisi(v, 5); },
+    yanan: {
+      K1: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, serbest', '0 ya da fazlası', '-2.500')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2', '0', '-2.5')],
+      K6: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, emir BNZ-1', 'en çok 22.500 (kendi parçası) + 0 (emirsiz)', '25.000')],
+    },
+    denenmeyen: ['K24'],
+  },
+  {
+    ad: 'K1, K6: süren kolun parçası rafta; üst işin eksisi K5 değildir',
+    boz(v) { surenKolunArtisi(v, 2); },
+    yanan: {
+      K1: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, serbest', '0 ya da fazlası', '-2.500')],
       K6: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, emir BNZ-1', 'en çok 22.500 (kendi parçası) + 0 (emirsiz)', '25.000')],
     },
     denenmeyen: ['K24'],
