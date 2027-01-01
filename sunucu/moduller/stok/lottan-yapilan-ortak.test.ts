@@ -2,7 +2,7 @@
 // Dizinin yazımı alt-parca-karari-ortak'tadır. Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
-import { partiKaliteDurumuYap } from './disari.ts';
+import { lottanYapilanlar, partiKaliteDurumuYap } from './disari.ts';
 import type { Cift } from './alt-parca-ortak.test.ts';
 import { kararliAltParcaOrtami } from './alt-parca-karari-ortak.test.ts';
 
@@ -47,6 +47,44 @@ export const lottanYapilanDenemeleri = (lotlu: boolean): void => { describe(`red
     assert.deepEqual(await urunu(c), once);
     await t.defter();
   });
+  // Taşınmadan sayılıp ara operasyonda duran parça kırmızıya alınmaz; iletide işiyle ve adediyle geçer, ayrılmış ya da bitmiş görünmez.
+  for (const [dizi, ayrilan, arada, urun] of [['u10+6', 'Stoktan hiçbir parça ayrılmadı.', 6, ''], ['u10+4', 'lotundan 2 adet. Miktar boş, lotta duranın hepsi ayrıldı.', 4, ''], ['u10+6 u20+5 u30+3', 'Stoktan hiçbir parça ayrılmadı.', 3, '3 ürün']] as const)
+    test(`K23 taşınmamış, ara operasyonda: ${dizi}`, async () => {
+      const c = await kur(dizi), alt = await lotNo(c.alt.parti);
+      const bekle = async (metin: string): Promise<void> => {
+        assert.ok(metin.includes(`${await t.emirNo(c.ust.is.id)} işinde ara operasyonda duran ${String(arada)} adet ayrılmadı;`), metin);
+        assert.doesNotMatch(metin, /kalmamış|lotun hepsi/);
+        if (urun === '') assert.doesNotMatch(metin, /yapılmış ürün var/); else assert.ok(metin.endsWith(await cumlesi(c, urun)), metin);
+      };
+      const ilk = await reddet(alt);
+      assert.ok(ilk.includes(ayrilan), ilk);
+      await bekle(ilk);
+      // İkinci uygunsuzluk: üst işte olan parça "zaten kırmızıydı" sayılmaz.
+      const ikinci = await reddet(alt);
+      await bekle(ikinci);
+      if (dizi === 'u10+4') assert.match(ikinci, /2 adet zaten kırmızıydı/); else assert.doesNotMatch(ikinci, /zaten kırmızıydı/);
+    });
+  test('K23 miktar yazılıysa gerçekten duran parça ayrılmış sayılır', async () => {
+    const c = await kur('u10+4'), metin = await reddet(await lotNo(c.alt.parti), { miktar: '2' });
+    assert.ok(metin.includes('lotundan 2 adet.') && metin.includes('ara operasyonda duran 4 adet ayrılmadı'), metin);
+  });
+  test('K25 OP 20\'de giren ikinci alt parça: bitmeyen işteki en çok kaydıyla söylenir', async () => {
+    const c = await t.kur(lotlu, 0), b = await t.altAc(12), bUrun = (await t.sql<{ m: number }>('SELECT malzeme_no::int AS m FROM uretim_emri WHERE id = $1', [b.id]))[0]!.m;
+    await t.o().sahip.sorgu("UPDATE uretim_emri SET besledigi_emir_id = $2, besledigi_dugum = '0.2' WHERE id = $1", [b.id, c.ust.is.id]);
+    await t.o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar) SELECT id, $2, 1 FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [c.ust.is.id, bUrun]);
+    await t.altSay(b, 6);
+    await adimlar(c, 'Aonay G u10+6 u20+6 u30+2');
+    const metin = await reddet(await lotNo((await t.altPartisi(b)).parti));
+    assert.ok(metin.includes(`${await t.emirNo(c.ust.is.id)} işinde ara operasyonda duran en çok 4 adet ayrılmadı;`) && metin.endsWith(await cumlesi(c, '2 ürün')), metin);
+  });
+  test('K24 alt iş partilere dağıtılmış: lotu parti yapsa da üst işteki söylenir, iki lottan birden düşülmez', async () => {
+    const c = await kur('u10+4 u20+4 u30+1', { partiler: [6, 6] }), partiler = c.partileri!.map((p) => p.parti);
+    const okunan = await t.tx((db) => lottanYapilanlar(db, partiler));
+    assert.equal([...okunan.yerindeOlmayan.values()].reduce((n, x) => n + x, 0n), 4000n);
+    assert.deepEqual(okunan.aradakiler.map((a) => [a.miktar, a.enCok]), [[3000n, false]]);
+    const metin = await reddet(await lotNo(partiler[1]!));
+    assert.ok(metin.includes(`${await t.emirNo(c.ust.is.id)} işinde ara operasyonda duran 3 adet ayrılmadı;`) && metin.endsWith(await cumlesi(c, '1 ürün')), metin);
+  });
   test('K8, K16 ürünün bir bölümü, sonra hepsi çıkmış', async () => {
     const c = await kur('G u10+6 u20+6 u30+6'), alt = await lotNo(c.alt.parti);
     await urunuCikar(c, 2);
@@ -66,7 +104,7 @@ export const lottanYapilanDenemeleri = (lotlu: boolean): void => { describe(`red
     const c = await kur('G u10+3 u20+3 u30+3'), metin = await reddet(await lotNo(c.alt.parti), { miktar: '2' });
     assert.ok(metin.includes('lotundan 2 adet.') && metin.endsWith(await cumlesi(c, '3 ürün')), metin);
   });
-  test('K13 bölünmüş üst iş tek iş gibi söylenir', async () => {
+  for (const g of ['G ', '']) test(`K13 bölünmüş üst iş tek iş gibi söylenir (${g === '' ? 'taşınmamış' : 'taşınmış'})`, async () => {
     const c = await t.temelKur(lotlu, { ayniYer: true }), ust = c.ust.is;
     await t.adimaBasla(ust, 10);
     await adimlar(c, 'u10+6');

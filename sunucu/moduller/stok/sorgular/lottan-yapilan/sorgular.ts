@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { EMIRLI_AKIS_SQL } from '../uretim/sorgular.ts';
 
 // 5838: lotlardan işlerin tükettiği, aynı işin aynı malzemeden tükettiğiyle birlikte; geri alınan sayılmaz. halden: operasyondan geçmiş parça
 // (tükenmesi ürüne varmasıdır). eksiden: parçayı taşımadan sayan işler; lotsuz tükettikleri de lottandır.
@@ -12,6 +13,10 @@ export const lottanSarflar = (db: Db, partiIdler: readonly number[], eksiden: re
      FROM stok_hareketi h JOIN isler i ON i.emir = h.uretim_emri_id AND i.malzeme = h.malzeme_id
     WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
     GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`, [[...partiIdler], eksiden.map((x) => x.emirId), eksiden.map((x) => x.malzemeId)]);
+
+// İşlerin ara operasyonlarında duran, kırmızı olmayan parça.
+export const aradaDuran = async (db: Db, emirIdler: readonly number[], malzemeId: number): Promise<string> => (await db.tek<{ m: string }>(
+  `SELECT COALESCE(sum(a.m), 0)::text AS m FROM (${EMIRLI_AKIS_SQL}) a WHERE a.emir = ANY($2::int[]) AND a.statu IS NOT NULL AND a.kalite <> 'red'`, [[malzemeId], [...emirIdler]]))!.m;
 
 // İşlerin ürettiği lotlar: yapılan, bugün duran ve kullanılabilir olanı. baskaIste: ürün başka bir işte tükenmiş.
 export interface IsinUrunLotu { emirId: number; malzemeId: number; partiId: number; lotNo: string | null; yapilan: string; duran: string; kullanilabilir: string; baskaIste: boolean }
