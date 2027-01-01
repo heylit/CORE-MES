@@ -67,7 +67,7 @@ import {
   kararBorclari,
   kararEksisiniKapat,
 } from './hurda-yansimasi.ts';
-import { kusurluGecisiYaz, sirasizinKalitesiniYaz } from './kusurlu-gecis.ts';
+import { kusurluGecisiYaz, sirasizinKalitesiniYaz, sirasizinSatirlariniKilitle } from './kusurlu-gecis.ts';
 import { enAzi, kararsiz } from './miras.ts';
 import { besledigiEmreAyir, karsiliksiziDus, SAYIMI_AZALDI, ustIstekiKirmizilar } from './rezerve.ts';
 import { verileniGeriAl } from './alt-parca.ts';
@@ -185,6 +185,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     const z = bilgi === null ? null : await elleZinciri(db, g.uretimEmriId, malzemeId, parca === undefined ? bilgi : await emrindekiKarsiligi(db, g.uretimEmriId, bilgi));
     await korumali(async () => {
       if (fark > 0n) {
+        if (g.isEmriId !== null && parca === undefined) await sirasizinSatirlariniKilitle(db, { uretimEmriId: g.uretimEmriId, konumId, hamlar: plan.sarflar.filter((x) => x.statuId === null && x.tasinan !== true).map((x) => x.malzemeId) });
         const ondenGelen = bilgi === null || g.isEmriId === null ? null : await ondenGelenKusur(db, bilgi, plan, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir });
         const hesap = bilgi === null || g.isEmriId === null || parca !== undefined ? null : await urunHesabi(db, bilgi, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir });
         await uretimAdiminiYaz(db, { ...y, ondenGelen, hesaptan: hesap?.kusur ?? null, ...(parca === undefined ? {} : await kararinParcasi(db, konumId, plan, { uretimEmriId: parcaEmri, isEmriId: parca.isEmriId })) }, plan, z);
