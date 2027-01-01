@@ -20,7 +20,7 @@ import { ayrilaniIndir } from './hurda-takasi.ts';
 import { aileSiniri } from './rezerv-emri.ts';
 import { acikRezerveler, rezerveDegistir, stokHakki } from './rezerve.ts';
 import { ustPayiniGecir } from './emir-kapanisi.ts';
-import { ayrilaninLotReddi } from './lot-reddi.ts';
+import { ayrilaninLotReddi, ayrilaninTakilani } from './lot-reddi.ts';
 import { elleVerilenleriOku } from './uretim-hazirligi.ts';
 import { kilitliYeter, sayimKarti, type UretimYazimi } from './yazim-tipleri.ts';
 
@@ -51,8 +51,11 @@ async function acikPayOkuyucu(db: Db, konumId: number | null, kayitlar: readonly
     });
     // Ayrılmadan önce lotuyla reddedilmiş pay zaten kırmızıdır; serbestten alınsaydı lotun kabul edilen parçası da kırmızı olurdu.
     const lotla = acik.length === 0 ? null : await ayrilaninLotReddi(db, { ...g, konumId, kayitId: g.hataliKaydiId });
-    if (lotla === null) return acik;
-    return acik.flatMap((p) => {
+    // 5808: parça kendi lotuna geçerken onunla tutulmamış takılan, lotuyla kırmızı duruyorsa aranmaz.
+    const takilani = acik.length > 0 && cikanlar.some((c) => c.ayrildi) ? await ayrilaninTakilani(db, { ...g, konumId, kayitId: g.hataliKaydiId }) : null;
+    const kalanlar = takilani === null ? acik : acik.map((p) => ({ ...p, istenen: p.istenen - takilani(p) })).filter((p) => p.istenen > 0n);
+    if (lotla === null) return kalanlar;
+    return kalanlar.flatMap((p) => {
       const n = lotla.yerler.findIndex((y) => y.malzemeId === p.malzemeId && (y.statuler === null || y.statuler.includes(p.statuId))), istenen = p.istenen - (lotla.red[n] ?? 0n);
       return istenen > 0n ? [{ ...p, istenen }] : [];
     });

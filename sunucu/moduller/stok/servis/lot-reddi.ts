@@ -58,7 +58,7 @@ async function ayrilanHatalilar(db: Db, malzemeNo: number, g: { uretimEmriId: nu
     const redler = a.kararli || yerler.length === 0 ? [] : await sorgular.lotReddiNetleri(db, g.konum, [...new Set(yerler.map((y) => y.malzemeId))], g.emirler, a.zaman);
     // 5625: iş bölünmüşse netin bir kısmı öteki payındır; işin ya da kolun kaldırmadığını aşan pay bu parçanın değildir.
     const acik = adim === null || redler.length === 0 ? null : await kaldirmadigi(db, {
-      emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum: g.konum, malzemeler: [...new Set(yerler.map((y) => y.malzemeId))], girdi: yerler[0]!, once: a.zaman,
+      emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum: g.konum, ...parcaSayisi(malzemeNo, yerler[0]!), once: a.zaman,
     });
     sonuc.push({ kayitId: a.id, zaman: a.zaman, redZamani: a.redZamani, hedefEmirId: a.hedefEmirId, yerler: yerler.map((y, n) => {
       const once = sayilan.get(yerAnahtari(y, n)) ?? 0n, net = toplam(redler, y);
@@ -224,7 +224,7 @@ async function kolunKirmizisi(db: Db, g: { uretimEmriId: number; isEmriId: numbe
   for (const u of ustler) for (const h of await sorgular.lotReddiHareketleri(db, g.konumId, malzemeler, u.emirId, u.sinir)) if (h.once && h.malzemeId === girdi.malzemeId) ustun += h.ret ? binde(h.miktar) : -binde(h.miktar);
   const adim = await adimBilgisi(db, g.isEmriId);
   if (adim === null || ustun <= 0n && !(await sorgular.lotReddiHareketleri(db, g.konumId, malzemeler, g.uretimEmriId, 'infinity')).some((h) => h.ret)) return 0n;
-  return enAz(girdi.adet, await kaldirmadigi(db, { emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum: g.konumId, malzemeler, girdi, once: g.once, ilkRet: true }));
+  return enAz(girdi.adet, await kaldirmadigi(db, { emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum: g.konumId, malzemeler: [girdi.malzemeId], girdi, once: g.once, ilkRet: true }));
 }
 // 5293: redde geçmeyen parça kişiye yalnız lotun parçası stokta izleniyorsa söylenir; izlenmiyorsa redde geçecek bir şey zaten yoktur.
 export async function lotStoktaIzleniyorMu(db: Db, g: Omit<IstasyonLotKarari, 'karar' | 'kisiId' | 'lotNo'>): Promise<boolean> {
@@ -277,6 +277,9 @@ const kalkmaBasligi = (lotNo: string): string => `${sorgular.LOT_REDDI_KALKTI} �
 // (sayılmıştan ayrılan kalkmıştan) gider, kabul edilince kalkmış döner. İşin ve bölündüğü işlerin hiç reddi yoksa (retli değilse) kırmızısı da yoktur. once: yalnız o andan önceki hâl.
 // ilkRet: işin ilk reddi lotunun yalnız bir kısmıysa kalanı yeşil sayılır (ayrılan parçanın payı); kabulün sınırı için bütün lot karar bekler.
 // bulunan: aynı hesapta bir işin aynı andaki payı bir kez bulunur; yoksa bölünüp birleşen işte süre her turda iki katına çıkar.
+// 5821: iki malzemeli adımda parça, ilerleyen malzemeyle ve çıkan ürünle sayılır; takılanın kırmızısı da sayılsaydı iş, elindekinden çok parça tutuyor
+// görünür, bölünen işin payına bir şey kalmazdı.
+const parcaSayisi = (urunNo: number, girdi: Yer): Pick<PayYeri, 'malzemeler' | 'girdi'> => ({ malzemeler: [...new Set([urunNo, girdi.malzemeId])], girdi });
 interface PayYeri { emirId: number; opNo: number; konum: number; malzemeler: readonly number[]; girdi: Yer; once?: string; ilkRet?: boolean; bulunan?: Map<string, IsinPayi> }
 interface IsinPayi { adet: bigint; kalkan: bigint; retli: boolean }
 type PayOlayi = { an: bigint } & ({ tur: 'ayir'; adet: bigint; islemAni: bigint | null } | { tur: 'don' | 'ret' | 'kabul'; adet: bigint } | { tur: 'bol'; adet: bigint; kolEmirId: number } | { tur: 'katil'; adet: bigint; donusZamani: string; kolEmirId: number });
@@ -377,12 +380,12 @@ async function ustRetleri(db: Db, g: { uretimEmriId: number; isEmriId: number | 
       for (const [i, u] of ustler.entries()) {
         const devralan = ustler.slice(i + 1).some((x) => reddeden.has(x.emirId));
         if (!devralan && !reddeden.has(u.emirId)) continue;
-        const yer = { emirId: u.emirId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi }, tuttugu = await kaldirmadigi(db, yer);
+        const yer = { emirId: u.emirId, opNo: adim.yerineOpNo ?? adim.opNo, konum, ...parcaSayisi(malzemeNo, girdi) }, tuttugu = await kaldirmadigi(db, yer);
         if (devralan || (await adetinOlaylari(db, u.emirId, yer.opNo)).olaylar.some((o) => o.tur === 'katil')) { toplami += tuttugu; continue; }
-        const kizaran = topla((await sorgular.lotReddiHareketleri(db, konum, malzemeler, u.emirId, 'infinity')).map((h) => (h.ret ? parcaAdedi(yer, h) : -parcaAdedi(yer, h))))
-          - topla((await sorgular.kirmizidanAyrilanlar(db, konum, malzemeler, u.emirId)).map((h) => parcaAdedi(yer, h)));
+        const kizaran = topla((await sorgular.lotReddiHareketleri(db, konum, yer.malzemeler, u.emirId, 'infinity')).map((h) => (h.ret ? parcaAdedi(yer, h) : -parcaAdedi(yer, h))))
+          - topla((await sorgular.kirmizidanAyrilanlar(db, konum, yer.malzemeler, u.emirId)).map((h) => parcaAdedi(yer, h)));
         // 5734: bölmeden sonra yeniden kızarttığı bu retlerde değildir, kolun kabulünden düşülmez. Ret sorulurken sayılır: yoksa üst işin kırmızısı kolun sanılır.
-        const kararlar = kabulde ? await sorgular.lotReddiHareketleri(db, konum, malzemeler, u.emirId, u.sinir) : [];
+        const kararlar = kabulde ? await sorgular.lotReddiHareketleri(db, konum, yer.malzemeler, u.emirId, u.sinir) : [];
         const sonradan = kararlar.filter((h) => !h.once).reduce((t, h) => enCogu(t + (h.ret ? parcaAdedi(yer, h) : -parcaAdedi(yer, h)), 0n), 0n);
         // Bölmeden önce kaldırdığı kadarı, yeniden kızarınca eski retin satırında yine durur.
         const eskide = enAz(sonradan, topla(kararlar.filter((h) => h.once && !h.ret).map((h) => parcaAdedi(yer, h))));
@@ -413,7 +416,7 @@ async function kabulPayi(db: Db, g: Omit<YenidenKabul, 'kisiId' | 'lotNo'>, { ko
     const adim = bolunmus && g.isEmriId !== null ? await adimBilgisi(db, g.isEmriId) : null;
     // 5719: reddedilmeden bölünmüş kolun kırmızısı yalnız kendi retlerinin kızarttığıdır; hepsini kaldırdıysa sonraki kabulü üst işin reddine uzanmaz.
     const yalnizKendi = ilkRet || adim !== null && ust === null && (await planlamaUstleri(db, g.uretimEmriId)).length > 0;
-    const kendi = adim === null ? sunulan : await kaldirmadigi(db, { emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi: yerler[cikti] ?? yerler[0]!, ilkRet: yalnizKendi });
+    const kendi = adim === null ? sunulan : await kaldirmadigi(db, { emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum, ...parcaSayisi(malzemeNo, yerler[cikti] ?? yerler[0]!), ilkRet: yalnizKendi });
     return { enCok: enCogu(enAz(sunulan - kalkmis, kendi), 0n), cikti, ustun: await ust?.ustun(!ilkRet) ?? 0n };
   };
   // 5727: kolun kırmızısı önce kendi lotunda, sonra bölündüğü işlerin lotunda aranır; üst işin kendi reddinin kızarttığı satır yerine geçmez.
@@ -427,7 +430,7 @@ async function kabulPayi(db: Db, g: Omit<YenidenKabul, 'kisiId' | 'lotNo'>, { ko
   return {
     oku,
     ...(korunan.length === 0 ? {} : { reddedilen: { emirler: retli, paylar } }),
-    dokunulmaz: ayrilanlar.filter((a) => !korunan.includes(a)).flatMap((a) => a.yerler.map((x) => ({ ...x, miktar: x.red }))),
+    dokunulmaz: [...ayrilanlar.filter((a) => !korunan.includes(a)).flatMap((a) => a.yerler.map((x) => ({ ...x, miktar: x.red }))), ...(g.isEmriId === null ? [] : await reddedileninTakilani(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, konumId: konum }))],
     kalkanRetler: { emirler: retli, basliklar: redler }, ureten: urunlu ? retli : [], ...(redler.length > 0 && (g.kabulden || bolunmus) ? { lot } : {}),
   };
 }
@@ -557,7 +560,7 @@ export const LOT_REDDI_NCR = 'Parçanın lotunda açık uygunsuzluk (NCR) var; k
 export const LOT_REDDI_BASKA = 'Parça lot reddi dışında bir nedenle red; kalite kararına rağmen stokta red kaldı.';
 export const LOT_REDDI_HURDA = 'Parçanın lotundaki uygunsuzluk (NCR) serbest bırakmayan bir kararla kapanmış; kalite kararına rağmen stokta red kaldı.';
 export async function lotReddiniKaldir(
-  db: Db, g: { uretimEmriId: number; isEmriId: number; istasyonId: number | null; kisiId: number; hataliKaydiId: number; hedef: 'serbest' | 'sartli'; donen: readonly PayKalemi[] },
+  db: Db, g: { uretimEmriId: number; isEmriId: number; istasyonId: number | null; kisiId: number; hataliKaydiId: number; hedef: 'serbest' | 'sartli'; adet: number; donen: readonly PayKalemi[] },
 ): Promise<{ uyari: string | null; kalkti: boolean }> {
   const yok = { uyari: null, kalkti: false };
   const konum = g.istasyonId === null ? null : await sorgular.istasyonKonumu(db, g.istasyonId);
@@ -571,7 +574,78 @@ export async function lotReddiniKaldir(
   const yerler: Yer[] = (kayit?.yerler ?? []).filter((y) => y.red > 0n).map((y) => ({ ...y, miktar: y.red }));
   if (kayit === undefined || yerler.length === 0) return yok;
   const malzemeler = [...new Set(yerler.map((y) => y.malzemeId))];
-  const { ncr, hurda, eksik } = await redKalksin(db, { ...g, konum, kalkanRetler: { emirler, basliklar: null }, ...(kayit.hedefEmirId === undefined ? {} : { payKendi: kayit.hedefEmirId }), ...(donen.length === 0 ? {} : { partiler: new Set(donen.map((d) => d.partiId)) }), aciklama: `${sorgular.KARARLA_KALKTI} · emir ${emir.emirNo}` }, yerler,
-    () => sorgular.lotReddiKalanlari(db, konum, malzemeler, emirler));
-  return { uyari: ncr ? LOT_REDDI_NCR : hurda ? LOT_REDDI_HURDA : eksik && donen.length > 0 ? LOT_REDDI_BASKA : null, kalkti: !eksik };
+  const aciklama = `${sorgular.KARARLA_KALKTI} · emir ${emir.emirNo}`;
+  const dokunulmaz = await reddedileninTakilani(db, { ...g, konumId: konum });
+  const { ncr, hurda, eksik } = await redKalksin(db, { ...g, konum, kalkanRetler: { emirler, basliklar: null }, ...(kayit.hedefEmirId === undefined ? {} : { payKendi: kayit.hedefEmirId }), ...(donen.length === 0 ? {} : { partiler: new Set(donen.map((d) => d.partiId)) }), aciklama }, yerler,
+    () => sorgular.lotReddiKalanlari(db, konum, malzemeler, emirler), dokunulmaz);
+  // 5808: parçayla birlikte tutulmamış takılan da aynı retle kırmızıdır: kaldırılmazsa sayım onu alır, kabul edilen parça ürüne kırmızı geçer.
+  const takilan = donen.length === 0 ? [] : await takilaninKirmizisi(db, emir.malzemeNo, g);
+  const takilani = takilan.length === 0 ? null : await redKalksin(db, { ...g, konum, hedef: 'serbest', kalkanRetler: { emirler, basliklar: null }, aciklama }, takilan, () => sorgular.lotReddiKalanlari(db, konum, [...new Set(takilan.map((y) => y.malzemeId))], emirler), dokunulmaz);
+  return { uyari: ncr || takilani?.ncr === true ? LOT_REDDI_NCR : hurda || takilani?.hurda === true ? LOT_REDDI_HURDA : eksik && donen.length > 0 ? LOT_REDDI_BASKA : null, kalkti: !eksik };
+}
+const yerinde = (y: Yer, x: { malzemeId: number; statuId: number | null }): boolean => x.malzemeId === y.malzemeId && (y.statuler === null || y.statuler.includes(x.statuId));
+// Adımın girdisinden, dönen payda bulunmayanların kırmızısı: parçanın kendi payı ne oranda kırmızı döndüyse o oranda.
+async function takilaninKirmizisi(db: Db, malzemeNo: number, { donen, ...g }: { uretimEmriId: number; isEmriId: number; adet: number; donen: readonly PayKalemi[] }): Promise<Yer[]> {
+  const girdi = async (adet: bigint): Promise<Yer[]> => (await adiminGirdisi(db, malzemeNo, g.uretimEmriId, g.isEmriId, adet, 0n))?.yerler ?? [];
+  const tam = BigInt(g.adet) * 1000n, ana = (await girdi(tam)).find((y) => donen.some((d) => d.kalite === 'red' && yerinde(y, d)));
+  if (ana === undefined) return [];
+  const payi = (l: readonly PayKalemi[]): bigint => topla(l.filter((d) => yerinde(ana, d)).map((d) => d.miktar));
+  return (await girdi(tam * payi(donen.filter((d) => d.kalite === 'red')) / payi(donen))).filter((y) => !donen.some((d) => yerinde(y, d)));
+}
+// Adımın girdileri ve her birinin lot reddiyle kırmızı duranı, parça adediyle.
+async function girdininKirmizisi(db: Db, g: { uretimEmriId: number; isEmriId: number; konumId: number }) {
+  const malzemeNo = (await uretimEmriOzeti(db, g.uretimEmriId))?.malzemeNo ?? null;
+  const yerler = malzemeNo === null ? [] : (await adiminGirdisi(db, malzemeNo, g.uretimEmriId, g.isEmriId, COK_ADET, 0n))?.yerler.filter((y) => y.miktar > 0n) ?? [], malzemeler = [...new Set(yerler.map((y) => y.malzemeId))];
+  if (malzemeler.length < 2) return null;
+  const adetler = async (): Promise<(y: Yer) => bigint> => {
+    const emirler = [...new Set([g.uretimEmriId, ...await adimParcasininEmirleri(db, g.uretimEmriId, g.isEmriId), ...(await planlamaUstleri(db, g.uretimEmriId)).map((u) => u.emirId)])];
+    const { birakilabilir, cekili } = await uygunsuzlukTutanlar(db, g.konumId, await sorgular.lotReddiKalanlari(db, g.konumId, malzemeler, emirler));
+    return (y) => (toplam([...birakilabilir, ...cekili], y) * COK_ADET * 2n + y.miktar * 1000n) / (y.miktar * 2000n);
+  };
+  const gecenler = async (kayitIdler: readonly number[]) => {
+    const l = (await sorgular.ayrilanReddiCikanlari(db, kayitIdler, malzemeler)).filter((c) => c.ayrildi);
+    return { ana: yerler.find((y) => l.some((c) => yerinde(y, c))), gecti: (kayitId: number, y: Yer): boolean => l.some((c) => c.kayitId === kayitId && yerinde(y, c)) };
+  };
+  return { yerler, adetler, gecenler };
+}
+// 5808: adımdaki takılanın lotuyla kırmızı durup, girdide reddedilmiş duran parçaya yetenden artanı (parça adedi). Artan, kendi lotuna geçerken
+// takılanı tutulmamış ayrılanlarındır.
+async function takilanArtani(db: Db, g: { uretimEmriId: number; isEmriId: number; konumId: number }, kayitIdler: readonly number[]) {
+  const girdi = kayitIdler.length === 0 ? null : await girdininKirmizisi(db, g), gecen = await girdi?.gecenler(kayitIdler);
+  if (girdi === null || gecen?.ana === undefined) return null;
+  const { ana, gecti } = gecen, adedi = await girdi.adetler();
+  return { yerler: girdi.yerler, tutmadi: (kayitId: number, y: Yer): boolean => gecti(kayitId, ana) && !gecti(kayitId, y), artan: (y: Yer): bigint => enCogu(adedi(y) - adedi(ana), 0n) };
+}
+// 5826: kırmızı duran parça ayrılırken takılanı da kırmızı duruyorsa serbest satırdan alınmaz: o, işin kabul edilmiş payınındır. Kırmızısı, takılanı
+// tutulmamış öteki ayrılanlara da yetmelidir.
+export async function takilaniKirmizida(db: Db, g: { uretimEmriId: number; isEmriId: number; konumId: number }, ana: { malzemeId: number; statuId: number | null }): Promise<(k: { malzemeId: number; statuId: number | null }) => boolean> {
+  const girdi = await girdininKirmizisi(db, g), anaYeri = girdi?.yerler.find((y) => yerinde(y, ana));
+  if (girdi === null || anaYeri === undefined) return () => false;
+  const adedi = await girdi.adetler(), kayitlar = await adimdaAyrilanHatalilar(db, g.isEmriId, true), { gecti } = await girdi.gecenler(kayitlar.map((k) => k.id));
+  return (k) => girdi.yerler.some((y) => yerinde(y, k) && adedi(anaYeri) > 0n
+    && adedi(y) >= adedi(anaYeri) + topla(kayitlar.filter((x) => gecti(x.id, anaYeri) && !gecti(x.id, y)).map((x) => BigInt(x.adet))));
+}
+// Birim, küçük parçada yuvarlanmasın diye bin adetten okunur.
+const COK_ADET = 1_000_000n;
+// Reddine karar verilen ayrılanın takılanından zaten kırmızı duranı: artan önce, daha önce reddedilenlerindir.
+export async function ayrilaninTakilani(
+  db: Db, g: { uretimEmriId: number; isEmriId: number; konumId: number; kayitId: number; adet: number },
+): Promise<(p: { malzemeId: number; statuId: number | null; istenen: bigint }) => bigint> {
+  const kayitlar = await adimdaAyrilanHatalilar(db, g.isEmriId, true), bu = kayitlar.find((k) => k.id === g.kayitId);
+  const onceki = kayitlar.filter((k) => k.id !== g.kayitId && k.redZamani !== null && (bu?.redZamani == null || k.redZamani < bu.redZamani || k.redZamani === bu.redZamani && k.id < g.kayitId));
+  const t = await takilanArtani(db, g, [g.kayitId, ...onceki.map((k) => k.id)]);
+  return (p) => {
+    const y = t?.yerler.find((x) => yerinde(x, p));
+    if (t === null || y === undefined || !t.tutmadi(g.kayitId, y)) return 0n;
+    const kalan = enCogu(t.artan(y) - topla(onceki.filter((k) => t.tutmadi(k.id, y)).map((k) => BigInt(k.adet))), 0n);
+    return p.istenen * enAz(kalan, BigInt(g.adet)) / BigInt(g.adet);
+  };
+}
+// Lot yeniden kabul edilince reddedilen ayrılanın takılanı kırmızı kalır: ilerleyen malzemesi kendi lotundadır, kabulün adedi ona uzanmaz.
+async function reddedileninTakilani(db: Db, g: { uretimEmriId: number; isEmriId: number; konumId: number }): Promise<Yer[]> {
+  const redler = (await adimdaAyrilanHatalilar(db, g.isEmriId, true)).filter((k) => k.redZamani !== null), t = await takilanArtani(db, g, redler.map((k) => k.id));
+  return (t?.yerler ?? []).flatMap((y) => {
+    const adet = enAz(t!.artan(y), topla(redler.filter((k) => t!.tutmadi(k.id, y)).map((k) => BigInt(k.adet))));
+    return adet === 0n ? [] : [{ ...y, adet: adet * 1000n, miktar: y.miktar * adet * 1000n / COK_ADET }];
+  });
 }

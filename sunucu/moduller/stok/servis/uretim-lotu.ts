@@ -792,7 +792,7 @@ export async function karantinaKarari(db: Db, g: KarantinaKarariIstegi): Promise
   let sonuc: { uyari: string | null; kalkti: boolean } | undefined, donen: readonly DonenPay[] = [];
   const redKalkar = async (): Promise<boolean> => {
     sonuc ??= hedef === undefined || g.parcaninAdimi === undefined ? { uyari: null, kalkti: false }
-      : await lotReddiniKaldir(db, { uretimEmriId: g.uretimEmriId, ...g.parcaninAdimi, kisiId: g.kisiId, hataliKaydiId: g.hataliKaydiId, hedef, donen });
+      : await lotReddiniKaldir(db, { uretimEmriId: g.uretimEmriId, ...g.parcaninAdimi, kisiId: g.kisiId, hataliKaydiId: g.hataliKaydiId, hedef, adet: g.adet, donen });
     return sonuc.kalkti;
   };
   const r = await karantinaLotuKarari(db, g, (d) => { donen = d; }, redKalkar);
