@@ -9,7 +9,7 @@ import type {
 } from '#paylasilan/sozlesme/akis.ts';
 import { siparisFaturalari } from '../finans/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { acikSevkIsleri, sevkEngeli, siparisAyrintisi } from '../siparisler/disari.ts';
+import { acikSevkIsleri, satirIadeleri, sevkEngeli, siparisAyrintisi } from '../siparisler/disari.ts';
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { istasyonAdlari } from '../istasyonlar/disari.ts';
 import { canliPlan, emirPlanBitisleri, planOkumaBellegiyle, tabanPlani, type EmirPlanBitisi } from '../plan/disari.ts';
@@ -21,7 +21,7 @@ import { emrinAkisHareketleri, partiGirisZamanlari, partiKaynaklari, refakatKart
 import { adimliEmirListesi, emirAkisKaydi, siparisSatirlarininEmirleri, sureOzetiHesapla, uretimEmriOzeti, ustKayitPartiOzetleri, type UretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
-  aralikBirlesimi, aramaMetni, emirAkisi, listeOzeti, faturaDurumu, hazirlikDurusuOlaylari, kalemPlanBitisi, kalemSevki, kalemTerminRiski, siparisTerminRiski, kapanisEksikleri, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, kartsizSayimlar, sevkAni, siparisAsamasi, sevkiOlculur,
+  aralikBirlesimi, aramaMetni, emirAkisi, listeOzeti, faturaDurumu, hazirlikDurusuOlaylari, kalemPlanBitisi, kalemSevki, kalemTerminRiski, sevkHedefi, siparisTerminRiski, kapanisEksikleri, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, kartsizSayimlar, sevkAni, siparisAsamasi, sevkiOlculur,
   type AkisGirdisi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -272,20 +272,23 @@ async function akisOku(db: Db, siparisId: number): Promise<SiparisAkisiCevabi> {
   const tumSevkler = await siparisinSevkleri(db, siparisId);
   const sevkler = s.durum === 'taslak' ? [] : tumSevkler;
   const iptalEngeli = sevkEngeli(tumSevkler);
+  const iadeler = await satirIadeleri(db, s.satirlar.map((k) => k.id));
   const kalemler = s.satirlar.map((k) => {
     const liste = (kalemEmirleri.get(k.id) ?? []).flatMap((id) => { const e = emirler.get(id); return e === undefined ? [] : [e]; });
     const gecerli = liste.filter((e) => e.durum !== 'iptal');
     const bitmis = gecerli.filter((e) => e.durum === 'bitti');
-    const tur = kartlar.get(k.malzemeNo)?.tur;
+    const tur = kartlar.get(k.malzemeNo)?.tur, iade = iadeler.get(k.id);
     const bitisi = kalemPlanBitisi(gecerli.map((e) => ({ durum: e.durum, ustKayit: e.ustKayit ?? false, plan: plan.get(e.id) })));
     const kalem = {
       id: k.id, sira: k.sira, malzemeKodu: k.malzemeKodu, malzemeAdi: k.malzemeAdi, birim: k.birim, miktar: Number(k.miktar), termin: k.termin ?? s.termin,
       uretilir: k.karsilama === 'uret' && tur !== undefined && URETILEN_TURLER.includes(tur), karsilama: k.karsilama, emirler: liste,
       ...planAlanlari(bitisi),
       uretilen: gecerli.length === 0 ? null : bitmis.reduce((t, e) => t + (e.saglam ?? 0), 0),
-      ...kalemSevki(liste, sevkler, k.karsilama === 'uret' ? null : k.id),
+      // Üretilen kalemde de iadenin yerine giden doğrudan siparişten çıkar; iade belgesi sonradan iptal edilse de gitmiştir.
+      ...kalemSevki(liste, sevkler, k.id),
+      ...(iade === undefined ? {} : { iade: { donen: iade.donen, bekleyen: iade.bekleyen, gonderilecek: iade.gonderilecek, yerineBekleyen: iade.yerineBekleyen, ek: iade.ek } }),
     };
-    return { ...kalem, terminRiski: kalemTerminRiski({ ...kalem, planBitis: bitisi.bitis ?? bitisi.enAz }) };
+    return { ...kalem, terminRiski: kalemTerminRiski({ ...kalem, miktar: sevkHedefi(kalem), planBitis: bitisi.bitis ?? bitisi.enAz }) };
   });
   const faturalar = (await siparisFaturalari(db, [siparisId])).get(siparisId) ?? [];
   const fatura = faturaDurumu(s.araToplam, s.paraBirimi, faturalar);
@@ -315,7 +318,7 @@ async function asamalariOku(db: Db, idler: readonly number[]): Promise<SiparisAs
       const a = await akisOku(db, id);
       asamalar.push({
         siparisId: id, asama: a.asama, terminRiski: a.terminRiski,
-        kalemler: a.kalemler.map((k) => ({ satirId: k.id, sevkEdilen: sevkiOlculur(k) ? k.sevkEdilen : null, yolda: k.yolda })),
+        kalemler: a.kalemler.map((k) => ({ satirId: k.id, sevkEdilen: sevkiOlculur(k) ? k.sevkEdilen : null, yolda: k.yolda, ...(k.iade === undefined ? {} : { iade: k.iade }) })),
       });
     } catch (h) {
       if (!(h instanceof UygulamaHatasi) || h.kod !== 'BULUNAMADI') throw h;

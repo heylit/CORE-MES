@@ -285,10 +285,10 @@ export function kalemleriGetir(db: Db, idler: number[]): Promise<KalemSatiri[]> 
 
 // 3429-3 F3: onaylı, arşivde olmayan siparişlerin "Satın al" kalemleri (satın almanın ön talep kaynağı). Termin kalemin, yoksa siparişin.
 export interface SatinAlinacakKalemSatiri {
-  id: number; siparis_id: number; siparis_no: string; firma_id: number; malzeme_no: number; miktar: string; termin: string | null; karsilama: 'stok' | 'satin-al';
+  id: number; siparis_id: number; siparis_no: string; firma_id: number; malzeme_no: number; miktar: string; termin: string | null; karsilama: KarsilamaYolu;
 }
 // Onaylı, arşivsiz siparişin emirsiz kalemleri (verilen yollar); idler verilirse yalnız onlar.
-export function emirsizKalemler(db: Db, yollar: readonly ('stok' | 'satin-al')[], idler: readonly number[] | null = null): Promise<SatinAlinacakKalemSatiri[]> {
+export function emirsizKalemler(db: Db, yollar: readonly KarsilamaYolu[], idler: readonly number[] | null = null): Promise<SatinAlinacakKalemSatiri[]> {
   return db.sorgu<SatinAlinacakKalemSatiri>(
     `SELECT k.id, k.siparis_id, s.no AS siparis_no, s.firma_id, k.malzeme_no, k.miktar::text AS miktar,
             to_char(coalesce(k.termin, s.termin), 'YYYY-MM-DD') AS termin, k.karsilama

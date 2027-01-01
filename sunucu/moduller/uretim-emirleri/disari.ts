@@ -629,12 +629,15 @@ export async function siparisSatirlarininGelirTelafileri(db: Db, satirIdleri: re
 export interface BagsizBitmisEmir { projeId: number; malzemeNo: number; emirId: number; durum: string; adet: number; saglam: number | null; telafiler: GelirTelafisi[] }
 export async function projelerinBagsizBitmisEmirleri(db: Db, projeIdleri: readonly number[]): Promise<BagsizBitmisEmir[]> {
   if (projeIdleri.length === 0) return [];
-  const emirler = await projelerinBagsizBitmisleri(db, projeIdleri);
-  if (emirler.length === 0) return [];
+  const bitmis = await projelerinBagsizBitmisleri(db, projeIdleri);
+  if (bitmis.length === 0) return [];
+  // 5818: müşteriden dönenin yerine açılan emir ve partileri projenin kalemini karşılamaz.
+  const yerine = new Set((await iadeYerineIsleri(db, bitmis.map((e) => e.emirId))).map((x) => x.emirId));
+  const emirler = bitmis.filter((e) => !yerine.has(e.emirId));
   const telafiler = (await projelerinBagsizTelafileri(db, projeIdleri)).map((t) => ({ ...t, adet: Number(t.adet) }));
   return emirler.map((e) => ({ ...e, adet: Number(e.adet), telafiler: telafiler.filter((t) => t.kaynakEmirId === e.emirId) }));
 }
-import { projelerinBagsizBitmisleri, projelerinBagsizTelafileri } from './sorgular.ts';
+import { iadeYerineIsleri, projelerinBagsizBitmisleri, projelerinBagsizTelafileri } from './sorgular.ts';
 import { satirlarinGelirTelafileri as satirlarinGelirTelafileriOku } from './sorgular.ts';
 import { satirlarinGelirEmirleri as satirlarinGelirEmirleriOku } from './sorgular.ts';
 import { altPartilerGetir as ustPartileriGetir } from './sorgular.ts';
@@ -1894,6 +1897,7 @@ export { katmanliEmir, katmanliEmriYenile, katmanliEzilenler, katmanliYenilemeEn
 export type { SiparisAcilisiCozuculeri, SiparisAcilisiRotasi } from './siparis-acilisi.ts';
 export type { RotaBekleyenEmir } from './sorgular.ts';
 // 4895: onaylı siparişin adedi değişince emirlerin hesabı ve yazımı; yetki sipariş onayınındır, yalnız kablolama çağırır.
+export { iadeYerineEmriAc, iadeYerineEmriAcabilir, iadeYerineEngeli, iadeYerineKalemleri, iadeYerineKilidi, iadeYerineUretimleri } from './iade-yerine.ts';
 export { siparisAdediHesapla, siparisEmirleriniKilitle } from './siparis-adedi.ts';
 export type { SiparisAdediGirdisi, SiparisAdediHesabi } from './siparis-adedi.ts';
 

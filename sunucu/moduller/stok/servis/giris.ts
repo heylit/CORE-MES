@@ -44,7 +44,8 @@ import { partiBelgeleri } from './pano.ts';
 import { yenidenGirenler, type YenidenGirenler } from './yeniden-giris.ts';
 import { siparisFasonIsleri } from './siparis-fason-isi.ts';
 import { emirVarDenetle, bekleyenlereDagit, rezerveFisiAc, type RezerveFisi } from './uretim.ts';
-import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSatiriniDenetle, iadeSatirlari, iadeSevkleriniKilitle, iadeSikayetBaglari, iadeUygunsuzluklariniAc } from './musteri-iadesi.ts';
+import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSatiriniDenetle, iadeSatirlari, iadeSevkNolari, iadeSevkleriniKilitle, iadeSikayetBaglari, iadeUygunsuzluklariniAc } from './musteri-iadesi.ts';
+import { iadeDuzeltmesiniTasi, iadeKabuluBildir, iadeKalemleriniKilitle, musteriyeGeriGonder, satirlarinIadeleri } from './iade-siparisi.ts';
 import { baslangicAyrintisi } from './baslangic.ts';
 import { fasonAcikKaldi, fasonDonusunuIsle } from './fason-gkk.ts';
 import { malzemesizIsleriKilitle } from './malzemesiz-fason.ts';
@@ -407,6 +408,7 @@ export async function malKabulYap(
   const musteriFirmaId = g.musteriFirmaId === undefined ? null : Number(g.musteriFirmaId);
   await iadeMusterisiniDenetle(db, g.tur, musteriFirmaId);
   const sahibi = await kabulSahibi(db, { tur: g.tur, malzemeIdler: g.satirlar.map((x) => Number(x.malzemeId)), verilen: sahipKimligi(g.sahipFirmaId), sorulur: true });
+  if (g.tur === 'iade') await iadeKalemleriniKilitle(db, iadeSevkNolari(g.satirlar));
   const getiren = await getireniBelirle(db, k, g.tur, g);
   const alma = await almaSuzgeci(db, g.satirlar), almaKilidi = secenek.almaKilidi ?? await almaIsleriniKilitle(db, alma);
   const id = await sorgular.malKabulAc(db, { no: secenek.no ?? await malKabulNosuAl(db), tur: g.tur, irsaliyeNo: g.irsaliyeNo ?? null, irsaliyeTarihi: g.irsaliyeTarihi ?? null, duzeltilenId: null, kisiId: k.id, musteriFirmaId, getiren });
@@ -416,7 +418,10 @@ export async function malKabulYap(
   const uyarilar: string[] = [];
   const yenidenGiren = await yenidenGirenler(db, { belgeId: id, tur: g.tur, duzeltilenId: null, satirlar: g.satirlar });
   const { idler: hareketIdler, fasonFazlalari } = await malKabulSatirlariniYaz(db, id, g.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, null, teslimler, uyarilar, null, secenek.donus, musteriFirmaId, [], new Map(), yenidenGiren, sahibi);
-  if (g.tur === 'iade') await iadeUygunsuzluklariniAc(db, k, girenler);
+  if (g.tur === 'iade') {
+    await iadeUygunsuzluklariniAc(db, k, girenler);
+    await iadeKabuluBildir(db, k, girenler.map((x) => x.satirId));
+  }
   await kabulAsiminiDenetle(db, k.id, teslimler, g.asimOnayi);
   await olagandisiMiktariDenetle(db, id, g.satirlar, g.miktarOnayi);
   uyarilar.push(...await almaIsleriniKapat(db, almaKilidi, alma, aractanGelenler(g.satirlar)));
@@ -455,6 +460,8 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const satirlar = await sorgular.malKabulSatirlari(db, id);
   const engel = await malKabulDuzeltmeEngeli(db, eski, satirlar);
   if (engel) throw cakisma(engel);
+  const eskiIadeler = eski.tur === 'iade' ? await satirlarinIadeleri(db, satirlar.map((s) => s.id)) : [];
+  if (eski.tur === 'iade') await iadeKalemleriniKilitle(db, iadeSevkNolari(g.satirlar), eskiIadeler);
   const getiren = await getireniBelirle(db, k, eski.tur, g, eski);
   const alma = await almaSuzgeci(db, g.satirlar), almaKilidi = await almaIsleriniKilitle(db, alma);
   // Müşterisi yazılmamış eski iadede müşteri istenir; satırsız düzeltme (iptal) istemez.
@@ -523,6 +530,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   if (eski.tur === 'iade') {
     await iadeDuzeltmesiniBildir(db, k, { satirIdler: satirlar.map((s) => s.id), eskiNo: eski.no, yeniNo: (await sorgular.malKabulBul(db, yeni))!.no });
     await iadeUygunsuzluklariniAc(db, k, girenler);
+    await iadeDuzeltmesiniTasi(db, k, eskiIadeler, girenler.map((x) => x.satirId));
   }
   await kabulAsiminiDenetle(db, kisiId, teslimler, g.asimOnayi, { geriAlinan: duzeltme.geriAlinan, satirlar });
   await olagandisiMiktariDenetle(db, yeni, g.satirlar, g.miktarOnayi, satirlar);
@@ -714,10 +722,14 @@ export async function girisKontroluUygula(db: Db, kisiId: number, g: {
   if (g.kaynak === 'karar_bekliyor') await gkkLotuBitti(db, g.malKabulSatirId, kisiId);
   if (g.sonuc === 'iade' || g.sonuc === 'hurda' || g.sonuc === 'musteriye_iade') {
     if (g.kaynak !== 'red') throw gecersiz('İade ve hurda çıkışı yalnız red kararından sonra yazılır.');
-    const cikislar = await redCikisi(db, kisiId, { partiId: g.partiId, miktar: g.miktar, aciklama: g.aciklama, neden: RED_CIKISI[g.sonuc] });
-    // Çıkanın giriş kontrolünün reddi olduğunu olay söyler: aynı lotta başka kaydın kırmızısı da olabilir.
-    for (const hareketId of cikislar) await girisKontrolundenBirak(db, { tur: 'mal_kabul', hareketId, kisiId });
-    return cikislar;
+    const cikis = { partiId: g.partiId, miktar: g.miktar, aciklama: g.aciklama, neden: RED_CIKISI[g.sonuc] };
+    const cik = async (): Promise<number[]> => {
+      const cikislar = await redCikisi(db, kisiId, cikis);
+      // Çıkanın giriş kontrolünün reddi olduğunu olay söyler: aynı lotta başka kaydın kırmızısı da olabilir.
+      for (const hareketId of cikislar) await girisKontrolundenBirak(db, { tur: 'mal_kabul', hareketId, kisiId });
+      return cikislar;
+    };
+    return g.sonuc === 'musteriye_iade' ? musteriyeGeriGonder(db, kisiId, g.malKabulSatirId, cik) : cik();
   }
   const kaydi = malKabulKaydi(g.malKabulSatirId);
   if (g.sonuc === 'red') {

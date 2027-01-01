@@ -106,9 +106,11 @@ export const stokYetmiyor = (kalemSira: number, kod: string, eksik: number): str
 // (Atölye): taslak, arşivlenmemiş, satın alma siparişi ya da stok hareketi bağlanmamış emir dokunulmamıştır (talep kilitlemez). Satın alma ya da stok
 // bağı olan emir bugünkü gibi kilitler (Risk K4). 4282: açık alt emri (partisi ya da kolu) olan emir bölünmüştür, dokunulmuştur: sipariş
 // yalnız kök emre dokunur, kök iptal edilseydi partileri sahipsiz açık kalırdı (dağıtılmış emirde üretim partilerdedir).
-export interface DokunmaBilgisi { acilisKaynagi: 'siparis_onayi' | null; durum: string; arsiv: boolean; tedarikVar: boolean; stokVar: boolean; altVar: boolean }
+// 5818: müşteriden dönenin yerine açılan emir de siparişten açılmıştır.
+export interface DokunmaBilgisi { acilisKaynagi: 'siparis_onayi' | null; iadeSiparisSatiriId?: number | null; durum: string; arsiv: boolean; tedarikVar: boolean; stokVar: boolean; altVar: boolean }
+export const siparistenAcilmisMi = (e: Pick<DokunmaBilgisi, 'acilisKaynagi' | 'iadeSiparisSatiriId'>): boolean => e.acilisKaynagi === 'siparis_onayi' || e.iadeSiparisSatiriId != null;
 export const dokunulmamisMi = (e: DokunmaBilgisi): boolean =>
-  e.acilisKaynagi === 'siparis_onayi' && e.durum === 'taslak' && !e.arsiv && !e.tedarikVar && !e.stokVar && !e.altVar;
+  siparistenAcilmisMi(e) && e.durum === 'taslak' && !e.arsiv && !e.tedarikVar && !e.stokVar && !e.altVar;
 
 // 5819: sipariş kapanırken emrin hâlâ açık olup olmadığı ve taslak emrin neden iptal olmayıp kaldığı. Planlı ve başlamışın durumu yeter.
 export const kapanistaAcikMi = (e: { durum: string; arsiv: boolean }): boolean => !e.arsiv && e.durum !== 'bitti' && e.durum !== 'iptal';

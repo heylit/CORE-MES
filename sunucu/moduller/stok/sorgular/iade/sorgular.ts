@@ -62,3 +62,22 @@ export const lotunIadeleri = (db: Db, partiId: number): Promise<IadeLotuHam[]> =
 export const partilerinIadeSatirlari = async (db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> => partiIdler.length === 0 ? new Map() : new Map((await db.sorgu<{ id: number; partiId: number }>(
   `SELECT i.id::int AS id, i.parti_id AS "partiId" FROM stok_mal_kabul_satiri i JOIN stok_mal_kabul m ON m.id = i.mal_kabul_id
     WHERE i.parti_id = ANY($1::int[]) AND m.tur = 'iade' AND ${GECERLI_IADE} ORDER BY i.id`, [[...new Set(partiIdler)]])).map((x) => [x.id, x.partiId]));
+// 5818: verilen kartların sevkine bağlı geçerli iadeleri. ilkAn: düzeltilen belge zincirinin ilk belgesinin anı; düzeltme iadeyi yeni saymaz.
+export interface SevkliIadeHam {
+  malKabulSatiriId: number; malKabulId: number; malKabulNo: string; an: string; ilkAn: string; lotNo: string | null; neden: IadeNedeni; aciklama: string | null;
+  miktar: string; geriGonderilen: string; sevkHareketId: number; sevkAciklamasi: string | null; uretimEmriId: number | null;
+}
+const SEVKLI_IADE = `SELECT i.id::int AS "malKabulSatiriId", m.id AS "malKabulId", m.no AS "malKabulNo", ${zamanMetni('m.zaman')} AS an,
+    (WITH RECURSIVE z AS (SELECT m.duzeltilen_id AS ust, m.zaman UNION ALL SELECT o.duzeltilen_id, o.zaman FROM z JOIN stok_mal_kabul o ON o.id = z.ust)
+      SELECT ${zamanMetni('min(z.zaman)')} FROM z) AS "ilkAn",
+    p.lot_no AS "lotNo", i.iade_nedeni AS neden, i.iade_aciklamasi AS aciklama, i.sayilan_miktar::text AS miktar,
+    COALESCE((SELECT sum(g.miktar) FROM stok_hareketi g WHERE g.parti_id = i.parti_id AND g.tur = 'cikis' AND g.cikis_nedeni = 'musteriye_iade'
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi t WHERE t.geri_alinan_id = g.id)), 0)::text AS "geriGonderilen",
+    h.id AS "sevkHareketId", h.aciklama AS "sevkAciklamasi", COALESCE(h.uretim_emri_id, sp.uretim_emri_id) AS "uretimEmriId"
+  FROM stok_mal_kabul_satiri i JOIN stok_mal_kabul m ON m.id = i.mal_kabul_id JOIN stok_hareketi h ON h.id = i.iade_sevk_hareket_id
+  LEFT JOIN stok_parti p ON p.id = i.parti_id LEFT JOIN stok_parti sp ON sp.id = h.parti_id
+  WHERE i.iade_sevk_hareket_id IS NOT NULL AND ${GECERLI_IADE}`;
+export const kartlarinSevkliIadeleri = (db: Db, malzemeNolari: readonly number[]): Promise<SevkliIadeHam[]> => malzemeNolari.length === 0 ? Promise.resolve([]) : db.sorgu(
+  `${SEVKLI_IADE} AND i.malzeme_id = ANY($1::int[]) ORDER BY i.id`, [[...new Set(malzemeNolari)]]);
+export const satirlarinSevkliIadeleri = (db: Db, satirIdler: readonly number[]): Promise<SevkliIadeHam[]> => satirIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+  `${SEVKLI_IADE} AND i.id = ANY($1::bigint[]) ORDER BY i.id`, [[...new Set(satirIdler)]]);

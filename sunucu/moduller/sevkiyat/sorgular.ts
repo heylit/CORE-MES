@@ -955,11 +955,11 @@ export function siparisTakvimAdetleri(db: Db, satirIdleri: readonly number[]): P
 }
 // 4324 D1: müşteriye giden ürün ve sipariş kalemlerinin depo çıkışları (teslim performansında fiili sevk). Geri alınan çıkış (depo_zamani
 // boşalır) ve kaldırılan kalem sayılmaz; iptal edilen işte kalan kayıt geçmiştir, yükü yeni kayda geçmiştir (isinBekleyenleriniCoz), sayılmaz.
-export interface DepoCikisiSatiri { satisSiparisSatiriId: number | null; satisTakvimId: number | null; uretimEmriId: number | null; adet: string; depoZamani: string }
+export interface DepoCikisiSatiri { kalemId: number; satisSiparisSatiriId: number | null; satisTakvimId: number | null; uretimEmriId: number | null; adet: string; depoZamani: string }
 export function depoCikislari(db: Db, satisSatirIdleri: readonly number[], emirIdleri: readonly number[]): Promise<DepoCikisiSatiri[]> {
   if (satisSatirIdleri.length === 0 && emirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu<DepoCikisiSatiri>(
-    `SELECT b.satis_siparis_satiri_id AS "satisSiparisSatiriId", b.satis_takvim_id AS "satisTakvimId", b.uretim_emri_id AS "uretimEmriId",
+    `SELECT b.id AS "kalemId", b.satis_siparis_satiri_id AS "satisSiparisSatiriId", b.satis_takvim_id AS "satisTakvimId", b.uretim_emri_id AS "uretimEmriId",
             b.adet::text AS adet, ${zamanMetni('b.depo_zamani')} AS "depoZamani"
        FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id
       WHERE b.yon = 'gidis' AND b.depo_zamani IS NOT NULL AND b.kaldirildi IS NULL AND b.adet IS NOT NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)
@@ -1572,16 +1572,17 @@ export function koliKalemleri(db: Db, kalemIdler: readonly number[]): Promise<Ko
 }
 
 // 4892: müşteri iadesi sevkin izini sorar; yapılmış sevk sorulduğundan kaldırılmış ve iptal edilmiş kayıt da okunur.
-export interface SevkIziSatiri { kalemId: number | null; isId: number | null; belgeNo: string | null; kalemFirmaId: number | null; noktaFirmaId: number | null; uretimEmriId: number | null; satisSatirId: number | null }
+export interface SevkIziSatiri { kalemId: number | null; isId: number | null; belgeNo: string | null; kalemFirmaId: number | null; noktaFirmaId: number | null; uretimEmriId: number | null; satisSatirId: number | null; satisTakvimId: number | null }
 export function sevkKalemiIzleri(db: Db, kalemIdler: readonly number[]): Promise<SevkIziSatiri[]> {
   return db.sorgu<SevkIziSatiri>(
     `SELECT b.id AS "kalemId", b.is_id AS "isId", i.belge_no AS "belgeNo", b.firma_id AS "kalemFirmaId", n.firma_id AS "noktaFirmaId", b.uretim_emri_id AS "uretimEmriId",
-            b.satis_siparis_satiri_id AS "satisSatirId"
+            b.satis_siparis_satiri_id AS "satisSatirId", b.satis_takvim_id AS "satisTakvimId"
        FROM ${KALEM_KAYNAKLARI} WHERE b.id = ANY($1::int[])`, [kalemIdler]);
 }
 export function sevkIsiIzleri(db: Db, isIdler: readonly number[]): Promise<SevkIziSatiri[]> {
   return db.sorgu<SevkIziSatiri>(
-    `SELECT NULL::int AS "kalemId", i.id AS "isId", i.belge_no AS "belgeNo", NULL::int AS "kalemFirmaId", n.firma_id AS "noktaFirmaId", NULL::int AS "uretimEmriId", NULL::int AS "satisSatirId"
+    `SELECT NULL::int AS "kalemId", i.id AS "isId", i.belge_no AS "belgeNo", NULL::int AS "kalemFirmaId", n.firma_id AS "noktaFirmaId", NULL::int AS "uretimEmriId", NULL::int AS "satisSatirId",
+            NULL::int AS "satisTakvimId"
        FROM sevkiyat_isi i LEFT JOIN sevkiyat_noktasi n ON n.id = i.birakis_noktasi_id WHERE i.id = ANY($1::int[])`, [isIdler]);
 }
 

@@ -288,7 +288,7 @@ export async function emreKopyala(db: Db, kullanici: Kullanici, id: number, g: {
   adet: number; teslim: string | null; oncelik?: number | undefined; baslangic?: string | null | undefined; aciklama?: string | null | undefined; taslak?: boolean | undefined; projeId?: number | null | undefined; siparisSatiriId?: number | null | undefined; siparisPartiId?: number | null | undefined;
   stoktanRezerve?: boolean | undefined; emirTuru?: EmirTuru | undefined; cokKatmanli?: boolean | undefined; stoktanDugumler?: readonly string[] | undefined;
   eskiRevizyonGerekcesi?: string | null | undefined; parcaCizimRevizyonId?: number | null | undefined; telafiKaynakEmirId?: number | null | undefined; bolunenTuru?: boolean | undefined;
-  seviye?: number | undefined; ayriEmirDugumleri?: readonly string[] | undefined;
+  iadeSiparisSatiriId?: number | null | undefined; seviye?: number | undefined; ayriEmirDugumleri?: readonly string[] | undefined;
 }) {
   const r = revizyonuAl(await s.revizyonOku(db, id));
   const urun = await urunOzetiAl(db, r.malzemeId);
@@ -301,6 +301,7 @@ export async function emreKopyala(db: Db, kullanici: Kullanici, id: number, g: {
     ...(g.taslak ? { taslak: true } : {}), ...(g.stoktanRezerve ? { stoktanRezerve: true } : {}), ...(g.emirTuru ? { emirTuru: g.emirTuru } : {}), projeId: g.projeId ?? null, siparisSatiriId: g.siparisSatiriId ?? null, siparisPartiId: g.siparisPartiId ?? null, kaynakRotaRevizyonId: r.id,
     eskiRevizyonGerekcesi: g.eskiRevizyonGerekcesi ?? null, parcaCizimRevizyonId: g.parcaCizimRevizyonId ?? null,
     ...(g.telafiKaynakEmirId == null ? {} : { telafiKaynakEmirId: g.telafiKaynakEmirId }), ...(g.bolunenTuru === true ? { bolunenTuru: true } : {}),
+    ...(g.iadeSiparisSatiriId == null ? {} : { iadeSiparisSatiriId: g.iadeSiparisSatiriId }),
   };
   const seviye = g.seviye ?? null;
   const ayri = g.ayriEmirDugumleri ?? [];

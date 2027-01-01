@@ -18,6 +18,7 @@ import { useAdetOnayi } from './AdetEtkisiPenceresi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { BAGLI_METNI, BAGLI_ROZETI, BELIRSIZ_SAYI, KARSILAMA_YOLU_ADLARI, belirsizSayi, bosYap, bugun, girdiMetni, gunEkle, gunSayisi, paraBirimiSecenekleri, sayiGirdisi, sayiHatasi, sifirFiyat, tutarMetni } from './gorunum.ts';
+import { iadeYerineGiden } from './iade.tsx';
 import { useKalemKlavyesi, useSatirYamasi } from './kalem-klavye.ts';
 import { YAPISTIRMA_IPUCU, fiyatHatasi, useKalemYapistirma } from './kalem-yapistir.ts';
 import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
@@ -326,7 +327,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
   const { sor, pencere: adetPenceresi } = useAdetOnayi();
   // Yalnız ipucu: alt sınırı sunucu denetler, okunamazsa form çalışmaya devam eder.
   const akis = useSiparisAkisi({ id: siparis?.id ?? 0, durum: yeniSurum && siparis !== null ? siparis.durum : 'taslak' });
-  const sevkEdilen = new Map((akis.data?.kalemler ?? []).map((k) => [k.id, k.sevkEdilen]));
+  const sevkEdilen = new Map((akis.data?.kalemler ?? []).map((k) => [k.id, { yerine: iadeYerineGiden(k.iade), siparisin: k.sevkEdilen - iadeYerineGiden(k.iade) }]));
 
   const form = useForm<Degerler, SiparisAyrintisi | null>({
     ilk: ilkDegerler(siparis, odemeListeleri),
@@ -534,7 +535,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
             hucre={(s, i, sutun) => {
               const sabit = yeniSurum || s.kilitli;
               const yalnizTermin = s.kilitli && !yeniSurum;
-              const cikan = s.id === null ? 0 : sevkEdilen.get(s.id) ?? 0;
+              const cikan = s.id === null ? undefined : sevkEdilen.get(s.id);
               switch (sutun) {
                 case 'kod': return sabit ? <Girdi etiket={`Kalem ${i + 1} malzeme kodu`} readOnly value={s.kart?.kod ?? '—'} title={s.kart?.kod ?? undefined} /> : (
                   <KalemKodu
@@ -587,7 +588,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
                         />
                       </span>
                     )}
-                    {cikan > 0 && <span className="tc-spf-karsilik">{`Sevk edilen ${cikan.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} ${s.kart?.birim ?? 'adet'}`}</span>}
+                    {cikan !== undefined && cikan.siparisin > 0 && <span className="tc-spf-karsilik">{`Sevk edilen ${cikan.siparisin.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} ${s.kart?.birim ?? 'adet'}${cikan.yerine > 0 ? `, ayrıca iade yerine ${cikan.yerine.toLocaleString('tr-TR', { maximumFractionDigits: 3 })}` : ''}`}</span>}
                     {(() => {
                       const b = birimBul(s.siparisBirimiId);
                       const temel = b === undefined ? null : temelKarsilik(s.miktar, b.katsayi);

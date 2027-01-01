@@ -965,10 +965,13 @@ export function sevkFazlalari(
 
 // 4819: komutun kalemleri (simdiki) yüzünden artan fazlalar. Komuttan önce de var olan fazla (eski ya da onaylı) ilgisiz sevkte sorulmaz.
 export interface SayilanSevk { id: number; takvimId: number | null; adet: number }
-export interface ArtanFazla extends SevkFazlasi { siparis: number; onceki: number; simdiki: number; satirdaSayilan: number; sayilanlar: number[]; simdikiler: number[] }
+// siparis: siparişin kendi adedi; hedef: iadenin yerine gidecekle birlikte gönderilecek adet (5818), iadesizde aynıdır.
+export interface ArtanFazla extends SevkFazlasi { siparis: number; hedef: number; onceki: number; simdiki: number; satirdaSayilan: number; sayilanlar: number[]; simdikiler: number[] }
 export function artanFazlalar(
   kalem: { miktar: string; takvim: readonly { id: number; sira: number; adet: string }[] }, isteki: readonly SayilanSevk[], simdiki: ReadonlySet<number>,
+  siparisin: { miktar: string; takvim: readonly { id: number; adet: string }[] } = kalem,
 ): ArtanFazla[] {
+  const adedi = (k: typeof siparisin, takvimId: number | null): number => Number(takvimId === null ? k.miktar : k.takvim.find((t) => t.id === takvimId)!.adet);
   const yuvarla = (x: number): number => Math.round(x * 10_000) / 10_000;
   const toplam = (l: readonly SayilanSevk[]): number => yuvarla(l.reduce((t, k) => t + k.adet, 0));
   const once = sevkFazlalari(kalem, isteki.filter((k) => !simdiki.has(k.id)));
@@ -978,7 +981,7 @@ export function artanFazlalar(
     const ilgili = f.takvimId === null ? isteki : isteki.filter((k) => k.takvimId === f.takvimId);
     const yeni = ilgili.filter((k) => simdiki.has(k.id));
     return {
-      ...f, siparis: Number(f.takvimId === null ? kalem.miktar : kalem.takvim.find((t) => t.id === f.takvimId)!.adet),
+      ...f, siparis: adedi(siparisin, f.takvimId), hedef: adedi(kalem, f.takvimId),
       onceki: toplam(ilgili.filter((k) => !simdiki.has(k.id))), simdiki: toplam(yeni), satirdaSayilan: f.takvimId === null ? satirFazlasi : 0,
       sayilanlar: ilgili.map((k) => k.id), simdikiler: yeni.map((k) => k.id),
     };
@@ -1003,9 +1006,10 @@ export function iptalSiparisReddi(satirlar: Iterable<{ siparisNo: string; sipari
   return nolar.length === 0 ? null : `${nolar.join(', ')}: sipariş iptal edildi; ürünü sevk edilemez, depoda kalır.`;
 }
 
-export const fazlaSevkIletisi = (l: readonly { siparisNo: string; kalemSira: number; teslimSira: number | null; teslimSayisi: number; birim: string | null; siparis: number; fazla: number }[]): string =>
+export const fazlaSevkIletisi = (l: readonly { siparisNo: string; kalemSira: number; teslimSira: number | null; teslimSayisi: number; birim: string | null; siparis: number; iadeYerine?: number | undefined; bekleyenIade?: number | undefined; fazla: number }[]): string =>
   `Siparişten fazla sevk onay ister. ${l.map((f) => `${f.siparisNo} kalem ${String(f.kalemSira)}${f.teslimSira === null ? '' : ` teslim ${String(f.teslimSira)}/${String(f.teslimSayisi)}`}: `
-    + `sipariş ${fazlaMetni(f.siparis)}, fazla ${fazlaMetni(f.fazla)} ${f.birim ?? 'adet'}`).join('; ')}.`;
+    + `sipariş ${fazlaMetni(f.siparis)}${f.iadeYerine === undefined ? '' : `, iade yerine ${fazlaMetni(f.iadeYerine)}`}, fazla ${fazlaMetni(f.fazla)} ${f.birim ?? 'adet'}`).join('; ')}.`
+  + l.flatMap((f) => (f.bekleyenIade === undefined ? [] : [` Kalem ${String(f.kalemSira)}: ${fazlaMetni(f.bekleyenIade)} ${f.birim ?? 'adet'} iade var; yenisi gönderiliyorsa önce siparişte karar verin.`])).join('');
 
 // 4323 D4a: emirsiz satış kaleminin sevke kalanı. Takvimsiz kalemde tek aday (kalem miktarı - açık sevk kalemleri). Takvimli kalemde aday
 // satır başınadır: satıra bağlı açık kalemler o satırdan, satırsız (göç öncesi ya da satırı silinmiş) kalemler en erken satırlardan düşülür.
