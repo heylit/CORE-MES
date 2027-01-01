@@ -43,3 +43,23 @@ export function kararHareketleri(hareketler: readonly KaliteHareketi[], sonra: n
 }
 export const kararAlanEngeli = (miktar: bigint, birim: string | null): string | null => (miktar <= 0n ? null
   : `Bu hareketten sonra bu lottan ${birimli(miktar, birim)} reddedildi, karar bekliyor ya da şartlı kabul edildi; geri alma onu sağlam olarak geri koyardı. ${KARARI_ASMAZ}`);
+
+// 5771: kırmızı parça doğmadan sayılıp hâlâ açık duran eksi. Geri alınan sayım en son sayılandır. Sağlam parça önce eskiyi kapatır; kırmızı parça
+// eskisini beklettiği için önce yeniyi kapatmıştır.
+export type EksiOlayi = 'eksi' | 'geri' | 'kapanis' | 'kirmizi';
+export function kirmizidanOncekiEksi(olaylar: readonly { tur: EksiOlayi; miktar: bigint; sonra: boolean }[]): bigint {
+  const acik = { eski: 0n, yeni: 0n };
+  const dus = (sira: readonly ('eski' | 'yeni')[], miktar: bigint): void => {
+    let kalan = miktar;
+    for (const y of sira) {
+      const m = kalan < acik[y] ? kalan : acik[y];
+      acik[y] -= m;
+      kalan -= m;
+    }
+  };
+  for (const o of olaylar) {
+    if (o.tur === 'eksi') acik[o.sonra ? 'yeni' : 'eski'] += o.miktar;
+    else dus(o.tur === 'kapanis' ? ['eski', 'yeni'] : ['yeni', 'eski'], o.miktar);
+  }
+  return acik.eski;
+}

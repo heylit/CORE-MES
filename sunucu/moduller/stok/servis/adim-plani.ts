@@ -301,6 +301,18 @@ export async function adimGirdiPayi(db: Db, uretimEmriId: number, isEmriId: numb
   return kalemler;
 }
 
+// Adımın miktarı yuvarlanan girdileri: bir adedin miktarı ve sayımda geçeceği hâl.
+export async function yuvarlananGirdiler(db: Db, uretimEmriId: number, isEmriId: number): Promise<{ malzemeId: number; statuId: number | null; hedefStatuId: number | null; birim: string }[]> {
+  const emir = await adimOkumasi.emirOzeti(db, uretimEmriId), bilgi = await adimBilgisi(db, isEmriId);
+  if (emir?.malzemeNo == null || bilgi === null) return [];
+  const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: bilgi.opNo, uretimEmriId });
+  const plan = await adimPlaniKur(db, uretimEmriId, emir.malzemeNo, statuId, bilgi, 1000n);
+  if (plan === null) return [];
+  const kalemler = plan.sarflar.flatMap((x) => (x.birim === undefined ? [] : [{ malzemeId: x.malzemeId, statuId: x.statuId, hedefStatuId: null, birim: x.birim }]));
+  const c = plan.cevirme;
+  return c?.birim === undefined ? kalemler : [...kalemler, { malzemeId: c.malzemeId, statuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId, birim: c.birim }];
+}
+
 // 1554 a: adımın bu sayımdan önceki toplam adedi (binde, adetMiktari'nin onceki'si). Sayım satırı olaydan önce aynı işlemde yazılır;
 // okunan toplam bu sayımı içerir. Sağlam akışı sağlam, karar bekleyen ve red toplamıdır: kalite kararı karar bekleyenden düşüp sağlam ya da
 // redde yazar, toplam değişmez (stok da kararda sarf yazmaz). Hurda akışı adımın net hurdasıdır. Artı farkta önceki toplamdan farkı

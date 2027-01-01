@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { type AlanIs, kullanilabilirMi, kullanilabilirOnce, uygunsuzMalzemeIletisi } from './alis-sirasi-kurallar.ts';
+import { type AlanIs, altParcaSona, kullanilabilirMi, kullanilabilirOnce, uygunsuzMalzemeIletisi } from './alis-sirasi-kurallar.ts';
 
 // 5511: aynı adı taşıyan satırlar yer değiştirir; adlar ve yerler durduğu gibi kalır.
 const IS = 7, KOL = 8, UST = 9, BASKA = 10, K: Record<string, KaliteDurumu> = { s: 'serbest', p: 'sartli', b: 'karar_bekliyor', r: 'red' };
@@ -43,6 +43,13 @@ describe('5511 girdinin sırası (saf)', () => {
   });
   test('istasyondaki ile önceki istasyondaki yer değiştirmez', () => {
     assert.equal(sira([satir('r1'), satir('s2', { yer: 2 }), satir('r3', { yer: 2 }), satir('s4', { yer: 2 })]), 'r1 s2 s4 r3');
+  });
+
+  test('alt işin kararsız ya da reddedilmiş parçası sona ayrılır, önce bekleyen; kişinin söylediği lot yerinde kalır (5830)', () => {
+    const l = [satir('r1', { emri: KOL }), satir('b2', { emri: KOL }), satir('s3', { emri: KOL }), satir('r4'), satir('s5')];
+    const ayir = (soylenen: readonly number[]): string[] => Object.values(altParcaSona(l, { altIsler: [KOL], soylenen })).map((x) => x.map((y) => y.ad).join(' '));
+    assert.deepEqual(ayir([]), ['s3 r4 s5', 'b2 r1']);
+    assert.deepEqual(ayir([1]), ['r1 s3 r4 s5', 'b2']);
   });
 
   test('ekran iletisi lotları, hâlini ve ne yapılacağını söyler', () => {

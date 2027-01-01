@@ -10,6 +10,7 @@ import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { KaliteKarariLotu } from '../sorgular.ts';
 import { duranPay, kaynakSatirlari } from './hatali-pay.ts';
+import { kokeni, takilanKokenleri } from './takilan-pay.ts';
 import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
 import { hataliKaydi, tutmaHareketiniYaz } from './tutan.ts';
 import { lotaDevret, lottaDuran, lotPartisiSagla } from './uretim-lotu.ts';
@@ -115,13 +116,16 @@ async function ustLotaVer(db: Db, kisiId: number, hatali: HataliLot, ust: UstLot
 
 // Çağıran -H'yi, üst lotu ve -H'nin yoldaki teslimini kapatmıştır. Dönen, kararı verene söylenecekler. Kararsız çağrı (bölme, kaydın geri
 // alınması) çıkışı önce cikisDenetle ile durdurur.
-export async function payiTamamla(db: Db, kisiId: number, hatali: HataliLot, ust: UstLot | null, karar: KaliteKarariLotu | null): Promise<string[]> {
-  await satirlariKilitle(db, ust === null ? [hatali.id] : [hatali.id, ust.id]);
+export async function payiTamamla(db: Db, kisiId: number, hatali: HataliLot, anaUst: UstLot | null, karar: KaliteKarariLotu | null): Promise<string[]> {
+  const oteki = anaUst === null ? [] : await takilanKokenleri(db, hatali.id, anaUst.id), otekiLotlar = [...new Set(oteki.flatMap((o) => (o.lot === null ? [] : [o.lot.id])))];
+  await satirlariKilitle(db, anaUst === null ? [hatali.id] : [hatali.id, anaUst.id, ...otekiLotlar]);
   const farklar = await payFarklari(db, hatali.id);
   if (farklar.length === 0) return [];
-  const karsiliklar = ust === null ? [] : (await sorgular.sayimKarsiliklari(db, hatali.id)).map((k) => ({ ...k, hataliMiktar: binde(k.hataliMiktar), miktar: binde(k.miktar), kullanilan: binde(k.kullanilan) }));
+  const karsiliklar = anaUst === null ? [] : (await sorgular.sayimKarsiliklari(db, hatali.id, otekiLotlar)).map((k) => ({ ...k, hataliMiktar: binde(k.hataliMiktar), miktar: binde(k.miktar), kullanilan: binde(k.kullanilan) }));
   const uyarilar: string[] = [];
   for (const f of farklar) {
+    // Takılan malzemenin karşılığı kendi lotunda aranır; lotsuz partide aranmaz.
+    const koken = kokeni(oteki, f), ust = koken === undefined ? anaUst : koken.lot;
     if (f.cikis > 0n && karar !== 'hurda' && karar !== 'red') throw cakisma(cikisEngeli(hatali.lotNo, await metin(db, hatali, f, f.cikis), f.cikisTarihi));
     if (f.cikis > 0n) {
       if (karar === 'hurda') await eksigiYaz(db, kisiId, hatali, f, f.cikis, cikisAciklamasi(hatali.lotNo));

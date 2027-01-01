@@ -28,6 +28,30 @@ export function kullanilabilirOnce<T extends Satir>(satirlar: readonly T[], is: 
   for (const l of adlar.values()) l.sort((a, b) => KALITE_SIRASI[a.kaliteDurumu] - KALITE_SIRASI[b.kaliteDurumu]);
   return satirlar.map((x) => adlar.get(adi(x, is))!.shift()!);
 }
+// Alt işin kararsız ya da reddedilmiş parçası sona ayrılır, önce kararı beklenen. Kişinin söylediği lot yerinde kalır.
+export function altParcaSona<T extends Satir>(satirlar: readonly T[], g: { altIsler: readonly number[]; soylenen: readonly number[] }): { once: T[]; sona: T[] } {
+  const sonda = (x: T): boolean => !kullanilabilirMi(x.kaliteDurumu) && x.partiEmriId !== null && g.altIsler.includes(x.partiEmriId) && !g.soylenen.includes(x.partiId ?? 0);
+  return { once: satirlar.filter((x) => !sonda(x)), sona: satirlar.filter(sonda).sort((a, b) => KALITE_SIRASI[a.kaliteDurumu] - KALITE_SIRASI[b.kaliteDurumu]) };
+}
+// Yerinde bulunamayan alt parçanın kararı, alt işin başka yerde duran parçasındandır: önce sağlam, sonra şartlı, kararı beklenen, reddedilen. onceki: aynı
+// yoldan daha önce sayılmış olan. Alt işte karşılığı olmayan sağlam sayılır.
+export function altParcaPaylari(duranlar: readonly { kalite: KaliteDurumu; miktar: bigint }[], onceki: bigint, eksik: bigint): { kalite: KaliteDurumu; miktar: bigint }[] {
+  const paylar: { kalite: KaliteDurumu; miktar: bigint }[] = [];
+  let atla = onceki, kalan = eksik;
+  const enAz = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+  for (const kalite of ['serbest', 'sartli', 'karar_bekliyor', 'red'] as const) {
+    const duran = duranlar.reduce((t, d) => (d.kalite === kalite ? t + d.miktar : t), 0n), atlanan = enAz(atla, duran), miktar = enAz(kalan, duran - atlanan);
+    atla -= atlanan; kalan -= miktar;
+    if (miktar > 0n) paylar.push({ kalite, miktar });
+  }
+  return kalan > 0n ? [...paylar, { kalite: 'serbest', miktar: kalan }] : paylar;
+}
+export function altParcaIletileri(g: { bekleyen: string | null; red: string | null }): string[] {
+  return [
+    ...(g.bekleyen === null ? [] : [`Alt parçanın ${g.bekleyen} adedi kalite kararını bekliyor; ürün de bekler.`]),
+    ...(g.red === null ? [] : [`Alt parçanın ${g.red} adedi reddedilmiş; ürün kırmızı girdi.`]),
+  ];
+}
 // Sayım, kişinin söylemediği sağlam lottan düştü; işe verilmiş uygunsuz lot da istasyonda duruyor. Parçanın hangisinden işlendiğini yalnız sayan bilir.
 // okutulur: sayım okutulan karttan düşer. Yan malzemenin kartı sayımda okutulmaz.
 export interface UygunsuzLot { ad: string; red: boolean; bekleyen: boolean }

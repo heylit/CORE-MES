@@ -17,8 +17,20 @@ export function payBirlesik(pay: readonly GirdiPayi[]): GirdiPayi[] {
 
 export const ayniSatir = (k: PayKalemi, b: LotSatiri): boolean => k.malzemeId === b.malzemeId && k.statuId === b.statuId && k.partiId === b.partiId && k.konumId === b.konumId && k.kalite === b.kaliteDurumu;
 
+// Ayrılan parçayla birlikte tutulan malzemenin hareketi böyle biter: ana parça da işin öteki lotundan gelebilir, lotu ikisini ayırt etmez.
+export const BIRLIKTE_TUTULDU = ' · parçayla birlikte tutuldu';
 // Ayrılan `adet` parçanın `red` kadarı kırmızı, kalanı değildir.
 export interface KarmaPay { red: bigint; adet: bigint }
+// 5753: kilogramdan adede geçerken ve lot bölünürken oluşan en çok fark (binde).
+export const YUVARLAMA = 3n;
+// Adımın payından parçanın kendisi ve ona takılan. Takılan lotun malzemesi değildir; aynı malzemedense (iki dal bir malzemeden, ya da malzeme adımda
+// yeniden giriyor) o hâli lotta hiç yoktur. Lotta işlenmiş parça durmuyorsa bulunmayan hâl takılan değil, eksiktir.
+export function payAyrimi(pay: readonly GirdiPayi[], satirlar: readonly LotSatiri[], lotMalzemeleri: ReadonlySet<number>): { kendi: GirdiPayi[]; takilan: GirdiPayi[] } {
+  const birlesik = payBirlesik(pay), lotta = (k: GirdiPayi): boolean => satirlar.some((b) => b.malzemeId === k.malzemeId && b.statuId === k.statuId && b.miktar > 0n);
+  const islenmisVar = birlesik.some((k) => k.statuId !== null && lotta(k));
+  const takilanMi = (k: GirdiPayi): boolean => !lotMalzemeleri.has(k.malzemeId) || (islenmisVar && !lotta(k));
+  return { kendi: birlesik.filter((k) => !takilanMi(k)), takilan: birlesik.filter(takilanMi) };
+}
 
 // Payın her kalemi lotun yeten tek satırından alınır. Lotta hiç olmayan malzeme (lot dışı girdi) paya girmez; lotta olup
 // yetmeyen varsa hiçbiri alınmaz: yarım pay, kararın düşümünü ikiye bölerdi.
@@ -46,14 +58,24 @@ export function payKalemleri(pay: readonly GirdiPayi[], satirlar: readonly LotSa
     const donenVar = satirlar.some((b) => b.malzemeId === k.malzemeId && b.statuId === k.statuId && doneni(b) > 0n);
     const ekle = (satir: LotSatiri, miktar: bigint): unknown => kalemler.push({ malzemeId: k.malzemeId, partiId: satir.partiId, konumId: satir.konumId, statuId: k.statuId, kalite: satir.kaliteDurumu, miktar });
     if (kirmizi !== null && typeof kirmizi !== 'boolean' && !donenVar) {
-      const red = (k.miktar * kirmizi.red) / kirmizi.adet, [kirmizisi, oteki] = [yeten(red, true), yeten(k.miktar - red, false)];
-      if (red > 0n && red < k.miktar && kirmizisi !== null && oteki !== null) {
+      const enAz = (n: bigint): bigint => (n > YUVARLAMA ? n - YUVARLAMA : 1n), payi = (k.miktar * kirmizi.red) / kirmizi.adet;
+      const [kirmizisi, oteki] = [yeten(enAz(payi), true), yeten(enAz(k.miktar - payi), false)];
+      // Lot bölünürken aşağı yuvarlanmış satır payından birkaç binde az olabilir: eksiği öteki satırdan tamamlanır.
+      const red = oteki !== null && k.miktar - payi > oteki.miktar ? k.miktar - oteki.miktar : kirmizisi !== null && payi > kirmizisi.miktar ? kirmizisi.miktar : payi;
+      if (payi > 0n && payi < k.miktar && kirmizisi !== null && oteki !== null && red <= kirmizisi.miktar && k.miktar - red <= oteki.miktar) {
         ekle(kirmizisi, red);
         ekle(oteki, k.miktar - red);
         continue;
       }
     }
-    const satir = (typeof kirmizi === 'boolean' && !donenVar ? yeten(k.miktar, kirmizi) : null) ?? icinden(satirlar, k.miktar, null) ?? (donenVar ? null : icinden(yedek, k.miktar, null));
+    const oylesi = typeof kirmizi === 'boolean' && !donenVar ? yeten(k.miktar, kirmizi) : null;
+    const satir = oylesi ?? icinden(satirlar, k.miktar, null) ?? (donenVar ? null : icinden(yedek, k.miktar, null));
+    // Aranan kalitede payından birkaç binde az kaldıysa parça odur (5770): öteki kaliteden alınsaydı kırmızı yerine sağlam ayrılırdı.
+    const yakin = typeof kirmizi === 'boolean' && !donenVar && oylesi === null && satir !== null && k.miktar > 2n * YUVARLAMA ? yeten(k.miktar - YUVARLAMA, kirmizi) : null;
+    if (yakin !== null) {
+      ekle(yakin, yakin.miktar);
+      continue;
+    }
     if (satir === null) {
       // Pay tek satıra sığmıyorsa önce döndüğü satırlardan, kalanı aynı yerdeki öteki satırlardan dolar: bir kısmı kırmızı lotun hepsi ayrılınca pay eksik
       // değildir (5722). Kararını bekleyen satır başka parçanındır, ondan alınmaz.
