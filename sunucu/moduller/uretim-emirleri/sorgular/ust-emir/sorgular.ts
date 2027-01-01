@@ -826,6 +826,10 @@ export async function isEmrininUstEmriniPaylas(db: Db, isEmriId: number): Promis
 export async function emirleriPaylas(db: Db, emirIdler: readonly number[]): Promise<void> {
   if (emirIdler.length > 0) await db.sorgu('SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) ORDER BY id FOR SHARE', [emirIdler]);
 }
+// 5754: stok satırlarını tutan işlem başka işin hareketini yazmadan önce sorar; o iş sürüyorsa beklemez (iş stok satırlarını bekliyor olabilir, kilitlenirdi).
+// Dönen: emirlerin hepsi alınabildi mi.
+export const emirleriBeklemedenPaylas = async (db: Db, emirIdler: readonly number[]): Promise<boolean> =>
+  (await db.sorgu('SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) ORDER BY id FOR KEY SHARE SKIP LOCKED', [[...new Set(emirIdler)]])).length === new Set(emirIdler).size;
 
 // 4756: kolun sayımı üst emrin ayrılanından pay alır (kol-payi). Üstler kolu kilitlemeden önce kimlik sırasıyla paylaşımlı kilitlenir; bölme,
 // katılma ve iptal de üstten kola kilitler.

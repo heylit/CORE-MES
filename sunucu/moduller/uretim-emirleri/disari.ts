@@ -1646,6 +1646,7 @@ export {
   type EmirSoyu,
   besleyenIsler,
   emirSoylari,
+  emirleriBeklemedenPaylas,
   emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle,
   emirleriStoktanOnceKilitle,
   emriStoktanOnceKilitle,

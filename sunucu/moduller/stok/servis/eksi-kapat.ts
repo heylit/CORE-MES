@@ -2,7 +2,7 @@ import { inspect } from 'node:util';
 import { kayitNoktasi, vtHataIzi, type Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { bolunmeAileleri, bolunmeAilesi, emirDurumlari, emirlerinKatildigi, emrinBirlesmisKollari, hataliKolKararlari, kabulEdilenKaliteAdimlari, kollarinDallari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol, uretimEmriOzeti, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
+import { bolunmeAileleri, bolunmeAilesi, emirDurumlari, emirleriBeklemedenPaylas, emirlerinKatildigi, emrinBirlesmisKollari, hataliKolKararlari, kabulEdilenKaliteAdimlari, kollarinDallari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol, uretimEmriOzeti, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, eksiKapanisiCikisNotu, eksiKapanisiNotu, eksiKapanisPayi, etiketsizKalan, kirmizidanOncekiEksi, lotsuzSatirAcigi } from '../kurallar.ts';
 import { birimlerinBiraktigi, type SatirHareketi } from '../birakilan-kurallar.ts';
 import { girisinEki, ONCEKI_KARARI_BEKLER, SARTLI_GELDI } from '../gecen-karar-kurallar.ts';
@@ -684,6 +684,8 @@ export async function kararVerilenleEksiyiKapat(db: Db, kisiId: number, partiIdl
   const eksiler = await sorgular.partilerinYanindakiEksiler(db, partiIdler);
   // Yeniden yazılan çıkışı terminaldeki sayım yazmıştı; kalite akışı parça tüketmez.
   for (const x of eksiler) {
+    // Eksi, kararı verilen lotun işinin olmayabilir: o iş o anda sayılıyorsa donenlerinEksisiniKapat bir dakika içinde yeniden dener.
+    if (!await emirleriBeklemedenPaylas(db, (await bolunmeAilesi(db, x.uretimEmriId)).map((y) => y.emirId))) continue;
     const secenek = { ...await kararinSecenegi(db, x.uretimEmriId), uyarilar };
     await icAkista(db, 'terminal', () => ilerleyinceEksiyiKapat(db, kisiId, x.uretimEmriId, x.malzemeId, secenek));
   };

@@ -135,6 +135,26 @@ describe('istasyonda bekleyen lot kabul edilir', { timeout: 600_000 }, () => {
     await t.gecisler();
   });
 
+  // Karar stok satırlarını tutar, sayılan iş de onları bekliyor olabilir: kapanış öteki işin satırını beklerse ikisi kilitlenir.
+  test('karar, o anda sayılan öteki işi beklemez; onun eksisini dakikalık iş kapatır', async (ctx) => {
+    const { e: a } = await t.kos('10+3 B3 Gb3 A'), { e: b } = await t.kos('10+3 B3 Gb3 20+1 A', { ortak: a });
+    await t.o().vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL FOR UPDATE', [t.yer.hm]);
+      await t.cevir(b, 10, 'karar_bekliyor', 'serbest', 3, 'son');
+    });
+    const acik = 'OP10 lotsuz serbest -1, OP10 serbest 3, OP20 lotsuz serbest 1', gunluk = ctx.mock.method(process.stderr, 'write', () => true);
+    await t.o().vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [b.id]);
+      await t.cevir(a, 10, 'karar_bekliyor', 'serbest', 3, 'son');
+    });
+    const satirlar = gunluk.mock.calls.map((c) => String(c.arguments[0]));
+    gunluk.mock.restore();
+    assert.deepEqual([satirlar, await t.parcalar(b)], [[], acik]);
+    await t.tx((db) => donenlerinEksisiniKapat(db));
+    assert.equal(await t.parcalar(b), 'OP10 serbest 2, OP20 serbest 1');
+    await t.gecisler();
+  });
+
   test('ret kararında kapanamayan eksiyi dakikalık iş kırmızı lotla kapatır (5771)', async () => {
     const { e } = await t.kos('10+3 B3 Gb3 20+1 A');
     await t.o().vt.tx(async (db) => {
