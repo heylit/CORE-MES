@@ -71,6 +71,8 @@ function hamdanHurda(v: OrnekVeri): void {
   for (const id of [5, 6]) yaz(v, 'stok_hareketi', id, { miktar: 22.5 });
   yaz(v, 'stok_hareketi', 8, { kaynak_konum_id: 3, kaynak_statu_id: null });
 }
+// Aynı kol; taşlamadaki parça artıda değil eksidedir.
+function kolunEksisi(v: OrnekVeri, eksik: number, durum: string): void { iptalKolunParcasi(v, -eksik, durum); }
 // Biten emrin 1 adetlik kolu birleşmeden iptal edildi ya da sürüyor; taşlamada duran parça sayısı verilir.
 function iptalKolunParcasi(v: OrnekVeri, duran: number, durum = 'iptal'): void {
   ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-1/3', malzeme_no: 2, adet: 1, durum, ust_emir_id: 1 });
@@ -512,6 +514,17 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: {
       K3: [b('emir BNZ-1, OP 20', 'en çok giren 8', '10 (sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)')],
       K4: [b('emir BNZ-1, OP 10, BNZ-HAM', '22.5 (9 adet x 2.5)', '25')],
+    },
+  },
+  {
+    ad: 'K3, K4: OP 10 8 adetle bitirildi, OP 20 fazla sayıldı ama hurda yok; hammadde beklentisi büyümez',
+    boz(v) { hamdanHurda(v); yaz(v, 'uretim_sayimi', 1, { adet: 8 }); yaz(v, 'uretim_emirleri_hatali_kaydi', 1, { karar: 'kabul' }); },
+    yanan: {
+      K3: [
+        b('emir BNZ-1, OP 20', 'en çok giren 8', '10 (sağlam 10 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)'),
+        b('emir BNZ-1, OP 30', 'kalan 1 (giren 10, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 0'),
+      ],
+      K4: [b('emir BNZ-1, OP 10, BNZ-HAM', '20 (8 adet x 2.5)', '25')],
     },
   },
   {
@@ -964,6 +977,37 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: {
       K3: [b('emir BNZ-1, OP 20', 'kalan 1 (giren 11, işlenen sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 2')],
       K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 1', '0', '2.5')],
+    },
+  },
+  {
+    ad: 'K1, K3, K6: süren 1 adetlik kolun parçası başka yerde, biten üst iş taşlamada 1 parça eksi; kol sürerken K5 değildir',
+    boz(v) { kolunEksisi(v, 1, 'planli'); },
+    yanan: {
+      K1: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, serbest', '0 ya da fazlası', '-2.500')],
+      K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta -1')],
+      K6: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, emir BNZ-1', 'en çok 22.500 (kendi parçası) + 0 (emirsiz)', '25.000')],
+    },
+    denenmeyen: ['K24'],
+  },
+  {
+    ad: 'K1, K3, K5, K6: süren 1 adetlik kol, taşlamada 2 parça eksi; kolun açıklamadığı kadarı K5',
+    boz(v) { kolunEksisi(v, 2, 'planli'); },
+    yanan: {
+      K1: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, serbest', '0 ya da fazlası', '-5.000')],
+      K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta -2')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2', '0', '-2.5')],
+      K6: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, emir BNZ-1', 'en çok 22.500 (kendi parçası) + 0 (emirsiz)', '27.500')],
+    },
+    denenmeyen: ['K24'],
+  },
+  {
+    ad: 'K1, K3, K5, K6: kol iptal edildi, üst işin taşlamadaki eksisi duruyor; K5 yine bakar',
+    boz(v) { kolunEksisi(v, 1, 'iptal'); },
+    yanan: {
+      K1: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, serbest', '0 ya da fazlası', '-2.500')],
+      K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta -1')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2', '0', '-2.5')],
+      K6: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, emir BNZ-1', 'en çok 22.500 (kendi parçası) + 0 (emirsiz)', '25.000')],
     },
   },
   {

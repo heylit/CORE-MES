@@ -6,8 +6,8 @@ import { kural } from '../kural.ts';
 // üst iş bittikten sonra süren kolun bekleyen parçası ve kapanmış başka emrin artığından alınan. Artığı aynı satırda başka emir kullandıysa
 // parça orada durmuyordur; kullanımın yerinde olup olmadığına K6 bakar. Bir operasyonda işin adedinden fazla sayılan parça sonraki operasyonda
 // sayılmadıysa orada durur; açıklanan yalnız o operasyonun parçasıdır. Emrin onayla fazla gönderdiği fason, gidiş azaltılana dek eksi bırakır
-// (K1 ile aynı iz). Açıklanan parça sessiz geçilmez, yeriyle nota yazılır: emrin kendi parçası başka yerde unutulmuş olabilir.
-type Satir = { yer: string; emir: string; durum: string; miktar: string; pay: string; statu: number; artan: string; onayli: string };
+// (K1 ile aynı iz). Süren kolun parçası başka yerdeyse üst işin eksisi kol kadar açıklanır; kol kapanınca eksi yine ihlaldir. Açıklanan parça sessiz geçilmez, yeriyle nota yazılır: emrin kendi parçası başka yerde unutulmuş olabilir.
+type Satir = { yer: string; emir: string; durum: string; miktar: string; pay: string; statu: number; artan: string; onayli: string; suren: string };
 
 // Aynı satırda kapanmış emrin artığı, başka emrin oradan fazla aldığıyla karşılıklı düşer. Biten emirlerin sıfırlanmayan satırları döner;
 // alinan, emrin başkasının artığından aldığıdır.
@@ -57,19 +57,29 @@ export default kural({
         COALESCE((SELECT sum(z.adet * COALESCE(b.miktar, 1)) FROM fazla z LEFT JOIN birim b ON b.ana_id = z.ana_id WHERE z.ana_id = n.ana_id), 0)::text AS pay, n.statu_id AS statu,
         COALESCE((SELECT max(z.adet) * COALESCE(max(b.miktar), 1) FROM artan z JOIN recete_rota_statu t ON t.operasyon_id = z.operasyon_id LEFT JOIN birim b ON b.ana_id = z.ana_id
           WHERE z.ana_id = n.ana_id AND t.id = n.statu_id AND z.adet > 0), 0)::text AS artan,
-        ${ONAYLI_EKSI('n', "'serbest'", 'EXISTS (SELECT FROM aile z WHERE z.emir_id = h.uretim_emri_id AND z.ana_id = n.ana_id)')}::text AS onayli
+        ${ONAYLI_EKSI('n', "'serbest'", 'EXISTS (SELECT FROM aile z WHERE z.emir_id = h.uretim_emri_id AND z.ana_id = n.ana_id)')}::text AS onayli,
+        COALESCE((SELECT sum(e.adet) * COALESCE(max(b.miktar), 1) FROM uretim_emri e JOIN aile f ON f.emir_id = e.id LEFT JOIN birim b ON b.ana_id = f.ana_id
+          WHERE f.ana_id = n.ana_id AND e.ust_emir_id IS NOT NULL AND e.durum NOT IN ('bitti', 'iptal')), 0)::text AS suren
       FROM kalan n ORDER BY 2, 1`);
     const [say] = await vt.sorgu<{ n: number }>("SELECT count(*)::int AS n FROM uretim_emri WHERE durum = 'bitti'");
     const { kalan, alinan } = artiklariDus(satirlar);
     const paylar = new Map(satirlar.map((s) => [s.emir, Number(s.pay) + (alinan.get(s.emir) ?? 0)]));
     const artanlar = new Map(satirlar.map((s) => [`${s.emir}|${String(s.statu)}`, Number(s.artan)]));
+    const surenler = new Map(satirlar.map((s) => [s.emir, Number(s.suren)]));
     const notlar: string[] = [];
     // Bir kısmı açıklanan satırın yalnız kalanı ihlaldir; açıklanan kadarı başka satırda yeniden kullanılmaz.
     const kalanlar = kalan.flatMap((s): Satir[] => {
       const pay = paylar.get(s.emir) ?? 0;
       const miktar = Number(s.miktar);
       if (miktar < 0) {
-        if (-miktar > Number(s.onayli)) return [s];
+        if (-miktar > Number(s.onayli)) {
+          const kolun = Math.min(-miktar, surenler.get(s.emir) ?? 0);
+          if (kolun === 0) return [s];
+          surenler.set(s.emir, Math.round(((surenler.get(s.emir) ?? 0) - kolun) * 1000) / 1000);
+          notlar.push(`emir ${s.emir}, ${s.yer}: ${String(-kolun)} açıklandı (süren kolun başka yerdeki parçası)`);
+          const kalanEksi = Math.round((miktar + kolun) * 1000) / 1000;
+          return kalanEksi < 0 ? [{ ...s, miktar: String(kalanEksi) }] : [];
+        }
         notlar.push(`emir ${s.emir}, ${s.yer}: ${s.miktar} açıklandı (onayla fazla gönderilen fason)`);
         return [];
       }
