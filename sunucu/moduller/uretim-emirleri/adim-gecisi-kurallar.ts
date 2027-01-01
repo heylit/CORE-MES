@@ -719,8 +719,8 @@ export class AdimGecisi {
     }, 0);
     return this.kollu ? Math.max(0, ...this.dugumler.filter((d) => adimlar.includes(d.id)).map(gecen)) : 0;
   }
-  // Adımlarda sayılmış adet, hurdası ve hatalısı da içinde.
-  sayilani(isEmriIdleri: readonly number[]): number { return this.satirlar.reduce((t, s) => (isEmriIdleri.includes(s.isEmriId) ? t + s.adet : t), 0); }
+  // Adımlarda sayılmış adet, hurdası ve hatalısı da içinde. hurdasiz: hurdanın parçası fire düşülür, işin aldığında görünmez.
+  sayilani(isEmriIdleri: readonly number[], hurdasiz = false): number { return this.satirlar.reduce((t, s) => (isEmriIdleri.includes(s.isEmriId) && !(hurdasiz && s.tur === 'hurda') ? t + s.adet : t), 0); }
   // Adımlardan sonra, hesabın dışındaki koldan (ayrılıp kabul edilen) onların parçası yerine katılan. Birden çok ardıla giden adımda bir kez.
   disaridanKatilan(adimlar: readonly number[]): number {
     return adimlar.reduce((t, adim) => t + Math.max(0, ...this.tanim.flatMap((a) => a.onculler.filter((o) => o.id === adim)).map((o) => [o, ...o.kollar ?? []].reduce((n, p) => n + p.giren, 0))), 0);

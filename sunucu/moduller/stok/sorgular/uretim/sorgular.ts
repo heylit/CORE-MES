@@ -1195,23 +1195,24 @@ export const altParcaAlinanlari = (db: Db, emirler: readonly number[], malzemeId
      UNION ALL SELECT uretim_emri_id, NULL, kaynak_statu_id, parti_id, CASE WHEN parti_id IS NULL AND aciklama LIKE '%${ALT_IS_SONRA_SAYDI}%' THEN 'karar_bekliyor' WHEN parti_id IS NULL AND hedef_kalite_durumu = 'serbest' THEN kaynak_kalite_durumu ELSE hedef_kalite_durumu END, -miktar FROM h WHERE tur = 'transfer' AND kaynak_statu_id IS NOT NULL AND hedef_statu_id IS NULL
    ) SELECT uretim_emri_id::int AS "emirId", is_emri_id::int AS "isEmriId", hedef::int AS "hedefStatuId", parti_id::int AS "partiId", alinan AS kalite, sum(miktar)::text AS miktar
        FROM x GROUP BY 1, 2, 3, 4, 5 HAVING sum(miktar) <> 0 ORDER BY 1, 2, 3, 4`, [[...emirler], malzemeId]);
-// İşlerin lotsuz eksiye yazılmış alınanından sağlam ya da üst işin kararıyla şartlı yazılan (bekler: false) ve alt iş sonradan saydığı için beklete alınan; en yeni önce. Çevrilen, girdiği
+// İşlerin lotsuz eksiye yazılmış alınanından sağlam ya da üst işin kararıyla şartlı yazılan (bekler: false) ve kararını bekleyen; sonradan: alt iş sonradan
+// saydığı için bekleyen. En yeni önce. kalite: çevrildiği yerdeki. Çevrilen, girdiği
 // yerde toplanır (cikisId null); sarfın her çıkışı ayrıdır. Şartlı olan en sondadır.
-export interface SonradanBekleyen { cikisId: number | null; emirId: number; isEmriId: number | null; hedefStatuId: number | null; konumId: number; kalite: 'serbest' | 'sartli'; bekler: boolean; miktar: string; aciklama: string | null }
+export interface SonradanBekleyen { cikisId: number | null; emirId: number; isEmriId: number | null; hedefStatuId: number | null; konumId: number; kalite: 'serbest' | 'sartli' | 'karar_bekliyor'; bekler: boolean; sonradan: boolean; miktar: string; aciklama: string | null }
 export const eksidenSaglamAlinan = (db: Db, emirler: readonly number[], malzemeId: number): Promise<SonradanBekleyen[]> => db.sorgu(
   `WITH h AS (
-     SELECT h.*, CASE WHEN h.tur = 'transfer' AND h.hedef_kalite_durumu = 'sartli' THEN 'sartli' ELSE 'serbest' END AS kalite, h.aciklama LIKE '%${ALT_IS_SONRA_SAYDI}%' AS bekler FROM stok_hareketi h
-      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.parti_id IS NULL AND (h.kaynak_kalite_durumu = 'serbest' OR h.hedef_kalite_durumu = 'serbest') AND h.hedef_kalite_durumu IS DISTINCT FROM 'red'
-        AND (h.aciklama LIKE '%${ALT_IS_SONRA_SAYDI}%' OR NOT (h.aciklama LIKE '%${MALZEMENIN_KARARINI_BEKLER}%' OR h.aciklama LIKE '%${MALZEMESI_REDDEDILMIS}%' OR h.aciklama LIKE '%${SARTLI_GELDI}%'))
+     SELECT h.*, h.aciklama LIKE '%${ALT_IS_SONRA_SAYDI}%' AS sonradan, h.aciklama LIKE '%${MALZEMENIN_KARARINI_BEKLER}%' AS bekler, CASE WHEN h.tur <> 'transfer' THEN 'serbest' WHEN h.kaynak_statu_id IS NULL THEN h.hedef_kalite_durumu ELSE h.kaynak_kalite_durumu END AS kalite FROM stok_hareketi h
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.parti_id IS NULL AND (h.kaynak_kalite_durumu = 'serbest' OR h.hedef_kalite_durumu = 'serbest' OR h.kaynak_kalite_durumu = 'karar_bekliyor') AND h.hedef_kalite_durumu IS DISTINCT FROM 'red'
+        AND NOT (h.aciklama LIKE '%${MALZEMESI_REDDEDILMIS}%' OR h.aciklama LIKE '%${SARTLI_GELDI}%')
    ), x AS (
-     SELECT id, uretim_emri_id, is_emri_id, NULL::int AS hedef, kaynak_konum_id AS konum, kalite, bekler, miktar, aciklama FROM h
+     SELECT id, uretim_emri_id, is_emri_id, NULL::int AS hedef, kaynak_konum_id AS konum, kalite, bekler, sonradan, miktar, aciklama FROM h
       WHERE kaynak_kalite_durumu = 'serbest' AND tur = 'cikis' AND cikis_nedeni = 'uretime_sarf' AND kaynak_statu_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
      UNION ALL
-     SELECT NULL, uretim_emri_id, NULL, statu, konum, kalite, bekler, sum(miktar), NULL FROM (
-       SELECT uretim_emri_id, hedef_statu_id AS statu, kaynak_konum_id AS konum, kalite, bekler, miktar FROM h WHERE kaynak_kalite_durumu = 'serbest' AND tur = 'transfer' AND kaynak_statu_id IS NULL AND hedef_statu_id IS NOT NULL
-       UNION ALL SELECT uretim_emri_id, kaynak_statu_id, hedef_konum_id, CASE WHEN kaynak_kalite_durumu = 'sartli' THEN 'sartli' ELSE 'serbest' END, bekler, -miktar FROM h WHERE tur = 'transfer' AND kaynak_statu_id IS NOT NULL AND hedef_statu_id IS NULL) t
-      GROUP BY 2, 4, 5, 6, 7 HAVING sum(miktar) > 0
-   ) SELECT id::int AS "cikisId", uretim_emri_id::int AS "emirId", is_emri_id::int AS "isEmriId", hedef::int AS "hedefStatuId", konum::int AS "konumId", kalite, bekler, miktar::text AS miktar, aciklama
+     SELECT NULL, uretim_emri_id, NULL, statu, konum, kalite, bekler, sonradan, sum(miktar), NULL FROM (
+       SELECT uretim_emri_id, hedef_statu_id AS statu, kaynak_konum_id AS konum, kalite, bekler OR kalite = 'karar_bekliyor' AS bekler, sonradan, miktar FROM h WHERE kaynak_kalite_durumu = 'serbest' AND tur = 'transfer' AND kaynak_statu_id IS NULL AND hedef_statu_id IS NOT NULL
+       UNION ALL SELECT uretim_emri_id, kaynak_statu_id, hedef_konum_id, kalite, bekler OR kalite = 'karar_bekliyor', sonradan, -miktar FROM h WHERE tur = 'transfer' AND kaynak_statu_id IS NOT NULL AND hedef_statu_id IS NULL) t
+      GROUP BY 2, 4, 5, 6, 7, 8 HAVING sum(miktar) > 0
+   ) SELECT id::int AS "cikisId", uretim_emri_id::int AS "emirId", is_emri_id::int AS "isEmriId", hedef::int AS "hedefStatuId", konum::int AS "konumId", kalite, bekler, sonradan, miktar::text AS miktar, aciklama
        FROM x ORDER BY kalite = 'sartli', id DESC NULLS LAST, uretim_emri_id DESC, hedef DESC`, [[...emirler], malzemeId]);
 // İşlerin kararını beklerken aldığı statüsüz malzemeler (ham madde, alt parça).
 export const beklerkenAlinanlar = async (db: Db, emirler: readonly number[]): Promise<number[]> => (await db.sorgu<{ malzemeId: number }>(

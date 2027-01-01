@@ -103,9 +103,13 @@ export function kusurluGirenler(alinanlar: readonly sorgular.KusurluAlinan[], ha
 // Hepsi kilitlenir: bekleyen teslimler, sonra satırlar; aynı işin iki kararı birbirini ters sırada beklemez. Aynı malzemeyi o anda yazan başka iş ters
 // sırada beklerse veritabanı birini keser, komut yeniden denenir (kilitlenmedeYinele).
 export async function halleriKilitle<T extends ParcaHali>(db: Db, haller: readonly T[], bosu: number | null = null): Promise<Map<T, YoldakiBekleyen[]>> {
+  const teslimler = await hallerinTeslimleri(db, haller);
+  await sorgular.parcaSatirlariniKilitle(db, haller, null, bosu);
+  return teslimler;
+}
+export async function hallerinTeslimleri<T extends ParcaHali>(db: Db, haller: readonly T[]): Promise<Map<T, YoldakiBekleyen[]>> {
   const teslimler = new Map<T, YoldakiBekleyen[]>();
   for (const h of [...haller].sort((a, b) => a.malzemeId - b.malzemeId || (a.statuId ?? 0) - (b.statuId ?? 0))) teslimler.set(h, await sorgular.kararBekleyenTeslimler(db, h.malzemeId, h.statuId));
-  await sorgular.parcaSatirlariniKilitle(db, haller, null, bosu);
   return teslimler;
 }
 // Karantina konumunda bekleyen, fason dönüşünün giriş kontrolünü bekler; ilk parça kararı ona işlemez. Kararı verilen adımın kendi hâlinde yalnız dönen

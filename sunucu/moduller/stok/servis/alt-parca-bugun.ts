@@ -72,8 +72,19 @@ function acikKalan(k: Kaliteler): Kaliteler {
   }
   return sonuc;
 }
+// Alınan, girdiği yere göre: kapanan eksi ve azalan sayım yalnız kendi yerinden düşer.
+function yerlerine(alinanlar: readonly sorgular.AltParcaAlinani[]): { ilk: sorgular.AltParcaAlinani; eksiden: Kaliteler; lottan: Kaliteler }[] {
+  const yeri = (x: sorgular.AltParcaAlinani): string => `${String(x.emirId)}|${String(x.isEmriId)}|${String(x.hedefStatuId)}`;
+  return [...new Set(alinanlar.map(yeri))].map((k) => {
+    const l = alinanlar.filter((x) => yeri(x) === k);
+    return { ilk: l[0]!, eksiden: acikKalan(kaliteleri(l.filter((x) => x.partiId === null))), lottan: kaliteleri(l.filter((x) => x.partiId !== null)) };
+  });
+}
 // Taşınmadan sayılmış, parçası hâlâ gelmemiş olan; yazıldığı kaliteyle.
-export const eksidenDuran = async (db: Db, emirler: readonly number[], malzemeId: number): Promise<Kaliteler> => acikKalan(kaliteleri((await sorgular.altParcaAlinanlari(db, emirler, malzemeId)).filter((x) => x.partiId === null)));
+export async function eksidenDuran(db: Db, emirler: readonly number[], malzemeId: number): Promise<Kaliteler> {
+  const yerler = yerlerine(await sorgular.altParcaAlinanlari(db, emirler, malzemeId)), ne = (k: KaliteDurumu): bigint => topla(yerler, (y) => y.eksiden[k]);
+  return { serbest: ne('serbest'), sartli: ne('sartli'), karar_bekliyor: ne('karar_bekliyor'), red: ne('red') };
+}
 // Alt işin yaptığı parçadan elinde duran ve üst işlerden başka yere çıkan.
 async function altIstekiler(db: Db, malzemeId: number, altIsler: readonly number[], ustIsler: readonly number[]) {
   const yerler = await sorgular.altParcaninYerleri(db, { malzemeId, altIsler, ustIsler });
@@ -108,12 +119,7 @@ export async function eksideninKarari(db: Db, malzemeId: number, altIsler: reado
 // İşlerin bir alt parçadan aldığı; karar bölünmenin bütün işlerinin aldığı üstünden okunur, işlere aldıkları sırayla düşer.
 export async function altParcaGirdileri(db: Db, emirler: readonly number[], malzemeId: number, altIsler: readonly number[]): Promise<AltParcaGirdisi[]> {
   const aile = await alanIsler(db, emirler);
-  const alinanlar = await sorgular.altParcaAlinanlari(db, aile, malzemeId);
-  const yeri = (x: sorgular.AltParcaAlinani): string => `${String(x.emirId)}|${String(x.isEmriId)}|${String(x.hedefStatuId)}`;
-  const girdiler = [...new Set(alinanlar.map(yeri))].map((k) => {
-    const l = alinanlar.filter((x) => yeri(x) === k);
-    return { ilk: l[0]!, eksiden: acikKalan(kaliteleri(l.filter((x) => x.partiId === null))), lottan: kaliteleri(l.filter((x) => x.partiId !== null)) };
-  });
+  const girdiler = yerlerine(await sorgular.altParcaAlinanlari(db, aile, malzemeId));
   const eksiden = (ne: KaliteDurumu): bigint => topla(girdiler, (g) => g.eksiden[ne]), lottan = (ne: KaliteDurumu): bigint => topla(girdiler, (g) => sifirdan(g.lottan[ne]));
   let tasinmayan: Kararli = YOK, tasinan: Pick<Kararli, 'kabul' | 'red'> = YOK;
   if (eksiden('karar_bekliyor') > 0n) {

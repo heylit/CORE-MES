@@ -19,12 +19,14 @@ export function hepsiAlinaninKarari(bekleyen: bigint, duran: Readonly<Record<Kal
   const red = enAz(bekleyen, sifirdan(duran.red - bilinen.red)), sartli = enAz(bekleyen - red, sifirdan(duran.sartli - bilinen.sartli));
   return { kabul: enAz(sifirdan(bekleyen - red - sartli - duran.karar_bekliyor), duran.serbest), sartli, red };
 }
-// Alt iş saymadan alınmış parça sağlam yazılmıştır. Alt iş onu sonradan kararını bekler diye sayarsa karşılığı olmayan kadarı da bekler (beklet); alt işin
+// Alt iş saymadan alınmış parça sağlam yazılmıştır. Alt iş onu sonradan kararını bekler diye sayarsa karşılığı olmayan kadarı da, alt işte bekleyen ya da
+// reddedilmiş duran ve alındığı yazılı olmayan kadar, bekler (beklet); alt işin
 // bekleyeni azalırsa fazlası geri verilir (birak). alinan: taşınmadan alınan, yazıldığı kaliteyle; karar: onun bekleyenine verilmiş olan.
 export function sonradanBekleyen(alinan: Readonly<Record<KaliteDurumu, bigint>>, karar: Kararli, duran: Readonly<Record<KaliteDurumu, bigint>>): { beklet: bigint; birak: bigint } {
   const bekleyen = alinan.karar_bekliyor - karar.kabul - karar.sartli - karar.red;
   const karsiliksiz = sifirdan(alinan.serbest + alinan.sartli + karar.kabul + karar.sartli - duran.serbest - duran.sartli);
-  return { beklet: enAz(karsiliksiz, sifirdan(duran.karar_bekliyor - bekleyen)), birak: sifirdan(bekleyen - duran.karar_bekliyor) };
+  const isaretsiz = duran.karar_bekliyor + sifirdan(duran.red - alinan.red) - bekleyen - karar.red;
+  return { beklet: enAz(karsiliksiz, sifirdan(isaretsiz)), birak: sifirdan(bekleyen - duran.karar_bekliyor) };
 }
 // Taşınmış: parça alt işten çıkmıştır; karar alt işin hesabından, elinde duran (duran), başka yere çıkan (cikan) ve üst işin sağlam ya da kırmızı aldığı
 // (bilinen) düşülerek okunur. enAz ve enCok: iki kararın aynı parçaya mı ayrı parçalara mı düştüğü bilinmez.
